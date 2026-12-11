@@ -72,62 +72,55 @@ First release.
 - `DOCS_AUTH=none`: one person, no password, this machine only.
 - `DOCS_AUTH=local`: login card with password (at least 10 characters, scrypt N=2^17, old hashes re-hashed at the
   next sign-in), sessions kept on the server, change password, sign out, sign out everywhere; an administrator gives
-  a one-time password (when creating a person or resetting a password) that must be replaced at the next sign-in;
-  emergency `python -m app.auth set-password <login>`; growing waits after wrong passwords, also across restarts. The
-  first administrator comes from `DOCS_ADMIN_LOGIN` / `DOCS_ADMIN_PASSWORD`.
+  a one-time password (when creating a person or resetting a password, confirmed with the administrator's own
+  password) that must be replaced at the next sign-in, on every way in including MCP; emergency
+  `python -m app.auth set-password <login>`; slow-down per login and address after wrong passwords, also across
+  restarts, without letting anyone lock someone else out. The first administrator comes from `DOCS_ADMIN_LOGIN` /
+  `DOCS_ADMIN_PASSWORD`.
 - `DOCS_AUTH_PROXY=authelia`: in addition Authelia in front of the public site with its second factor; Docs manages
-  the people and writes Authelia's user file, so one account and one password work both ways; administrators see
-  Authelia's sign-in messages when no mail is set up. `DOCS_AUTH_PROXY=external`: another service (Authentik) manages
-  the people. The `Remote-*` headers count only from `DOCS_TRUSTED_PROXIES` (Caddy and NPM of the stack); every
-  other site strips them.
+  the people and writes Authelia's user file (after the commit, retried), so one account and one password work both
+  ways; every person needs a mail address; session times from env (1h / 12h / 3d); a password reset, switching off
+  and "sign out everywhere" also end the Authelia sessions Docs has seen; administrators see Authelia's sign-in
+  messages when no mail is set up; signed links (calendar, reminder buttons) pass Authelia, and the installed app
+  finds its way to the portal when the sign-in ended. `DOCS_AUTH_PROXY=external`: another service (Authentik)
+  manages the people.
+- The `Remote-*` headers (and the group sync) count only from `DOCS_TRUSTED_PROXIES` (Caddy and NPM of the stack)
+  together with the shared secret `DOCS_PROXY_SECRET`, which only their forward-auth step sends; Docs does not start
+  without it when `DOCS_AUTH_PROXY` is set, and the public Caddy site strips the headers.
 - The built-in second factor of the prototype (passkeys, TOTP) was removed again in favour of the sign-in service.
+- Shared devices: waiting scans belong to their person and are sent only under that account; signing out asks what
+  to do with them (send, keep for me, delete) and forgets the intake link and the scan in progress.
 
-### Security hardening (review of 0.1.0)
+### Security
 
-- Rights checked on every command (administrators, people only, shared master data); missing sessions answer 401;
-  errors carry a machine-readable `code`.
+Two reviews of the prototype were worked through before the release; in short:
+
+- Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
+  missing sessions answer 401; errors carry a machine-readable `code` and a text in the reader's language (English or
+  German, from Accept-Language).
 - Sign-in only over https (`DOCS_INSECURE_COOKIE=1` as the exception), HttpOnly SameSite=Strict cookie, host check
-  against DNS rebinding, no cross-site writes, API docs and the share target only for signed-in people.
+  against DNS rebinding (also for MCP, under the configured host names), no cross-site writes, API docs and the share
+  target only for signed-in people.
 - Files from outside: whole-file checks first (type against name, active PDF content, macros, archives), optional
-  sandbox without internet and virus scanner; what cannot be checked goes to the quarantine, which administrators
-  release or discard (agents may only propose).
+  sandbox without internet and virus scanner; what cannot be checked goes to the quarantine (once per space), which
+  administrators release or discard (agents may only propose). Folder sources remember refused files (path, size,
+  time, checksum), never check them again and move them to `Docs-abgelehnt`.
 - Outgoing requests to addresses people enter (webhooks, ntfy, IMAP, WebDAV, import APIs) refuse internal addresses
-  unless an administrator lists them; the Paperless importer stays on its server.
-- Intake port and mail receiver: code format check, bounded reads, rate limits, a Unix socket to Docs; folder sources
-  only for administrators and inside the consume root; a changed address of a source needs the password again.
-- Counts and the audit log show each person only what they may read; proposals go only to those who may decide them.
+  unless an administrator lists them, and connect to the address that was checked (no second name lookup, IMAP
+  included); the Paperless importer stays on its server.
+- Intake port and mail receiver: code format check, bounded reads, rate limits, a Unix socket to Docs (the start
+  stops when it fails); the intake page has its own CSP. Folder sources only inside the consume root; a changed
+  address of a source needs the password again.
+- Counts, the audit log and proposals show each person only what they may read or decide; letters waiting in the
+  shared inbox stay out of banking and contracts until they are assigned.
 - Containers read-only as uid 10001 without capabilities, with memory, process and `/tmp` limits; AI reader and virus
   scanner without internet.
 - The agent (subscription) runs in its own container (profile `agent`): no `/data`, no database, no `.env`, no
   network to Docs. Docs asks a small relay there over a Unix socket (uid 10001 only, peer checked) to start one of
   the fixed commands (run, install, sign in, sign out, status) and pipes their input and output; nothing from the
   channel becomes a command line or an environment variable. The agent reaches Docs' MCP tools only through a second
-  socket that takes nothing but the short-lived agent token. Without Compose it still runs inside Docs, logged as
-  less isolated and shown on Settings › AI.
-
-### Second review (fable-review2)
-
-- **Sign-in service:** `Remote-*` headers count only with the shared secret `DOCS_PROXY_SECRET` (`X-Docs-Proxy-Secret`,
-  sent only by the forward-auth snippets of Caddy and NPM; Docs does not start without it when `DOCS_AUTH_PROXY` is
-  set); the public Caddy site strips `Remote-*` before forward auth; Authelia's session times come from env (1h / 12h
-  / 3d); a password reset, switching off and "sign out everywhere" end the Authelia sessions Docs has seen; the
-  calendar subscription and reminder buttons (signed links) pass Authelia; examples use a cookie domain of its own;
-  the installed app finds its way to Authelia's portal when the sign-in ended.
-- **Sign-in:** at most two password hashes at a time, attempts counted before the hash, slow-down per login and
-  address (nobody can lock someone else out), forced password change for every way in including MCP, setting a
-  password for someone needs the administrator's own, mail address required with Authelia, Authelia's file written
-  after the commit and retried instead of an error.
-- **Devices:** waiting scans belong to their person and are sent only under that account; signing out asks about
-  them and forgets the intake link and the scan in progress; after a sign-in as someone else nothing is repeated.
-- **Intake:** the app's CSP allows the intake link, and the offline note says "over the intake" only after a scan
-  arrived there; quarantined scans answer 202 everywhere; the intake page has a CSP and a page for invalid links that
-  removes its offline copy.
-- **Sources:** refused and quarantined files are remembered (path, size, time, checksum), never checked again, moved to
-  `Docs-abgelehnt` with move/delete, and held in the quarantine once per space.
-- **More:** MCP under the configured host names; quarantine release opens the document only when readable; calendar
-  link announced weeks before it ends; outgoing requests connect to the checked address; the internal listener stops
-  the start when it fails; unsaved changes ask before leaving; type check (mypy) and web unit tests (vitest); Python
-  licence and notices checks in the image build and the publish workflow.
+  socket that takes nothing but the short-lived agent token, with the rights of the asking person (groups included).
+  Without Compose it still runs inside Docs, logged as less isolated and shown on Settings › AI.
 
 ### Operation
 
@@ -140,10 +133,17 @@ First release.
 - Images `ghcr.io/qwertz098/docs-api:0.1.0` (amd64, arm64) and `0.1.0-agent` (the agent container: relay and
   Node.js, none of Docs' code or libraries), built by hand; `start.bat` for Windows without Docker.
 
+### Development
+
+- Backend tests (pytest) on SQLite and PostgreSQL, ruff, and a type check (mypy) over every module; web unit tests
+  (vitest) and oxlint. The backend's core is split by area (filing, documents, master data, views, proposals, audit
+  log, questions; the HTTP routes per area), with one command registry behind REST and MCP.
+
 ### Licence
 
 - Apache-2.0 (`LICENSE`, `NOTICE`). `THIRD_PARTY_NOTICES` lists every third-party component (Python and web packages,
   the libraries bundled in their wheels, and Debian, Python, Tesseract and rclone in the image) with licence,
   copyright line and licence texts; generated by `scripts/third_party_notices.py`, shipped in the image under
   `/usr/share/doc/docs/`. `scripts/check_licenses.py` and `npm run licenses` (part of the build) fail on any licence
-  outside MIT, Apache-2.0, BSD, ISC, Zlib and the decided exceptions.
+  outside MIT, Apache-2.0, BSD, ISC, Zlib and the decided exceptions; the Python checks also run in the image build
+  and the publish workflow.

@@ -386,12 +386,12 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 ```sh
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # 131 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL)
+.venv/bin/python -m pytest -q                      # 176 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL)
 ruff check app tests && .venv/bin/python -m mypy   # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
 cd frontend && npm ci && npm run dev               # http://localhost:5173, proxies /api to :8765
 npm run check-i18n                                 # every language against English
-npm test && npm run lint                           # unit tests (vitest) and lint
+npm test && npm run lint                           # 24 unit tests (vitest) and lint
 VITE_DEMO=1 npx vite build --outDir dist-demo      # demo without a server, data in the browser
 ```
 
