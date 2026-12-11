@@ -347,7 +347,7 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 ```sh
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # 64 tests
+.venv/bin/python -m pytest -q                      # 107 tests
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
 cd frontend && npm ci && npm run dev               # http://localhost:5173, proxies /api to :8765
 npm run check-i18n                                 # every language against English
