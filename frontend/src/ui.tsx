@@ -1,0 +1,126 @@
+// Small shared UI pieces: toast with undo, tag chips, suggestion chips, tag editor with autocomplete.
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { Tag } from './api'
+import { t, type Key } from './i18n'
+
+type Toast = { id: number; text: string; undo?: () => void }
+let toasts: Toast[] = []
+const subs = new Set<() => void>()
+const emit = () => subs.forEach(f => f())
+
+export function toast(text: string, undo?: () => void) {
+  const item = { id: Date.now() + Math.random(), text, undo }
+  toasts = [...toasts, item]
+  emit()
+  setTimeout(() => { toasts = toasts.filter(x => x.id !== item.id); emit() }, undo ? 6000 : 3500)
+}
+
+export function Toasts() {
+  const list = useSyncExternalStore(cb => { subs.add(cb); return () => subs.delete(cb) }, () => toasts)
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {list.map(x => (
+        <div key={x.id} className="toast">
+          <span>{x.text}</span>
+          {x.undo && <button className="link" onClick={() => { x.undo!(); toasts = toasts.filter(y => y.id !== x.id); emit() }}>{t('undo' as Key)}</button>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const SOURCE_MARK: Record<string, string> = { rule: '⚙', rules: '⚙', llm: '✦', ai: '✦', erp: 'ERP', mail: '✉', user: '' }
+
+export function SourceMark({ source }: { source?: string | null }) {
+  const mark = SOURCE_MARK[source ?? 'user'] ?? ''
+  if (!mark) return null
+  return <span className={`src src-${source}`} title={t(`src_${source}` as Key)}>{mark}</span>
+}
+
+export function TagChip({ tag, onRemove }: { tag: Tag & { source?: string | null }; onRemove?: () => void }) {
+  return (
+    <span className={`chip ${tag.kind === 'status' ? 'status' : ''}`} style={{ ['--c' as string]: tag.color }}>
+      <i className="dot" />
+      {tag.kind === 'status' ? t(`st_${tag.name}` as Key) || tag.name : tag.name}
+      <SourceMark source={tag.source} />
+      {onRemove && <button className="x" aria-label={t('remove')} onClick={onRemove}>×</button>}
+    </span>
+  )
+}
+
+export type TagSuggestion = { name: string; group?: string | null; existing: boolean; source: string }
+
+export function SuggestChip({ s, onTake, index }: { s: TagSuggestion; onTake: () => void; index?: number }) {
+  return (
+    <button className={`chip ghost ${s.existing ? '' : 'new'}`} onClick={onTake} title={s.existing ? t('fromPool') : t('newTag')}>
+      + {s.name}{!s.existing && <em>{t('new')}</em>}<SourceMark source={s.source} />{index && index < 10 ? <span className="key">{index}</span> : null}
+    </button>
+  )
+}
+
+/** Tag editor: chips of the document by group, typing completes from the pool, Enter adds (new tags in the group). */
+export function TagEditor({ tags, pool, onAdd, onRemove }: {
+  tags: (Tag & { source?: string | null; group?: string | null })[]; pool: (Tag & { group?: string | null })[]
+  onAdd: (name: string, group?: string | null) => void; onRemove: (name: string) => void
+}) {
+  const [q, setQ] = useState('')
+  const [focus, setFocus] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const have = new Set(tags.map(x => x.name.toLowerCase()))
+  const groups = useMemo(() => {
+    const g = new Map<string, typeof tags>()
+    for (const x of tags) {
+      const k = x.kind === 'status' ? t('statusGroup' as Key) : x.group || t('labels' as Key)
+      g.set(k, [...(g.get(k) ?? []), x])
+    }
+    return [...g.entries()]
+  }, [tags])
+  const options = pool.filter(p => !have.has(p.name.toLowerCase()) && p.name.toLowerCase().includes(q.toLowerCase())).slice(0, 8)
+  const add = (name: string, group?: string | null) => { if (name.trim()) onAdd(name.trim(), group); setQ(''); input.current?.focus() }
+  return (
+    <div className="tag-editor">
+      {groups.map(([g, list]) => (
+        <div key={g} className="tag-row">
+          <span className="group">{g}</span>
+          {list.map(x => <TagChip key={x.id} tag={x} onRemove={() => onRemove(x.name)} />)}
+        </div>
+      ))}
+      <div className="tag-input">
+        <input ref={input} value={q} placeholder={t('addTag')} onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 150)}
+          onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(options[0] && options[0].name.toLowerCase() === q.toLowerCase() ? options[0].name : q) } }} />
+        <button type="button" className="btn plus" aria-label={t('addTag')} disabled={!q.trim()}
+          onMouseDown={e => e.preventDefault()} onClick={() => { const hit = pool.find(p => p.name.toLowerCase() === q.trim().toLowerCase()); add(hit ? hit.name : q, hit?.group) }}>+</button>
+        {focus && (q || options.length > 0) && (
+          <div className="options">
+            {options.map(o => (
+              <button key={o.id} onMouseDown={e => e.preventDefault()} onClick={() => add(o.name, o.group)}>
+                <i className="dot" style={{ ['--c' as string]: o.color }} />{o.kind === 'status' ? t(`st_${o.name}` as Key) : o.name}
+                {o.group && <small>{o.group}</small>}
+              </button>
+            ))}
+            {q && !pool.some(p => p.name.toLowerCase() === q.toLowerCase()) && (
+              <button onMouseDown={e => e.preventDefault()} onClick={() => add(q)}>+ „{q}“ <small>{t('newTag' as Key)}</small></button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function useKeys(map: Record<string, () => void>, deps: unknown[]) {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
+      const f = map[e.key]
+      if (f) { e.preventDefault(); f() }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+}
+
+export const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString() : '')
+export const fmtAmount = (a?: number | null, c?: string | null) => (a == null ? '' : `${a.toLocaleString(undefined, { minimumFractionDigits: 2 })} ${c ?? ''}`.trim())

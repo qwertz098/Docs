@@ -1,0 +1,85 @@
+// People, spaces (personal and entities, shared read or write) and backups.
+import { useEffect, useState } from 'react'
+import { t } from '../i18n'
+import { toast } from '../ui'
+
+type Space = { id: string; name: string; kind: string; access: string; members: { user_id: string; name: string; access: string }[] }
+type Me = { id: string; name: string; login: string; is_admin: boolean; auth: string; spaces: Space[] }
+type User = { id: string; name: string; login: string; is_admin: boolean; active: boolean; has_password: boolean }
+type Backup = { name: string; documents: number; size_bytes: number }
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await fetch(`/api/v1${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText)
+  return r.json()
+}
+
+export function SettingsPage() {
+  const [me, setMe] = useState<Me | null>(null)
+  const [users, setUsers] = useState<User[]>([])
+  const [backups, setBackups] = useState<Backup[]>([])
+  const [nu, setNu] = useState({ name: '', login: '', password: '' })
+  const [entity, setEntity] = useState('')
+  const load = async () => {
+    const m = await call<Me>('GET', '/me')
+    setMe(m)
+    if (m.is_admin) { setUsers((await call<{ items: User[] }>('GET', '/users')).items); setBackups((await call<{ items: Backup[] }>('GET', '/backups')).items) }
+  }
+  useEffect(() => { load().catch(e => toast(String(e))) }, [])
+  const act = (fn: () => Promise<unknown>) => async () => { try { await fn(); toast(t('saved')); load() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) } }
+  if (!me) return null
+  return (
+    <section className="col" style={{ gap: 22, maxWidth: 980 }}>
+      <div className="page-head"><h1>{t('settings')}</h1><span className="muted small">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</span></div>
+      <div className="col">
+        <h2>{t('spaces')}</h2>
+        <div className="small muted">{t('spacesHint')}</div>
+        {me.spaces.map(s => (
+          <div key={s.id} className="card col">
+            <div className="row"><b className="grow">{s.name}</b><span className="chip">{s.kind === 'personal' ? t('personal') : t('entity')}</span><span className="chip">{t(`acc_${s.access}` as never)}</span></div>
+            <div className="row small">
+              {s.members.map(mm => <span key={mm.user_id} className="chip">{mm.name}: {t(`acc_${mm.access}` as never)}<button className="x" aria-label={t('remove')} onClick={act(() => call('POST', `/spaces/${s.id}/members`, { user_id: mm.user_id, access: 'none' }))}>×</button></span>)}
+              {(s.access === 'owner' || s.access === 'write' || me.is_admin) && users.length > 0 && (
+                <select className="field" style={{ width: 220 }} value="" aria-label={t('share')} onChange={e => { const [uid, acc] = e.target.value.split('|'); if (uid) act(() => call('POST', `/spaces/${s.id}/members`, { user_id: uid, access: acc }))() }}>
+                  <option value="">{t('share')}…</option>
+                  {users.filter(u => u.id !== me.id && !s.members.some(mm => mm.user_id === u.id)).flatMap(u => [
+                    <option key={u.id + 'r'} value={`${u.id}|read`}>{u.name}: {t('acc_read')}</option>,
+                    <option key={u.id + 'w'} value={`${u.id}|write`}>{u.name}: {t('acc_write')}</option>])}
+                </select>
+              )}
+            </div>
+          </div>
+        ))}
+        <form className="row" onSubmit={e => { e.preventDefault(); if (entity.trim()) act(() => call('POST', '/entities', { name: entity.trim() }))().then(() => setEntity('')) }}>
+          <input className="field" style={{ width: 260 }} value={entity} placeholder={t('newEntity')} onChange={e => setEntity(e.target.value)} aria-label={t('newEntity')} />
+          <button className="btn">{t('create')}</button>
+        </form>
+      </div>
+      {me.is_admin && (
+        <div className="col">
+          <h2>{t('people')}</h2>
+          {users.map(u => <div key={u.id} className="card row"><b className="grow">{u.name}</b><span className="muted small">{u.login}{u.is_admin ? ' · admin' : ''}{u.has_password ? '' : ` · ${t('noPassword')}`}</span></div>)}
+          <form className="row" onSubmit={e => { e.preventDefault(); act(() => call('POST', '/users', nu))().then(() => setNu({ name: '', login: '', password: '' })) }}>
+            <input className="field" style={{ width: 160 }} placeholder={t('name')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} aria-label={t('name')} />
+            <input className="field" style={{ width: 140 }} placeholder={t('user')} value={nu.login} onChange={e => setNu({ ...nu, login: e.target.value })} aria-label={t('user')} />
+            <input className="field" style={{ width: 180 }} type="password" placeholder={t('password')} value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} aria-label={t('password')} />
+            <button className="btn">{t('create')}</button>
+          </form>
+          <div className="small muted">{t('authHint')}</div>
+        </div>
+      )}
+      {me.is_admin && (
+        <div className="col">
+          <div className="row"><h2 className="grow">{t('backups')}</h2><button className="btn primary" onClick={act(() => call('POST', '/backups', { label: '' }))}>{t('backupNow')}</button></div>
+          <div className="small muted">{t('backupHint')}</div>
+          {backups.map(b => (
+            <div key={b.name} className="card row">
+              <span className="mono grow">{b.name}</span><span className="muted small">{t('count', b.documents)} · {(b.size_bytes / 1048576).toFixed(1)} MB</span>
+              <button className="btn" onClick={async () => { const r = await call<{ ok: boolean; problems: string[] }>('POST', `/backups/${encodeURIComponent(b.name)}/verify`); toast(r.ok ? t('backupOk') : r.problems.slice(0, 3).join('; ')) }}>{t('verify')}</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}

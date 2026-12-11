@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useState } from 'react'
+import { NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
+import { api, type Info } from './api'
+import { setLang, t, useLang } from './i18n'
+import { flush, pending } from './capture/queue'
+import { Toasts, toast } from './ui'
+import { StackPage } from './pages/Stack'
+import { DocumentsPage } from './pages/Documents'
+import { DocumentPage } from './pages/Document'
+import { TagsPage } from './pages/Tags'
+import { SettingsPage } from './pages/Settings'
+import { TasksPage } from './pages/Tasks'
+import { AskPage } from './pages/Ask'
+import { SourcesPage } from './pages/Sources'
+import { CapturePage } from './pages/Capture'
+
+export const changed = () => window.dispatchEvent(new Event('docs:changed'))
+
+export function useInfo() {
+  const [info, setInfo] = useState<Info | null>(null)
+  const reload = useCallback(() => { api.info().then(setInfo).catch(() => setInfo(null)) }, [])
+  useEffect(() => {
+    reload()
+    window.addEventListener('docs:changed', reload)
+    return () => window.removeEventListener('docs:changed', reload)
+  }, [reload])
+  return info
+}
+
+function UploadButton() {
+  const [over, setOver] = useState(false)
+  const send = async (files: File[]) => {
+    if (!files.length) return
+    toast(t('uploading'))
+    try {
+      const r = await api.upload(files)
+      toast(t('uploaded', r.added.length) + (r.errors.length ? ` · ${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.message}`).join('; ')}` : ''))
+      changed()
+    } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
+  }
+  useEffect(() => {
+    const onDrag = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files') && !location.pathname.startsWith('/scan')) { e.preventDefault(); setOver(true) } }
+    const onLeave = (e: DragEvent) => { if (!e.relatedTarget) setOver(false) }
+    const onDrop = (e: DragEvent) => {
+      setOver(false)
+      if (location.pathname.startsWith('/scan')) return
+      if (e.dataTransfer?.files.length) { e.preventDefault(); send([...e.dataTransfer.files]) }
+    }
+    window.addEventListener('dragover', onDrag); window.addEventListener('dragleave', onLeave); window.addEventListener('drop', onDrop)
+    return () => { window.removeEventListener('dragover', onDrag); window.removeEventListener('dragleave', onLeave); window.removeEventListener('drop', onDrop) }
+  }, [])
+  return (
+    <>
+      <label className="btn primary upload">
+        {t('upload')}
+        <input type="file" multiple hidden onChange={e => { send([...(e.target.files ?? [])]); e.target.value = '' }} />
+      </label>
+      {over && <div className="dropzone">{t('dropHere')}</div>}
+    </>
+  )
+}
+
+function SearchBox() {
+  const nav = useNavigate()
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(params.get('q') ?? '')
+  return (
+    <form className="search" role="search" onSubmit={e => { e.preventDefault(); nav(`/documents?q=${encodeURIComponent(q)}`) }}>
+      <input type="search" value={q} placeholder={t('search')} aria-label={t('search')} onChange={e => setQ(e.target.value)} />
+    </form>
+  )
+}
+
+const Icon = ({ d }: { d: string }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={d} /></svg>
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [login, setLogin] = useState('')
+  const [password, setPassword] = useState('')
+  const [err, setErr] = useState('')
+  return (
+    <form className="card col" style={{ maxWidth: 360, margin: '15vh auto' }} onSubmit={async e => {
+      e.preventDefault()
+      const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login, password }) })
+      if (r.ok) onDone(); else setErr((await r.json().catch(() => ({}))).detail ?? r.statusText)
+    }}>
+      <h1>Docs</h1>
+      <label className="f">{t('user')}<input className="field" autoComplete="username" value={login} onChange={e => setLogin(e.target.value)} /></label>
+      <label className="f">{t('password')}<input className="field" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
+      {err && <div className="warn">{err}</div>}
+      <button className="btn primary">{t('signIn')}</button>
+    </form>
+  )
+}
+
+export default function App() {
+  const [authed, setAuthed] = useState<boolean | null>(null)
+  useEffect(() => { fetch('/api/v1/me').then(r => setAuthed(r.status !== 401)).catch(() => setAuthed(true)) }, [])
+  if (authed === null) return null
+  if (!authed) return <><Login onDone={() => setAuthed(true)} /><Toasts /></>
+  return <Shell />
+}
+
+function Shell() {
+  const lang = useLang()
+  const info = useInfo()
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    const sync = () => flush().then(n => { if (n) { toast(t('sent')); changed() } }).catch(() => {}).finally(() => pending().then(p => setWaiting(p.length)).catch(() => {}))
+    sync()
+    window.addEventListener('online', sync)
+    window.addEventListener('docs:queued', sync)
+    return () => { window.removeEventListener('online', sync); window.removeEventListener('docs:queued', sync) }
+  }, [])
+  const c = info?.counts ?? {}
+  const nav: [string, string, number?][] = [
+    ['/', t('stack'), c.stack], ['/documents', t('documents')], ['/tags', t('manageTags')], ['/tasks', t('tasks'), (c.tasks ?? 0) + (c.proposals ?? 0)],
+    ['/ask', t('ask')], ['/scan', t('scan')], ['/sources', t('sourcesNav')], ['/settings', t('settings')],
+  ]
+  return (
+    <div className="app" key={lang}>
+      <header className="top">
+        <NavLink to="/" className="brand">Docs</NavLink>
+        <SearchBox />
+        <UploadButton />
+        <button className="btn ghost" onClick={() => setLang(lang === 'de' ? 'en' : 'de')} title={t('language')}>{lang === 'de' ? 'EN' : 'DE'}</button>
+      </header>
+      <nav className="side" aria-label="main">
+        {nav.map(([to, label, n]) => (
+          <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
+            <span>{label}</span>{n ? <b className="badge">{n}</b> : null}
+          </NavLink>
+        ))}
+        <div className="sysinfo">
+          {info && <>
+            <div>{t('ocrEngine')}: {info.ocr.engine === 'off' ? t('off') : info.ocr.engine}</div>
+            <div>{t('llm')}: {info.ocr.llm ? t('on') : t('off')}</div>
+            <div>{t('embeddings')}: {info.ocr.embeddings ? t('on') : t('off')}</div>
+            <div><a href="/docs" target="_blank" rel="noreferrer">{t('api')}</a> · v{info.version}</div>
+          </>}
+          {waiting > 0 && <div className="warn">{t('queueWaiting', waiting)}</div>}
+        </div>
+      </nav>
+      <main className="main">
+        <Routes>
+          <Route path="/" element={<StackPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/documents/:id" element={<DocumentPage />} />
+          <Route path="/tags" element={<TagsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/tasks" element={<TasksPage />} />
+          <Route path="/ask" element={<AskPage />} />
+          <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
+          <Route path="/sources" element={<SourcesPage mailAllowed={info?.ocr.mail ?? true} />} />
+        </Routes>
+      </main>
+      <nav className="bottom" aria-label="mobile">
+        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}><Icon d="M4 7h16v13H4zM7 3h10" />{t('stack')}</NavLink>
+        <NavLink to="/documents" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d="M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4" />{t('documents')}</NavLink>
+        <NavLink to="/scan" className="scan" aria-label={t('scan')}><Icon d="M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0" /></NavLink>
+        <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d="M4 7h16M4 12h16M4 17h10" />{t('tasks')}</NavLink>
+        <NavLink to="/tags" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d="M4 12l8-8h8v8l-8 8zM15 9h.01" />{t('manageTags')}</NavLink>
+      </nav>
+      <Toasts />
+    </div>
+  )
+}

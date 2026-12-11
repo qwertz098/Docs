@@ -26,3 +26,6 @@ dist/
 .vscode/
 .DS_Store
 Thumbs.db
+frontend/dist/
+consume/*
+!consume/.gitkeep

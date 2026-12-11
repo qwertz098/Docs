@@ -25,8 +25,9 @@ def client(tmp_path, monkeypatch):
 
 
 def pdf_with_text(text: str) -> bytes:
-    """A minimal one-page PDF with a text layer."""
-    content = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+    """A minimal one-page PDF with a text layer (lines split at newlines)."""
+    lines = " T* ".join(f"({line}) Tj" for line in text.split("\n"))
+    content = f"BT /F1 12 Tf 14 TL 72 720 Td {lines} ET".encode()
     objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
             b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",

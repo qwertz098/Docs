@@ -1,0 +1,72 @@
+# Docs alone (private or a small company). Start: cp .env.example .env, then `docker compose up -d`.
+# Only the web port is published, and only on 127.0.0.1 unless DOCS_BIND says otherwise; every other service is
+# reachable inside the stack only. The AI services (profile "ai", on by default in .env.example) download their
+# model on first start; remove "ai" from COMPOSE_PROFILES to run without them (rules still suggest tags).
+name: docs
+
+services:
+  docs:
+    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DOCS_LLM_URL: ${DOCS_LLM_URL:-}
+      DOCS_EMBED_URL: ${DOCS_EMBED_URL:-}
+    ports:
+      - "${DOCS_BIND:-127.0.0.1}:${DOCS_PORT:-8090}:8080"
+    volumes:
+      - docs-data:/data
+      # A scanner share or other folder to take files from (Sources › Folder, path /consume):
+      - ${DOCS_CONSUME_DIR:-./consume}:/consume
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [default, ai]
+
+  # Small local language model for tag suggestions and answers (Qwen3.5 4B, about 3 GB, CPU).
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    profiles: ["ai"]
+    restart: unless-stopped
+    command: ["-hf", "unsloth/Qwen3.5-4B-GGUF:Q4_K_M", "--host", "0.0.0.0", "--port", "8080", "-c", "16384", "--jinja", "--no-webui", "--temp", "0.3"]
+    environment: { LLAMA_CACHE: /models }
+    volumes: [models:/models]
+    networks: [ai]
+
+  # Embeddings for semantic search (Qwen3-Embedding 0.6B, Apache-2.0, about 0.6 GB).
+  embed:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    profiles: ["ai"]
+    restart: unless-stopped
+    command: ["-hf", "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0", "--host", "0.0.0.0", "--port", "8080", "--embedding", "--pooling", "last", "-ub", "8192", "--no-webui"]
+    environment: { LLAMA_CACHE: /models }
+    volumes: [models:/models]
+    networks: [ai]
+
+  # AI-OCR for difficult scans (OvisOCR2, Apache-2.0); set DOCS_OCR=ai and DOCS_OCR_URL=http://ocr:8080.
+  ocr:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    profiles: ["ocr-ai"]
+    restart: unless-stopped
+    command: ["-hf", "Abiray/OvisOCR2-GGUF:Q8_0", "--host", "0.0.0.0", "--port", "8080", "-c", "16384", "--no-webui"]
+    environment: { LLAMA_CACHE: /models }
+    volumes: [models:/models]
+    networks: [ai]
+
+  # Virus scanner (GPL, separate container); set DOCS_CLAMAV_HOST=clamav.
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["clamav"]
+    restart: unless-stopped
+    volumes: [clamavdb:/var/lib/clamav]
+    networks: [ai]
+
+networks:
+  ai: {}
+
+volumes:
+  docs-data:
+  models:
+  clamavdb:

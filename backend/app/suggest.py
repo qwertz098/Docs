@@ -64,9 +64,12 @@ def rules(text: str) -> dict:
     kind = next((k for k, words in KINDS.items() if any(w in low for w in words)), None)
     if kind:
         out["doc_type"] = kind
-    first = next((line.strip() for line in text.splitlines() if len(line.strip()) > 3), "")
+    first = next((line.strip() for line in text.splitlines() if len(line.strip()) > 3 and re.search(r"[A-Za-zÄÖÜäöü]{3}", line)), "")
     if first:
-        out["correspondent"] = first[:80]
+        name = re.split(r"\s{2,}|[,;|·]|\s\d", first)[0].split()
+        legal = {"gmbh", "ag", "kg", "se", "eg", "ug", "mbh", "e.v.", "gbr", "ohg", "co.", "kgaa"}
+        cut = next((i + 1 for i, w in enumerate(name) if w.lower().strip(".") in legal), None)
+        out["correspondent"] = " ".join(name[:cut] if cut else name[:3])[:80]
     return {k: v for k, v in out.items() if v not in (None, "")}
 
 

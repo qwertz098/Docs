@@ -166,6 +166,40 @@ def thumbnail(id: str, request: Request, session: Session = Depends(get_session)
     return Response(storage.get(t.storage_key), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
 
 
+@router.get("/documents/{id}/page/{n}", operation_id="document.page_preview", tags=["document"],
+            summary="One page as a picture (derived, for display; PDFs and images)", responses={200: {"content": {"image/webp": {}}}})
+def page_preview(id: str, n: int, request: Request, w: int = 1200, session: Session = Depends(get_session)):
+    from . import auth, reading
+    ctx = _ctx(session, request)
+    d = session.get(m.Document, id)
+    if d is None or d.space_id not in auth.readable(session, ctx.user_id):
+        raise HTTPException(404, "Document not found.")
+    f = service.main_file(d)
+    data = storage.get(f.storage_key)
+    import io
+    from PIL import Image, ImageOps
+    try:
+        if f.content_type == "application/pdf":
+            import pypdfium2 as pdfium
+            doc = pdfium.PdfDocument(data)
+            if not 1 <= n <= len(doc):
+                raise HTTPException(404, "No such page.")
+            page = doc[n - 1]
+            img = page.render(scale=min(4.0, max(200, min(w, 2400)) / max(page.get_width(), 1))).to_pil()
+        elif f.content_type in reading.IMAGE_TYPES and n == 1:
+            img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+            img.thumbnail((min(w, 2400), min(w, 2400) * 2))
+        else:
+            raise HTTPException(404, "No picture for this file type.")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(422, "The page cannot be shown.")
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="WEBP", quality=82)
+    return Response(buf.getvalue(), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @router.get("/views/{id}/export", operation_id="view.export", tags=["view"],
             summary="A saved view as ZIP: the originals unchanged plus index.csv", responses={200: {"content": {"application/zip": {}}}})
 def export_view(id: str, request: Request, session: Session = Depends(get_session)):

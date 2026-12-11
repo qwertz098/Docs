@@ -1,0 +1,8 @@
+# Backup contract for the Werkbank (Daten-und-Sicherung.md): what Tresor or `suite backup` keeps of Docs.
+app: docs
+command: ["python", "-m", "app.backup", "create", "--to", "${BACKUP_TARGET}"]
+verify: ["python", "-m", "app.backup", "verify", "${BACKUP_SET}"]
+restore: ["python", "-m", "app.backup", "restore", "${BACKUP_SET}"]
+stop_before_restore: true
+with_erp: "Back up and restore together with the ERP database when Docs is the ERP's file service (Docs.md, section 8)."
+keep: {sets: 10}
