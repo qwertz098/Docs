@@ -13,7 +13,6 @@ Two ways in, both reaching `receive()`:
 """
 import difflib
 import email
-import hmac
 import re
 from email import policy
 from email.utils import getaddresses, parseaddr
@@ -141,6 +140,34 @@ def apply(session, doc: m.Document, route: dict) -> None:
     session.expire(doc, ["tags"])
 
 
+def mail_text(msg) -> str:
+    part = None
+    try:
+        part = msg.get_body(preferencelist=("plain", "html"))
+        text = part.get_content() if part is not None else ""
+    except (KeyError, LookupError, ValueError):
+        text = ""
+    if part is not None and part.get_content_type() == "text/html":
+        text = re.sub(r"<[^>]+>", " ", text)
+    return re.sub(r"[ \t]+", " ", re.sub(r"\n{3,}", "\n\n", text or "")).strip()
+
+
+def note_mail(docs: list, msg, dropped: list[str], with_text: bool) -> None:
+    """W7: what did not arrive is said on the documents of a mail ("2 attachments not taken: …"), and the mail's own
+    text is kept as a note when only the attachments are stored."""
+    lines = []
+    if dropped:
+        lines.append(f"{len(dropped)} attachment(s) not taken: " + "; ".join(dropped))
+    if with_text:
+        text = mail_text(msg)
+        if text:
+            lines.append("Mail text:\n" + text[:5000])
+    if not lines:
+        return
+    for d in docs:
+        d.note = "\n\n".join(x for x in [d.note, *lines] if x)
+
+
 def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope_to: list[str] | None = None) -> dict:
     """One message from the own receiver: route by address, check the sender, store attachments (or the mail)."""
     from .service import add_document, audit
@@ -162,24 +189,27 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
         ctx.session.commit()
         raise CommandError("Sender not allowed for this address.", 403)
     subject = (msg["Subject"] or "(ohne Betreff)").strip()[:250]
-    made = []
+    made, dropped = [], []
     for i, att in enumerate(msg.iter_attachments(), 1):
         data = att.get_payload(decode=True) or b""
         if not data:
             continue
+        name = att.get_filename() or f"anhang{i}"
         try:
-            made.append(add_document(ctx.session, data, att.get_filename() or f"anhang{i}", att.get_content_type(), "inbox",
-                                     source="mail", space_id=route["space_id"]))
-        except CommandError:
-            continue  # duplicates and rejected files: the rest of the mail still counts
+            made.append(add_document(ctx.session, data, name, att.get_content_type(), "inbox", source="mail", space_id=route["space_id"]))
+        except CommandError as exc:
+            if exc.status != 409:  # duplicates are no loss; refused and quarantined files are named on the documents
+                dropped.append(f"{name}: {exc}")
+    stored_mail = not made
     if not made:
         made.append(add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", "inbox", source="mail", title=subject,
                                  space_id=route["space_id"]))
+    note_mail(made, msg, dropped, with_text=not stored_mail)
     for d in made:
         d.fields = {**(d.fields or {}), "mail_from": parseaddr(sender)[1], "mail_subject": subject, "mail_to": locals_[0]}
         apply(ctx.session, d, route)
     audit(ctx.session, "inbox", "inbox_receive", None, {"to": locals_[0], "documents": [d.id for d in made], "tags": route["tags"],
-                                                         "unknown": route["unknown"]})
+                                                         "unknown": route["unknown"], "dropped": len(dropped)})
     return {"documents": [d.id for d in made], **route}
 
 
@@ -206,18 +236,16 @@ class AddressOut(s.BaseModel):
 @command("inbox.settings", "Mail-in addresses: domain and allowed senders per person", input=s.Empty, output=InboxSettings,
          method="GET", path="/inbox")
 def get_settings(ctx: Context, p: s.Empty) -> InboxSettings:
-    return InboxSettings(**{k: v for k, v in settings_of(ctx.session).items() if k in InboxSettings.model_fields})
+    from .auth import is_admin
+    cfg = {k: v for k, v in settings_of(ctx.session).items() if k in InboxSettings.model_fields}
+    if ctx.user_id and not is_admin(ctx.session, ctx.user_id):  # S10: a person sees only their own allowed senders
+        cfg["senders"] = {k: v for k, v in (cfg.get("senders") or {}).items() if k == ctx.user_id}
+    return InboxSettings(**cfg)
 
 
 @command("inbox.save", "Set the mail-in domain and the allowed senders (administration)", input=InboxSettings, output=InboxSettings,
-         method="POST", path="/inbox", kind="write")
+         method="POST", path="/inbox", kind="write", admin=True, people_only=True)
 def save_settings(ctx: Context, p: InboxSettings) -> InboxSettings:
-    from .auth import User
-    from .config import settings
-    if ctx.via == "mcp":
-        raise CommandError("Mail-in is set up by people only.", 403)
-    if settings.auth != "none" and ctx.user_id and not getattr(ctx.session.get(User, ctx.user_id), "is_admin", False):
-        raise CommandError("Only the administration sets up mail-in.", 403)
     dom = p.domain.strip().lower()
     if dom and not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", dom):
         raise CommandError("domain: e.g. docs.example.com")
@@ -249,8 +277,8 @@ def token() -> str:
 
 def token_ok(value: str | None) -> bool:
     import os
-    want = os.environ.get("DOCS_INBOX_TOKEN") or token()
-    return bool(value) and hmac.compare_digest(value, want)
+    from .tokens import ascii_equal
+    return ascii_equal(value, os.environ.get("DOCS_INBOX_TOKEN") or token())
 
 
 # --- intake codes: one personal link per person for the intake port -----------------------------------------------
@@ -276,8 +304,9 @@ def code_for(session, user_id: str, rotate: bool = False) -> str:
 
 def user_of_code(session, code: str):
     from .auth import User
+    from .tokens import ascii_equal
     for uid, c in _codes(session).items():
-        if hmac.compare_digest(c, code):
+        if ascii_equal(c, code):
             u = session.get(User, uid)
             return u if u is not None and u.active else None
     return None
@@ -301,10 +330,8 @@ def my_link(ctx: Context, p: s.Empty) -> IntakeOut:
 
 
 @command("intake.rotate", "Make a new intake link (the old one stops working)", input=s.Empty, output=IntakeOut,
-         method="POST", path="/intake-link", kind="write")
+         method="POST", path="/intake-link", kind="write", people_only=True)
 def rotate(ctx: Context, p: s.Empty) -> IntakeOut:
     from .auth import seed
-    if ctx.via == "mcp":
-        raise CommandError("Intake links are changed by people only.", 403)
     code_for(ctx.session, ctx.user_id or seed(ctx.session).id, rotate=True)
     return my_link(ctx, s.Empty())

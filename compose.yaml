@@ -23,6 +23,7 @@ services:
       DOCS_BACKUP_DIR: /backups
       # Reverse proxy (Caddy, Nginx Proxy Manager): its address or network, so client addresses are taken from it
       FORWARDED_ALLOW_IPS: ${DOCS_TRUSTED_PROXIES:-127.0.0.1}
+      DOCS_INTERNAL_SOCKET: /run/docs-intake/docs.sock
       DOCS_IMPORT_DIR: /import
       # rclone targets (OneDrive/SharePoint, S3, SFTP …): `docker compose exec docs rclone config` writes it here
       RCLONE_CONFIG: /data/rclone.conf
@@ -37,11 +38,13 @@ services:
       # Import (Settings › Import), read-only: a Paperless-ngx export (document_exporter) and Papra's app-data folder.
       - ${PAPERLESS_IMPORT_DIR:-./import/paperless}:/import/paperless:ro
       - ${PAPRA_IMPORT_DIR:-./import/papra}:/import/papra:ro
+      # Intake port and mail receiver reach Docs only through this socket (internal listener: intake routes only)
+      - intake-socket:/run/docs-intake
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [default, ai, sandbox, intake, db]
+    networks: [default, ai, sandbox, db]
     depends_on:
       db: { condition: service_healthy, required: false }
 
@@ -96,11 +99,12 @@ services:
     command: ["python", "-m", "app.intake_server"]
     environment:
       DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:-}
-      DOCS_INTERNAL_URL: http://docs:8080
+      DOCS_INTERNAL_SOCKET: /run/docs-intake/docs.sock
       DOCS_MAX_UPLOAD_MB: ${DOCS_MAX_UPLOAD_MB:-100}
       FORWARDED_ALLOW_IPS: ${DOCS_TRUSTED_PROXIES:-127.0.0.1}
     ports:
       - "${DOCS_INTAKE_BIND:-0.0.0.0}:${DOCS_INTAKE_PORT:-8091}:8091"
+    volumes: [intake-socket:/run/docs-intake]
     networks: [intake]
     read_only: true
     tmpfs: [/tmp]
@@ -118,11 +122,12 @@ services:
     environment:
       DOCS_INBOX_DOMAIN: ${DOCS_INBOX_DOMAIN:-}
       DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:-}
-      DOCS_INTERNAL_URL: http://docs:8080
+      DOCS_INTERNAL_SOCKET: /run/docs-intake/docs.sock
       DOCS_MX_TLS_CERT: ${DOCS_MX_TLS_CERT:-}
       DOCS_MX_TLS_KEY: ${DOCS_MX_TLS_KEY:-}
     ports:
       - "${DOCS_MX_BIND:-0.0.0.0}:25:2525"
+    volumes: [intake-socket:/run/docs-intake]
     networks: [intake]
     read_only: true
     tmpfs: [/tmp]
@@ -202,13 +207,16 @@ networks:
   # Internal network of the sandbox: no way out. Docs, the sandbox, the virus scanner and the AI-OCR are in it.
   sandbox:
     internal: true
-  # Intake port and mail receiver talk only to Docs.
+  # Intake port, mail receiver and the reverse proxy; Docs is not in it (it is reached only through intake-socket).
   intake: {}
   # Only Docs reaches the database.
   db:
     internal: true
 
 volumes:
+  # Unix socket between Docs and the intake port / mail receiver: in memory, only for the docs user (uid 10001).
+  intake-socket:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=1m,uid=10001,mode=0700"}
   docs-data:
   pgdata:
   caddy-data:
