@@ -14,7 +14,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint, func, select
+from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from . import models as m
@@ -199,17 +199,18 @@ def deadlines(session, today: date | None = None) -> list[tuple["Contract", str,
 
 
 def daily(session) -> int:
-    """Remind once per contract and date: notice period ending (6 weeks before) or contract ending (3 months before)."""
+    """Remind once per contract and date: notice period ending (6 weeks before) or contract ending (3 months before).
+    The reminder is recorded (own table, S6) and committed before it is sent, so a failure never sends it twice."""
     from . import notify
     n = 0
     for c, what, when in deadlines(session):
-        key = f"contract_reminded:{c.id}:{what}:{when.isoformat()}"
-        if session.get(m.Setting, key) is not None:
+        if session.get(m.ContractReminder, (c.id, what, when)) is not None:
             continue
+        session.add(m.ContractReminder(contract_id=c.id, what=what, day=when, sent_at=datetime.now(timezone.utc)))
+        session.commit()
         notify.send(session, notify.recipients(session, c.space_id),
                     notify.Note(subject=f"Vertrag: {what}", lines=[f"{c.name} ({c.provider or ''}): {what} am {when:%d.%m.%Y}"],
                                 url=f"{notify.base_url()}/accounts?contract={c.id}"))
-        session.add(m.Setting(key=key, value={"at": date.today().isoformat()}))
         n += 1
     session.commit()
     return n

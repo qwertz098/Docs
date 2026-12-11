@@ -15,12 +15,9 @@ A workflow = trigger + conditions + actions, stored as data and edited by people
 Documents owned by an ERP are skipped: the ERP runs its own processes. "Invoice to pay" ships as a template of three
 workflows (recognise, remind, paid button) that people change, switch off or delete.
 """
-import hashlib
-import hmac
 import os
 import re
 import smtplib
-import time
 import uuid
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
@@ -176,43 +173,76 @@ def _last(session, key: str, value: str | None = None) -> str | None:
     return value
 
 
+DATE_COLUMNS = {"due_date": m.Document.due_date, "doc_date": m.Document.doc_date, "destroy_after": m.Document.destroy_after}
+
+
 def daily(session, now: datetime | None = None) -> int:
-    """Called every minute by the job loop. Date triggers: once a day per workflow and document, from `hour`.
-    Schedule triggers: once per rhythm slot over all matching documents."""
+    """Called every minute by the job loop; each workflow runs at most once a day (P2). Date triggers: from `hour`,
+    the documents whose date is due (found by SQL for date columns), each once a day. Schedule triggers: once per
+    rhythm slot over all matching documents. A failing workflow does not stop the others."""
+    import logging
     now = now or datetime.now()
     today = now.date()
     ctx = Context(session, "workflow", "ui")
     n = 0
-    for wf in session.scalars(select(Workflow).where(Workflow.enabled.is_(True))):
+    for wf in list(session.scalars(select(Workflow).where(Workflow.enabled.is_(True)))):
         t = wf.trigger or {}
-        if t.get("type") == "schedule":
-            key = f"wf_last:{wf.id}"
-            if _due_schedule(t, now) and _last(session, key) != today.isoformat():
-                docs = [d for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_(None))) if matches(wf, d)]
-                if docs:
-                    from .service import audit
-                    audit(session, "workflow", "workflow", None, {"workflow": wf.name, "documents": len(docs), "notes": digest(session, wf, docs)})
-                    n += 1
-                _last(session, key, today.isoformat())
+        if t.get("type") not in ("schedule", "date"):
             continue
-        if t.get("type") != "date" or now.hour < int(t.get("hour", 8)):
+        key = f"wf_last:{wf.id}"
+        if _last(session, key) == today.isoformat():
             continue
-        field, days = t.get("field", "due_date"), int(t.get("days", 0))
-        for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_(None))):
-            when = _value(d, field)
-            if isinstance(when, str):
-                try:
-                    when = date.fromisoformat(when)
-                except ValueError:
-                    continue
-            key = f"_wf_{wf.id[:8]}"
-            if not isinstance(when, date) or when > today + timedelta(days=days) or (d.fields or {}).get(key) == today.isoformat():
+        if t.get("type") == "schedule" and not _due_schedule(t, now):
+            continue
+        if t.get("type") == "date" and now.hour < int(t.get("hour", 8)):
+            continue
+        try:
+            n += _run_schedule(session, wf) if t.get("type") == "schedule" else _run_date(session, ctx, wf, t, today)
+            _last(session, key, today.isoformat())
+            session.commit()
+        except Exception as exc:  # noqa: BLE001
+            session.rollback()
+            logging.getLogger("docs.workflows").warning("workflow %s: %s", wf.name, exc)
+    return n
+
+
+def _candidates(session, wf: Workflow):
+    q = select(m.Document).where(m.Document.deleted_at.is_(None), m.Document.owner_app == "docs")
+    if wf.space_id:
+        q = q.where(m.Document.space_id == wf.space_id)
+    return q
+
+
+def _run_schedule(session, wf: Workflow) -> int:
+    docs = [d for d in session.scalars(_candidates(session, wf)) if matches(wf, d)]
+    if not docs:
+        return 0
+    from .service import audit
+    audit(session, "workflow", "workflow", None, {"workflow": wf.name, "documents": len(docs), "notes": digest(session, wf, docs)})
+    return 1
+
+
+def _run_date(session, ctx: Context, wf: Workflow, t: dict, today: date) -> int:
+    field, days = t.get("field", "due_date"), int(t.get("days", 0))
+    q = _candidates(session, wf)
+    col = DATE_COLUMNS.get(field)
+    if col is not None:  # only due documents leave the database
+        q = q.where(col.is_not(None), col <= today + timedelta(days=days))
+    n = 0
+    for d in session.scalars(q):
+        when = _value(d, field)
+        if isinstance(when, str):
+            try:
+                when = date.fromisoformat(when)
+            except ValueError:
                 continue
-            if matches(wf, d):
-                run_actions(ctx, wf, d)
-                d.fields = {**(d.fields or {}), key: today.isoformat()}
-                n += 1
-    session.commit()
+        key = f"_wf_{wf.id[:8]}"
+        if not isinstance(when, date) or when > today + timedelta(days=days) or (d.fields or {}).get(key) == today.isoformat():
+            continue
+        if matches(wf, d):
+            run_actions(ctx, wf, d)
+            d.fields = {**(d.fields or {}), key: today.isoformat()}
+            n += 1
     return n
 
 
@@ -280,24 +310,15 @@ def send_mail(to: str, subject: str, text: str) -> None:
         smtp.send_message(msg)
 
 
-def _key() -> bytes:
-    from .auth import _secret
-    return hashlib.sha256(b"action:" + _secret()).digest()
-
-
 def action_token(doc_id: str, workflow_id: str, days: int = LINK_DAYS) -> str:
-    exp = str(int(time.time()) + days * 86400)
-    sig = hmac.new(_key(), f"{doc_id}|{workflow_id}|{exp}".encode(), hashlib.sha256).hexdigest()[:32]
-    return f"{doc_id}.{workflow_id}.{exp}.{sig}"
+    from .tokens import sign
+    return sign("action", doc_id, workflow_id, seconds=days * 86400)
 
 
 def read_token(token: str) -> tuple[str, str] | None:
-    try:
-        doc_id, wf_id, exp, sig = token.split(".")
-    except ValueError:
-        return None
-    good = hmac.new(_key(), f"{doc_id}|{wf_id}|{exp}".encode(), hashlib.sha256).hexdigest()[:32]
-    return (doc_id, wf_id) if hmac.compare_digest(sig, good) and int(exp) >= time.time() else None
+    from .tokens import verify
+    parts = verify("action", token, 2)
+    return (parts[0], parts[1]) if parts else None
 
 
 # --- template ------------------------------------------------------------------------------------------------------
@@ -392,7 +413,22 @@ def _check(p: WorkflowIn) -> None:
 
 @command("workflow.list", "Workflows (trigger, conditions, actions)", input=s.Empty, output=WorkflowList, method="GET", path="/workflows")
 def list_workflows(ctx: Context, p: s.Empty) -> WorkflowList:
-    return WorkflowList(items=[_out(w) for w in ctx.session.scalars(select(Workflow).order_by(Workflow.position, Workflow.name))])
+    from . import auth
+    mine = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id else None
+    return WorkflowList(items=[_out(w) for w in ctx.session.scalars(select(Workflow).order_by(Workflow.position, Workflow.name))
+                               if mine is None or not w.space_id or w.space_id in mine])
+
+
+def _may_edit(ctx: Context, space_id: str | None) -> None:
+    """A workflow of one space: who may write there; a workflow for all spaces is shared: administrators when several
+    people use Docs (S10)."""
+    from . import auth
+    if ctx.user_id is None:
+        return
+    if space_id:
+        auth.require(ctx, space_id, write=True)
+    elif not auth.is_admin(ctx.session, ctx.user_id) and auth.several_people(ctx.session):
+        raise CommandError("Workflows for all spaces are changed by an administrator.", 403, code="admin_required")
 
 
 @command("workflow.save", "Create or change a workflow (agents: proposal only)", input=WorkflowIn, output=WorkflowOut,
@@ -403,6 +439,9 @@ def save_workflow(ctx: Context, p: WorkflowIn) -> WorkflowOut:
     w = ctx.session.get(Workflow, p.id) if p.id else Workflow()
     if w is None:
         raise CommandError("Workflow not found.", 404)
+    if p.id:
+        _may_edit(ctx, w.space_id)
+    _may_edit(ctx, p.space_id)
     for k in ("name", "enabled", "position", "trigger", "conditions", "actions", "space_id"):
         setattr(w, k, getattr(p, k))
     ctx.session.add(w)
@@ -416,7 +455,10 @@ def delete_workflow(ctx: Context, p: s.IdIn) -> s.Ok:
     w = ctx.session.get(Workflow, p.id)
     if w is None:
         raise CommandError("Workflow not found.", 404)
+    _may_edit(ctx, w.space_id)
+    from .service import audit
     ctx.session.delete(w)
+    audit(ctx.session, ctx.actor, "workflow_delete", None, {"name": w.name})
     return s.Ok()
 
 

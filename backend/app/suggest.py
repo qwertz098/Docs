@@ -8,7 +8,6 @@ from datetime import date
 
 import httpx
 
-from .config import settings
 
 _IBAN = re.compile(r"\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?)\b")
 _DATE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b|\b(\d{4})-(\d{2})-(\d{2})\b")
@@ -82,14 +81,33 @@ def words(text: str) -> set[str]:
     return set(_WORD.findall(_fold(text)))
 
 
+REGEX_MAX, REGEX_TEXT = 200, 50_000
+_NESTED = re.compile(r"\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*[+*{]")  # (a+)+, (x*)*, (\w+){2,}: catastrophic backtracking
+
+
+def regex_problem(pattern: str) -> str | None:
+    """Why a matching rule (regular expression) is refused: too long, nested repetition, or invalid."""
+    if len(pattern) > REGEX_MAX:
+        return f"at most {REGEX_MAX} characters"
+    if _NESTED.search(pattern) or re.search(r"\\[1-9]", pattern):
+        return "no nested repetition or back references (they can take very long)"
+    try:
+        re.compile(pattern)
+    except re.error as exc:
+        return str(exc)
+    return None
+
+
 def matches(item: dict, text_folded: str, text_words: set[str]) -> bool:
     """item: {name, match, matching}. `auto` uses the learned words of the item (`learned`), else its name."""
     how, pattern = item.get("matching") or "auto", (item.get("match") or "").strip()
     if how == "none":
         return False
     if how == "regex":
-        try:
-            return bool(pattern) and re.search(pattern, text_folded, re.I) is not None
+        if not pattern or regex_problem(pattern):
+            return False
+        try:  # length-limited pattern on a length-limited text: one slow rule cannot stall every new document
+            return re.search(pattern, text_folded[:REGEX_TEXT], re.I) is not None
         except re.error:
             return False
     if how == "exact":
