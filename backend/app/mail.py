@@ -341,18 +341,33 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                 if not docs and dropped:  # nothing stored: keep the mail itself so the text and the note are not lost
                     docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail",
                                               title=subject, space_id=b.space_id), "mail"))
-                from . import inbox as _inbox
-                _inbox.note_mail([d for d, _ in docs], msg, dropped, with_text=not b.store_mail)
                 from . import inbox
                 icfg = inbox.settings_of(ctx.session)
                 local = (inbox.addresses_for(icfg, msg) or [None])[0]
-                route = inbox.parse_local(ctx.session, local, sender, icfg) if local else None
-                if route and (route["user_id"] is None or not inbox.sender_allowed(icfg, route["user_id"], sender)):
-                    route = None  # catch-all: unknown senders are filed plainly, the address decides nothing
+                route = inbox.plan(ctx.session, icfg, msg, sender, local)
+                inbox.note_mail([d for d, _ in docs], msg, dropped, with_text=not b.store_mail, text=route["text"])
+                if route["how"] in ("refuse", "none"):
+                    # catch-all or a plain mailbox: unknown senders and refused markers are filed plainly in the
+                    # mailbox's own space, the address or the @name decides nothing (never with someone else)
+                    if route["markers"]:
+                        for d, _ in docs:
+                            d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(route['markers'])}: unclear or not allowed for this sender."] if x)
+                    route = None
+                elif route["how"] == "shared" and route["route"] == "hold":
+                    route = {**route, "how": "kept"}  # a refused @name in a mailbox: it stays in the mailbox's space
+                    for d, _ in docs:
+                        d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(route['markers'])}: unclear or not allowed for this sender."] if x)
+                subject = (route["subject"] if route else subject) or subject
                 for d, part in docs:
                     if route:
-                        inbox.apply(ctx.session, d, route)
-                        d.fields = {**(d.fields or {}), "mail_to": local}
+                        if route["how"] in ("marker", "shared", "address") and route["space_id"] and d.space_id != route["space_id"]:
+                            from . import routing
+                            routing.place(ctx.session, d, route["space_id"], route["recipient"], letter=route["how"] == "shared")
+                        inbox.apply(ctx.session, d, {**route, "space_id": None})
+                        if local:
+                            d.fields = {**(d.fields or {}), "mail_to": local}
+                    if part == "mail" and route:
+                        d.title = subject[:300]
                     ctx.session.add(m.MailRef(document_id=d.id, mailbox_id=b.id, uid=uid, uid_validity=validity, message_id=message_id, part=part))
                     d.fields = {**(d.fields or {}), "mail_from": sender, "mail_subject": subject}
                     if b.sync_tags:

@@ -26,9 +26,41 @@ from .commands import CommandError, Context, command
 MAX_MESSAGE = 40 * 1024 * 1024
 
 
+SHARED_DEFAULT = ["eingang", "inbox"]
+
+
 def settings_of(session) -> dict:
+    """The mail-in settings. Per person two lists (Kristian 2026-12-11: „Jeder Nutzer kann mehrere zulässige
+    Mailadressen als Absender hinterlegen“): `own` addresses (unique across people; they say who forwards a mail) and
+    `allowed` senders (external addresses or @domain, may overlap). Settings from before the split kept one list
+    `senders`: it becomes `allowed`, and an address equal to the person's account e-mail also `own`."""
     row = session.get(m.Setting, "inbox")
-    return {"domain": "", "senders": {}, "require_sender": True, **(row.value if row is not None and row.value else {})}
+    raw = dict(row.value) if row is not None and row.value else {}
+    cfg = {"domain": "", "require_sender": True, "shared_addresses": list(SHARED_DEFAULT), **raw}
+    if "allowed" not in raw:
+        from .auth import User
+        legacy = raw.get("senders") or {}
+        cfg["allowed"] = {uid: list(lst) for uid, lst in legacy.items()}
+        own = {}
+        for uid, lst in legacy.items():
+            u = session.get(User, uid)
+            mail = (u.email or "").strip().lower() if u else ""
+            if mail and mail in {a.strip().lower() for a in lst}:
+                own[uid] = [mail]
+        cfg["own"] = own
+    cfg.setdefault("own", {})
+    cfg.pop("senders", None)
+    return cfg
+
+
+def _store(session, cfg: dict) -> None:
+    value = {k: cfg[k] for k in ("domain", "require_sender", "shared_addresses", "own", "allowed")}
+    row = session.get(m.Setting, "inbox")
+    if row is None:
+        session.add(m.Setting(key="inbox", value=value))
+    else:
+        row.value = value
+    session.flush()
 
 
 def _fold(t: str) -> str:
@@ -55,7 +87,8 @@ def parse_local(session, local: str, sender: str | None = None, cfg: dict | None
     The person is the last part of the address (typos allowed). If none matches: the one person whose allowed senders
     include the sender, or the only person of a one-person Docs; otherwise nobody (user_id None) and the mail is
     refused, so a mistyped address never lands with someone else."""
-    from .auth import Membership, Space, User, personal_space, seed
+    from .auth import Space, User, personal_space, seed
+    from .auth import writable as auth_writable
     parts = [p for p in re.split(r"[+]", local.strip()) if p]
     users = {}
     for u in session.scalars(select(User).where(User.active.is_(True))):
@@ -73,8 +106,7 @@ def parse_local(session, local: str, sender: str | None = None, cfg: dict | None
         user = next(iter(people)) if len(people) == 1 else (seed(session) if not people else None)
     if user is None:
         return {"user_id": None, "user": None, "space_id": None, "space": None, "tags": [], "unknown": parts, "corrected": {}}
-    writable = {personal_space(session, user).id} | {x.space_id for x in session.scalars(select(Membership).where(
-        Membership.user_id == user.id, Membership.access == "write"))}
+    writable = {personal_space(session, user).id} | set(auth_writable(session, user.id))  # incl. groups
     spaces = {_fold(sp.name): sp for sp in session.scalars(select(Space).where(Space.id.in_(writable), Space.kind == "entity"))}
     tags = {_fold(t.name): t for t in session.scalars(select(m.Tag))}
     space, found, unknown, corrected = None, [], [], {}
@@ -110,11 +142,31 @@ def addresses_for(cfg: dict, msg) -> list[str]:
 
 
 def sender_allowed(cfg: dict, user_id: str, sender: str) -> bool:
+    """The person's own addresses and allowed senders (a whole domain as "@firma.de")."""
     if not cfg.get("require_sender", True):
         return True
-    allowed = {a.strip().lower() for a in (cfg.get("senders") or {}).get(user_id, []) if a.strip()}
+    allowed = {a.strip().lower() for a in [*(cfg.get("own") or {}).get(user_id, []), *(cfg.get("allowed") or {}).get(user_id, [])] if a.strip()}
     addr = parseaddr(sender)[1].lower()
-    return addr in allowed or ("@" + addr.split("@")[-1]) in allowed  # a whole domain as "@firma.de"
+    return addr in allowed or ("@" + addr.split("@")[-1]) in allowed
+
+
+def sender_known(cfg: dict, sender: str) -> bool:
+    """Someone's own address or allowed sender (the shared-inbox address takes mail from these)."""
+    return any(sender_allowed(cfg, uid, sender) for uid in {*(cfg.get("own") or {}), *(cfg.get("allowed") or {})}) \
+        or not cfg.get("require_sender", True)
+
+
+def person_of(session, cfg: dict, sender: str):
+    """Who forwards a mail: the active person whose own addresses contain the sender (unique across people)."""
+    from .auth import User
+    addr = parseaddr(sender or "")[1].lower()
+    if not addr:
+        return None
+    for uid, lst in (cfg.get("own") or {}).items():
+        if addr in {a.strip().lower() for a in lst}:
+            u = session.get(User, uid)
+            return u if u is not None and u.active else None
+    return None
 
 
 def apply(session, doc: m.Document, route: dict) -> None:
@@ -140,6 +192,155 @@ def apply(session, doc: m.Document, route: dict) -> None:
     session.expire(doc, ["tags"])
 
 
+# --- forwarding markers: "Fwd: Stromrechnung @kristian #steuer" ---------------------------------------------------
+# Kristian 2026-12-11: „Beim mailanbieter mailanfang und Betreff mit @name für Zuordnung nutzen die man beim weiterleiten
+# reinschreibt“. Only honoured when the sender is someone's own address; @target only where that person may write.
+
+_AT = re.compile(r"(?<![\w.@&])@([^\W_][\w.\-]{0,79})", re.UNICODE)
+_HASH = re.compile(r"(?<![\w&#/])#([^\W_][\w\-/]{0,79})", re.UNICODE)
+_QUOTE_START = re.compile(r"^\s*(>|-{2,}.*(original|forward|weitergeleitet|ursprüngliche|message|nachricht).*|begin forwarded message|"
+                          r"(von|from|de|da|发件人|差出人)\s*:|on .* wrote:|am .* schrieb .*:)", re.IGNORECASE)
+
+
+def _head_lines(text: str, limit: int = 5) -> tuple[list[str], int]:
+    """The first non-empty lines of the mail body, before any quoted or forwarded part; and where they end."""
+    lines = (text or "").splitlines()
+    out, end = [], 0
+    for i, line in enumerate(lines):
+        if _QUOTE_START.match(line):
+            break
+        if line.strip():
+            out.append(line)
+            end = i + 1
+            if len(out) >= limit:
+                break
+    return out, end
+
+
+def markers(subject: str, text: str) -> dict:
+    """@names and #tags from the subject and the beginning of the body; both come back without the markers."""
+    head, end = _head_lines(text)
+    names, tags = [], []
+    for part in [subject or "", *head]:
+        names += [x.rstrip(".-") for x in _AT.findall(part)]
+        tags += [x.rstrip("-/") for x in _HASH.findall(part)]
+
+    def strip(t: str) -> str:
+        return re.sub(r"[ \t]{2,}", " ", _HASH.sub("", _AT.sub("", t))).strip()
+    lines = (text or "").splitlines()
+    body = "\n".join([strip(x) for x in lines[:end]] + lines[end:]).strip() if (names or tags) else (text or "")
+    return {"names": list(dict.fromkeys(n for n in names if n)), "tags": list(dict.fromkeys(t for t in tags if t)),
+            "subject": strip(subject or "") if (names or tags) else (subject or ""), "text": body}
+
+
+def resolve_target(session, names: list[str]) -> tuple[object | None, str | None]:
+    """The one space the @names mean (a person's personal space or an entity), typo-tolerant; (None, reason) when
+    unknown, ambiguous or pointing at more than one target."""
+    from .auth import Space, User, personal_space
+    cands: dict[str, list] = {}
+    for u in session.scalars(select(User).where(User.active.is_(True))):
+        sp = personal_space(session, u)
+        for k in {_fold(u.login), _fold(u.name)}:
+            cands.setdefault(k, []).append(sp)
+    for sp in session.scalars(select(Space).where(Space.kind == "entity")):
+        cands.setdefault(_fold(sp.name), []).append(sp)
+    found = {}
+    for name in names:
+        w = _fold(name)
+        hits = cands.get(w)
+        if not hits:
+            close = difflib.get_close_matches(w, list(cands), n=2, cutoff=0.8 if len(w) >= 6 else 0.75) if len(w) >= 4 else []
+            if len(close) > 1 and difflib.SequenceMatcher(None, w, close[0]).ratio() - difflib.SequenceMatcher(None, w, close[1]).ratio() < 0.1:
+                return None, "ambiguous"
+            hits = cands.get(close[0]) if close else None
+        if not hits:
+            return None, "unknown"
+        if len({h.id for h in hits}) > 1:
+            return None, "ambiguous"
+        found[hits[0].id] = hits[0]
+    if len(found) != 1:
+        return None, "ambiguous" if found else "unknown"
+    return next(iter(found.values())), None
+
+
+def tag_words(session, words: list[str]) -> dict:
+    """Words read as existing tags (typos forgiven); the rest only as suggestions."""
+    tags = {_fold(t.name): t for t in session.scalars(select(m.Tag))}
+    found, unknown, corrected = [], [], {}
+    for word in words:
+        t = _close(word, tags)
+        if t is not None:
+            found.append(t.name)
+            if _fold(t.name) != _fold(word):
+                corrected[word] = t.name
+        else:
+            unknown.append(word)
+    return {"tags": list(dict.fromkeys(found)), "unknown": unknown, "corrected": corrected}
+
+
+def shared_on(cfg: dict) -> bool:
+    return bool(cfg.get("shared_addresses"))
+
+
+def is_shared_local(cfg: dict, local: str | None) -> bool:
+    parts = [p for p in re.split(r"[+]", (local or "").strip().lower()) if p]
+    return bool(parts) and parts[-1] in {a.strip().lower() for a in cfg.get("shared_addresses") or []}
+
+
+def plan(session, cfg: dict, msg, sender: str, local: str | None) -> dict:
+    """Where a mail goes. Precedence: an explicit @marker (from someone's own address, only into a space that person
+    may write) > the person in the address > the shared-inbox address. Result keys: `how` (marker | address | shared |
+    refuse | none), `space_id`, `route` (True: the letter decides, "hold": shared inbox without auto-assignment),
+    `recipient`, `tags`/`unknown`/`corrected`, `user_id`, `why`, plus the cleaned `subject` and `text`."""
+    from .auth import writable
+    from . import routing
+    subject = (msg["Subject"] or "").strip()
+    mk = markers(subject, mail_text(msg))
+    forwarder = person_of(session, cfg, sender)
+    names, mtags = (mk["names"], mk["tags"]) if forwarder is not None else ([], [])
+    out = {"how": "none", "space_id": None, "route": False, "recipient": None, "tags": [], "unknown": [], "corrected": {},
+           "user_id": forwarder.id if forwarder else None, "why": None, "subject": mk["subject"] if forwarder else subject,
+           "text": mk["text"] if forwarder else mail_text(msg), "markers": names}
+    if mtags:
+        out.update(tag_words(session, mtags))
+    if names:
+        target, why = resolve_target(session, names)
+        if target is not None and target.id in writable(session, forwarder.id):
+            out.update(how="marker", space_id=target.id,
+                       recipient={"space_id": target.id, "name": target.name, "kind": "person" if target.kind == "personal" else "entity",
+                                  "sure": True, "by": "marker", "candidates": []})
+            return out
+        why = why or "not_allowed"
+        if shared_on(cfg):
+            out.update(how="shared", space_id=routing.inbox_space(session, create=True).id, route="hold", why=why)
+        else:
+            out.update(how="refuse", why=why)
+        return out
+    if local and is_shared_local(cfg, local) and shared_on(cfg):
+        if not sender_known(cfg, sender):
+            out.update(how="refuse", why="sender")
+            return out
+        extra = [p for p in re.split(r"[+]", local) if p][:-1]
+        if extra:
+            r = tag_words(session, extra)
+            out["tags"] = list(dict.fromkeys(out["tags"] + r["tags"]))
+            out["unknown"] = list(dict.fromkeys(out["unknown"] + r["unknown"]))
+            out["corrected"] = {**out["corrected"], **r["corrected"]}
+        out.update(how="shared", space_id=routing.inbox_space(session, create=True).id, route=True)
+        return out
+    if local:
+        r = parse_local(session, local, sender, cfg)
+        if r["user_id"] is None:
+            out.update(how="refuse", why="no_person")
+        elif not sender_allowed(cfg, r["user_id"], sender):
+            out.update(how="refuse", why="sender")
+        else:
+            out.update(how="address", space_id=r["space_id"], user_id=r["user_id"], tags=list(dict.fromkeys(r["tags"] + out["tags"])),
+                       unknown=list(dict.fromkeys(r["unknown"] + out["unknown"])), corrected={**r["corrected"], **out["corrected"]},
+                       user=r["user"], space=r["space"])
+    return out
+
+
 def mail_text(msg) -> str:
     part = None
     try:
@@ -152,14 +353,14 @@ def mail_text(msg) -> str:
     return re.sub(r"[ \t]+", " ", re.sub(r"\n{3,}", "\n\n", text or "")).strip()
 
 
-def note_mail(docs: list, msg, dropped: list[str], with_text: bool) -> None:
+def note_mail(docs: list, msg, dropped: list[str], with_text: bool, text: str | None = None) -> None:
     """W7: what did not arrive is said on the documents of a mail ("2 attachments not taken: …"), and the mail's own
     text is kept as a note when only the attachments are stored."""
     lines = []
     if dropped:
         lines.append(f"{len(dropped)} attachment(s) not taken: " + "; ".join(dropped))
     if with_text:
-        text = mail_text(msg)
+        text = mail_text(msg) if text is None else text
         if text:
             lines.append("Mail text:\n" + text[:5000])
     if not lines:
@@ -169,7 +370,8 @@ def note_mail(docs: list, msg, dropped: list[str], with_text: bool) -> None:
 
 
 def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope_to: list[str] | None = None) -> dict:
-    """One message from the own receiver: route by address, check the sender, store attachments (or the mail)."""
+    """One message from the own receiver: decide where it goes (markers, address, shared inbox, see `plan`), check the
+    sender, store attachments (or the mail)."""
     from .service import add_document, audit
     if len(raw) > MAX_MESSAGE:
         raise CommandError("The message is too large.", 413)
@@ -179,46 +381,64 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
     if not cfg["domain"] or not locals_:
         raise CommandError("Not for this inbox.", 404)
     sender = envelope_from or (msg["From"] or "")
-    route = parse_local(ctx.session, locals_[0], sender, cfg)
-    if route["user_id"] is None:
-        audit(ctx.session, "inbox", "inbox_reject", None, {"from": parseaddr(sender)[1], "to": locals_[0], "why": "no person"})
+    route = plan(ctx.session, cfg, msg, sender, locals_[0])
+    if route["how"] in ("refuse", "none"):
+        audit(ctx.session, "inbox", "inbox_reject", None, {"from": parseaddr(sender)[1], "to": locals_[0], "why": route["why"] or "no person",
+                                                            "markers": route["markers"]})
         ctx.session.commit()
-        raise CommandError("No person found in the address.", 403)
-    if not sender_allowed(cfg, route["user_id"], sender):
-        audit(ctx.session, "inbox", "inbox_reject", None, {"from": parseaddr(sender)[1], "to": locals_[0]})
-        ctx.session.commit()
-        raise CommandError("Sender not allowed for this address.", 403)
-    subject = (msg["Subject"] or "(ohne Betreff)").strip()[:250]
+        if route["why"] == "sender":
+            raise CommandError("Sender not allowed for this address.", 403, code="sender")
+        if route["why"] in ("ambiguous", "unknown", "not_allowed"):
+            raise CommandError("The @name in the mail is unclear or not allowed for this sender.", 403, code="marker_refused")
+        raise CommandError("No person found in the address.", 403, code="no_person")
+    subject = (route["subject"] or "(ohne Betreff)").strip()[:250]
     made, dropped = [], []
+    kw = {"space_id": route["space_id"], "route": route["route"], "recipient": route["recipient"]}
     for i, att in enumerate(msg.iter_attachments(), 1):
         data = att.get_payload(decode=True) or b""
         if not data:
             continue
         name = att.get_filename() or f"anhang{i}"
         try:
-            made.append(add_document(ctx.session, data, name, att.get_content_type(), "inbox", source="mail", space_id=route["space_id"]))
+            made.append(add_document(ctx.session, data, name, att.get_content_type(), "inbox", source="mail", **kw))
         except CommandError as exc:
             if exc.status != 409:  # duplicates are no loss; refused and quarantined files are named on the documents
                 dropped.append(f"{name}: {exc}")
     stored_mail = not made
     if not made:
-        made.append(add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", "inbox", source="mail", title=subject,
-                                 space_id=route["space_id"]))
-    note_mail(made, msg, dropped, with_text=not stored_mail)
+        made.append(add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", "inbox", source="mail", title=subject, **kw))
+    note_mail(made, msg, dropped, with_text=not stored_mail, text=route["text"])
     for d in made:
         d.fields = {**(d.fields or {}), "mail_from": parseaddr(sender)[1], "mail_subject": subject, "mail_to": locals_[0]}
-        apply(ctx.session, d, route)
-    audit(ctx.session, "inbox", "inbox_receive", None, {"to": locals_[0], "documents": [d.id for d in made], "tags": route["tags"],
-                                                         "unknown": route["unknown"], "dropped": len(dropped)})
-    return {"documents": [d.id for d in made], **route}
+        apply(ctx.session, d, {**route, "space_id": None})
+    audit(ctx.session, "inbox", "inbox_receive", None, {"to": locals_[0], "how": route["how"], "documents": [d.id for d in made],
+                                                         "tags": route["tags"], "unknown": route["unknown"], "dropped": len(dropped)})
+    return {"documents": [d.id for d in made], "how": route["how"], "user": route.get("user"), "space": route.get("space"),
+            "space_id": made[0].space_id if made else None, "tags": route["tags"], "unknown": route["unknown"], "corrected": route["corrected"]}
 
 
 # --- commands ------------------------------------------------------------------------------------------------------
 
 class InboxSettings(s.BaseModel):
     domain: str = s.Field("", description="Domain of the mail-in addresses, e.g. docs.example.com; empty = off")
-    senders: dict[str, list[str]] = s.Field({}, description="Per person id: allowed sender addresses (or @domain)")
     require_sender: bool = s.Field(True, description="Accept mail only from listed senders (strongly advised)")
+    shared_addresses: list[str] = s.Field(SHARED_DEFAULT, description="Local parts that go to the shared inbox (eingang@…, inbox@…); "
+                                                                       "empty = no shared-inbox address")
+    own: dict[str, list[str]] = s.Field({}, description="Per person id: own mail addresses (unique across people; who forwards)")
+    allowed: dict[str, list[str]] = s.Field({}, description="Per person id: allowed external senders (addresses or @domain)")
+    senders: dict[str, list[str]] | None = s.Field(None, description="Old single list per person; saved as allowed senders")
+
+
+class SendersIn(s.BaseModel):
+    user_id: str | None = s.Field(None, description="Whose lists (administrators: anyone; others: only their own)")
+    own: list[str] = s.Field([], description="Own mail addresses (each belongs to one person only)")
+    allowed: list[str] = s.Field([], description="Allowed senders: addresses or a whole domain as @firma.de")
+
+
+class SendersOut(s.BaseModel):
+    user_id: str
+    own: list[str]
+    allowed: list[str]
 
 
 class AddressIn(s.BaseModel):
@@ -233,31 +453,91 @@ class AddressOut(s.BaseModel):
     corrected: dict[str, str] = s.Field(description="Typos read as an existing tag")
 
 
-@command("inbox.settings", "Mail-in addresses: domain and allowed senders per person", input=s.Empty, output=InboxSettings,
-         method="GET", path="/inbox")
-def get_settings(ctx: Context, p: s.Empty) -> InboxSettings:
+_ADDR = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+_ALLOWED = re.compile(r"[^@\s]*@[^@\s]+\.[^@\s]+")
+
+
+def _clean_own(lst: list[str]) -> list[str]:
+    out = sorted({a.strip().lower() for a in lst if a.strip()})
+    bad = [a for a in out if not _ADDR.fullmatch(a)]
+    if bad:
+        raise CommandError(f"Not a mail address: {bad[0]} (own addresses are full addresses, no @domain).", 400, code="bad_address")
+    return out
+
+
+def _clean_allowed(lst: list[str]) -> list[str]:
+    return sorted({a.strip().lower() for a in lst if _ALLOWED.fullmatch(a.strip())})
+
+
+def _check_unique(cfg: dict, user_id: str, own: list[str]) -> None:
+    for uid, lst in (cfg.get("own") or {}).items():
+        if uid == user_id:
+            continue
+        taken = set(own) & {a.lower() for a in lst}
+        if taken:
+            raise CommandError(f"{sorted(taken)[0]} is already the own address of another person; each own address belongs to one "
+                               "person (it tells Docs who forwards a mail).", 409, code="own_address_taken")
+
+
+def _visible(ctx: Context, cfg: dict) -> InboxSettings:
     from .auth import is_admin
-    cfg = {k: v for k, v in settings_of(ctx.session).items() if k in InboxSettings.model_fields}
-    if ctx.user_id and not is_admin(ctx.session, ctx.user_id):  # S10: a person sees only their own allowed senders
-        cfg["senders"] = {k: v for k, v in (cfg.get("senders") or {}).items() if k == ctx.user_id}
-    return InboxSettings(**cfg)
+    out = {k: cfg[k] for k in ("domain", "require_sender", "shared_addresses", "own", "allowed")}
+    if ctx.user_id and not is_admin(ctx.session, ctx.user_id):  # S10: a person sees only their own lists
+        out["own"] = {k: v for k, v in (cfg.get("own") or {}).items() if k == ctx.user_id}
+        out["allowed"] = {k: v for k, v in (cfg.get("allowed") or {}).items() if k == ctx.user_id}
+    return InboxSettings(**out)
 
 
-@command("inbox.save", "Set the mail-in domain and the allowed senders (administration)", input=InboxSettings, output=InboxSettings,
-         method="POST", path="/inbox", kind="write", admin=True, people_only=True)
+@command("inbox.settings", "Mail-in addresses: domain, shared-inbox address, own addresses and allowed senders per person",
+         input=s.Empty, output=InboxSettings, method="GET", path="/inbox")
+def get_settings(ctx: Context, p: s.Empty) -> InboxSettings:
+    return _visible(ctx, settings_of(ctx.session))
+
+
+@command("inbox.save", "Set the mail-in domain, the shared-inbox address and everyone's lists (administration)", input=InboxSettings,
+         output=InboxSettings, method="POST", path="/inbox", kind="write", admin=True, people_only=True)
 def save_settings(ctx: Context, p: InboxSettings) -> InboxSettings:
     dom = p.domain.strip().lower()
     if dom and not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", dom):
         raise CommandError("domain: e.g. docs.example.com")
-    clean = {uid: sorted({a.strip().lower() for a in lst if re.fullmatch(r"[^@\s]*@[^@\s]+\.[^@\s]+", a.strip())}) for uid, lst in p.senders.items()}
-    value = {"domain": dom, "senders": clean, "require_sender": p.require_sender}
-    row = ctx.session.get(m.Setting, "inbox")
-    if row is None:
-        ctx.session.add(m.Setting(key="inbox", value=value))
-    else:
-        row.value = value
-    ctx.session.flush()
-    return InboxSettings(**value)
+    cfg = settings_of(ctx.session)
+    shared = sorted({a.strip().lower() for a in p.shared_addresses if re.fullmatch(r"[a-z0-9._-]{1,64}", a.strip().lower())})
+    allowed = {**(cfg.get("allowed") or {}), **{uid: _clean_allowed(v) for uid, v in (p.allowed or {}).items()},
+               **{uid: _clean_allowed(v) for uid, v in (p.senders or {}).items()}}
+    own = {**(cfg.get("own") or {})}
+    for uid, lst in (p.own or {}).items():
+        own[uid] = _clean_own(lst)
+    seen: dict[str, str] = {}
+    for uid, lst in own.items():
+        for a in lst:
+            if a in seen and seen[a] != uid:
+                raise CommandError(f"{a} is the own address of two people; each own address belongs to one person.", 409,
+                                   code="own_address_taken")
+            seen[a] = uid
+    cfg.update(domain=dom, require_sender=p.require_sender, shared_addresses=shared, own=own, allowed=allowed)
+    _store(ctx.session, cfg)
+    return _visible(ctx, cfg)
+
+
+@command("inbox.senders_save", "My own mail addresses and allowed senders (administrators may set anyone's)", input=SendersIn,
+         output=SendersOut, method="POST", path="/inbox/senders", kind="write", people_only=True)
+def save_senders(ctx: Context, p: SendersIn) -> SendersOut:
+    from .auth import User, is_admin, seed
+    from .service import audit
+    me = ctx.user_id or seed(ctx.session).id
+    uid = p.user_id or me
+    if uid != me and not is_admin(ctx.session, me):
+        raise CommandError("Only an administrator may change someone else's senders.", 403, code="admin_required")
+    if ctx.session.get(User, uid) is None:
+        raise CommandError("Person not found.", 404)
+    cfg = settings_of(ctx.session)
+    own = _clean_own(p.own)
+    _check_unique(cfg, uid, own)
+    cfg["own"] = {**(cfg.get("own") or {}), uid: own}
+    cfg["allowed"] = {**(cfg.get("allowed") or {}), uid: _clean_allowed(p.allowed)}
+    _store(ctx.session, cfg)
+    audit(ctx.session, ctx.actor, "inbox_senders", None, {"user": uid, "own": len(own), "allowed": len(cfg["allowed"][uid])})
+    return SendersOut(user_id=uid, own=own, allowed=cfg["allowed"][uid])
 
 
 @command("inbox.try", "Show how an address is read: person, space, tags, typos, unknown words", input=AddressIn, output=AddressOut,
