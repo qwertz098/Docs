@@ -131,8 +131,21 @@ class Quarantine(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     storage_key: Mapped[str] = mapped_column(String(300))
     findings: Mapped[dict] = mapped_column(JSON)
-    status: Mapped[str] = mapped_column(String(10), default="held")
+    status: Mapped[str] = mapped_column(String(10), default="held")  # held | released | discarded
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    size_bytes: Mapped[int | None] = mapped_column(Integer)
+    source: Mapped[str | None] = mapped_column(String(20))  # upload | capture | mail | intake | import | api
+    actor: Mapped[str | None] = mapped_column(String(160))
+    space_id: Mapped[str | None] = mapped_column(String(36))  # where it would have gone
+
+
+class ContractReminder(Base):
+    """A reminder already sent for a contract date (S6: its own table instead of a long setting key)."""
+    __tablename__ = "contract_reminder"
+    contract_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    what: Mapped[str] = mapped_column(String(40), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AuditLog(Base):
@@ -162,9 +175,13 @@ class Proposal(Base):
     command: Mapped[str] = mapped_column(String(60))
     payload: Mapped[dict] = mapped_column(JSON)
     actor: Mapped[str] = mapped_column(String(160))
-    status: Mapped[str] = mapped_column(String(10), default="open")  # open | done | rejected
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open | done | rejected | failed
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    user_id: Mapped[str | None] = mapped_column(String(36))  # the person whose agent proposed it
+    space_id: Mapped[str | None] = mapped_column(String(36))  # the space it touches (a document's), if any
+    document_id: Mapped[str | None] = mapped_column(String(36))
+    decided_by: Mapped[str | None] = mapped_column(String(120))
 
 
 class Mailbox(Base):
