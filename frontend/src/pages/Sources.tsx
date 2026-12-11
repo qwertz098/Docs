@@ -176,21 +176,23 @@ const runResult = (r: { found?: number; new?: number; documents: number; failed:
   [t('fetchResult', r.found ?? r.new ?? 0, r.documents, r.failed), ...r.errors.slice(0, 3)].join(' · ')
 
 export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
+  const me = useMe()
+  // Folder sources are the administrators' (they read server folders); everyone has their own mailboxes.
+  const admin = !!me?.is_admin
   const state = useLoad(async () => {
-    const [b, s] = await Promise.all([api.mailboxes(), api.sources()])
+    const [b, s] = await Promise.all([api.mailboxes(), admin ? api.sources() : Promise.resolve({ items: [] as Source[] })])
     return { boxes: b.items, srcs: s.items }
-  }, [])
+  }, [admin])
   const [form, setForm] = useState<string | null>(null)
   const [busy, run] = useBusy()
   const done = () => { setForm(null); state.reload() }
-  const me = useMe()
   const go = (fn: () => Promise<string>) => run(async () => { const text = await fn(); toast(text); changed('docs', 'counts'); state.reload() })
   return (
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
       <MailIn />
-      {me?.is_admin && <NetworkAccess />}
+      {admin && <NetworkAccess />}
       <Load state={state}>{({ boxes, srcs }) => <>
-        <div className="col">
+        {admin && <div className="col">
           <div className="row"><h2 className="grow">{t('folderSources')}</h2><button className="btn" onClick={() => setForm('src-new')}>+ {t('newSource')}</button></div>
           <div className="small muted">{t('folderSourcesHint')}</div>
           {form === 'src-new' && <SourceForm onSaved={done} onCancel={() => setForm(null)} />}
@@ -202,7 +204,7 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
               <button className="btn ghost" onClick={() => setForm(x.id)}>{t('edit')}</button>
             </div>
           ))}
-        </div>
+        </div>}
         <div className="col">
           <div className="row"><h2 className="grow">{t('mailboxes')}</h2>{mailAllowed && <button className="btn" onClick={() => setForm('box-new')}>+ {t('newMailbox')}</button>}</div>
           {!mailAllowed && <div className="muted">{t('erpMail')}</div>}
