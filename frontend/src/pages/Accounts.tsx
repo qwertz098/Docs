@@ -87,8 +87,8 @@ export function Bookings({ acc, reload }: { acc: Account; reload: () => void }) 
   )
 }
 
-/** The server marks transfers that need a second look (needs_review); older servers said so only in German. */
-const needsReview = (e: unknown) => e instanceof ApiError && e.status === 409 && ((e.body.needs_review as boolean | undefined) ?? (e.code === 'needs_review' || e.message.startsWith('Bitte prüfen')))
+/** The server marks transfers that need a second look (code needs_review, with the warnings). */
+const needsReview = (e: unknown) => e instanceof ApiError && e.status === 409 && (e.code === 'needs_review' || e.body.needs_review === true)
 
 export function Transfers({ accounts }: { accounts: Account[] }) {
   type Pick = Candidate & { on: boolean; amountText: string }
@@ -117,7 +117,7 @@ export function Transfers({ accounts }: { accounts: Account[] }) {
         saveBlob(await file.blob(), filenameOf(file, r.filename))
         toast(r.filename); data.reload(); changed('docs')
       } catch (e) {
-        if (!accept && needsReview(e) && await confirmDialog(t('bankReviewTitle'), { text: `${(e as Error).message}\n\n${t('bankCreateAnyway')}`, ok: t('bankCreateFile') })) { again = true; return }
+        if (!accept && needsReview(e) && await confirmDialog(t('bankReviewTitle'), { text: `${(((e as ApiError).body.warnings as string[] | undefined)?.join('\n') || (e as Error).message)}\n\n${t('bankCreateAnyway')}`, ok: t('bankCreateFile') })) { again = true; return }
         throw e
       }
     })

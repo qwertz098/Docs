@@ -85,7 +85,7 @@ function PeopleSettings() {
         {list.map(u => (
           <div key={u.id} className="card row">
             <b className="grow">{u.name}</b>
-            <span className="muted small">{u.login}{managed && !u.has_password ? ` · ${t('noPassword')}` : ''}</span>
+            <span className="muted small">{u.login}{u.email ? ` · ${u.email}` : ''}{managed && !u.has_password ? ` · ${t('noPassword')}` : ''}{u.must_change_password ? ` · ${t('mustChangePassword')}` : ''}</span>
             <label className="check"><input type="checkbox" checked={u.is_admin} disabled={busy} onChange={e => save(u, { is_admin: e.target.checked }, t(e.target.checked ? 'adminOnToast' : 'adminOffToast', u.name))} />{t('roleAdmin')}</label>
             <label className="check"><input type="checkbox" checked={u.active} disabled={busy} onChange={e => save(u, { active: e.target.checked }, t(e.target.checked ? 'activeOnToast' : 'activeOffToast', u.name))} />{t('active')}</label>
             {managed && <button className="btn sm" onClick={() => setReset(u)}>{t('resetPassword')}</button>}
@@ -96,8 +96,8 @@ function PeopleSettings() {
         <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveUser({ name: nu.name, login: nu.login, password: nu.password || undefined, email: nu.email || undefined }); setNu({ name: '', login: '', password: '', email: '' }); users.reload() }, t('saved')) }}>
           <input className="field" style={{ width: 160 }} placeholder={t('name')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} aria-label={t('name')} />
           <input className="field" style={{ width: 140 }} placeholder={t('user')} value={nu.login} onChange={e => setNu({ ...nu, login: e.target.value })} aria-label={t('user')} />
-          {proxyMode(me) !== 'off' && <input className="field" style={{ width: 200 }} type="email" placeholder={t('email')} value={nu.email} onChange={e => setNu({ ...nu, email: e.target.value })} aria-label={t('email')} />}
-          {managed && <input className="field" style={{ width: 180 }} type="password" autoComplete="new-password" placeholder={t('password')} value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} aria-label={t('password')} />}
+          <input className="field" style={{ width: 200 }} type="email" placeholder={t('email')} value={nu.email} onChange={e => setNu({ ...nu, email: e.target.value })} aria-label={t('email')} />
+          {managed && <input className="field" style={{ width: 180 }} type="password" autoComplete="new-password" placeholder={t('passwordOneTimeNew')} title={t('passwordOneTimeNew')} value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} aria-label={t('password')} />}
           <button className="btn" disabled={busy || !nu.name || !nu.login}>{t('create')}</button>
         </form>
       )}

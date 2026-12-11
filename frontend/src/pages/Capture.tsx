@@ -112,7 +112,7 @@ const pdfItem = (file: Blob, title: string): Pending => ({ id: crypto.randomUUID
 /** Send a scan or a PDF; without network it waits on the device. Throws server errors (the pages stay). */
 async function sendOrQueue(item: Pending): Promise<'sent' | 'queued'> {
   try {
-    await send(item)
+    if ((await send(item)) === 'quarantined') toastError(t('scanQuarantined'))
     return 'sent'
   } catch (e) {
     if (e instanceof NetworkError) { await enqueue(item); return 'queued' }
@@ -135,7 +135,7 @@ async function uploadOthers(files: File[]) {
   try {
     const r = await api.upload(files)
     if (r.added.length) toast(t('uploaded', r.added.length))
-    if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.message}`).join('; ')}`)
+    if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? `${t('quarantinedFile')} – ` : ''}${e.message}`).join('; ')}`)
     changed('docs', 'counts')
   } catch (e) {
     if (!(e instanceof NetworkError)) { toastError(e); return }

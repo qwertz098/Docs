@@ -5,10 +5,14 @@ import { api, type Mailbox, type Source } from '../api'
 import { ErrorBox, Load } from '../components/Load'
 import { changed } from '../lib/events'
 import { fmtDate } from '../lib/docs'
-import { http } from '../lib/http'
+import { ApiError, http } from '../lib/http'
 import { useBusy, useLoad } from '../lib/hooks'
+import { useMe } from '../lib/session'
 import { afterUndo, toast } from '../lib/toast'
 import { t } from '../i18n'
+
+/** Changing the address or the user of a source needs the password again (so it never goes to a new server unasked). */
+const pwRequired = (e: unknown) => e instanceof ApiError && e.code === 'password_required'
 
 const DEFAULT_PORT: Record<string, number> = { ssl: 993, starttls: 143, none: 143 }
 const emptyBox = { name: '', host: '', port: '', security: 'ssl', username: '', password: '', folder: 'INBOX', only_keyword: '', interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false }
@@ -17,6 +21,7 @@ const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', pas
 function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => void; onCancel: () => void }) {
   const [b, setB] = useState<Record<string, unknown>>(init ? { ...init, password: '', only_keyword: init.only_keyword ?? '', port: init.port ?? '', security: init.security || 'ssl' } : { ...emptyBox })
   const [busy, run] = useBusy()
+  const [needPw, setNeedPw] = useState(false)
   const security = String(b.security || 'ssl')
   const f = (k: string, label: string, type = 'text', hint?: string) => (
     <label className="f">{label}<input className="field" type={type} value={String(b[k] ?? '')} placeholder={hint} onChange={e => setB({ ...b, [k]: type === 'number' ? Number(e.target.value) : e.target.value })} /></label>
@@ -25,7 +30,10 @@ function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => v
   return (
     <form className="card col" onSubmit={e => {
       e.preventDefault()
-      run(async () => { await api.saveMailbox({ ...b, port: b.port ? Number(b.port) : null, security, password: b.password || null, only_keyword: b.only_keyword || null }); onSaved() }, t('saved'))
+      run(async () => {
+        try { await api.saveMailbox({ ...b, port: b.port ? Number(b.port) : null, security, password: b.password || null, only_keyword: b.only_keyword || null }) } catch (x) { if (pwRequired(x)) { setNeedPw(true); throw new Error(t('passwordRequired')) } throw x }
+        onSaved()
+      }, t('saved'))
     }}>
       <div className="kv">
         {f('name', t('name'))}{f('host', t('host'), 'text', t('hostExample'))}
@@ -39,6 +47,7 @@ function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => v
       </div>
       <div className="small muted">{t('folderHint')}</div>
       {security === 'none' && <div className="small warnbox">{t('secNoneHint')}</div>}
+      {needPw && !b.password && <div className="small warn" role="alert">{t('passwordRequired')}</div>}
       <div className="row">{c('read_only', t('readOnly'))}{c('mark_filed', t('markFiled'))}{c('sync_tags', t('syncTags'))}{c('store_mail', t('storeMail'))}{c('enabled', t('enabled'))}</div>
       <div className="row"><button className="btn primary" disabled={busy}>{t('save')}</button><button type="button" className="btn ghost" onClick={onCancel}>{t('cancel')}</button></div>
     </form>
@@ -48,6 +57,7 @@ function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => v
 function SourceForm({ init, onSaved, onCancel }: { init?: Source; onSaved: () => void; onCancel: () => void }) {
   const [x, setX] = useState<Record<string, unknown>>(init ? { ...init, password: '', tags: init.tags.join(', ') } : { ...emptySrc })
   const [busy, run] = useBusy()
+  const [needPw, setNeedPw] = useState(false)
   const f = (k: string, label: string, type = 'text', hint?: string) => (
     <label className="f">{label}<input className="field" type={type} value={String(x[k] ?? '')} placeholder={hint} onChange={e => setX({ ...x, [k]: type === 'number' ? Number(e.target.value) : e.target.value })} /></label>
   )
@@ -55,7 +65,10 @@ function SourceForm({ init, onSaved, onCancel }: { init?: Source; onSaved: () =>
   return (
     <form className="card col" onSubmit={e => {
       e.preventDefault()
-      run(async () => { await api.saveSource({ ...x, password: x.password || null, tags: String(x.tags ?? '').split(',').map(s => s.trim()).filter(Boolean) }); onSaved() }, t('saved'))
+      run(async () => {
+        try { await api.saveSource({ ...x, password: x.password || null, tags: String(x.tags ?? '').split(',').map(s => s.trim()).filter(Boolean) }) } catch (e) { if (pwRequired(e)) { setNeedPw(true); throw new Error(t('passwordRequired')) } throw e }
+        onSaved()
+      }, t('saved'))
     }}>
       <div className="kv">
         {f('name', t('name'))}
@@ -71,6 +84,7 @@ function SourceForm({ init, onSaved, onCancel }: { init?: Source; onSaved: () =>
         </select></label>
         {f('interval_min', t('interval'), 'number')}
       </div>
+      {needPw && !x.password && <div className="small warn" role="alert">{t('passwordRequired')}</div>}
       <div className="row">{c('recursive', t('recursive'))}{c('subfolder_tags', t('subfolderTags'))}{c('enabled', t('enabled'))}</div>
       <div className="row"><button className="btn primary" disabled={busy}>{t('save')}</button><button type="button" className="btn ghost" onClick={onCancel}>{t('cancel')}</button></div>
     </form>
@@ -131,6 +145,20 @@ function MailIn() {
   )
 }
 
+/** Administrators decide whether sources, mailboxes, webhooks and imports may reach addresses in the home network. */
+function NetworkAccess() {
+  const state = useLoad(() => http.get<{ allow_internal: boolean }>('/network'), [])
+  const [busy, run] = useBusy()
+  if (!state.data) return null
+  return (
+    <label className="check card" style={{ alignItems: 'flex-start' }}>
+      <input type="checkbox" checked={state.data.allow_internal} disabled={busy}
+        onChange={e => { const on = e.target.checked; run(async () => { await http.post('/network', { allow_internal: on }); state.reload() }, t('saved')) }} />
+      <span className="col" style={{ gap: 2 }}><b>{t('networkInternal')}</b><span className="small muted">{t('networkInternalHint')}</span></span>
+    </label>
+  )
+}
+
 const runResult = (r: { found?: number; new?: number; documents: number; failed: number; errors: string[] }) =>
   [t('fetchResult', r.found ?? r.new ?? 0, r.documents, r.failed), ...r.errors.slice(0, 3)].join(' · ')
 
@@ -142,10 +170,12 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
   const [form, setForm] = useState<string | null>(null)
   const [busy, run] = useBusy()
   const done = () => { setForm(null); state.reload() }
+  const me = useMe()
   const go = (fn: () => Promise<string>) => run(async () => { const text = await fn(); toast(text); changed('docs', 'counts'); state.reload() })
   return (
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
       <MailIn />
+      {me?.is_admin && me.auth !== 'none' && <NetworkAccess />}
       <Load state={state}>{({ boxes, srcs }) => <>
         <div className="col">
           <div className="row"><h2 className="grow">{t('folderSources')}</h2><button className="btn" onClick={() => setForm('src-new')}>+ {t('newSource')}</button></div>

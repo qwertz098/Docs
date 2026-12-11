@@ -10,6 +10,8 @@ const MIN = 10
 function problem(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.code === 'https_required') return `${t('loginHttps')} (${e.message})`
+    if (e.code === 'too_many_attempts') return t('loginTooMany', Number(e.retryAfter ?? 0) || 60)
+    if (e.code === 'proxy_auth' || e.code === 'no_auth') return `${t('loginNotHere')} (${e.message})`
     if (e.code === 'bad_password') return t('badPassword')
     if (e.code === 'weak_password') return t('weakPassword', MIN)
     return e.message

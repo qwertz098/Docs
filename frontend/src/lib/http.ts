@@ -8,9 +8,12 @@ export class ApiError extends Error {
   status: number
   code?: string
   body: Record<string, unknown>
-  constructor(status: number, detail: string, body: Record<string, unknown> = {}) {
+  /** Seconds from a Retry-After header (429). */
+  retryAfter?: number
+  constructor(status: number, detail: string, body: Record<string, unknown> = {}, retryAfter?: number) {
     super(detail)
     this.status = status
+    this.retryAfter = retryAfter
     this.code = typeof body.code === 'string' ? body.code : undefined
     this.body = body
   }
@@ -64,7 +67,8 @@ async function errorOf(r: Response): Promise<ApiError> {
   try { body = await r.clone().json() } catch { /* not JSON */ }
   const d = body.detail
   const detail = typeof d === 'string' && d ? d : Array.isArray(d) ? d.map(x => (x as { msg?: string }).msg ?? JSON.stringify(x)).join('; ') : r.statusText || t('httpError', r.status)
-  return new ApiError(r.status, detail, body)
+  const ra = Number(r.headers.get('Retry-After'))
+  return new ApiError(r.status, detail, body, Number.isFinite(ra) && ra > 0 ? ra : undefined)
 }
 
 /** The raw response of a successful request; throws ApiError (with detail and code) or NetworkError. */

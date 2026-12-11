@@ -699,5 +699,17 @@
   "adminOffToast": "{0} n’est plus administrateur",
   "activeOnToast": "{0} peut à nouveau se connecter",
   "activeOffToast": "{0} est désactivé",
-  "kindM365": "Microsoft 365"
+  "kindM365": "Microsoft 365",
+  "loginTooMany": "Trop de tentatives. Réessayez dans {0} secondes.",
+  "loginNotHere": "La connexion par identifiant et mot de passe n’est pas disponible à cette adresse.",
+  "mustChangePassword": "doit définir un nouveau mot de passe",
+  "passwordOneTimeNew": "Mot de passe (à usage unique, changé à la première connexion)",
+  "passwordRequired": "L’adresse ou l’utilisateur a changé : saisissez à nouveau le mot de passe.",
+  "quarantinedFile": "retenu en quarantaine",
+  "scanQuarantined": "La numérisation est arrivée mais a été mise en quarantaine ; un administrateur décide.",
+  "calendarExpires": "Cette adresse est valable jusqu’au {0}.",
+  "calendarRenew": "Nouvelle adresse du calendrier",
+  "calendarRenewHint": "L’ancienne adresse cesse de fonctionner ; abonnez-vous à la nouvelle dans le calendrier du téléphone.",
+  "networkInternal": "Autoriser les adresses du réseau local",
+  "networkInternalHint": "Les boîtes mail, dossiers cloud, webhooks et imports peuvent alors joindre des serveurs du réseau local (NAS, serveur mail local). Désactivé : uniquement des adresses sur Internet."
 }

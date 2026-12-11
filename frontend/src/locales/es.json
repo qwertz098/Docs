@@ -699,5 +699,17 @@
   "adminOffToast": "{0} ya no es administrador",
   "activeOnToast": "{0} puede volver a iniciar sesión",
   "activeOffToast": "{0} está desactivado",
-  "kindM365": "Microsoft 365"
+  "kindM365": "Microsoft 365",
+  "loginTooMany": "Demasiados intentos. Vuelve a intentarlo en {0} segundos.",
+  "loginNotHere": "El inicio de sesión con usuario y contraseña no está disponible en esta dirección.",
+  "mustChangePassword": "debe establecer una contraseña nueva",
+  "passwordOneTimeNew": "Contraseña (de un solo uso, se cambia al primer inicio)",
+  "passwordRequired": "Cambió la dirección o el usuario: vuelve a introducir la contraseña.",
+  "quarantinedFile": "retenido en cuarentena",
+  "scanQuarantined": "El escaneo llegó, pero quedó en cuarentena; decide un administrador.",
+  "calendarExpires": "Esta dirección vale hasta el {0}.",
+  "calendarRenew": "Nueva dirección del calendario",
+  "calendarRenewHint": "La dirección anterior deja de funcionar; suscríbete a la nueva en el calendario del teléfono.",
+  "networkInternal": "Permitir direcciones de la red de casa",
+  "networkInternalHint": "Los buzones, carpetas en la nube, webhooks e importaciones podrán llegar a servidores de la red de casa (NAS, servidor de correo propio). Desactivado: solo direcciones de internet."
 }

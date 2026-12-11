@@ -699,5 +699,17 @@
   "adminOffToast": "{0} non è più amministratore",
   "activeOnToast": "{0} può di nuovo accedere",
   "activeOffToast": "{0} è disattivato",
-  "kindM365": "Microsoft 365"
+  "kindM365": "Microsoft 365",
+  "loginTooMany": "Troppi tentativi. Riprova tra {0} secondi.",
+  "loginNotHere": "L’accesso con nome utente e password non è disponibile a questo indirizzo.",
+  "mustChangePassword": "deve impostare una nuova password",
+  "passwordOneTimeNew": "Password (monouso, cambiata al primo accesso)",
+  "passwordRequired": "Indirizzo o utente cambiati: inserisci di nuovo la password.",
+  "quarantinedFile": "trattenuto in quarantena",
+  "scanQuarantined": "La scansione è arrivata ma è in quarantena; decide un amministratore.",
+  "calendarExpires": "Questo indirizzo vale fino al {0}.",
+  "calendarRenew": "Nuovo indirizzo del calendario",
+  "calendarRenewHint": "Il vecchio indirizzo smette di funzionare; abbonati al nuovo nel calendario del telefono.",
+  "networkInternal": "Consenti indirizzi della rete di casa",
+  "networkInternalHint": "Caselle di posta, cartelle cloud, webhook e importazioni possono allora raggiungere server nella rete di casa (NAS, server di posta locale). Spento: solo indirizzi su internet."
 }

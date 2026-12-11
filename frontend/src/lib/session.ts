@@ -8,10 +8,11 @@ export type Me = {
   id: string; name: string; login: string; is_admin: boolean; auth: 'none' | 'local' | 'proxy' | string; must_change_password?: boolean; spaces: Space[]
   /** How this request was signed in: own Docs session, the sign-in proxy in front (Authelia …), or no sign-in at all. */
   via?: 'session' | 'proxy' | 'none' | string
-  /** DOCS_AUTH_PROXY: off, authelia (Docs manages the people and writes Authelia's users) or external (another service does). */
-  auth_proxy?: 'off' | 'authelia' | 'external' | string | null
-  /** Older name of the same (DOCS_AUTH_PROVIDER), still read. */
+  /** The sign-in proxy: authelia (Docs manages the people and writes Authelia's users), external (another service
+   *  does), or null (none). */
   auth_provider?: 'authelia' | 'external' | string | null
+  /** More than one person: shared master data and workflows are changed by administrators only. */
+  several_people?: boolean
   /** The sign-in service's own page (second factor, devices). */
   auth_portal_url?: string | null
 }
@@ -31,15 +32,15 @@ export const useMe = me.use
 export const getMe = me.get
 export const setMe = me.set
 /** The sign-in proxy in front of Docs: off, authelia (people managed by Docs) or external (people come from there). */
-export const proxyMode = (m: Me | null): string => m?.auth_proxy || m?.auth_provider || (m?.auth === 'proxy' ? 'external' : 'off')
+export const proxyMode = (m: Me | null): string => m?.auth_provider || (m?.auth === 'proxy' ? 'external' : 'off')
 /** Passwords are Docs' business (login card, and the Authelia Docs manages) unless an external service owns the people. */
 export const managesPasswords = (m: Me | null) => !!m && m.auth !== 'none' && proxyMode(m) !== 'external'
 /** There is a session to end (not with a single person without sign-in). */
 export const canSignOut = (m: Me | null) => !!m && m.auth !== 'none' && m.via !== 'none'
 /** Signed in with a Docs session (not through the proxy): "sign out everywhere" ends all Docs sessions. */
 export const viaSession = (m: Me | null) => !!m && (m.via ? m.via === 'session' : m.auth === 'local')
-/** One person without sign-in, or an administrator: may change shared things (tags, partners, types, workflows). */
-export const canEditShared = (m: Me | null) => !!m && (m.auth === 'none' || m.is_admin)
+/** One person alone, or an administrator: may change shared things (tags, partners, types, workflows). */
+export const canEditShared = (m: Me | null) => !!m && (m.auth === 'none' || m.is_admin || m.several_people === false)
 
 export async function loadMe(): Promise<Me> {
   const m = await http.get<Me>('/me', undefined, { auth: false })

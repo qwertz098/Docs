@@ -68,16 +68,19 @@ function form(p: Pending): FormData {
   return f
 }
 
-/** Send one scan. Resolves when the server took it (or already has it, 409); throws ApiError or NetworkError. */
-export async function send(p: Pending): Promise<void> {
-  const go = (url: string, own: boolean) => httpSend('POST', url, { form: form(p), auth: own })
+/** Send one scan. Resolves when the server took it (or already has it, 409): 'quarantined' when it was held back
+ *  for a check (202); throws ApiError or NetworkError. */
+export async function send(p: Pending): Promise<'stored' | 'quarantined'> {
+  const go = async (url: string, own: boolean) => {
+    const r = await httpSend('POST', url, { form: form(p), auth: own })
+    return r.status === 202 ? 'quarantined' as const : 'stored' as const
+  }
   try {
-    await go(target, !isIntake())
+    return await go(target, !isIntake())
   } catch (e) {
-    if (e instanceof ApiError && e.status === 409) return
+    if (e instanceof ApiError && e.status === 409) return e.code === 'quarantined' ? 'quarantined' : 'stored'
     if (e instanceof NetworkError && fallback) {
-      try { await go(fallback, false) } catch (e2) { if (e2 instanceof ApiError && e2.status === 409) return; throw e2 }
-      return
+      try { return await go(fallback, false) } catch (e2) { if (e2 instanceof ApiError && e2.status === 409) return 'stored'; throw e2 }
     }
     throw e
   }

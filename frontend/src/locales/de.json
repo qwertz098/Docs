@@ -699,5 +699,17 @@
   "adminOffToast": "{0} ist kein Administrator mehr",
   "activeOnToast": "{0} kann sich wieder anmelden",
   "activeOffToast": "{0} ist deaktiviert",
-  "kindM365": "Microsoft 365"
+  "kindM365": "Microsoft 365",
+  "loginTooMany": "Zu viele Versuche. In {0} Sekunden erneut versuchen.",
+  "loginNotHere": "Die Anmeldung mit Zugangsname und Passwort ist über diese Adresse nicht möglich.",
+  "mustChangePassword": "muss ein neues Passwort setzen",
+  "passwordOneTimeNew": "Passwort (einmalig, wird bei der ersten Anmeldung geändert)",
+  "passwordRequired": "Adresse oder Benutzer geändert: bitte das Passwort erneut eingeben.",
+  "quarantinedFile": "in Quarantäne gehalten",
+  "scanQuarantined": "Der Scan ist angekommen, liegt aber in Quarantäne; ein Administrator entscheidet.",
+  "calendarExpires": "Diese Adresse gilt bis {0}.",
+  "calendarRenew": "Neue Kalender-Adresse",
+  "calendarRenewHint": "Die alte Adresse funktioniert dann nicht mehr; die neue im Telefon-Kalender abonnieren.",
+  "networkInternal": "Adressen im Heimnetz erlauben",
+  "networkInternalHint": "Postfächer, Cloud-Ordner, Webhooks und Importe dürfen dann Server im Heimnetz erreichen (NAS, eigener Mailserver). Aus: nur Adressen im Internet."
 }

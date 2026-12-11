@@ -699,5 +699,17 @@
   "adminOffToast": "{0} は管理者ではなくなりました",
   "activeOnToast": "{0} は再びサインインできます",
   "activeOffToast": "{0} を無効にしました",
-  "kindM365": "Microsoft 365"
+  "kindM365": "Microsoft 365",
+  "loginTooMany": "試行回数が多すぎます。{0} 秒後にもう一度お試しください。",
+  "loginNotHere": "このアドレスではユーザー名とパスワードでのサインインはできません。",
+  "mustChangePassword": "新しいパスワードの設定が必要",
+  "passwordOneTimeNew": "パスワード（一回限り、初回サインインで変更）",
+  "passwordRequired": "アドレスまたはユーザーが変わりました。パスワードをもう一度入力してください。",
+  "quarantinedFile": "隔離されました",
+  "scanQuarantined": "スキャンは届きましたが隔離されました。管理者が判断します。",
+  "calendarExpires": "このアドレスは {0} まで有効です。",
+  "calendarRenew": "新しいカレンダーアドレス",
+  "calendarRenewHint": "古いアドレスは使えなくなります。スマートフォンのカレンダーで新しいアドレスを購読してください。",
+  "networkInternal": "家庭内ネットワークのアドレスを許可",
+  "networkInternalHint": "メールボックス、クラウドフォルダー、Webhook、インポートが家庭内ネットワークのサーバー（NAS、自前のメールサーバー）に接続できるようになります。オフ: インターネット上のアドレスのみ。"
 }

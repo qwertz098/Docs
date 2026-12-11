@@ -699,5 +699,17 @@
   "adminOffToast": "{0} 不再是管理员",
   "activeOnToast": "{0} 可以重新登录",
   "activeOffToast": "{0} 已停用",
-  "kindM365": "Microsoft 365"
+  "kindM365": "Microsoft 365",
+  "loginTooMany": "尝试次数过多。请在 {0} 秒后重试。",
+  "loginNotHere": "此地址不支持用户名和密码登录。",
+  "mustChangePassword": "需要设置新密码",
+  "passwordOneTimeNew": "密码（一次性，首次登录时更改）",
+  "passwordRequired": "地址或用户已更改：请重新输入密码。",
+  "quarantinedFile": "已被隔离",
+  "scanQuarantined": "扫描件已送达，但被隔离；由管理员决定。",
+  "calendarExpires": "此地址有效期至 {0}。",
+  "calendarRenew": "新的日历地址",
+  "calendarRenewHint": "旧地址将失效；请在手机日历中订阅新地址。",
+  "networkInternal": "允许家庭网络中的地址",
+  "networkInternalHint": "邮箱、云文件夹、Webhook 和导入将可以访问家庭网络中的服务器（NAS、自建邮件服务器）。关闭：仅允许互联网地址。"
 }

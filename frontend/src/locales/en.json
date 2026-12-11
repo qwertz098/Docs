@@ -699,5 +699,17 @@
   "adminOffToast": "{0} is no longer an administrator",
   "activeOnToast": "{0} can sign in again",
   "activeOffToast": "{0} is deactivated",
-  "kindM365": "Microsoft 365"
+  "kindM365": "Microsoft 365",
+  "loginTooMany": "Too many attempts. Try again in {0} seconds.",
+  "loginNotHere": "Sign-in with login and password is not available on this address.",
+  "mustChangePassword": "must set a new password",
+  "passwordOneTimeNew": "Password (one-time, changed at first sign-in)",
+  "passwordRequired": "The address or user changed: enter the password again.",
+  "quarantinedFile": "held in quarantine",
+  "scanQuarantined": "The scan arrived but was held in quarantine; an administrator decides.",
+  "calendarExpires": "This address works until {0}.",
+  "calendarRenew": "New calendar address",
+  "calendarRenewHint": "The old address stops working; subscribe to the new one in the phone calendar.",
+  "networkInternal": "Allow addresses in the home network",
+  "networkInternalHint": "Mailboxes, cloud folders, webhooks and imports may then reach servers in the home network (NAS, local mail server). Off: only addresses on the internet."
 }

@@ -6,7 +6,7 @@ type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-expl
 const uid = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 // Signed in with the app's own login; Authelia (managed by Docs) is on for access from outside.
-const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_proxy: 'authelia', auth_portal_url: 'https://auth.example.com', must_change_password: false }
+const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_provider: 'authelia', auth_portal_url: 'https://auth.example.com', must_change_password: false, several_people: true }
 const SPACES = [
   { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
   { id: 's-home', name: 'Haushalt', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }, { user_id: 'u-anna', name: 'Anna', access: 'write' }] },
@@ -28,7 +28,9 @@ const views: Doc[] = [
   { id: 'v-trash', builtin: 'trash', name: 'Trash', query: { trash: true }, position: 5 },
 ]
 const proposals: Doc[] = []
-const USERS: Doc[] = [{ id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, active: true, has_password: true }, { id: 'u-anna', name: 'Anna', login: 'anna', is_admin: false, active: true, has_password: true }]
+const USERS: Doc[] = [{ id: 'u-me', name: 'Kristian', login: 'kristian', email: 'kristian@example.org', is_admin: true, active: true, has_password: true, must_change_password: false }, { id: 'u-anna', name: 'Anna', login: 'anna', email: 'anna@example.org', is_admin: false, active: true, has_password: true, must_change_password: false }]
+const network = { allow_internal: true }
+let calendarCode = 'demo'
 const corrs = new Set<string>()
 const workflows: Doc[] = [
   { id: 'wf-1', name: 'Rechnung erkennen', enabled: true, position: 0, trigger: { type: 'filed' }, conditions: [{ field: 'doc_type', op: 'is', value: 'invoice' }, { field: 'amount', op: 'set' }, { field: 'tag', op: 'has_not', value: 'paid' }], actions: [{ type: 'add_tags', tags: ['unpaid', 'todo'] }, { type: 'set_field', field: 'due_date', value: 'suggestion' }] },
@@ -166,7 +168,9 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/me') return json({ ...ME, spaces: SPACES })
   // --- sign-in, passwords, people, quarantine, sign-in messages (contract B, H, W5) ---
   if (path === '/auth/login') return new Response(null, { status: 204 })
-  if (path === '/auth/logout') return json({ redirect: location.href.split('#')[0] })
+  if (path === '/auth/logout') return json({ ok: true, redirect: location.href.split('#')[0] })
+  if (path === '/network') { if (method === 'POST') network.allow_internal = !!b.allow_internal; return json(network) }
+  if (path === '/notify/calendar/renew') { calendarCode = uid().slice(0, 8); return json({ calendar_url: `${location.origin}/calendar/${calendarCode}.ics` }) }
   if (path === '/account/password') {
     if (String(b.new ?? '').length < 10) return json({ detail: 'The new password needs at least 10 characters.', code: 'weak_password' }, 400)
     ME.must_change_password = false
@@ -174,13 +178,14 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if ((m = path.match(/^\/users\/([^/]+)\/password-reset$/))) {
     if (b.admin_password === 'wrong') return json({ detail: 'The password is not right.', code: 'bad_password' }, 403)
+    const u = USERS.find(x => x.id === m![1]); if (u) u.must_change_password = true
     return json({ one_time_password: `demo-${Math.random().toString(36).slice(2, 8)}-${Math.random().toString(36).slice(2, 6)}` })
   }
   if (path === '/users' && method === 'GET') return json({ items: USERS })
   if (path === '/users' && method === 'POST') {
     const u = USERS.find(x => x.id === b.id)
     if (u) Object.assign(u, { name: b.name, login: b.login, is_admin: b.is_admin, active: b.active })
-    else USERS.push({ id: uid(), name: b.name, login: b.login, is_admin: false, active: true, has_password: !!b.password })
+    else USERS.push({ id: uid(), name: b.name, login: b.login, email: b.email ?? null, is_admin: false, active: true, has_password: !!b.password, must_change_password: !!b.password })
     return json(u ?? USERS[USERS.length - 1])
   }
   if ((m = path.match(/^\/spaces\/([^/]+)\/members$/))) {
@@ -189,7 +194,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     else if (sp) sp.members.push({ user_id: b.user_id, name: USERS.find(u => u.id === b.user_id)?.name ?? b.user_id, access: b.access })
     return json({ ok: true })
   }
-  if (path === '/quarantine') return json(held)
+  if (path === '/quarantine') return json({ items: held })
   if ((m = path.match(/^\/quarantine\/([^/]+)\/(release|discard)$/))) {
     const i = held.findIndex(x => x.id === m![1])
     if (i < 0) return json({ detail: 'Not found' }, 404)
@@ -301,7 +306,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/workflows' && method === 'GET') return json({ items: workflows })
   if (path === '/workflows' && method === 'POST') { const i = workflows.findIndex(w => w.id === b.id); const w = { ...b, id: b.id ?? uid() }; if (i >= 0) workflows[i] = w; else workflows.push(w); return json(w) }
   if ((m = path.match(/^\/workflows\/([^/]+)$/))) { workflows.splice(workflows.findIndex(w => w.id === m![1]), 1); return json({ ok: true }) }
-  if (path === '/notify/channels' && method === 'GET') return json({ items: channels, calendar_url: `${location.origin}/calendar/demo.ics`, vapid_public_key: '', available: ['mail', 'push', 'ntfy', 'webhook'] })
+  if (path === '/notify/channels' && method === 'GET') return json({ items: channels, calendar_url: `${location.origin}/calendar/${calendarCode}.ics`, calendar_expires: '2027-12-11', vapid_public_key: '', available: ['mail', 'push', 'ntfy', 'webhook'] })
   if (path === '/notify/channels' && method === 'POST') {
     const c = channels.find(x => x.id === b.id)
     if (c) Object.assign(c, { ...b, config: c.config }); else channels.push({ id: uid(), name: b.name ?? b.kind, minimal: ['telegram', 'whatsapp', 'ntfy', 'webhook'].includes(b.kind), enabled: true, external: ['telegram', 'whatsapp', 'ntfy', 'webhook'].includes(b.kind), ...b })

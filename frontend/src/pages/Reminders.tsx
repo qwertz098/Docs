@@ -4,7 +4,8 @@ import { Load } from '../components/Load'
 import { useBusy, useLoad } from '../lib/hooks'
 import { afterUndo, toast, useHidden } from '../lib/toast'
 import { useState } from 'react'
-import { t, type Key } from '../i18n'
+import { confirmDialog } from '../components/Dialog'
+import { fmtDate, t, type Key } from '../i18n'
 
 const KINDS: [string, string, Key][] = [['mail', 'address', 'address'], ['telegram', 'chat_id', 'chatId'], ['whatsapp', 'phone', 'phone'], ['ntfy', 'url', 'url'], ['webhook', 'url', 'url']]
 const EXTERNAL = ['telegram', 'whatsapp', 'ntfy', 'webhook']
@@ -30,7 +31,7 @@ export function RemindersPage() {
   const field = KINDS.find(k => k[0] === nu.kind)!
   const act = (fn: () => Promise<unknown>, ok = t('saved')) => run(async () => { await fn(); state.reload() }, ok)
   return (
-    <Load state={state}>{({ items, calendar_url: cal, vapid_public_key: key, available: avail }) => {
+    <Load state={state}>{({ items, calendar_url: cal, calendar_expires: expires, vapid_public_key: key, available: avail }) => {
       const webcal = cal.replace(/^https?:/, 'webcal:')
       const list = items.filter(c => !hidden.has(c.id))
       return (
@@ -71,6 +72,10 @@ export function RemindersPage() {
               <input className="field grow mono" readOnly value={cal} aria-label={t('calendar')} onFocus={e => e.target.select()} />
               <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(cal); toast(t('copied')) } catch { /* not allowed: the field is selectable */ } }}>{t('copy')}</button>
               <a className="btn primary" href={webcal}>📅 {t('calendar')}</a>
+            </div>
+            <div className="row small">
+              {expires && <span className="muted grow">{t('calendarExpires', fmtDate(expires))}</span>}
+              <button className="btn sm ghost" disabled={busy} onClick={async () => { if (await confirmDialog(t('calendarRenew'), { text: t('calendarRenewHint'), ok: t('calendarRenew') })) act(() => api.renewCalendar()) }}>{t('calendarRenew')}</button>
             </div>
           </div>
         </div>
