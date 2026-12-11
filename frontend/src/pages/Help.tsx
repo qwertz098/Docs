@@ -27,8 +27,15 @@ function inline(text: string): ReactNode[] {
 /** Markdown subset: headings, paragraphs, lists, code blocks (```), inline marks. */
 function Body({ text }: { text: string }) {
   const out: ReactNode[] = []
-  let para: string[] = [], list: string[] = [], code: string[] | null = null
+  let para: string[] = [], list: string[] = [], code: string[] | null = null, table: string[][] = []
+  const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())
   const flush = () => {
+    if (table.length) out.push(
+      <div key={out.length} className="help-table"><table>
+        <thead><tr>{table[0].map((c, j) => <th key={j}>{inline(c)}</th>)}</tr></thead>
+        <tbody>{table.slice(1).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{inline(c)}</td>)}</tr>)}</tbody>
+      </table></div>)
+    table = []
     if (para.length) out.push(<p key={out.length}>{para.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l)}</Fragment>)}</p>)
     if (list.length) out.push(<ul key={out.length}>{list.map((l, j) => <li key={j}>{inline(l)}</li>)}</ul>)
     para = []; list = []
@@ -40,6 +47,14 @@ function Body({ text }: { text: string }) {
     }
     const l = line.trimEnd()
     if (l.startsWith('```')) { flush(); code = []; continue }
+    if (l.trim().startsWith('|')) {
+      if (para.length || list.length) flush()
+      if (!/^\|?\s*:?-{3,}/.test(l.trim().replace(/^\|/, '').trim()) || !table.length) table.push(cells(l))
+      continue
+    }
+    if (table.length) flush()
+    const img = /^!\[([^\]]*)\]\((\/[^)\s]+)\)$/.exec(l.trim())
+    if (img) { flush(); const src = import.meta.env.BASE_URL + img[2].slice(1); out.push(<a key={out.length} href={src} target="_blank" rel="noreferrer"><img className="help-img" src={src} alt={img[1]} loading="lazy" /></a>); continue }
     const h = /^(#{2,3}) (.+)$/.exec(l)
     if (h) {
       flush()

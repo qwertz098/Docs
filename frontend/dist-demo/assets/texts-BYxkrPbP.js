@@ -21,7 +21,49 @@ Unter [Einstellungen › KI](/settings/ai) wählst du je Aufgabe einen Dienst: *
 - Lokal (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter oder eigener Dienst.
 - **Agent (Abo):** Claude Code, Codex oder OpenCode mit deinem Abo statt API-Schlüssel. Installieren und anmelden direkt in den Einstellungen (Terminal mit klickbarem Link). Der Agent bekommt keine Shell und keine Dateien. Ein Abo ist persönlich.
 - Dienste außerhalb deines Netzes laufen erst, wenn du bestätigst, dass Dokumentinhalte dorthin gehen.
-`,"./de/backup.md":"# Sicherung\n\nEine Sicherung ist ein **lesbarer Ordner**: Originale nach Bereich und Jahr, `index.html` mit Suche und Schlagworten, `index.csv`, `docs.json`, `SPEC.md` für Entwickler und KI, Prüfsummen. Anlegen und prüfen unter [Einstellungen](/settings); wiederherstellen per Kommandozeile (`python -m app.backup restore`).\n","./de/documents.md":`# Suchen, Filtern, Fragen
+`,"./de/backup.md":`# Sicherung
+
+Eine Sicherung ist ein **lesbarer Ordner**, den man auch ohne Docs öffnen kann:
+
+\`\`\`
+2026-12-11_023000_full/
+├─ index.html          Suche, Schlagworte, Jahre – im Browser öffnen
+├─ index.csv           eine Zeile je Dokument
+├─ docs.json           alle Angaben (für Wiederherstellen und Import woanders)
+├─ files/<Bereich>/<Jahr>/<Datum>_<Titel>.pdf   die Originale, bitgleich
+├─ database/           Kopie der Datenbank (nur SQLite)
+├─ checksums.sha256    Prüfsummen: sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+\`\`\`
+
+Alles unter [Einstellungen › Sicherung](/settings/backup) (Administratoren).
+
+## Geplante Sicherungen
+
+- **Rhythmus:** täglich, wöchentlich oder monatlich zu einer Uhrzeit. Verpasste Termine (Docs war aus) werden beim nächsten Start nachgeholt.
+- **Komplett oder differenziell:** Komplett enthält jede Sicherung alle Dateien. Differenziell gibt es jede Woche oder jeden Monat eine Vollsicherung, dazwischen nur, was dazukam (\`..._diff\`, verweist auf die Vollsicherung daneben).
+- **Rollierend:** die neuesten N Vollsicherungen bleiben mit ihren differenziellen; ältere fallen weg. Sicherungen von Hand werden nie gelöscht.
+
+## Wohin
+
+- **Sicherungsordner:** in Compose ein eigenes Volume (\`DOCS_BACKUP_PATH\`), am besten auf einer anderen Platte oder einer NAS-Freigabe.
+- **WebDAV:** Nextcloud, ownCloud, die meisten NAS – Adresse des Ordners, Benutzer, Passwort.
+- **rclone:** OneDrive, SharePoint (Microsoft 365), S3, SFTP und viele mehr. Einrichten mit \`docker compose exec docs rclone config\`, dann \`remote:ordner\` eintragen. Für fremde Clouds ein **crypt**-Remote nehmen: die Dateien werden verschlüsselt, bevor sie das Haus verlassen.
+- „Ziel prüfen“ testet, ob das Ziel erreichbar und beschreibbar ist.
+
+## Datenintegrität
+
+Vor jeder Sicherung liest Docs jedes Original neu und vergleicht es mit der Prüfsumme, die seit dem Speichern vorliegt; dazu die Kette des Protokolls und die neuesten Sicherungen. Optional läuft das zusätzlich im eigenen Rhythmus.
+
+- Findet die Prüfung etwas, läuft die Sicherung trotzdem (alles Intakte wird gesichert, Beschädigtes ist in \`docs.json\` vermerkt), aber **ältere Sicherungen werden nicht gelöscht**, bis alles wieder stimmt.
+- Funde und fehlgeschlagene Sicherungen gehen an die Administratoren über ihre [Erinnerungs-Kanäle](/settings/reminders).
+
+## Wiederherstellen
+
+- **In der App:** „Wiederherstellen“ neben einem Satz holt jedes Dokument zurück, das hier fehlt – mit denselben IDs, Schlagworten, Text und Papierkorb-Stand. Nichts wird überschrieben oder gelöscht.
+- **Ganz auf einen Stand zurück** (alles ersetzen): Docs stoppen, Daten-Volume leeren, dann \`docker compose run --rm docs python -m app.backup restore /backups/<satz>\`. Mit SQLite wird die Datenbankkopie genommen, mit PostgreSQL wird aus \`docs.json\` neu aufgebaut. Bei einem differenziellen Satz den differenziellen nennen; die Vollsicherung muss daneben liegen.
+- **Woanders hin:** \`docs.json\` und \`SPEC.md\` beschreiben alles, was ein anderes Programm (oder eine KI) zum Übernehmen braucht.
+`,"./de/documents.md":`# Suchen, Filtern, Fragen
 
 [Dokumente](/documents) zeigt zuerst deine **Ansichten** als Kacheln: ab Werk *Zu erledigen, Unbezahlt, Zuletzt abgelegt, Steuer dieses Jahr, Verträge und Versicherungen, Kontoauszüge, Papier-Originale, Papierkorb* – dazu eigene.
 
@@ -37,6 +79,40 @@ Ordnung entsteht nur über Kennzeichnungen. Ein Dokument steht unter **jedem** s
 - **Kommunikationspartner** (HDI, Sparkasse …) und **Dokumentarten** (Rechnung, Vertrag …).
 - Jede Kennzeichnung hat eine **Zuordnungsregel**: gelernt (automatisch), Wörter, exakt oder regulärer Ausdruck. Daraus kommen die Vorschläge.
 - Bearbeiten, zusammenführen, löschen: [Einstellungen › Ablage](/settings/filing).
+`,"./de/import.md":`# Import aus Paperless-ngx und Papra
+
+Unter [Einstellungen › Import](/settings/import) (Administratoren) holst du Dokumente aus Paperless-ngx, Papra oder einer Docs-Sicherung – mit Schlagworten, Partnern, Arten, Text, ASN, Notizen und eigenen Feldern. Dateien bleiben bitgleich, der vorhandene Text wird übernommen (keine zweite Texterkennung). Was schon da ist, wird übersprungen: ein zweiter Lauf holt nur Neues. Importierte Dokumente gelten als abgelegt; Abläufe laufen für sie nicht an.
+
+Erst **Prüfen** (zählt, was drin ist), dann **Import starten**. Der Import läuft im Hintergrund und lässt sich anhalten.
+
+## Paperless-ngx: Export (empfohlen)
+
+1. In Paperless exportieren: \`docker compose exec webserver document_exporter ../export\` (ohne \`--passphrase\`; \`--zip\` geht auch).
+2. In der \`.env\` von Docs: \`PAPERLESS_IMPORT_DIR=/pfad/zu/paperless/export\` – Docs sieht den Ordner schreibgeschützt unter \`/import/paperless\`.
+3. Import › Paperless-ngx: Export, Ordner wählen, Prüfen, Starten.
+
+Übernommen werden Titel, Inhalt, Datum, Partner, Art, Schlagworte samt Zuordnungsregel und Farbe, ASN, Notizen und eigene Felder. Dokumente mit dem Posteingangs-Schlagwort von Paperless landen auf dem Stapel. Papierkorb nur, wenn angehakt.
+
+## Paperless-ngx: API
+
+Adresse und API-Token (Paperless: Profil › API-Auth-Token). Das Token gilt nur für den Lauf und wird nicht gespeichert. Gut, wenn Paperless auf einem anderen Rechner läuft.
+
+## Papra: Datenordner
+
+Papra hat keinen eigenen Export; Docs liest seinen Datenordner direkt:
+
+1. In der \`.env\` von Docs: \`PAPRA_IMPORT_DIR=/pfad/zu/papra/app-data\` (der Ordner mit \`db/\` und \`documents/\`).
+2. Import › Papra: Datenordner, Prüfen, Starten.
+
+Dateien, die Papra verschlüsselt ablegt, gehen nur über die API.
+
+## Papra: API
+
+Adresse und API-Schlüssel mit den Rechten \`organizations:read\`, \`documents:read\` und \`tags:read\` (Papra: Einstellungen › API-Schlüssel). Alle Organisationen des Kontos werden übernommen.
+
+## Docs-Sicherung
+
+Ein Sicherungssatz unter \`/import\` oder im Sicherungsordner – etwa beim Umzug von einer Installation in eine andere oder beim Zusammenführen.
 `,"./de/install.md":`# App aufs Telefon
 
 Docs ist eine Web-App (PWA): im Browser öffnen und **Zum Startbildschirm** wählen.
@@ -50,6 +126,7 @@ Docs ist eine Web-App (PWA): im Browser öffnen und **Zum Startbildschirm** wäh
 **Mail-Adressen:** Schick Dokumente an \`schlagwort1+schlagwort2+name@docs.example.com\`. Die Teile werden zu Schlagworten (Tippfehler werden erkannt), der letzte Teil kann eine Person sein, ein Teil auch ein Bereich (z. B. haushalt). Unbekannte Wörter werden nur vorgeschlagen.
 
 - Nur Absender, die für dich eingetragen sind, werden angenommen.
+- **Unbekannte Person** in der Adresse (auch nach Tippfehler-Toleranz): gehört der Absender genau einer Person, geht die Mail zu ihr; bei Docs für eine Person an diese; sonst wird sie abgewiesen und protokolliert – sie landet nie bei jemand anderem.
 - Zwei Wege: Sammelpostfach (Catch-all) per IMAP – kein offener Port – oder der eigene Mail-Empfänger (Compose-Profil *mx*).
 
 **Einwurf-Link:** dein persönlicher Link öffnet die **Einwurf-App** – Scannen mit Entzerrung und Hochladen, sonst nichts. Ideal unterwegs, wenn nur der Annahme-Port offen ist. Auf dem Telefon „Zum Startbildschirm“ wählen.
@@ -61,10 +138,7 @@ Papier, das du aufhebst, bekommt eine **Archivnummer (ASN)** und liegt streng in
 - **Kartons:** ein Karton (wie fileee), nach Jahren, nach Art oder eigene Regeln (z. B. Schlagwort Auto → Karton Auto).
 - **Etiketten** als PDF für gängige Bögen, **Vernichtungsdatum** mit Erinnerung.
 - Einstellungen: [Ablage › Papier](/settings/filing).
-`,"./de/people.md":`# Personen und Bereiche
-
-Jede Person hat einen **persönlichen Bereich**; **Entitäten** (Haushalt, Firma) haben Mitglieder. Jeder Bereich lässt sich zum Lesen oder Schreiben freigeben, jedes Dokument gehört zu einem Bereich. Ohne Anmeldung (DOCS_AUTH=none) läuft Docs für eine Person. Einstellungen: [Allgemein](/settings).
-`,"./de/reminders.md":`# Erinnerungen
+`,"./de/people.md":"# Personen, Bereiche, Administration\n\nJede Person hat einen **persönlichen Bereich**; **Entitäten** (Haushalt, Firma) haben Mitglieder. Jeder Bereich lässt sich zum Lesen oder Schreiben freigeben, jedes Dokument gehört zu einem Bereich. Einstellungen: [Allgemein](/settings).\n\n## Anmeldung\n\n- **Ohne Anmeldung** (`DOCS_AUTH=none`, Vorlage `examples/single.env`): Docs läuft für eine Person, nur auf diesem Rechner.\n- **Mit Anmeldung** (`DOCS_AUTH=local`): jede Person hat Benutzername und Passwort. Den ersten Administrator legen `DOCS_ADMIN_LOGIN` und `DOCS_ADMIN_PASSWORD` in der `.env` an (einmalig; danach das Passwort in Docs ändern). Ohne sie startet Docs mit Anmeldung nicht.\n- Passwort vergessen: `docker compose exec docs python -m app.auth set-password <login>`.\n\n## Administration\n\nAdministratoren sehen in den Einstellungen die Gruppe **Administration**: [Personen](/settings/people) (anlegen, Rolle, aktiv), [KI](/settings/ai), [Sicherung](/settings/backup) und [Import](/settings/import). Sie bekommen die Meldungen zu Sicherung und Integrität. Mindestens ein aktiver Administrator bleibt immer.\n","./de/reach.md":"# Von außen erreichbar\n\n![Zugriffswege: Ports und Adressen, Reverse Proxy, Docs, Dienste, Cloud-Dienste](/help/architecture.png)\n\nGrundsatz: **so wenig wie möglich offen.** Docs selbst bleibt im Heimnetz; nach außen geht nur, was du brauchst.\n\n| Variante | Offen nach außen | Docs unterwegs |\n|---|---|---|\n| `single.env` | nichts | – (nur dieser Rechner) |\n| `team-ocr.env` | nichts | über dein VPN |\n| `team-full.env` | 443 Einwurf, 25 Mail | über dein VPN; Scannen und Mail auch ohne |\n| + `DOCS_REQUIRE_2FA=1` | 443 die ganze App | überall, mit Passkey oder Code |\n\n## Unterwegs mit VPN (empfohlen)\n\nDas VPN richtest du selbst ein, Docs braucht dafür nichts:\n\n- **Fritzbox / Router mit WireGuard:** in der Fritzbox „VPN (WireGuard)“, Telefon per QR-Code verbinden. Das Telefon kann das VPN automatisch einschalten, sobald es nicht im WLAN ist.\n- **Tailscale oder Headscale:** kein offener Port; die App auf Telefon und Docker-Rechner, fertig.\n\nDie App installiert sich nur über **https** (auch die Live-Kamera braucht es). Im Heimnetz geht das mit Caddy (`tls internal`, Profil `caddy`) oder mit Tailscales eigenem Zertifikat.\n\nIst Docs nicht erreichbar (VPN aus, kein Netz), öffnet sich die App trotzdem, fragt nach dem VPN und scannt über den Einwurf.\n\n## Nur der Einwurf öffentlich\n\nDer Einwurf-Port nimmt Scans und Dateien an und zeigt nichts – er ist das einzige, was ohne VPN offen sein muss:\n\n1. In der `.env`: Profile `intake,caddy` (oder `intake,npm`), `DOCS_INTAKE_HOST=in.deine-domain.de`, `DOCS_INTAKE_BIND=127.0.0.1`, `DOCS_TRUSTED_PROXIES=172.16.0.0/12`, `DOCS_INBOX_TOKEN=` (lang, zufällig), `DOCS_INTAKE_URL=https://in.deine-domain.de`.\n2. Im DNS: `in.deine-domain.de` → deine öffentliche Adresse; im Router Port 80 und 443 an den Docker-Rechner.\n3. Caddy holt das Zertifikat selbst. Dein persönlicher Link steht unter [Einstellungen › Quellen](/settings/sources).\n\n## Caddy\n\nProfil `caddy`, Regeln in `caddy/Caddyfile`: der Einwurf öffentlich, die App (`DOCS_LAN_HOST`) nur für Adressen aus dem Heimnetz. Nichts weiter einzustellen als die beiden Adressen in der `.env`.\n\n## Nginx Proxy Manager\n\nProfil `npm`, Verwaltung im Browser auf `http://<rechner>:81` (erste Anmeldung `admin@example.com` / `changeme`, sofort ändern):\n\n1. *Hosts › Proxy Hosts › Add*: Domain `in.deine-domain.de`, Forward `http`, Host `intake`, Port `8091`.\n2. *SSL*: „Request a new SSL Certificate“, „Force SSL“, „HTTP/2“.\n3. *Advanced*: `client_max_body_size 100m;`\n4. Für die App im Heimnetz ein zweiter Proxy Host → `docs`, Port `8080`, mit einer *Access List*, die nur das Heimnetz erlaubt.\n\n## Die ganze App öffentlich\n\nNur mit zweitem Faktor: `DOCS_AUTH=local` und `DOCS_REQUIRE_2FA=1`. Dann braucht jede Anmeldung Passwort **und** Passkey oder Code (siehe [Personen](/help/people)). Im Proxy die App wie den Einwurf freigeben (ohne Heimnetz-Beschränkung). Tunnel über fremde Dienste (z. B. Cloudflare) sind nicht vorgesehen: dort wird die Verschlüsselung aufgebrochen.\n\n## Teilen vom Telefon\n\n- **Android:** die installierte App steht im Teilen-Menü; geteilte Dateien landen auf dem Stapel.\n- **iPhone:** Apple lässt Web-Apps nicht ins Teilen-Menü. Ein Kurzbefehl hilft: in der App *Kurzbefehle* einen neuen anlegen, „Im Share-Sheet anzeigen“ einschalten (Dateien, Bilder, PDFs), Aktion *Inhalte von URL abrufen*: URL = dein Einwurf-Link + `/capture`, Methode *POST*, Hauptteil *Formular*, Feld `pdf` vom Typ *Datei* = *Kurzbefehleingabe*. Danach steht „Docs“ im Teilen-Menü – auch ohne VPN.\n","./de/reminders.md":`# Erinnerungen
 
 Unter [Einstellungen › Erinnerungen](/settings/reminders) legst du fest, wo dich Erinnerungen erreichen: E-Mail, Push aufs Telefon, Telegram, WhatsApp, ntfy, Webhook. Dazu ein **Kalender-Abo** für das Telefon mit allen offenen Fälligkeiten.
 
@@ -89,9 +163,26 @@ Unter [Scannen](/scan) fotografierst du Papier; Docs erkennt die Ecken, entzerrt
 
 Der Stapel ist der Eingang: jedes neue Dokument, noch nicht abgelegt. Docs liest den Text (Textebene, sonst Texterkennung) und schlägt Titel, Datum, Betrag, Fälligkeit, Kommunikationspartner, Art und Schlagworte vor. Bei jedem Vorschlag steht, ob er **im Text gefunden** wurde oder **zu prüfen** ist.
 
-- **↵** übernehmen und ablegen, **→** später, **←** zurück, Zahlen **1–9** übernehmen einzelne Schlagwort-Vorschläge.
-- Am Telefon nach rechts wischen = ablegen, nach links = später.
-- Unbekannte Wörter werden nie still angelegt; neue Schlagworte entstehen nur, wenn du sie übernimmst.
+## Entscheiden
+
+- **→** oder **↵** übernimmt die Vorschläge und legt ab, **←** legt das Dokument nach hinten (später), **↑** wirft es in den Papierkorb.
+- **Z** (oder Strg/⌘+Z) macht die letzte Entscheidung rückgängig; das Dokument liegt dann wieder oben.
+- Ziffern **1–9** übernehmen einzelne Schlagwort-Vorschläge.
+- Am Telefon nach rechts wischen = ablegen, nach links = später, nach oben = Papierkorb.
+
+## Angaben ändern
+
+Ein Tippen auf eine Angabe (Betrag, Fälligkeit, Art, Partner …) übernimmt den Vorschlag; ein zweites Tippen oder der Stift ✎ öffnet sie zum Bearbeiten. ↵ oder Verlassen des Feldes speichert, Esc bricht ab. Geänderte Werte tragen „✎ von dir“.
+
+## Große Ansicht
+
+Ein Klick auf die Vorschau zeigt das Dokument groß in der App, mit allen Seiten und Zoom; von dort lässt es sich auch in einem neuen Tab öffnen oder herunterladen.
+
+## Am Telefon und in schmalen Fenstern
+
+Das Dokument füllt die Karte, die Angaben schweben durchscheinend darüber. Der Griff oben am Feld klappt sie auf Titel und Knöpfe zusammen, wenn du mehr vom Dokument sehen willst.
+
+Unbekannte Wörter werden nie still angelegt; neue Schlagworte entstehen nur, wenn du sie übernimmst.
 `,"./de/start.md":`# Erste Schritte
 
 Docs ist deine Ablage für Papier und Dateien. Alles Neue landet zuerst auf dem **Stapel**; dort prüfst du die Vorschläge und legst ab. Gefunden wird über **Suche, Schlagworte und Ansichten** – Ordner gibt es nicht.
@@ -134,7 +225,46 @@ Under [Settings › AI](/settings/ai) you choose a service per job: **suggestion
 - Services outside your network only run after you confirm that document contents go there.
 `,"./en/backup.md":`# Backup
 
-A readable folder: originals by space and year, index.html with search, CSV, JSON, SPEC.md, checksums. [Settings](/settings).
+A backup is a **readable folder** that opens without Docs:
+
+\`\`\`
+2026-12-11_023000_full/
+├─ index.html          search, tags, years – open it in a browser
+├─ index.csv           one row per document
+├─ docs.json           all metadata (for restoring and importing elsewhere)
+├─ files/<space>/<year>/<date>_<title>.pdf   the originals, bit for bit
+├─ database/           copy of the database (SQLite only)
+├─ checksums.sha256    checksums: sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+\`\`\`
+
+Everything is under [Settings › Backup](/settings/backup) (administrators).
+
+## Scheduled backups
+
+- **Rhythm:** daily, weekly or monthly at a time. Slots missed while Docs was off run at the next start.
+- **Full or differential:** with full, every backup holds every file. Differential makes a full backup every week or month and in between only what was added (\`..._diff\`, pointing to the full backup next to it).
+- **Rolling:** the newest N full backups stay with their differential ones; older ones are removed. Backups made by hand are never removed.
+
+## Where to
+
+- **Backup folder:** its own volume in Compose (\`DOCS_BACKUP_PATH\`), best on another disk or a NAS share.
+- **WebDAV:** Nextcloud, ownCloud, most NAS – the folder's address, user, password.
+- **rclone:** OneDrive, SharePoint (Microsoft 365), S3, SFTP and many more. Set it up with \`docker compose exec docs rclone config\`, then enter \`remote:folder\`. For other providers' clouds use a **crypt** remote: files are encrypted before they leave the house.
+- "Check target" tests that the target can be reached and written.
+
+## Data integrity
+
+Before every backup Docs reads every original again and compares it with the checksum kept since it was stored; the audit log's chain and the newest backups are checked too. Optionally this also runs on its own rhythm.
+
+- If the check finds something, the backup still runs (everything intact is saved, damaged files are listed in \`docs.json\`), but **older backups are not removed** until everything is fine again.
+- Findings and failed backups reach the administrators over their [reminder channels](/settings/reminders).
+
+## Restoring
+
+- **In the app:** "Restore" next to a set brings back every document that is missing here – same ids, tags, text and trash state. Nothing is overwritten or removed.
+- **Back to a state completely** (replace everything): stop Docs, empty the data volume, then \`docker compose run --rm docs python -m app.backup restore /backups/<set>\`. With SQLite the database copy is used; with PostgreSQL everything is rebuilt from \`docs.json\`. For a differential set name the differential set; its full set must lie next to it.
+- **Somewhere else:** \`docs.json\` and \`SPEC.md\` describe everything another program (or an AI) needs to take the documents over.
 `,"./en/documents.md":`# Search, filter, ask
 
 [Documents](/documents) first shows your **views** as tiles: out of the box *To do, Unpaid, Recently filed, Tax this year, Contracts and insurance, Bank statements, Paper originals, Trash* – plus your own.
@@ -151,6 +281,40 @@ Order comes only from labels. A document is found under **each** of its tags.
 - **Correspondents** (HDI, Sparkasse …) and **document types** (invoice, contract …).
 - Every label has a **matching rule**: learned (automatic), words, exact phrase or regular expression. The suggestions come from these.
 - Edit, merge, delete: [Settings › Filing](/settings/filing).
+`,"./en/import.md":`# Import from Paperless-ngx and Papra
+
+Under [Settings › Import](/settings/import) (administrators) you bring documents over from Paperless-ngx, Papra or a Docs backup – with tags, correspondents, types, text, ASN, notes and own fields. Files stay bit for bit, the existing text is taken over (no second text recognition). What is already here is skipped, so a second run only adds what is new. Imported documents count as filed; workflows do not fire for them.
+
+First **Check** (counts what is there), then **Start import**. The import runs in the background and can be stopped.
+
+## Paperless-ngx: export (recommended)
+
+1. Export in Paperless: \`docker compose exec webserver document_exporter ../export\` (without \`--passphrase\`; \`--zip\` works too).
+2. In Docs' \`.env\`: \`PAPERLESS_IMPORT_DIR=/path/to/paperless/export\` – Docs sees the folder read-only as \`/import/paperless\`.
+3. Import › Paperless-ngx: export, choose the folder, Check, Start.
+
+Taken over: title, content, date, correspondent, type, tags with their matching rule and colour, ASN, notes and custom fields. Documents with Paperless' inbox tag land on the stack. The trash only when ticked.
+
+## Paperless-ngx: API
+
+The address and an API token (Paperless: profile › API auth token). The token is used for this run only and not stored. Good when Paperless runs on another machine.
+
+## Papra: data folder
+
+Papra has no export of its own; Docs reads its data folder directly:
+
+1. In Docs' \`.env\`: \`PAPRA_IMPORT_DIR=/path/to/papra/app-data\` (the folder with \`db/\` and \`documents/\`).
+2. Import › Papra: data folder, Check, Start.
+
+Files that Papra keeps encrypted only come over the API.
+
+## Papra: API
+
+The address and an API key with the permissions \`organizations:read\`, \`documents:read\` and \`tags:read\` (Papra: settings › API keys). All organisations of the account are taken over.
+
+## Docs backup
+
+A backup set under \`/import\` or in the backup folder – for moving from one installation to another or merging two.
 `,"./en/install.md":`# App on the phone
 
 Docs is a web app (PWA): open it in the browser and choose **Add to home screen**.
@@ -164,6 +328,7 @@ Docs is a web app (PWA): open it in the browser and choose **Add to home screen*
 **Mail-in addresses:** send documents to \`tag1+tag2+name@docs.example.com\`. The parts become tags (typing errors are recognised), the last part can be a person, a part can also be a space (for example household). Unknown words are only suggested.
 
 - Only senders registered for you are accepted.
+- **Unknown person** in the address (even allowing for typos): if the sender belongs to exactly one person, the mail goes to them; in a one-person Docs to that person; otherwise it is refused and logged – it never lands with someone else.
 - Two ways: a catch-all mailbox over IMAP – no open port – or Docs' own mail receiver (Compose profile *mx*).
 
 **Intake link:** your personal link opens the **intake app** – scanning with straightening and uploading, nothing else. Ideal on the road when only the intake port is open. On the phone choose "Add to home screen".
@@ -175,10 +340,7 @@ Paper you keep gets an **archive serial number (ASN)** and is kept strictly in n
 - **Boxes:** one box (like fileee), by year, by type or your own rules (for example tag Car → box Car).
 - **Labels** as PDF for common sheets, a **destroy date** with a reminder.
 - Settings: [Filing › Paper](/settings/filing).
-`,"./en/people.md":`# People and spaces
-
-Every person has a **personal space**; **entities** (household, company) have members. Each space can be shared to read or to write, and every document belongs to one space. Without sign-in (DOCS_AUTH=none) Docs runs for one person. Settings: [General](/settings).
-`,"./en/reminders.md":`# Reminders
+`,"./en/people.md":"# People, spaces, administration\n\nEvery person has a **personal space**; **entities** (household, company) have members. Each space can be shared to read or to write, and every document belongs to one space. Settings: [General](/settings).\n\n## Sign-in\n\n- **Without sign-in** (`DOCS_AUTH=none`, setup `examples/single.env`): Docs runs for one person, on this machine only.\n- **With sign-in** (`DOCS_AUTH=local`): every person has a login and password. `DOCS_ADMIN_LOGIN` and `DOCS_ADMIN_PASSWORD` in `.env` create the first administrator (once; change the password in Docs afterwards). Without them Docs does not start with sign-in.\n- Forgotten password: `docker compose exec docs python -m app.auth set-password <login>`.\n\n## Administration\n\nAdministrators see the group **Administration** in Settings: [People](/settings/people) (create, role, active), [AI](/settings/ai), [Backup](/settings/backup) and [Import](/settings/import). They get the messages about backups and integrity. At least one active administrator always stays.\n","./en/reach.md":'# Reachable from outside\n\n![Ways in: ports and addresses, reverse proxy, Docs, services, cloud services](/help/architecture.png)\n\nRule: **open as little as possible.** Docs itself stays in the home network; only what you need goes outside.\n\n| Setup | Open to the internet | Docs on the road |\n|---|---|---|\n| `single.env` | nothing | – (this machine only) |\n| `team-ocr.env` | nothing | over your VPN |\n| `team-full.env` | 443 intake, 25 mail | over your VPN; scanning and mail also without |\n| + `DOCS_REQUIRE_2FA=1` | 443 the whole app | everywhere, with passkey or code |\n\n## On the road with a VPN (recommended)\n\nYou set the VPN up yourself; Docs needs nothing for it:\n\n- **Fritzbox / router with WireGuard:** in the Fritzbox "VPN (WireGuard)", connect the phone by QR code. The phone can switch the VPN on by itself whenever it is not on the home Wi-Fi.\n- **Tailscale or Headscale:** no open port; the app on the phone and on the Docker machine, done.\n\nThe app installs only over **https** (the live camera needs it too). At home that works with Caddy (`tls internal`, profile `caddy`) or with Tailscale\'s own certificate.\n\nIf Docs cannot be reached (VPN off, no network), the app opens anyway, asks about the VPN and scans over the intake.\n\n## Only the intake public\n\nThe intake port takes scans and files and shows nothing – it is the only thing that has to be open without a VPN:\n\n1. In `.env`: profiles `intake,caddy` (or `intake,npm`), `DOCS_INTAKE_HOST=in.your-domain.com`, `DOCS_INTAKE_BIND=127.0.0.1`, `DOCS_TRUSTED_PROXIES=172.16.0.0/12`, `DOCS_INBOX_TOKEN=` (long, random), `DOCS_INTAKE_URL=https://in.your-domain.com`.\n2. In DNS: `in.your-domain.com` → your public address; in the router ports 80 and 443 to the Docker machine.\n3. Caddy fetches the certificate itself. Your personal link is under [Settings › Sources](/settings/sources).\n\n## Caddy\n\nProfile `caddy`, rules in `caddy/Caddyfile`: the intake public, the app (`DOCS_LAN_HOST`) only for home-network addresses. Nothing to set but the two addresses in `.env`.\n\n## Nginx Proxy Manager\n\nProfile `npm`, managed in the browser at `http://<machine>:81` (first sign-in `admin@example.com` / `changeme`, change it at once):\n\n1. *Hosts › Proxy Hosts › Add*: domain `in.your-domain.com`, forward `http`, host `intake`, port `8091`.\n2. *SSL*: "Request a new SSL Certificate", "Force SSL", "HTTP/2".\n3. *Advanced*: `client_max_body_size 100m;`\n4. For the app in the home network a second proxy host → `docs`, port `8080`, with an *Access List* that allows only the home network.\n\n## The whole app public\n\nOnly with a second factor: `DOCS_AUTH=local` and `DOCS_REQUIRE_2FA=1`. Then every sign-in needs the password **and** a passkey or code (see [People](/help/people)). In the proxy, publish the app like the intake (without the home-network limit). Tunnels through other services (e.g. Cloudflare) are not planned: they break the encryption open.\n\n## Sharing from the phone\n\n- **Android:** the installed app is in the share menu; shared files land on the stack.\n- **iPhone:** Apple does not let web apps into the share menu. A shortcut helps: in the *Shortcuts* app create one, switch on "Show in Share Sheet" (files, images, PDFs), action *Get Contents of URL*: URL = your intake link + `/capture`, method *POST*, request body *Form*, field `pdf` of type *File* = *Shortcut Input*. Then "Docs" is in the share menu – without a VPN too.\n',"./en/reminders.md":`# Reminders
 
 Under [Settings › Reminders](/settings/reminders) you choose where reminders reach you: e-mail, push to the phone, Telegram, WhatsApp, ntfy, webhook. There is also a **calendar subscription** for the phone with all open due dates and contract deadlines.
 
@@ -204,9 +366,26 @@ Under [Scan](/scan) you photograph paper; Docs finds the corners, straightens an
 
 The stack is the way in: every new document that is not filed yet. Docs reads the text (text layer, otherwise text recognition) and suggests title, date, amount, due date, correspondent, type and tags. Each suggestion says whether it was **found in the text** or should be **checked**.
 
-- **↵** take the suggestions and file, **→** later, **←** back, the digits **1–9** take single tag suggestions.
-- On the phone swipe right = file, swipe left = later.
-- Unknown words are never created silently; new tags only appear when you take them.
+## Deciding
+
+- **→** or **↵** takes the suggestions and files, **←** puts the document to the back (later), **↑** moves it to the trash.
+- **Z** (or Ctrl/⌘+Z) undoes the last decision; the document is back on top.
+- The digits **1–9** take single tag suggestions.
+- On the phone swipe right = file, left = later, up = trash.
+
+## Changing values
+
+A tap on a value (amount, due date, type, correspondent …) takes the suggestion; a second tap or the pencil ✎ opens it for editing. ↵ or leaving the field saves, Esc cancels. Changed values carry "✎ by you".
+
+## Large view
+
+A click on the preview shows the document large inside the app, with every page and zoom; from there it also opens in a new tab or downloads.
+
+## On the phone and in narrow windows
+
+The document fills the card and the details float over it, translucent. The handle at the top of the panel folds them to title and buttons when you want to see more of the document.
+
+Unknown words are never created silently; new tags only appear when you take them.
 `,"./en/start.md":`# Getting started
 
 Docs keeps your paper and files. Everything new lands on the **stack** first; there you check the suggestions and file. You find things by **search, tags and views** – there are no folders.

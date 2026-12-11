@@ -5,7 +5,7 @@
 // [text](/path) links inside the app, [text](https://…) links outside.
 export const TOPICS = [
   'start', 'stack', 'scan', 'documents', 'filing', 'workflows', 'reminders', 'accounts', 'paper', 'mail', 'ai',
-  'people', 'security', 'backup', 'import', 'install', 'languages',
+  'people', 'security', 'reach', 'backup', 'import', 'install', 'languages',
 ] as const
 
 export type Topic = { id: string; title: string; body: string; sections: { id: string; title: string }[] }

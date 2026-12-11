@@ -337,3 +337,8 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 /* Second factor */
 .recovery pre { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; columns: 2; font-size: 15px; margin: 0; }
 .totp-setup .qr svg { width: 168px; height: 168px; background: #fff; border-radius: 6px; }
+.help-img { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; background: #fff; }
+.help-table { overflow-x: auto; margin: 8px 0 12px; }
+.help-table table { border-collapse: collapse; font-size: 14px; }
+.help-table th, .help-table td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.help-table th { background: var(--panel2); }
