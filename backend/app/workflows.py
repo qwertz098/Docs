@@ -1,102 +1,205 @@
-"""Small workflows (standalone Docs; documents owned by an ERP are left to the ERP).
+"""Workflow toolbox (Kristian 2026-12-11: "nicht genau den Ablauf, sondern den Werkzeugkasten dafür").
 
-First workflow, "invoice to pay":
-- An invoice with an amount that is not marked paid gets the status tags `unpaid` and `todo` and its due date (from the
-  suggestions) when it is filed or its suggestions are applied.
-- `document.mark_paid` (button in the UI, link in the reminder mail, MCP) sets `paid`, the paid date, and removes
-  `unpaid` and `todo`.
-- Reminders: once a day for invoices due within `DOCS_REMIND_DAYS` days or overdue, by mail when SMTP is set up
-  (`DOCS_SMTP_*`, `DOCS_NOTIFY_EMAIL`), with a signed link valid for 30 days that marks exactly this invoice paid.
+A workflow = trigger + conditions + actions, stored as data and edited by people:
+
+- trigger: `added` (new document), `filed`, `tagged` (a given tag was set), `date` (a date field is N days away or past;
+  checked daily), `button` (a person presses it on a matching document, in the UI, by MCP or by a link in a mail)
+- conditions (all must hold): field + operator + value; fields: doc_type, tag, correspondent, amount, text, space_id,
+  source, status, due_date, any own field `fields.<name>`; operators: is, is_not, has, has_not, contains, gt, lt, set, unset
+- actions: add_tags, remove_tags, set_field (value: a literal, `today`, `today+N`, `suggestion`), notify (a task tag plus
+  mail when SMTP is set up, with links to the button workflows that match the document), log
+
+Documents owned by an ERP are skipped: the ERP runs its own processes. "Invoice to pay" ships as a template of three
+workflows (recognise, remind, paid button) that people change, switch off or delete.
 """
 import hashlib
 import hmac
 import os
+import re
 import smtplib
 import time
+import uuid
 from datetime import date, timedelta
 from email.message import EmailMessage
 
-from sqlalchemy import select
+from sqlalchemy import JSON, Boolean, Integer, String, select
+from sqlalchemy.orm import Mapped, mapped_column
 
 from . import models as m
 from . import schemas as s
 from .commands import CommandError, Context, command
-from .config import settings
+from .db import Base
 
+TRIGGERS = ("added", "filed", "tagged", "date", "button")
+OPS = ("is", "is_not", "has", "has_not", "contains", "gt", "lt", "set", "unset")
+ACTIONS = ("add_tags", "remove_tags", "set_field", "notify", "log")
 LINK_DAYS = 30
+
+
+class Workflow(Base):
+    __tablename__ = "workflow"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    name: Mapped[str] = mapped_column(String(120))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    trigger: Mapped[dict] = mapped_column(JSON, default=dict)  # {"type": ..., "tag": ..., "field": ..., "days": ...}
+    conditions: Mapped[list] = mapped_column(JSON, default=list)  # [{"field", "op", "value"}]
+    actions: Mapped[list] = mapped_column(JSON, default=list)  # [{"type", ...}]
+    space_id: Mapped[str | None] = mapped_column(String(36))  # None = all spaces
 
 
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
-def has_tag(d: m.Document, name: str) -> bool:
-    return any(t.name == name and t.kind == "status" for t in d.tags)
+# --- conditions ---------------------------------------------------------------------------------------------
+
+def _value(d: m.Document, field: str):
+    if field == "doc_type":
+        return d.doc_type.code if d.doc_type else None
+    if field == "correspondent":
+        return d.correspondent.name if d.correspondent else None
+    if field == "tag":
+        return [t.name for t in d.tags]
+    if field == "text":
+        return f"{d.title}\n{d.text or ''}"
+    if field.startswith("fields."):
+        return (d.fields or {}).get(field[7:])
+    v = getattr(d, field, None)
+    return float(v) if field == "amount" and v is not None else v
 
 
-def on_filed(ctx: Context, d: m.Document) -> None:
-    """Called after filing or applying suggestions."""
-    from .service import tag_document
-    if d.owner_app != "docs" or not d.doc_type or d.doc_type.code != "invoice" or d.amount is None:
-        return
-    if has_tag(d, "paid") or has_tag(d, "unpaid"):
-        return
-    due = (d.suggestions or {}).get("due_date", {})
-    if d.due_date is None and isinstance(due, dict) and due.get("value"):
-        try:
-            d.due_date = date.fromisoformat(str(due["value"]))
-        except ValueError:
-            pass
-    tag_document(ctx, s.TagChangeIn(id=d.id, add=["unpaid", "todo"], source="rule"))
-
-
-class PaidIn(s.BaseModel):
-    id: str
-    paid_on: date | None = s.Field(None, description="Default today")
-
-
-@command("document.mark_paid", "Mark an invoice paid (sets the tag paid and the paid date, removes unpaid and todo)",
-         input=PaidIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/paid", kind="write")
-def mark_paid(ctx: Context, p: PaidIn) -> s.DocumentDetail:
-    from .service import _doc, audit, detail, tag_document
-    d = _doc(ctx, p.id)
-    if d.owner_app != "docs":
-        raise CommandError("Payments of ERP documents are kept in the ERP.", 409)
-    paid_on = (p.paid_on or date.today()).isoformat()
-    d.fields = {**(d.fields or {}), "paid_on": paid_on}
-    out = tag_document(ctx, s.TagChangeIn(id=d.id, add=["paid"], remove=["unpaid", "todo"], source="user"))
-    audit(ctx.session, ctx.actor, "paid", d.id, {"paid_on": paid_on, "via": ctx.via})
-    return detail(d) if out is None else out
-
-
-# --- signed links in mails ---------------------------------------------------------------------------------
-
-def _key() -> bytes:
-    from .auth import _secret
-    return hashlib.sha256(b"action:" + _secret()).digest()
-
-
-def action_token(doc_id: str, action: str = "paid", days: int = LINK_DAYS) -> str:
-    exp = str(int(time.time()) + days * 86400)
-    sig = hmac.new(_key(), f"{doc_id}|{action}|{exp}".encode(), hashlib.sha256).hexdigest()[:32]
-    return f"{doc_id}.{action}.{exp}.{sig}"
-
-
-def read_token(token: str) -> tuple[str, str] | None:
+def _num(x):
     try:
-        doc_id, action, exp, sig = token.split(".")
-    except ValueError:
+        return float(str(x).replace(",", "."))
+    except (TypeError, ValueError):
         return None
-    good = hmac.new(_key(), f"{doc_id}|{action}|{exp}".encode(), hashlib.sha256).hexdigest()[:32]
-    if not hmac.compare_digest(sig, good) or int(exp) < time.time():
-        return None
-    return doc_id, action
 
 
-# --- reminders ----------------------------------------------------------------------------------------------------
+def holds(d: m.Document, cond: dict) -> bool:
+    v, op, want = _value(d, cond.get("field", "")), cond.get("op", "is"), cond.get("value")
+    if op == "set":
+        return v not in (None, "", [])
+    if op == "unset":
+        return v in (None, "", [])
+    if op in ("has", "has_not"):
+        found = isinstance(v, list) and str(want).lower() in [str(x).lower() for x in v]
+        return found if op == "has" else not found
+    if op == "contains":
+        return v is not None and str(want).lower() in str(v).lower()
+    if op in ("gt", "lt"):
+        a, b = (_num(v), _num(want)) if not isinstance(v, date) else (v, date.fromisoformat(str(want)))
+        return a is not None and b is not None and (a > b if op == "gt" else a < b)
+    same = str(v).lower() == str(want).lower() if v is not None else want in (None, "")
+    return same if op == "is" else not same
 
-def smtp_ready() -> bool:
-    return bool(_env("DOCS_SMTP_HOST") and _env("DOCS_NOTIFY_EMAIL"))
+
+def matches(wf: Workflow, d: m.Document) -> bool:
+    return wf.enabled and d.owner_app == "docs" and (not wf.space_id or wf.space_id == d.space_id) and all(holds(d, c) for c in wf.conditions or [])
+
+
+# --- actions ------------------------------------------------------------------------------------------------------
+
+def _resolve(d: m.Document, field: str, value):
+    if value == "today":
+        return date.today().isoformat()
+    if isinstance(value, str) and (mm := re.fullmatch(r"today([+-]\d+)", value)):
+        return (date.today() + timedelta(days=int(mm.group(1)))).isoformat()
+    if value == "suggestion":
+        sug = (d.suggestions or {}).get(field.removeprefix("fields."))
+        return sug.get("value") if isinstance(sug, dict) else None
+    return value
+
+
+def run_actions(ctx: Context, wf: Workflow, d: m.Document) -> list[str]:
+    from .service import audit, tag_document
+    notes = []
+    for a in wf.actions or []:
+        kind = a.get("type")
+        if kind in ("add_tags", "remove_tags") and a.get("tags"):
+            names = [t for t in a["tags"] if t]
+            tag_document(ctx, s.TagChangeIn(id=d.id, add=names if kind == "add_tags" else [], remove=names if kind == "remove_tags" else [], source="rule"))
+            ctx.session.refresh(d)
+        elif kind == "set_field" and a.get("field"):
+            field, value = a["field"], _resolve(d, a["field"], a.get("value"))
+            if value in (None, "") and a.get("value") == "suggestion":
+                continue
+            if field in ("due_date", "doc_date"):
+                setattr(d, field, date.fromisoformat(str(value)) if value else None)
+            elif field == "amount":
+                d.amount = _num(value)
+            elif field in ("title", "note"):
+                setattr(d, field, value)
+            else:
+                d.fields = {**(d.fields or {}), field.removeprefix("fields."): value}
+        elif kind == "notify":
+            notes.append(notify(ctx, wf, d, a))
+        elif kind == "log":
+            notes.append(str(a.get("text", "")))
+    audit(ctx.session, ctx.actor, "workflow", d.id, {"workflow": wf.name, "notes": [n for n in notes if n]})
+    return notes
+
+
+def fire(ctx: Context, trigger: str, d: m.Document, tag: str | None = None) -> None:
+    """Run every enabled workflow with this trigger whose conditions hold (called by the core)."""
+    for wf in ctx.session.scalars(select(Workflow).where(Workflow.enabled.is_(True)).order_by(Workflow.position)):
+        t = wf.trigger or {}
+        if t.get("type") != trigger or (trigger == "tagged" and t.get("tag", "").lower() != (tag or "").lower()):
+            continue
+        if matches(wf, d):
+            run_actions(ctx, wf, d)
+
+
+def daily(session, today: date | None = None) -> int:
+    """Date triggers: once a day per workflow and document."""
+    today = today or date.today()
+    ctx = Context(session, "workflow", "ui")
+    n = 0
+    for wf in session.scalars(select(Workflow).where(Workflow.enabled.is_(True))):
+        t = wf.trigger or {}
+        if t.get("type") != "date":
+            continue
+        field, days = t.get("field", "due_date"), int(t.get("days", 0))
+        for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_(None))):
+            when = _value(d, field)
+            if isinstance(when, str):
+                try:
+                    when = date.fromisoformat(when)
+                except ValueError:
+                    continue
+            key = f"_wf_{wf.id[:8]}"
+            if not isinstance(when, date) or when > today + timedelta(days=days) or (d.fields or {}).get(key) == today.isoformat():
+                continue
+            if matches(wf, d):
+                run_actions(ctx, wf, d)
+                d.fields = {**(d.fields or {}), key: today.isoformat()}
+                n += 1
+    session.commit()
+    return n
+
+
+# --- notify: task and mail with button links -----------------------------------------------------------------------
+
+def buttons_for(session, d: m.Document) -> list[Workflow]:
+    return [wf for wf in session.scalars(select(Workflow).where(Workflow.enabled.is_(True)).order_by(Workflow.position))
+            if (wf.trigger or {}).get("type") == "button" and matches(wf, d)]
+
+
+def notify(ctx: Context, wf: Workflow, d: m.Document, a: dict) -> str:
+    from .service import tag_document
+    if a.get("task_tag", "todo"):
+        tag_document(ctx, s.TagChangeIn(id=d.id, add=[a.get("task_tag", "todo")], source="rule"))
+    to = a.get("email") or _env("DOCS_NOTIFY_EMAIL")
+    if not (a.get("mail", True) and to and _env("DOCS_SMTP_HOST")):
+        return "task only"
+    base = _env("DOCS_PUBLIC_URL", "http://127.0.0.1:8090").rstrip("/")
+    links = "\n".join(f"  {b.name}: {base}/act/{action_token(d.id, b.id)}" for b in buttons_for(ctx.session, d))
+    amount = f", {float(d.amount):.2f} {d.currency or 'EUR'}".replace(".", ",") if d.amount is not None else ""
+    due = f", fällig {d.due_date:%d.%m.%Y}" if d.due_date else ""
+    send_mail(to, f"Docs: {a.get('subject') or wf.name}: {d.title}",
+              f"{a.get('message') or wf.name}\n\n{d.title}{amount}{due}\nAnsehen: {base}/documents/{d.id}\n" +
+              (f"\nMit einem Klick erledigen (Links gelten {LINK_DAYS} Tage, nur für dieses Dokument):\n{links}\n" if links else ""))
+    return f"mail to {to}"
 
 
 def send_mail(to: str, subject: str, text: str) -> None:
@@ -105,8 +208,7 @@ def send_mail(to: str, subject: str, text: str) -> None:
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(text)
-    port = int(_env("DOCS_SMTP_PORT", "587"))
-    with smtplib.SMTP(_env("DOCS_SMTP_HOST"), port, timeout=30) as smtp:
+    with smtplib.SMTP(_env("DOCS_SMTP_HOST"), int(_env("DOCS_SMTP_PORT", "587")), timeout=30) as smtp:
         if _env("DOCS_SMTP_STARTTLS", "1") == "1":
             smtp.starttls()
         if _env("DOCS_SMTP_USER"):
@@ -114,33 +216,141 @@ def send_mail(to: str, subject: str, text: str) -> None:
         smtp.send_message(msg)
 
 
-def due_invoices(session, today: date | None = None) -> list[m.Document]:
-    today = today or date.today()
-    days = int(_env("DOCS_REMIND_DAYS", "3"))
-    out = []
-    for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_(None), m.Document.due_date.is_not(None))):
-        if has_tag(d, "unpaid") and d.due_date <= today + timedelta(days=days) and (d.fields or {}).get("reminded_on") != today.isoformat():
-            out.append(d)
-    return out
+def _key() -> bytes:
+    from .auth import _secret
+    return hashlib.sha256(b"action:" + _secret()).digest()
 
 
-def remind(session, today: date | None = None) -> int:
-    """One mail with all invoices due soon or overdue; each with its 'paid' link. Returns how many were listed."""
-    today = today or date.today()
-    docs = due_invoices(session, today)
-    if not docs or not smtp_ready():
-        return 0
-    base = _env("DOCS_PUBLIC_URL", "http://127.0.0.1:8090").rstrip("/")
-    lines = []
-    for d in sorted(docs, key=lambda x: x.due_date):
-        state = "überfällig" if d.due_date < today else "fällig"
-        amount = f"{float(d.amount):.2f} {d.currency or 'EUR'}".replace(".", ",") if d.amount is not None else ""
-        lines.append(f"- {d.title} ({d.correspondent.name if d.correspondent else ''}), {amount}, {state} am {d.due_date:%d.%m.%Y}\n"
-                     f"  Ist bezahlt: {base}/act/{action_token(d.id)}\n  Ansehen: {base}/documents/{d.id}")
-    send_mail(_env("DOCS_NOTIFY_EMAIL"), f"Docs: {len(docs)} Rechnung(en) zu bezahlen",
-              "Diese Rechnungen sind bald fällig oder überfällig:\n\n" + "\n\n".join(lines) +
-              f"\n\nDie Links gelten {LINK_DAYS} Tage und markieren nur die jeweilige Rechnung als bezahlt.\n")
-    for d in docs:
-        d.fields = {**(d.fields or {}), "reminded_on": today.isoformat()}
-    session.commit()
-    return len(docs)
+def action_token(doc_id: str, workflow_id: str, days: int = LINK_DAYS) -> str:
+    exp = str(int(time.time()) + days * 86400)
+    sig = hmac.new(_key(), f"{doc_id}|{workflow_id}|{exp}".encode(), hashlib.sha256).hexdigest()[:32]
+    return f"{doc_id}.{workflow_id}.{exp}.{sig}"
+
+
+def read_token(token: str) -> tuple[str, str] | None:
+    try:
+        doc_id, wf_id, exp, sig = token.split(".")
+    except ValueError:
+        return None
+    good = hmac.new(_key(), f"{doc_id}|{wf_id}|{exp}".encode(), hashlib.sha256).hexdigest()[:32]
+    return (doc_id, wf_id) if hmac.compare_digest(sig, good) and int(exp) >= time.time() else None
+
+
+# --- template ------------------------------------------------------------------------------------------------------
+
+TEMPLATE = [
+    {"name": "Rechnung erkennen", "trigger": {"type": "filed"},
+     "conditions": [{"field": "doc_type", "op": "is", "value": "invoice"}, {"field": "amount", "op": "set"},
+                    {"field": "tag", "op": "has_not", "value": "paid"}, {"field": "tag", "op": "has_not", "value": "unpaid"}],
+     "actions": [{"type": "add_tags", "tags": ["unpaid", "todo"]}, {"type": "set_field", "field": "due_date", "value": "suggestion"}]},
+    {"name": "Erinnern vor Fälligkeit", "trigger": {"type": "date", "field": "due_date", "days": 3},
+     "conditions": [{"field": "tag", "op": "has", "value": "unpaid"}],
+     "actions": [{"type": "notify", "task_tag": "todo", "mail": True, "message": "Diese Rechnung ist bald fällig oder überfällig."}]},
+    {"name": "Bezahlt", "trigger": {"type": "button"},
+     "conditions": [{"field": "tag", "op": "has", "value": "unpaid"}],
+     "actions": [{"type": "remove_tags", "tags": ["unpaid", "todo"]}, {"type": "add_tags", "tags": ["paid"]},
+                 {"type": "set_field", "field": "fields.paid_on", "value": "today"}]},
+]
+
+
+def seed(session) -> None:
+    if session.scalar(select(Workflow.id).limit(1)) is None:
+        for i, w in enumerate(TEMPLATE):
+            session.add(Workflow(position=i, **w))
+        session.commit()
+
+
+# --- commands -----------------------------------------------------------------------------------------------------
+
+class WorkflowIn(s.BaseModel):
+    id: str | None = None
+    name: str
+    enabled: bool = True
+    position: int = 0
+    trigger: dict = s.Field(description='{"type": "added|filed|tagged|date|button", "tag": "for tagged", "field": "due_date", "days": 3}')
+    conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ...}]')
+    actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "...", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "mail": true, "email": "...", "message": "..."}, {"type": "log", "text": "..."}]')
+    space_id: str | None = None
+
+
+class WorkflowOut(WorkflowIn):
+    id: str
+
+
+class WorkflowList(s.BaseModel):
+    items: list[WorkflowOut]
+
+
+class ButtonIn(s.BaseModel):
+    id: str = s.Field(description="Document id")
+    workflow_id: str
+
+
+class ButtonList(s.BaseModel):
+    items: list[dict]
+
+
+def _out(w: Workflow) -> WorkflowOut:
+    return WorkflowOut(id=w.id, name=w.name, enabled=w.enabled, position=w.position, trigger=w.trigger or {}, conditions=w.conditions or [],
+                       actions=w.actions or [], space_id=w.space_id)
+
+
+def _check(p: WorkflowIn) -> None:
+    if (p.trigger or {}).get("type") not in TRIGGERS:
+        raise CommandError(f"trigger.type: {', '.join(TRIGGERS)}")
+    for c in p.conditions:
+        if c.get("op") not in OPS:
+            raise CommandError(f"condition op: {', '.join(OPS)}")
+    for a in p.actions:
+        if a.get("type") not in ACTIONS:
+            raise CommandError(f"action type: {', '.join(ACTIONS)}")
+
+
+@command("workflow.list", "Workflows (trigger, conditions, actions)", input=s.Empty, output=WorkflowList, method="GET", path="/workflows")
+def list_workflows(ctx: Context, p: s.Empty) -> WorkflowList:
+    return WorkflowList(items=[_out(w) for w in ctx.session.scalars(select(Workflow).order_by(Workflow.position, Workflow.name))])
+
+
+@command("workflow.save", "Create or change a workflow (agents: proposal only)", input=WorkflowIn, output=WorkflowOut,
+         method="POST", path="/workflows", kind="propose")
+def save_workflow(ctx: Context, p: WorkflowIn) -> WorkflowOut:
+    from .service import audit
+    _check(p)
+    w = ctx.session.get(Workflow, p.id) if p.id else Workflow()
+    if w is None:
+        raise CommandError("Workflow not found.", 404)
+    for k in ("name", "enabled", "position", "trigger", "conditions", "actions", "space_id"):
+        setattr(w, k, getattr(p, k))
+    ctx.session.add(w)
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "workflow_save", None, {"name": w.name, "enabled": w.enabled})
+    return _out(w)
+
+
+@command("workflow.delete", "Delete a workflow", input=s.IdIn, output=s.Ok, method="DELETE", path="/workflows/{id}", kind="propose")
+def delete_workflow(ctx: Context, p: s.IdIn) -> s.Ok:
+    w = ctx.session.get(Workflow, p.id)
+    if w is None:
+        raise CommandError("Workflow not found.", 404)
+    ctx.session.delete(w)
+    return s.Ok()
+
+
+@command("document.buttons", "Button workflows that apply to a document (e.g. Paid)", input=s.IdIn, output=ButtonList,
+         method="GET", path="/documents/{id}/buttons")
+def document_buttons(ctx: Context, p: s.IdIn) -> ButtonList:
+    from .service import _doc
+    d = _doc(ctx, p.id, write=False)
+    return ButtonList(items=[{"id": w.id, "name": w.name} for w in buttons_for(ctx.session, d)])
+
+
+@command("document.press", "Press a button workflow on a document", input=ButtonIn, output=s.DocumentDetail,
+         method="POST", path="/documents/{id}/press", kind="write")
+def press(ctx: Context, p: ButtonIn) -> s.DocumentDetail:
+    from .service import _doc, detail
+    d = _doc(ctx, p.id)
+    w = ctx.session.get(Workflow, p.workflow_id)
+    if w is None or (w.trigger or {}).get("type") != "button" or not matches(w, d):
+        raise CommandError("This button does not apply to the document.", 409)
+    run_actions(ctx, w, d)
+    return detail(d)

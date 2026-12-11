@@ -252,6 +252,8 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     note = semantic.index_document(session, doc)
     if note:
         doc.fields = {**(doc.fields or {}), "_index_note": note}
+    from . import workflows
+    workflows.fire(Context(session, actor, "ui"), "added", doc)
     return doc
 
 
@@ -414,7 +416,7 @@ def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
             out = tag_document(ctx, s.TagChangeIn(id=d.id, add=names, group=group, source=src))
     from . import workflows
     ctx.session.refresh(d)
-    workflows.on_filed(ctx, d)
+    workflows.fire(ctx, "filed", d)
     return detail(d)
 
 
@@ -425,7 +427,7 @@ def file_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d.status = "filed"
     audit(ctx.session, ctx.actor, "file", d.id)
     from . import workflows
-    workflows.on_filed(ctx, d)
+    workflows.fire(ctx, "filed", d)
     return detail(d)
 
 
@@ -464,6 +466,10 @@ def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
     notes = mail.push_tags(ctx.session, d, p.add, p.remove)
     audit(ctx.session, ctx.actor, "tag", d.id, {"add": p.add, "remove": p.remove, "mail_notes": notes})
     search.index(ctx.session, d)
+    if ctx.actor != "workflow" and p.source != "rule":  # workflows do not trigger each other in loops
+        from . import workflows
+        for name in p.add:
+            workflows.fire(ctx, "tagged", d, tag=name)
     return detail(d)
 
 
