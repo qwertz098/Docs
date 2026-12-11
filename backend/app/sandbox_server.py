@@ -19,7 +19,7 @@ import traceback
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-OPS = ("check", "read", "thumbnail", "page")
+OPS = ("check", "read", "thumbnail", "page", "page_png", "statement")
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
 PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading"]
 
@@ -51,7 +51,28 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
     if op == "page":
         from . import reading
         return {"webp": base64.b64encode(reading.page_webp(data, content_type, n, w)).decode()}
+    if op == "page_png":
+        png, pages = page_png(data, content_type, n)
+        return {"png": base64.b64encode(png).decode(), "pages": pages}
+    if op == "statement":
+        from . import banking
+        return banking.encode_statement(*banking.parse_local(data, filename))
     raise ValueError(op)
+
+
+def page_png(data: bytes, content_type: str, n: int) -> tuple[bytes, int]:
+    """One page as PNG (for agents and other OCR) and the page count; ValueError for a page that does not exist."""
+    import io
+    from . import reading
+    if content_type == "application/pdf":
+        pages = reading.page_count(data)
+        if n > pages:
+            raise ValueError(f"The document has {pages} page(s).")
+        return reading.render_page(data, n - 1), pages
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(data)).convert("RGB").save(buf, format="PNG")
+    return buf.getvalue(), 1
 
 
 def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s) -> None:
@@ -104,8 +125,11 @@ def health():
 @app.post("/v1/{op}")
 async def process(op: str, request: Request, filename: str = "", content_type: str = "", n: int = 1, w: int = 1200,
                   x_sandbox_token: str | None = Header(None)):
+    from .tokens import ascii_equal
     token = os.environ.get("DOCS_SANDBOX_TOKEN", "")
-    if token and x_sandbox_token != token:
+    if not token:
+        raise HTTPException(503, "DOCS_SANDBOX_TOKEN is not set")
+    if not ascii_equal(x_sandbox_token, token):
         raise HTTPException(401, "token")
     if op not in OPS:
         raise HTTPException(404, "op")
@@ -118,6 +142,8 @@ async def process(op: str, request: Request, filename: str = "", content_type: s
 
 def main() -> None:
     import uvicorn
+    if len(os.environ.get("DOCS_SANDBOX_TOKEN", "")) < 16:
+        raise SystemExit("Set DOCS_SANDBOX_TOKEN (at least 16 characters, the same in Docs and the sandbox).")
     if os.environ.get("DOCS_DATABASE_URL"):
         print("Warning: DOCS_DATABASE_URL is set in the sandbox; it is not used and should be removed.", flush=True)
     mp.get_context("forkserver").set_forkserver_preload(PRELOAD)

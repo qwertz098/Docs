@@ -89,6 +89,31 @@ def page(data: bytes, content_type: str, n: int, w: int) -> bytes:
         raise ValueError(f"sandbox: {exc}") from exc
 
 
+def page_png(data: bytes, content_type: str, n: int) -> tuple[bytes, int]:
+    """One page as PNG and the page count; in the sandbox when one is set up. ValueError: no such page / not readable."""
+    from .sandbox_server import page_png as local
+    if not enabled():
+        return local(data, content_type, n)
+    try:
+        out = _call("page_png", data, "", content_type, n=n)
+    except SandboxUnavailable as exc:
+        raise ValueError(f"sandbox: {exc}") from exc
+    return base64.b64decode(out["png"]), int(out["pages"])
+
+
+def statement(data: bytes, filename: str):
+    """Parse a bank statement (CAMT, MT940, CSV) in the sandbox when one is set up (the file came from outside)."""
+    from . import banking
+    if not enabled():
+        return banking.parse_local(data, filename)
+    try:
+        return banking.decode_statement(_call("statement", data, filename, ""))
+    except SandboxUnavailable as exc:
+        if "ValueError" in str(exc) or "KeyError" in str(exc):
+            raise ValueError(str(exc).split(": ", 1)[-1]) from exc
+        raise ValueError(f"the sandbox could not read the file ({exc})") from exc
+
+
 def health() -> tuple[bool, str]:
     try:
         r = httpx.get(f"{url()}/health", timeout=10)

@@ -14,7 +14,7 @@ import os
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from cryptography.hazmat.primitives import hashes, serialization
@@ -153,13 +153,23 @@ def _ntfy(ch: Channel, note: Note) -> None:
         headers["Actions"] = "; ".join(f"view, {label.replace(',', ' ')}, {url}" for label, url in note.buttons[:3])
     if ch.config.get("token"):
         headers["Authorization"] = f"Bearer {ch.config['token']}"
-    httpx.post(ch.config["url"], content=_text(ch, note, links=False).encode(), headers=headers, timeout=20).raise_for_status()
+    _check_target(ch)
+    httpx.post(ch.config["url"], follow_redirects=False, content=_text(ch, note, links=False).encode(), headers=headers, timeout=20).raise_for_status()
 
 
 def _webhook(ch: Channel, note: Note) -> None:
     body = {"subject": note.subject, "count": note.count, "url": note.url, "buttons": [{"label": a, "url": b} for a, b in note.buttons],
             "lines": [] if ch.minimal else note.lines, "text": _text(ch, note)}
-    httpx.post(ch.config["url"], json=body, timeout=20).raise_for_status()
+    _check_target(ch)
+    httpx.post(ch.config["url"], json=body, timeout=20, follow_redirects=False).raise_for_status()
+
+
+def _check_target(ch: Channel) -> None:
+    """Webhook and ntfy addresses: no internal hosts unless an administrator allowed them (S14); checked again at
+    sending time, because a name can point somewhere else later."""
+    from sqlalchemy.orm import object_session
+    from .net import check_url
+    check_url(ch.config.get("url", ""), object_session(ch))
 
 
 # --- Web Push (RFC 8291 + RFC 8292) -----------------------------------------------------------------------------
@@ -230,17 +240,36 @@ SENDERS = {"mail": _mail, "push": _push, "telegram": _telegram, "whatsapp": _wha
 
 # --- phone calendar: ICS feed ---------------------------------------------------------------------------------------
 
-def feed_token(user_id: str) -> str:
-    import hashlib
-    import hmac
-    from .auth import _secret
-    return f"{user_id}.{hmac.new(_secret(), f'calendar|{user_id}'.encode(), hashlib.sha256).hexdigest()[:32]}"
+FEED_DAYS = 365
 
 
-def read_feed_token(token: str) -> str | None:
-    import hmac
-    uid = token.split(".")[0]
-    return uid if hmac.compare_digest(feed_token(uid), token) else None
+def _feed_state(session, user_id: str) -> dict:
+    row = session.get(m.Setting, f"calendar:{user_id}")
+    return dict(row.value) if row is not None and row.value else {}
+
+
+def feed_token(session, user_id: str, renew: bool = False) -> str:
+    """The calendar link's key: signed, valid for a year from when it was made, renewable (the old one stops working)."""
+    from .tokens import sign
+    state = _feed_state(session, user_id)
+    if renew or not state:
+        state = {"v": int(state.get("v", 0)) + 1, "at": int(time.time())}
+        row = session.get(m.Setting, f"calendar:{user_id}")
+        if row is None:
+            session.add(m.Setting(key=f"calendar:{user_id}", value=state))
+        else:
+            row.value = state
+        session.flush()
+    return sign("calendar", user_id, str(state["v"]), expires_at=int(state["at"]) + FEED_DAYS * 86400)
+
+
+def read_feed_token(session, token: str) -> str | None:
+    from .tokens import verify
+    parts = verify("calendar", token, 2)
+    if parts is None:
+        return None
+    uid, version = parts
+    return uid if str(_feed_state(session, uid).get("v")) == version else None
 
 
 def _ics_escape(t: str) -> str:
@@ -309,6 +338,7 @@ class ChannelList(s.BaseModel):
     calendar_url: str = s.Field(description="ICS feed with due dates for the phone calendar (subscribe as webcal://)")
     vapid_public_key: str
     available: list[str] = s.Field(description="Kinds this server can send now (tokens set)")
+    calendar_expires: str | None = s.Field(None, description="Day the calendar link stops working (renew it before)")
 
 
 def _user(ctx: Context) -> str:
@@ -334,11 +364,24 @@ def available() -> list[str]:
 def list_channels(ctx: Context, p: s.Empty) -> ChannelList:
     uid = _user(ctx)
     items = [_ch_out(c) for c in ctx.session.scalars(select(Channel).where(Channel.user_id == uid).order_by(Channel.kind, Channel.name))]
-    return ChannelList(items=items, calendar_url=f"{base_url()}/calendar/{feed_token(uid)}.ics", vapid_public_key=vapid_public(), available=available())
+    return ChannelList(items=items, calendar_url=f"{base_url()}/calendar/{feed_token(ctx.session, uid)}.ics", vapid_public_key=vapid_public(),
+                       available=available(), calendar_expires=_feed_expiry(ctx.session, uid))
 
 
-@command("notify.save_channel", "Add or change one of my reminder channels", input=ChannelIn, output=ChannelOut,
-         method="POST", path="/notify/channels", kind="write")
+def _feed_expiry(session, uid: str) -> str | None:
+    st = _feed_state(session, uid)
+    return datetime.fromtimestamp(int(st["at"]) + FEED_DAYS * 86400, timezone.utc).date().isoformat() if st else None
+
+
+@command("notify.calendar_renew", "A new calendar link (the old one stops working; each link is valid for a year)", input=s.Empty,
+         output=ChannelList, method="POST", path="/notify/calendar/renew", kind="write", people_only=True)
+def renew_calendar(ctx: Context, p: s.Empty) -> ChannelList:
+    feed_token(ctx.session, _user(ctx), renew=True)
+    return list_channels(ctx, s.Empty())
+
+
+@command("notify.save_channel", "Add or change one of my reminder channels (agents: proposal only)", input=ChannelIn, output=ChannelOut,
+         method="POST", path="/notify/channels", kind="propose")
 def save_channel(ctx: Context, p: ChannelIn) -> ChannelOut:
     if p.kind not in KINDS:
         raise CommandError(f"kind: {', '.join(KINDS)}")
@@ -354,6 +397,9 @@ def save_channel(ctx: Context, p: ChannelIn) -> ChannelOut:
     for k in ("url",):
         if cfg.get(k) and not str(cfg[k]).startswith(("https://", "http://")):
             raise CommandError("url must start with https://")
+        if cfg.get(k) and p.kind in ("ntfy", "webhook"):
+            from .net import check_url
+            check_url(str(cfg[k]), ctx.session)
     c.kind, c.name, c.config, c.enabled = p.kind, p.name or p.kind, cfg, p.enabled
     c.minimal = p.minimal if p.kind in EXTERNAL else False
     ctx.session.add(c)

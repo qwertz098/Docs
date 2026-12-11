@@ -10,7 +10,6 @@
 An external agent can also deliver text over MCP or the API (`document.page_image`, `document.set_text`, source `external`).
 The source is stored with the text, so the UI knows whether it is exact (text layer) or a proposal (OCR).
 """
-import base64
 import io
 import re
 import shutil
