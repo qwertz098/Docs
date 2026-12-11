@@ -850,6 +850,7 @@ class GroupOut(s.BaseModel):
 
 class GroupList(s.BaseModel):
     items: list[GroupOut]
+    entities: list[dict] = s.Field([], description="All entities [{id, name}] to give groups access to (administrators only)")
 
 
 class GroupIdIn(s.BaseModel):
@@ -891,7 +892,8 @@ def _group_out(session, g: Group, full: bool) -> GroupOut:
          input=s.Empty, output=GroupList, method="GET", path="/groups")
 def list_groups(ctx: Context, p: s.Empty) -> GroupList:
     full = ctx.user_id is None or is_admin(ctx.session, ctx.user_id)
-    return GroupList(items=[_group_out(ctx.session, g, full) for g in ctx.session.scalars(select(Group).order_by(Group.name))])
+    entities = [{"id": sp.id, "name": sp.name} for sp in ctx.session.scalars(select(Space).where(Space.kind == "entity").order_by(Space.name))] if full else []
+    return GroupList(items=[_group_out(ctx.session, g, full) for g in ctx.session.scalars(select(Group).order_by(Group.name))], entities=entities)
 
 
 @command("group.save", "Create or change a group (name, description, members from the sign-in service); administrators",

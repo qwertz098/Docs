@@ -7,7 +7,7 @@ import { changed } from '../lib/events'
 import { fmtDate } from '../lib/docs'
 import { ApiError, http } from '../lib/http'
 import { useBusy, useLoad } from '../lib/hooks'
-import { useMe } from '../lib/session'
+import { loadMe, useMe } from '../lib/session'
 import { afterUndo, toast } from '../lib/toast'
 import { t } from '../i18n'
 
@@ -16,7 +16,7 @@ const pwRequired = (e: unknown) => e instanceof ApiError && e.code === 'password
 
 const DEFAULT_PORT: Record<string, number> = { ssl: 993, starttls: 143, none: 143 }
 const emptyBox = { name: '', host: '', port: '', security: 'ssl', username: '', password: '', folder: 'INBOX', only_keyword: '', interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false }
-const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', password: '', recursive: true, subfolder_tags: true, tags: '', after: 'move', interval_min: 5, enabled: false }
+const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', password: '', recursive: true, subfolder_tags: true, tags: '', after: 'move', interval_min: 5, enabled: false, shared_inbox: false }
 
 function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => void; onCancel: () => void }) {
   const [b, setB] = useState<Record<string, unknown>>(init ? { ...init, password: '', only_keyword: init.only_keyword ?? '', port: init.port ?? '', security: init.security || 'ssl' } : { ...emptyBox })
@@ -85,30 +85,65 @@ function SourceForm({ init, onSaved, onCancel }: { init?: Source; onSaved: () =>
         {f('interval_min', t('interval'), 'number')}
       </div>
       {needPw && !x.password && <div className="small warn" role="alert">{t('passwordRequired')}</div>}
-      <div className="row">{c('recursive', t('recursive'))}{c('subfolder_tags', t('subfolderTags'))}{c('enabled', t('enabled'))}</div>
+      <div className="row">{c('recursive', t('recursive'))}{c('subfolder_tags', t('subfolderTags'))}{c('shared_inbox', t('grpSourceShared'))}{c('enabled', t('enabled'))}</div>
+      {!!x.shared_inbox && <div className="small muted">{t('grpSourceSharedHint')}</div>}
       <div className="row"><button className="btn primary" disabled={busy}>{t('save')}</button><button type="button" className="btn ghost" onClick={onCancel}>{t('cancel')}</button></div>
     </form>
   )
 }
 
-type Inbox = { domain: string; senders: Record<string, string[]>; require_sender: boolean }
+/** Administrators: who sees the shared inbox of the central scanner, and the personal drop folders. */
+function ScanSettingsCard() {
+  const state = useLoad(() => api.scanSettings(), [])
+  const [busy, run] = useBusy()
+  if (!state.data) return null
+  const cur = state.data
+  const save = (b: { inbox_visibility?: string; personal_folders?: boolean }) => run(async () => { await api.saveScanSettings({ inbox_visibility: cur.inbox_visibility, personal_folders: cur.personal_folders, ...b }); state.reload(); loadMe().catch(() => undefined) }, t('saved'))
+  return (
+    <div className="card col">
+      <b>{t('grpSharedInbox')}</b>
+      <span className="small muted">{t('grpSharedInboxHint')}</span>
+      <label className="f" style={{ maxWidth: 360 }}>{t('grpVisibility')}
+        <select className="field" value={cur.inbox_visibility} disabled={busy} onChange={e => save({ inbox_visibility: e.target.value })}>
+          <option value="admins">{t('grpVisibilityAdmins')}</option><option value="all">{t('grpVisibilityAll')}</option>
+        </select>
+      </label>
+      <b>{t('grpDropFolders')}</b>
+      <label className="check"><input type="checkbox" checked={cur.personal_folders} disabled={busy} onChange={e => save({ personal_folders: e.target.checked })} />{t('grpDropFoldersOn')}</label>
+      <span className="small muted">{t('grpDropFoldersHint', `${cur.personal_root ?? '/consume/personal'}/<login>/`)}</span>
+    </div>
+  )
+}
+
+type Inbox = { domain: string; require_sender: boolean; shared_addresses: string[]; own: Record<string, string[]>; allowed: Record<string, string[]> }
 type Tried = { user: string | null; space?: string | null; tags: string[]; unknown: string[]; corrected: Record<string, string> }
+
+const split = (v: string) => v.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean)
 
 function MailIn() {
   const [cfg, setCfg] = useState<Inbox | null>(null)
-  const [senders, setSenders] = useState('')
+  const [who, setWho] = useState('')
+  const [draft, setDraft] = useState<{ person: string; own: string; allowed: string } | null>(null)
+  const [shared, setShared] = useState('')
+  const admin = !!useMe()?.is_admin
   const state = useLoad(async () => {
-    const [l, c, m] = await Promise.all([http.get<{ link?: string | null; code: string; mail_domain: string }>('/intake-link'), http.get<Inbox>('/inbox'), http.get<{ id: string; login: string }>('/me')])
-    setCfg(c); setSenders((c.senders[m.id] ?? []).join(', '))
-    return { link: l, me: m }
-  }, [])
+    const [l, c, m, u] = await Promise.all([http.get<{ link?: string | null; code: string; mail_domain: string }>('/intake-link'), http.get<Inbox>('/inbox'),
+      http.get<{ id: string; login: string; is_admin: boolean }>('/me'), admin ? api.users().then(r => r.items) : Promise.resolve([])])
+    setCfg(c); setShared((c.shared_addresses ?? []).join(', '))
+    return { link: l, me: m, users: u }
+  }, [admin])
   const [addr, setAddr] = useState('')
   const [tried, setTried] = useState<Tried | null>(null)
   const [busy, run] = useBusy()
+  const person = who || state.data?.me.id || ''
   if (state.error) return <ErrorBox error={state.error} onRetry={state.reload} />
   if (!state.data || !cfg) return null
-  const { link, me } = state.data
-  const save = () => run(async () => { await http.post('/inbox', { ...cfg, senders: { ...cfg.senders, [me.id]: senders.split(/[,\s]+/).filter(Boolean) } }); state.reload() }, t('saved'))
+  const { link, me, users } = state.data
+  // what is typed for the chosen person, else their saved lists
+  const lists = draft && draft.person === person ? draft : { person, own: (cfg.own[person] ?? []).join(', '), allowed: (cfg.allowed[person] ?? []).join(', ') }
+  const setLists = (v: { own: string; allowed: string }) => setDraft({ ...v, person })
+  const saveLists = () => run(async () => { await api.saveSenders({ user_id: person, own: split(lists.own), allowed: split(lists.allowed) }); setDraft(null); state.reload() }, t('saved'))
+  const saveDomain = () => run(async () => { await http.post('/inbox', { domain: cfg.domain, require_sender: cfg.require_sender, shared_addresses: split(shared) }); state.reload() }, t('saved'))
   const example = `versicherung+auto+${me.login}@${cfg.domain || 'docs.example.com'}`
   return (
     <div className="col">
@@ -124,12 +159,24 @@ function MailIn() {
       </div>
       <div className="card col" style={{ gap: 8 }}>
         <b>{t('mailInAddress')}</b>
-        <div className="row">
+        {admin && <div className="row">
           <label className="f">{t('mailInDomain')}<input className="field" style={{ width: 240 }} value={cfg.domain} placeholder="docs.example.com" onChange={e => setCfg({ ...cfg, domain: e.target.value })} /></label>
-          <label className="f grow">{t('mailInSenders')}<input className="field" value={senders} placeholder={t('sendersExample')} onChange={e => setSenders(e.target.value)} /></label>
-          <button className="btn primary" disabled={busy} onClick={save}>{t('save')}</button>
-        </div>
+          <label className="f grow">{t('grpSharedAddresses')}<input className="field" value={shared} placeholder="eingang, inbox" onChange={e => setShared(e.target.value)} /></label>
+          <button className="btn" disabled={busy} onClick={saveDomain}>{t('save')}</button>
+        </div>}
+        <form className="col" style={{ gap: 8 }} onSubmit={e => { e.preventDefault(); saveLists() }}>
+          {admin && users.length > 1 && <label className="f" style={{ maxWidth: 280 }}>{t('grpListsOf')}
+            <select className="field" value={person} onChange={e => setWho(e.target.value)}>{users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>}
+          <div className="row">
+            <label className="f grow">{t('grpOwnAddresses')}<input className="field" value={lists.own} placeholder="ich@example.org, ich@gmx.de" onChange={e => setLists({ ...lists, own: e.target.value })} /></label>
+            <label className="f grow">{t('mailInSenders')}<input className="field" value={lists.allowed} placeholder={t('sendersExample')} onChange={e => setLists({ ...lists, allowed: e.target.value })} /></label>
+            <button className="btn primary" disabled={busy}>{t('save')}</button>
+          </div>
+          <div className="small muted">{t('grpOwnAddressesHint')}</div>
+        </form>
         <div className="small muted">{t('mailInExample')} <code className="break">{example}</code></div>
+        {cfg.shared_addresses.length > 0 && <div className="small muted">{t('grpSharedAddressHint', `${cfg.shared_addresses[0]}@${cfg.domain || 'docs.example.com'}`)}</div>}
+        <div className="small muted">{t('grpMarkersHint')} <code className="break">Fwd: Stromrechnung @{me.login} #steuer</code></div>
         <form className="row" onSubmit={e => { e.preventDefault(); run(async () => setTried(await http.post<Tried>('/inbox/try', { address: addr || example }))) }}>
           <input className="field grow mono" value={addr} placeholder={example} onChange={e => setAddr(e.target.value)} aria-label={t('mailInTry')} />
           <button className="btn sm">{t('mailInTry')}</button>
@@ -191,6 +238,7 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
       <MailIn />
       {admin && <NetworkAccess />}
+      {admin && <ScanSettingsCard />}
       <Load state={state}>{({ boxes, srcs }) => <>
         {admin && <div className="col">
           <div className="row"><h2 className="grow">{t('folderSources')}</h2><button className="btn" onClick={() => setForm('src-new')}>+ {t('newSource')}</button></div>
@@ -198,7 +246,7 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
           {form === 'src-new' && <SourceForm onSaved={done} onCancel={() => setForm(null)} />}
           {srcs.map(x => form === x.id ? <SourceForm key={x.id} init={x} onSaved={done} onCancel={() => setForm(null)} /> : (
             <div key={x.id} className="card row">
-              <b>{x.name}</b><span className="muted small grow break">{x.kind} · {x.path} · {x.enabled ? t('on') : t('off')}{x.last_run_at ? ` · ${t('lastRun')} ${fmtDate(x.last_run_at)}` : ''}</span>
+              <b>{x.name}</b>{x.shared_inbox && <span className="chip">{t('grpSharedInbox')}</span>}<span className="muted small grow break">{x.kind} · {x.path} · {x.enabled ? t('on') : t('off')}{x.last_run_at ? ` · ${t('lastRun')} ${fmtDate(x.last_run_at)}` : ''}</span>
               {x.last_error && <span className="small warn-text break" role="note">{x.last_error}</span>}
               <button className="btn" disabled={busy} onClick={() => go(async () => runResult(await api.runSource(x.id)))}>{t('fetch')}</button>
               <button className="btn ghost" onClick={() => setForm(x.id)}>{t('edit')}</button>

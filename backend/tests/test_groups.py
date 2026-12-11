@@ -36,6 +36,7 @@ def test_group_rights_inherit_max_and_removal_counts_at_once(client, people):
     client.post(f"{API}/groups/{g['id']}/members", json={"user_id": people["bob"], "member": True})
     r = client.post(f"{API}/spaces/{firm['id']}/groups", json={"group_id": g["id"], "access": "read"}).json()
     assert r["groups"] == [{"group_id": g["id"], "name": "Buchhaltung", "access": "read"}]
+    assert [e["name"] for e in client.get(f"{API}/groups").json()["entities"]] == ["Firma"]
     full = client.get(f"{API}/groups").json()["items"][0]
     assert [m["name"] for m in full["members"]] == ["Bob Meier"] and full["spaces"][0]["access"] == "read"
     # bob reads through the group, but may not write
@@ -49,7 +50,7 @@ def test_group_rights_inherit_max_and_removal_counts_at_once(client, people):
     assert any(e["document_id"] == doc["id"] for e in client.get(f"{API}/audit").json()["items"])
     assert len(_export_names(client)) == 1
     # non-admins see group names only, and cannot change groups
-    assert client.get(f"{API}/groups").json()["items"][0]["members"] == []
+    assert client.get(f"{API}/groups").json()["items"][0]["members"] == [] and client.get(f"{API}/groups").json()["entities"] == []
     assert client.post(f"{API}/groups", json={"name": "Neu"}).status_code == 403
     assert client.post(f"{API}/groups/{g['id']}/members", json={"user_id": people["bob"], "member": False}).status_code == 403
     # personal read + group write: write wins (effective right = max)

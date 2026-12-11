@@ -9,10 +9,11 @@ import { HelpLink } from '../components/HelpLink'
 import { ErrorBox, Load, NotFound } from '../components/Load'
 import { http } from '../lib/http'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
-import { canSignOut, loadMe, logout, managesPasswords, proxyMode, useMe, viaSession } from '../lib/session'
+import { canSignOut, loadMe, logout, managesPasswords, proxyMode, useMe, viaSession, type Space } from '../lib/session'
 import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
 import { fmtDate, getLang, LANGUAGES, languageName, setLang, t, tMaybe, type Key } from '../i18n'
 import { FilingPage } from './Filing'
+import { GroupsSettings } from './Groups'
 import { RemindersPage } from './Reminders'
 import { SourcesPage } from './Sources'
 import { WorkflowsPage } from './Workflows'
@@ -102,6 +103,7 @@ function PeopleSettings() {
         </form>
       )}
       <div className="small muted">{t('authHint')}</div>
+      {users.data && <GroupsSettings users={users.data} />}
       {reset && <ResetPassword user={reset} onClose={() => setReset(null)} />}
       {proxyMode(me) === 'authelia' && <SignInMessages />}
     </section>
@@ -163,6 +165,7 @@ function SignInMessages() {
 function GeneralSettings() {
   const me = useMe()
   const users = useLoad(async () => (me?.is_admin ? (await api.users()).items : []), [me?.is_admin])
+  const groups = useLoad(async () => (await api.groups()).items, [])
   const [entity, setEntity] = useState('')
   const [pwOpen, setPwOpen] = useState(false)
   const [busy, run] = useBusy()
@@ -195,13 +198,22 @@ function GeneralSettings() {
           {me.auth_portal_url && <div className="small muted">{t('secondFactorHint')}</div>}
         </div>
       )}
+      {me.drop_folder && (
+        <div className="col">
+          <div className="row"><h2 className="grow">{t('grpDropFolder')}</h2><HelpLink topic="scan" /></div>
+          <div className="card row"><code className="mono break grow">{me.drop_folder}</code>
+            <button className="btn sm" onClick={() => navigator.clipboard?.writeText(me.drop_folder!).then(() => toast(t('copied'))).catch(() => undefined)}>{t('copy')}</button></div>
+          <div className="small muted">{t('grpDropFolderHint')}</div>
+        </div>
+      )}
       <div className="col">
         <div className="row"><h2 className="grow">{t('spaces')}</h2><HelpLink topic="people" /></div>
         <div className="small muted">{t('spacesHint')}</div>
         {users.error ? <ErrorBox error={users.error} onRetry={users.reload} /> : null}
         {me.spaces.map(s => (
           <div key={s.id} className="card col">
-            <div className="row"><b className="grow">{s.name}</b><span className="chip">{s.kind === 'personal' ? t('personal') : t('entity')}</span><span className="chip">{tMaybe(`acc_${s.access}`) ?? s.access}</span></div>
+            <div className="row"><b className="grow">{s.kind === 'inbox' ? t('grpSharedInbox') : s.name}</b><span className="chip">{s.kind === 'personal' ? t('personal') : s.kind === 'inbox' ? t('grpSharedInbox') : t('entity')}</span><span className="chip">{tMaybe(`acc_${s.access}`) ?? s.access}</span></div>
+            {s.kind === 'inbox' ? <div className="small muted">{t('grpSharedInboxSpaceHint')}</div> : <>
             <div className="row small">
               {s.members.filter(mm => !hidden.has(`${s.id}:${mm.user_id}`)).map(mm => (
                 <span key={mm.user_id} className="chip">{mm.name}: {tMaybe(`acc_${mm.access}`) ?? mm.access}
@@ -209,7 +221,7 @@ function GeneralSettings() {
                     onClick={() => afterUndo(t('memberRemovedToast', mm.name, s.name), `${s.id}:${mm.user_id}`, async () => { await http.post(`/spaces/${s.id}/members`, { user_id: mm.user_id, access: 'none' }); reloadMe() })}>×</button>
                 </span>
               ))}
-              {(s.access === 'owner' || s.access === 'write' || me.is_admin) && (users.data ?? []).length > 0 && (
+              {(s.access === 'owner' || s.access === 'write' || me.is_admin) && s.kind !== 'inbox' && (users.data ?? []).length > 0 && (
                 <select className="field" style={{ width: 220 }} value="" disabled={busy} aria-label={t('shareSpace', s.name)} onChange={e => { const [uid, acc] = e.target.value.split('|'); if (uid) run(async () => { await http.post(`/spaces/${s.id}/members`, { user_id: uid, access: acc }); reloadMe() }, t('saved')) }}>
                   <option value="">{t('share')}…</option>
                   {(users.data ?? []).filter(u => u.id !== me.id && !s.members.some(mm => mm.user_id === u.id)).flatMap(u => [
@@ -218,6 +230,8 @@ function GeneralSettings() {
                 </select>
               )}
             </div>
+            <SpaceGroups space={s} groups={groups.data ?? []} mayShare={s.kind === 'personal' ? s.access === 'owner' : s.access === 'write' || me.is_admin} onChange={reloadMe} />
+            </>}
           </div>
         ))}
         <form className="row" onSubmit={e => { e.preventDefault(); if (entity.trim()) run(async () => { await http.post('/entities', { name: entity.trim() }); setEntity(''); reloadMe() }, t('saved')) }}>
@@ -229,3 +243,27 @@ function GeneralSettings() {
   )
 }
 
+/** The groups with access to a space; who may share it adds or removes them (personal spaces: only the owner). */
+function SpaceGroups({ space, groups, mayShare, onChange }: { space: Space; groups: { id: string; name: string }[]; mayShare: boolean; onChange: () => void }) {
+  const hidden = useHidden()
+  const [busy, run] = useBusy()
+  const have = (space.groups ?? []).filter(g => !hidden.has(`sg:${space.id}:${g.group_id}`))
+  if (!have.length && (!mayShare || !groups.length)) return null
+  return (
+    <div className="row small">
+      {have.map(g => (
+        <span key={g.group_id} className="chip">{t('grpChip', g.name)}: {tMaybe(`acc_${g.access}`) ?? g.access}
+          {mayShare && <button className="x" aria-label={t('grpRemoveSpace', space.name, g.name)} title={t('remove')}
+            onClick={() => afterUndo(t('grpSpaceRemovedToast', space.name, g.name), `sg:${space.id}:${g.group_id}`, async () => { await api.spaceGroup(space.id, g.group_id, 'none'); onChange() })}>×</button>}
+        </span>
+      ))}
+      {mayShare && groups.length > 0 && (
+        <select className="field" style={{ width: 220 }} value="" disabled={busy} aria-label={t('grpShareSpace', space.name)} onChange={e => { const [gid, acc] = e.target.value.split('|'); if (gid) run(async () => { await api.spaceGroup(space.id, gid, acc as 'read' | 'write'); onChange() }, t('saved')) }}>
+          <option value="">{t('grpShareSpace', space.name)}…</option>
+          {groups.flatMap(g => (['read', 'write'] as const).filter(a => (space.groups ?? []).find(x => x.group_id === g.id)?.access !== a).map(a =>
+            <option key={g.id + a} value={`${g.id}|${a}`}>{t('grpChip', g.name)}: {t(a === 'read' ? 'acc_read' : 'acc_write')}</option>))}
+        </select>
+      )}
+    </div>
+  )
+}
