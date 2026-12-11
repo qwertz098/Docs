@@ -50,7 +50,7 @@ jobs:
           target: runtime
           tags: ${{ steps.tag.outputs.image }}
           push: true
-      # Variant with Node.js for the agent (subscription); same code, tag suffix -agent.
+      # The agent container (Compose service agent): the relay and Node.js for the agent (subscription), tag suffix -agent.
       - uses: docker/build-push-action@v7
         with:
           context: .

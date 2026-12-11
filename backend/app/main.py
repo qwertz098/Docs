@@ -229,12 +229,42 @@ def internal_app():
     return app
 
 
+def agent_mcp_app(mcp_app):
+    """Docs' MCP endpoint for the agent container (S4), served on DOCS_AGENT_MCP_SOCKET: only /mcp, and only with a
+    valid short-lived agent token (proposals only). Everything else, and every other kind of sign-in, gets 401/404."""
+    import anyio
+
+    def token_ok(token: str | None) -> bool:
+        from . import auth
+        with db.SessionLocal() as session:
+            row = auth.find_session(session, token)
+            return row is not None and row.kind == "agent"
+
+    async def app(scope, receive, send):
+        if scope["type"] != "http":  # served with lifespan off: the main app runs the MCP session manager
+            return
+        path = scope.get("path", "")
+        if path != "/mcp" and not path.startswith("/mcp/"):
+            return await JSONResponse({"detail": "Only /mcp."}, status_code=404)(scope, receive, send)
+        auth_header = dict(scope.get("headers") or []).get(b"authorization", b"").decode("latin-1")
+        token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else None
+        if not await anyio.to_thread.run_sync(token_ok, token):
+            return await JSONResponse({"detail": "Only the agent's short-lived token."}, status_code=401)(scope, receive, send)
+        return await mcp_app({**scope, "root_path": scope.get("root_path", "") + "/mcp"}, receive, send)  # as app.mount("/mcp")
+    return app
+
+
 def _internal_socket() -> str:
     import os
     return os.environ.get("DOCS_INTERNAL_SOCKET", "").strip()
 
 
-async def _serve_internal(path: str):
+def _agent_mcp_socket() -> str:
+    import os
+    return os.environ.get("DOCS_AGENT_MCP_SOCKET", "").strip()
+
+
+async def _serve_internal(path: str, app=None, mode: int = 0o660):
     import os
     import uvicorn
 
@@ -245,14 +275,14 @@ async def _serve_internal(path: str):
 
     if os.path.exists(path):
         os.unlink(path)
-    server = Quiet(uvicorn.Config(internal_app(), uds=path, lifespan="off", access_log=False, log_level="warning"))
+    server = Quiet(uvicorn.Config(app or internal_app(), uds=path, lifespan="off", access_log=False, log_level="warning"))
     task = asyncio.create_task(server.serve())
     for _ in range(50):
         if server.started or task.done():
             break
         await asyncio.sleep(0.05)
     try:
-        os.chmod(path, 0o660)
+        os.chmod(path, mode)
     except OSError:
         pass
     return server, task
@@ -270,16 +300,20 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     mcp = mcp_server.build()
     mcp_app = mcp.streamable_http_app(streamable_http_path="/", stateless_http=True, json_response=True)
     socket_path = _internal_socket()
+    agent_socket = _agent_mcp_socket()
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         task = asyncio.create_task(_jobs()) if jobs else None
         internal = await _serve_internal(socket_path) if socket_path else None
+        # The agent container reaches Docs only here (S4): MCP with the agent token, over a socket only it shares.
+        agent_mcp = await _serve_internal(agent_socket, agent_mcp_app(mcp_app), 0o600) if agent_socket else None
         async with mcp.session_manager.run():
             yield
-        if internal:
-            internal[0].should_exit = True
-            await asyncio.wait_for(internal[1], timeout=10)
+        for listener in (internal, agent_mcp):
+            if listener:
+                listener[0].should_exit = True
+                await asyncio.wait_for(listener[1], timeout=10)
         if task:
             task.cancel()
 

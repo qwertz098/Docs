@@ -134,6 +134,7 @@ flowchart TB
     clam["ClamAV<br/><code>clamav</code>"]
     llm["LLM · embeddings<br/><code>ai</code>"]
     ocr["AI reader<br/><code>ocr-ai</code>"]
+    agentbox["Agent container<br/><code>agent</code><br/>no data, no DB"]
     vols[("Volumes<br/>data · backups · import")]
   end
   subgraph CLOUD["☁️ Cloud services (opt-in)"]
@@ -161,7 +162,9 @@ flowchart TB
   mx -->|"token"| docs
   docs --> db & sandbox & llm & ocr & vols
   sandbox --> clam & ocr
-  docs -.->|"opt-in"| aiapi & agent & push & store & imap
+  docs -.->|"opt-in"| aiapi & push & store & imap
+  docs -->|"socket: fixed commands · MCP"| agentbox
+  agentbox -.->|"opt-in"| agent
   classDef out fill:#FDF3E1,stroke:#B26A00,color:#1B2330
   classDef open fill:#FCE8E6,stroke:#C62828,color:#1B2330
   classDef proxy fill:#EDE7F6,stroke:#5E35B1,color:#1B2330
@@ -172,7 +175,7 @@ flowchart TB
   class pIn,pMx,pApp,pVpn open
   class rp,lan,auth proxy
   class intake,mx,docs home
-  class db,sandbox,clam,llm,ocr,vols svc
+  class db,sandbox,clam,llm,ocr,agentbox,vols svc
   class aiapi,agent,push,store,imap cloud
 ```
 
@@ -310,13 +313,21 @@ Gemini, OpenRouter, your own OpenAI-compatible service, or a **coding agent with
 Codex, OpenCode over ACP, signed in right in Settings › AI). Services outside your network only run after you confirm
 that document contents go there. Without AI, rules and learned matching still suggest tags.
 
+The agent runs in its own container (profile `agent`, image tag suffix `-agent`): no `/data`, no database, no `.env`
+and no network to Docs, only its home volume with the agents' logins and the way to its provider. Docs asks a small
+relay there, over a Unix socket that only the two containers share (uid 10001), to start one of the fixed commands
+(run, install, sign in, sign out, status) – nothing else can be started that way. With "the agent may search and read
+Docs" on, the agent reaches Docs' MCP tools through a second socket that takes only its short-lived token (as the
+asking person, changes only as proposals). Without Compose (development, `start.bat`) the agent runs as a child
+process of Docs with its home in the data folder; Docs logs that this is less isolated.
+
 ## Configuration
 
 Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `COMPOSE_PROFILES` | – | `postgres`, `ai`, `ocr-ai`, `sandbox`, `clamav`, `intake`, `mx`, `caddy`, `npm`, `authelia` |
+| `COMPOSE_PROFILES` | – | `postgres`, `ai`, `ocr-ai`, `sandbox`, `clamav`, `intake`, `mx`, `caddy`, `npm`, `authelia`, `agent` |
 | `DOCS_BIND` / `DOCS_PORT` | `127.0.0.1` / `8090` | the app's own port; keep it on 127.0.0.1 and go through Caddy |
 | `DOCS_AUTH` | `none` | `none` or `local` |
 | `DOCS_ADMIN_LOGIN` / `DOCS_ADMIN_PASSWORD` / `DOCS_ADMIN_EMAIL` | – | first administrator |
@@ -374,7 +385,7 @@ never as `latest`:
 
 ```
 ghcr.io/qwertz098/docs-api:0.1.0         # the app (API, MCP, web UI), amd64 and arm64
-ghcr.io/qwertz098/docs-api:0.1.0-agent   # with Node.js for the agent (subscription)
+ghcr.io/qwertz098/docs-api:0.1.0-agent   # the agent container (profile agent): relay and Node.js
 ```
 
 Use them with `REGISTRY=ghcr.io/qwertz098` and `TAG=0.1.0` in `.env` (`docker login ghcr.io` while the package is

@@ -5,6 +5,7 @@
 #   examples/team-full.env       + language model, semantic search, sandbox with virus scan, mail receiver, intake
 #   examples/exposed-caddy.env   the whole app on the internet: Caddy + Authelia in front (password + second factor)
 #   examples/exposed-npm.env     the same behind Nginx Proxy Manager
+# Add the profile "agent" to any of them for the agent (subscription) in its own container (Settings › AI).
 # Published ports: the app on DOCS_BIND (127.0.0.1 unless set), Caddy's home-network port only on DOCS_LAN_BIND (the
 # machine's LAN address), Caddy/NPM 80 and 443 on DOCS_PROXY_BIND, the intake port on 127.0.0.1 unless DOCS_INTAKE_BIND
 # says otherwise, port 25 with the mail receiver. Docker publishes past the host firewall (ufw rules do not apply), so
@@ -18,11 +19,10 @@ x-hardened: &hardened
 
 services:
   docs:
-    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}${DOCS_IMAGE_SUFFIX:-}
+    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
     build:
       context: .
-      # runtime (default) or agent: the variant with Node.js for the agent (subscription), see Settings › AI
-      target: ${DOCS_BUILD_TARGET:-runtime}
+      target: runtime
     restart: unless-stopped
     env_file:
       - path: .env
@@ -37,6 +37,10 @@ services:
       DOCS_TRUSTED_PROXIES: ${DOCS_TRUSTED_PROXIES:-${DOCS_PROXY_NET:-172.30.249}.2,${DOCS_PROXY_NET:-172.30.249}.3}
       FORWARDED_ALLOW_IPS: ${DOCS_TRUSTED_PROXIES:-${DOCS_PROXY_NET:-172.30.249}.2,${DOCS_PROXY_NET:-172.30.249}.3}
       DOCS_INTERNAL_SOCKET: /run/docs-intake/docs.sock
+      # The agent (subscription) runs in its own container (profile "agent"): Docs asks its relay over this socket to
+      # start the fixed agent commands and serves the agent its MCP tools on the second one (agent token only).
+      DOCS_AGENT_SOCKET: /run/docs-agent/relay.sock
+      DOCS_AGENT_MCP_SOCKET: /run/docs-agent/mcp.sock
       DOCS_IMPORT_DIR: /import
       # rclone targets (OneDrive/SharePoint, S3, SFTP …): `docker compose exec docs rclone config` writes it here
       RCLONE_CONFIG: /data/rclone.conf
@@ -58,6 +62,7 @@ services:
       - authelia-notify:/authelia/notify:ro
       # Intake port and mail receiver reach Docs only through this socket (internal listener: intake routes only)
       - intake-socket:/run/docs-intake
+      - agent-socket:/run/docs-agent
     <<: *hardened
     # Uploads and text recognition use /tmp. It lives in memory, so it has a size, and the container has limits.
     tmpfs: ["/tmp:size=${DOCS_TMP_SIZE:-1g}"]
@@ -106,6 +111,36 @@ services:
     <<: *hardened
     tmpfs: ["/tmp:size=256m"]
     mem_limit: 2g
+
+  # Agent (subscription) (profile "agent", optional): Claude Code, Codex or OpenCode with your own login instead of an
+  # API key (Settings › AI › Agent: Install, Sign in). Its own container (S4): no /data, no database, no .env, no
+  # network to Docs – only its home volume (the agents' logins and packages) and the internet to its provider. Docs
+  # starts the fixed agent commands through the relay in this container (socket in agent-socket, uid 10001 only); the
+  # agent reaches Docs' MCP tools at http://127.0.0.1:8099/mcp/ inside this container, which the relay passes on to
+  # Docs' agent-only socket (short-lived agent token, proposals only). Codex and OpenCode keep their own shell here.
+  agent:
+    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}-agent
+    build:
+      context: .
+      target: agent
+    profiles: ["agent"]
+    restart: unless-stopped
+    environment:
+      DOCS_AGENT_SOCKET: /run/docs-agent/relay.sock
+      DOCS_AGENT_MCP_SOCKET: /run/docs-agent/mcp.sock
+      DOCS_AGENT_MCP_PORT: "8099"
+      # Only if the agents need a proxy to reach their provider:
+      HTTPS_PROXY: ${DOCS_AGENT_HTTPS_PROXY:-}
+      NO_PROXY: ${DOCS_AGENT_NO_PROXY:-}
+    volumes:
+      - agent-home:/agent
+      - agent-socket:/run/docs-agent
+    <<: *hardened
+    # npm and the agents use /tmp; installing needs a few hundred MB.
+    tmpfs: ["/tmp:size=${DOCS_AGENT_TMP_SIZE:-512m}"]
+    mem_limit: ${DOCS_AGENT_MEM_LIMIT:-2g}
+    pids_limit: ${DOCS_AGENT_PIDS_LIMIT:-256}
+    networks: [agent]
 
   # Intake port (profile "intake", optional): takes files and scans (the intake app at /i/<personal code>) and passes
   # them to Docs; it holds no data and shows nothing. Published on 127.0.0.1 by default: put Caddy or NPM in front
@@ -403,11 +438,18 @@ networks:
   # Only Docs reaches the database.
   db:
     internal: true
+  # The agent container's way to the internet (its provider, npm); Docs is not in it.
+  agent: {}
 
 volumes:
   # Unix socket between Docs and the intake port / mail receiver: in memory, only for the docs user (uid 10001).
   intake-socket:
     driver_opts: {type: tmpfs, device: tmpfs, o: "size=1m,uid=10001,mode=0700"}
+  # Unix sockets between Docs and the agent container (relay, MCP): in memory, only for uid 10001.
+  agent-socket:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=1m,uid=10001,mode=0700"}
+  # The agent container's home: the agents' logins (~/.claude, ~/.codex, …) and their npm packages.
+  agent-home:
   docs-data:
   pgdata:
   caddy-data:

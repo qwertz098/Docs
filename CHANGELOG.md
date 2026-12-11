@@ -70,17 +70,23 @@ First release.
 - Counts and the audit log show each person only what they may read; proposals go only to those who may decide them.
 - Containers read-only as uid 10001 without capabilities, with memory, process and `/tmp` limits; AI reader and virus
   scanner without internet.
+- The agent (subscription) runs in its own container (profile `agent`): no `/data`, no database, no `.env`, no
+  network to Docs. Docs asks a small relay there over a Unix socket (uid 10001 only, peer checked) to start one of
+  the fixed commands (run, install, sign in, sign out, status) and pipes their input and output; nothing from the
+  channel becomes a command line or an environment variable. The agent reaches Docs' MCP tools only through a second
+  socket that takes nothing but the short-lived agent token. Without Compose it still runs inside Docs, logged as
+  less isolated and shown on Settings › AI.
 
 ### Operation
 
 - One `compose.yaml`, controlled by the env file: profiles `postgres`, `ai`, `ocr-ai`, `sandbox`, `clamav`,
-  `intake`, `mx`, `caddy`, `npm`, `authelia`. Caddy chooses its sites from env (home network on its own port with an
+  `intake`, `mx`, `caddy`, `npm`, `authelia`, `agent`. Caddy chooses its sites from env (home network on its own port with an
   internal CA, public intake, public app behind forward auth); Nginx Proxy Manager with ready snippets.
 - Examples in `examples/`: `single.env` (one person, SQLite, local only), `team-lan.env` (login card over https in
   the home network), `team-full.env` (plus local AI, sandbox with virus scan, mail receiver, intake port),
   `exposed-caddy.env` and `exposed-npm.env` (app on the internet behind Authelia).
-- Images `ghcr.io/qwertz098/docs-api:0.1.0` (amd64, arm64) and `0.1.0-agent` (with Node.js for the agent), built
-  by hand; `start.bat` for Windows without Docker.
+- Images `ghcr.io/qwertz098/docs-api:0.1.0` (amd64, arm64) and `0.1.0-agent` (the agent container: relay and
+  Node.js, none of Docs' code or libraries), built by hand; `start.bat` for Windows without Docker.
 
 ### Licence
 
