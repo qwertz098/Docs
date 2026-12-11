@@ -6,12 +6,19 @@ type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-expl
 const uid = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 // Signed in with the app's own login; Authelia (managed by Docs) is on for access from outside.
-const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_provider: 'authelia', auth_portal_url: 'https://auth.example.com', must_change_password: false, several_people: true }
+const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_provider: 'authelia', auth_portal_url: 'https://auth.example.com', must_change_password: false, several_people: true,
+  groups: ['Buchhaltung'], drop_folder: '/consume/personal/kristian' }
 const SPACES = [
   { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
   { id: 's-home', name: 'Haushalt', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }, { user_id: 'u-anna', name: 'Anna', access: 'write' }] },
-  { id: 's-firm', name: '2K technology', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }] },
+  { id: 's-firm', name: '2K technology', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }], groups: [{ group_id: 'g-acc', name: 'Buchhaltung', access: 'write' }] },
+  { id: 's-inbox', name: 'Shared inbox', kind: 'inbox', access: 'write', members: [] },
 ]
+// Groups with access to spaces, and the shared inbox of the central scanner (its documents live in 's-inbox').
+const GROUPS: Doc[] = [{ id: 'g-acc', name: 'Buchhaltung', description: 'Rechnungen und Belege der Firma', sync: false,
+  members: [{ user_id: 'u-me', name: 'Kristian', login: 'kristian', active: true }], spaces: [{ space_id: 's-firm', name: '2K technology', kind: 'entity', access: 'write' }] }]
+const scanSettings = { inbox_visibility: 'admins', personal_folders: true, shared_inbox_space_id: 's-inbox', personal_root: '/consume/personal' }
+const inboxCfg: Doc = { domain: 'docs.example.com', require_sender: true, shared_addresses: ['eingang', 'inbox'], own: { 'u-me': ['kristian@example.org'] }, allowed: { 'u-me': ['@stadtwerke-hannover.de'] } }
 const tags: Tag[] = [
   ['todo', 'status', '#A86400'], ['done', 'status', '#2E7D32'], ['important', 'status', '#C62828'], ['unpaid', 'status', '#C62828'], ['paid', 'status', '#1F6FD1'], ['tax', 'status', '#6A1B9A'],
   ['Auto', 'Bereich', '#2E7D32', 'kfz fahrzeug kennzeichen'], ['Haus', 'Bereich', '#1F6FD1', 'strom miete grundsteuer garage'], ['Versicherung', 'Bereich', '#A86400', 'versicherung police beitrag'],
@@ -86,6 +93,8 @@ const docs: Doc[] = [
   sample('Grundsteuerbescheid 2027', 'Finanzamt Hannover-Nord', 'Grundsteuer Vorauszahlung Q1\nfällig 15.02.2027 – 212,00 EUR', { amount: 212, due: '2027-02-15', tags: ['Haus', 'todo', 'tax'], space: 's-home', type: 'tax', date: '2026-11-20' }),
   sample('TÜV Bericht', 'TÜV Nord', 'Hauptuntersuchung Fahrzeug H-KK 2026 bestanden\nnächste HU 11/2028', { tags: ['Auto'], type: 'other', date: '2026-11-12' }),
   sample('Mietvertrag Garage', 'Garagen Krause GbR', 'Mietvertrag Garage Musterstraße 4\nMiete 60,00 EUR monatlich\nKündigung drei Monate zum Monatsende', { amount: 60, tags: ['Haus', 'Auto'], type: 'contract', space: 's-home', date: '2025-04-01' }),
+  sample('Brief Familie K.', 'Rundfunkbeitrag', 'Beitragsservice\nFamilie K.\nMusterstraße 4\n30159 Hannover\nZahlungserinnerung', { status: 'inbox', space: 's-inbox', type: 'letter', source: 'import',
+    sug: { _recipient: { space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2, sure: false, candidates: [{ space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2 }, { space_id: 's-me', name: 'Kristian', kind: 'person', score: 1 }] } } }),
   sample('Rechnung Schrauben M6', 'Würth', 'Rechnung RE-77821\nSchrauben M6 x 30, 500 Stück\nGesamtbetrag 89,40 EUR', { amount: 89.4, tags: ['paid'], space: 's-firm', date: '2026-12-05', src: 'erp' }),
 ]
 
@@ -133,6 +142,7 @@ function list(q: URLSearchParams) {
   const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   const want = q.getAll('tags').concat(q.getAll('tag'))
   let out = docs.filter(d => visible(d) && (q.get('trash') === 'true' || q.get('trash') === '1' ? d.deleted_at : !d.deleted_at))
+  out = q.get('space_id') ? out.filter(d => d.space_id === q.get('space_id')) : out.filter(d => d.space_id !== 's-inbox')
   if (q.get('status')) out = out.filter(d => d.status === q.get('status'))
   if (q.get('correspondent')) out = out.filter(d => d.correspondent === q.get('correspondent'))
   if (q.get('doc_type')) out = out.filter(d => d.doc_type === q.get('doc_type'))
@@ -148,7 +158,7 @@ function list(q: URLSearchParams) {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const counts = () => {
   const live = docs.filter(d => visible(d) && !d.deleted_at)
-  return { documents: live.length, stack: live.filter(d => d.status === 'inbox').length, tasks: live.filter(d => d.tags.some((t: Tag) => t.name === 'todo')).length,
+  return { documents: live.length, stack: live.filter(d => d.status === 'inbox' && d.space_id !== 's-inbox').length, shared_inbox: live.filter(d => d.space_id === 's-inbox').length, tasks: live.filter(d => d.tags.some((t: Tag) => t.name === 'todo')).length,
     trash: docs.filter(d => d.deleted_at).length, proposals: proposals.length, quarantine: held.length,
     bytes: 1_840_000 + live.length * 312_000, disk_free: 118_400_000_000 }
 }
@@ -234,7 +244,42 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if ((m = path.match(/^\/contract-values\/([^/]+)\/decide$/))) { for (const c of CONTRACTS) for (const v of c.history) if (v.id === m![1]) v.state = b.accept ? 'confirmed' : 'rejected'; return json({ ok: true }) }
   if (path === '/intake-link') return json({ link: `${location.origin}/i/demo-link`, code: 'demo-link', mail_domain: 'docs.example.com' })
-  if (path === '/inbox' && method === 'GET') return json({ domain: 'docs.example.com', senders: { 'u-me': ['kristian@example.org'] }, require_sender: true })
+  if (path === '/inbox' && method === 'GET') return json(inboxCfg)
+  if (path === '/inbox' && method === 'POST') { Object.assign(inboxCfg, { domain: b.domain, shared_addresses: b.shared_addresses ?? inboxCfg.shared_addresses }); return json(inboxCfg) }
+  if (path === '/inbox/senders') { const u = String(b.user_id ?? 'u-me'); inboxCfg.own[u] = b.own ?? []; inboxCfg.allowed[u] = b.allowed ?? []; return json({ user_id: u, own: inboxCfg.own[u], allowed: inboxCfg.allowed[u] }) }
+  if (path === '/groups' && method === 'GET') return json({ items: GROUPS, entities: SPACES.filter(x => x.kind === 'entity').map(x => ({ id: x.id, name: x.name })) })
+  if (path === '/groups' && method === 'POST') {
+    const g = GROUPS.find(x => x.id === b.id) ?? (() => { const n = { id: uid(), members: [], spaces: [] } as Doc; GROUPS.push(n); return n })()
+    Object.assign(g, { name: b.name, description: b.description ?? null, sync: !!b.sync }); return json(g)
+  }
+  { const m = path.match(/^\/groups\/([^/]+)(\/members)?$/)
+    if (m) {
+      const g = GROUPS.find(x => x.id === m[1])
+      if (!g) return json({ detail: 'Group not found.' }, 404)
+      if (method === 'DELETE') { GROUPS.splice(GROUPS.indexOf(g), 1); return json({ ok: true }) }
+      const u = USERS.find(x => x.id === b.user_id)
+      g.members = g.members.filter((x: Doc) => x.user_id !== b.user_id)
+      if (b.member && u) g.members.push({ user_id: u.id, name: u.name, login: u.login, active: u.active })
+      return json(g)
+    } }
+  { const m = path.match(/^\/spaces\/([^/]+)\/groups$/)
+    if (m) {
+      const sp = SPACES.find(x => x.id === m[1]) as Doc, g = GROUPS.find(x => x.id === b.group_id)
+      if (!sp || !g) return json({ detail: 'Not found.' }, 404)
+      sp.groups = (sp.groups ?? []).filter((x: Doc) => x.group_id !== g.id)
+      g.spaces = g.spaces.filter((x: Doc) => x.space_id !== sp.id)
+      if (b.access !== 'none') { sp.groups.push({ group_id: g.id, name: g.name, access: b.access }); g.spaces.push({ space_id: sp.id, name: sp.name, kind: sp.kind, access: b.access }) }
+      return json(sp)
+    } }
+  if (path === '/scan-settings') { if (method === 'POST') Object.assign(scanSettings, { inbox_visibility: b.inbox_visibility, personal_folders: !!b.personal_folders }); return json(scanSettings) }
+  if (path === '/shared-inbox/recipients') return json({ items: [{ space_id: 's-me', name: 'Kristian', kind: 'person' }, { space_id: 'u-anna-space', name: 'Anna', kind: 'person' }, { space_id: 's-home', name: 'Haushalt', kind: 'entity' }, { space_id: 's-firm', name: '2K technology', kind: 'entity' }] })
+  { const m = path.match(/^\/shared-inbox\/([^/]+)\/(assign|return)$/)
+    if (m) {
+      const d = docs.find(x => x.id === m[1])
+      if (!d) return json({ detail: 'Document not found.' }, 404)
+      d.space_id = m[2] === 'assign' ? (SPACES.some(x => x.id === b.space_id) ? b.space_id : 's-gone') : 's-inbox'
+      return json({ id: d.id, space_id: d.space_id, learned: [] })
+    } }
   if (path === '/inbox/try') { const parts = String(b.address ?? '').split('@')[0].split('+'); const known = tags.map(x => x.name.toLowerCase()); return json({ user: 'me', space: null, tags: parts.filter(x => known.includes(x.toLowerCase())), unknown: parts.filter(x => !known.includes(x.toLowerCase()) && x !== 'me'), corrected: {} }) }
   if (path === '/accounts' && method === 'GET') return json({ blz_list: false, items: [{ id: 'acc1', name: 'Girokonto Sparkasse', iban: 'DE89370400440532013000', holder: 'Kristian', balance: 2380.16, bookings: 3, unlinked: 2, proposals: 1 }] })
   if (path.startsWith('/accounts/acc1/bookings')) {

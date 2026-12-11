@@ -8,7 +8,7 @@ from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, agent, ai, api, authelia, banking, contracts, inbox, auth, backup, backup_plan, db, importer, integrity, mail, mcp_server, net, notify, paper, quarantine, service, sources, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, authelia, banking, contracts, inbox, auth, backup, backup_plan, db, importer, integrity, mail, mcp_server, net, notify, paper, quarantine, routing, service, sources, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from .commands import CommandError, Context
 from .config import settings
@@ -61,7 +61,7 @@ def _sources(session) -> None:
             log.warning("source %s: %s", x.name, exc)
 
 
-JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("trash", service.purge_trash), ("sessions", auth.purge_sessions),
+JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", routing.run_personal), ("trash", service.purge_trash), ("sessions", auth.purge_sessions),
         ("workflows", workflows.daily), ("contracts", contracts.daily), ("backup", backup_plan.scheduled),
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
 

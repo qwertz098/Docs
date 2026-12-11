@@ -18,3 +18,27 @@
 ## Indirizzi della rete di casa
 
 Caselle di posta, cartelle cloud, webhook, ntfy e importazioni raggiungono gli indirizzi su internet. Gli indirizzi della rete di casa (NAS, server di posta locale) restano chiusi finché un amministratore non li inserisce in [Impostazioni › Fonti](/settings/sources) › **Indirizzi della rete di casa**: nomi host, indirizzi o intere reti, separati da virgole (ad esempio `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` nel file `.env` integra l'elenco.
+
+## Indirizzi propri e mittenti consentiti
+
+In [Impostazioni › Fonti](/settings/sources) ogni persona tiene due elenchi (gli amministratori possono modificare quelli di tutti):
+
+- **Indirizzi mail propri** – gli indirizzi da cui scrivi (per esempio `anna@gmx.de`, `anna.schmidt@gmail.com`). Ognuno appartiene a una sola persona; Docs rifiuta un indirizzo che è già di qualcun altro. Dicono a Docs chi inoltra una mail.
+- **Mittenti consentiti** – altri le cui mail possono arrivare per te, come `rechnung@stadtwerke.de` o un intero dominio `@stadtwerke.de`. Più persone possono indicare lo stesso mittente.
+
+## Indirizzo della posta comune
+
+Le mail a `eingang@docs.example.com` (o `inbox@…`; i nomi li stabiliscono gli amministratori) vanno nella [posta comune](/help/scan): la lettera allegata decide il destinatario, come con lo scanner centrale – il sicuro va direttamente al destinatario, l'incerto aspetta. Sono accettati solo i mittenti registrati.
+
+## Inoltrare con @nome e #etichetta
+
+Quando inoltri una mail da uno dei **tuoi indirizzi propri**, scrivi `@nome` e `#etichetta` nell'**oggetto** o nelle **prime righe** della mail (sopra la parte inoltrata):
+
+- Oggetto `Fwd: Stromrechnung @kristian #steuer` – va nello spazio di Kristian con l'etichetta *Steuer*.
+- `@haushalt` – nell'entità Casa; `#auto #versicherung` – due etichette.
+
+`@nome` è un nome utente, un nome o un'entità (i piccoli errori di battitura sono perdonati) e vale solo per uno spazio in cui puoi **scrivere** (il tuo, un'entità in cui scrivi o uno spazio personale che qualcuno ha aperto a te o al tuo gruppo). Poco chiaro, sconosciuto o non consentito: la mail aspetta nella posta comune (senza di essa viene rifiutata) – non arriva mai alla persona sbagliata. I segni di altri mittenti vengono ignorati. Docs toglie i segni dal titolo e dalla nota. Funzionano a ogni indirizzo, anche in una semplice casella letta via IMAP (lì un `@nome` rifiutato lascia la mail nello spazio della casella).
+
+- **GMX / WEB.DE:** *Weiterleiten*, aggiungi `@nome #etichetta` alla fine dell'oggetto e invia al tuo indirizzo Docs.
+- **Gmail:** *Inoltra*, scrivi `@nome #etichetta` nella prima riga sopra «---------- Forwarded message ---------».
+- **Outlook / Apple Mail / Thunderbird:** allo stesso modo – nell'oggetto o nella prima riga.

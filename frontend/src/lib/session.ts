@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { setOwner } from '../capture/queue'
 import { type ApiError, http, setHttpHandlers } from './http'
 
-export type Space = { id: string; name: string; kind: string; access: string; members: { user_id: string; name: string; access: string }[] }
+export type Space = { id: string; name: string; kind: string; access: string; members: { user_id: string; name: string; access: string }[]; groups?: { group_id: string; name: string; access: string }[] }
 export type Me = {
   id: string; name: string; login: string; is_admin: boolean; auth: 'none' | 'local' | 'proxy' | string; must_change_password?: boolean; spaces: Space[]
   /** How this request was signed in: own Docs session, the sign-in proxy in front (Authelia …), or no sign-in at all. */
@@ -16,6 +16,9 @@ export type Me = {
   several_people?: boolean
   /** The sign-in service's own page (second factor, devices). */
   auth_portal_url?: string | null
+  /** Groups the person is in; the personal drop folder (when switched on). */
+  groups?: string[]
+  drop_folder?: string | null
 }
 
 function store<T>(initial: T) {

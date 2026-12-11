@@ -25,3 +25,10 @@ Chaque personne a un **espace personnel** ; les **entités** (foyer, entreprise
 Les administrateurs voient le groupe **Administration** dans les paramètres : [Personnes](/settings/people) (créer, administrateur, actif, réinitialiser le mot de passe), [IA](/settings/ai), [Sauvegardes](/settings/backup), [Import](/settings/import), [Quarantaine](/settings/quarantine) et **Codes bancaires**. Ils reçoivent les messages sur les sauvegardes et l’intégrité. Il reste toujours au moins un administrateur actif.
 
 Avec plus d’une personne, seuls les administrateurs créent, modifient et suppriment les **étiquettes, correspondants, types de documents et automatisations** communs ; tout le monde les utilise. Le journal ne montre à chacun que les entrées des documents et espaces qu’il peut lire.
+
+## Groupes
+
+Les groupes facilitent l'organisation des accès quand il y a beaucoup de personnes : dans [Paramètres › Personnes](/settings/people) › **Groupes**, un administrateur crée un groupe (nom, description), y ajoute ou en retire des personnes et donne au groupe un droit de **lecture** ou d'**écriture** sur des entités. Chaque membre reçoit cet accès ; si quelqu'un a aussi un droit propre, le plus élevé compte. Retirer une personne d'un groupe (ou supprimer le groupe) lui retire l'accès immédiatement – listes, recherche, Demander, compteurs, export et l'agent suivent aussitôt.
+
+- Un **espace personnel** n'est ouvert à un groupe que par son propriétaire : [Paramètres › Général](/settings) › l'espace › *Partager avec un groupe*.
+- **Service de connexion en amont :** avec `DOCS_AUTH_PROXY=external` (par exemple Authentik), un groupe peut *reprendre ses membres du service de connexion* : qui est dans le groupe du même nom là-bas est membre dans Docs, vérifié à chaque connexion. Avec `authelia`, Docs fait foi et écrit les noms des groupes dans le fichier d'utilisateurs d'Authelia (utilisables dans ses règles d'accès).

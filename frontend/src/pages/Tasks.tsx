@@ -16,7 +16,7 @@ import { GiroCode } from './Payment'
 
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : String(v))
 // Commands whose proposal needs a second "yes": they remove something or change access.
-const RISKY = ['document.delete', 'document.trash', 'document.move', 'space.member', 'user.save', 'quarantine.release', 'tag.delete', 'correspondent.delete', 'doc_type.delete', 'workflow.delete']
+const RISKY = ['document.delete', 'document.trash', 'document.move', 'space.member', 'user.save', 'quarantine.release', 'tag.delete', 'correspondent.delete', 'doc_type.delete', 'workflow.delete', 'space.group', 'group.member', 'group.delete', 'shared_inbox.assign', 'shared_inbox.return', 'scan.settings_save']
 
 /** A sentence for a proposal, in the chosen language; unknown commands are named with their details. */
 function proposalText(p: Proposal): string {

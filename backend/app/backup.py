@@ -61,6 +61,11 @@ def collect(session) -> dict:
     users = [{"id": u.id, "name": u.name, "login": u.login, "is_admin": u.is_admin, "active": u.active} for u in session.scalars(select(auth.User))]
     spaces = [{"id": x.id, "name": x.name, "kind": x.kind, "owner_id": x.owner_id} for x in session.scalars(select(auth.Space))]
     members = [{"space_id": x.space_id, "user_id": x.user_id, "access": x.access} for x in session.scalars(select(auth.Membership))]
+    groups = [{"id": g.id, "name": g.name, "description": g.description, "sync": bool(g.sync),
+               "members": sorted(session.scalars(select(auth.GroupMember.user_id).where(auth.GroupMember.group_id == g.id))),
+               "spaces": [{"space_id": a.space_id, "access": a.access}
+                          for a in session.scalars(select(auth.GroupAccess).where(auth.GroupAccess.group_id == g.id))]}
+              for g in session.scalars(select(auth.Group).order_by(auth.Group.name))]
     tags = [{"id": t.id, "name": t.name, "kind": t.kind, "group": t.group, "color": t.color, "match": t.match, "matching": t.matching}
             for t in session.scalars(select(m.Tag))]
     views = [{"id": v.id, "name": v.name, "query": v.query, "owner_id": v.owner_id} for v in session.scalars(select(m.View))]
@@ -79,7 +84,7 @@ def collect(session) -> dict:
                        "size_bytes": f.size_bytes, "sha256": f.sha256, "storage_key": f.storage_key, "created_at": f.created_at.isoformat()}
                       for f in d.files if f.role in ("main", "source")]})
     return {"format": FORMAT, "docs_version": __version__, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "users": users, "spaces": spaces, "memberships": members, "tags": tags, "views": views, "documents": docs}
+            "users": users, "spaces": spaces, "memberships": members, "groups": groups, "tags": tags, "views": views, "documents": docs}
 
 
 def create(session, target: Path | None = None, label: str = "", base_set: dict | None = None) -> Path:
@@ -280,8 +285,10 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
   "backup":      {"kind": "full|differential", "base": "2026-12-07_023000_full (differential only)"},
   "created_at": "2026-12-11T21:05:00+00:00",
   "users":       [{"id": "uuid", "name": "P1", "login": "p1", "is_admin": false, "active": true}],
-  "spaces":      [{"id": "uuid", "name": "P1", "kind": "personal|entity", "owner_id": "uuid|null"}],
+  "spaces":      [{"id": "uuid", "name": "P1", "kind": "personal|entity|inbox", "owner_id": "uuid|null"}],
   "memberships": [{"space_id": "uuid", "user_id": "uuid", "access": "read|write"}],
+  "groups":      [{"id": "uuid", "name": "Buchhaltung", "description": "text|null", "sync": false, "members": ["user uuid"],
+                   "spaces": [{"space_id": "uuid", "access": "read|write"}]}],
   "tags":        [{"id": "uuid", "name": "Auto", "kind": "label|status", "group": "Bereich|null", "color": "#2E7D32",
                    "match": "kfz fahrzeug|null", "matching": "none|any|all|exact|regex|auto"}],
   "views":       [{"id": "uuid", "name": "Steuer 2026", "query": {"tags": ["tax"], "q": "..."}, "owner_id": "uuid|null"}],
@@ -304,6 +311,8 @@ Meaning:
 
 - **Spaces**: every document belongs to one space. `personal` spaces belong to one person (`owner_id`); `entity` spaces
   (household, company) have members. `memberships` give `read` or `write`; a personal space can be shared the same way.
+  `groups` get `read` or `write` on spaces like a person, their `members` inherit it (the highest right counts). The
+  `inbox` space is the shared inbox of a central scanner (documents not yet assigned to a recipient).
 - **Tags** are the only order (there are no folders). A document carries any number; `status` tags are fixed states
   (`todo`, `done`, `important`, `paid`, `tax`). `source` says who set a tag.
 - **Files**: `role: main` is the document (versions by `version`), `role: source` are the unchanged camera images behind a

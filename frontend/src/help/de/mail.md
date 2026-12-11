@@ -18,3 +18,27 @@
 ## Adressen im Heimnetz
 
 Postfächer, Cloud-Ordner, Webhooks, ntfy und Importe erreichen Adressen im Internet. Adressen im Heimnetz (NAS, eigener Mailserver) bleiben gesperrt, bis ein Administrator sie unter [Einstellungen › Quellen](/settings/sources) › **Adressen im Heimnetz** einträgt: Hostnamen, Adressen oder ganze Netze, durch Kommas getrennt (z. B. `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` in der `.env` ergänzt die Liste.
+
+## Eigene Adressen und erlaubte Absender
+
+Unter [Einstellungen › Quellen](/settings/sources) pflegt jede Person zwei Listen (Administratoren können die aller bearbeiten):
+
+- **Eigene Mailadressen** – die Adressen, von denen du schreibst (z. B. `anna@gmx.de`, `anna.schmidt@gmail.com`). Jede gehört nur einer Person; Docs lehnt eine Adresse ab, die schon jemand anderem gehört. Sie sagen Docs, wer eine Mail weiterleitet.
+- **Erlaubte Absender** – andere, deren Mails für dich ankommen dürfen, etwa `rechnung@stadtwerke.de` oder eine ganze Domain als `@stadtwerke.de`. Mehrere Personen dürfen denselben Absender eintragen.
+
+## Adresse des gemeinsamen Eingangs
+
+Mails an `eingang@docs.example.com` (oder `inbox@…`; die Namen legen Administratoren fest) gehen in den [gemeinsamen Eingang](/help/scan): der Brief im Anhang bestimmt den Empfänger wie beim zentralen Scanner – sicher geht direkt zum Empfänger, unsicher wartet. Nur eingetragene Absender werden angenommen.
+
+## Weiterleiten mit @name und #schlagwort
+
+Wenn du eine Mail von einer **deiner eigenen Adressen** weiterleitest, schreib `@name` und `#schlagwort` in den **Betreff** oder in die **ersten Zeilen** der Mail (über dem weitergeleiteten Teil):
+
+- Betreff `Fwd: Stromrechnung @kristian #steuer` – geht in Kristians Bereich mit dem Schlagwort *Steuer*.
+- `@haushalt` – in die Entität Haushalt; `#auto #versicherung` – zwei Schlagworte.
+
+`@name` ist ein Zugangsname, ein Name oder eine Entität (kleine Tippfehler werden verziehen) und wirkt nur für einen Bereich, in den du **schreiben** darfst (deinen eigenen, eine Entität, in der du schreibst, oder einen persönlichen Bereich, den jemand dir oder deiner Gruppe freigegeben hat). Unklar, unbekannt oder nicht erlaubt: die Mail wartet im gemeinsamen Eingang (ohne ihn wird sie abgelehnt) – sie landet nie bei der falschen Person. Markierungen anderer Absender werden ignoriert. Docs entfernt die Markierungen aus Titel und Notiz. Sie wirken an jeder Adresse, auch in einem einfachen Postfach per IMAP (dort bleibt die Mail bei einem abgelehnten `@name` im Bereich des Postfachs).
+
+- **GMX / WEB.DE:** *Weiterleiten*, `@name #schlagwort` ans Ende des Betreffs, an deine Docs-Adresse senden.
+- **Gmail:** *Weiterleiten*, `@name #schlagwort` in die erste Zeile über „---------- Forwarded message ---------“ schreiben.
+- **Outlook / Apple Mail / Thunderbird:** genauso – im Betreff oder in der ersten Zeile.

@@ -25,3 +25,10 @@ Jede Person hat einen **persönlichen Bereich**; **Entitäten** (Haushalt, Firma
 Administratoren sehen in den Einstellungen die Gruppe **Administration**: [Personen](/settings/people) (anlegen, Administrator, aktiv, Passwort zurücksetzen), [KI](/settings/ai), [Sicherung](/settings/backup), [Import](/settings/import), [Quarantäne](/settings/quarantine) und **Bankleitzahlen**. Sie bekommen die Meldungen zu Sicherung und Integrität. Mindestens ein aktiver Administrator bleibt immer.
 
 Bei mehr als einer Person legen nur Administratoren gemeinsame **Schlagworte, Kommunikationspartner, Dokumentarten und Abläufe** an, ändern und löschen sie; alle nutzen sie. Das Protokoll zeigt jeder Person nur Einträge zu Dokumenten und Bereichen, die sie lesen darf.
+
+## Gruppen
+
+Gruppen machen Zugriffe bei vielen Personen leichter zu organisieren: Unter [Einstellungen › Personen](/settings/people) › **Gruppen** legt ein Administrator eine Gruppe an (Name, Beschreibung), nimmt Personen auf oder heraus und gibt der Gruppe **Lese-** oder **Schreibrecht** auf Entitäten. Jedes Mitglied bekommt diesen Zugriff; hat jemand zusätzlich ein eigenes Recht, zählt das höhere. Wer aus einer Gruppe genommen wird (oder wenn die Gruppe gelöscht wird), verliert den Zugriff sofort – Listen, Suche, Fragen, Zahlen, Export und der Agent folgen sofort.
+
+- Einen **persönlichen Bereich** gibt nur sein Eigentümer für eine Gruppe frei: [Einstellungen › Allgemein](/settings) › der Bereich › *Für eine Gruppe freigeben*.
+- **Anmeldedienst davor:** Mit `DOCS_AUTH_PROXY=external` (z. B. Authentik) kann eine Gruppe *Mitglieder vom Anmeldedienst übernehmen*: wer dort in der gleichnamigen Gruppe ist, ist in Docs Mitglied, geprüft bei jeder Anmeldung. Mit `authelia` ist Docs maßgeblich und schreibt die Gruppennamen in Authelias Benutzerdatei (nutzbar in Authelias Zugriffsregeln).

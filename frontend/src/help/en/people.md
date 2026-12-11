@@ -25,3 +25,10 @@ Every person has a **personal space**; **entities** (household, company) have me
 Administrators see the group **Administration** in Settings: [People](/settings/people) (create, administrator, active, reset password), [AI](/settings/ai), [Backup](/settings/backup), [Import](/settings/import), [Quarantine](/settings/quarantine) and **Bank codes**. They get the messages about backups and integrity. At least one active administrator always stays.
 
 With more than one person, shared **tags, correspondents, document types and workflows** are created, changed and deleted by administrators only; everyone uses them. The log shows each person only entries for documents and spaces they can read.
+
+## Groups
+
+Groups make access easier to organise when there are many people: under [Settings › People](/settings/people) › **Groups** an administrator creates a group (name, description), adds and removes people and gives the group **read** or **write** access to entities. Every member gets that access; if someone also has access of their own, the higher one counts. Taking a person out of a group (or deleting the group) takes the access away at once – lists, search, Ask, counts, export and the agent follow immediately.
+
+- A **personal space** is opened to a group only by its owner: [Settings › General](/settings) › the space › *Share with a group*.
+- **Sign-in service in front:** with `DOCS_AUTH_PROXY=external` (for example Authentik) a group can *take its members from the sign-in service*: whoever is in the group of the same name there is a member in Docs, checked at every sign-in. With `authelia` Docs is the source of truth and writes the group names into Authelia's user file (usable in Authelia's access rules).

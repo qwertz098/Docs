@@ -26,6 +26,7 @@ const CapturePage = lazy(() => import('./pages/Capture').then(m => ({ default: m
 const SettingsPage = lazy(() => import('./pages/Settings').then(m => ({ default: m.SettingsPage })))
 const ContractsPage = lazy(() => import('./pages/Contracts').then(m => ({ default: m.ContractsPage })))
 const HelpPage = lazy(() => import('./pages/Help').then(m => ({ default: m.HelpPage })))
+const SharedInboxPage = lazy(() => import('./pages/SharedInbox').then(m => ({ default: m.SharedInboxPage })))
 
 function useInfo() {
   const [info, setInfo] = useState<Info | null>(null)
@@ -93,7 +94,7 @@ const ICON = {
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z',
   help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01',
   info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01', collapse: 'M15 6l-6 6 6 6', expand: 'M9 6l6 6-6 6',
-  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', waiting: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', shared: 'M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z', waiting: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
 }
 const MORE: [string, Key, string][] = [['/accounts', 'contractsNav', ICON.contracts], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
 
@@ -173,7 +174,7 @@ function OfflineBanner() {
   )
 }
 
-const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/accounts/, 'contractsNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/help/, 'help']]
+const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/accounts/, 'contractsNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/help/, 'help'], [/^\/shared-inbox/, 'grpSharedInbox']]
 
 function Shell() {
   useLang()  // a new language re-renders everything; nothing is remounted, so open input stays
@@ -182,7 +183,7 @@ function Shell() {
   const nav = useNavigate()
   const here = useLocation().pathname
   const [more, setMore] = useState(false)
-  const moreActive = MORE.some(([to]) => here.startsWith(to))
+  const moreActive = MORE.some(([to]) => here.startsWith(to)) || here.startsWith('/shared-inbox')
   const [showInfo, setShowInfo] = useStored('docs.statusLines')
   const [narrow, setNarrow] = useStored('docs.sideCollapsed')
   const mainRef = useRef<HTMLElement>(null)
@@ -221,7 +222,10 @@ function Shell() {
   const items: [string, string, string, number?][] = [
     ['/', t('stack'), ICON.stack, c.stack], ['/documents', t('documents'), ICON.documents], ['/tasks', t('tasks'), ICON.tasks, (c.tasks ?? 0) + (c.proposals ?? 0)],
     ['/accounts', t('contractsNav'), ICON.contracts], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
+    // the shared inbox of a central scanner: only for who may see it (the count is there only then)
+    ...(c.shared_inbox !== undefined ? [['/shared-inbox', t('grpSharedInbox'), ICON.shared, c.shared_inbox] as [string, string, string, number?]] : []),
   ]
+  const moreItems: [string, Key, string][] = c.shared_inbox !== undefined ? [['/shared-inbox', 'grpSharedInbox', ICON.shared], ...MORE] : MORE
   return (
     <div className={`app ${narrow ? 'narrow' : ''}`}>
       <a className="skip" href="#main" onClick={e => { e.preventDefault(); mainRef.current?.focus() }}>{t('skipToContent')}</a>
@@ -282,6 +286,7 @@ function Shell() {
               <Route path="/accounts" element={<ContractsPage />} />
               <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
               <Route path="/sources" element={<Navigate to="/settings/sources" replace />} />
+              <Route path="/shared-inbox" element={<SharedInboxPage />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
@@ -299,7 +304,7 @@ function Shell() {
       {more && (
         <Dialog label={t('more')} onClose={() => setMore(false)} className="sheet-dlg">
           <nav className="sheet" aria-label={t('more')}>
-            {MORE.map(([to, label, d]) => (
+            {moreItems.map(([to, label, d]) => (
               <NavLink key={to} to={to} onClick={() => setMore(false)} className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={d} /><span>{t(label)}</span></NavLink>
             ))}
             <label className="sheet-item">

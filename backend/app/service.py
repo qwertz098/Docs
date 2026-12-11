@@ -284,7 +284,7 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     from . import sandbox
     r = sandbox.read(data, filename, ctype)
     doc.text, doc.text_source = (r["text"] or None), r["source"]
-    doc.suggestions = suggest.suggest(doc.text or "", pool(session, doc.space_id))
+    doc.suggestions = {**suggest.suggest(doc.text or "", pool(session, doc.space_id)), **_kept(doc)}
     from . import paper
     note = paper.take_asn_from_text(session, doc)
     if note:
@@ -296,13 +296,21 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     return r.get("notes", [])
 
 
+def _kept(doc: m.Document) -> dict:
+    """Suggestion entries that new suggestions do not replace: where a shared-inbox document came from (routing.py)."""
+    return {k: v for k, v in (doc.suggestions or {}).items() if k == "_recipient"}
+
+
 def add_document(session, data: bytes, filename: str, content_type: str | None, actor: str, source: str = "upload",
                  title: str | None = None, sources: list[tuple[str, str, bytes]] | None = None,
                  keep_metadata: bool | None = None, space_id: str | None = None, text: str | None = None,
                  text_source: str = "external", quiet: bool = False, doc_id: str | None = None,
-                 precheck: tuple[filecheck.CheckResult, str] | None = None) -> m.Document:
+                 precheck: tuple[filecheck.CheckResult, str] | None = None, route: bool | str = False,
+                 recipient: dict | None = None) -> m.Document:
     """Store a new document. Imports pass the text they already have (no second recognition), quiet=True (no
-    workflows for old documents) and, for a restore, the original document id."""
+    workflows for old documents) and, for a restore, the original document id. `route`: a document of the shared
+    inbox; the recipient on the letter decides its space when that is sure (routing.py); "hold": it stays in the
+    shared inbox with the letter's candidates only. `recipient`: a decision made before (mail-in markers)."""
     filename = _safe_name(filename)
     if space_id is None:
         from . import auth
@@ -341,11 +349,23 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     else:
         doc.text, doc.text_source, notes = (text or None), text_source, []
         doc.suggestions = suggest.suggest(doc.text or "", pool(session, space_id))
+    if route or recipient:
+        from . import routing
+        rec = recipient or routing.decide(session, doc.text or "")
+        if route == "hold":
+            rec = {**rec, "sure": False, "held": True}
+        if rec.get("sure") and rec.get("space_id"):
+            doc.space_id = rec["space_id"]
+            doc.suggestions = suggest.suggest(doc.text or "", pool(session, doc.space_id))
+        doc.suggestions = {**(doc.suggestions or {}), "_recipient": rec}
+        session.flush()
     sug = doc.suggestions or {}
     if title is None and "title" in sug:
         doc.title = str(sug["title"]["value"])[:300]
     audit(session, actor, "create", doc.id, {"file": filename, "sha256": sha, "source": source, "sources": len(sources or []),
-                                            "keep_metadata": keep, "notes": notes})
+                                            "keep_metadata": keep, "notes": notes,
+                                            **({"recipient": (doc.suggestions or {})["_recipient"].get("name"),
+                                                "routed": doc.space_id != space_id} if "_recipient" in (doc.suggestions or {}) else {})})
     search.index(session, doc)
     from . import semantic
     note = semantic.index_document(session, doc)
@@ -420,6 +440,9 @@ def _query_ids(ctx: Context, p: s.ListIn):
         q = q.where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
     if p.space_id:
         q = q.where(m.Document.space_id == p.space_id)
+    else:  # the shared inbox is its own list (routing.py), not part of the stack, the documents or the search
+        from sqlalchemy import or_
+        q = q.where(or_(m.Document.space_id.is_(None), m.Document.space_id.not_in(select(auth.Space.id).where(auth.Space.kind == "inbox"))))
     q = q.where(m.Document.deleted_at.is_not(None)) if p.trash else q.where(m.Document.deleted_at.is_(None))
     if p.status:
         q = q.where(m.Document.status == p.status)
@@ -661,7 +684,7 @@ def reread_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
          output=s.DocumentDetail, method="POST", path="/documents/{id}/suggest", kind="write")
 def suggest_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
-    d.suggestions = suggest.suggest(d.text or "", pool(ctx.session, d.space_id))
+    d.suggestions = {**suggest.suggest(d.text or "", pool(ctx.session, d.space_id)), **_kept(d)}
     return detail(d)
 
 
@@ -1081,7 +1104,9 @@ def info(ctx: Context, p: s.Empty) -> s.InfoOut:
     from . import auth
     mine = _readable(ctx)
     live = select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_(None), mine)
-    counts = {"documents": ctx.session.scalar(live), "stack": ctx.session.scalar(live.where(m.Document.status == "inbox")),
+    shared = select(auth.Space.id).where(auth.Space.kind == "inbox")
+    counts = {"documents": ctx.session.scalar(live),
+              "stack": ctx.session.scalar(live.where(m.Document.status == "inbox", m.Document.space_id.not_in(shared))),
               "tasks": list_documents(ctx, s.ListIn(todo=True, limit=1)).total,
               "trash": ctx.session.scalar(select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_not(None), mine)),
               "proposals": len(list_proposals(ctx, s.Empty()).items),
@@ -1090,6 +1115,10 @@ def info(ctx: Context, p: s.Empty) -> s.InfoOut:
               if ctx.user_id is None or auth.is_admin(ctx.session, ctx.user_id) else 0,
               "bytes": ctx.session.scalar(select(func.coalesce(func.sum(m.StoredFile.size_bytes), 0)).join(m.Document)
                                           .where(m.StoredFile.role != "derived", mine)) or 0}
+    inbox = ctx.session.scalars(shared).first()
+    if inbox and (ctx.user_id is None or auth.sees_shared_inbox(ctx.session, ctx.user_id)):
+        counts["shared_inbox"] = ctx.session.scalar(select(func.count()).select_from(m.Document).where(
+            m.Document.deleted_at.is_(None), m.Document.space_id == inbox))
     try:
         import shutil
         counts["disk_free"] = shutil.disk_usage(settings.storage_dir if settings.storage_dir.exists() else settings.data_dir).free
@@ -1115,6 +1144,15 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
         if sp is None or not auth.may_share(ctx.session, sp, ctx.user_id):
             raise CommandError("Only the owner, a writing member or an administrator may share this space.", 403, code="forbidden")
         return sp.id, None
+    if cmd.name == "space.group":
+        sp = ctx.session.get(auth.Space, values["id"])
+        if sp is None or not auth.may_share_with_group(ctx.session, sp, ctx.user_id):
+            raise CommandError("Only the owner of a personal space, or a writing member or an administrator for an entity, may share "
+                               "it with a group.", 403, code="forbidden")
+        return sp.id, None
+    if cmd.name.startswith("shared_inbox."):
+        d = _doc(ctx, values["id"])
+        return d.space_id, d.id
     if cmd.name == "quarantine.release":
         q = ctx.session.get(m.Quarantine, values["id"])
         return (q.space_id if q else None), None

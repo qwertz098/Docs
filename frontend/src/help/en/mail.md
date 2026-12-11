@@ -18,3 +18,27 @@
 ## Addresses in the home network
 
 Mailboxes, cloud folders, webhooks, ntfy and imports reach addresses on the internet. Addresses in the home network (NAS, your own mail server) are closed until an administrator lists them under [Settings › Sources](/settings/sources) › **Addresses in the home network**: host names, addresses or whole networks, separated by commas (for example `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` in `.env` adds to the list.
+
+## Own addresses and allowed senders
+
+Under [Settings › Sources](/settings/sources) every person keeps two lists (administrators can edit everyone's):
+
+- **Own mail addresses** – the addresses you write from (for example `anna@gmx.de`, `anna.schmidt@gmail.com`). Each belongs to one person only; Docs refuses an address that is already someone else's. They tell Docs who forwards a mail.
+- **Allowed senders** – others whose mail may come in for you, such as `rechnung@stadtwerke.de` or a whole domain as `@stadtwerke.de`. Several people may list the same sender.
+
+## Shared inbox address
+
+Mail to `eingang@docs.example.com` (or `inbox@…`; administrators set the names) goes to the [shared inbox](/help/scan): the letter in the attachment decides the recipient, like a scan from the central scanner – sure goes straight to the recipient, unsure waits. Only listed senders are accepted.
+
+## Forwarding with @name and #tag
+
+When you forward a mail from one of **your own addresses**, write `@name` and `#tag` into the **subject** or the **first lines** of the mail (above the forwarded part):
+
+- Subject `Fwd: Stromrechnung @kristian #steuer` – goes to Kristian's space with the tag *Steuer*.
+- `@haushalt` – into the household entity; `#auto #versicherung` – two tags.
+
+`@name` is a login, a name or an entity (small typos are forgiven) and works only for a space you may **write** to (your own, an entity you write in, or a personal space someone opened to you or your group). Unclear, unknown or not allowed: the mail waits in the shared inbox (without one it is refused) – it never lands with the wrong person. Markers from other senders are ignored. Docs removes the markers from the title and the note. They work at every address, also in a plain mailbox fetched over IMAP (there a refused `@name` keeps the mail in the mailbox's space).
+
+- **GMX / WEB.DE:** *Weiterleiten*, add `@name #tag` at the end of the subject, send to your Docs address.
+- **Gmail:** *Forward*, write `@name #tag` in the first line above "---------- Forwarded message ---------".
+- **Outlook / Apple Mail / Thunderbird:** the same – in the subject or the first line.

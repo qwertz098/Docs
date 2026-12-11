@@ -25,3 +25,10 @@ Ogni persona ha uno **spazio personale**; le **entità** (famiglia, azienda) han
 Gli amministratori vedono il gruppo **Amministrazione** nelle Impostazioni: [Persone](/settings/people) (creare, amministratore, attivo, reimpostare la password), [IA](/settings/ai), [Backup](/settings/backup), [Importazione](/settings/import), [Quarantena](/settings/quarantine) e **Codici bancari**. Ricevono i messaggi su backup e integrità. Resta sempre almeno un amministratore attivo.
 
 Con più di una persona solo gli amministratori creano, modificano ed eliminano **tag, corrispondenti, tipi di documento e flussi di lavoro** comuni; tutti li usano. Il registro mostra a ciascuno solo le voci di documenti e spazi che può leggere.
+
+## Gruppi
+
+I gruppi rendono più semplice organizzare gli accessi quando le persone sono tante: in [Impostazioni › Persone](/settings/people) › **Gruppi** un amministratore crea un gruppo (nome, descrizione), aggiunge o toglie persone e dà al gruppo il diritto di **lettura** o **scrittura** sulle entità. Ogni membro riceve quell'accesso; se qualcuno ha anche un diritto proprio, conta il più alto. Togliere una persona da un gruppo (o eliminare il gruppo) le toglie l'accesso subito: elenchi, ricerca, Chiedi, conteggi, esportazione e l'agente seguono immediatamente.
+
+- Uno **spazio personale** lo apre a un gruppo solo il suo proprietario: [Impostazioni › Generale](/settings) › lo spazio › *Condividi con un gruppo*.
+- **Servizio di accesso davanti:** con `DOCS_AUTH_PROXY=external` (per esempio Authentik) un gruppo può *prendere i membri dal servizio di accesso*: chi è lì nel gruppo con lo stesso nome è membro in Docs, verificato a ogni accesso. Con `authelia` fa fede Docs, che scrive i nomi dei gruppi nel file utenti di Authelia (utilizzabili nelle sue regole di accesso).

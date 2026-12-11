@@ -32,6 +32,20 @@ First release.
   ntfy, webhook.
 - **People and spaces:** personal spaces and entities (household, company) shared to read or write; an
   administration group (people, AI, backup, import, quarantine, bank codes).
+- **Groups:** administrators create groups and manage their members; a group gets read or write on entities (and on a
+  personal space when its owner allows it), members inherit it and the higher right counts; every rights check
+  (lists, search, questions, counts, log, export, proposals, MCP, notifications) follows groups, and a removal counts
+  at once. With `DOCS_AUTH_PROXY=external` a group can take its members from the sign-in service (same name); with
+  `authelia` Docs writes the group names into Authelia's user file.
+- **Central scanner:** a folder source can be the **shared inbox**: the recipient is read from the address block
+  (people, entities, name variants learned from assignments); sure goes straight into the recipient's space, unsure
+  waits in the shared inbox (administrators only by default, or all members). One-click assign with undo teaches the
+  matcher; "wrong recipient" sends a document back and unteaches. **Personal drop folders**
+  `/consume/personal/<login>/` for every active person, filed into the personal space, sub-folders as tags.
+- **Mail-in:** per person own addresses (unique, say who forwards) and allowed senders, each kept by the person
+  themselves; a shared-inbox address (`eingang@`, `inbox@`) where the letter decides the recipient; forwarding markers
+  `@name` and `#tag` in the subject or the first lines (only from an own address, `@name` only into a space that
+  person may write; unclear or not allowed goes to the shared inbox, never to someone else), also in IMAP mailboxes.
 - **Backup:** readable backup sets (index.html, CSV, JSON, originals, checksums), scheduled full or differential and
   rolling, to a folder, WebDAV or any rclone remote; integrity check of every original before each backup; restore
   in the app or completely from the command line.

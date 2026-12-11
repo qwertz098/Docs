@@ -4,12 +4,12 @@ import { http, send } from './lib/http'
 export { ApiError, NetworkError } from './lib/http'
 
 export type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group?: string | null; match?: string | null; matching?: string; source?: string | null; count?: number | null }
-export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null }
+export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean }
 export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null }
 export type Suggestion = { value: unknown; source: string; check: 'found' | 'check'; existing?: boolean }
 export type TagSug = { name: string; group?: string | null; existing: boolean; source: string }
 export type DocSummary = {
-  id: string; title: string; status: 'inbox' | 'filed'; doc_type?: string | null; correspondent?: string | null; doc_date?: string | null
+  id: string; space_id?: string | null; title: string; status: 'inbox' | 'filed'; doc_type?: string | null; correspondent?: string | null; doc_date?: string | null
   amount?: number | null; currency?: string | null; due_date?: string | null; asn?: number | null; paper_location?: string | null; destroy_after?: string | null; tags: Tag[]
   snippet?: string | null; created_at: string; deleted_at?: string | null
 }
@@ -32,6 +32,11 @@ export type Workflow = { id?: string; name: string; enabled: boolean; position: 
 export type Channel = { id: string; kind: string; name: string; config: Record<string, unknown>; minimal: boolean; enabled: boolean; external: boolean }
 export type Held = { id: string; filename: string; size: number; reason: string; source: string; created_at: string; user?: string | null }
 export type User = { id: string; name: string; login: string; email?: string | null; is_admin: boolean; active: boolean; has_password: boolean; must_change_password?: boolean }
+/** Access group: read or write on spaces, inherited by its members (members and spaces only for administrators). */
+export type Group = { id: string; name: string; description?: string | null; sync: boolean; members: { user_id: string; name: string; login: string; active: boolean }[]; spaces: { space_id: string; name: string; kind: string; access: string }[] }
+/** Where a shared-inbox document should go: from the address block of the letter, or set by hand. */
+export type Recipient = { space_id: string | null; name: string | null; kind: string | null; score: number; sure: boolean; held?: boolean; candidates: { space_id: string; name: string; kind: string; score: number }[] }
+export type ScanSettings = { inbox_visibility: 'admins' | 'all'; personal_folders: boolean; shared_inbox_space_id?: string | null; personal_root?: string }
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
 
 export const api = {
@@ -91,6 +96,17 @@ export const api = {
   users: () => http.get<{ items: User[] }>('/users'),
   saveUser: (b: Record<string, unknown>) => http.post<User>('/users', b),
   resetPassword: (id: string, admin_password: string) => http.post<{ one_time_password: string }>(`/users/${id}/password-reset`, { admin_password }),
+  groups: () => http.get<{ items: Group[]; entities?: { id: string; name: string }[] }>('/groups'),
+  saveGroup: (b: { id?: string; name: string; description?: string | null; sync?: boolean }) => http.post<Group>('/groups', b),
+  deleteGroup: (id: string) => http.del(`/groups/${id}`),
+  groupMember: (id: string, user_id: string, member: boolean) => http.post<Group>(`/groups/${id}/members`, { user_id, member }),
+  spaceGroup: (space: string, group_id: string, access: 'read' | 'write' | 'none') => http.post(`/spaces/${space}/groups`, { group_id, access }),
+  scanSettings: () => http.get<ScanSettings>('/scan-settings'),
+  saveScanSettings: (b: { inbox_visibility: string; personal_folders: boolean }) => http.post<ScanSettings>('/scan-settings', b),
+  recipients: () => http.get<{ items: { space_id: string; name: string; kind: string }[] }>('/shared-inbox/recipients'),
+  assign: (id: string, space_id: string) => http.post<{ id: string; space_id: string; learned: string[] }>(`/shared-inbox/${id}/assign`, { space_id }),
+  sendBack: (id: string) => http.post<{ id: string; space_id: string }>(`/shared-inbox/${id}/return`),
+  saveSenders: (b: { user_id?: string; own: string[]; allowed: string[] }) => http.post<{ user_id: string; own: string[]; allowed: string[] }>('/inbox/senders', b),
   changePassword: (current: string, next: string) => http.post('/account/password', { current, new: next }),
   upload(files: File[]) {
     const form = new FormData()

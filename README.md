@@ -36,7 +36,8 @@ Originals are never changed or re-encoded; every change is in a hash-chained log
 several pages to one PDF; queued without network), mail to `tag1+tag2+person@your-domain` (typos are recognised,
 unknown words only suggested), mailboxes over IMAP, scanner shares and WebDAV folders, "Share" on Android, a shortcut on
 the iPhone, "Open with › Docs" on the PC, a personal **intake link** for scanning from anywhere, and imports from
-Paperless-ngx and Papra.
+Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for that person or entity
+(only from your own address, only where you may write).
 
 **File** – suggestions say whether they were found in the text or need a check; tap to take, tap again or ✎ to edit.
 → file, ← later, Del trash, Z undo; on the phone swipe right to file, left for later. There the document fills the card and the details float over it.
@@ -55,8 +56,10 @@ Paperless-ngx and Papra.
 | **Scan** with the phone or the webcam; without network scans wait on the device and go up later. | **Help** in the app for every page, in all seven languages. |
 
 Also: reminders by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook; paper originals by archive
-serial number (ASN) with boxes and labels; people and spaces (personal, household, company) shared to read or write;
-help in every language; every function as a REST route and an MCP tool for AI agents.
+serial number (ASN) with boxes and labels; people and spaces (personal, household, company) shared to read or write,
+also through **groups**; a **shared inbox** for a central scanner that hands each letter to the person or entity in its
+address (unsure ones wait for an administrator) and personal drop folders; help in every language; every function as a
+REST route and an MCP tool for AI agents.
 
 ## Quick start
 
@@ -80,6 +83,9 @@ backups and "move after taking" in a folder source fail. Once, before the first 
 ```sh
 mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
+
+With **personal drop folders** switched on (Settings › Sources) Docs creates `consume/personal/<login>/` for every
+active person; point a scanner profile ("Scan to Anna") at that folder and the documents land in Anna's personal space.
 
 Mount a NAS share with `uid=10001`. The import folders are mounted read-only and only need to be readable.
 
@@ -223,7 +229,8 @@ Step by step: in the app under Help › "Reachable from outside" (with this pict
   (required with `DOCS_AUTH_PROXY`; `openssl rand -hex 32`).
 - `DOCS_AUTH_PROXY=external` – another service manages the people, e.g. **Authentik** as in 2K Werkbank
   (`DOCS_FORWARD_AUTH=authentik`, `DOCS_AUTHENTIK_URL`); unknown people are created at their first visit, members of
-  `DOCS_AUTH_ADMIN_GROUP` (`docs-admins`) are administrators.
+  `DOCS_AUTH_ADMIN_GROUP` (`docs-admins`) are administrators. A Docs group marked "take members from the sign-in service" follows
+  the group of the same name there (`DOCS_AUTH_HEADER_GROUPS`, default `Remote-Groups`).
 
 Docs itself has no second factor any more; for the internet that is Authelia's (or Authentik's) job.
 
@@ -257,9 +264,10 @@ the scan in progress, and scans are only ever sent under the account that made t
    signs switched-off people out within a minute. Every person needs a mail address. The cookie domain should be
    Authelia's own (`docs.example.com` with the portal at `auth.docs.example.com`). The calendar subscription and the
    reminder buttons are signed links and pass Authelia.
-5. Managed in Docs: people, passwords, administrators, spaces, entities, memberships. Managed at Authelia: the second
-   factor and the sign-in from outside. If even more is wanted (groups for other apps, a full admin UI): LLDAP (a user
-   directory with a web UI, GPL-3.0, own container) behind Authelia, or Authentik as in 2K Werkbank.
+5. Managed in Docs: people, passwords, administrators, spaces, entities, memberships, groups (their names go into
+   Authelia's user file for its access rules). Managed at Authelia: the second factor and the sign-in from outside. If
+   even more is wanted (groups for other apps, a full admin UI): LLDAP (a user directory with a web UI, GPL-3.0, own
+   container) behind Authelia, or Authentik as in 2K Werkbank.
 
 The intake port is never behind the sign-in service: the personal code in the link is the key.
 

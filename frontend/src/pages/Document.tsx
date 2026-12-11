@@ -1,7 +1,7 @@
 // One document: the pages, the values (form), paper original, tags, own fields, files, text, history.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, fileUrl, type DocDetail, type Tag, type TagSug } from '../api'
+import { api, fileUrl, type DocDetail, type Recipient, type Tag, type TagSug } from '../api'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { SuggestChip, TagEditor } from '../components/Tags'
@@ -10,7 +10,7 @@ import { changed } from '../lib/events'
 import { fmtDate, typeName } from '../lib/docs'
 import { editAmount, parseAmount } from '../lib/format'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
-import { toast, toastError } from '../lib/toast'
+import { afterUndo, toast, toastError } from '../lib/toast'
 import { fmtBytes, t } from '../i18n'
 import { PaymentBox } from './Payment'
 import { differs, useUnsaved } from '../lib/unsaved'
@@ -65,6 +65,9 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const leave = () => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) nav(-1); else nav('/documents', { replace: true }) }
   const tagSugs = ((d.suggestions?.tags as TagSug[] | undefined) ?? []).filter(s => !d.tags.some(x => x.name.toLowerCase() === s.name.toLowerCase()))
   const main = d.files.find(f => f.role === 'main')
+  // Came from the shared inbox and was put here (sure, by a marker or by hand): "wrong recipient" sends it back there.
+  const rec = d.suggestions?._recipient as unknown as (Recipient & { assigned?: string }) | undefined
+  const routedHere = !!rec && !d.deleted_at && (d.space_id === rec.assigned || (rec.sure && d.space_id === rec.space_id))
   return (
     <section>
       <div className="page-head">
@@ -74,6 +77,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
           {main && <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>}
           <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}>{t('reread')}</button>
+          {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}>{t('grpWrongRecipient')}</button>}
           {d.deleted_at
             ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}>{t('restore')}</button>
             : <button className="btn danger" disabled={busy} onClick={() => run(async () => {

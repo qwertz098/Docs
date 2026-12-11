@@ -67,10 +67,8 @@ def base_url() -> str:
 # --- who gets it ------------------------------------------------------------------------------------------------
 
 def recipients(session, space_id: str | None) -> list[str]:
-    from .auth import Membership, Space, User
-    sp = session.get(Space, space_id) if space_id else None
-    ids = {sp.owner_id} if sp is not None and sp.owner_id else set()
-    ids |= {x.user_id for x in session.scalars(select(Membership).where(Membership.space_id == space_id, Membership.access == "write"))}
+    from .auth import User, writers
+    ids = set(writers(session, space_id))  # owner, writing members and members of writing groups
     if not ids:
         admin = session.scalars(select(User).where(User.is_admin.is_(True)).order_by(User.created_at)).first()
         ids = {admin.id} if admin else set()
