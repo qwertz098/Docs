@@ -302,7 +302,7 @@
   "accounts": "Comptes",
   "contractsNav": "Contrats et comptes",
   "intakeApp": "Dépôt",
-  "intakeHint": "Les numérisations arrivent directement sur votre pile dans Docs. Rien ne peut être consulté ici. Ouvrez cette page avec une connexion : si le réseau coupe ensuite, les numérisations attendent sur le téléphone (gardez la page ouverte) et partent dès son retour. Ajoutez la page à l’écran d’accueil pour l’utiliser comme une app.",
+  "intakeHint": "Les numérisations arrivent directement sur votre pile dans Docs. Rien ne peut être consulté ici. Une fois ouverte avec une connexion, cette page s’ouvre aussi sans réseau ; les numérisations attendent alors sur le téléphone et partent dès son retour. Ajoutez la page à l’écran d’accueil pour l’utiliser comme une app.",
   "statusLines": "Afficher ou masquer les lignes de statut",
   "bankSearch": "Rechercher des opérations (nom, motif, IBAN)…",
   "bankFindDoc": "Rechercher un document (justificatif, facture)…",

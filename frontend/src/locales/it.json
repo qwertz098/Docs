@@ -302,7 +302,7 @@
   "accounts": "Conti",
   "contractsNav": "Contratti e conti",
   "intakeApp": "Invio",
-  "intakeHint": "Le scansioni finiscono direttamente nella tua pila in Docs. Qui non si può vedere nulla. Apri la pagina con la connessione: se poi la rete cade, le scansioni aspettano sul telefono (lascia la pagina aperta) e partono appena torna. Aggiungi la pagina alla schermata Home per usarla come un'app.",
+  "intakeHint": "Le scansioni finiscono direttamente nella tua pila in Docs. Qui non si può vedere nulla. Aperta una volta con la connessione, la pagina si apre anche senza rete; le scansioni aspettano allora sul telefono e partono appena la rete torna. Aggiungi la pagina alla schermata Home per usarla come un'app.",
   "statusLines": "Mostra o nascondi le righe di stato",
   "bankSearch": "Cerca movimenti (nome, causale, IBAN)…",
   "bankFindDoc": "Trova un documento (ricevuta, fattura)…",

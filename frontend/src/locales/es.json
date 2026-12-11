@@ -302,7 +302,7 @@
   "accounts": "Cuentas",
   "contractsNav": "Contratos y cuentas",
   "intakeApp": "Entrada",
-  "intakeHint": "Los escaneos van directamente a tu bandeja en Docs. Aquí no se puede ver nada. Abre esta página con conexión: si después se corta la red, los escaneos esperan en el teléfono (deja la página abierta) y se suben cuando vuelve. Añade la página a la pantalla de inicio para usarla como una app.",
+  "intakeHint": "Los escaneos van directamente a tu bandeja en Docs. Aquí no se puede ver nada. Una vez abierta con conexión, esta página también se abre sin red; los escaneos esperan entonces en el teléfono y se suben cuando vuelve. Añade la página a la pantalla de inicio para usarla como una app.",
   "statusLines": "Mostrar u ocultar las líneas de estado",
   "bankSearch": "Buscar movimientos (nombre, concepto, IBAN)…",
   "bankFindDoc": "Buscar un documento (justificante, factura)…",

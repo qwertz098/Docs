@@ -302,7 +302,7 @@
   "accounts": "Konten",
   "contractsNav": "Verträge & Konten",
   "intakeApp": "Einwurf",
-  "intakeHint": "Scans landen direkt auf deinem Stapel in Docs. Ansehen kann man hier nichts. Die Seite mit Verbindung öffnen: bricht das Netz danach ab, warten Scans auf dem Telefon (Seite offen lassen) und gehen hoch, sobald es wieder da ist. Diese Seite „Zum Startbildschirm“ hinzufügen, dann ist sie eine App.",
+  "intakeHint": "Scans landen direkt auf deinem Stapel in Docs. Ansehen kann man hier nichts. Einmal mit Verbindung geöffnet, öffnet sich die Seite auch ohne Netz; Scans warten dann auf dem Telefon und gehen hoch, sobald es wieder da ist. Diese Seite „Zum Startbildschirm“ hinzufügen, dann ist sie eine App.",
   "statusLines": "Statuszeilen ein- oder ausblenden",
   "bankSearch": "Buchungen durchsuchen (Name, Zweck, IBAN)…",
   "bankFindDoc": "Dokument suchen (Beleg, Rechnung)…",

@@ -302,7 +302,7 @@
   "accounts": "Accounts",
   "contractsNav": "Contracts & accounts",
   "intakeApp": "Intake",
-  "intakeHint": "Scans go straight onto your stack in Docs. Nothing can be viewed here. Open this page while you have a connection: if the network drops afterwards, scans wait on the phone (keep the page open) and go up when it is back. Add the page to your home screen to use it like an app.",
+  "intakeHint": "Scans go straight onto your stack in Docs. Nothing can be viewed here. Once opened with a connection, this page also opens without network; scans then wait on the phone and go up when it is back. Add the page to your home screen to use it like an app.",
   "statusLines": "Show or hide status lines",
   "bankSearch": "Search bookings (name, purpose, IBAN)…",
   "bankFindDoc": "Find a document (receipt, invoice)…",
