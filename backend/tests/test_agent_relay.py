@@ -2,6 +2,7 @@
 terminal, status) and Docs' agent-only MCP socket, passed on by the relay's forwarder."""
 import json
 import os
+import shutil
 import socket
 import sys
 import tempfile
@@ -33,6 +34,7 @@ def relay(monkeypatch):
     agent._proc.update(acp=None, key=None)
     server.shutdown()
     server.server_close()
+    shutil.rmtree(base, ignore_errors=True)
 
 
 def _raw(path: str, line: bytes) -> tuple[socket.socket, object, dict]:
@@ -270,3 +272,4 @@ def test_agent_mcp_socket_takes_only_agent_tokens(tmp_path, monkeypatch):
         finally:
             fwd.shutdown()
             fwd.server_close()
+    shutil.rmtree(base, ignore_errors=True)
