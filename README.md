@@ -30,6 +30,12 @@ perspective correction and crop.
 5. Docs standalone: intake, unsorted stack, labels, folders, mail archive, mobile capture, Paperless-ngx import.
 6. Bundles, slots, QR, offline package, wiki.
 
+## Start on Windows without Docker
+
+Double-click `start.bat`. It fetches the newest version (with Git), creates `backend\.venv`, installs the
+requirements, builds the web app (with Node.js) and starts Docs at http://127.0.0.1:8090/ with its data in `data\`.
+Settings go into an optional `start.env` next to it (`KEY=VALUE`, e.g. `DOCS_AUTH=local`).
+
 ## Planned stack
 
 Python with FastAPI, SQLAlchemy and Alembic (PostgreSQL or SQLite); React, Vite and TypeScript for the UI and the PWA;
