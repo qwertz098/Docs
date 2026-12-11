@@ -1,0 +1,74 @@
+flowchart TB
+  %% Layers from the outside in: who reaches what, over which port and address
+  subgraph OUT["🌍 Outside"]
+    direction LR
+    phone["📱 Phone / browser<br/>on the road"]
+    mailer["✉️ Sender<br/>(invoices, letters)"]
+    vpnc["🔐 VPN client<br/>(WireGuard, Tailscale –<br/>own setup)"]
+  end
+
+  subgraph EDGE["Open ports (each optional)"]
+    direction LR
+    pIn["<b>443</b> in.docs.example.com<br/>intake only: scan & upload,<br/>shows nothing"]
+    pMx["<b>25</b> MX docs.example.com<br/>mail receiver: tag+tag+person@"]
+    pApp["<b>443</b> docs.example.com<br/>full app – only with<br/>DOCS_REQUIRE_2FA"]
+    pVpn["<b>51820/udp</b> VPN<br/>(router or host)"]
+  end
+
+  subgraph PROXY["Reverse proxy (optional)"]
+    rp["Caddy <code>caddy</code> or<br/>Nginx Proxy Manager <code>npm</code><br/>TLS (Let's Encrypt), limits"]
+  end
+
+  subgraph HOST["🏠 Docker host"]
+    direction LR
+    intake["<b>intake</b> :8091<br/>no data, no DB"]
+    mx["<b>mx</b> :2525<br/>no relay, allowed senders"]
+    docs["<b>docs</b> :8090 (127.0.0.1 / home network)<br/>app · API · MCP · PWA"]
+  end
+
+  subgraph SVC["Services (internal networks)"]
+    direction LR
+    db[("PostgreSQL<br/><code>postgres</code><br/>or SQLite")]
+    sandbox["Sandbox<br/><code>sandbox</code><br/>no internet"]
+    clam["ClamAV<br/><code>clamav</code>"]
+    llm["LLM · embeddings<br/><code>ai</code>"]
+    ocr["AI reader<br/><code>ocr-ai</code>"]
+    vols[("Volumes<br/>data · backups · import")]
+  end
+
+  subgraph CLOUD["☁️ Cloud services (opt-in)"]
+    direction LR
+    aiapi["AI APIs<br/>Claude, OpenAI, Mistral,<br/>Gemini, OpenRouter"]
+    agent["Agent (subscription)<br/>Claude Code, Codex, OpenCode"]
+    push["Reminders<br/>Web Push, Telegram,<br/>WhatsApp, ntfy, webhook"]
+    store["Backup targets<br/>WebDAV, OneDrive/SharePoint,<br/>S3 (rclone crypt)"]
+    imap["Mailboxes (IMAP)<br/>Paperless-ngx / Papra API"]
+  end
+
+  phone --> pIn & pApp
+  vpnc --> pVpn
+  mailer --> pMx
+  pIn --> rp
+  pApp --> rp
+  rp -->|"intake network"| intake
+  rp -.->|"with 2FA"| docs
+  pMx --> mx
+  pVpn -.->|"home network"| docs
+  intake -->|"token"| docs
+  mx -->|"token"| docs
+  docs --> db & sandbox & llm & ocr & vols
+  sandbox --> clam & ocr
+  docs -.->|"opt-in"| aiapi & agent & push & store & imap
+
+  classDef out fill:#FDF3E1,stroke:#B26A00,color:#1B2330
+  classDef open fill:#FCE8E6,stroke:#C62828,color:#1B2330
+  classDef proxy fill:#EDE7F6,stroke:#5E35B1,color:#1B2330
+  classDef home fill:#E3F2FD,stroke:#1F6FD1,color:#1B2330
+  classDef svc fill:#E8F5E9,stroke:#2E7D32,color:#1B2330
+  classDef cloud fill:#F1F3F5,stroke:#5D6878,color:#1B2330,stroke-dasharray: 4 3
+  class phone,mailer,vpnc out
+  class pIn,pMx,pApp,pVpn open
+  class rp proxy
+  class intake,mx,docs home
+  class db,sandbox,clam,llm,ocr,vols svc
+  class aiapi,agent,push,store,imap cloud

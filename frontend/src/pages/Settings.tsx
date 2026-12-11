@@ -7,6 +7,7 @@ import { toast } from '../ui'
 import { AiPage } from './Ai'
 import { BackupSettings } from './Backup'
 import { ImportSection } from './Import'
+import { AccountSecurity } from './SecondFactor'
 import { FilingPage } from './Filing'
 import { RemindersPage } from './Reminders'
 import { SourcesPage } from './Sources'
@@ -96,6 +97,7 @@ function GeneralSettings() {
           </select>
         </label>
       </div>
+      <AccountSecurity />
       <div className="col">
         <h2>{t('spaces')}</h2>
         <div className="small muted">{t('spacesHint')}</div>
