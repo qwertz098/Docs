@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fileUrl, type DocDetail, type Recipient, type Tag, type TagSug } from '../api'
+import { DocLinks, DocReminders } from '../components/DocReminders'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { SuggestChip, TagEditor } from '../components/Tags'
@@ -10,6 +11,7 @@ import { changed } from '../lib/events'
 import { fmtDate, typeName } from '../lib/docs'
 import { editAmount, parseAmount } from '../lib/format'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
+import { useMe } from '../lib/session'
 import { afterUndo, toast, toastError } from '../lib/toast'
 import { fmtBytes, t } from '../i18n'
 import { PaymentBox } from './Payment'
@@ -39,6 +41,8 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [form, setForm] = useState<Record<string, string>>(() => formOf(initial))
   const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string }[]>([])
   const [busy, run] = useBusy()
+  const me = useMe()
+  const writable = !me || ['owner', 'write'].includes(me.spaces.find(x => x.id === d.space_id)?.access ?? '')
   useEffect(() => {
     api.tags().then(r => setPool(r.items)).catch(() => undefined)
     api.docTypes().then(r => setTypes(r.items)).catch(() => undefined)
@@ -76,6 +80,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}>{t('fileIt')}</button> : <span className="chip">{t('filed')}</span>}
           <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
           {main && <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>}
+          {!d.deleted_at && writable && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}>↩ {t('rpReply')}</Link>}
           <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}>{t('reread')}</button>
           {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}>{t('grpWrongRecipient')}</button>}
           {d.deleted_at
@@ -90,6 +95,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
       <div className="doc">
         <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>
         <div className="col">
+          <DocLinks id={d.id} />
           {(d.tags.some(x => x.name === 'unpaid') || (d.doc_type === 'invoice' && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join() + (d.fields?.transfer_prepared ?? '')} />}
           <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad) save() }}>
             {field('title', t('title'))}
@@ -127,6 +133,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             <TagEditor tags={d.tags} pool={pool} onAdd={(n, g) => tagOp(() => api.tag(d.id, [n], [], g))} onRemove={n => tagOp(() => api.tag(d.id, [], [n]))} />
             {tagSugs.length > 0 && <div className="tag-row"><span className="group">{t('suggestions')}</span>{tagSugs.map((s, i) => <SuggestChip key={s.name} s={s} index={i + 1} onTake={() => tagOp(() => api.tag(d.id, [s.name], [], s.group))} />)}</div>}
           </div>
+          {!d.deleted_at && <DocReminders id={d.id} spaceId={d.space_id} due={d.due_date} />}
           {Object.keys(d.fields ?? {}).filter(k => !k.startsWith('_')).length > 0 && (
             <div className="card"><div className="small muted">{t('fields')}</div>
               {Object.entries(d.fields).filter(([k]) => !k.startsWith('_')).map(([k, v]) => <div key={k} className="row small"><span className="lbl">{k}</span><span className="mono">{String(v)}</span></div>)}
