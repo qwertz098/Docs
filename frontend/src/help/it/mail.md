@@ -15,6 +15,24 @@
 - **Cartelle** (amministratori): una condivisione dello scanner montata nel container (ad esempio `/consume`) o una cartella cloud via WebDAV. I nuovi file finiscono nella pila; poi Docs li tiene, li sposta o li elimina, come impostato.
 - Se cambiano l'indirizzo o l'utente di una casella o di una cartella, inserisci di nuovo la password – non va mai a un altro server senza chiedere.
 
+## Microsoft 365 (OneDrive, SharePoint)
+
+Gli amministratori possono prendere documenti da una cartella di OneDrive (personale, di lavoro o della scuola) o da una raccolta documenti di SharePoint, come da una condivisione dello scanner. Docs parla con Microsoft Graph tramite **la tua registrazione dell’app**: non esiste un’app Docs presso Microsoft e non serve alcun segreto:
+
+1. Nell’interfaccia di amministrazione di Microsoft Entra (o su portal.azure.com) › **Registrazioni app** › **Nuova registrazione**: un nome come *Docs*, tipi di account «qualsiasi directory organizzativa e account Microsoft personali» (o solo la tua organizzazione). Non serve alcun indirizzo di reindirizzamento.
+2. **Autenticazione** › **Consenti flussi client pubblici**: *Sì*.
+3. **Autorizzazioni API** › Microsoft Graph › delegate: `Files.ReadWrite.All` (o `Files.Read.All` se Docs deve solo lasciare i file), `User.Read`, `offline_access`. Con un account di lavoro può servire il consenso dell’amministratore.
+4. Copia l’**ID applicazione (client)** e, per gli account di lavoro, l’**ID directory (tenant)** o il tuo dominio.
+
+Poi in [Impostazioni › Fonti](/settings/sources) › **Nuova cartella sorgente** › *Microsoft 365*: inserisci l’ID client e il tenant (`common` per entrambi i tipi di account, `consumers` per un OneDrive personale, `organizations` o il tuo tenant per il lavoro), salva, **Accedi**: Docs mostra un codice e la pagina di Microsoft; accedi lì con l’account i cui file Docs deve prendere, e Docs se ne accorge da solo. **Scegli cartella**: scegli l’unità e la cartella, oppure incolla l’indirizzo di una raccolta o cartella SharePoint.
+
+- Docs chiede a Microsoft solo le **modifiche** (query delta), all’intervallo impostato; la prima esecuzione prende ciò che è già nella cartella.
+- Poi ogni file viene **mantenuto** (ricordato), **spostato** nella sottocartella `Docs-abgelegt` o **eliminato** (cestino di OneDrive), come per le cartelle. I file rifiutati finiscono in `Docs-abgelehnt`. I nomi delle sottocartelle diventano tag.
+- Ogni file passa per gli stessi controlli, sandbox e quarantena di un caricamento; i file oltre il limite di caricamento vengono rifiutati senza scaricarli.
+- **Solo i tuoi file:** Docs porta i tuoi file dal tuo cloud in Docs. Nessun contenuto dei documenti e nessun dato di contatto va a Microsoft; Docs raggiunge solo gli indirizzi di accesso, di Graph e di download di Microsoft (`login.microsoftonline.com`, `graph.microsoft.com`).
+- L’accesso viene conservato come token cifrato, come una password. Un nuovo ID client o tenant, o il passaggio da *mantieni* a *sposta*/*elimina* (servono più diritti), richiede un nuovo accesso; **Esci** lo dimentica.
+- Valori predefiniti per le nuove fonti in `.env`: `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT`; `DOCS_M365_CLOUD` per i cloud del governo statunitense o della Cina.
+
 ## Indirizzi della rete di casa
 
 Caselle di posta, cartelle cloud, webhook, ntfy e importazioni raggiungono gli indirizzi su internet. Gli indirizzi della rete di casa (NAS, server di posta locale) restano chiusi finché un amministratore non li inserisce in [Impostazioni › Fonti](/settings/sources) › **Indirizzi della rete di casa**: nomi host, indirizzi o intere reti, separati da virgole (ad esempio `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` nel file `.env` integra l'elenco.

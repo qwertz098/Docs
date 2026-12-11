@@ -1,7 +1,8 @@
-// Where documents come from: mailboxes (IMAP, standalone only) and folders (scanner share, WebDAV cloud folder).
+// Where documents come from: mailboxes (IMAP, standalone only) and folders (scanner share, WebDAV cloud folder,
+// Microsoft 365: OneDrive and SharePoint with the owner's app registration, device-code sign-in, folder picker).
 // Mailboxes take a port and the encryption (SSL/TLS, STARTTLS or none); the port follows the encryption unless set.
-import { useState } from 'react'
-import { api, type Mailbox, type Source } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { api, type M365Browse, type Mailbox, type Source } from '../api'
 import { ErrorBox, Load } from '../components/Load'
 import { changed } from '../lib/events'
 import { fmtDate } from '../lib/docs'
@@ -17,7 +18,9 @@ const pwRequired = (e: unknown) => e instanceof ApiError && e.code === 'password
 
 const DEFAULT_PORT: Record<string, number> = { ssl: 993, starttls: 143, none: 143 }
 const emptyBox = { name: '', host: '', port: '', security: 'ssl', username: '', password: '', folder: 'INBOX', only_keyword: '', interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false }
-const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', password: '', recursive: true, subfolder_tags: true, tags: '', after: 'move', interval_min: 5, enabled: false, shared_inbox: false }
+const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', password: '', recursive: true, subfolder_tags: true, tags: '', after: 'move', interval_min: 5, enabled: false, shared_inbox: false, client_id: '', tenant: '' }
+type M365Defaults = { client_id: string; tenant: string; cloud: string }
+const PATH_OF: Record<string, string> = { folder: '/consume', webdav: 'https://cloud.example.org/remote.php/dav/files/me/Scans/', m365: '' }
 
 function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => void; onCancel: () => void }) {
   const [b, setB] = useState<Record<string, unknown>>(init ? { ...init, password: '', only_keyword: init.only_keyword ?? '', port: init.port ?? '', security: init.security || 'ssl' } : { ...emptyBox })
@@ -57,8 +60,10 @@ function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => v
   )
 }
 
-function SourceForm({ init, onSaved, onCancel }: { init?: Source; onSaved: () => void; onCancel: () => void }) {
-  const [x, setX] = useState<Record<string, unknown>>(init ? { ...init, password: '', tags: init.tags.join(', ') } : { ...emptySrc })
+function SourceForm({ init, defaults, onSaved, onCancel }: { init?: Source; defaults?: M365Defaults; onSaved: () => void; onCancel: () => void }) {
+  const [x, setX] = useState<Record<string, unknown>>(init ? { ...init, password: '', tags: init.tags.join(', '), client_id: init.m365?.client_id ?? '', tenant: init.m365?.tenant ?? '' }
+    : { ...emptySrc, client_id: defaults?.client_id ?? '', tenant: defaults?.tenant ?? 'common' })
+  const m365 = x.kind === 'm365'
   const [start] = useState(x)
   useUnsaved(differs(x, start))
   const [busy, run] = useBusy()
@@ -71,16 +76,20 @@ function SourceForm({ init, onSaved, onCancel }: { init?: Source; onSaved: () =>
     <form className="card col" onSubmit={e => {
       e.preventDefault()
       run(async () => {
-        try { await api.saveSource({ ...x, password: x.password || null, tags: String(x.tags ?? '').split(',').map(s => s.trim()).filter(Boolean) }) } catch (e) { if (pwRequired(e)) { setNeedPw(true); throw new Error(t('passwordRequired')) } throw e }
+        const body = { ...x }
+        delete body.m365
+        try { await api.saveSource({ ...body, password: x.password || null, tags: String(x.tags ?? '').split(',').map(s => s.trim()).filter(Boolean), client_id: m365 ? x.client_id : null, tenant: m365 ? x.tenant : null }) } catch (e) { if (pwRequired(e)) { setNeedPw(true); throw new Error(t('passwordRequired')) } throw e }
         onSaved()
       }, t('saved'))
     }}>
       <div className="kv">
         {f('name', t('name'))}
-        <label className="f">{t('kind')}<select className="field" value={String(x.kind)} onChange={e => setX({ ...x, kind: e.target.value, path: e.target.value === 'webdav' ? 'https://cloud.example.org/remote.php/dav/files/me/Scans/' : '/consume' })}>
-          <option value="folder">{t('kindFolder')}</option><option value="webdav">{t('kindWebdav')}</option><option value="m365" disabled>{t('kindM365')} ({t('planned')})</option>
+        <label className="f">{t('kind')}<select className="field" value={String(x.kind)} disabled={!!init} onChange={e => setX({ ...x, kind: e.target.value, path: PATH_OF[e.target.value] ?? '' })}>
+          <option value="folder">{t('kindFolder')}</option><option value="webdav">{t('kindWebdav')}</option><option value="m365">{t('m365KindLong')}</option>
         </select></label>
-        {f('path', x.kind === 'webdav' ? t('url') : t('path'))}
+        {!m365 && f('path', x.kind === 'webdav' ? t('url') : t('path'))}
+        {m365 && f('client_id', t('m365ClientId'), 'text', '00000000-0000-0000-0000-000000000000')}
+        {m365 && f('tenant', t('m365Tenant'), 'text', 'common')}
         {f('tags', t('tags'), 'text', t('sourceTagsExample'))}
         {x.kind === 'webdav' && f('username', t('user'))}
         {x.kind === 'webdav' && f('password', t('password'), 'password', init ? t('passwordKeep') : '')}
@@ -90,10 +99,107 @@ function SourceForm({ init, onSaved, onCancel }: { init?: Source; onSaved: () =>
         {f('interval_min', t('interval'), 'number')}
       </div>
       {needPw && !x.password && <div className="small warn" role="alert">{t('passwordRequired')}</div>}
+      {m365 && <div className="small muted">{t('m365FormHint')}</div>}
       <div className="row">{c('recursive', t('recursive'))}{c('subfolder_tags', t('subfolderTags'))}{c('shared_inbox', t('grpSourceShared'))}{c('enabled', t('enabled'))}</div>
       {!!x.shared_inbox && <div className="small muted">{t('grpSourceSharedHint')}</div>}
       <div className="row"><button className="btn primary" disabled={busy}>{t('save')}</button><button type="button" className="btn ghost" onClick={onCancel}>{t('cancel')}</button></div>
     </form>
+  )
+}
+
+/** Microsoft 365: sign in with a device code (Docs polls until Microsoft confirms), then pick a drive and folder. */
+function M365Panel({ src, onChange }: { src: Source; onChange: () => void }) {
+  const [mode, setMode] = useState<'signin' | 'pick' | null>(null)
+  const [busy, run] = useBusy()
+  const m = src.m365
+  if (!m) return null
+  return (
+    <div className="col" style={{ gap: 8, flexBasis: '100%' }}>
+      <div className="row small">
+        <span className="grow">{m.signed_in ? t('m365SignedInAs', m.account || '?') : t('m365NotSignedIn')}{m.signed_in && !m.writes && src.after !== 'keep' ? ` · ${t('m365NeedsWrite')}` : ''}</span>
+        {!m.signed_in && <button className="btn sm primary" onClick={() => setMode('signin')}>{t('m365SignIn')}</button>}
+        {m.signed_in && <button className="btn sm" onClick={() => setMode(mode === 'pick' ? null : 'pick')}>{t('m365ChooseFolder')}</button>}
+        {m.signed_in && <button className="btn sm ghost" disabled={busy} onClick={() => run(async () => { await api.m365SignOut(src.id); onChange() }, t('m365SignedOut'))}>{t('m365SignOut')}</button>}
+      </div>
+      {mode === 'signin' && <M365SignIn id={src.id} onDone={() => { setMode(null); onChange() }} onCancel={() => setMode(null)} />}
+      {mode === 'pick' && <M365Picker src={src} onDone={() => { setMode(null); onChange() }} />}
+    </div>
+  )
+}
+
+function M365SignIn({ id, onDone, onCancel }: { id: string; onDone: () => void; onCancel: () => void }) {
+  const [code, setCode] = useState<{ user_code: string; verification_uri: string; interval: number } | null>(null)
+  const [state, setState] = useState<string>('start')
+  const [error, setError] = useState<unknown>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const finished = useRef(onDone)
+  useEffect(() => { finished.current = onDone })
+  useEffect(() => {
+    let live = true
+    const poll = (every: number) => {
+      timer.current = window.setTimeout(async () => {
+        try {
+          const r = await api.m365Poll(id)
+          if (!live) return
+          if (r.status === 'pending') poll(every)
+          else if (r.status === 'done') { toast(t('m365SignedInAs', r.source.m365?.account || '')); finished.current() }
+          else setState(r.status)
+        } catch (e) { if (live) setError(e) }
+      }, every * 1000)
+    }
+    api.m365SignIn(id).then(c => { if (!live) return; setCode(c); setState('waiting'); poll(Math.max(2, c.interval)) }).catch(e => { if (live) setError(e) })
+    return () => { live = false; window.clearTimeout(timer.current) }
+  }, [id])
+  if (error) return <ErrorBox error={error} />
+  return (
+    <div className="card col" style={{ gap: 8 }} role="status">
+      {!code && <span className="muted">{t('loading')}</span>}
+      {code && state === 'waiting' && <>
+        <span>{t('m365SignInSteps')}</span>
+        <div className="row">
+          <a className="btn sm" href={code.verification_uri} target="_blank" rel="noreferrer">{code.verification_uri}</a>
+          <code className="mono" style={{ fontSize: '1.3em', letterSpacing: '0.1em' }}>{code.user_code}</code>
+          <button className="btn sm ghost" onClick={async () => { try { await navigator.clipboard.writeText(code.user_code); toast(t('copied')) } catch { /* shown above */ } }}>{t('copy')}</button>
+        </div>
+        <span className="small muted">{t('m365SignInWaiting')}</span>
+      </>}
+      {state === 'declined' && <span className="warn-text">{t('m365SignInDeclined')}</span>}
+      {state === 'expired' && <span className="warn-text">{t('m365SignInExpired')}</span>}
+      <div className="row"><button className="btn sm ghost" onClick={onCancel}>{t('cancel')}</button></div>
+    </div>
+  )
+}
+
+function M365Picker({ src, onDone }: { src: Source; onDone: () => void }) {
+  const [view, setView] = useState<M365Browse | null>(null)
+  const [url, setUrl] = useState('')
+  const [busy, run] = useBusy()
+  const go = (b: { drive_id?: string | null; item_id?: string | null; url?: string | null }) => run(async () => setView(await api.m365Browse(src.id, b)))
+  useEffect(() => { go(src.m365?.drive_id ? { drive_id: src.m365.drive_id, item_id: src.m365.item_id } : {}) }, [src.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const here = view?.drive_id && view.item_id
+  return (
+    <div className="card col" style={{ gap: 8 }}>
+      <form className="row" onSubmit={e => { e.preventDefault(); if (url.trim()) go({ url: url.trim() }) }}>
+        <input className="field grow" value={url} placeholder="https://contoso.sharepoint.com/sites/Office/Shared Documents/Scans" aria-label={t('m365Address')} onChange={e => setUrl(e.target.value)} />
+        <button className="btn sm" disabled={busy || !url.trim()}>{t('m365Open')}</button>
+      </form>
+      {view && !view.drive_id && <div className="col" style={{ gap: 4 }}>
+        <b className="small">{t('m365Drives')}</b>
+        {view.drives.map(d => <button key={d.id} className="btn ghost" style={{ justifyContent: 'flex-start' }} disabled={busy} onClick={() => go({ drive_id: d.id })}>{d.name}{d.owner ? ` · ${d.owner}` : ''} <span className="muted small">{d.kind}</span></button>)}
+        {view.drives.length === 0 && <span className="muted small">{t('m365NoDrives')}</span>}
+      </div>}
+      {here && <>
+        <div className="row small">
+          <b className="grow break">{view.path}</b>
+          <button className="btn sm ghost" disabled={busy} onClick={() => go(view.parent_id ? { drive_id: view.drive_id, item_id: view.parent_id } : {})}>↑ {t('m365Up')}</button>
+          <button className="btn sm primary" disabled={busy} onClick={() => run(async () => { await api.m365Folder(src.id, view.drive_id!, view.item_id!); onDone() }, t('saved'))}>{t('m365UseFolder')}</button>
+        </div>
+        <div className="col" style={{ gap: 2 }}>
+          {view.folders.map(f => <button key={f.id} className="btn ghost" style={{ justifyContent: 'flex-start' }} disabled={busy} onClick={() => go({ drive_id: view.drive_id, item_id: f.id })}>📁 {f.name}</button>)}
+          {view.folders.length === 0 && <span className="muted small">{t('m365NoFolders')}</span>}
+        </div>
+      </>}
+    </div>
   )
 }
 
@@ -232,8 +338,8 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
   // Folder sources are the administrators' (they read server folders); everyone has their own mailboxes.
   const admin = !!me?.is_admin
   const state = useLoad(async () => {
-    const [b, s] = await Promise.all([api.mailboxes(), admin ? api.sources() : Promise.resolve({ items: [] as Source[] })])
-    return { boxes: b.items, srcs: s.items }
+    const [b, s] = await Promise.all([api.mailboxes(), admin ? api.sources() : Promise.resolve({ items: [] as Source[], m365_defaults: undefined })])
+    return { boxes: b.items, srcs: s.items, defaults: s.m365_defaults }
   }, [admin])
   const [form, setForm] = useState<string | null>(null)
   const [busy, run] = useBusy()
@@ -244,17 +350,18 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
       <MailIn />
       {admin && <NetworkAccess />}
       {admin && <ScanSettingsCard />}
-      <Load state={state}>{({ boxes, srcs }) => <>
+      <Load state={state}>{({ boxes, srcs, defaults }) => <>
         {admin && <div className="col">
           <div className="row"><h2 className="grow">{t('folderSources')}</h2><button className="btn" onClick={() => setForm('src-new')}>+ {t('newSource')}</button></div>
           <div className="small muted">{t('folderSourcesHint')}</div>
-          {form === 'src-new' && <SourceForm onSaved={done} onCancel={() => setForm(null)} />}
+          {form === 'src-new' && <SourceForm defaults={defaults} onSaved={done} onCancel={() => setForm(null)} />}
           {srcs.map(x => form === x.id ? <SourceForm key={x.id} init={x} onSaved={done} onCancel={() => setForm(null)} /> : (
-            <div key={x.id} className="card row">
-              <b>{x.name}</b>{x.shared_inbox && <span className="chip">{t('grpSharedInbox')}</span>}<span className="muted small grow break">{x.kind} · {x.path} · {x.enabled ? t('on') : t('off')}{x.last_run_at ? ` · ${t('lastRun')} ${fmtDate(x.last_run_at)}` : ''}</span>
+            <div key={x.id} className="card row" style={{ flexWrap: 'wrap' }}>
+              <b>{x.name}</b>{x.shared_inbox && <span className="chip">{t('grpSharedInbox')}</span>}<span className="muted small grow break">{x.kind === 'm365' ? t('kindM365') : x.kind} · {x.path || (x.kind === 'm365' ? t('m365NoFolder') : '')} · {x.enabled ? t('on') : t('off')}{x.last_run_at ? ` · ${t('lastRun')} ${fmtDate(x.last_run_at)}` : ''}</span>
               {x.last_error && <span className="small warn-text break" role="note">{x.last_error}</span>}
-              <button className="btn" disabled={busy} onClick={() => go(async () => runResult(await api.runSource(x.id)))}>{t('fetch')}</button>
+              <button className="btn" disabled={busy || (x.kind === 'm365' && !(x.m365?.signed_in && x.m365.item_id))} onClick={() => go(async () => runResult(await api.runSource(x.id)))}>{t('fetch')}</button>
               <button className="btn ghost" onClick={() => setForm(x.id)}>{t('edit')}</button>
+              {x.kind === 'm365' && <M365Panel src={x} onChange={state.reload} />}
             </div>
           ))}
         </div>}

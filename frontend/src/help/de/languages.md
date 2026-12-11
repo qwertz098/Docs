@@ -2,6 +2,12 @@
 
 Docs spricht Englisch, Deutsch, Französisch, Spanisch, Italienisch, Chinesisch und Japanisch. Die Sprache stellst du unter [Einstellungen › Allgemein](/settings) um; ohne Wahl folgt Docs dem Browser.
 
+## Sprachen der Texterkennung
+
+Tesseract, die eingebaute Texterkennung, liest **Deutsch und Englisch**. Weitere Sprachen sind optional: ein Administrator installiert sie unter [Einstellungen › Sprachen der Texterkennung](/settings/ocr-languages) – Französisch, Spanisch, Italienisch, Chinesisch, Japanisch und rund 25 weitere, je 1–8 MB, geladen aus dem offiziellen `tesseract-ocr/tessdata_fast` (Version 4.1.0, Prüfsumme geprüft) – oder nennt sie in der `.env` als `DOCS_OCR_LANGS=fra spa ita chi_sim jpn`; dann werden sie beim Start geladen. Deutsch und Englisch bleiben immer.
+
+Jedes Dokument wird in **seiner** Sprache gelesen: der Sprache seiner Textebene, wenn es eine hat, sonst der Sprache der Person, die es bringt (bei Mail und Ordnern: das Land der Installation), dazu Englisch – nur installierte Sprachen. Stellt sich die erste Seite als eine andere installierte Sprache heraus, liest Docs sie damit noch einmal. Chinesische und japanische Scans werden am besten erkannt, wenn die Person, die sie bringt, Docs auf Chinesisch oder Japanisch nutzt. Der Status (ⓘ in der Seitenleiste) zeigt die installierten Sprachen. `DOCS_OCR_LANGUAGES=deu+fra` legt stattdessen eine feste Liste für jede Seite fest.
+
 ## Eine Sprache hinzufügen
 
 Jede Sprache ist eine Datei mit allen Texten und ein Ordner mit der Hilfe:

@@ -113,11 +113,11 @@ export function Transfers({ accounts }: { accounts: Account[] }) {
     let again = false
     await run(async () => {
       try {
-        const r = await http.post<{ id: string; filename: string }>('/transfers', { account_id: acc, execution_date: date, version, accept_warnings: accept,
+        const r = await http.post<{ id: string; filename: string; checked_with?: string[] }>('/transfers', { account_id: acc, execution_date: date, version, accept_warnings: accept,
           items: chosen.map(x => ({ document_id: x.document_id, name: x.name, iban: x.iban, bic: x.bic || null, amount: parseAmount(x.amountText), purpose: x.purpose })) })
         const file = await send('GET', `/transfers/${r.id}/file`)
         saveBlob(await file.blob(), filenameOf(file, r.filename))
-        toast(r.filename); data.reload(); changed('docs')
+        toast(`${r.filename} · ${t('painChecked', (r.checked_with ?? ['structure']).map(x => x === 'structure' ? t('painStructure') : x).join(', '))}`); data.reload(); changed('docs')
       } catch (e) {
         if (!accept && needsReview(e) && await confirmDialog(t('bankReviewTitle'), { text: `${(((e as ApiError).body.warnings as string[] | undefined)?.join('\n') || (e as Error).message)}\n\n${t('bankCreateAnyway')}`, ok: t('bankCreateFile') })) { again = true; return }
         throw e

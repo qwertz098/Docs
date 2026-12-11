@@ -15,6 +15,24 @@
 - **Carpetas** (administradores): una carpeta compartida del escáner montada en el contenedor (por ejemplo `/consume`) o una carpeta en la nube por WebDAV. Los archivos nuevos llegan a la bandeja; después Docs los conserva, los mueve o los borra, según lo configurado.
 - Si cambian la dirección o el usuario de un buzón o una carpeta, vuelve a introducir la contraseña: nunca va a otro servidor sin preguntar.
 
+## Microsoft 365 (OneDrive, SharePoint)
+
+Los administradores pueden tomar documentos de una carpeta de OneDrive (personal, del trabajo o del centro educativo) o de una biblioteca de documentos de SharePoint, como de una carpeta compartida del escáner. Docs habla con Microsoft Graph mediante **tu propio registro de aplicación**: no hay ninguna aplicación de Docs en Microsoft ni secreto:
+
+1. En el centro de administración de Microsoft Entra (o en portal.azure.com) › **Registros de aplicaciones** › **Nuevo registro**: un nombre como *Docs*, tipos de cuenta «cualquier directorio organizativo y cuentas personales de Microsoft» (o solo tu organización). No hace falta dirección de redirección.
+2. **Autenticación** › **Permitir flujos de clientes públicos**: *Sí*.
+3. **Permisos de API** › Microsoft Graph › delegados: `Files.ReadWrite.All` (o `Files.Read.All` si Docs solo debe dejar los archivos), `User.Read`, `offline_access`. Con una cuenta del trabajo puede que tu administrador tenga que dar su consentimiento.
+4. Copia el **Id. de aplicación (cliente)** y, en cuentas del trabajo, el **Id. de directorio (inquilino)** o tu dominio.
+
+Después, en [Ajustes › Fuentes](/settings/sources) › **Nueva carpeta de origen** › *Microsoft 365*: introduce el id. de cliente y el inquilino (`common` para ambos tipos de cuenta, `consumers` para un OneDrive personal, `organizations` o tu inquilino para el trabajo), guarda, **Iniciar sesión**: Docs muestra un código y la página de Microsoft; inicia sesión allí con la cuenta cuyos archivos debe tomar Docs, y Docs lo nota por sí solo. **Elegir carpeta**: elige la unidad y la carpeta, o pega la dirección de una biblioteca o carpeta de SharePoint.
+
+- Docs solo pide a Microsoft los **cambios** (consultas delta), con el intervalo que fijes; la primera ejecución toma lo que ya está en la carpeta.
+- Después, cada archivo se **conserva** (se recuerda), se **mueve** a la subcarpeta `Docs-abgelegt` o se **borra** (papelera de OneDrive), como con las carpetas. Los archivos rechazados van a `Docs-abgelehnt`. Los nombres de las subcarpetas se convierten en etiquetas.
+- Cada archivo pasa por las mismas comprobaciones, sandbox y cuarentena que una subida; los archivos por encima del límite de subida se rechazan sin descargarlos.
+- **Solo tus propios archivos:** Docs trae tus archivos de tu propia nube a Docs. Ningún contenido de documentos ni dato de contacto va a Microsoft; Docs solo llega a las direcciones de inicio de sesión, Graph y descarga de Microsoft (`login.microsoftonline.com`, `graph.microsoft.com`).
+- El inicio de sesión se guarda como token cifrado, como una contraseña. Un nuevo id. de cliente o inquilino, o pasar de *conservar* a *mover*/*borrar* (requiere más derechos), pide iniciar sesión de nuevo; **Cerrar sesión** lo olvida.
+- Valores por defecto para orígenes nuevos en `.env`: `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT`; `DOCS_M365_CLOUD` para las nubes del gobierno de EE. UU. o de China.
+
 ## Direcciones de la red de casa
 
 Los buzones, carpetas en la nube, webhooks, ntfy e importaciones llegan a direcciones de internet. Las direcciones de la red de casa (NAS, servidor de correo propio) siguen cerradas hasta que un administrador las añade en [Ajustes › Fuentes](/settings/sources) › **Direcciones de la red de casa**: nombres de host, direcciones o redes enteras, separados por comas (por ejemplo `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` en `.env` completa la lista.

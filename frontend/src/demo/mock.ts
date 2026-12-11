@@ -172,6 +172,19 @@ function addTags(d: Doc, names: string[], group: string | null, source = 'user')
   }
 }
 
+const m365Source: Doc = { id: 'src-m365', name: 'OneDrive Scans', kind: 'm365', path: '', username: null, has_password: false, recursive: true, subfolder_tags: true, tags: [],
+  after: 'move', interval_min: 15, enabled: false, last_run_at: null, last_error: null, shared_inbox: false,
+  m365: { client_id: '11111111-2222-3333-4444-555555555555', tenant: 'common', cloud: 'global', signed_in: false, account: null, drive_id: null, item_id: null, signin_pending: false, writes: false } }
+let m365Polls = 0
+const M365_PATH: Record<string, string> = { root: 'OneDrive', scans: 'OneDrive › Scans', auto: 'OneDrive › Scans › Auto', privat: 'OneDrive › Privat' }
+const M365_TREE: Record<string, { id: string; name: string; children: number }[]> = { root: [{ id: 'privat', name: 'Privat', children: 0 }, { id: 'scans', name: 'Scans', children: 1 }], scans: [{ id: 'auto', name: 'Auto', children: 0 }] }
+const OCR_SIZES: Record<string, number> = { chi_sim: 2469156, fra: 1130365, ita: 2701314, jpn: 2471260, nld: 6050296, spa: 2294433 }
+const ocrInstalled = new Set(['deu', 'eng', 'osd', 'fra'])
+const ocrLanguages = () => ({ builtin: ['deu', 'eng', 'osd'], folder: '/tessdata', writable: true, source: 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0',
+  installed: [...ocrInstalled].sort().map(l => ({ lang: l, size: OCR_SIZES[l] ?? 1525436, builtin: ['deu', 'eng', 'osd'].includes(l), installed: true })),
+  available: Object.entries(OCR_SIZES).map(([l, size]) => ({ lang: l, size, builtin: false, installed: ocrInstalled.has(l) })),
+  job: { state: 'idle', langs: [], done_bytes: 0, total_bytes: 0, fetched: [], failed: {} } })
+
 async function handle(method: string, path: string, q: URLSearchParams, body: unknown): Promise<Response> {
   const b = (body ?? {}) as Doc
   let m: RegExpMatchArray | null
@@ -310,7 +323,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [], warnings: [] } }, bookings: [] })
   }
   if (path.endsWith('/girocode.svg') || path.endsWith('/qrbill.svg') || path.endsWith('/payment-qr') || path.endsWith('/payee') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/accounts') || path.startsWith('/transfers') || path.startsWith('/payments') || path.startsWith('/bookings') || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || /\/asn$/.test(path)) return notHere()
-  if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true, llm_name: 'qwen3.5:4b · Ollama', embed_name: 'qwen3-embedding:0.6b · Ollama' }, assistant: false, keep_capture_metadata: true, counts: counts() })
+  if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true, llm_name: 'qwen3.5:4b · Ollama', embed_name: 'qwen3-embedding:0.6b · Ollama', ocr_languages: [...ocrInstalled].filter(l => l !== 'osd').sort() }, assistant: false, keep_capture_metadata: true, counts: counts() })
   if (path === '/documents' && method === 'GET') return json(list(q))
   if (path === '/export') return json({ detail: 'Not available in the demo.' }, 400)
   if ((m = path.match(/^\/documents\/([^/]+)$/))) {
@@ -381,7 +394,27 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     return json({ answer, model: true, sources: hits.map((d, i) => ({ n: i + 1, id: d.id, title: d.title, snippet: String(d.text).split('\n')[1] })) })
   }
   if (path === '/mailboxes') return json(method === 'GET' ? { items: [{ id: 'mb1', name: 'Belege', host: 'imap.example.org', port: 143, security: 'starttls', username: 'kristian', has_password: true, folder: 'INBOX/Belege', only_keyword: null, interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false, last_run_at: null, last_error: null }] } : { detail: 'The demo connects no mailboxes.' }, method === 'GET' ? 200 : 400)
-  if (path === '/sources') return json(method === 'GET' ? { items: [] } : { detail: 'The demo connects no folders.' }, method === 'GET' ? 200 : 400)
+  // Microsoft 365: one source, a pretend sign-in (pending once, then done) and a small OneDrive to pick a folder from
+  if (path === '/sources' && method === 'GET') return json({ items: [m365Source], m365_defaults: { client_id: '11111111-2222-3333-4444-555555555555', tenant: 'common', cloud: 'global' } })
+  if (path === '/sources') return json({ detail: 'The demo connects no folders.' }, 400)
+  if ((m = path.match(/^\/sources\/[^/]+\/m365\/(signin|poll|signout|browse|folder)$/))) {
+    const op = m[1]
+    if (op === 'signin') { m365Polls = 0; return json({ user_code: 'DEMO-CODE', verification_uri: 'https://microsoft.com/devicelogin', interval: 2, expires_at: new Date(Date.now() + 900_000).toISOString(), message: '' }) }
+    if (op === 'poll') {
+      if (m365Polls++ < 1) return json({ status: 'pending', source: m365Source })
+      m365Source.m365 = { ...m365Source.m365, signed_in: true, account: 'demo@contoso.onmicrosoft.com', writes: true }
+      return json({ status: 'done', source: m365Source })
+    }
+    if (op === 'signout') { m365Source.m365 = { ...m365Source.m365, signed_in: false, account: null }; return json(m365Source) }
+    if (op === 'folder') { m365Source.path = M365_PATH[String(b.item_id)] ?? 'OneDrive'; m365Source.m365 = { ...m365Source.m365, drive_id: 'd1', item_id: b.item_id }; return json(m365Source) }
+    const item = b.url ? 'scans' : (b.item_id ?? (b.drive_id ? 'root' : null))
+    if (!item) return json({ drives: [{ id: 'd1', name: 'OneDrive', kind: 'business', owner: 'Demo' }], folders: [] })
+    return json({ drives: [], drive_id: 'd1', item_id: item, path: M365_PATH[String(item)], parent_id: item === 'root' ? null : item === 'auto' ? 'scans' : 'root',
+      folders: M365_TREE[String(item)] ?? [] })
+  }
+  if (path === '/ocr/languages' && method === 'GET') return json(ocrLanguages())
+  if (path === '/ocr/languages' && method === 'POST') { for (const l of (b.langs ?? []) as string[]) ocrInstalled.add(l); return json(ocrLanguages()) }
+  if (path === '/ocr/languages/remove') { for (const l of (b.langs ?? []) as string[]) ocrInstalled.delete(l); return json(ocrLanguages()) }
   if (path === '/audit') return json({ items: [{ id: 2, at: '2026-12-11T09:12:00', actor: 'kristian', action: 'update', document_id: null, detail: {} }, { id: 1, at: '2026-12-11T08:40:00', actor: 'mail', action: 'create', document_id: null, detail: {} }], chain_ok: true })
   if (path === '/backups') return json(method === 'GET' ? { items: [
     { name: '2026-12-11_023000_diff', documents: docs.length, size_bytes: 410_000, kind: 'differential', base: '2026-12-07_023000_full', scheduled: true, problems: [] },

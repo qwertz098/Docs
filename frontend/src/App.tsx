@@ -258,6 +258,8 @@ function Shell() {
         <div className="sysinfo">
           {info && showInfo && !narrow && <>
             <div>{t('ocrEngine')}: {info.ocr.engine === 'off' ? t('off') : info.ocr.engine}{info.ocr.ocr_ai_name ? ` + ${info.ocr.ocr_ai_name}` : ''}</div>
+            {!!info.ocr.ocr_languages?.length && <div>{t('ocrLangStatus', info.ocr.ocr_languages.join(', '))}</div>}
+            {!!info.ocr.ocr_languages_missing?.length && <div className="warn">{t('ocrLangMissing', info.ocr.ocr_languages_missing.join(', '))}</div>}
             <div>{t('llm')}: {info.ocr.llm ? info.ocr.llm_name || t('on') : t('off')}</div>
             <div>{t('embeddings')}: {info.ocr.embeddings ? info.ocr.embed_name || t('on') : t('off')}</div>
             <div>{t('count', c.documents ?? 0)} · {fmtBytes(c.bytes ?? 0)}</div>

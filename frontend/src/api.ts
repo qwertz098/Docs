@@ -4,7 +4,12 @@ import { http, send } from './lib/http'
 export { ApiError, NetworkError } from './lib/http'
 
 export type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group?: string | null; match?: string | null; matching?: string; source?: string | null; count?: number | null }
-export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean }
+export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean; m365?: M365 | null }
+export type M365 = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; drive_id?: string | null; item_id?: string | null; signin_pending: boolean; writes: boolean }
+export type M365Browse = { drives: { id: string; name: string; kind: string; owner?: string | null }[]; drive_id?: string | null; item_id?: string | null; path?: string | null; parent_id?: string | null; folders: { id: string; name: string; children?: number | null }[] }
+export type OcrLang = { lang: string; size: number; builtin: boolean; installed: boolean }
+export type OcrLanguages = { builtin: string[]; installed: OcrLang[]; available: OcrLang[]; folder: string; writable: boolean; source: string
+  job: { state: string; langs: string[]; current?: string | null; done_bytes: number; total_bytes: number; fetched: string[]; failed: Record<string, string> } }
 export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null }
 export type Suggestion = { value: unknown; source: string; check: 'found' | 'check'; existing?: boolean }
 export type TagSug = { name: string; group?: string | null; existing: boolean; source: string }
@@ -18,7 +23,7 @@ export type DocDetail = DocSummary & {
   suggestions: Record<string, Suggestion | TagSug[] | string[]>; source: string; files: FileInfo[]
 }
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
-export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
+export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string; ocr_languages?: string[]; ocr_languages_missing?: string[] }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
 export type Proposal = { id: string; command: string; payload: Record<string, unknown>; actor: string; created_at: string; document_id?: string | number | null; document_title?: string | null }
 export type Mailbox = {
   id: string; name: string; host: string; port: number | null; security: 'ssl' | 'starttls' | 'none' | string; username?: string | null; has_password: boolean; folder: string
@@ -76,7 +81,15 @@ export const api = {
   createView: (name: string, query: Record<string, unknown>) => http.post<View>('/views', { name, query }),
   deleteView: (id: string) => http.del(`/views/${id}`),
   updateView: (id: string, b: { name?: string; hidden?: boolean; position?: number }) => http.patch<View>(`/views/${id}`, { id, ...b }),
-  sources: () => http.get<{ items: Source[] }>('/sources'),
+  sources: () => http.get<{ items: Source[]; m365_defaults?: { client_id: string; tenant: string; cloud: string } }>('/sources'),
+  m365SignIn: (id: string) => http.post<{ user_code: string; verification_uri: string; interval: number; expires_at: string; message: string }>(`/sources/${id}/m365/signin`),
+  m365Poll: (id: string) => http.post<{ status: string; source: Source }>(`/sources/${id}/m365/poll`),
+  m365SignOut: (id: string) => http.post<Source>(`/sources/${id}/m365/signout`),
+  m365Browse: (id: string, b: { drive_id?: string | null; item_id?: string | null; url?: string | null }) => http.post<M365Browse>(`/sources/${id}/m365/browse`, { id, ...b }),
+  m365Folder: (id: string, drive_id: string, item_id: string) => http.post<Source>(`/sources/${id}/m365/folder`, { id, drive_id, item_id }),
+  ocrLanguages: () => http.get<OcrLanguages>('/ocr/languages'),
+  ocrInstall: (langs: string[]) => http.post<OcrLanguages>('/ocr/languages', { langs }),
+  ocrRemove: (langs: string[]) => http.post<OcrLanguages>('/ocr/languages/remove', { langs }),
   saveSource: (b: Record<string, unknown>) => http.post<Source>('/sources', b),
   deleteSource: (id: string) => http.del(`/sources/${id}`),
   runSource: (id: string) => http.post<{ found: number; documents: number; failed: number; errors: string[] }>(`/sources/${id}/run`),

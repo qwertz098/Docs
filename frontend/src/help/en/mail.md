@@ -15,6 +15,24 @@
 - **Folders** (administrators): a scanner share mounted into the container (for example `/consume`) or a cloud folder over WebDAV. New files land on the stack; afterwards Docs keeps, moves or deletes them, as set.
 - If the address or the user of a mailbox or folder changes, enter the password again – it never goes to another server unasked.
 
+## Microsoft 365 (OneDrive, SharePoint)
+
+Administrators can take documents from a folder in OneDrive (personal, work or school) or a SharePoint document library, like from a scanner share. Docs talks to Microsoft Graph with **your own app registration** – there is no Docs app at Microsoft and no secret:
+
+1. In the Microsoft Entra admin center (or at portal.azure.com) › **App registrations** › **New registration**: a name such as *Docs*, account types "any organizational directory and personal Microsoft accounts" (or only your organisation). No redirect address is needed.
+2. **Authentication** › **Allow public client flows**: *Yes*.
+3. **API permissions** › Microsoft Graph › delegated: `Files.ReadWrite.All` (or `Files.Read.All` if Docs should only keep the files), `User.Read`, `offline_access`. For a work account your administrator may have to grant consent.
+4. Copy the **Application (client) ID** and, for work accounts, the **Directory (tenant) ID** or your domain.
+
+Then under [Settings › Sources](/settings/sources) › **New folder source** › *Microsoft 365*: enter the client ID and the tenant (`common` for both kinds of account, `consumers` for a personal OneDrive, `organizations` or your tenant for work), save, **Sign in**: Docs shows a code and Microsoft's page – sign in there with the account whose files Docs should take, and Docs notices it by itself. **Choose folder**: pick the drive and folder, or paste the address of a SharePoint library or folder.
+
+- Docs asks Microsoft only for **changes** (delta queries) at the interval you set; the first run takes what is already in the folder.
+- Afterwards each file is **kept** (remembered), **moved** to the sub-folder `Docs-abgelegt` or **deleted** (OneDrive's recycle bin) – as with folders. Refused files go to `Docs-abgelehnt`. Sub-folder names become tags.
+- Every file goes through the same checks, sandbox and quarantine as an upload; files above the upload limit are refused without downloading them.
+- **Your own files only:** Docs fetches your files from your own cloud into Docs. No document content and no contact data goes to Microsoft; Docs reaches only Microsoft's sign-in, Graph and download addresses (`login.microsoftonline.com`, `graph.microsoft.com`).
+- The sign-in is kept as an encrypted token, like a password. A new client ID or tenant, or switching from *keep* to *move*/*delete* (needs more rights), asks for the sign-in again; **Sign out** forgets it.
+- Presets for new sources in `.env`: `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT`; `DOCS_M365_CLOUD` for the US government or China clouds.
+
 ## Addresses in the home network
 
 Mailboxes, cloud folders, webhooks, ntfy and imports reach addresses on the internet. Addresses in the home network (NAS, your own mail server) are closed until an administrator lists them under [Settings › Sources](/settings/sources) › **Addresses in the home network**: host names, addresses or whole networks, separated by commas (for example `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` in `.env` adds to the list.
