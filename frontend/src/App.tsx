@@ -148,18 +148,18 @@ function Shell() {
       <nav className="side" aria-label="main">
         {nav.map(([to, label, icon, n]) => (
           <NavLink key={to} to={to} end={to === '/'} title={narrow ? label : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
-            <Icon d={icon} size={18} /><span className="label">{label}</span>{n ? <b className="badge">{n}</b> : null}
+            <Icon d={icon} size={21} /><span className="label">{label}</span>{n ? <b className="badge">{n}</b> : null}
           </NavLink>
         ))}
         <div className="side-bottom">
           <NavLink to="/settings" title={narrow ? t('settings') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
-            <Icon d={ICON.settings} size={18} /><span className="label">{t('settings')}</span>
+            <Icon d={ICON.settings} size={21} /><span className="label">{t('settings')}</span>
           </NavLink>
           <NavLink to="/help" title={narrow ? t('help') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
-            <Icon d={ICON.help} size={18} /><span className="label">{t('help')}</span>
+            <Icon d={ICON.help} size={21} /><span className="label">{t('help')}</span>
           </NavLink>
           <button type="button" className={showInfo ? 'on' : ''} aria-pressed={showInfo} title={t('statusLines')} onClick={() => setShowInfo(!showInfo)}>
-            <Icon d={ICON.info} size={18} /><span className="label">{t('status')}</span>
+            <Icon d={ICON.info} size={21} /><span className="label">{t('status')}</span>
           </button>
         </div>
         <div className="sysinfo">
@@ -174,7 +174,7 @@ function Shell() {
           {waiting > 0 && <div className="warn">{t('queueWaiting', waiting)}</div>}
         </div>
         <button type="button" className="side-toggle" aria-label={narrow ? t('sideExpand') : t('sideCollapse')} title={narrow ? t('sideExpand') : t('sideCollapse')} onClick={() => setNarrow(!narrow)}>
-          <Icon d={narrow ? ICON.expand : ICON.collapse} size={18} /><span className="label">{t('sideCollapse')}</span>
+          <Icon d={narrow ? ICON.expand : ICON.collapse} size={21} /><span className="label">{t('sideCollapse')}</span>
         </button>
       </nav>
       <main className="main">

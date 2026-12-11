@@ -1,9 +1,0 @@
-var e=`# Originali cartacei (ASN, scatole)
-
-I fogli che conservi ricevono un **numero di archivio (ASN)** e sono tenuti rigorosamente in ordine di numero – l'ordine per argomento sta in Docs.
-
-- Metti un'etichetta "ASN 00123" sulla prima pagina prima della scansione: Docs legge il numero. Oppure premi **Conserva il foglio** su un documento – Docs assegna il numero successivo.
-- **Scatole:** una scatola (come fileee), per anno, per tipo o regole tue (ad esempio tag Auto → scatola Auto).
-- **Etichette** in PDF per i fogli più comuni, una **data di distruzione** con promemoria.
-- Impostazioni: [Archiviazione › Carta](/settings/filing).
-`;export{e as default};

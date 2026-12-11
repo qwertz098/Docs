@@ -1,0 +1,786 @@
+var e=Object.assign({"./de/accounts.md":`# Verträge & Konten
+
+Unter [Verträge & Konten](/accounts) sammelt Docs, was zu einem Vertrag gehört: **Konto, Kredit, Rente, Versicherung, Sparen**.
+
+- **Dokumente:** alles, worin die Vertragsnummer oder IBAN steht, gehört automatisch dazu; anderes lässt sich von Hand verknüpfen.
+- **Verlauf:** Werte aus den Dokumenten – Kontostand je Auszug, voraussichtliche Rente je Standmitteilung, Restschuld je Jahresauszug, Rückkaufswert. Gerechnet wird nichts; Werte aus dem Text sind **Vorschläge** (hohler Punkt im Diagramm), Salden aus Auszugsdateien sind sofort bestätigt.
+- **Fristen:** Kündbar-bis und Vertragsende kommen in den Telefon-Kalender und als Erinnerung.
+
+## Konten
+Konten sind Verträge der Art „Konto“. Ihr Stand ist der **letzte bekannte Kontostand** laut Auszug. Buchungen aus **Kontoauszugsdateien** (CAMT.053/052, MT940, CSV aus dem Online-Banking). Docs verbindet sich nie mit einer Bank.
+
+- Nach dem Import schlägt Docs vor, welche Buchung zu welcher offenen Rechnung gehört (Betrag, Rechnungsnummer, IBAN, Name, Datum). **Nur Vorschläge:** du bestätigst, dann ist die Rechnung bezahlt.
+- „Ohne Beleg“ zeigt Buchungen, zu denen eine Quittung fehlt; verknüpfen oder als „braucht keinen Beleg“ markieren.
+- **Überweisen:** offene Rechnungen anhaken, prüfen, Datei **pain.001** erzeugen und im Online-Banking hochladen.
+- **GiroCode:** neben jeder offenen Rechnung ein QR-Code für die Banking-App.
+- **IBAN-Prüfung:** Prüfziffer, Länge, Bank (mit BLZ-Liste der Bundesbank) und deine Historie – Docs warnt, wenn ein bekannter Partner plötzlich eine neue IBAN hat. Die echte Empfängerüberprüfung macht deine Bank.
+`,"./de/ai.md":`# KI und Agent (Abo)
+
+Unter [Einstellungen › KI](/settings/ai) wählst du je Aufgabe einen Dienst: **Vorschläge, Fragen, Texterkennung, semantische Suche**.
+
+- Lokal (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter oder eigener Dienst.
+- **Agent (Abo):** Claude Code, Codex oder OpenCode mit deinem Abo statt API-Schlüssel. Installieren und anmelden direkt in den Einstellungen (Terminal mit klickbarem Link). Der Agent bekommt keine Shell und keine Dateien. Ein Abo ist persönlich.
+- Dienste außerhalb deines Netzes laufen erst, wenn du bestätigst, dass Dokumentinhalte dorthin gehen.
+`,"./de/backup.md":"# Sicherung\n\nEine Sicherung ist ein **lesbarer Ordner**: Originale nach Bereich und Jahr, `index.html` mit Suche und Schlagworten, `index.csv`, `docs.json`, `SPEC.md` für Entwickler und KI, Prüfsummen. Anlegen und prüfen unter [Einstellungen](/settings); wiederherstellen per Kommandozeile (`python -m app.backup restore`).\n","./de/documents.md":`# Suchen, Filtern, Fragen
+
+[Dokumente](/documents) zeigt zuerst deine **Ansichten** als Kacheln: ab Werk *Zu erledigen, Unbezahlt, Zuletzt abgelegt, Steuer dieses Jahr, Verträge und Versicherungen, Kontoauszüge, Papier-Originale, Papierkorb* – dazu eigene.
+
+- **Suche** oben: Wörter, Bedeutung oder beides. Klingt die Eingabe wie eine Frage, antwortet die KI über den Treffern mit Quellen [1], [2].
+- **Filter** links (Telefon: Knopf „Filter“): Status, Schlagwort-Gruppen, Kommunikationspartner, Arten, Kartons. Mehrere Filter kombinieren sich.
+- **Als Ansicht speichern** macht aus Suche und Filtern eine neue Kachel. Kacheln lassen sich ordnen und ausblenden („Ansichten bearbeiten“).
+- **Export** lädt die Originale als ZIP mit einer Liste (CSV).
+`,"./de/filing.md":`# Schlagworte, Partner, Arten
+
+Ordnung entsteht nur über Kennzeichnungen. Ein Dokument steht unter **jedem** seiner Schlagworte.
+
+- **Schlagworte** mit Gruppen (z. B. *Bereich*: Haus, Auto, Versicherung) und **Status** (zu erledigen, erledigt, wichtig, unbezahlt, bezahlt, Steuer).
+- **Kommunikationspartner** (HDI, Sparkasse …) und **Dokumentarten** (Rechnung, Vertrag …).
+- Jede Kennzeichnung hat eine **Zuordnungsregel**: gelernt (automatisch), Wörter, exakt oder regulärer Ausdruck. Daraus kommen die Vorschläge.
+- Bearbeiten, zusammenführen, löschen: [Einstellungen › Ablage](/settings/filing).
+`,"./de/install.md":`# App aufs Telefon
+
+Docs ist eine Web-App (PWA): im Browser öffnen und **Zum Startbildschirm** wählen.
+
+- **Zuhause:** die Adresse im Heimnetz öffnen und installieren; Scans unterwegs warten in der Warteschlange.
+- **Unterwegs mit VPN:** volle App überall.
+- **Einwurf-App:** dein Einwurf-Link als eigene App – nur scannen und senden.
+- Am Telefon: unten Stapel, Dokumente, Scannen, Aufgaben und **Mehr** (Konten, Quellen, Hilfe, Einstellungen).
+`,"./de/languages.md":"# Sprachen\n\nDocs spricht Englisch, Deutsch, Französisch, Spanisch, Italienisch, Chinesisch und Japanisch. Die Sprache stellst du unter [Einstellungen › Allgemein](/settings) um; ohne Wahl folgt Docs dem Browser.\n\n## Eine Sprache hinzufügen\n\nJede Sprache ist eine Datei mit allen Texten und ein Ordner mit der Hilfe:\n\n- `frontend/src/locales/<code>.json` – `en.json` kopieren, die Werte übersetzen, die Schlüssel lassen. Fehlende Texte erscheinen auf Englisch.\n- `frontend/src/help/<code>/<thema>.md` – eine Datei je Hilfethema, die erste Zeile `# Titel` ist der Titel. Fehlende Themen erscheinen auf Englisch.\n- `npm run check-i18n` prüft Schlüssel, Platzhalter und Pluralformen; mit `--strict` sind auch fehlende Texte ein Fehler.\n\nDie neue Sprache erscheint von selbst im Menü und wird erst geladen, wenn jemand sie wählt.\n\n## Platzhalter und Mehrzahl\n\n- `{0}`, `{1}` setzt das Programm ein; sie müssen bleiben.\n- Die Mehrzahl folgt den Regeln der Sprache: `{0, plural, one {# Seite} other {# Seiten}}`. Sprachen mit mehr Formen ergänzen `few`, `many` …; Sprachen ohne Mehrzahl (Chinesisch, Japanisch) brauchen nur `other`. `#` ist die Zahl.\n- Datum, Beträge und Größen formatiert der Browser passend zur Sprache – da ist nichts zu übersetzen.\n","./de/mail.md":`# Mail an Docs, Einwurf-Link
+
+**Mail-Adressen:** Schick Dokumente an \`schlagwort1+schlagwort2+name@docs.example.com\`. Die Teile werden zu Schlagworten (Tippfehler werden erkannt), der letzte Teil kann eine Person sein, ein Teil auch ein Bereich (z. B. haushalt). Unbekannte Wörter werden nur vorgeschlagen.
+
+- Nur Absender, die für dich eingetragen sind, werden angenommen.
+- Zwei Wege: Sammelpostfach (Catch-all) per IMAP – kein offener Port – oder der eigene Mail-Empfänger (Compose-Profil *mx*).
+
+**Einwurf-Link:** dein persönlicher Link öffnet die **Einwurf-App** – Scannen mit Entzerrung und Hochladen, sonst nichts. Ideal unterwegs, wenn nur der Annahme-Port offen ist. Auf dem Telefon „Zum Startbildschirm“ wählen.
+`,"./de/paper.md":`# Papier-Originale (ASN, Kartons)
+
+Papier, das du aufhebst, bekommt eine **Archivnummer (ASN)** und liegt streng in Nummernfolge – die Ordnung nach Thema steckt in Docs.
+
+- Etikett „ASN 00123“ vor dem Scannen auf die erste Seite: Docs liest die Nummer. Oder am Dokument **Papier aufheben** – Docs vergibt die nächste Nummer.
+- **Kartons:** ein Karton (wie fileee), nach Jahren, nach Art oder eigene Regeln (z. B. Schlagwort Auto → Karton Auto).
+- **Etiketten** als PDF für gängige Bögen, **Vernichtungsdatum** mit Erinnerung.
+- Einstellungen: [Ablage › Papier](/settings/filing).
+`,"./de/people.md":`# Personen und Bereiche
+
+Jede Person hat einen **persönlichen Bereich**; **Entitäten** (Haushalt, Firma) haben Mitglieder. Jeder Bereich lässt sich zum Lesen oder Schreiben freigeben, jedes Dokument gehört zu einem Bereich. Ohne Anmeldung (DOCS_AUTH=none) läuft Docs für eine Person. Einstellungen: [Allgemein](/settings).
+`,"./de/reminders.md":`# Erinnerungen
+
+Unter [Einstellungen › Erinnerungen](/settings/reminders) legst du fest, wo dich Erinnerungen erreichen: E-Mail, Push aufs Telefon, Telegram, WhatsApp, ntfy, Webhook. Dazu ein **Kalender-Abo** für das Telefon mit allen offenen Fälligkeiten.
+
+- Bei Telegram, WhatsApp, ntfy und Webhook gehen Nachrichten über fremde Server; ab Werk deshalb **kurz** (ohne Titel, Betrag, Namen).
+- Bei Bereichen mit mehreren Personen bekommen alle mit Schreibrecht die Erinnerung, jede über ihre Kanäle.
+`,"./de/scan.md":`# Scannen mit Telefon und PC
+
+Unter [Scannen](/scan) fotografierst du Papier; Docs erkennt die Ecken, entzerrt und schneidet zu. Den Rahmen kannst du mit der Lupe nachziehen, dazu Filter (Farbe, Grau, Schwarzweiß). Mehrere Seiten werden ein PDF.
+
+- **Foto aufnehmen** öffnet die Kamera des Telefons (in eingebetteten Ansichten manchmal die Galerie).
+- **Live-Kamera** zeigt das Kamerabild direkt in der Seite und bleibt für mehrere Seiten offen.
+- **Am PC:** Fotos ins Feld ziehen oder die Webcam nutzen.
+- Ohne Verbindung landen Scans in einer Warteschlange und werden später hochgeladen.
+- Die Originalfotos werden neben dem PDF aufbewahrt; Metadaten (EXIF) nur, wenn eingestellt.
+`,"./de/security.md":`# Sicherheit und Erreichbarkeit
+
+- **Sandbox (optional):** prüft und liest jede Datei von außen in einem eigenen Container ohne Internet, ohne Datenbank und Speicher. Antwortet sie nicht, kommt die Datei in die Quarantäne.
+- **Nur Annahme-Port öffentlich (optional):** nach außen ist nur der Einwurf erreichbar; die App selbst bleibt im Heimnetz.
+- **Volle App unterwegs:** über VPN (Fritzbox, WireGuard, Tailscale) – dann ist nichts weiter öffentlich.
+- Originale werden nie verändert; jede Änderung steht im Protokoll (mit Prüfsummenkette).
+`,"./de/stack.md":`# Stapel und Ablegen
+
+Der Stapel ist der Eingang: jedes neue Dokument, noch nicht abgelegt. Docs liest den Text (Textebene, sonst Texterkennung) und schlägt Titel, Datum, Betrag, Fälligkeit, Kommunikationspartner, Art und Schlagworte vor. Bei jedem Vorschlag steht, ob er **im Text gefunden** wurde oder **zu prüfen** ist.
+
+- **↵** übernehmen und ablegen, **→** später, **←** zurück, Zahlen **1–9** übernehmen einzelne Schlagwort-Vorschläge.
+- Am Telefon nach rechts wischen = ablegen, nach links = später.
+- Unbekannte Wörter werden nie still angelegt; neue Schlagworte entstehen nur, wenn du sie übernimmst.
+`,"./de/start.md":`# Erste Schritte
+
+Docs ist deine Ablage für Papier und Dateien. Alles Neue landet zuerst auf dem **Stapel**; dort prüfst du die Vorschläge und legst ab. Gefunden wird über **Suche, Schlagworte und Ansichten** – Ordner gibt es nicht.
+
+- **Hineinbringen:** Hochladen-Knopf, Dateien ins Fenster ziehen, scannen mit dem Telefon, Mail an deine Adresse, Postfach, Netzwerkordner oder Import aus Paperless-ngx oder Papra.
+- **Ablegen:** auf dem [Stapel](/) Vorschläge übernehmen (Taste ↵) oder korrigieren.
+- **Finden:** oben suchen – auch als Frage („Wann endet die Autoversicherung?“) – oder eine Ansicht unter [Dokumente](/documents) öffnen.
+- **Erledigen:** [Aufgaben](/tasks) zeigt, was zu tun ist (z. B. unbezahlte Rechnungen mit Fälligkeit).
+`,"./de/workflows.md":`# Abläufe und Aufgaben
+
+Abläufe sind ein Werkzeugkasten: **Wenn** etwas passiert **und** Bedingungen passen, **dann** laufen Aktionen. Eingestellt unter [Einstellungen › Abläufe](/settings/workflows).
+
+- **Auslöser:** Dokument geht ein, wird abgelegt, Schlagwort gesetzt, Datum rückt näher, Rhythmus (täglich, wöchentlich, monatlich), Knopf.
+- **Aktionen:** Schlagworte setzen oder entfernen, Feld setzen (z. B. heute, heute+14, Vorschlag), erinnern, ins Protokoll.
+- **Knöpfe** (z. B. „Bezahlt“) erscheinen an jedem Dokument, auf das ihre Bedingungen passen – auch als Link in Erinnerungen.
+- Vorlagen ab Werk: *Rechnung erkennen, Erinnern vor Fälligkeit, Bezahlt*, ausgeschaltet *Unbearbeitete Dokumente* und *Papier vernichten*.
+`,"./en/accounts.md":`# Contracts & accounts
+
+Under [Contracts & accounts](/accounts) Docs collects what belongs to a contract: **account, loan, pension, insurance, savings**.
+
+- **Documents:** everything that mentions the contract number or IBAN belongs to it automatically; others can be linked by hand.
+- **History:** values from the documents – balance per statement, expected pension per annual statement, remaining debt per annual loan statement, surrender value. Nothing is calculated; values from text are **proposals** (hollow dot in the chart), balances from statement files are confirmed at once.
+- **Deadlines:** notice date and end of contract go to the phone calendar and become reminders.
+
+## Accounts
+
+Accounts are contracts of the kind "account". Their value is the **last known balance** from a statement. Bookings come from **statement files** (CAMT.053/052, MT940, CSV from online banking). Docs never connects to a bank.
+
+- After an import Docs proposes which booking belongs to which open invoice (amount, invoice number, IBAN, name, date). **Only proposals:** you confirm, then the invoice is paid.
+- "Without document" lists bookings that lack a receipt; link one or mark "needs no document".
+- **Transfer:** tick open invoices, check them, create a **pain.001** file and upload it to your online banking.
+- **GiroCode:** a QR code next to every open invoice for the banking app.
+- **IBAN check:** check digits, length, bank (with the Bundesbank bank code list) and your history – Docs warns when a known correspondent suddenly has a new IBAN. The real payee check is done by your bank.
+`,"./en/ai.md":`# AI and agent (subscription)
+
+Under [Settings › AI](/settings/ai) you choose a service per job: **suggestions, questions, text recognition, semantic search**.
+
+- Local (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter or your own service.
+- **Agent (subscription):** Claude Code, Codex or OpenCode with your subscription instead of an API key. Install and sign in right in the settings (terminal with a clickable link). The agent gets no shell and no files. A subscription is personal.
+- Services outside your network only run after you confirm that document contents go there.
+`,"./en/backup.md":`# Backup
+
+A readable folder: originals by space and year, index.html with search, CSV, JSON, SPEC.md, checksums. [Settings](/settings).
+`,"./en/documents.md":`# Search, filter, ask
+
+[Documents](/documents) first shows your **views** as tiles: out of the box *To do, Unpaid, Recently filed, Tax this year, Contracts and insurance, Bank statements, Paper originals, Trash* – plus your own.
+
+- **Search** at the top: words, meaning or both. If the input sounds like a question, the AI answers above the hits with sources [1], [2].
+- **Filters** on the left (phone: the "Filters" button): status, tag groups, correspondents, types, boxes. Several filters combine.
+- **Save as view** turns search and filters into a new tile. Tiles can be ordered and hidden ("Edit views").
+- **Export** downloads the originals as a ZIP with a list (CSV).
+`,"./en/filing.md":`# Tags, correspondents, types
+
+Order comes only from labels. A document is found under **each** of its tags.
+
+- **Tags** with groups (for example *Area*: house, car, insurance) and **status** (to do, done, important, unpaid, paid, tax).
+- **Correspondents** (HDI, Sparkasse …) and **document types** (invoice, contract …).
+- Every label has a **matching rule**: learned (automatic), words, exact phrase or regular expression. The suggestions come from these.
+- Edit, merge, delete: [Settings › Filing](/settings/filing).
+`,"./en/install.md":`# App on the phone
+
+Docs is a web app (PWA): open it in the browser and choose **Add to home screen**.
+
+- **At home:** open the address in the home network and install; scans on the road wait in the queue.
+- **On the road with a VPN:** the full app everywhere.
+- **Intake app:** your intake link as its own app – only scan and send.
+- On the phone: at the bottom Stack, Documents, Scan, Tasks and **More** (contracts & accounts, settings, help).
+`,"./en/languages.md":"# Languages\n\nDocs speaks English, German, French, Spanish, Italian, Chinese and Japanese. Change the language under [Settings › General](/settings); without a choice Docs follows the browser.\n\n## Adding a language\n\nEvery language is one file with all texts and one folder with the help:\n\n- `frontend/src/locales/<code>.json` – copy `en.json`, translate the values, keep the keys. Missing texts are shown in English.\n- `frontend/src/help/<code>/<topic>.md` – one file per help topic, the first line `# Title` is the title. Missing topics are shown in English.\n- `npm run check-i18n` checks keys, placeholders and plural forms; `--strict` also fails on missing texts.\n\nThe new language appears in the menu by itself and is loaded only when someone chooses it.\n\n## Placeholders and plurals\n\n- `{0}`, `{1}` are filled in by the program and must stay.\n- Plurals follow the rules of the language: `{0, plural, one {# page} other {# pages}}`. Languages with more forms add `few`, `many` …; languages without plural (Chinese, Japanese) only need `other`. `#` is the number.\n- Dates, amounts and sizes are formatted by the browser for the language – nothing to translate.\n","./en/mail.md":`# Mail to Docs, intake link
+
+**Mail-in addresses:** send documents to \`tag1+tag2+name@docs.example.com\`. The parts become tags (typing errors are recognised), the last part can be a person, a part can also be a space (for example household). Unknown words are only suggested.
+
+- Only senders registered for you are accepted.
+- Two ways: a catch-all mailbox over IMAP – no open port – or Docs' own mail receiver (Compose profile *mx*).
+
+**Intake link:** your personal link opens the **intake app** – scanning with straightening and uploading, nothing else. Ideal on the road when only the intake port is open. On the phone choose "Add to home screen".
+`,"./en/paper.md":`# Paper originals (ASN, boxes)
+
+Paper you keep gets an **archive serial number (ASN)** and is kept strictly in number order – the order by topic lives in Docs.
+
+- Put a label "ASN 00123" on the first page before scanning: Docs reads the number. Or press **Keep paper** on a document – Docs gives the next number.
+- **Boxes:** one box (like fileee), by year, by type or your own rules (for example tag Car → box Car).
+- **Labels** as PDF for common sheets, a **destroy date** with a reminder.
+- Settings: [Filing › Paper](/settings/filing).
+`,"./en/people.md":`# People and spaces
+
+Every person has a **personal space**; **entities** (household, company) have members. Each space can be shared to read or to write, and every document belongs to one space. Without sign-in (DOCS_AUTH=none) Docs runs for one person. Settings: [General](/settings).
+`,"./en/reminders.md":`# Reminders
+
+Under [Settings › Reminders](/settings/reminders) you choose where reminders reach you: e-mail, push to the phone, Telegram, WhatsApp, ntfy, webhook. There is also a **calendar subscription** for the phone with all open due dates and contract deadlines.
+
+- Telegram, WhatsApp, ntfy and webhooks run over other people's servers; that is why messages there are **short** by default (no title, amount or names).
+- In spaces with several people everyone who may write gets the reminder, each over their own channels.
+- A failed scheduled backup also reaches the administrators this way.
+`,"./en/scan.md":`# Scanning with phone and PC
+
+Under [Scan](/scan) you photograph paper; Docs finds the corners, straightens and crops. You can adjust the frame with the magnifier and choose a filter (colour, grey, black and white). Several pages become one PDF.
+
+- **Take photo** opens the phone's camera (in embedded views sometimes the gallery).
+- **Live camera** shows the camera picture right in the page and stays open for several pages.
+- **On the PC:** drag photos into the field or use the webcam.
+- Without a connection scans wait in a queue on the device and go up later.
+- The original photos are kept next to the PDF; their metadata (EXIF) only if you choose so.
+`,"./en/security.md":`# Security and reach
+
+- **Sandbox (optional):** checks and reads every file from outside in its own container without internet, database or storage. If it does not answer, the file goes to quarantine.
+- **Only the intake port public (optional):** from outside only the intake is reachable; the app itself stays in the home network.
+- **Full app on the road:** over a VPN (Fritzbox, WireGuard, Tailscale) – then nothing else is public.
+- Originals are never changed; every change is in the log (with a checksum chain).
+`,"./en/stack.md":`# Stack and filing
+
+The stack is the way in: every new document that is not filed yet. Docs reads the text (text layer, otherwise text recognition) and suggests title, date, amount, due date, correspondent, type and tags. Each suggestion says whether it was **found in the text** or should be **checked**.
+
+- **↵** take the suggestions and file, **→** later, **←** back, the digits **1–9** take single tag suggestions.
+- On the phone swipe right = file, swipe left = later.
+- Unknown words are never created silently; new tags only appear when you take them.
+`,"./en/start.md":`# Getting started
+
+Docs keeps your paper and files. Everything new lands on the **stack** first; there you check the suggestions and file. You find things by **search, tags and views** – there are no folders.
+
+- **Bring in:** the Upload button, drag files into the window, scan with the phone, mail to your address, a mailbox, a network folder, or an import from Paperless-ngx or Papra.
+- **File:** on the [stack](/) take the suggestions (key ↵) or correct them.
+- **Find:** search at the top – also as a question ("When does the car insurance end?") – or open a view under [Documents](/documents).
+- **Do:** [Tasks](/tasks) shows what is due (for example unpaid invoices with a due date).
+`,"./en/workflows.md":`# Workflows and tasks
+
+Workflows are a toolbox: **when** something happens **and** conditions hold, **then** actions run. Set them up under [Settings › Workflows](/settings/workflows).
+
+- **Triggers:** a document comes in, is filed, a tag is set, a date comes near, a rhythm (daily, weekly, monthly), a button.
+- **Actions:** add or remove tags, set a field (for example today, today+14, the suggestion), remind, write to the log.
+- **Buttons** (for example "Paid") appear on every document their conditions fit – also as a link in reminders.
+- Templates out of the box: *Detect invoice, Remind before due date, Paid*; switched off *Unprocessed documents* and *Destroy paper*.
+`,"./es/accounts.md":`# Contratos y cuentas
+
+En [Contratos y cuentas](/accounts) Docs reúne lo que pertenece a un contrato: **cuenta, préstamo, pensión, seguro, ahorro**.
+
+- **Documentos:** todo lo que menciona el número de contrato o el IBAN le pertenece automáticamente; otros se pueden vincular a mano.
+- **Historial:** valores de los documentos: saldo de cada extracto, pensión prevista de cada informe anual, deuda pendiente de cada extracto anual del préstamo, valor de rescate. No se calcula nada; los valores sacados del texto son **propuestas** (punto hueco en el gráfico), los saldos de archivos de extractos se confirman al momento.
+- **Plazos:** la fecha de preaviso y el fin del contrato van al calendario del móvil y se convierten en recordatorios.
+
+## Cuentas
+
+Las cuentas son contratos de la clase «cuenta». Su valor es el **último saldo conocido** de un extracto. Los movimientos vienen de **archivos de extractos** (CAMT.053/052, MT940, CSV de la banca online). Docs nunca se conecta a un banco.
+
+- Después de una importación, Docs propone qué movimiento corresponde a qué factura pendiente (importe, número de factura, IBAN, nombre, fecha). **Solo son propuestas:** tú confirmas y entonces la factura queda pagada.
+- «Sin documento» muestra los movimientos a los que les falta un justificante; vincula uno o márcalo como «No necesita documento».
+- **Transferencia:** marca las facturas pendientes, revísalas, crea un archivo **pain.001** y súbelo a tu banca online.
+- **GiroCode:** un código QR junto a cada factura pendiente para la app del banco.
+- **Comprobación del IBAN:** dígitos de control, longitud, banco (con la lista de códigos bancarios del Bundesbank) y tu historial: Docs avisa cuando un remitente conocido tiene de repente un IBAN nuevo. La comprobación real del beneficiario la hace tu banco.
+`,"./es/ai.md":`# IA y agente (suscripción)
+
+En [Ajustes › IA](/settings/ai) eliges un servicio para cada tarea: **sugerencias, preguntas, reconocimiento de texto, búsqueda semántica**.
+
+- Local (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter o un servicio propio.
+- **Agente (suscripción):** Claude Code, Codex u OpenCode con tu suscripción en lugar de una clave de API. Se instala e inicia sesión directamente en los ajustes (terminal con un enlace en el que se puede hacer clic). El agente no tiene acceso a shell ni a archivos. Una suscripción es personal.
+- Los servicios fuera de tu red solo funcionan después de que confirmes que el contenido de los documentos se envía allí.
+`,"./es/documents.md":`# Buscar, filtrar, preguntar
+
+[Documentos](/documents) muestra primero tus **vistas** como mosaicos: de serie *Pendientes, Sin pagar, Archivados recientemente, Impuestos de este año, Contratos y seguros, Extractos bancarios, Originales en papel, Papelera*, además de las tuyas.
+
+- **Búsqueda** arriba: palabras, significado o ambos. Si lo que escribes parece una pregunta, la IA responde encima de los resultados con fuentes [1], [2].
+- **Filtros** a la izquierda (en el móvil: el botón «Filtros»): estado, grupos de etiquetas, remitentes, tipos, cajas. Se pueden combinar varios filtros.
+- **Guardar como vista** convierte la búsqueda y los filtros en un mosaico nuevo. Los mosaicos se pueden ordenar y ocultar («Editar vistas»).
+- **Exportar** descarga los originales como ZIP con una lista (CSV).
+`,"./es/filing.md":`# Etiquetas, remitentes, tipos
+
+El orden viene solo de las etiquetas. Un documento se encuentra bajo **cada una** de sus etiquetas.
+
+- **Etiquetas** con grupos (por ejemplo *Ámbito*: casa, coche, seguro) y **estado** (pendiente, hecho, importante, sin pagar, pagado, impuestos).
+- **Remitentes** (HDI, Sparkasse…) y **tipos de documento** (factura, contrato…).
+- Cada etiqueta tiene una **regla de asignación**: aprendida (automática), palabras, frase exacta o expresión regular. De ahí salen las sugerencias.
+- Editar, fusionar, eliminar: [Ajustes › Clasificación](/settings/filing).
+`,"./es/install.md":`# App en el móvil
+
+Docs es una aplicación web (PWA): ábrela en el navegador y elige **Añadir a pantalla de inicio**.
+
+- **En casa:** abre la dirección en la red doméstica e instálala; los escaneos hechos fuera esperan en la cola.
+- **Fuera de casa con una VPN:** la app completa en cualquier sitio.
+- **App de entrada:** tu enlace de entrada como app propia: solo escanear y enviar.
+- En el móvil: abajo Bandeja, Documentos, Escanear, Tareas y **Más** (contratos y cuentas, ajustes, ayuda).
+`,"./es/languages.md":"# Idiomas\n\nDocs habla inglés, alemán, francés, español, italiano, chino y japonés. Cambia el idioma en [Ajustes › General](/settings); si no eliges ninguno, Docs sigue el del navegador.\n\n## Añadir un idioma\n\nCada idioma es un archivo con todos los textos y una carpeta con la ayuda:\n\n- `frontend/src/locales/<code>.json`: copia `en.json`, traduce los valores y deja las claves. Los textos que falten se muestran en inglés.\n- `frontend/src/help/<code>/<topic>.md`: un archivo por tema de ayuda; la primera línea `# Title` es el título. Los temas que falten se muestran en inglés.\n- `npm run check-i18n` comprueba claves, marcadores y formas de plural; `--strict` también falla si faltan textos.\n\nEl nuevo idioma aparece solo en el menú y únicamente se carga cuando alguien lo elige.\n\n## Marcadores y plurales\n\n- `{0}`, `{1}` los rellena el programa y deben mantenerse.\n- Los plurales siguen las reglas del idioma: `{0, plural, one {# page} other {# pages}}`. Los idiomas con más formas añaden `few`, `many`…; los idiomas sin plural (chino, japonés) solo necesitan `other`. `#` es el número.\n- El navegador da formato a fechas, importes y tamaños según el idioma: no hay nada que traducir.\n","./es/mail.md":`# Correo a Docs, enlace de entrada
+
+**Direcciones de entrada de correo:** envía documentos a \`tag1+tag2+name@docs.example.com\`. Las partes se convierten en etiquetas (se reconocen errores de escritura), la última parte puede ser una persona y una parte también puede ser un espacio (por ejemplo hogar). Las palabras desconocidas solo se sugieren.
+
+- Solo se aceptan los remitentes registrados para ti.
+- Dos formas: un buzón general (catch-all) por IMAP, sin puerto abierto, o el receptor de correo propio de Docs (perfil de Compose *mx*).
+
+**Enlace de entrada:** tu enlace personal abre la **app de entrada**: escanear con enderezado y subir, nada más. Ideal fuera de casa cuando solo está abierto el puerto de entrada. En el móvil elige «Añadir a pantalla de inicio».
+`,"./es/paper.md":`# Originales en papel (ASN, cajas)
+
+El papel que conservas recibe un **número de serie de archivo (ASN)** y se guarda estrictamente por orden numérico; el orden por temas está en Docs.
+
+- Pon una etiqueta «ASN 00123» en la primera página antes de escanear: Docs lee el número. O pulsa **Conservar el papel** en un documento: Docs asigna el siguiente número.
+- **Cajas:** una caja (como en fileee), por año, por tipo o con reglas propias (por ejemplo etiqueta Coche → caja Coche).
+- **Etiquetas** en PDF para las hojas habituales, una **fecha de destrucción** con recordatorio.
+- Ajustes: [Clasificación › Papel](/settings/filing).
+`,"./es/people.md":`# Personas y espacios
+
+Cada persona tiene un **espacio personal**; las **entidades** (hogar, empresa) tienen miembros. Cada espacio se puede compartir para leer o para escribir, y cada documento pertenece a un espacio. Sin inicio de sesión (DOCS_AUTH=none), Docs funciona para una sola persona. Ajustes: [General](/settings).
+`,"./es/reminders.md":`# Recordatorios
+
+En [Ajustes › Recordatorios](/settings/reminders) eliges dónde te llegan los recordatorios: correo electrónico, push al móvil, Telegram, WhatsApp, ntfy, webhook. También hay una **suscripción de calendario** para el móvil con todos los vencimientos pendientes y los plazos de los contratos.
+
+- Telegram, WhatsApp, ntfy y los webhooks pasan por servidores de terceros; por eso los mensajes allí son **breves** por defecto (sin título, importe ni nombres).
+- En los espacios con varias personas, el recordatorio le llega a todo el que puede escribir, cada uno por sus propios canales.
+- Una copia de seguridad programada que falla también llega así a los administradores.
+`,"./es/scan.md":`# Escanear con el móvil y el PC
+
+En [Escanear](/scan) fotografías papel; Docs encuentra las esquinas, endereza y recorta. Puedes ajustar el marco con la lupa y elegir un filtro (color, grises, blanco y negro). Varias páginas forman un solo PDF.
+
+- **Hacer foto** abre la cámara del móvil (en vistas incrustadas, a veces la galería).
+- **Cámara en directo** muestra la imagen de la cámara en la propia página y sigue abierta para varias páginas.
+- **En el PC:** arrastra fotos al recuadro o usa la webcam.
+- Sin conexión, los escaneos esperan en una cola en el dispositivo y se suben después.
+- Las fotos originales se guardan junto al PDF; sus metadatos (EXIF), solo si así lo eliges.
+`,"./es/security.md":`# Seguridad y alcance
+
+- **Sandbox (opcional):** comprueba y lee cada archivo que llega de fuera en su propio contenedor, sin internet, base de datos ni almacenamiento. Si no responde, el archivo va a cuarentena.
+- **Solo el puerto de entrada público (opcional):** desde fuera solo se puede acceder a la entrada; la app en sí se queda en la red doméstica.
+- **App completa fuera de casa:** a través de una VPN (Fritzbox, WireGuard, Tailscale); así no queda nada más expuesto.
+- Los originales nunca se modifican; cada cambio queda en el registro (con una cadena de sumas de comprobación).
+`,"./es/stack.md":`# Bandeja y archivado
+
+La bandeja es la entrada: cada documento nuevo que aún no está archivado. Docs lee el texto (capa de texto o, si no la hay, reconocimiento de texto) y sugiere título, fecha, importe, vencimiento, remitente, tipo y etiquetas. Cada sugerencia indica si se ha **encontrado en el texto** o si hay que **revisarla**.
+
+- **↵** acepta las sugerencias y archiva, **→** más tarde, **←** atrás, las cifras **1–9** aceptan sugerencias de etiquetas sueltas.
+- En el móvil, deslizar a la derecha = archivar, deslizar a la izquierda = más tarde.
+- Las palabras desconocidas nunca se crean sin avisar; las etiquetas nuevas solo aparecen cuando las aceptas.
+`,"./es/start.md":`# Primeros pasos
+
+Docs guarda tus papeles y archivos. Todo lo nuevo llega primero a la **bandeja**; allí revisas las sugerencias y archivas. Encuentras las cosas con la **búsqueda, las etiquetas y las vistas**: no hay carpetas.
+
+- **Traer:** el botón Subir, arrastrar archivos a la ventana, escanear con el móvil, un correo a tu dirección, un buzón, una carpeta de red o una importación desde Paperless-ngx o Papra.
+- **Archivar:** en la [bandeja](/) acepta las sugerencias (tecla ↵) o corrígelas.
+- **Encontrar:** busca arriba, también con una pregunta («¿Cuándo vence el seguro del coche?»), o abre una vista en [Documentos](/documents).
+- **Hacer:** [Tareas](/tasks) muestra lo que vence (por ejemplo facturas sin pagar con fecha de vencimiento).
+`,"./es/workflows.md":`# Flujos de trabajo y tareas
+
+Los flujos de trabajo son una caja de herramientas: **cuando** ocurre algo **y** se cumplen las condiciones, **entonces** se ejecutan acciones. Configúralos en [Ajustes › Flujos de trabajo](/settings/workflows).
+
+- **Desencadenantes:** llega un documento, se archiva, se pone una etiqueta, se acerca una fecha, un ritmo (a diario, semanalmente, mensualmente), un botón.
+- **Acciones:** añadir o quitar etiquetas, rellenar un campo (por ejemplo today, today+14, la sugerencia), recordar, escribir en el registro.
+- Los **botones** (por ejemplo «Pagado») aparecen en cada documento al que se ajustan sus condiciones, también como enlace en los recordatorios.
+- Plantillas de serie: *Detectar factura, Recordar antes del vencimiento, Pagado*; desactivadas *Documentos sin procesar* y *Destruir papel*.
+`,"./fr/accounts.md":`# Contrats et comptes
+
+Sous [Contrats et comptes](/accounts), Docs rassemble ce qui appartient à un contrat\xA0: **compte, crédit, retraite, assurance, épargne**.
+
+- **Documents\xA0:** tout ce qui mentionne le numéro de contrat ou l’IBAN s’y rattache automatiquement\xA0; les autres documents peuvent être liés à la main.
+- **Historique\xA0:** les valeurs tirées des documents – solde de chaque relevé, retraite prévue de chaque relevé annuel, capital restant dû de chaque relevé annuel de crédit, valeur de rachat. Rien n’est calculé\xA0; les valeurs tirées du texte sont des **propositions** (point creux dans le graphique), les soldes issus des fichiers de relevé sont confirmés tout de suite.
+- **Échéances\xA0:** la date limite de résiliation et la fin du contrat vont dans le calendrier du téléphone et deviennent des rappels.
+
+## Comptes
+
+Les comptes sont des contrats de type «\xA0compte\xA0». Leur valeur est le **dernier solde connu** d’après un relevé. Les opérations proviennent des **fichiers de relevé** (CAMT.053/052, MT940, CSV de la banque en ligne). Docs ne se connecte jamais à une banque.
+
+- Après un import, Docs propose quelle opération correspond à quelle facture ouverte (montant, numéro de facture, IBAN, nom, date). **Ce ne sont que des propositions\xA0:** vous confirmez, et la facture est alors payée.
+- «\xA0Sans justificatif\xA0» liste les opérations auxquelles il manque un justificatif\xA0; liez-en un ou marquez «\xA0Pas besoin de justificatif\xA0».
+- **Virement\xA0:** cochez les factures ouvertes, vérifiez-les, créez un fichier **pain.001** et importez-le dans votre banque en ligne.
+- **GiroCode\xA0:** un QR code à côté de chaque facture ouverte, pour l’app bancaire.
+- **Contrôle de l’IBAN\xA0:** clé de contrôle, longueur, banque (avec la liste des codes bancaires de la Bundesbank) et votre historique – Docs vous avertit quand un correspondant connu a soudain un nouvel IBAN. La vraie vérification du bénéficiaire est faite par votre banque.
+`,"./fr/ai.md":`# IA et agent (abonnement)
+
+Sous [Paramètres › IA](/settings/ai), vous choisissez un service pour chaque tâche\xA0: **suggestions, questions, reconnaissance de texte, recherche sémantique**.
+
+- Local (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter ou votre propre service.
+- **Agent (abonnement)\xA0:** Claude Code, Codex ou OpenCode avec votre abonnement au lieu d’une clé API. Installez-le et connectez-vous directement dans les paramètres (terminal avec un lien cliquable). L’agent n’a ni shell ni fichiers. Un abonnement est personnel.
+- Les services hors de votre réseau ne fonctionnent qu’après avoir confirmé que le contenu des documents y est envoyé.
+`,"./fr/documents.md":`# Rechercher, filtrer, demander
+
+[Documents](/documents) affiche d’abord vos **vues** sous forme de tuiles\xA0: d’origine *À faire, Impayés, Classés récemment, Impôts cette année, Contrats et assurances, Relevés de compte, Originaux papier, Corbeille* – plus les vôtres.
+
+- **Recherche** en haut\xA0: mots, sens ou les deux. Si la saisie ressemble à une question, l’IA répond au-dessus des résultats, avec les sources [1], [2].
+- **Filtres** à gauche (téléphone\xA0: le bouton «\xA0Filtres\xA0»)\xA0: statut, groupes d’étiquettes, correspondants, types, boîtes. Plusieurs filtres se combinent.
+- **Enregistrer comme vue** transforme la recherche et les filtres en une nouvelle tuile. Les tuiles peuvent être réordonnées et masquées («\xA0Modifier les vues\xA0»).
+- **Exporter** télécharge les originaux dans un ZIP avec une liste (CSV).
+`,"./fr/filing.md":`# Étiquettes, correspondants, types
+
+L’ordre vient uniquement des étiquettes. Un document se retrouve sous **chacune** de ses étiquettes.
+
+- **Étiquettes** avec groupes (par exemple *Domaine*\xA0: maison, voiture, assurance) et **statut** (à faire, fait, important, impayé, payé, impôts).
+- **Correspondants** (HDI, Sparkasse …) et **types de document** (facture, contrat …).
+- Chaque étiquette a une **règle de correspondance**\xA0: apprise (automatique), mots, expression exacte ou expression régulière. Les suggestions en découlent.
+- Modifier, fusionner, supprimer\xA0: [Paramètres › Classement](/settings/filing).
+`,"./fr/install.md":`# L’app sur le téléphone
+
+Docs est une application web (PWA)\xA0: ouvrez-la dans le navigateur et choisissez **Sur l’écran d’accueil**.
+
+- **À la maison\xA0:** ouvrez l’adresse sur le réseau domestique et installez\xA0; en déplacement, les numérisations attendent dans la file.
+- **En déplacement avec un VPN\xA0:** l’app complète, partout.
+- **App de dépôt\xA0:** votre lien de dépôt comme app à part – seulement numériser et envoyer.
+- Sur le téléphone\xA0: en bas Pile, Documents, Numériser, Tâches et **Plus** (contrats et comptes, paramètres, aide).
+`,"./fr/languages.md":"# Langues\n\nDocs parle anglais, allemand, français, espagnol, italien, chinois et japonais. Changez la langue sous [Paramètres › Général](/settings)\xA0; sans choix, Docs suit le navigateur.\n\n## Ajouter une langue\n\nChaque langue est un fichier avec tous les textes et un dossier avec l’aide\xA0:\n\n- `frontend/src/locales/<code>.json` – copiez `en.json`, traduisez les valeurs, gardez les clés. Les textes manquants s’affichent en anglais.\n- `frontend/src/help/<code>/<topic>.md` – un fichier par sujet d’aide, la première ligne `# Title` est le titre. Les sujets manquants s’affichent en anglais.\n- `npm run check-i18n` vérifie les clés, les variables et les formes du pluriel\xA0; `--strict` échoue aussi sur les textes manquants.\n\nLa nouvelle langue apparaît d’elle-même dans le menu et n’est chargée que lorsque quelqu’un la choisit.\n\n## Variables et pluriels\n\n- `{0}`, `{1}` sont remplis par le programme et doivent rester.\n- Les pluriels suivent les règles de la langue\xA0: `{0, plural, one {# page} other {# pages}}`. Les langues qui ont plus de formes ajoutent `few`, `many` …\xA0; les langues sans pluriel (chinois, japonais) n’ont besoin que de `other`. `#` est le nombre.\n- Les dates, montants et tailles sont mis en forme par le navigateur selon la langue – rien à traduire.\n","./fr/mail.md":`# E-mail vers Docs, lien de dépôt
+
+**Adresses de réception\xA0:** envoyez des documents à \`tag1+tag2+name@docs.example.com\`. Les parties deviennent des étiquettes (les fautes de frappe sont reconnues), la dernière partie peut être une personne, une partie peut aussi être un espace (par exemple foyer). Les mots inconnus sont seulement suggérés.
+
+- Seuls les expéditeurs enregistrés pour vous sont acceptés.
+- Deux possibilités\xA0: une boîte mail fourre-tout via IMAP – aucun port ouvert – ou le propre serveur de réception de Docs (profil Compose *mx*).
+
+**Lien de dépôt\xA0:** votre lien personnel ouvre l’**app de dépôt** – numériser avec redressement et envoyer, rien d’autre. Idéal en déplacement quand seul le port de dépôt est ouvert. Sur le téléphone, choisissez «\xA0Sur l’écran d’accueil\xA0».
+`,"./fr/paper.md":`# Originaux papier (ASN, boîtes)
+
+Le papier que vous gardez reçoit un **numéro d’archive (ASN)** et est rangé strictement dans l’ordre des numéros – le classement par thème se fait dans Docs.
+
+- Collez une étiquette «\xA0ASN 00123\xA0» sur la première page avant de numériser\xA0: Docs lit le numéro. Ou appuyez sur **Garder le papier** dans un document – Docs attribue le numéro suivant.
+- **Boîtes\xA0:** une seule boîte (comme fileee), par année, par type ou selon vos propres règles (par exemple étiquette Voiture → boîte Voiture).
+- **Étiquettes** en PDF pour les planches courantes, une **date de destruction** avec rappel.
+- Paramètres\xA0: [Classement › Papier](/settings/filing).
+`,"./fr/people.md":`# Personnes et espaces
+
+Chaque personne a un **espace personnel**\xA0; les **entités** (foyer, entreprise) ont des membres. Chaque espace peut être partagé en lecture ou en écriture, et chaque document appartient à un espace. Sans connexion (DOCS_AUTH=none), Docs fonctionne pour une seule personne. Paramètres\xA0: [Général](/settings).
+`,"./fr/reminders.md":`# Rappels
+
+Sous [Paramètres › Rappels](/settings/reminders), vous choisissez où les rappels vous parviennent\xA0: e-mail, notification sur le téléphone, Telegram, WhatsApp, ntfy, webhook. Il y a aussi un **abonnement de calendrier** pour le téléphone, avec toutes les échéances ouvertes et les délais des contrats.
+
+- Telegram, WhatsApp, ntfy et les webhooks passent par les serveurs d’autres sociétés\xA0; c’est pourquoi les messages y sont **courts** par défaut (sans titre, montant ni noms).
+- Dans les espaces à plusieurs personnes, chaque personne qui peut écrire reçoit le rappel, chacune par ses propres canaux.
+- Une sauvegarde planifiée qui échoue est aussi signalée aux administrateurs par ce biais.
+`,"./fr/scan.md":`# Numériser avec le téléphone et le PC
+
+Sous [Numériser](/scan), vous photographiez le papier\xA0; Docs trouve les coins, redresse et recadre. Vous pouvez ajuster le cadre avec la loupe et choisir un filtre (couleur, niveaux de gris, noir et blanc). Plusieurs pages forment un seul PDF.
+
+- **Prendre une photo** ouvre l’appareil photo du téléphone (dans les vues intégrées, parfois la galerie).
+- **Caméra en direct** affiche l’image de la caméra directement dans la page et reste ouverte pour plusieurs pages.
+- **Sur le PC\xA0:** faites glisser des photos dans la zone ou utilisez la webcam.
+- Sans connexion, les numérisations attendent dans une file sur l’appareil et sont envoyées plus tard.
+- Les photos d’origine sont conservées à côté du PDF\xA0; leurs métadonnées (EXIF) seulement si vous le choisissez.
+`,"./fr/security.md":`# Sécurité et accès
+
+- **Bac à sable (facultatif)\xA0:** vérifie et lit chaque fichier venant de l’extérieur dans son propre conteneur, sans internet, base de données ni stockage. S’il ne répond pas, le fichier part en quarantaine.
+- **Seul le port de dépôt public (facultatif)\xA0:** de l’extérieur, seul le dépôt est joignable\xA0; l’app elle-même reste sur le réseau domestique.
+- **L’app complète en déplacement\xA0:** via un VPN (Fritzbox, WireGuard, Tailscale) – rien d’autre n’est alors public.
+- Les originaux ne sont jamais modifiés\xA0; chaque modification figure dans le journal (avec une chaîne de sommes de contrôle).
+`,"./fr/stack.md":`# Pile et classement
+
+La pile est la porte d’entrée\xA0: chaque nouveau document qui n’est pas encore classé. Docs lit le texte (couche de texte, sinon reconnaissance de texte) et suggère titre, date, montant, échéance, correspondant, type et étiquettes. Chaque suggestion indique si elle a été **trouvée dans le texte** ou si elle est **à vérifier**.
+
+- **↵** appliquer les suggestions et classer, **→** plus tard, **←** retour, les chiffres **1–9** appliquent une suggestion d’étiquette.
+- Sur le téléphone, glisser vers la droite = classer, glisser vers la gauche = plus tard.
+- Les mots inconnus ne sont jamais créés en silence\xA0; les nouvelles étiquettes n’apparaissent que si vous les appliquez.
+`,"./fr/start.md":`# Premiers pas
+
+Docs conserve vos papiers et vos fichiers. Tout ce qui est nouveau arrive d’abord sur la **pile**\xA0; vous y vérifiez les suggestions et classez. Vous retrouvez les choses par la **recherche, les étiquettes et les vues** – il n’y a pas de dossiers.
+
+- **Faire entrer\xA0:** le bouton Importer, glisser des fichiers dans la fenêtre, numériser avec le téléphone, un e-mail à votre adresse, une boîte mail, un dossier réseau, ou un import depuis Paperless-ngx ou Papra.
+- **Classer\xA0:** sur la [pile](/), appliquez les suggestions (touche ↵) ou corrigez-les.
+- **Retrouver\xA0:** recherche en haut – aussi sous forme de question («\xA0Quand se termine l’assurance auto\xA0?\xA0») – ou ouvrez une vue sous [Documents](/documents).
+- **Agir\xA0:** [Tâches](/tasks) montre ce qui arrive à échéance (par exemple les factures impayées avec une date d’échéance).
+`,"./fr/workflows.md":`# Automatisations et tâches
+
+Les automatisations sont une boîte à outils\xA0: **quand** quelque chose se produit **et** que des conditions sont remplies, **alors** des actions s’exécutent. Configurez-les sous [Paramètres › Automatisations](/settings/workflows).
+
+- **Déclencheurs\xA0:** un document arrive, est classé, une étiquette est ajoutée, une date approche, un rythme (chaque jour, chaque semaine, chaque mois), un bouton.
+- **Actions\xA0:** ajouter ou retirer des étiquettes, renseigner un champ (par exemple today, today+14, la suggestion), rappeler, noter dans le journal.
+- Les **boutons** (par exemple «\xA0Payé\xA0») apparaissent sur chaque document auquel leurs conditions s’appliquent – aussi sous forme de lien dans les rappels.
+- Modèles d’origine\xA0: *Reconnaître une facture, Rappeler avant l’échéance, Payé*\xA0; désactivés\xA0: *Documents non traités* et *Détruire le papier*.
+`,"./it/accounts.md":`# Contratti e conti
+
+In [Contratti e conti](/accounts) Docs raccoglie ciò che appartiene a un contratto: **conto, prestito, pensione, assicurazione, risparmio**.
+
+- **Documenti:** tutto ciò che cita il numero di contratto o l'IBAN gli appartiene automaticamente; gli altri si possono collegare a mano.
+- **Andamento:** valori dai documenti – saldo per estratto conto, pensione prevista per comunicazione annuale, debito residuo per rendiconto annuale del prestito, valore di riscatto. Nulla viene calcolato; i valori presi dal testo sono **proposte** (punto vuoto nel grafico), i saldi dai file degli estratti conto sono confermati subito.
+- **Scadenze:** data di disdetta e fine del contratto vanno nel calendario del telefono e diventano promemoria.
+
+## Conti
+
+I conti sono contratti di tipo "conto". Il loro valore è l'**ultimo saldo noto** da un estratto conto. I movimenti arrivano dai **file degli estratti conto** (CAMT.053/052, MT940, CSV dall'home banking). Docs non si collega mai a una banca.
+
+- Dopo un'importazione Docs propone quale movimento appartiene a quale fattura aperta (importo, numero di fattura, IBAN, nome, data). **Solo proposte:** tu confermi, poi la fattura risulta pagata.
+- "Senza documento" elenca i movimenti a cui manca una ricevuta; collegane una o segna "Non serve un documento".
+- **Bonifico:** spunta le fatture aperte, verificale, crea un file **pain.001** e caricalo nel tuo home banking.
+- **GiroCode:** un codice QR accanto a ogni fattura aperta per l'app della banca.
+- **Controllo IBAN:** cifre di controllo, lunghezza, banca (con l'elenco dei codici bancari della Bundesbank) e la tua cronologia – Docs avvisa quando un corrispondente noto ha all'improvviso un nuovo IBAN. La vera verifica del beneficiario la fa la tua banca.
+`,"./it/ai.md":`# IA e agente (abbonamento)
+
+In [Impostazioni › IA](/settings/ai) scegli un servizio per ogni compito: **suggerimenti, domande, riconoscimento del testo, ricerca semantica**.
+
+- Locale (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter o un servizio tuo.
+- **Agente (abbonamento):** Claude Code, Codex o OpenCode con il tuo abbonamento invece di una chiave API. Installa e accedi direttamente dalle impostazioni (terminale con un link cliccabile). L'agente non ha né shell né file. Un abbonamento è personale.
+- I servizi fuori dalla tua rete funzionano solo dopo che hai confermato che il contenuto dei documenti va lì.
+`,"./it/documents.md":`# Cercare, filtrare, chiedere
+
+[Documenti](/documents) mostra prima le tue **viste** come riquadri: già pronte *Da fare, Non pagati, Archiviati di recente, Tasse di quest'anno, Contratti e assicurazioni, Estratti conto, Originali cartacei, Cestino* – più le tue.
+
+- **Ricerca** in alto: parole, significato o entrambi. Se il testo sembra una domanda, l'IA risponde sopra i risultati con le fonti [1], [2].
+- **Filtri** a sinistra (telefono: il pulsante "Filtri"): stato, gruppi di tag, corrispondenti, tipi, scatole. Più filtri si combinano.
+- **Salva come vista** trasforma ricerca e filtri in un nuovo riquadro. I riquadri si possono ordinare e nascondere ("Modifica viste").
+- **Esporta** scarica gli originali come ZIP con un elenco (CSV).
+`,"./it/filing.md":`# Tag, corrispondenti, tipi
+
+L'ordine nasce solo dalle etichette. Un documento si trova sotto **ciascuno** dei suoi tag.
+
+- **Tag** con gruppi (ad esempio *Area*: casa, auto, assicurazione) e **stato** (da fare, fatto, importante, non pagato, pagato, tasse).
+- **Corrispondenti** (HDI, Sparkasse …) e **tipi di documento** (fattura, contratto …).
+- Ogni etichetta ha una **regola di assegnazione**: appresa (automatica), parole, frase esatta o espressione regolare. Da queste nascono i suggerimenti.
+- Modificare, unire, eliminare: [Impostazioni › Archiviazione](/settings/filing).
+`,"./it/install.md":`# App sul telefono
+
+Docs è un'app web (PWA): aprila nel browser e scegli **Aggiungi a schermata Home**.
+
+- **A casa:** apri l'indirizzo nella rete di casa e installa; le scansioni fatte fuori aspettano in coda.
+- **Fuori casa con una VPN:** l'app completa ovunque.
+- **App di invio:** il tuo link di invio come app a sé – solo scansionare e inviare.
+- Sul telefono: in basso Pila, Documenti, Scansiona, Attività e **Altro** (contratti e conti, impostazioni, aiuto).
+`,"./it/languages.md":"# Lingue\n\nDocs parla inglese, tedesco, francese, spagnolo, italiano, cinese e giapponese. Cambia la lingua in [Impostazioni › Generale](/settings); senza una scelta Docs segue il browser.\n\n## Aggiungere una lingua\n\nOgni lingua è un file con tutti i testi e una cartella con l'aiuto:\n\n- `frontend/src/locales/<code>.json` – copia `en.json`, traduci i valori, lascia le chiavi. I testi mancanti vengono mostrati in inglese.\n- `frontend/src/help/<code>/<topic>.md` – un file per ogni argomento dell'aiuto, la prima riga `# Title` è il titolo. Gli argomenti mancanti vengono mostrati in inglese.\n- `npm run check-i18n` controlla chiavi, segnaposto e forme plurali; `--strict` segnala come errore anche i testi mancanti.\n\nLa nuova lingua compare da sola nel menu e viene caricata solo quando qualcuno la sceglie.\n\n## Segnaposto e plurali\n\n- `{0}`, `{1}` vengono compilati dal programma e devono restare.\n- I plurali seguono le regole della lingua: `{0, plural, one {# page} other {# pages}}`. Le lingue con più forme aggiungono `few`, `many` …; le lingue senza plurale (cinese, giapponese) hanno bisogno solo di `other`. `#` è il numero.\n- Date, importi e dimensioni vengono formattati dal browser per la lingua – niente da tradurre.\n","./it/mail.md":`# Mail a Docs, link di invio
+
+**Indirizzi di invio mail:** invia documenti a \`tag1+tag2+name@docs.example.com\`. Le parti diventano tag (gli errori di battitura vengono riconosciuti), l'ultima parte può essere una persona, una parte può anche essere uno spazio (ad esempio famiglia). Le parole sconosciute vengono solo suggerite.
+
+- Sono accettati solo i mittenti registrati per te.
+- Due modi: una casella catch-all via IMAP – nessuna porta aperta – oppure il ricevitore di posta di Docs (profilo Compose *mx*).
+
+**Link di invio:** il tuo link personale apre l'**app di invio** – scansione con raddrizzamento e caricamento, nient'altro. Ideale fuori casa quando è aperta solo la porta di invio. Sul telefono scegli "Aggiungi a schermata Home".
+`,"./it/paper.md":`# Originali cartacei (ASN, scatole)
+
+I fogli che conservi ricevono un **numero di archivio (ASN)** e sono tenuti rigorosamente in ordine di numero – l'ordine per argomento sta in Docs.
+
+- Metti un'etichetta "ASN 00123" sulla prima pagina prima della scansione: Docs legge il numero. Oppure premi **Conserva il foglio** su un documento – Docs assegna il numero successivo.
+- **Scatole:** una scatola (come fileee), per anno, per tipo o regole tue (ad esempio tag Auto → scatola Auto).
+- **Etichette** in PDF per i fogli più comuni, una **data di distruzione** con promemoria.
+- Impostazioni: [Archiviazione › Carta](/settings/filing).
+`,"./it/people.md":`# Persone e spazi
+
+Ogni persona ha uno **spazio personale**; le **entità** (famiglia, azienda) hanno dei membri. Ogni spazio può essere condiviso in lettura o in scrittura, e ogni documento appartiene a un solo spazio. Senza accesso (DOCS_AUTH=none) Docs funziona per una sola persona. Impostazioni: [Generale](/settings).
+`,"./it/reminders.md":`# Promemoria
+
+In [Impostazioni › Promemoria](/settings/reminders) scegli dove ti raggiungono i promemoria: e-mail, push sul telefono, Telegram, WhatsApp, ntfy, webhook. C'è anche un **calendario sottoscritto** per il telefono con tutte le scadenze aperte e i termini dei contratti.
+
+- Telegram, WhatsApp, ntfy e i webhook passano da server di altri; per questo lì i messaggi sono **brevi** per impostazione predefinita (senza titolo, importo o nomi).
+- Negli spazi con più persone il promemoria arriva a tutti quelli che possono scrivere, ognuno sui propri canali.
+- Anche un backup pianificato non riuscito raggiunge così gli amministratori.
+`,"./it/scan.md":`# Scansionare con telefono e PC
+
+In [Scansiona](/scan) fotografi la carta; Docs trova gli angoli, raddrizza e ritaglia. Puoi regolare la cornice con la lente e scegliere un filtro (colore, grigio, bianco e nero). Più pagine diventano un unico PDF.
+
+- **Scatta foto** apre la fotocamera del telefono (nelle viste incorporate a volte la galleria).
+- **Fotocamera dal vivo** mostra l'immagine della fotocamera direttamente nella pagina e resta aperta per più pagine.
+- **Sul PC:** trascina le foto nel riquadro o usa la webcam.
+- Senza connessione le scansioni aspettano in coda sul dispositivo e vengono caricate dopo.
+- Le foto originali sono conservate accanto al PDF; i loro metadati (EXIF) solo se lo scegli.
+`,"./it/security.md":`# Sicurezza e raggiungibilità
+
+- **Sandbox (facoltativa):** controlla e legge ogni file che arriva da fuori in un proprio container senza internet, database né archivio. Se non risponde, il file va in quarantena.
+- **Solo la porta di invio pubblica (facoltativo):** da fuori è raggiungibile solo l'invio; l'app vera e propria resta nella rete di casa.
+- **App completa fuori casa:** tramite una VPN (Fritzbox, WireGuard, Tailscale) – così nient'altro è pubblico.
+- Gli originali non vengono mai modificati; ogni modifica è nel registro (con una catena di checksum).
+`,"./it/stack.md":`# Pila e archiviazione
+
+La pila è l'ingresso: ogni nuovo documento non ancora archiviato. Docs legge il testo (livello di testo, altrimenti riconoscimento del testo) e suggerisce titolo, data, importo, scadenza, corrispondente, tipo e tag. Ogni suggerimento dice se è stato **trovato nel testo** o se va **verificato**.
+
+- **↵** prendi i suggerimenti e archivia, **→** dopo, **←** indietro, le cifre **1–9** prendono singoli suggerimenti di tag.
+- Sul telefono scorri a destra = archivia, scorri a sinistra = dopo.
+- Le parole sconosciute non vengono mai create di nascosto; i nuovi tag compaiono solo quando li prendi.
+`,"./it/start.md":`# Per iniziare
+
+Docs custodisce i tuoi documenti cartacei e i tuoi file. Tutto ciò che è nuovo arriva prima nella **pila**; lì controlli i suggerimenti e archivi. Ritrovi le cose con **ricerca, tag e viste** – non ci sono cartelle.
+
+- **Portare dentro:** il pulsante Carica, trascinare file nella finestra, scansionare con il telefono, inviare una mail al tuo indirizzo, una casella di posta, una cartella di rete o un'importazione da Paperless-ngx o Papra.
+- **Archiviare:** nella [pila](/) prendi i suggerimenti (tasto ↵) o correggili.
+- **Trovare:** ricerca in alto – anche come domanda ("Quando scade l'assicurazione dell'auto?") – oppure apri una vista in [Documenti](/documents).
+- **Fare:** [Attività](/tasks) mostra cosa è in scadenza (ad esempio fatture non pagate con una scadenza).
+`,"./it/workflows.md":`# Flussi di lavoro e attività
+
+I flussi di lavoro sono una cassetta degli attrezzi: **quando** succede qualcosa **e** valgono delle condizioni, **allora** partono delle azioni. Configurali in [Impostazioni › Flussi di lavoro](/settings/workflows).
+
+- **Eventi:** arriva un documento, viene archiviato, viene impostato un tag, si avvicina una data, un ritmo (ogni giorno, ogni settimana, ogni mese), un pulsante.
+- **Azioni:** aggiungere o rimuovere tag, impostare un campo (ad esempio today, today+14, il suggerimento), ricordare, scrivere nel registro.
+- **Pulsanti** (ad esempio "Pagato") compaiono su ogni documento a cui si adattano le loro condizioni – anche come link nei promemoria.
+- Modelli già pronti: *Riconosci fattura, Ricorda prima della scadenza, Pagato*; disattivati *Documenti non elaborati* e *Distruggi il foglio*.
+`,"./ja/accounts.md":`# 契約と口座
+
+[契約と口座](/accounts) では、契約に関するものを Docs がまとめます: **口座、ローン、年金、保険、貯蓄**。
+
+- **文書:** 契約番号または IBAN が記載された文書は自動的にその契約に属します。それ以外の文書は手動でリンクできます。
+- **推移:** 文書から読み取った値です – 明細書ごとの残高、年次通知ごとの年金見込額、ローンの年次明細ごとの残債、解約返戻金。計算は行いません。本文から読み取った値は **提案** です（グラフでは中抜きの点）。明細書ファイルからの残高はすぐに確定されます。
+- **期限:** 解約期限と契約終了日はスマートフォンのカレンダーに表示され、リマインダーになります。
+
+## 口座
+
+口座は種類が「口座」の契約です。その値は明細書から得た **最新の残高** です。取引は **明細書ファイル**（CAMT.053/052、MT940、オンラインバンキングの CSV）から取り込みます。Docs が銀行に接続することはありません。
+
+- 取り込み後、Docs はどの取引がどの未払いの請求書に対応するかを提案します（金額、請求書番号、IBAN、名前、日付）。**提案のみです:** あなたが確定すると、請求書が支払済みになります。
+- 「文書なし」には、領収書のない取引が一覧表示されます。文書をリンクするか、「文書不要」にしてください。
+- **振込:** 未払いの請求書にチェックを付けて確認し、**pain.001** ファイルを作成して、オンラインバンキングにアップロードします。
+- **GiroCode:** 未払いの請求書ごとに、バンキングアプリ用の QR コードが表示されます。
+- **IBAN チェック:** チェックディジット、桁数、銀行（ドイツ連邦銀行の銀行コード一覧を使用）、過去の履歴を確認します – 既知の取引先の IBAN が突然変わった場合、Docs が警告します。実際の受取人確認は銀行が行います。
+`,"./ja/ai.md":`# AI とエージェント（サブスクリプション）
+
+[設定 › AI](/settings/ai) では、用途ごとにサービスを選びます: **候補、質問、文字認識、意味検索**。
+
+- ローカル（Compose）、Ollama、Claude、OpenAI、Mistral、Gemini、OpenRouter、または独自のサービス。
+- **エージェント（サブスクリプション）:** API キーの代わりに、あなたのサブスクリプションで Claude Code、Codex または OpenCode を使います。インストールとサインインは設定画面で直接行えます（クリックできるリンク付きのターミナル）。エージェントはシェルやファイルにアクセスできません。サブスクリプションは個人用です。
+- ネットワーク外のサービスは、文書の内容がそこへ送られることをあなたが確認した後にのみ動作します。
+`,"./ja/documents.md":`# 検索、絞り込み、質問
+
+[文書](/documents) では、まず **ビュー** がタイルで表示されます: 標準で *要対応、未払い、最近保管、今年の税務、契約と保険、銀行の明細書、紙の原本、ゴミ箱* – さらに独自のビューも表示されます。
+
+- 上部の **検索**: 語句、意味、またはその両方で検索します。入力が質問のように見える場合は、AI が検索結果の上に出典 [1]、[2] 付きで回答します。
+- 左側の **フィルター**（スマートフォンでは「フィルター」ボタン）: ステータス、タググループ、取引先、種類、ボックス。複数のフィルターを組み合わせられます。
+- **ビューとして保存** すると、検索とフィルターが新しいタイルになります。タイルは並べ替えたり非表示にしたりできます（「ビューを編集」）。
+- **エクスポート** すると、原本を一覧（CSV）付きの ZIP でダウンロードできます。
+`,"./ja/filing.md":`# タグ、取引先、種類
+
+整理はラベルだけで行います。文書は付いている **すべての** タグから見つかります。
+
+- グループ付きの **タグ**（例: *分野*: 家、車、保険）と **ステータス**（要対応、完了、重要、未払い、支払済み、税務用）。
+- **取引先**（HDI、Sparkasse …）と **文書の種類**（請求書、契約 …）。
+- すべてのラベルには **割り当てルール** があります: 学習（自動）、語句、完全一致、または正規表現。候補はこれらから作られます。
+- 編集、統合、削除: [設定 › 分類](/settings/filing)。
+`,"./ja/install.md":`# スマートフォンのアプリ
+
+Docs は Web アプリ（PWA）です: ブラウザーで開き、**ホーム画面に追加** を選んでください。
+
+- **自宅で:** 自宅のネットワークでアドレスを開いてインストールします。外出先でのスキャンはキューで待機します。
+- **外出先で VPN を使う場合:** どこでもすべての機能を使えます。
+- **受付アプリ:** 受付リンクを独立したアプリとして使えます – スキャンと送信のみです。
+- スマートフォンでは、下部にスタック、文書、スキャン、タスク、**その他**（契約と口座、設定、ヘルプ）が表示されます。
+`,"./ja/languages.md":"# 言語\n\nDocs は英語、ドイツ語、フランス語、スペイン語、イタリア語、中国語、日本語に対応しています。言語は [設定 › 一般](/settings) で変更できます。選択しない場合、Docs はブラウザーの言語に従います。\n\n## 言語の追加\n\n各言語は、すべてのテキストを含むファイル 1 つと、ヘルプ用のフォルダー 1 つで構成されます:\n\n- `frontend/src/locales/<code>.json` – `en.json` をコピーし、値を翻訳します。キーはそのままにしてください。翻訳されていないテキストは英語で表示されます。\n- `frontend/src/help/<code>/<topic>.md` – ヘルプのトピックごとに 1 ファイル。1 行目の `# Title` がタイトルになります。翻訳されていないトピックは英語で表示されます。\n- `npm run check-i18n` はキー、プレースホルダー、複数形をチェックします。`--strict` を付けると、翻訳されていないテキストもエラーになります。\n\n新しい言語は自動的にメニューに表示され、誰かが選んだときにだけ読み込まれます。\n\n## プレースホルダーと複数形\n\n- `{0}`、`{1}` はプログラムが値を埋め込むため、そのまま残してください。\n- 複数形はその言語の規則に従います: `{0, plural, one {# page} other {# pages}}`。形が多い言語では `few`、`many` … を追加します。複数形のない言語（中国語、日本語）では `other` だけで十分です。`#` は数値です。\n- 日付、金額、サイズはブラウザーがその言語に合わせて書式設定するため、翻訳は不要です。\n","./ja/mail.md":`# メールで Docs へ送信、受付リンク
+
+**メール取り込みアドレス:** 文書を \`tag1+tag2+name@docs.example.com\` に送ります。各部分がタグになり（入力ミスも認識されます）、最後の部分には人を、いずれかの部分にはスペース（例: 世帯）を指定できます。不明な語は提案されるだけです。
+
+- あなた用に登録された送信者からのメールだけが受け付けられます。
+- 方法は 2 つあります: IMAP 経由のキャッチオールメールボックス – 開放ポート不要 – または Docs 独自のメール受信機能（Compose プロファイル *mx*）。
+
+**受付リンク:** 個人用のリンクで **受付アプリ** が開きます – 補正付きのスキャンとアップロードのみができます。受付ポートだけが公開されている外出先に最適です。スマートフォンでは「ホーム画面に追加」を選んでください。
+`,"./ja/paper.md":`# 紙の原本（ASN、ボックス）
+
+保管する紙には **アーカイブ通し番号（ASN）** が付き、厳密に番号順で保管されます – テーマ別の整理は Docs の中で行います。
+
+- スキャン前に 1 ページ目に「ASN 00123」のラベルを貼ると、Docs が番号を読み取ります。または文書で **紙を保管** を押すと、Docs が次の番号を付与します。
+- **ボックス:** 1 つのボックス（fileee と同様）、年別、種類別、または独自ルール（例: タグ「車」→ ボックス「車」）。
+- 一般的なシート用の **ラベル** を PDF で作成でき、リマインダー付きの **廃棄日** も設定できます。
+- 設定: [分類 › 紙](/settings/filing)。
+`,"./ja/people.md":`# ユーザーとスペース
+
+各ユーザーには **個人スペース** があり、**組織**（世帯、会社）にはメンバーがいます。各スペースは閲覧用または編集用に共有でき、すべての文書はいずれか 1 つのスペースに属します。サインインなし（DOCS_AUTH=none）の場合、Docs は 1 人用として動作します。設定: [一般](/settings)。
+`,"./ja/reminders.md":`# リマインダー
+
+[設定 › リマインダー](/settings/reminders) では、リマインダーの通知先を選びます: メール、スマートフォンへのプッシュ通知、Telegram、WhatsApp、ntfy、Webhook。さらに、未処理のすべての期日と契約の期限を含む、スマートフォン用の **カレンダー購読** もあります。
+
+- Telegram、WhatsApp、ntfy、Webhook は他者のサーバーを経由します。そのため、これらのメッセージは既定で **簡潔** です（タイトル、金額、名前なし）。
+- 複数のユーザーがいるスペースでは、編集権限を持つ全員が、それぞれ自分のチャネルでリマインダーを受け取ります。
+- 定期バックアップが失敗した場合も、この方法で管理者に通知されます。
+`,"./ja/scan.md":`# スマートフォンと PC でのスキャン
+
+[スキャン](/scan) で紙を撮影すると、Docs が四隅を検出し、補正して切り抜きます。枠は拡大鏡で調整でき、フィルター（カラー、グレー、白黒）を選べます。複数のページは 1 つの PDF になります。
+
+- **写真を撮る** でスマートフォンのカメラが開きます（埋め込み表示ではギャラリーが開くことがあります）。
+- **ライブカメラ** はカメラの映像をページ内に直接表示し、複数ページの撮影中も開いたままです。
+- **PC では:** 写真を枠内にドラッグするか、Web カメラを使います。
+- 接続がない場合、スキャンは端末上のキューで待機し、後でアップロードされます。
+- 元の写真は PDF と一緒に保存されます。そのメタデータ（EXIF）は、選択した場合のみ保存されます。
+`,"./ja/security.md":`# セキュリティと公開範囲
+
+- **サンドボックス（任意）:** 外部からのすべてのファイルを、インターネット、データベース、ストレージのない専用コンテナーで検査し、読み取ります。応答がない場合、ファイルは隔離されます。
+- **受付ポートのみ公開（任意）:** 外部からは受付だけにアクセスでき、アプリ本体は自宅のネットワーク内にとどまります。
+- **外出先ですべての機能を使う:** VPN（Fritzbox、WireGuard、Tailscale）経由 – その場合、それ以外は何も公開されません。
+- 原本は決して変更されません。すべての変更はログに記録されます（チェックサムチェーン付き）。
+`,"./ja/stack.md":`# スタックと保管
+
+スタックは入口です: まだ保管されていない新しい文書がすべてここにあります。Docs はテキストを読み取り（テキストレイヤー、なければ文字認識）、タイトル、日付、金額、期日、取引先、種類、タグを提案します。各候補には、**本文で検出** されたものか **要確認** かが表示されます。
+
+- **↵** で候補を採用して保管、**→** で後で、**←** で戻る、数字 **1–9** で個々のタグ候補を採用します。
+- スマートフォンでは、右にスワイプ = 保管、左にスワイプ = 後で。
+- 不明な語が黙って作成されることはありません。新しいタグは、あなたが採用したときにだけ追加されます。
+`,"./ja/start.md":`# はじめに
+
+Docs はあなたの紙の書類とファイルを保管します。新しいものはすべてまず **スタック** に届き、そこで候補を確認して保管します。探すときは **検索、タグ、ビュー** を使います – フォルダーはありません。
+
+- **取り込む:** アップロードボタン、ウィンドウへのファイルのドラッグ、スマートフォンでのスキャン、自分のアドレスへのメール、メールボックス、ネットワークフォルダー、または Paperless-ngx や Papra からのインポート。
+- **保管する:** [スタック](/) で候補を採用する（↵ キー）か、修正します。
+- **探す:** 上部で検索します – 質問形式でも可能です（「自動車保険はいつ終わる？」）– または [文書](/documents) でビューを開きます。
+- **対応する:** [タスク](/tasks) に期日が来たものが表示されます（例: 期日のある未払いの請求書）。
+`,"./ja/workflows.md":`# ワークフローとタスク
+
+ワークフローは道具箱です: 何かが起きた **とき**、**かつ** 条件を満たすと、アクションを **実行** します。設定は [設定 › ワークフロー](/settings/workflows) で行います。
+
+- **トリガー:** 文書が届く、保管される、タグが付く、日付が近づく、定期的（毎日、毎週、毎月）、ボタン。
+- **アクション:** タグの追加・削除、フィールドの設定（例: today、today+14、候補）、リマインド、ログへの記録。
+- **ボタン**（例: 「支払済み」）は、条件に合うすべての文書に表示されます – リマインダー内のリンクとしても表示されます。
+- 標準のテンプレート: *請求書を検出、期日前にリマインド、支払済み*。無効になっているもの: *未処理の文書*、*紙の廃棄*。
+`,"./zh/accounts.md":`# 合同和账户
+
+在 [合同和账户](/accounts) 下，Docs 收集属于某个合同的一切：**账户、贷款、养老金、保险、储蓄**。
+
+- **文档：** 凡是提到合同编号或 IBAN 的内容都会自动归属于它；其他文档可以手动关联。
+- **历史：** 来自文档的数值——每份对账单的余额、每份年度通知中的预期养老金、每份年度贷款对账单中的剩余债务、退保价值。不做任何计算；从文本中读到的数值是**提议**（图表中的空心点），来自对账单文件的余额会立即确认。
+- **期限：** 解约截止日和合同结束日会进入手机日历并成为提醒。
+
+## 账户
+
+账户是种类为“账户”的合同。它的数值是对账单中的**最近已知余额**。交易来自**对账单文件**（CAMT.053/052、MT940、网上银行导出的 CSV）。Docs 从不连接银行。
+
+- 导入后，Docs 会提议哪笔交易对应哪张未付发票（金额、发票号、IBAN、名称、日期）。**只是提议：** 由你确认，发票随后标为已付款。
+- “无文档”列出缺少收据的交易；关联一份文档，或标记为“无需文档”。
+- **转账：** 勾选未付发票，核对后创建 **pain.001** 文件，上传到你的网上银行。
+- **GiroCode：** 每张未付发票旁都有一个供银行应用扫描的二维码。
+- **IBAN 检查：** 校验位、长度、银行（借助德国联邦银行的银行代码列表）以及你的历史记录——当已知往来方突然使用新的 IBAN 时，Docs 会发出警告。真正的收款人核验由你的银行完成。
+`,"./zh/ai.md":`# AI 和代理（订阅）
+
+在 [设置 › AI](/settings/ai) 中，你可以为每项任务选择一个服务：**建议、提问、文字识别、语义搜索**。
+
+- 本地（Compose）、Ollama、Claude、OpenAI、Mistral、Gemini、OpenRouter 或你自己的服务。
+- **代理（订阅）：** 用你的订阅使用 Claude Code、Codex 或 OpenCode，而不是 API 密钥。可直接在设置中安装和登录（终端中有可点击的链接）。代理不能使用 shell，也不能访问文件。订阅是个人的。
+- 网络之外的服务只有在你确认文档内容会发送到那里之后才会运行。
+`,"./zh/documents.md":`# 搜索、筛选、提问
+
+[文档](/documents) 首先以磁贴形式显示你的**视图**：默认有 *待办、未付款、最近归档、今年报税、合同和保险、银行对账单、纸质原件、回收站*——外加你自己的视图。
+
+- 顶部的**搜索**：按字词、含义或两者兼用。如果输入像一个问题，AI 会在结果上方作答，并附上来源 [1]、[2]。
+- 左侧的**筛选**（手机上：“筛选”按钮）：状态、标签分组、往来方、类型、档案盒。多个筛选条件可以组合。
+- **保存为视图**会把搜索和筛选变成一个新磁贴。磁贴可以排序和隐藏（“编辑视图”）。
+- **导出**会将原件连同清单（CSV）打包为 ZIP 下载。
+`,"./zh/filing.md":`# 标签、往来方、类型
+
+秩序只来自标记。一个文档可以在它的**每个**标签下找到。
+
+- **标签**可以分组（例如 *领域*：房屋、汽车、保险），还有**状态**（待办、已完成、重要、未付款、已付款、报税）。
+- **往来方**（HDI、Sparkasse …）和**文档类型**（发票、合同 …）。
+- 每个标记都有一条**匹配规则**：学习（自动）、字词、精确短语或正则表达式。建议就来自这些规则。
+- 编辑、合并、删除：[设置 › 归档](/settings/filing)。
+`,"./zh/install.md":`# 手机上的应用
+
+Docs 是一个网页应用（PWA）：在浏览器中打开，然后选择**添加到主屏幕**。
+
+- **在家：** 在家庭网络中打开地址并安装；外出时的扫描件会在队列中等待。
+- **外出时通过 VPN：** 随处使用完整应用。
+- **投递应用：** 将你的投递链接作为独立应用——只能扫描和发送。
+- 在手机上：底部有 待归档、文档、扫描、任务 和**更多**（合同和账户、设置、帮助）。
+`,"./zh/languages.md":"# 语言\n\nDocs 支持英语、德语、法语、西班牙语、意大利语、中文和日语。可在 [设置 › 常规](/settings) 中更改语言；未选择时，Docs 跟随浏览器语言。\n\n## 添加语言\n\n每种语言是一个包含所有文本的文件和一个存放帮助的文件夹：\n\n- `frontend/src/locales/<code>.json`——复制 `en.json`，翻译值，保留键。缺少的文本以英语显示。\n- `frontend/src/help/<code>/<topic>.md`——每个帮助主题一个文件，第一行 `# Title` 是标题。缺少的主题以英语显示。\n- `npm run check-i18n` 检查键、占位符和复数形式；`--strict` 还会在缺少文本时报错。\n\n新语言会自动出现在菜单中，只有在有人选择它时才会加载。\n\n## 占位符和复数\n\n- `{0}`、`{1}` 由程序填入，必须保留。\n- 复数遵循该语言的规则：`{0, plural, one {# page} other {# pages}}`。复数形式更多的语言会添加 `few`、`many` …；没有复数的语言（中文、日语）只需要 `other`。`#` 是数字。\n- 日期、金额和大小由浏览器按语言格式化——无需翻译。\n","./zh/mail.md":`# 邮件发送到 Docs、投递链接
+
+**邮件投递地址：** 将文档发送到 \`tag1+tag2+name@docs.example.com\`。各部分会变成标签（能识别输入错误），最后一部分可以是一个人，某一部分也可以是一个空间（例如家庭）。未知的词只作为建议。
+
+- 只接受为你登记过的发件人。
+- 两种方式：通过 IMAP 的全收邮箱——无需开放端口——或 Docs 自带的邮件接收服务（Compose 配置 *mx*）。
+
+**投递链接：** 你的个人链接会打开**投递应用**——只能扫描（带校正）和上传，别无其他。非常适合外出时只开放了投递端口的情况。在手机上选择“添加到主屏幕”。
+`,"./zh/paper.md":`# 纸质原件（ASN、档案盒）
+
+你保留的纸质件会获得一个**档案序号（ASN）**，并严格按编号顺序存放——按主题的整理在 Docs 中完成。
+
+- 扫描前在第一页贴上“ASN 00123”标签：Docs 会读取编号。或者在文档上点**保留纸质件**——Docs 分配下一个编号。
+- **档案盒：** 一个档案盒（类似 fileee）、按年份、按类型或自定义规则（例如标签 汽车 → 档案盒 汽车）。
+- 适用于常见标签纸的 PDF **标签**，以及带提醒的**销毁日期**。
+- 设置：[归档 › 纸质件](/settings/filing)。
+`,"./zh/people.md":`# 人员和空间
+
+每个人都有一个**个人空间**；**团体**（家庭、公司）有成员。每个空间都可共享为只读或可写，每个文档属于一个空间。不登录时（DOCS_AUTH=none），Docs 供一人使用。设置：[常规](/settings)。
+`,"./zh/reminders.md":`# 提醒
+
+在 [设置 › 提醒](/settings/reminders) 中选择提醒送达你的方式：电子邮件、推送到手机、Telegram、WhatsApp、ntfy、Webhook。另外还有供手机使用的**日历订阅**，包含所有未完成的到期日和合同期限。
+
+- Telegram、WhatsApp、ntfy 和 Webhook 经由他人的服务器；因此那里的消息默认是**简短**的（不含标题、金额或姓名）。
+- 在多人空间中，每个有写权限的人都会通过各自的渠道收到提醒。
+- 计划备份失败时，也会通过这种方式通知管理员。
+`,"./zh/scan.md":`# 用手机和电脑扫描
+
+在 [扫描](/scan) 中拍摄纸张；Docs 会找到四角，自动校正和裁剪。你可以用放大镜调整边框，并选择滤镜（彩色、灰度、黑白）。多页合成一个 PDF。
+
+- **拍照**会打开手机相机（在嵌入视图中有时会打开相册）。
+- **实时相机**直接在页面中显示相机画面，并可保持打开以拍摄多页。
+- **在电脑上：** 将照片拖到区域中，或使用摄像头。
+- 没有网络时，扫描件会在设备上的队列中等待，稍后再上传。
+- 原始照片与 PDF 一起保存；只有在你选择时才保留其元数据（EXIF）。
+`,"./zh/security.md":`# 安全和访问范围
+
+- **沙箱（可选）：** 在独立的容器中检查和读取每个来自外部的文件，该容器没有互联网、数据库或存储。如果它没有响应，文件会进入隔离区。
+- **只公开投递端口（可选）：** 从外部只能访问投递功能；应用本身留在家庭网络中。
+- **外出时使用完整应用：** 通过 VPN（Fritzbox、WireGuard、Tailscale）——这样就没有其他内容对外公开。
+- 原件从不被修改；每次更改都记录在日志中（带校验和链）。
+`,"./zh/stack.md":`# 待归档和归档
+
+待归档是入口：所有尚未归档的新文档都在这里。Docs 读取文本（文本层，否则用文字识别），并建议标题、日期、金额、到期日、往来方、类型和标签。每条建议都会注明是**在文本中找到**的，还是需要**核对**。
+
+- **↵** 采用建议并归档，**→** 稍后，**←** 返回，数字 **1–9** 采用单个标签建议。
+- 在手机上向右滑 = 归档，向左滑 = 稍后。
+- 未知的词绝不会被悄悄创建；新标签只有在你采用时才会出现。
+`,"./zh/start.md":`# 入门
+
+Docs 保管你的纸质件和文件。所有新内容都会先进入**待归档**；你在那里核对建议并归档。你通过**搜索、标签和视图**查找内容——没有文件夹。
+
+- **导入：** 上传按钮、将文件拖入窗口、用手机扫描、发邮件到你的地址、邮箱、网络文件夹，或从 Paperless-ngx 或 Papra 导入。
+- **归档：** 在 [待归档](/) 中采用建议（按键 ↵）或进行更正。
+- **查找：** 在顶部搜索——也可以用问题（“车险什么时候到期？”）——或在 [文档](/documents) 下打开一个视图。
+- **处理：** [任务](/tasks) 显示到期事项（例如有到期日的未付发票）。
+`,"./zh/workflows.md":`# 工作流和任务
+
+工作流是一个工具箱：**当**某件事发生**且**条件满足时，**则**执行操作。在 [设置 › 工作流](/settings/workflows) 中设置。
+
+- **触发条件：** 有文档进来、被归档、设置了标签、日期临近、按周期（每天、每周、每月）、按钮。
+- **操作：** 添加或移除标签、设置字段（例如 today、today+14、建议值）、提醒、写入日志。
+- **按钮**（例如“已付款”）会出现在符合其条件的每个文档上——也会作为链接出现在提醒中。
+- 内置模板：*识别发票、到期前提醒、已付款*；默认关闭的有 *未处理的文档* 和 *销毁纸质件*。
+`});export{e as default};

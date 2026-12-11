@@ -1,9 +1,0 @@
-var e=`# Flussi di lavoro e attività
-
-I flussi di lavoro sono una cassetta degli attrezzi: **quando** succede qualcosa **e** valgono delle condizioni, **allora** partono delle azioni. Configurali in [Impostazioni › Flussi di lavoro](/settings/workflows).
-
-- **Eventi:** arriva un documento, viene archiviato, viene impostato un tag, si avvicina una data, un ritmo (ogni giorno, ogni settimana, ogni mese), un pulsante.
-- **Azioni:** aggiungere o rimuovere tag, impostare un campo (ad esempio today, today+14, il suggerimento), ricordare, scrivere nel registro.
-- **Pulsanti** (ad esempio "Pagato") compaiono su ogni documento a cui si adattano le loro condizioni – anche come link nei promemoria.
-- Modelli già pronti: *Riconosci fattura, Ricorda prima della scadenza, Pagato*; disattivati *Documenti non elaborati* e *Distruggi il foglio*.
-`;export{e as default};

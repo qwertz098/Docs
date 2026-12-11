@@ -10,11 +10,12 @@ export const TOPICS = [
 
 export type Topic = { id: string; title: string; body: string; sections: { id: string; title: string }[] }
 
-const files = import.meta.glob<string>('./*/*.md', { query: '?raw', import: 'default' })
+let texts: Promise<Record<string, string>> | null = null
+const load = () => (texts ??= import('./texts').then(m => m.default))
 const cache = new Map<string, Promise<Topic[]>>()
 
 export function slug(text: string): string {
-  return text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')
+  return text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')
 }
 
 function parse(id: string, raw: string): Topic {
@@ -26,8 +27,9 @@ function parse(id: string, raw: string): Topic {
 }
 
 async function read(lang: string, id: string): Promise<Topic | null> {
-  const f = files[`./${lang}/${id}.md`] ?? files[`./en/${id}.md`]
-  return f ? parse(id, await f()) : null
+  const all = await load()
+  const raw = all[`./${lang}/${id}.md`] ?? all[`./en/${id}.md`]
+  return raw ? parse(id, raw) : null
 }
 
 /** All topics in a language (English where a translation is missing), in the order of TOPICS. */
@@ -39,6 +41,3 @@ export function topics(lang: string): Promise<Topic[]> {
   }
   return p
 }
-
-/** Topic ids per language that exist as files (for the completeness check). */
-export const FILES = Object.keys(files)
