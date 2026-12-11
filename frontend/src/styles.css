@@ -443,3 +443,11 @@ input.field, select.field { min-width: 0; }
 }
 .tag-input { max-width: min(380px, 100%); }
 .tag-input input { min-width: 0; }
+
+/* CSV column mapping (bank statements) */
+.csvmap { flex-basis: 100%; }
+.csvmap fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.csvmap .table-wrap { overflow-x: auto; max-width: 100%; }
+.csvmap table { border-collapse: collapse; width: 100%; }
+.csvmap th, .csvmap td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.qrbill .kv { grid-template-columns: 2fr 1fr; }

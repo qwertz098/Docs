@@ -2,7 +2,7 @@
 // everywhere: errors carry the server's `detail` and `code`, an expired session (401) shows the sign-in over the
 // current page and then repeats the request, a forced password change (403 password_change_required) shows that
 // screen and repeats, and a failed connection marks the app offline (banner) without throwing the page away.
-import { t } from '../i18n'
+import { getLang, t } from '../i18n'
 
 export class ApiError extends Error {
   status: number
@@ -71,9 +71,19 @@ async function errorOf(r: Response): Promise<ApiError> {
   return new ApiError(r.status, detail, body, Number.isFinite(ra) && ra > 0 ? ra : undefined)
 }
 
+/** The app's language for texts the server makes, with the browser's region when it is the same language (de-AT:
+ * the server takes the country from it, e.g. for the tax year), then the browser's own list. */
+function acceptLanguage(): string {
+  const app = getLang()
+  const own = typeof navigator !== 'undefined' ? [...(navigator.languages ?? [navigator.language])].filter(Boolean) : []
+  const first = own.find(l => l.toLowerCase().split('-')[0] === app) ?? app
+  // English next: the server writes English and German, and English reads better than the browser's other languages
+  return [first, 'en;q=0.9', ...own.filter(l => l !== first).slice(0, 3).map((l, i) => `${l};q=${(0.8 - i * 0.1).toFixed(1)}`)].join(', ')
+}
+
 /** The raw response of a successful request; throws ApiError (with detail and code) or NetworkError. */
 export async function send(method: string, path: string, opts: Opts = {}, retried = false): Promise<Response> {
-  const headers: Record<string, string> = { ...(opts.headers ?? {}) }
+  const headers: Record<string, string> = { 'Accept-Language': acceptLanguage(), ...(opts.headers ?? {}) }
   let body: BodyInit | undefined
   if (opts.form) body = opts.form
   else if (opts.body !== undefined) { body = JSON.stringify(opts.body); headers['Content-Type'] = 'application/json' }

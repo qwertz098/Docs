@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError, type DocSummary } from '../api'
-import { GiroCode } from './Payment'
+import { GiroCode, QrBill } from './Payment'
+import { CsvMapping, type CsvMap, type CsvPreview } from './CsvMapping'
 import { confirmDialog } from '../components/Dialog'
 import { Load } from '../components/Load'
 import { changed } from '../lib/events'
@@ -15,10 +16,10 @@ import { useBusy, useLoad } from '../lib/hooks'
 import { toast, toastError } from '../lib/toast'
 import { t, type Key } from '../i18n'
 
-export type Account = { id: string; name: string; iban: string; bic?: string | null; holder?: string | null; balance?: number | null; balance_date?: string | null; bookings: number; unlinked: number; proposals: number; bank?: { name: string; place: string; bic?: string } | null }
-type LinkRow = { id: string; state: string; score: number; reasons: string[]; document_id: string; title: string; amount?: number | null }
+export type Account = { id: string; name: string; iban: string; bic?: string | null; holder?: string | null; currency: string; balance?: number | null; balance_date?: string | null; bookings: number; unlinked: number; proposals: number; bank?: { name: string; place?: string | null; bic?: string | null } | null; csv_mapping?: CsvMap | null }
+type LinkRow = { id: string; state: string; score: number; reasons: string[]; document_id: string; title: string; amount?: number | null; currency?: string }
 type Booking = { id: string; booking_date: string; amount: number; currency: string; name?: string | null; iban?: string | null; purpose?: string | null; status: string; links: LinkRow[] }
-type Candidate = { document_id: string; title: string; name: string; iban?: string | null; bic?: string | null; amount?: number | null; purpose: string; due_date?: string | null; prepared?: string | null;
+type Candidate = { document_id: string; title: string; name: string; iban?: string | null; bic?: string | null; amount?: number | null; currency: string; purpose: string; due_date?: string | null; prepared?: string | null; girocode: boolean; qrbill: boolean;
   report?: { ok: boolean; problem?: string | null; bank?: { name: string } | null; known_names: string[]; warnings: string[] } | null }
 type Batch = { id: string; filename: string; total: number; count: number; execution_date: string; created_at: string }
 
@@ -66,6 +67,7 @@ export function Bookings({ acc, reload }: { acc: Account; reload: () => void }) 
               <div className="row" style={{ gap: 8 }}>
                 <span className="small muted">{l.state === 'proposed' ? t('bankProposal') : '✓'}</span>
                 <Link to={`/documents/${l.document_id}`} className="grow" style={{ fontWeight: 600 }}>{l.title}</Link>
+                {l.amount != null && <span className="small mono muted">{fmtAmount(l.amount, l.currency)}</span>}
                 {l.state === 'proposed' && <>
                   <button className="btn sm primary" disabled={busy} onClick={() => decide(l.id, true)}>{t('confirm')}</button>
                   <button className="btn sm" disabled={busy} onClick={() => decide(l.id, false)}>{t('reject')}</button>
@@ -133,14 +135,15 @@ export function Transfers({ accounts }: { accounts: Account[] }) {
           const x = pick[c.document_id]; if (!x) return null
           const rep = c.report
           const amountBad = Number.isNaN(parseAmount(x.amountText))
+          const euro = c.currency === 'EUR'
           return (
             <div key={c.document_id} className="card col" style={{ gap: 8, padding: 12 }}>
               <div className="row">
-                <input type="checkbox" checked={x.on} disabled={!rep?.ok} onChange={e => set(c.document_id, { on: e.target.checked })} aria-label={c.title} />
+                <input type="checkbox" checked={x.on} disabled={!rep?.ok || !euro} onChange={e => set(c.document_id, { on: e.target.checked })} aria-label={c.title} />
                 <Link to={`/documents/${c.document_id}`} className="grow" style={{ fontWeight: 600 }}>{c.title}</Link>
                 {c.due_date && <span className="small muted">{t('due')} {fmtDate(c.due_date)}</span>}
                 {c.prepared && <span className="chip small">{t('bankPrepared')} {fmtDate(c.prepared)}</span>}
-                <button className="btn ghost" aria-expanded={qr === c.document_id} onClick={() => setQr(qr === c.document_id ? null : c.document_id)} title={t('bankQr')}>▦ QR</button>
+                {(c.girocode || c.qrbill) && <button className="btn ghost" aria-expanded={qr === c.document_id} onClick={() => setQr(qr === c.document_id ? null : c.document_id)} title={c.girocode ? t('bankQr') : t('bankQrBill')}>▦ QR</button>}
               </div>
               <div className="row">
                 <input className="field" style={{ width: 220 }} value={x.name} onChange={e => set(c.document_id, { name: e.target.value })} aria-label={t('bankPayee')} placeholder={t('bankPayee')} />
@@ -149,17 +152,20 @@ export function Transfers({ accounts }: { accounts: Account[] }) {
                 <input className="field grow" style={{ minWidth: 160 }} value={x.purpose} onChange={e => set(c.document_id, { purpose: e.target.value })} aria-label={t('bankPurpose')} />
               </div>
               {amountBad && <div className="small warn">{t('amountInvalid', x.amountText)}</div>}
+              {!euro && <div className="small muted">{t('bankNotEuro', c.currency)}</div>}
               {rep && <div className="small">{rep.ok ? <span className="ok">✓ {t('iban')} {rep.bank ? `· ${rep.bank.name}` : ''}{rep.known_names.length ? ` · ${t('bankKnownAs')} ${rep.known_names.join(', ')}` : ''}</span> : <span className="warn">✗ {rep.problem}</span>}</div>}
               {!rep && <div className="small warn">{t('bankNoIban')}</div>}
               {rep?.warnings.map(w => <div key={w} className="small warnbox">⚠ {w}</div>)}
-              {qr === c.document_id && <GiroCode id={c.document_id} name={x.name} iban={x.iban ?? ''} amount={parseAmount(x.amountText) ?? undefined} purpose={x.purpose} />}
+              {qr === c.document_id && (c.girocode
+                ? <GiroCode id={c.document_id} name={x.name} iban={x.iban ?? ''} amount={parseAmount(x.amountText) ?? undefined} purpose={x.purpose} />
+                : <QrBill id={c.document_id} name={x.name} iban={x.iban ?? ''} amount={parseAmount(x.amountText) ?? undefined} currency={c.currency} message={x.purpose} />)}
             </div>
           )
         })}
         {cands.length > 0 && (
           <div className="card row" style={{ position: 'sticky', bottom: 0 }}>
             <select className="field" style={{ width: 230 }} value={acc} onChange={e => setAcc(e.target.value)} aria-label={t('bankFrom')}>
-              {accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.iban.slice(-6)}</option>)}
+              {accounts.filter(a => (a.currency || 'EUR') === 'EUR').map(a => <option key={a.id} value={a.id}>{a.name} · {a.iban.slice(-6)}</option>)}
             </select>
             <label className="row small">{t('bankExecution')} <input className="field" type="date" style={{ width: 160 }} value={date} onChange={e => setDate(e.target.value)} /></label>
             <select className="field" style={{ width: 170 }} value={version} onChange={e => setVersion(e.target.value)} aria-label={t('bankFormat')}>
@@ -181,38 +187,63 @@ export function Transfers({ accounts }: { accounts: Account[] }) {
   )
 }
 
+const CURRENCIES = ['EUR', 'CHF', 'GBP', 'USD', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'ISK', 'JPY', 'CNY', 'CAD', 'AUD']
+
 /** A new account (one's own IBAN): statements are imported into it. */
 export function AccountForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
-  const [nu, setNu] = useState({ name: '', iban: '', holder: '' })
+  const [nu, setNu] = useState({ name: '', iban: '', holder: '', currency: 'EUR' })
   const [busy, run] = useBusy()
   return (
-    <form className="card col" style={{ gap: 6, maxWidth: 420 }} onSubmit={e => { e.preventDefault(); run(async () => { await http.post('/accounts', nu); setNu({ name: '', iban: '', holder: '' }); onDone() }, t('saved')) }}>
+    <form className="card col" style={{ gap: 6, maxWidth: 420 }} onSubmit={e => { e.preventDefault(); run(async () => { await http.post('/accounts', nu); setNu({ name: '', iban: '', holder: '', currency: 'EUR' }); onDone() }, t('saved')) }}>
       <input className="field" autoFocus value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} placeholder={t('bankAccountName')} aria-label={t('name')} />
       <input className="field mono" value={nu.iban} onChange={e => setNu({ ...nu, iban: e.target.value })} placeholder={t('iban')} aria-label={t('iban')} />
       <input className="field" value={nu.holder} onChange={e => setNu({ ...nu, holder: e.target.value })} placeholder={t('bankHolder')} aria-label={t('bankHolder')} />
-      <div className="row"><button className="btn sm primary" disabled={busy || !nu.name || !nu.iban}>{t('create')}</button>{onCancel && <button type="button" className="btn sm ghost" onClick={onCancel}>{t('back')}</button>}</div>
+      <label className="f">{t('bankCurrency')}
+        <input className="field mono" list="currencies" maxLength={3} style={{ width: 110 }} value={nu.currency} onChange={e => setNu({ ...nu, currency: e.target.value.toUpperCase() })} />
+        <datalist id="currencies">{CURRENCIES.map(c => <option key={c} value={c} />)}</datalist>
+      </label>
+      <div className="row"><button className="btn sm primary" disabled={busy || !nu.name || !nu.iban || nu.currency.length !== 3}>{t('create')}</button>{onCancel && <button type="button" className="btn sm ghost" onClick={onCancel}>{t('back')}</button>}</div>
     </form>
   )
 }
 
-/** Import a statement file (CAMT, MT940, CSV) into an account. */
+/** Import a statement file (CAMT, MT940, CSV) into an account. A CSV whose layout Docs does not know asks for the
+ * columns once (CsvMapping); they are remembered for the account. */
 export function StatementImport({ acc, onDone }: { acc: Account; onDone: () => void }) {
   const [busy, run] = useBusy()
+  const [mapping, setMapping] = useState<{ file: File; preview?: CsvPreview | null } | null>(null)
+  const done = (j: { new: number; duplicates: number; proposals: number }) => { setMapping(null); toast(t('bankImported', j.new, j.duplicates, j.proposals)); onDone(); changed('docs', 'counts') }
   const upload = (file: File) => run(async () => {
     const form = new FormData(); form.append('file', file, file.name)
-    const j = await http.form<{ new: number; duplicates: number; proposals: number }>(`/accounts/${acc.id}/import`, form)
-    toast(t('bankImported', j.new, j.duplicates, j.proposals)); onDone(); changed('docs', 'counts')
+    try {
+      done(await http.form<{ new: number; duplicates: number; proposals: number }>(`/accounts/${acc.id}/import`, form))
+    } catch (e) {
+      if (e instanceof ApiError && (e.code === 'csv_mapping_needed' || (e.code === 'statement_unreadable' && e.body.csv === true))) {
+        if (e.code === 'statement_unreadable') toastError(e)
+        setMapping({ file, preview: (e.body.preview as CsvPreview | undefined) ?? null })
+        return
+      }
+      throw e
+    }
   })
-  return (
+  const forget = () => run(async () => { await http.post(`/accounts/${acc.id}/csv-mapping`, { mapping: null }); onDone() }, t('saved'))
+  return <>
     <label className="btn sm primary" title={t('bankImportHint')} aria-disabled={busy}>⬆ {busy ? t('processing') : t('bankImport')}
-      <input type="file" className="sr-only" disabled={busy} accept=".xml,.sta,.mt940,.940,.csv,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} />
+      <input type="file" className="sr-only" disabled={busy} accept=".xml,.sta,.mt940,.940,.csv,.txt,.tsv" onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} />
     </label>
-  )
+    {acc.csv_mapping && !mapping && <button className="btn sm ghost" disabled={busy} title={t('bankCsvRemembered')} onClick={forget}>{t('bankCsvForget')}</button>}
+    {mapping && <CsvMapping accountId={acc.id} file={mapping.file} first={mapping.preview} currency={acc.currency || 'EUR'} onImported={done} onCancel={() => setMapping(null)} />}
+  </>
 }
 
-/** Administration › Bank codes: the Bundesbank bank code file gives bank names and BICs for IBANs. */
+/** Administration › Bank codes: IBANs of all IBAN countries are checked with the built-in directory; for German IBANs
+ * the Bundesbank bank code file (optional) wins and adds the place. */
 export function BankCodes() {
-  const state = useLoad(() => http.get<{ blz_list: boolean }>('/accounts'), [])
+  const state = useLoad(async () => {
+    const [a, d] = await Promise.all([http.get<{ blz_list: boolean }>('/accounts'),
+      http.get<{ iban_countries: string[]; bank_countries: string[]; national_check: string[]; source?: string | null }>('/banking/directory')])
+    return { ...a, dir: d }
+  }, [])
   const [busy, run] = useBusy()
   const upload = (f: File) => run(async () => {
     const fd = new FormData(); fd.append('file', f, f.name)
@@ -221,9 +252,15 @@ export function BankCodes() {
   })
   return (
     <section className="col" style={{ gap: 12, maxWidth: 780 }}>
-      <h2>{t('bankCodes')}</h2>
-      <p className="small muted" style={{ margin: 0 }}>{t('bankBlzHint')}</p>
-      <Load state={state}>{s => <div className="small">{s.blz_list ? `✓ ${t('bankCodesPresent')}` : t('bankCodesMissing')}</div>}</Load>
+      <h2>{t('bankDirectory')}</h2>
+      <Load state={state}>{s => <>
+        <p className="small" style={{ margin: 0 }}>{t('bankDirectoryHint', s.dir.iban_countries.length, s.dir.national_check.join(', '), s.dir.bank_countries.length)}</p>
+        <p className="small muted mono" style={{ margin: 0 }}>{s.dir.bank_countries.join(' ')}</p>
+        {s.dir.source && <p className="small muted" style={{ margin: 0 }}>{s.dir.source}</p>}
+        <h2>{t('bankCodes')}</h2>
+        <p className="small muted" style={{ margin: 0 }}>{t('bankBlzHint')}</p>
+        <div className="small">{s.blz_list ? `✓ ${t('bankCodesPresent')}` : t('bankCodesMissing')}</div>
+      </>}</Load>
       <div className="row">
         <label className="btn primary" aria-disabled={busy}>⬆ {busy ? t('processing') : t('bankCodesUpload')}
           <input type="file" className="sr-only" accept=".txt" disabled={busy} onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} />
