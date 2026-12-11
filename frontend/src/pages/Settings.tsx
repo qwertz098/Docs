@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
 import { t, type Key } from '../i18n'
 import { toast } from '../ui'
+import { AiPage } from './Ai'
 import { FilingPage } from './Filing'
 import { RemindersPage } from './Reminders'
 import { WorkflowsPage } from './Workflows'
 
-const TABS: [string, Key][] = [['', 'general'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders']]
+const TABS: [string, Key][] = [['', 'general'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['ai', 'ai']]
 
 export function SettingsPage() {
   const { tab = '' } = useParams()
@@ -17,7 +18,7 @@ export function SettingsPage() {
       <nav className="row" aria-label={t('settings')}>
         {TABS.map(([k, label]) => <NavLink key={k} end to={`/settings${k ? '/' + k : ''}`} className={({ isActive }) => `btn ${isActive ? 'primary' : 'ghost'}`}>{t(label)}</NavLink>)}
       </nav>
-      {tab === 'filing' ? <FilingPage /> : tab === 'workflows' ? <WorkflowsPage /> : tab === 'reminders' ? <RemindersPage /> : <GeneralSettings />}
+      {tab === 'filing' ? <FilingPage /> : tab === 'workflows' ? <WorkflowsPage /> : tab === 'reminders' ? <RemindersPage /> : tab === 'ai' ? <AiPage /> : <GeneralSettings />}
     </section>
   )
 }

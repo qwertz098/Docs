@@ -6,8 +6,11 @@ name: docs
 
 services:
   docs:
-    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
-    build: .
+    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}${DOCS_IMAGE_SUFFIX:-}
+    build:
+      context: .
+      # runtime (default) or agent: the variant with Node.js for the agent (subscription), see Settings › AI
+      target: ${DOCS_BUILD_TARGET:-runtime}
     restart: unless-stopped
     env_file: .env
     environment:

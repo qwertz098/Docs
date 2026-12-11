@@ -36,8 +36,8 @@ AGENTS = {
         "login": ["claude-agent-acp", "--cli", "auth", "login", "--claudeai"],
         "logout": ["claude-agent-acp", "--cli", "auth", "logout"],
         "status": ["claude-agent-acp", "--cli", "auth", "status"],
-        "model_env": "ANTHROPIC_MODEL",
-        "models": ["", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+        "model_env": "",
+        "models": ["", "haiku", "sonnet", "opus", "fable"],  # the adapter's model choices (session config option)
     },
     "codex": {
         "label": "Codex (ChatGPT-Abo)",
@@ -198,11 +198,14 @@ class Acp:
             if self.agent["name"] == "claude":
                 meta["claudeCode"] = {"options": {"tools": ["ExitPlanMode"], "disallowedTools": CLAUDE_DISALLOWED, "strictMcpConfig": True}}
             params = {"cwd": str(home() / "home"), "mcpServers": mcp, "_meta": meta}
-            if system and (self.caps.get("sessionCapabilities") or {}).get("systemPrompt"):
-                params["systemPrompt"] = system
-            elif system and self.agent["name"] != "claude":  # agents without a system prompt field get it in front of the text
+            if system and self.agent["name"] != "claude":  # agents without a system prompt field get it in front of the text
                 text = f"{system}\n\n---\n\n{text}"
-            sid = self.call("session/new", params, timeout=120)["sessionId"]
+            res = self.call("session/new", params, timeout=120)
+            sid = res["sessionId"]
+            for opt in res.get("configOptions") or []:  # model chosen in Settings › AI, if the agent offers it
+                want = self.agent.get("model")
+                if opt.get("id") == "model" and want and want != opt.get("currentValue") and any(o.get("value") == want for o in opt.get("options", [])):
+                    self.call("session/set_config_option", {"sessionId": sid, "configId": "model", "value": want}, timeout=60)
             self.chunks[sid] = []
             self.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": text}]}, timeout=timeout)
             return "".join(self.chunks.pop(sid, [])).strip()

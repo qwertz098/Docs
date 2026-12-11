@@ -14,7 +14,7 @@ COPY backend/requirements.txt ./
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
-FROM python:3-slim
+FROM python:3-slim AS runtime
 # Tesseract (Apache-2.0) for light OCR on small machines; German and English data.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
@@ -30,3 +30,17 @@ USER docs
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4).status == 200 else 1)"]
 CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*"]
+
+# Variant with Node.js for the agent (subscription): Settings › AI installs Claude Code, Codex or OpenCode into
+# /data/agent at the owner's request; the agent packages themselves are never part of this image.
+# Build: docker compose build with DOCS_BUILD_TARGET=agent (tag suffix -agent).
+FROM runtime AS agent
+USER root
+COPY --from=node:lts-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:lts-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node --version && npm --version
+USER docs
+
+FROM runtime

@@ -59,6 +59,7 @@ set "DOCS_BIND=127.0.0.1"
 if exist "start.env" (
   for /f "usebackq eol=# tokens=1* delims==" %%A in ("start.env") do set "%%A=%%B"
 )
+if not defined DOCS_INTERNAL_URL set "DOCS_INTERNAL_URL=http://127.0.0.1:%DOCS_PORT%"
 if not exist "%DOCS_DATA_DIR%" mkdir "%DOCS_DATA_DIR%"
 where tesseract >nul 2>&1
 if errorlevel 1 if not defined DOCS_OCR_URL echo [Docs] Tesseract not found: scans without a text layer stay without text for now.
