@@ -158,12 +158,19 @@ def test_tagging_from_pool_rules_learned_and_erp_source(client):
     y = upload(client, "spk3.txt", b"Kontoauszug Girokonto Saldo Buchungen Dezember", "text/plain")
     assert y["suggestions"]["correspondent"]["value"] == "Sparkasse"
     # the ERP tags over the API; Docs shows where it came from
-    e = client.post(f"{API}/documents/{y['id']}/tags", json={"add": ["Lieferschein"]}, headers={"X-Docs-Actor": "erp"}).json()
+    # the ERP tags over the API with its service token (S11: the actor header counts only with that token)
+    import os
+    os.environ["DOCS_SERVICE_TOKEN"] = "erp-service-token-0123456789"
+    try:
+        e = client.post(f"{API}/documents/{y['id']}/tags", json={"add": ["Lieferschein"]},
+                        headers={"X-Docs-Actor": "erp", "Authorization": "Bearer erp-service-token-0123456789"}).json()
+    finally:
+        del os.environ["DOCS_SERVICE_TOKEN"]
     assert [(t["name"], t["group"], t["source"]) for t in e["tags"]] == [("Lieferschein", "ERP", "erp")]
 
 
 def test_folder_source_with_subfolder_tags_and_move(client, tmp_path):
-    share = tmp_path / "scanner"
+    share = tmp_path / "consume" / "scanner"  # below the consume root (DOCS_CONSUME_ROOT in conftest)
     (share / "Auto").mkdir(parents=True)
     (share / "Auto" / "tuev.txt").write_bytes(b"TUeV Bericht Hauptuntersuchung bestanden")
     (share / "brief.txt").write_bytes(b"Brief der Stadt")

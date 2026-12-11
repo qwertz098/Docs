@@ -60,15 +60,16 @@ def test_intake_server_forwards(client, monkeypatch):
     monkeypatch.setenv("DOCS_INBOX_TOKEN", "secret")
     code = client.get(f"{API}/intake-link").json()["code"]
 
-    def fake(method):
-        def call(url, **kw):
-            path = url.split("/api/v1", 1)[1]
-            return client.request(method, "/api/v1" + path, headers=kw.get("headers"), files=kw.get("files"))
-        return call
-    monkeypatch.setattr(intake_server.httpx, "get", fake("GET"))
-    monkeypatch.setattr(intake_server.httpx, "post", fake("POST"))
+    class Docs:  # the internal listener, here the test app itself
+        def __enter__(self):
+            return client
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(intake_server, "_client", lambda timeout: Docs())
     ic = TestClient(intake_server.app)
-    assert "Einwurf" in ic.get(f"/i/{code}").text
+    assert "Einwurf" in ic.get(f"/i/{code}", headers={"Accept-Language": "de-DE,de;q=0.9,en;q=0.5"}).text
+    assert "Send to Docs" in ic.get(f"/i/{code}", headers={"Accept-Language": "en"}).text
     assert ic.post(f"/i/{code}", files={"files": ("a.pdf", pdf_with_text("Brief A"), "application/pdf")}).json()["accepted"] == 1
     assert ic.get("/i/wrong").status_code == 404
     assert ic.get("/docs").status_code == 404 and ic.get("/api/v1/documents").status_code == 404
