@@ -12,7 +12,6 @@ import { ContractsPage } from './pages/Contracts'
 import { TasksPage } from './pages/Tasks'
 import { HelpPage } from './pages/Help'
 import { CapturePage } from './pages/Capture'
-import { SecondStep } from './pages/SecondFactor'
 
 export { changed } from './ui'
 import { changed } from './ui'
@@ -92,20 +91,12 @@ function Login({ onDone }: { onDone: () => void }) {
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
-  const [second, setSecond] = useState<{ passkey: boolean; code: boolean; setup: boolean } | null>(null)
-  if (second) return (
-    <div className="card col" style={{ maxWidth: 420, margin: '12vh auto' }}>
-      <h1>Docs</h1>
-      <SecondStep {...second} onDone={onDone} />
-    </div>
-  )
   return (
     <form className="card col" style={{ maxWidth: 360, margin: '15vh auto' }} onSubmit={async e => {
       e.preventDefault()
       const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login, password }) })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) setErr(j.detail ?? r.statusText)
-      else if (j.second_factor) setSecond({ ...j.second_factor, setup: !!j.setup_required })
       else onDone()
     }}>
       <h1>Docs</h1>

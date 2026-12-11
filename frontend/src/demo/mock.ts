@@ -5,7 +5,7 @@ type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-expl
 
 const uid = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
-const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', has_2fa: true, require_2fa: false }
+const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local' }
 const SPACES = [
   { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
   { id: 's-home', name: 'Haushalt', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }, { user_id: 'u-anna', name: 'Anna', access: 'write' }] },
@@ -277,9 +277,6 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/import/found') return json({ import_dir: '/import', items: [{ path: '/import/paperless', kind: 'paperless_export', label: 'Paperless-ngx export: paperless' }, { path: '/import/papra', kind: 'papra_data', label: 'Papra data folder: papra' }] })
   if (path === '/import/check') return json({ ok: true, label: 'Paperless-ngx export', summary: { documents: 1284, tags: 37, correspondents: 112, types: 9 } })
   if (path === '/import') return json(method === 'GET' ? { state: 'idle', label: '', total: 0, new: 0, skipped: 0, errors: [], message: '' } : { detail: 'Not available in the demo.' }, method === 'GET' ? 200 : 400)
-  if (path === '/account/2fa') return json({ required: false, auth: 'local', recovery_left: 9, items: [
-    { id: 'f1', kind: 'passkey', name: 'iPhone', created_at: '2026-12-08T19:02:00', last_used_at: '2026-12-11T08:14:00' },
-    { id: 'f2', kind: 'totp', name: 'Authenticator', created_at: '2026-12-08T19:05:00', last_used_at: null }] })
   if (path.endsWith('/verify')) return json({ ok: true, problems: [] })
   if (path === '/entities' || path.includes('/members')) return json({ detail: 'Not available in the demo.' }, 400)
   return json({ detail: `Demo: ${method} ${path} not mocked` }, 404)
