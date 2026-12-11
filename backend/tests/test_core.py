@@ -213,9 +213,11 @@ def test_invoice_to_pay_workflow_with_mail_link(client, monkeypatch):
     names = {t["name"] for t in r["tags"]}
     assert {"unpaid", "todo"} <= names and r["due_date"] == (date.today() + timedelta(days=2)).isoformat()
     assert client.get(f"{API}/tasks").json()["total"] == 1
+    from datetime import datetime, time
     with db.SessionLocal() as session:
-        assert workflows.daily(session) == 1
-        assert workflows.daily(session) == 0  # once a day
+        assert workflows.daily(session, datetime.combine(date.today(), time(6))) == 0  # not before 8 o'clock
+        assert workflows.daily(session, datetime.combine(date.today(), time(9))) == 1
+        assert workflows.daily(session, datetime.combine(date.today(), time(10))) == 0  # once a day
     token = sent[0][2].split("/act/")[1].split()[0]
     assert "Bezahlt" in client.get(f"/act/{token}").text and {"unpaid"} <= {t["name"] for t in client.get(f"{API}/documents/{d['id']}").json()["tags"]}
     assert client.post(f"/act/{token}").status_code == 200

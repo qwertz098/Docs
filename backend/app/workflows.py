@@ -3,11 +3,14 @@
 A workflow = trigger + conditions + actions, stored as data and edited by people:
 
 - trigger: `added` (new document), `filed`, `tagged` (a given tag was set), `date` (a date field is N days away or past;
-  checked daily), `button` (a person presses it on a matching document, in the UI, by MCP or by a link in a mail)
+  checked once a day from `hour`), `schedule` (a rhythm: daily, weekly on a weekday, monthly on a day, at `hour`; the
+  actions see all matching documents at once, e.g. one reminder "5 documents unprocessed"), `button` (a person presses it
+  on a matching document, in the UI, by MCP or by a link in a reminder)
 - conditions (all must hold): field + operator + value; fields: doc_type, tag, correspondent, amount, text, space_id,
   source, status, due_date, any own field `fields.<name>`; operators: is, is_not, has, has_not, contains, gt, lt, set, unset
-- actions: add_tags, remove_tags, set_field (value: a literal, `today`, `today+N`, `suggestion`), notify (a task tag plus
-  mail when SMTP is set up, with links to the button workflows that match the document), log
+- actions: add_tags, remove_tags, set_field (value: a literal, `today`, `today+N`, `suggestion`), notify (a task tag plus a
+  message to the channels of the people who may write in the space: mail, push, Telegram, WhatsApp, ntfy, webhook, see
+  notify.py; with links to the button workflows that match the document), log
 
 Documents owned by an ERP are skipped: the ERP runs its own processes. "Invoice to pay" ships as a template of three
 workflows (recognise, remind, paid button) that people change, switch off or delete.
@@ -19,7 +22,7 @@ import re
 import smtplib
 import time
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 
 from sqlalchemy import JSON, Boolean, Integer, String, select
@@ -30,7 +33,8 @@ from . import schemas as s
 from .commands import CommandError, Context, command
 from .db import Base
 
-TRIGGERS = ("added", "filed", "tagged", "date", "button")
+TRIGGERS = ("added", "filed", "tagged", "date", "schedule", "button")
+RHYTHMS = ("daily", "weekly", "monthly")
 OPS = ("is", "is_not", "has", "has_not", "contains", "gt", "lt", "set", "unset")
 ACTIONS = ("add_tags", "remove_tags", "set_field", "notify", "log")
 LINK_DAYS = 30
@@ -150,14 +154,48 @@ def fire(ctx: Context, trigger: str, d: m.Document, tag: str | None = None) -> N
             run_actions(ctx, wf, d)
 
 
-def daily(session, today: date | None = None) -> int:
-    """Date triggers: once a day per workflow and document."""
-    today = today or date.today()
+def _due_schedule(t: dict, now: datetime) -> bool:
+    if now.hour < int(t.get("hour", 8)):
+        return False
+    every = t.get("every", "daily")
+    if every == "weekly":
+        return now.isoweekday() == int(t.get("weekday", 1))  # 1 = Monday
+    if every == "monthly":
+        return now.day == min(int(t.get("day", 1)), 28)
+    return True
+
+
+def _last(session, key: str, value: str | None = None) -> str | None:
+    row = session.get(m.Setting, key)
+    if value is None:
+        return (row.value or {}).get("v") if row else None
+    if row is None:
+        session.add(m.Setting(key=key, value={"v": value}))
+    else:
+        row.value = {"v": value}
+    return value
+
+
+def daily(session, now: datetime | None = None) -> int:
+    """Called every minute by the job loop. Date triggers: once a day per workflow and document, from `hour`.
+    Schedule triggers: once per rhythm slot over all matching documents."""
+    now = now or datetime.now()
+    today = now.date()
     ctx = Context(session, "workflow", "ui")
     n = 0
     for wf in session.scalars(select(Workflow).where(Workflow.enabled.is_(True))):
         t = wf.trigger or {}
-        if t.get("type") != "date":
+        if t.get("type") == "schedule":
+            key = f"wf_last:{wf.id}"
+            if _due_schedule(t, now) and _last(session, key) != today.isoformat():
+                docs = [d for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_(None))) if matches(wf, d)]
+                if docs:
+                    from .service import audit
+                    audit(session, "workflow", "workflow", None, {"workflow": wf.name, "documents": len(docs), "notes": digest(session, wf, docs)})
+                    n += 1
+                _last(session, key, today.isoformat())
+            continue
+        if t.get("type") != "date" or now.hour < int(t.get("hour", 8)):
             continue
         field, days = t.get("field", "due_date"), int(t.get("days", 0))
         for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_(None))):
@@ -185,21 +223,47 @@ def buttons_for(session, d: m.Document) -> list[Workflow]:
             if (wf.trigger or {}).get("type") == "button" and matches(wf, d)]
 
 
+def _note(session, wf: Workflow, a: dict, docs: list[m.Document]) -> "notify.Note":
+    from . import notify
+    base = notify.base_url()
+    lines = []
+    for d in docs[:20]:
+        amount = f", {float(d.amount):.2f} {d.currency or 'EUR'}".replace(".", ",") if d.amount is not None else ""
+        due = f", fällig {d.due_date:%d.%m.%Y}" if d.due_date else ""
+        lines.append(f"- {d.title}{amount}{due}")
+    if len(docs) > 20:
+        lines.append(f"… und {len(docs) - 20} weitere")
+    if a.get("message"):
+        lines.insert(0, a["message"])
+    one = docs[0] if len(docs) == 1 else None
+    buttons = [(b.name, f"{base}/act/{action_token(one.id, b.id)}") for b in buttons_for(session, one)] if one else []
+    return notify.Note(subject=a.get("subject") or wf.name, lines=lines, count=len(docs), buttons=buttons,
+                       url=f"{base}/documents/{one.id}" if one else f"{base}/{a.get('open', 'stack')}")
+
+
 def notify(ctx: Context, wf: Workflow, d: m.Document, a: dict) -> str:
+    from . import notify as nt
     from .service import tag_document
     if a.get("task_tag", "todo"):
         tag_document(ctx, s.TagChangeIn(id=d.id, add=[a.get("task_tag", "todo")], source="rule"))
-    to = a.get("email") or _env("DOCS_NOTIFY_EMAIL")
-    if not (a.get("mail", True) and to and _env("DOCS_SMTP_HOST")):
-        return "task only"
-    base = _env("DOCS_PUBLIC_URL", "http://127.0.0.1:8090").rstrip("/")
-    links = "\n".join(f"  {b.name}: {base}/act/{action_token(d.id, b.id)}" for b in buttons_for(ctx.session, d))
-    amount = f", {float(d.amount):.2f} {d.currency or 'EUR'}".replace(".", ",") if d.amount is not None else ""
-    due = f", fällig {d.due_date:%d.%m.%Y}" if d.due_date else ""
-    send_mail(to, f"Docs: {a.get('subject') or wf.name}: {d.title}",
-              f"{a.get('message') or wf.name}\n\n{d.title}{amount}{due}\nAnsehen: {base}/documents/{d.id}\n" +
-              (f"\nMit einem Klick erledigen (Links gelten {LINK_DAYS} Tage, nur für dieses Dokument):\n{links}\n" if links else ""))
-    return f"mail to {to}"
+    out = nt.send(ctx.session, nt.recipients(ctx.session, d.space_id), _note(ctx.session, wf, a, [d]), a.get("channels") or None)
+    return "; ".join(out) or "task only"
+
+
+def digest(session, wf: Workflow, docs: list[m.Document]) -> list[str]:
+    """Schedule trigger: one message per person over all matching documents they may write."""
+    from . import notify as nt
+    per: dict[str, list[m.Document]] = {}
+    for d in docs:
+        for uid in nt.recipients(session, d.space_id):
+            per.setdefault(uid, []).append(d)
+    out = []
+    for a in wf.actions or []:
+        if a.get("type") != "notify":
+            continue
+        for uid, mine in per.items():
+            out += nt.send(session, [uid], _note(session, wf, a, mine), a.get("channels") or None)
+    return out
 
 
 def send_mail(to: str, subject: str, text: str) -> None:
@@ -245,7 +309,10 @@ TEMPLATE = [
      "actions": [{"type": "add_tags", "tags": ["unpaid", "todo"]}, {"type": "set_field", "field": "due_date", "value": "suggestion"}]},
     {"name": "Erinnern vor Fälligkeit", "trigger": {"type": "date", "field": "due_date", "days": 3},
      "conditions": [{"field": "tag", "op": "has", "value": "unpaid"}],
-     "actions": [{"type": "notify", "task_tag": "todo", "mail": True, "message": "Diese Rechnung ist bald fällig oder überfällig."}]},
+     "actions": [{"type": "notify", "task_tag": "todo", "message": "Diese Rechnung ist bald fällig oder überfällig."}]},
+    {"name": "Unbearbeitete Dokumente", "enabled": False, "trigger": {"type": "schedule", "every": "weekly", "weekday": 1, "hour": 8},
+     "conditions": [{"field": "status", "op": "is", "value": "inbox"}],
+     "actions": [{"type": "notify", "message": "Diese Dokumente liegen noch auf dem Stapel.", "open": "stack"}]},
     {"name": "Bezahlt", "trigger": {"type": "button"},
      "conditions": [{"field": "tag", "op": "has", "value": "unpaid"}],
      "actions": [{"type": "remove_tags", "tags": ["unpaid", "todo"]}, {"type": "add_tags", "tags": ["paid"]},
@@ -256,7 +323,7 @@ TEMPLATE = [
 def seed(session) -> None:
     if session.scalar(select(Workflow.id).limit(1)) is None:
         for i, w in enumerate(TEMPLATE):
-            session.add(Workflow(position=i, **w))
+            session.add(Workflow(position=i, **{"enabled": True, **w}))
         session.commit()
 
 
@@ -267,9 +334,9 @@ class WorkflowIn(s.BaseModel):
     name: str
     enabled: bool = True
     position: int = 0
-    trigger: dict = s.Field(description='{"type": "added|filed|tagged|date|button", "tag": "for tagged", "field": "due_date", "days": 3}')
+    trigger: dict = s.Field(description='{"type": "added|filed|tagged|date|schedule|button", "tag": "for tagged", "field": "due_date", "days": 3, "hour": 8, "every": "daily|weekly|monthly", "weekday": 1, "day": 1}')
     conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ...}]')
-    actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "...", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "mail": true, "email": "...", "message": "..."}, {"type": "log", "text": "..."}]')
+    actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "...", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "..."}, {"type": "log", "text": "..."}]')
     space_id: str | None = None
 
 
@@ -298,6 +365,8 @@ def _out(w: Workflow) -> WorkflowOut:
 def _check(p: WorkflowIn) -> None:
     if (p.trigger or {}).get("type") not in TRIGGERS:
         raise CommandError(f"trigger.type: {', '.join(TRIGGERS)}")
+    if p.trigger["type"] == "schedule" and p.trigger.get("every", "daily") not in RHYTHMS:
+        raise CommandError(f"trigger.every: {', '.join(RHYTHMS)}")
     for c in p.conditions:
         if c.get("op") not in OPS:
             raise CommandError(f"condition op: {', '.join(OPS)}")

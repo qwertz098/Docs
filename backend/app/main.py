@@ -5,10 +5,10 @@ import html
 import logging
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, api, auth, backup, db, mail, mcp_server, service, sources, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, api, auth, backup, db, mail, mcp_server, notify, service, sources, workflows  # noqa: F401  (modules register their commands)
 from . import models
 from .commands import Context
 from .config import settings
@@ -126,6 +126,20 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
         finally:
             session.close()
         return HTMLResponse(_page(f"Erledigt: {html.escape(t[2])}.", '<a href="/tasks">Zu den Aufgaben</a>'))
+
+    @app.get("/calendar/{token}.ics", include_in_schema=False)
+    def calendar_feed(token: str):
+        """Due dates for the phone calendar (subscribe as webcal://). The token in the address is the key, so it is
+        signed per person and only shows what that person may read."""
+        uid = notify.read_feed_token(token)
+        if uid is None:
+            return Response("not found", status_code=404)
+        session = db.SessionLocal()
+        try:
+            return Response(notify.calendar(session, uid), media_type="text/calendar; charset=utf-8",
+                            headers={"Cache-Control": "private, max-age=900"})
+        finally:
+            session.close()
 
     @app.get("/health", tags=["system"], operation_id="system.health")
     def health():
