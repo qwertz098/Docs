@@ -77,9 +77,18 @@ class FakeImap:
         return "BYE", [b""]
 
 
+def public_dns(monkeypatch):
+    """Test names (*.example) resolve to a public address: the IMAP connection is pinned to a checked address (S14)."""
+    import ipaddress
+    from app import net
+    real = net._resolve
+    monkeypatch.setattr(net, "_resolve", lambda host: [ipaddress.ip_address("93.184.216.34")] if host.endswith(".example") else real(host))
+
+
 @pytest.fixture()
 def imap(monkeypatch):
     import imaplib
+    public_dns(monkeypatch)
     FakeImap.instances = []
     FakeImap.folders = {"INBOX": {1: {"raw": mail(1, "Privat"), "flags": {"\\Seen"}}},
                         "Belege": {5: {"raw": mail(5, "Strom Dezember", b"Betrag 88,20 EUR"), "flags": {"Steuer", "\\Flagged"}},
@@ -130,3 +139,32 @@ def test_no_own_mailboxes_when_attached_to_erp(client, imap, monkeypatch):
     monkeypatch.setattr(settings, "erp_url", "http://erp")
     r = client.post(f"{API}/mailboxes", json={"name": "x", "host": "h", "folder": "Belege"})
     assert r.status_code == 409
+
+
+def test_imap_connects_to_the_checked_address(client, monkeypatch):
+    """S14 for IMAP: the name is looked up once and checked; the connection goes to that address (no second lookup),
+    while TLS still checks the certificate against the name. A name resolving to an internal address is refused."""
+    import ipaddress
+    import socket as socketlib
+    from app import mail, net
+    from app import models as m
+    from app.commands import CommandError
+    answers = {"mail.example": ["93.184.216.34"], "rebind.example": ["127.0.0.1"]}
+    monkeypatch.setattr(net, "_resolve", lambda host: [ipaddress.ip_address(a) for a in answers.get(host, [])])
+    connected = []
+
+    def create_connection(address, timeout=None):
+        connected.append(address)
+        raise OSError("stop")  # the test ends here: the address is what counts
+    monkeypatch.setattr(mail.socket, "create_connection", create_connection)
+    monkeypatch.setattr(socketlib, "getaddrinfo", lambda *a, **k: (_ for _ in ()).throw(AssertionError("second lookup")))
+    b = m.Mailbox(name="x", host="mail.example", port=993, security="ssl", username="u", folder="INBOX")
+    with pytest.raises(CommandError) as e:
+        mail.connect(b)
+    assert e.value.status == 502 and connected == [("93.184.216.34", 993)]
+    for host, code in (("rebind.example", "internal_address"), ("nowhere.example", "unresolvable")):
+        b.host = host
+        with pytest.raises(CommandError) as e:
+            mail.connect(b)
+        assert e.value.code == code
+    assert connected == [("93.184.216.34", 993)]

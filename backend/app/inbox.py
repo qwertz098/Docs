@@ -16,12 +16,15 @@ import email
 import re
 from email import policy
 from email.utils import getaddresses, parseaddr
+from typing import Any, TypeVar
 
 from sqlalchemy import select
 
 from . import models as m
 from . import schemas as s
 from .commands import CommandError, Context, command
+
+T = TypeVar("T")
 
 MAX_MESSAGE = 40 * 1024 * 1024
 
@@ -63,12 +66,15 @@ def _store(session, cfg: dict) -> None:
     session.flush()
 
 
+_UMLAUTS: dict[str, str | int | None] = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"}
+
+
 def _fold(t: str) -> str:
-    t = t.lower().translate(str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"}))
+    t = t.lower().translate(str.maketrans(_UMLAUTS))
     return re.sub(r"[^a-z0-9]", "", t)
 
 
-def _close(word: str, candidates: dict[str, object]) -> object | None:
+def _close(word: str, candidates: dict[str, T]) -> T | None:
     """Exact (folded) or near match: one typo in short words, two in long ones."""
     w = _fold(word)
     if not w:
@@ -233,7 +239,7 @@ def markers(subject: str, text: str) -> dict:
             "subject": strip(subject or "") if (names or tags) else (subject or ""), "text": body}
 
 
-def resolve_target(session, names: list[str]) -> tuple[object | None, str | None]:
+def resolve_target(session, names: list[str]) -> tuple[Any, str | None]:
     """The one space the @names mean (a person's personal space or an entity), typo-tolerant; (None, reason) when
     unknown, ambiguous or pointing at more than one target."""
     from .auth import Space, User, personal_space
@@ -298,12 +304,12 @@ def plan(session, cfg: dict, msg, sender: str, local: str | None) -> dict:
     mk = markers(subject, mail_text(msg))
     forwarder = person_of(session, cfg, sender)
     names, mtags = (mk["names"], mk["tags"]) if forwarder is not None else ([], [])
-    out = {"how": "none", "space_id": None, "route": False, "recipient": None, "tags": [], "unknown": [], "corrected": {},
+    out: dict[str, Any] = {"how": "none", "space_id": None, "route": False, "recipient": None, "tags": [], "unknown": [], "corrected": {},
            "user_id": forwarder.id if forwarder else None, "why": None, "subject": mk["subject"] if forwarder else subject,
            "text": mk["text"] if forwarder else mail_text(msg), "markers": names}
     if mtags:
         out.update(tag_words(session, mtags))
-    if names:
+    if names and forwarder is not None:  # names are only read from a known forwarder
         target, why = resolve_target(session, names)
         if target is not None and target.id in writable(session, forwarder.id):
             out.update(how="marker", space_id=target.id,
@@ -395,7 +401,8 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
     made, dropped = [], []
     kw = {"space_id": route["space_id"], "route": route["route"], "recipient": route["recipient"]}
     for i, att in enumerate(msg.iter_attachments(), 1):
-        data = att.get_payload(decode=True) or b""
+        payload = att.get_payload(decode=True)
+        data = payload if isinstance(payload, bytes) else b""
         if not data:
             continue
         name = att.get_filename() or f"anhang{i}"

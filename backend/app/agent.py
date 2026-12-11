@@ -215,7 +215,7 @@ class Acp:
 
     def prompt(self, system: str, text: str, mcp: list[dict], timeout: float = 600, image_png: bytes | None = None) -> str:
         with self.lock:
-            meta = {"systemPrompt": {"append": system}} if system else {}
+            meta: dict[str, object] = {"systemPrompt": {"append": system}} if system else {}
             if self.agent["name"] == "claude":
                 meta["claudeCode"] = {"options": {"tools": [], "disallowedTools": CLAUDE_DISALLOWED, "strictMcpConfig": True}}  # no built-in tool (checked live: the agent reports none)
             params = {"cwd": self.cwd, "mcpServers": mcp, "_meta": meta}
@@ -352,7 +352,7 @@ class Terminal:
         self.out += f"\n[{'fertig' if code == 0 else f'Ende mit Code {code}'}]\n"
 
     def write(self, text: str) -> None:
-        if not self.running():
+        if self.proc is None or not self.running():
             raise CommandError("No command is running.", 409)
         try:
             self.proc.write((text + ("\r" if self.pty else "\n")).encode())
@@ -360,7 +360,7 @@ class Terminal:
             raise CommandError("The command has ended.", 409) from exc
 
     def stop(self) -> None:
-        if self.running():
+        if self.proc is not None and self.running():
             self.proc.terminate()
 
 

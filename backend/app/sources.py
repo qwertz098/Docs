@@ -334,7 +334,7 @@ def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
             x.space_id = routing.inbox_space(ctx.session, create=True).id
         sid = x.id
         consume_files(ctx, x, out, limit, skip=skip)
-        x = ctx.session.get(Source, sid)
+        x = _get(ctx.session, sid)
         x.last_error = out.errors[-1][:300] if out.errors else None
     except CommandError as exc:
         x.last_error = str(exc)[:300]

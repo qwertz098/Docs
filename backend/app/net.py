@@ -109,6 +109,19 @@ class _PinnedBackend(httpcore.SyncBackend):
         return super().connect_tcp(str(ips[0]), port, timeout, local_address, socket_options)
 
 
+def checked_ip(host: str, session: Session | None = None) -> str:
+    """Resolve `host` once, check every address and return one to connect to (IMAP). A name that cannot be resolved is
+    refused here: a later lookup could answer differently (S14)."""
+    name = (host or "").strip().strip("[]")
+    if not name:
+        raise CommandError("An address is missing.", 400)
+    ips = _resolve(name)
+    if not ips:
+        raise CommandError(f"{name} cannot be resolved.", 502, code="unresolvable", host=name)
+    _check_ips(name, ips, _allowlist(session))
+    return str(ips[0])
+
+
 def pinned_transport(session: Session | None = None, **kw) -> httpx.HTTPTransport:
     """An httpx transport whose connections go only to addresses that passed the internal-address check."""
     t = httpx.HTTPTransport(**kw)

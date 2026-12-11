@@ -180,7 +180,7 @@ def read_codes(pages: list[bytes]) -> list[dict]:
     for png in pages:
         img = Image.open(io.BytesIO(png))
         img.load()
-        for r in zxingcpp.read_barcodes(img.convert("L"), formats=zxingcpp.BarcodeFormat.QRCode):
+        for r in zxingcpp.read_barcodes(img.convert("L"), formats=zxingcpp.BarcodeFormat.QRCode):  # type: ignore[arg-type]  # one format: zxing-cpp 2 and 3
             hit = parse_qrbill(r.text) or parse_girocode(r.text)
             if hit and hit not in found:
                 found.append(hit)

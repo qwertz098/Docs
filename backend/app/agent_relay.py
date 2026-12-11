@@ -30,6 +30,7 @@ import socketserver
 import struct
 import sys
 import threading
+from typing import BinaryIO
 from pathlib import Path
 
 from . import agent_proc
@@ -291,7 +292,7 @@ class McpForwarder(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 # --- the client (Docs) ---------------------------------------------------------------------------------------------
 
-def _connect(path: str, request: dict, timeout: float) -> tuple[socket.socket, object, dict]:
+def _connect(path: str, request: dict, timeout: float) -> tuple[socket.socket, BinaryIO, dict]:
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(timeout)
     try:

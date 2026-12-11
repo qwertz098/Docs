@@ -12,6 +12,7 @@ import email
 import hashlib
 import imaplib
 import re
+import socket
 from datetime import datetime, timezone
 from email import policy
 
@@ -148,12 +149,26 @@ def _guard() -> None:
 
 # --- connection --------------------------------------------------------------------------------------------
 
+def _pinned(base: type[imaplib.IMAP4], ip: str) -> type[imaplib.IMAP4]:
+    """`base` connecting to `ip` (the address that passed the check) instead of looking the name up again (S14). The
+    name stays the host: TLS (SSL and STARTTLS) still verifies the certificate against it."""
+    class Pinned(base):  # type: ignore[valid-type,misc]  # a class chosen at run time (tests replace imaplib's)
+        def _create_socket(self, timeout):
+            if timeout is not None and not timeout:
+                raise ValueError("Non-blocking socket (timeout=0) is not supported")
+            sock = socket.create_connection((ip, self.port), timeout)
+            if isinstance(self, imaplib.IMAP4_SSL):
+                return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+            return sock
+    return Pinned
+
+
 def connect(b: m.Mailbox):
     from sqlalchemy.orm import object_session
-    from .net import check_host
-    check_host(b.host, object_session(b))  # no internal hosts unless allowed (S14), checked again at every connection
+    from .net import checked_ip
+    ip = checked_ip(b.host, object_session(b))  # no internal hosts unless allowed (S14), checked again at every connection
     try:
-        cls = imaplib.IMAP4_SSL if b.security == "ssl" else imaplib.IMAP4
+        cls = _pinned(imaplib.IMAP4_SSL if b.security == "ssl" else imaplib.IMAP4, ip)
         conn = cls(b.host, b.port, timeout=30)
         if b.security == "starttls":
             conn.starttls()
@@ -231,7 +246,7 @@ def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
     b.name, b.host, b.security = p.name.strip(), p.host.strip(), p.security
     b.port = p.port or (993 if p.security == "ssl" else 143)
     b.username, b.folder = (p.username or "").strip() or None, p.folder.strip()
-    b.only_keyword = keyword_atom(p.only_keyword) if (p.only_keyword or "").strip() else None
+    b.only_keyword = keyword_atom(p.only_keyword or "") if (p.only_keyword or "").strip() else None
     b.interval_min, b.read_only, b.sync_tags, b.store_mail = p.interval_min, p.read_only, p.sync_tags, p.store_mail
     b.mark_filed, b.filed_keyword, b.enabled = p.mark_filed, keyword_atom(p.filed_keyword), p.enabled
     if p.password:
@@ -321,7 +336,8 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                                               space_id=b.space_id), "mail"))
                 dropped = []
                 for i, att in enumerate(msg.iter_attachments(), 1):
-                    data_att = att.get_payload(decode=True) or b""
+                    payload = att.get_payload(decode=True)
+                    data_att = payload if isinstance(payload, bytes) else b""
                     name = att.get_filename() or f"attachment{i}"
                     if not data_att:
                         continue
@@ -343,20 +359,21 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                                               title=subject, space_id=b.space_id), "mail"))
                 from . import inbox
                 icfg = inbox.settings_of(ctx.session)
-                local = (inbox.addresses_for(icfg, msg) or [None])[0]
-                route = inbox.plan(ctx.session, icfg, msg, sender, local)
-                inbox.note_mail([d for d, _ in docs], msg, dropped, with_text=not b.store_mail, text=route["text"])
-                if route["how"] in ("refuse", "none"):
+                local = next(iter(inbox.addresses_for(icfg, msg)), None)
+                planned = inbox.plan(ctx.session, icfg, msg, sender, local)
+                inbox.note_mail([d for d, _ in docs], msg, dropped, with_text=not b.store_mail, text=planned["text"])
+                route: dict | None = planned
+                if planned["how"] in ("refuse", "none"):
                     # catch-all or a plain mailbox: unknown senders and refused markers are filed plainly in the
                     # mailbox's own space, the address or the @name decides nothing (never with someone else)
-                    if route["markers"]:
+                    if planned["markers"]:
                         for d, _ in docs:
-                            d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(route['markers'])}: unclear or not allowed for this sender."] if x)
+                            d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(planned['markers'])}: unclear or not allowed for this sender."] if x)
                     route = None
-                elif route["how"] == "shared" and route["route"] == "hold":
-                    route = {**route, "how": "kept"}  # a refused @name in a mailbox: it stays in the mailbox's space
+                elif planned["how"] == "shared" and planned["route"] == "hold":
+                    route = {**planned, "how": "kept"}  # a refused @name in a mailbox: it stays in the mailbox's space
                     for d, _ in docs:
-                        d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(route['markers'])}: unclear or not allowed for this sender."] if x)
+                        d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(planned['markers'])}: unclear or not allowed for this sender."] if x)
                 subject = (route["subject"] if route else subject) or subject
                 for d, part in docs:
                     if route:
@@ -389,7 +406,7 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                 ctx.session.commit()
             except Exception as exc:  # one broken mail does not stop the run
                 ctx.session.rollback()
-                b = ctx.session.get(m.Mailbox, b.id)
+                b = _box(ctx.session, b.id)
                 stats.failed += 1
                 stats.errors.append(f"UID {uid}: {exc}"[:300])
         b.last_error = stats.errors[-1][:300] if stats.failed else None

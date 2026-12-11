@@ -124,7 +124,8 @@ class Process:
         if not exe:
             raise FileNotFoundError(f"{cmd[0]} is not installed.")
         self.on_out, self.on_err, self.on_exit = on_out, on_err or on_out, on_exit
-        self.fd = None
+        self.fd: int | None = None
+        self.cwd, self.mcp_url = "", ""  # set by the caller (agent.start), like the relay's remote process
         run_env, where = env(home), str(cwd or home)
         if pty and os.name != "nt":
             import pty as ptylib
@@ -153,6 +154,7 @@ class Process:
         self.on_exit(self.proc.wait())
 
     def _pump_pty(self) -> None:
+        assert self.fd is not None
         while True:
             try:
                 data = os.read(self.fd, 65536)
@@ -174,7 +176,7 @@ class Process:
     def write(self, data: bytes) -> None:
         if self.fd is not None:
             os.write(self.fd, data)
-        else:
+        elif self.proc.stdin is not None:
             self.proc.stdin.write(data)
             self.proc.stdin.flush()
 

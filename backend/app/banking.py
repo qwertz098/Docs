@@ -17,6 +17,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func, or_, select
 from sqlalchemy.orm import Mapped, mapped_column
@@ -121,7 +122,7 @@ def iban_report(session, iban: str, name: str | None = None, correspondent: str 
     home: the own country (region.py); an IBAN from elsewhere gets a note "abroad"."""
     x = norm_iban(iban)
     hit = ib.issue(x)
-    out = {"iban": x, "ok": hit is None, "problem": iban_problem(x, lang), "problem_code": hit[0] if hit else None, "country": x[:2] or None,
+    out: dict[str, Any] = {"iban": x, "ok": hit is None, "problem": iban_problem(x, lang), "problem_code": hit[0] if hit else None, "country": x[:2] or None,
            "bank": bank_of(x) if hit is None else None, "national_check": ib.has_national_check(x[:2]), "known_names": [],
            "warnings": [], "warning_codes": []}
     if hit:
@@ -267,7 +268,10 @@ def closing_balance(data: bytes, fmt: str) -> tuple[date, Decimal] | None:
             for bal in (e for e in root.iter() if _local(e.tag) == "Bal"):
                 if (_text(bal, "Tp", "CdOrPrtry", "Cd") or "") not in ("CLBD", "CLAV"):
                     continue
-                amt = Decimal(_text(bal, "Amt"))
+                amt_text = _text(bal, "Amt")
+                if not amt_text:
+                    continue
+                amt = Decimal(amt_text)
                 if _text(bal, "CdtDbtInd") == "DBIT":
                     amt = -amt
                 when = _date(_text(bal, "Dt", "Dt") or _text(bal, "Dt", "DtTm") or "")
@@ -384,11 +388,12 @@ def _open_invoices(session, space_id: str | None) -> list[m.Document]:
 
 def score(t: Txn, d: m.Document) -> tuple[int, list[dict]]:
     """Points and reasons (codes with values; reason_text makes the text) for a booking paying an invoice."""
-    if abs(Decimal(t.amount)) != Decimal(d.amount).quantize(Decimal("0.01")):
+    if d.amount is None or abs(Decimal(t.amount)) != Decimal(d.amount).quantize(Decimal("0.01")):
         return 0, []
     if d.currency and t.currency and d.currency.upper() != t.currency.upper():
         return 0, []
-    pts, why = 40, [{"code": "amount"}]
+    pts = 40
+    why: list[dict] = [{"code": "amount"}]
     f = d.fields or {}
     purpose = re.sub(r"\s+", "", (t.purpose or "").lower())
     inv = str(f.get("invoice_number") or "").lower().replace(" ", "")
@@ -450,9 +455,12 @@ def _mark_paid(ctx: Context, d: m.Document, t: Txn) -> None:
 
 # --- SEPA transfer file (pain.001) and GiroCode ------------------------------------------------------------------------
 
+_SEPA_TRANSLIT: dict[str, str | int | None] = {"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss", "&": "+"}
+
+
 def _sepa_text(t: str, n: int) -> str:
     """SEPA character set: letters, digits, / - ? : ( ) . , ' + and space; umlauts transliterated."""
-    t = (t or "").translate(str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss", "&": "+"}))
+    t = (t or "").translate(str.maketrans(_SEPA_TRANSLIT))
     return re.sub(r"[^A-Za-z0-9/\-?:().,'+ ]", " ", t)[:n].strip()
 
 
@@ -541,7 +549,7 @@ def payment_data(session, d: m.Document, lang: str = "en", home: str | None = No
     currency = (d.currency or qr.get("currency") or "EUR").upper()
     amount = float(d.amount) if d.amount is not None else qr.get("amount")
     purpose = qr.get("message") or ((i18n.bank("purpose_invoice", lang, inv) if inv else d.title) or "")
-    out = {"document_id": d.id, "title": d.title, "name": name, "iban": iban or None, "bic": f.get("bic") or qr.get("bic"),
+    out: dict[str, Any] = {"document_id": d.id, "title": d.title, "name": name, "iban": iban or None, "bic": f.get("bic") or qr.get("bic"),
            "amount": amount, "currency": currency, "purpose": purpose[:140],
            "reference": f.get("payment_reference") or qr.get("reference"),
            "address": {k.removeprefix("payee_"): f.get(k) or qr.get(k.removeprefix("payee_")) for k in PAYEE_ADDRESS},
@@ -818,7 +826,9 @@ def decide(ctx: Context, p: DecideIn) -> s.Ok:
     if lk is None or lk.state != "proposed":
         raise CommandError(_t(ctx, "err_proposal"), 404, code="proposal_not_found")
     t = ctx.session.get(Txn, lk.txn_id)
-    _acc(ctx, t.account_id, write=True)
+    if t is None:
+        raise CommandError(_t(ctx, "err_proposal"), 404, code="proposal_not_found")
+    acc = _acc(ctx, t.account_id, write=True)
     d = _doc(ctx, lk.document_id)
     lk.state, lk.decided_by = ("confirmed" if p.accept else "rejected"), ctx.actor
     if p.accept:
@@ -826,7 +836,7 @@ def decide(ctx: Context, p: DecideIn) -> s.Ok:
         _mark_paid(ctx, d, t)
     audit(ctx.session, ctx.actor, "payment_" + lk.state, d.id, {"booking": t.id, "amount": str(t.amount), "date": t.booking_date.isoformat()})
     if not p.accept:
-        propose(ctx.session, ctx.session.get(Account, t.account_id))
+        propose(ctx.session, acc)
     return s.Ok()
 
 
@@ -921,17 +931,17 @@ def create_transfer(ctx: Context, p: TransferIn) -> TransferOut:
         raise CommandError("Please check: " + " ".join(warnings), 409, code="needs_review", needs_review=True, warnings=warnings)
     execution = p.execution_date or date.today() + timedelta(days=1)
     items = [i.model_dump() for i in p.items]
-    for n, i in enumerate(items, 1):
-        i["end_to_end"] = f"DOCS-{(i.get('document_id') or uuid.uuid4().hex)[:8]}-{n}"
+    for n, item in enumerate(items, 1):
+        item["end_to_end"] = f"DOCS-{(item.get('document_id') or uuid.uuid4().hex)[:8]}-{n}"
     xml, msg_id = pain001(a, items, execution, p.version, p.batch_booking, p.instant)
-    total = sum(Decimal(str(i["amount"])) for i in items)
+    total = sum(Decimal(str(item["amount"])) for item in items)
     b = TransferBatch(account_id=a.id, created_by=ctx.actor, execution_date=execution, version=f"pain.001.001.{p.version}",
                       items=items, total=total, filename=f"sammelueberweisung_{execution:%Y-%m-%d}_{msg_id[-6:]}.xml", xml=xml)
     ctx.session.add(b)
     ctx.session.flush()
-    for i in items:
-        if i.get("document_id"):
-            d = _doc(ctx, i["document_id"])
+    for item in items:
+        if item.get("document_id"):
+            d = _doc(ctx, item["document_id"])
             d.fields = {**(d.fields or {}), "transfer_prepared": execution.isoformat(), "transfer_file": b.filename}
     audit(ctx.session, ctx.actor, "transfer_file", None, {"file": b.filename, "count": len(items), "total": str(total), "warnings": warnings})
     return TransferOut(id=b.id, filename=b.filename, total=float(total), count=len(items), execution_date=execution, created_at=b.created_at, warnings=warnings)
@@ -961,6 +971,8 @@ def _payment_out(ctx: Context, d: m.Document) -> PaymentOut:
     rows = []
     for lk in ctx.session.scalars(select(PaymentLink).where(PaymentLink.document_id == d.id, PaymentLink.state != "rejected")):
         t = ctx.session.get(Txn, lk.txn_id)
+        if t is None:
+            continue
         rows.append({"link_id": lk.id, "state": lk.state, "date": t.booking_date.isoformat(), "amount": float(t.amount), "currency": t.currency,
                      "name": t.name, "account_id": t.account_id, "reasons": reason_text(lk.reasons, ctx.lang)})
     return PaymentOut(data=payment_data(ctx.session, d, ctx.lang, _home(ctx)), bookings=rows)
@@ -1019,7 +1031,7 @@ def read_payment_qr(ctx: Context, p: s.IdIn) -> PaymentOut:
     fields["payment_qr_read"] = date.today().isoformat()
     d.fields = fields
     if codes and d.amount is None and codes[0].get("amount"):
-        d.amount = Decimal(str(codes[0]["amount"]))
+        d.amount = float(str(codes[0]["amount"]))  # the column is Numeric(14, 2), typed float like workflows._num
     if codes and not d.currency and codes[0].get("currency"):
         d.currency = codes[0]["currency"]
     ctx.session.flush()

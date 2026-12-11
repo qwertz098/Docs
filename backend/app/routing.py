@@ -75,9 +75,12 @@ def inbox_space(session, create: bool = False):
 
 # --- matching the address block ---------------------------------------------------------------------------------
 
+_LATIN_FOLD: dict[str, str | int | None] = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "é": "e", "è": "e", "à": "a", "ç": "c",
+                                            "ñ": "n", "ø": "o", "å": "a"}
+
+
 def _tokens(text: str) -> list[str]:
-    t = text.lower().translate(str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "é": "e", "è": "e", "à": "a", "ç": "c",
-                                              "ñ": "n", "ø": "o", "å": "a"}))
+    t = text.lower().translate(str.maketrans(_LATIN_FOLD))
     return re.findall(r"[^\W_]+", t)
 
 
@@ -343,7 +346,7 @@ def send_back(ctx: Context, p: s.IdIn) -> AssignOut:
     from .service import _doc, audit
     d = _doc(ctx, p.id)
     src = inbox_space(ctx.session)
-    if src is None or "_recipient" not in (d.suggestions or {}) or d.space_id == src.id:
+    if src is None or "_recipient" not in (d.suggestions or {}) or d.space_id is None or d.space_id == src.id:
         raise CommandError("The document did not come from the shared inbox.", 409, code="not_from_shared_inbox")
     unlearned = learn(ctx.session, d.text or "", d.space_id, positive=False)
     rec = dict(d.suggestions["_recipient"])

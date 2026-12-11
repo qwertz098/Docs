@@ -691,8 +691,7 @@ def current_user(session, request: Request | None) -> User:
 
 
 def _uniq(ids) -> list[str]:
-    seen: set[str] = set()
-    return [i for i in ids if not (i in seen or seen.add(i))]
+    return list(dict.fromkeys(ids))  # first occurrence wins, order kept
 
 
 def inbox_visibility(session) -> str:

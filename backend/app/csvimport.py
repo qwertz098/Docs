@@ -224,7 +224,8 @@ def suggest(data: bytes, preset: str | None = None) -> dict:
     text, enc = decode(data)
     delimiter = _sniff_delimiter(text)
     rows = _rows(text, delimiter)
-    best = None
+    best: tuple | None = None
+    key: str | None
     for key in ([preset] if preset in PRESETS else list(PRESETS)):
         p = PRESETS[key]
         h = _find_header(rows, key)
@@ -244,6 +245,7 @@ def suggest(data: bytes, preset: str | None = None) -> dict:
         cand = (own, len(cols), fits, key, h, cols, fmt, dec)
         if best is None or cand[:3] > best[:3]:
             best = cand
+    assert best is not None  # PRESETS is never empty
     _, _, _, key, h, cols, fmt, dec = best
     if not cols:  # nothing known: no preset, the generic conventions
         key, fmt, dec = None, PRESETS["generic"]["date_format"], PRESETS["generic"]["decimal"]
@@ -292,7 +294,7 @@ def _row(r: list[str], idx: dict, mapping: dict) -> dict | None:
 
 def _index(header: list[str], mapping: dict) -> dict:
     cols = mapping.get("columns") or {}
-    idx = {f: _column(header, cols.get(f)) for f in FIELDS if f != "purpose"}
+    idx: dict[str, int | None | list[int]] = {f: _column(header, cols.get(f)) for f in FIELDS if f != "purpose"}
     purpose = cols.get("purpose") or []
     idx["purpose_all"] = [i for i in (_column(header, x) for x in ([purpose] if isinstance(purpose, str) else purpose)) if i is not None]
     return idx
@@ -310,7 +312,8 @@ def parse(data: bytes, mapping: dict) -> tuple[str | None, list[dict]]:
     if not complete(mapping, header):
         raise ValueError("CSV: the columns for date and amount were not found – please assign the columns.")
     idx = _index(header, mapping)
-    acct, out = None, []
+    acct: str | None = None
+    out: list[dict] = []
     for n, r in enumerate(body, h + 1):
         if not any(c.strip() for c in r):
             continue
@@ -343,7 +346,9 @@ def preview(data: bytes, mapping: dict | None = None, preset: str | None = None,
     header, body, _ = _table(data, m)
     idx = _index(header, m)
     ok = complete(m, header)
-    parsed, errors = [], 0
+    parsed: list[dict | None] = []
+    errors = 0
+    first_error: str | None = None
     for r in [x for x in body if any(c.strip() for c in x)][:limit]:
         try:
             row = _row(r, idx, m) if ok else None
@@ -356,8 +361,6 @@ def preview(data: bytes, mapping: dict | None = None, preset: str | None = None,
             parse(data, m)
         except ValueError as exc:
             ok, first_error = False, str(exc)
-        else:
-            first_error = None
     else:
         first_error = "CSV: the columns for date and amount were not found – please assign the columns."
     return {"mapping": m, "header": header, "rows": [r for r in body if any(c.strip() for c in r)][:limit], "parsed": parsed,

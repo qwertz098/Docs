@@ -144,7 +144,8 @@ def test_shared_inbox_address_uses_the_letter(client, monkeypatch, people):
 def test_markers_in_a_plain_imap_mailbox(client, monkeypatch, people):
     """A plain mailbox (no catch-all) fetched by IMAP: markers work; a refused @name stays in the mailbox's space."""
     import imaplib
-    from test_mail import FakeImap
+    from test_mail import FakeImap, public_dns
+    public_dns(monkeypatch)
     _setup(client, monkeypatch, people)
     FakeImap.instances = []
     FakeImap.folders = {"INBOX": {

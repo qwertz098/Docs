@@ -821,8 +821,10 @@ def _view_out(ctx: Context, v: m.View) -> s.ViewOut:
     period = None
     if (v.query or {}).get("year") in ("current", "last"):
         from . import region
-        start, end = region.year_range(ctx, v.query["year"])
-        period = str(start.year) if start.year == end.year else f"{start.year}/{end.year % 100:02d}"
+        rng = region.year_range(ctx, (v.query or {})["year"])
+        if rng is not None:
+            start, end = rng
+            period = str(start.year) if start.year == end.year else f"{start.year}/{end.year % 100:02d}"
     return s.ViewOut(id=v.id, name=v.name, query=v.query or {}, count=n, builtin=v.builtin, hidden=bool(v.hidden), position=v.position, previews=previews,
                      period=period)
 
