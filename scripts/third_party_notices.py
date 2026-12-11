@@ -203,9 +203,10 @@ packages listed above it holds:
   Its libraries (Leptonica: BSD-2-Clause, and others) are Debian packages as above.
 - rclone: MIT, Copyright (C) 2012 by Nick Craig-Wood https://www.craig-wood.com/nick/. https://rclone.org/ – the Go
   modules compiled into it are listed in /usr/share/doc/rclone/copyright.
-- Only in the "-agent" variant: Node.js and npm (MIT and the licences of their bundled dependencies,
-  https://github.com/nodejs/node/blob/main/LICENSE). The coding agents themselves are installed by the owner at run
-  time and are never part of the image.
+- The "-agent" image (the agent container) holds Debian and Python as above, the relay of Docs, and Node.js and npm
+  (MIT and the licences of their bundled dependencies, https://github.com/nodejs/node/blob/main/LICENSE); no Python
+  packages, no Tesseract, no rclone. The coding agents themselves are installed by the owner at run time and are
+  never part of the image.
 
 The Apache-2.0 and MIT texts are in section 4 (under the Python and web packages that use them).
 """

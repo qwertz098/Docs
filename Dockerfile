@@ -51,16 +51,24 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["python", "-c", 
 # Forwarded headers are trusted only from FORWARDED_ALLOW_IPS (Compose: DOCS_TRUSTED_PROXIES, default 127.0.0.1)
 CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers"]
 
-# Variant with Node.js for the agent (subscription): Settings › AI installs Claude Code, Codex or OpenCode into
-# /data/agent at the owner's request; the agent packages themselves are never part of this image.
-# Build: docker compose build with DOCS_BUILD_TARGET=agent (tag suffix -agent).
-FROM runtime AS agent
-USER root
+# The agent container (Compose service `agent`, tag suffix -agent): Python for the small relay and Node.js/npm for the
+# coding agents. Settings › AI installs Claude Code, Codex or OpenCode into /agent (its own volume) at the owner's
+# request; the agent packages themselves are never part of this image. It holds none of Docs' code, data or
+# libraries: only the relay (S4), which starts the fixed commands Docs asks for over a Unix socket.
+FROM python:3-slim AS agent
 COPY --from=node:lts-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:lts-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
- && node --version && npm --version
+ && node --version && npm --version \
+ && useradd --system --uid 10001 --home /agent/home docs \
+ && mkdir -p /agent/home /agent/npm && chown -R docs /agent
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/docs/
+COPY backend/app/__init__.py backend/app/agent_proc.py backend/app/agent_relay.py /app/app/
+ENV PYTHONUNBUFFERED=1 DOCS_AGENT_HOME=/agent DOCS_AGENT_SOCKET=/run/docs-agent/relay.sock
+WORKDIR /app
 USER docs
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["python", "-c", "import os, socket, sys; s = socket.socket(socket.AF_UNIX); s.connect(os.environ['DOCS_AGENT_SOCKET']); sys.exit(0)"]
+CMD ["python", "-m", "app.agent_relay"]
 
 FROM runtime

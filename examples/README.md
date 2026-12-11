@@ -35,6 +35,9 @@ docker compose up -d
   does not start. Give Authelia a cookie domain of its own (`docs.example.com`, portal `auth.docs.example.com`). Authentik (as in
   the Werkbank) works the same way with `DOCS_FORWARD_AUTH=authentik` and `DOCS_AUTH_PROXY=external`.
 - **The intake port stays outside the sign-in service**: the personal code in the link is the key.
+- **Agent (subscription)** – Claude Code, Codex or OpenCode with your own login: add `agent` to `COMPOSE_PROFILES`.
+  It runs in its own container without Docs' data, database or `.env` and reaches Docs only through a Unix socket
+  (fixed commands) and the MCP tools with a short-lived token; install and sign in under Settings › AI.
 - **Nginx Proxy Manager** instead of Caddy: its admin UI is on 127.0.0.1:81, and its first sign-in
   (`admin@example.com` / `changeme`) is publicly known – change it before anything else. The snippets for the proxy
   hosts are in [`npm/`](../npm).

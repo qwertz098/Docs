@@ -11,7 +11,7 @@ import { differs, useUnsaved } from '../lib/unsaved'
 
 type Job = { job: string; protocol: string; url: string; model: string; has_key: boolean; external: boolean; external_ok: boolean; ready: boolean; source: string; preset: string; agent: string; agent_mcp: boolean; agent_ocr: string }
 type Preset = { label: string; protocol: string; url: string | Record<string, string>; model: Record<string, string>; models?: string[]; jobs?: string[] }
-type AgentInfo = { agent: string; agents: Record<string, { label: string; models: string[]; installed: boolean }>; node: boolean; installed: boolean; version?: string | null; terminal: Term }
+type AgentInfo = { agent: string; agents: Record<string, { label: string; models: string[]; installed: boolean }>; node: boolean; installed: boolean; version?: string | null; terminal: Term; isolated?: boolean; reachable?: boolean }
 type Term = { action: string; running: boolean; output: string }
 
 const call = <T,>(method: string, path: string, body?: unknown): Promise<T> => (method === 'GET' ? http.get<T>(path) : http.post<T>(path, body))
@@ -128,7 +128,10 @@ function AgentCard({ info, reload }: { info: AgentInfo; reload: () => void }) {
         <span className={`chip ${a?.installed ? '' : 'warn'}`}>{a?.installed ? (agent === info.agent && info.version ? info.version : t('aiInstalled')) : t('aiNotInstalled')}</span>
       </div>
       <p className="small muted" style={{ margin: 0 }}>{t('aiAgentHint')}</p>
-      {!info.node && <p className="small warn" style={{ margin: 0 }}>{t('aiNoNode')}</p>}
+      {info.reachable === false
+        ? <p className="small warn" role="alert" style={{ margin: 0 }}>{t('agentContainerDown')}</p>
+        : !info.node && <p className="small warn" style={{ margin: 0 }}>{t('aiNoNode')}</p>}
+      {info.isolated === false && <p className="small muted" style={{ margin: 0 }}>{t('agentInProcess')}</p>}
       <div className="row">
         <button className="btn" disabled={!info.node || term.running} onClick={() => run('install')}>⬇ {a?.installed ? t('aiUpdate') : t('aiInstall')}</button>
         <button className="btn primary" disabled={!a?.installed || term.running} onClick={() => run('login')}>🔑 {t('aiLogin')}</button>

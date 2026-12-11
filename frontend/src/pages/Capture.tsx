@@ -5,7 +5,7 @@
 import { PDFDocument } from 'pdf-lib'
 import { useEffect, useRef, useState } from 'react'
 import { clearDraft, enqueue, isIntake, loadDraft, saveDraft, send, type Pending } from '../capture/queue'
-import { detectQuad, enhance, loadBitmap, rotate, stripJpegMetadata, toJpeg, warp, type Filter, type Quad } from '../capture/image'
+import { detectQuad, loadBitmap, renderPage, stripJpegMetadata, toJpeg, type Filter, type Quad } from '../capture/image'
 import { HelpLink } from '../components/HelpLink'
 import { WaitingScans } from '../components/WaitingScans'
 import { api } from '../api'
@@ -17,10 +17,10 @@ import { t } from '../i18n'
 
 type Page = { id: string; file: File; src: HTMLCanvasElement; quad: Quad; turns: number; filter: Filter; result: HTMLCanvasElement; preview: string }
 
+/** Straighten, turn and filter a page (in the scan's Web Worker where the browser can). */
 async function render(p: Omit<Page, 'result' | 'preview'>): Promise<Page> {
-  const result = enhance(rotate(warp(p.src, p.quad), p.turns), p.filter)
-  const preview = URL.createObjectURL(await toJpeg(result, 0.6))
-  return { ...p, result, preview }
+  const { result, preview } = await renderPage(p.src, p.quad, p.turns, p.filter)
+  return { ...p, result, preview: URL.createObjectURL(preview) }
 }
 
 function CornerEditor({ page, onDone }: { page: Page; onDone: (q: Quad | null) => void }) {
@@ -74,7 +74,7 @@ function CornerEditor({ page, onDone }: { page: Page; onDone: (q: Quad | null) =
       </div>
       <div className="row">
         <button className="btn primary" onClick={() => onDone(quad)}>{t('useCorners')}</button>
-        <button className="btn" onClick={() => setQuad(detectQuad(page.src))}>{t('autoDetect')}</button>
+        <button className="btn" onClick={async () => setQuad(await detectQuad(page.src))}>{t('autoDetect')}</button>
         <button className="btn ghost" onClick={() => onDone(null)}>{t('back')}</button>
       </div>
     </div>
@@ -197,7 +197,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
       const out: Page[] = []
       for (const file of images) {
         const src = await loadBitmap(file)
-        out.push(await render({ id: crypto.randomUUID(), file, src, quad: detectQuad(src), turns: 0, filter }))
+        out.push(await render({ id: crypto.randomUUID(), file, src, quad: await detectQuad(src), turns: 0, filter }))
       }
       setPages(p => [...p, ...out])
     } catch (e) { toastError(e) }
