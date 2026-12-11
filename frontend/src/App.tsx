@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { NavLink, Route, Routes, useNavigate, useSearchParams, useLocation, Navigate } from 'react-router-dom'
 import { api, type Info } from './api'
 import { fmtBytes, t, useLang, type Key } from './i18n'
-import { flush, pending } from './capture/queue'
+import { flush, pending, setFallback } from './capture/queue'
 import { Toasts, toast } from './ui'
 import { StackPage } from './pages/Stack'
 import { DocumentsPage } from './pages/Documents'
@@ -107,12 +107,60 @@ function Login({ onDone }: { onDone: () => void }) {
 }
 
 
+// Docs at home is reached over the VPN; on the road without it the installed app still opens. Then it says so and
+// offers scanning: scans go over the personal intake link (remembered on the device), else they wait in the queue.
+const INTAKE_KEY = 'docs.intakeLink'
+const rememberedIntake = (): string | null => { try { return localStorage.getItem(INTAKE_KEY) } catch { return null } }
+function remember(link: string | null) {
+  try { if (link) localStorage.setItem(INTAKE_KEY, link); else localStorage.removeItem(INTAKE_KEY) } catch { /* private mode */ }
+  setFallback(link ? `${link}/capture` : null)
+}
+
+async function probe(): Promise<'ok' | 'login' | 'offline'> {
+  try {
+    const r = await fetch('/api/v1/me', { cache: 'no-store', signal: AbortSignal.timeout(6000) })
+    return r.status === 401 ? 'login' : 'ok'
+  } catch {
+    return 'offline'
+  }
+}
+
 export default function App() {
-  const [authed, setAuthed] = useState<boolean | null>(null)
-  useEffect(() => { fetch('/api/v1/me').then(r => setAuthed(r.status !== 401)).catch(() => setAuthed(true)) }, [])
-  if (authed === null) return null
-  if (!authed) return <><Login onDone={() => setAuthed(true)} /><Toasts /></>
+  const [state, setState] = useState<'ok' | 'login' | 'offline' | null>(null)
+  const check = useCallback(() => { probe().then(setState) }, [])
+  useEffect(() => {
+    remember(rememberedIntake())
+    check()
+    const gone = () => setState('offline')
+    const back = () => { if (document.visibilityState === 'visible') check() }
+    window.addEventListener('online', check)
+    window.addEventListener('offline', gone)
+    document.addEventListener('visibilitychange', back)
+    return () => { window.removeEventListener('online', check); window.removeEventListener('offline', gone); document.removeEventListener('visibilitychange', back) }
+  }, [check])
+  if (state === null) return null
+  if (state === 'offline') return <Unreachable onRetry={check} />
+  if (state === 'login') return <><Login onDone={() => setState('ok')} /><Toasts /></>
   return <Shell />
+}
+
+function Unreachable({ onRetry }: { onRetry: () => void }) {
+  const link = rememberedIntake()
+  const host = link ? new URL(link).host : ''
+  useEffect(() => { flush().then(n => { if (n) toast(t('sent')) }).catch(() => {}) }, [])  // waiting scans: over the intake now
+  return (
+    <div className="unreachable">
+      <header className="top"><span className="brand">Docs</span></header>
+      <div className="card unreachable-note" role="status">
+        <b>{t('offlineTitle')}</b>
+        <span>{t('offlineVpn')}</span>
+        <span className="small muted">{link ? t('offlineIntake', host) : t('offlineQueue')}</span>
+        <button className="btn" onClick={onRetry}>{t('retry')}</button>
+      </div>
+      <main className="main"><CapturePage keepDefault={true} /></main>
+      <Toasts />
+    </div>
+  )
 }
 
 function Shell() {
@@ -126,6 +174,7 @@ function Shell() {
     window.addEventListener('docs:queued', sync)
     return () => { window.removeEventListener('online', sync); window.removeEventListener('docs:queued', sync) }
   }, [])
+  useEffect(() => { fetch('/api/v1/intake-link').then(r => (r.ok ? r.json() : null)).then(j => { if (j) remember(j.link ?? null) }).catch(() => {}) }, [])
   const c = info?.counts ?? {}
   const [more, setMore] = useState(false)
   const here = useLocation().pathname

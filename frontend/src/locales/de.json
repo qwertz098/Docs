@@ -569,5 +569,10 @@
   "importNav": "Import",
   "roleAdmin": "Administrator",
   "active": "aktiv",
-  "adminHint": "Administratoren verwalten Personen, KI-Dienste, Sicherungen und Importe und bekommen die Meldungen zu Sicherung und Integrität. Mindestens ein aktiver Administrator bleibt."
+  "adminHint": "Administratoren verwalten Personen, KI-Dienste, Sicherungen und Importe und bekommen die Meldungen zu Sicherung und Integrität. Mindestens ein aktiver Administrator bleibt.",
+  "offlineTitle": "Docs ist gerade nicht erreichbar",
+  "offlineVpn": "Ist das VPN eingeschaltet? Docs zu Hause ist nur darüber erreichbar.",
+  "offlineIntake": "Scannen geht trotzdem: Scans kommen über den Einwurf ({0}) auf deinen Stapel.",
+  "offlineQueue": "Scans warten auf diesem Gerät und gehen hoch, sobald Docs erreichbar ist.",
+  "retry": "Erneut versuchen"
 }

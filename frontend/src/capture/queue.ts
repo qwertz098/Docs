@@ -28,15 +28,27 @@ export const remove = (id: string) => tx('readwrite', s => s.delete(id))
 /** Where scans go: the app's own API, or the intake port (intake app sets it to /i/<code>/capture). */
 let target = '/api/v1/capture'
 export const setTarget = (url: string) => { target = url }
+/** When Docs cannot be reached (VPN off, no network to home), scans go to the personal intake link instead. */
+let fallback: string | null = null
+export const setFallback = (url: string | null) => { fallback = url }
 
 export async function send(p: Pending): Promise<Response> {
+  try {
+    return await post(target, p)
+  } catch (e) {
+    if (!fallback) throw e
+    return post(fallback, p)
+  }
+}
+
+async function post(url: string, p: Pending): Promise<Response> {
   const form = new FormData()
   form.append('pdf', p.pdf, `${p.title || 'scan'}.pdf`)
   p.images.forEach(i => form.append('images', i.blob, i.name))
   if (p.title) form.append('title', p.title)
   if (p.tags) form.append('tags', p.tags)
   form.append('keep_metadata', String(p.keepMetadata))
-  return fetch(target, { method: 'POST', body: form })
+  return fetch(url, { method: 'POST', body: form })
 }
 
 /** Try to send everything waiting; returns how many went up. */

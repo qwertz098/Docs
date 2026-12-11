@@ -108,6 +108,16 @@ def manifest(code: str):
                         media_type="application/manifest+json")
 
 
+@app.middleware("http")
+async def scans_from_the_app(request: Request, call_next):
+    """The installed Docs app sends scans here when Docs itself cannot be reached (VPN off). Only this upload may come
+    from another origin; it needs the personal code and gives nothing back but "stored"."""
+    response = await call_next(request)
+    if request.method == "POST" and request.url.path.startswith("/i/") and request.url.path.endswith("/capture"):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+    return response
+
+
 @app.post("/i/{code}/capture")
 async def capture(code: str, request: Request):
     """The scan of the intake app (PDF plus camera images) passed through to Docs as it came."""

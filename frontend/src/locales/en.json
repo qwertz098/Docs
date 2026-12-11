@@ -569,5 +569,10 @@
   "importNav": "Import",
   "roleAdmin": "Administrator",
   "active": "active",
-  "adminHint": "Administrators manage people, AI services, backups and imports, and get the messages about backups and integrity. At least one active administrator stays."
+  "adminHint": "Administrators manage people, AI services, backups and imports, and get the messages about backups and integrity. At least one active administrator stays.",
+  "offlineTitle": "Docs cannot be reached right now",
+  "offlineVpn": "Is the VPN switched on? Docs at home is only reachable over it.",
+  "offlineIntake": "Scanning works anyway: scans go to your stack over the intake ({0}).",
+  "offlineQueue": "Scans wait on this device and go up as soon as Docs can be reached.",
+  "retry": "Try again"
 }
