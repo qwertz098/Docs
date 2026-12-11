@@ -69,11 +69,12 @@ function CornerEditor({ page, onDone }: { page: Page; onDone: (q: Quad | null) =
 function Webcam({ onShot, onClose }: { onShot: (f: File) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null)
   const [err, setErr] = useState('')
+  const [shots, setShots] = useState(0)
   useEffect(() => {
     let stream: MediaStream | null = null
     navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } } })
       .then(s => { stream = s; if (video.current) { video.current.srcObject = s; video.current.play() } })
-      .catch(e => setErr(String(e)))
+      .catch(e => setErr(['NotAllowedError', 'SecurityError'].includes((e as Error).name) ? t('camBlocked') : `${t('camBlocked')} (${(e as Error).name})`))
     return () => stream?.getTracks().forEach(tr => tr.stop())
   }, [])
   const shoot = () => {
@@ -81,12 +82,12 @@ function Webcam({ onShot, onClose }: { onShot: (f: File) => void; onClose: () =>
     const c = document.createElement('canvas')
     c.width = v.videoWidth; c.height = v.videoHeight
     c.getContext('2d')!.drawImage(v, 0, 0)
-    c.toBlob(b => b && onShot(new File([b], `webcam-${Date.now()}.jpg`, { type: 'image/jpeg' })), 'image/jpeg', 0.92)
+    c.toBlob(b => { if (b) { onShot(new File([b], `kamera-${Date.now()}.jpg`, { type: 'image/jpeg' })); setShots(n => n + 1) } }, 'image/jpeg', 0.92)
   }
   return (
     <div className="col">
       {err ? <div className="warn">{err}</div> : <video ref={video} playsInline muted style={{ width: '100%', borderRadius: 12, background: '#000' }} />}
-      <div className="row"><button className="btn primary big" onClick={shoot} disabled={!!err}>{t('takePhoto')}</button><button className="btn" onClick={onClose}>{t('back')}</button></div>
+      <div className="row"><button className="btn primary big" onClick={shoot} disabled={!!err}>◉ {t('shoot')}</button><button className="btn big" onClick={onClose}>{shots ? t('camDone', shots) : t('back')}</button></div>
     </div>
   )
 }
@@ -173,7 +174,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     <section className="cap" onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
       onDrop={e => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]) }}>
       <div className="page-head"><h1>{t('scanTitle')}</h1>{busy && <span className="muted small">{busy}</span>}</div>
-      {cam && <Webcam onShot={f => { setCam(false); add([f]) }} onClose={() => setCam(false)} />}
+      {cam && <Webcam onShot={f => add([f])} onClose={() => setCam(false)} />}
       {current && <CornerEditor page={current} onDone={async q => { setEditing(null); if (q) await update(current.id, { quad: q }) }} />}
       {!cam && !current && (
         <>

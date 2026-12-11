@@ -128,6 +128,39 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   const b = (body ?? {}) as Doc
   let m: RegExpMatchArray | null
   if (path === '/me') return json({ ...ME, spaces: SPACES })
+  const notHere = () => json({ detail: 'In der Demo nicht verfügbar.' }, 400)
+  // --- newer pages: AI, agent, accounts, paper (read-only sample data) ---
+  if (path === '/ai' && method === 'GET') {
+    const job = (j: string, x: Doc = {}) => ({ job: j, protocol: 'openai', url: '', model: '', has_key: false, external: false, external_ok: false, ready: false, source: 'off', preset: '', agent: '', agent_mcp: false, agent_ocr: 'weak', ...x })
+    return json({ jobs: [job('chat', { url: 'http://llm:8080/v1', model: 'local', ready: true, source: 'compose' }), job('ask', { url: 'http://llm:8080/v1', model: 'local', ready: true, source: 'chat' }), job('ocr'), job('embed', { url: 'http://embed:8080/v1', model: 'embed', ready: true, source: 'compose' })],
+      presets: { local: { label: 'Lokal (Compose: llama.cpp)', protocol: 'openai', url: { chat: 'http://llm:8080/v1', ocr: 'http://ocr:8080/v1', embed: 'http://embed:8080/v1' }, model: { chat: 'local', ocr: 'ocr', embed: 'embed' } },
+        anthropic: { label: 'Claude (Anthropic)', protocol: 'anthropic', url: 'https://api.anthropic.com', model: { chat: 'claude-opus-5-5', ocr: 'claude-opus-5-5' } },
+        agent: { label: 'Agent (Abo): Claude Code, Codex, OpenCode', protocol: 'agent', url: '', model: {}, jobs: ['chat', 'ask', 'ocr'] }, off: { label: 'Aus', protocol: 'openai', url: '', model: {} } } })
+  }
+  if (path === '/agent' && method === 'GET') return json({ agent: 'claude', node: true, installed: false, version: null, terminal: { action: '', running: false, output: '' },
+    agents: { claude: { label: 'Claude Code (Claude-Abo)', models: ['', 'haiku', 'sonnet', 'opus'], installed: false }, codex: { label: 'Codex (ChatGPT-Abo)', models: [''], installed: false } } })
+  if (path === '/accounts' && method === 'GET') return json({ blz_list: false, items: [{ id: 'acc1', name: 'Girokonto Sparkasse', iban: 'DE89370400440532013000', holder: 'Kristian', balance: 2380.16, bookings: 3, unlinked: 2, proposals: 1 }] })
+  if (path.startsWith('/accounts/acc1/bookings')) {
+    const strom = docs.find(d => d.title.startsWith('Stromabrechnung'))
+    const all = [
+      { id: 'b1', booking_date: '2026-12-10', amount: -1044.70, currency: 'EUR', name: 'Stadtwerke Hannover', iban: 'DE02120300000000202051', purpose: 'Jahresabrechnung Strom 2026 Kd 4711', status: 'open',
+        links: strom ? [{ id: 'l1', state: 'proposed', score: 90, reasons: ['Betrag gleich', 'Name passt (Stadtwerke Hannover)', 'Datum passt'], document_id: strom.id, title: strom.title }] : [] },
+      { id: 'b2', booking_date: '2026-12-03', amount: -45.90, currency: 'EUR', name: 'HDI Versicherung AG', iban: 'DE44500105175407324931', purpose: 'KFZ-Versicherung 2027', status: 'open', links: [] },
+      { id: 'b3', booking_date: '2026-12-01', amount: 2500, currency: 'EUR', name: 'Arbeitgeber GmbH', purpose: 'Gehalt 11/2026', status: 'ignored', links: [] }]
+    const f = q.get('filter')
+    return json({ total: 3, items: all.filter(x => f === 'proposed' ? x.links.length : f === 'unlinked' ? x.status === 'open' : f === 'out' ? x.amount < 0 : f === 'in' ? x.amount > 0 : true) })
+  }
+  if (path === '/transfers/candidates') return json({ items: docs.filter(d => !d.deleted_at && d.tags.some((x: Tag) => x.name === 'unpaid')).map(d => ({ document_id: d.id, title: d.title, name: d.correspondent ?? '', iban: 'DE02120300000000202051', amount: d.amount, purpose: d.title, due_date: d.due_date,
+    report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [d.correspondent ?? ''], warnings: [] } })) })
+  if (path === '/transfers' && method === 'GET') return json({ items: [] })
+  if (path === '/paper' && method === 'GET') return json({ prefix: 'ASN', digits: 5, per_folder: 500, location: 'Ordner {n}', layout: 'avery-l4731', keep_years: 0, next_asn: 13, papers: 12, mode: 'year', box_year: 'Karton {year}', box_type: 'Karton {type}', rules: [], fallback: 'Sammelkarton',
+    layouts: { 'avery-l4731': 'Avery L4731REV, 25,4 × 10 mm, 189 je Bogen', 'a4-70x37': '70 × 37 mm, 24 je Bogen' } })
+  if (path === '/paper/boxes') return json({ items: [{ place: 'Karton 2025', papers: 7, first_asn: 1, last_asn: 7 }, { place: 'Karton 2026', papers: 5, first_asn: 8, last_asn: 12 }] })
+  if ((m = path.match(/^\/documents\/([^/]+)\/payment$/))) {
+    const d = docs.find(x => x.id === m![1])
+    return json({ data: { name: d?.correspondent ?? '', iban: 'DE02120300000000202051', amount: d?.amount ?? null, purpose: d?.title ?? '', report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [], warnings: [] } }, bookings: [] })
+  }
+  if (path.endsWith('/girocode.svg') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/accounts') || path.startsWith('/transfers') || path.startsWith('/payments') || path.startsWith('/bookings') || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || /\/asn$/.test(path)) return notHere()
   if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true }, assistant: false, keep_capture_metadata: true, counts: counts() })
   if (path === '/documents' && method === 'GET') return json(list(q))
   if (path === '/export') return json({ detail: 'In der Demo nicht verfügbar.' }, 400)
@@ -233,7 +266,10 @@ export function install() {
     const path = url.pathname.slice(i + 7)
     const method = (init?.method ?? 'GET').toUpperCase()
     await new Promise(r => setTimeout(r, 120))
-    if (init?.body instanceof FormData) return store(init.body, path === '/capture')
+    if (init?.body instanceof FormData) {
+      if (path === '/capture' || path === '/documents/upload') return store(init.body, path === '/capture')
+      return json({ detail: 'In der Demo nicht verfügbar (Kontoauszüge und Listen importiert der Server).' }, 400)
+    }
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     return handle(method, path, url.searchParams, body)
   }
