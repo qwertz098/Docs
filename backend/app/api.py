@@ -253,3 +253,89 @@ def paper_labels(request: Request, start: int | None = Query(None, ge=1), count:
     data = paper.labels_pdf(cfg, first, count, layout or cfg["layout"], skip)
     name = f"asn-{first:0{int(cfg['digits'])}d}-{first + count - 1:0{int(cfg['digits'])}d}.pdf"
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+
+# --- banking: statement files in, transfer files and GiroCodes out ---------------------------------------------------
+
+@router.post("/accounts/{id}/import", operation_id="account.import", tags=["banking"],
+             summary="Import a bank statement file (CAMT.053/052, MT940, CSV) into an account; the file is kept as a document")
+async def import_statement(id: str, request: Request, file: UploadFile = File(...), session: Session = Depends(get_session)):
+    from . import banking
+    ctx = _ctx(session, request)
+    data = await file.read()
+    try:
+        acc = banking._acc(ctx, id, write=True)
+        try:
+            acct_iban, rows, fmt = banking.parse(data, file.filename or "statement")
+        except (ValueError, KeyError) as exc:
+            raise CommandError(f"Statement not readable: {exc}", 400) from exc
+        if acct_iban and banking.norm_iban(acct_iban) != acc.iban:
+            raise CommandError(f"The statement belongs to {acct_iban}, not to {acc.iban}.", 409)
+        doc_id = None
+        try:
+            d = service.add_document(session, data, file.filename or f"kontoauszug.{fmt}", file.content_type, ctx.actor, source="import",
+                                     space_id=acc.space_id)
+            d.doc_type_id = service._doc_type(session, "statement").id
+            d.status = "filed"
+            doc_id = d.id
+        except CommandError:
+            session.rollback()  # the same file again: bookings are still checked against duplicates
+            acc = banking._acc(ctx, id, write=True)
+        new, dup = banking.import_rows(session, acc, rows, doc_id)
+        proposals = banking.propose(session, acc)
+        service.audit(session, ctx.actor, "statement_import", doc_id, {"account": acc.id, "format": fmt, "new": new, "duplicates": dup, "proposals": proposals})
+        session.commit()
+    except CommandError as exc:
+        session.rollback()
+        raise HTTPException(exc.status if exc.status >= 400 else 400, str(exc))
+    return {"format": fmt, "new": new, "duplicates": dup, "proposals": proposals, "document_id": doc_id}
+
+
+@router.get("/transfers/{id}/file", operation_id="transfer.file", tags=["banking"], summary="The SEPA transfer file (pain.001 XML)",
+            responses={200: {"content": {"application/xml": {}}}})
+def transfer_file(id: str, request: Request, session: Session = Depends(get_session)):
+    from . import banking
+    ctx = _ctx(session, request)
+    b = session.get(banking.TransferBatch, id)
+    if b is None or not banking._visible(ctx, b.account_id):
+        raise HTTPException(404, "Transfer file not found.")
+    return Response(b.xml, media_type="application/xml", headers={"Content-Disposition": f'attachment; filename="{b.filename}"'})
+
+
+@router.get("/documents/{id}/girocode.svg", operation_id="document.girocode", tags=["banking"],
+            summary="GiroCode (EPC QR) of an invoice for the banking app; name, IBAN, amount, purpose can be overridden",
+            responses={200: {"content": {"image/svg+xml": {}}}})
+def girocode(id: str, request: Request, name: str | None = None, iban: str | None = None, amount: float | None = None,
+             purpose: str | None = None, bic: str | None = None, session: Session = Depends(get_session)):
+    import io as _io
+    import segno
+    from . import banking
+    ctx = _ctx(session, request)
+    try:
+        d = service._doc(ctx, id, write=False)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
+    pd = banking.payment_data(session, d)
+    iban = iban or pd["iban"]
+    name = name or pd["name"]
+    problem = banking.iban_problem(iban) if iban else "Keine IBAN auf der Rechnung gefunden."
+    if problem or not name:
+        raise HTTPException(409, problem or "Kein Empfängername.")
+    payload = banking.girocode_payload(name, iban, amount if amount is not None else pd["amount"], purpose or pd["purpose"], bic or pd["bic"])
+    buf = _io.BytesIO()
+    segno.make_qr(payload, error="m", encoding="utf-8").save(buf, kind="svg", scale=6, border=2, xmldecl=False)
+    return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/banking/blz", operation_id="banking.blz_upload", tags=["banking"],
+             summary="Upload the Bundesbank bank code file (Bankleitzahlendatei, fixed-width TXT) for bank names and BIC")
+async def blz_upload(request: Request, file: UploadFile = File(...), session: Session = Depends(get_session)):
+    from . import banking
+    from .config import settings as cfg
+    _ctx(session, request)
+    data = await file.read()
+    lines = data.decode("latin-1", errors="replace").splitlines()
+    if not lines or not all(len(x) >= 150 and x[:8].isdigit() for x in lines[:5]):
+        raise HTTPException(400, "This is not the Bundesbank bank code file (fixed-width text, one bank code per line).")
+    (cfg.data_dir / "blz.txt").write_bytes(data)
+    return {"banks": sum(1 for x in lines if len(x) >= 150 and x[8] == "1")}
