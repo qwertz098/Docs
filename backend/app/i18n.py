@@ -65,6 +65,21 @@ BY_CODE = {
     "session_revoked": "Diese Anmeldung ist beendet; bitte neu anmelden.",
     "email_required": "Eine Mail-Adresse ist nötig: Der Anmeldedienst schickt die Codes für den zweiten Faktor dorthin.",
     "bad_host": "Dieser Hostname steht nicht in DOCS_ALLOWED_HOSTS.",
+    "inactive": "Diese Person ist ausgeschaltet.",
+    "shared_inbox": "Wer den gemeinsamen Eingang sieht, ist eine Einstellung (nur Administratoren oder alle Mitglieder).",
+    "bad_name": "Eine Gruppe braucht einen Namen ohne Kommas und senkrechte Striche.",
+    "reserved": "Dieser Name ist für die Administratoren beim Anmeldedienst reserviert.",
+    "taken": "Diese Gruppe gibt es schon.",
+    "sender": "Dieser Absender ist für diese Adresse nicht erlaubt.",
+    "marker_refused": "Der @Name in der Mail ist unklar oder für diesen Absender nicht erlaubt.",
+    "no_person": "In der Adresse wurde keine Person gefunden.",
+    "own_address_taken": "Diese Adresse gehört schon einer anderen Person.",
+    "bad_recipient": "Empfänger ist eine Person oder eine Einheit.",
+    "not_in_shared_inbox": "Das Dokument liegt nicht im gemeinsamen Eingang.",
+    "not_from_shared_inbox": "Das Dokument kam nicht aus dem gemeinsamen Eingang.",
+    "personal_folder": "Dieser Ordner liegt in den persönlichen Einwurf-Ordnern; die legt Docs selbst ab.",
+    "inbox_space": "Konten und Verträge können nicht im gemeinsamen Eingang liegen.",
+    "agent_down": "Der Agent-Container antwortet nicht. Mit dem Compose-Profil agent starten.",
 }
 BY_TEXT = [
     (r"Please sign in\.", "Bitte anmelden."),
@@ -82,6 +97,7 @@ BY_TEXT = [
     (r"Not accepted\.", "Nicht angenommen."),
     (r"Unknown link\.", "Unbekannter Link."),
     (r"Please check: (.*)", r"Bitte prüfen: \1"),
+    (r"(.+) cannot be resolved\.", r"\1 lässt sich nicht auflösen."),
 ]
 
 

@@ -726,6 +726,20 @@ def _granted(session, user_id: str, write: bool) -> list[str]:
     return _uniq([*session.scalars(own), *session.scalars(mem), *session.scalars(grp), *_inbox_ids(session, user_id)])
 
 
+def inbox_ids(session) -> list[str]:
+    """The shared inbox (a central scanner's letters whose recipient is not sure yet). Its documents belong to nobody
+    yet: banking and contracts leave them out and do not keep accounts or contracts there."""
+    return list(session.scalars(select(Space.id).where(Space.kind == "inbox")))
+
+
+def owned_space(ctx: Context, wanted: str | None = None) -> str:
+    """default_space for things that belong to someone (accounts, contracts): never the shared inbox."""
+    space = default_space(ctx, wanted)
+    if space in inbox_ids(ctx.session):
+        raise CommandError("Accounts and contracts cannot be kept in the shared inbox.", 400, code="inbox_space")
+    return space
+
+
 def readable(session, user_id: str | None) -> list[str]:
     return [] if user_id is None else _granted(session, user_id, write=False)
 

@@ -234,6 +234,8 @@ def _move(ctx: Context, d: m.Document, space_id: str) -> None:
     d.space_id = space_id
     d.suggestions = {**suggest.suggest(d.text or "", pool(ctx.session, space_id)), **keep}
     ctx.session.flush()
+    from . import contracts
+    contracts.propose_from(ctx.session, d)  # out of the shared inbox: now the recipient's contracts may use it
 
 
 def place(session, d: m.Document, space_id: str, recipient: dict | None = None, letter: bool = False) -> None:

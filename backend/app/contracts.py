@@ -115,9 +115,12 @@ def documents_of(session, c: Contract) -> list[m.Document]:
         from .banking import PaymentLink, Txn
         linked |= {x for (x,) in session.execute(select(Txn.statement_doc_id).where(Txn.account_id == c.account_id, Txn.statement_doc_id.is_not(None))).all()}
         linked |= {x for (x,) in session.execute(select(PaymentLink.document_id).join(Txn).where(Txn.account_id == c.account_id, PaymentLink.state == "confirmed")).all()}
+    from .auth import inbox_ids
     q = select(m.Document).where(m.Document.deleted_at.is_(None))
     if c.space_id:
         q = q.where(m.Document.space_id == c.space_id)
+    if inbox := inbox_ids(session):  # letters in the shared inbox belong to nobody yet
+        q = q.where(m.Document.space_id.is_(None) | m.Document.space_id.not_in(inbox))
     out = [d for d in session.scalars(q.order_by(m.Document.doc_date.desc().nulls_last(), m.Document.created_at.desc()))
            if d.id in linked or mentions(c, d)]
     return out
@@ -154,6 +157,9 @@ def values_in(c: Contract, d: m.Document) -> list[tuple[date, str, Decimal]]:
 def propose_from(session, d: m.Document) -> int:
     """Called when a document is added or filed: values for every contract it mentions, as proposals."""
     n = 0
+    from .auth import inbox_ids
+    if d.space_id and d.space_id in inbox_ids(session):  # waits for its recipient; proposed once it is assigned
+        return 0
     for c in session.scalars(select(Contract).where(Contract.space_id == d.space_id) if d.space_id else select(Contract)):
         if not mentions(c, d):
             continue
@@ -341,7 +347,7 @@ def save_contract(ctx: Context, p: ContractIn) -> ContractOut:
     currency = money.code(p.currency)
     if currency is None:
         raise CommandError(i18n.bank("err_currency", ctx.lang, p.currency.upper()), code="bad_currency")
-    c = _get(ctx, p.id, write=True) if p.id else Contract(space_id=auth.default_space(ctx, p.space_id))
+    c = _get(ctx, p.id, write=True) if p.id else Contract(space_id=auth.owned_space(ctx, p.space_id))
     for k in ("kind", "name", "provider", "number", "interval", "start", "end", "notice_until", "note"):
         setattr(c, k, getattr(p, k) if not isinstance(getattr(p, k), str) else (getattr(p, k).strip() or None))
     c.name = (p.name or "").strip()[:160] or "Vertrag"

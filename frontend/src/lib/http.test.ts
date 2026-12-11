@@ -55,6 +55,20 @@ describe('the HTTP client and an expired session', () => {
     expect(fetchMock.mock.calls[1][1].headers['X-Requested-With']).toBeUndefined()
   })
 
+  it('sends the app language with the mark, also to the intake link (a CORS-safelisted value)', async () => {
+    vi.stubGlobal('navigator', { languages: ['de-AT', 'fr-FR'], language: 'de-AT' })
+    fetchMock.mockResolvedValue(json(200, {}))
+    await send('GET', '/documents')
+    await send('POST', 'https://in.example.com/i/CODE/capture', { auth: false })
+    const own = fetchMock.mock.calls[0][1].headers, intake = fetchMock.mock.calls[1][1].headers
+    expect(own['X-Requested-With']).toBe('XMLHttpRequest')
+    expect(own['Accept-Language']).toMatch(/^en, en;q=0\.9, de-AT;q=0\.8, fr-FR;q=0\.7$/)
+    expect(intake['Accept-Language']).toBe(own['Accept-Language'])
+    expect(intake['Accept-Language']).toMatch(/^[0-9A-Za-z *,\-.;=]+$/)
+    vi.unstubAllGlobals()
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
   it('reports a missing answer as offline', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     await expect(send('GET', '/documents')).rejects.toBeInstanceOf(NetworkError)

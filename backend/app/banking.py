@@ -379,8 +379,12 @@ def import_rows(session, acc: Account, rows: list[dict], statement_doc_id: str |
 # --- matching (proposals only) ---------------------------------------------------------------------------------------
 
 def _open_invoices(session, space_id: str | None) -> list[m.Document]:
+    """Unpaid invoices (of one space); never those waiting in the shared inbox: they are nobody's to pay yet."""
+    from .auth import inbox_ids
     q = select(m.Document).where(m.Document.deleted_at.is_(None), m.Document.amount.is_not(None),
                                  m.Document.tags.any(m.Tag.name == "unpaid"))
+    if inbox := inbox_ids(session):
+        q = q.where(m.Document.space_id.is_(None) | m.Document.space_id.not_in(inbox))
     if space_id:
         q = q.where(m.Document.space_id == space_id)
     return list(session.scalars(q).unique())
@@ -745,7 +749,7 @@ def save_account(ctx: Context, p: AccountIn) -> AccountOut:
     if problem:
         raise CommandError(_t(ctx, "err_iban", problem), code="bad_iban")
     currency = _currency(ctx, p.currency)
-    a = _acc(ctx, p.id, write=True) if p.id else Account(space_id=auth.default_space(ctx, p.space_id))
+    a = _acc(ctx, p.id, write=True) if p.id else Account(space_id=auth.owned_space(ctx, p.space_id))
     a.name, a.iban, a.holder = p.name.strip()[:120], norm_iban(p.iban), (p.holder or "").strip()[:70] or None
     a.currency = currency
     a.bic = (p.bic or "").strip().upper() or ((bank_of(a.iban) or {}).get("bic"))
