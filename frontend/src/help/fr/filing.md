@@ -5,4 +5,4 @@ L’ordre vient uniquement des étiquettes. Un document se retrouve sous **chacu
 - **Étiquettes** avec groupes (par exemple *Domaine* : maison, voiture, assurance) et **statut** (à faire, fait, important, impayé, payé, impôts).
 - **Correspondants** (HDI, Sparkasse …) et **types de document** (facture, contrat …).
 - Chaque étiquette a une **règle de correspondance** : apprise (automatique), mots, expression exacte ou expression régulière. Les suggestions en découlent.
-- Modifier, fusionner, supprimer : [Paramètres › Classement](/settings/filing).
+- Modifier, fusionner, supprimer : [Paramètres › Classement](/settings/filing). Avec plusieurs personnes, seuls les administrateurs modifient les libellés communs ; tout le monde les utilise.

@@ -1,0 +1,1 @@
+# DOCS_FORWARD_AUTH=authentik: Authentik's portal runs in its own stack (Werkbank), not here.

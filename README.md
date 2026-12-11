@@ -1,7 +1,7 @@
 # Docs
 
 Document management for paper and files – for one person on a laptop, a household on a NAS, or a company. Part of
-the **Werkbank** suite, and fine on its own as a replacement for Paperless-ngx or Papra.
+the **2K Werkbank** suite, and fine on its own as a replacement for Paperless-ngx or Papra.
 
 Everything new lands on the **stack**: Docs reads the text, suggests title, date, amount, due date, correspondent, type
 and tags, and you file it with one key or swipe. You find things by **search, tags and views** – there are no folders.
@@ -19,14 +19,16 @@ Originals are never changed or re-encoded; every change is in a hash-chained log
 - [Quick start](#quick-start)
 - [Setups](#setups)
 - [How it is reached](#how-it-is-reached)
-- [Sign-in and second factor](#sign-in-and-second-factor)
+- [Sign-in](#sign-in)
+- [Security](#security)
 - [Backup, integrity, restore](#backup-integrity-restore)
 - [Import from Paperless-ngx and Papra](#import-from-paperless-ngx-and-papra)
 - [AI](#ai)
 - [Configuration](#configuration)
-- [In the Werkbank](#in-the-werkbank)
 - [Development](#development)
 - [Versions and images](#versions-and-images)
+- [Part of 2K Werkbank](#part-of-2k-werkbank)
+- [License](#license)
 
 ## What it does
 
@@ -67,15 +69,30 @@ Open http://127.0.0.1:8090 – one person, SQLite, no sign-in, this machine only
 On Windows without Docker: double-click `start.bat` (fetches the newest version, creates `backend\.venv`, builds the
 web app, starts Docs at http://127.0.0.1:8090/ with its data in `data\`; settings in an optional `start.env`).
 
+### Folders
+
+The container runs as uid 10001. Host folders it writes into – the scanner folder (`DOCS_CONSUME_DIR`, default
+`./consume`) and the backup folder (`DOCS_BACKUP_PATH`, default `./backups`) – must be writable for that user, or
+backups and "move after taking" in a folder source fail. Once, before the first start:
+
+```sh
+mkdir -p consume backups && sudo chown -R 10001 consume backups
+```
+
+Mount a NAS share with `uid=10001`. The import folders are mounted read-only and only need to be readable.
+
 ## Setups
 
-Ready-made `.env` files in [`examples/`](examples/README.md); all use the same `compose.yaml`, profiles switch services on.
+One `compose.yaml` for everything; the env file chooses the services (`COMPOSE_PROFILES`) and how Docs is reached.
+Ready-made files in [`examples/`](examples/README.md):
 
-| Setup | What runs | Open to the internet |
+| Setup | Sign-in | Open to the internet |
 |---|---|---|
-| [`single.env`](examples/single.env) | Docs, SQLite, no sign-in, Tesseract | nothing (127.0.0.1 only) |
-| [`team-ocr.env`](examples/team-ocr.env) | + sign-in, PostgreSQL, local AI reader for weak scans | nothing (home network; on the road over your VPN) |
-| [`team-full.env`](examples/team-full.env) | + local language model and semantic search, sandbox with virus scan, own mail receiver, intake port, Caddy | 443 intake, 25 mail |
+| [`single.env`](examples/single.env) | none, one person, 127.0.0.1 only | nothing |
+| [`team-lan.env`](examples/team-lan.env) | login card, https through Caddy on the LAN address | nothing (on the road: your VPN) |
+| [`team-full.env`](examples/team-full.env) | as team-lan; + local AI, sandbox with virus scan, mail receiver, intake port | 443 intake, 25 mail |
+| [`exposed-caddy.env`](examples/exposed-caddy.env) | login card at home, Authelia with second factor from the internet – one account | 443 app and portal |
+| [`exposed-npm.env`](examples/exposed-npm.env) | Authelia with second factor, behind Nginx Proxy Manager | 443 app and portal |
 
 ## How it is reached
 
@@ -87,21 +104,26 @@ flowchart TB
     mailer["✉️ Sender<br/>(invoices, letters)"]
     vpnc["🔐 VPN client<br/>(WireGuard, Tailscale –<br/>own setup)"]
   end
+  subgraph LAN["🏠 Home network"]
+    homedev["💻 📱 Devices at home"]
+  end
   subgraph EDGE["Open ports (each optional)"]
     direction LR
     pIn["<b>443</b> in.docs.example.com<br/>intake only: scan & upload,<br/>shows nothing"]
-    pApp["<b>443</b> docs.example.com<br/>full app – only with<br/>DOCS_REQUIRE_2FA"]
+    pApp["<b>443</b> docs.example.com<br/>full app – only behind<br/>Authelia (2nd factor)"]
     pMx["<b>25</b> MX docs.example.com<br/>mail receiver: tag+tag+person@"]
     pVpn["<b>51820/udp</b> VPN<br/>(router or host)"]
   end
   subgraph PROXY["Reverse proxy (optional)"]
-    rp["Caddy <code>caddy</code> or<br/>Nginx Proxy Manager <code>npm</code><br/>TLS (Let's Encrypt), limits"]
+    rp["Caddy <code>caddy</code> or<br/>Nginx Proxy Manager <code>npm</code><br/>TLS, HSTS, limits"]
+    lan["Caddy home site<br/><b>LAN address:8443</b><br/>tls internal, login card"]
+    auth["Authelia <code>authelia</code><br/>password + TOTP / passkey"]
   end
-  subgraph HOST["🏠 Docker host"]
+  subgraph HOST["Docker host"]
     direction LR
-    intake["<b>intake</b> :8091<br/>no data, no DB"]
+    intake["<b>intake</b> :8091 (127.0.0.1)<br/>no data, no DB"]
     mx["<b>mx</b> :2525<br/>no relay, allowed senders"]
-    docs["<b>docs</b> :8090 (127.0.0.1 / home network)<br/>app · API · MCP · PWA"]
+    docs["<b>docs</b> :8090 (127.0.0.1)<br/>app · API · MCP · PWA"]
   end
   subgraph SVC["Services (internal networks)"]
     direction LR
@@ -123,12 +145,16 @@ flowchart TB
   phone --> pIn & pApp
   vpnc --> pVpn
   mailer --> pMx
+  homedev --> lan
+  pVpn -.->|"into the home network"| lan
   pIn --> rp
   pApp --> rp
-  rp -->|"intake network"| intake
-  rp -.->|"with 2FA"| docs
+  rp -->|"edge network"| intake
+  rp -->|"forward auth"| auth
+  rp -->|"Remote-User …"| docs
+  lan -->|"proxy network"| docs
+  auth -.->|"user file written by Docs"| docs
   pMx --> mx
-  pVpn -.->|"home network"| docs
   intake -->|"token"| docs
   mx -->|"token"| docs
   docs --> db & sandbox & llm & ocr & vols
@@ -140,43 +166,101 @@ flowchart TB
   classDef home fill:#E3F2FD,stroke:#1F6FD1,color:#1B2330
   classDef svc fill:#E8F5E9,stroke:#2E7D32,color:#1B2330
   classDef cloud fill:#F1F3F5,stroke:#5D6878,color:#1B2330,stroke-dasharray: 4 3
-  class phone,mailer,vpnc out
+  class phone,mailer,vpnc,homedev out
   class pIn,pMx,pApp,pVpn open
-  class rp proxy
+  class rp,lan,auth proxy
   class intake,mx,docs home
   class db,sandbox,clam,llm,ocr,vols svc
   class aiapi,agent,push,store,imap cloud
 ```
 
-Rule: **open as little as possible.** Docs itself stays on 127.0.0.1 or in the home network.
+Rule: **open as little as possible.** Every port is published only on the address set for it: the app's own port
+on `DOCS_BIND` (127.0.0.1), Caddy's home-network site on `DOCS_LAN_BIND` (this machine's LAN address, own port 8443),
+the intake port on 127.0.0.1 behind the proxy. Docker publishes past the host firewall – ufw rules do not apply – so
+the bind address is the real limit; never `0.0.0.0` for the app.
 
-- **On the road: your VPN** (Fritzbox/router WireGuard, Tailscale, Headscale) – set up by you, nothing in Docs. The
-  installed app needs **https** (Caddy with `tls internal`, or Tailscale's certificate). Without the VPN the app still
-  opens, says so, and scans over the intake link.
-- **Only the intake public:** profiles `intake` + `caddy` (or `npm`); `in.your-domain` → intake port 8091. It takes
-  scans and files with a personal code and shows nothing. Also the target for the iPhone shortcut.
+- **Home network:** Caddy (`caddy`, `DOCS_LAN_SITE=on`) serves `https://docs.home.arpa:8443` with its own
+  certificate authority (install the root certificate once per device:
+  `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt docs-root.crt`). The site has its own port,
+  bound only to the LAN address, instead of trusting the client address (which rootless Docker, Docker Desktop,
+  Podman or IPv6 can make look local). Sign-in needs https; plain http answers `https_required` unless
+  `DOCS_INSECURE_COOKIE=1` (only in a network you trust completely: password and session travel readable).
+- **On the road: your VPN** (Fritzbox/router WireGuard, Tailscale, Headscale) – set up by you, nothing in Docs.
+  Without the VPN the installed app still opens, says so, and scans over the intake link.
+- **Only the intake public:** profiles `intake` + `caddy` with `DOCS_INTAKE_SITE=on`; `in.your-domain` → intake
+  port. It takes scans and files with a personal code and shows nothing; it stays outside the sign-in service. Request
+  bodies up to 120 MB, HSTS on every public site.
 - **Mail:** profile `mx`, port 25 and an MX record; or no open port with a catch-all mailbox fetched over IMAP.
-- **The whole app public:** only with `DOCS_AUTH=local` and `DOCS_REQUIRE_2FA=1`. Tunnels through other services
-  (e.g. Cloudflare) are not planned: they break the encryption open.
-- **Reverse proxy:** Caddy (`caddy/Caddyfile`, set `DOCS_INTAKE_HOST`) or Nginx Proxy Manager (UI on port 81). With
-  either set `DOCS_INTAKE_BIND=127.0.0.1` and `DOCS_TRUSTED_PROXIES=172.16.0.0/12`.
+- **The whole app public:** only behind Authelia (`authelia`, `DOCS_PUBLIC_SITE=on`, `DOCS_FORWARD_AUTH=authelia`),
+  see [Sign-in](#sign-in). Without a forward-auth service the public site refuses every request. Tunnels through other
+  services (e.g. Cloudflare) are not planned: they break the encryption open.
+- **Reverse proxy:** Caddy (`caddy/`, sites switched by env) or Nginx Proxy Manager (`npm`, admin UI on 127.0.0.1:81,
+  snippets in `npm/`; its first sign-in `admin@example.com` / `changeme` is publicly known – change it at once). Both
+  have fixed addresses in the Compose networks `proxy` (172.30.249.0/24: Caddy .2, NPM .3) and `edge`
+  (172.30.250.0/24); Docs and the intake port trust forwarded headers only from those two addresses, nothing else is
+  needed (`DOCS_TRUSTED_PROXIES` only for a proxy outside the stack). Every site without forward auth strips
+  `Remote-*` headers.
 
 Step by step: in the app under Help › "Reachable from outside" (with this picture), and in
 [`examples/README.md`](examples/README.md).
 
-## Sign-in and second factor
+## Sign-in
 
-`DOCS_AUTH=none` – one person, no password (local use). `DOCS_AUTH=local` – accounts with password; the first
-administrator comes from `DOCS_ADMIN_LOGIN` and `DOCS_ADMIN_PASSWORD` (used once). Forgotten password:
-`docker compose exec docs python -m app.auth set-password <login>`.
+- `DOCS_AUTH=none` – one person, no password, this machine only.
+- `DOCS_AUTH=local` – accounts with password (at least 10 characters, scrypt) on Docs' login card, over https. The
+  first administrator comes from `DOCS_ADMIN_LOGIN` and `DOCS_ADMIN_PASSWORD` (used once).
+- `DOCS_AUTH_PROXY=authelia` – in addition, a sign-in service in front of the public site: **Authelia** (profile
+  `authelia`, Apache-2.0) asks for password and second factor (TOTP or passkey). People, passwords and administrators
+  are managed in Docs, which writes Authelia's user file into a shared volume – one account and one password work both
+  ways: inside on the login card, from the internet through Authelia. Docs takes the person from the `Remote-*`
+  headers only when they come from Caddy or NPM of this stack.
+- `DOCS_AUTH_PROXY=external` – another service manages the people, e.g. **Authentik** as in 2K Werkbank
+  (`DOCS_FORWARD_AUTH=authentik`, `DOCS_AUTHENTIK_URL`); unknown people are created at their first visit, members of
+  `DOCS_AUTH_ADMIN_GROUP` (`docs-admins`) are administrators.
 
-A **second factor** is optional for everyone – **passkeys** (fingerprint, face, Windows Hello, security key) and
-**authenticator apps** (TOTP), with one-time recovery codes. `DOCS_REQUIRE_2FA=1` makes it a must; people without one
-set it up right after the password. Five wrong codes pause the second step for 15 minutes.
+Docs itself has no second factor any more; for the internet that is Authelia's (or Authentik's) job.
 
-![Second factor: set up, recovery codes, confirm](docs/screenshots/signin.png)
+**Passwords and sessions.** Sessions are stored on the server. Settings › General: change password (ends your other
+sessions), sign out, sign out everywhere. Forgotten: an administrator resets it under Settings › People (confirmed with
+their own password) and passes on the one-time password shown once; the person must set a new one at the next
+sign-in, and their sessions end. Nobody can sign in as administrator any more:
+`docker compose exec docs python -m app.auth set-password <login>`. No reset by mail. After a few wrong passwords per
+login or address each attempt waits longer, up to 15 minutes, also across restarts.
 
-Administrators see the group **Administration** in Settings: people (role, active), AI, backup, import.
+**Users and admins with the sign-in proxy (Authelia).**
+
+1. First administrator: `DOCS_ADMIN_LOGIN`, `DOCS_ADMIN_PASSWORD`, `DOCS_ADMIN_EMAIL` in `.env`; Docs writes them to
+   Authelia's user file on the first start. Authelia's secrets (JWT, session, storage key) are created by the one-shot
+   service `authelia-init` in the volume `authelia-secrets` – nothing secret in the repository, nothing to edit.
+2. Add, switch off, make administrator, reset a password: Settings › People, as with the login card; every change is
+   written to Authelia at once. A switched-off person can sign in neither way, and their Docs sessions end.
+3. Second factor: each person sets it up on Authelia's page (`DOCS_AUTH_PORTAL_URL`, linked in Settings › General).
+   Authelia sends a confirmation code by mail (`DOCS_AUTH_SMTP_*`) or, without mail, into a file that administrators
+   see in Docs under Settings › People › Sign-in messages. The very first one (the administrator's own):
+   `docker compose exec docs cat /authelia/notify/notification.txt`.
+4. Managed in Docs: people, passwords, administrators, spaces, entities, memberships. Managed at Authelia: the second
+   factor and the sign-in from outside. If even more is wanted (groups for other apps, a full admin UI): LLDAP (a user
+   directory with a web UI, GPL-3.0, own container) behind Authelia, or Authentik as in 2K Werkbank.
+
+The intake port is never behind the sign-in service: the personal code in the link is the key.
+
+## Security
+
+- **Files from outside:** the optional sandbox checks and reads each in its own container without internet; if it
+  does not answer, the file goes to **quarantine**. Administrators see quarantined files in Settings › Quarantine and
+  release or discard them; an AI agent may only propose a release.
+- **Mail:** the allowed-senders list checks the From address only, without SPF/DKIM – anyone who knows your Docs
+  address and an allowed sender can deliver documents to you (they land on the stack, unchecked). A catch-all mailbox
+  over IMAP adds your provider's filters.
+- **Several people:** shared tags, correspondents, document types and workflows are changed by administrators only;
+  the log shows each person only what they can read. Sharing to Docs (`/share`) and the API docs (`/docs`) need a
+  signed-in person.
+- **Containers:** docs, sandbox, intake and mx run read-only as uid 10001 without capabilities, with a size-limited
+  `/tmp`, `mem_limit` and `pids_limit` (`DOCS_MEM_LIMIT`, `DOCS_TMP_SIZE`, … in `.env.example`). Caddy, Authelia and
+  the llama.cpp services run read-only without capabilities; the AI reader and the virus scanner sit only in the
+  internal sandbox network (the model and the signatures are fetched by separate helpers, `ocr-fetch` and
+  `clamav-update`). NPM needs root and keeps Docker's default capabilities.
+- **Secrets:** `.env` holds them once filled in (its header lists which); keep it out of Git and `chmod 600`.
 
 ## Backup, integrity, restore
 
@@ -228,28 +312,32 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `COMPOSE_PROFILES` | – | `postgres`, `ai`, `ocr-ai`, `sandbox`, `clamav`, `intake`, `mx`, `caddy`, `npm` |
-| `DOCS_BIND` / `DOCS_PORT` | `127.0.0.1` / `8090` | where the app listens |
+| `COMPOSE_PROFILES` | – | `postgres`, `ai`, `ocr-ai`, `sandbox`, `clamav`, `intake`, `mx`, `caddy`, `npm`, `authelia` |
+| `DOCS_BIND` / `DOCS_PORT` | `127.0.0.1` / `8090` | the app's own port; keep it on 127.0.0.1 and go through Caddy |
 | `DOCS_AUTH` | `none` | `none` or `local` |
-| `DOCS_ADMIN_LOGIN` / `DOCS_ADMIN_PASSWORD` | – | first administrator (`local`) |
-| `DOCS_REQUIRE_2FA` | `0` | second factor for everyone |
+| `DOCS_ADMIN_LOGIN` / `DOCS_ADMIN_PASSWORD` / `DOCS_ADMIN_EMAIL` | – | first administrator |
+| `DOCS_INSECURE_COOKIE` | – | `1`: sign-in over plain http (exception for a fully trusted network) |
+| `DOCS_AUTH_PROXY` | `off` | `authelia` (people managed in Docs) or `external` (Authentik …) |
+| `DOCS_AUTH_PORTAL_URL` / `DOCS_AUTH_LOGOUT_URL` | – | Authelia's page; where sign-out leads |
+| `DOCS_AUTH_HOST` / `DOCS_AUTH_DOMAIN` | – | Authelia's host and cookie domain |
+| `DOCS_AUTH_SMTP_ADDRESS` / `_USER` / `_PASSWORD` / `_SENDER` | – | mail for Authelia's codes (else shown to admins in Docs) |
+| `DOCS_AUTH_ADMIN_GROUP` | `docs-admins` | group that makes a person administrator |
+| `DOCS_LAN_SITE` / `DOCS_LAN_HOST` / `DOCS_LAN_BIND` / `DOCS_LAN_PORT` | `on` / `docs.home.arpa` / `127.0.0.1` / `8443` | Caddy's home-network site; `DOCS_LAN_BIND` = this machine's LAN address |
+| `DOCS_PUBLIC_SITE` / `DOCS_APP_HOST` / `DOCS_FORWARD_AUTH` | `off` / – / `off` | the app on the internet, behind `authelia` or `authentik` |
+| `DOCS_INTAKE_SITE` / `DOCS_INTAKE_HOST` | `off` / – | the intake port on the internet through Caddy |
+| `DOCS_PROXY_BIND` | `0.0.0.0` | Caddy/NPM ports 80 and 443 (`127.0.0.1` when no site is public) |
+| `DOCS_INTAKE_BIND` | `127.0.0.1` | the intake port itself; open it directly only on purpose |
 | `DOCS_DATABASE_URL` | SQLite | `postgresql://docs:…@db:5432/docs` |
 | `DOCS_OCR` / `DOCS_OCR_URL` | `auto` | Tesseract, AI reader, or off |
 | `DOCS_LLM_URL` / `DOCS_EMBED_URL` | – | language model and embeddings |
 | `DOCS_SANDBOX_URL` / `DOCS_SANDBOX_TOKEN` | – | check every file from outside in the sandbox |
 | `DOCS_INBOX_TOKEN` / `DOCS_INBOX_DOMAIN` / `DOCS_INTAKE_URL` | – | intake port and mail receiver |
-| `DOCS_BACKUP_PATH` | `./backups` | backup folder on the host |
+| `DOCS_BACKUP_PATH` / `DOCS_CONSUME_DIR` | `./backups` / `./consume` | host folders, writable for uid 10001 |
 | `PAPERLESS_IMPORT_DIR` / `PAPRA_IMPORT_DIR` | – | folders to import from (read-only) |
-| `DOCS_TRUSTED_PROXIES` | `127.0.0.1` | reverse proxy address or network |
-| `DOCS_PUBLIC_URL` | – | the address people use (passkeys), when not taken from the request |
-
-## In the Werkbank
-
-Docs is one of the Werkbank apps and later also the file service behind MiniERP: it stores the ERP's files (versions,
-security check, text, preview, retention with deletion lock, access log), while the ERP stays owner of the business
-record. In the suite, the apps share one PostgreSQL server, and the Hub brings sign-in for all apps (OIDC), the
-address book and change notices. Docs runs alone just as well. Specification and decisions: `Docs.md` and
-`docs/decisions.md` in `qwertz098/Werkbank`.
+| `DOCS_MEM_LIMIT` / `DOCS_PIDS_LIMIT` / `DOCS_TMP_SIZE` | `4g` / `512` / `1g` | limits of the docs container (intake and mx have their own) |
+| `DOCS_TRUSTED_PROXIES` | Caddy and NPM of this stack | only for a reverse proxy outside the stack |
+| `DOCS_PROXY_NET` / `DOCS_EDGE_NET` | `172.30.249` / `172.30.250` | the proxies' fixed networks, if those ranges are taken |
+| `DOCS_PUBLIC_URL` | – | the address people use (links in reminders) |
 
 ## Development
 
@@ -263,7 +351,7 @@ VITE_DEMO=1 npx vite build --outDir dist-demo      # demo without a server, data
 ```
 
 Backend: Python 3.13, FastAPI, SQLAlchemy (SQLite or PostgreSQL). Frontend: React, Vite, TypeScript, PWA. Every
-command is a REST route (Swagger at `/docs`) and an MCP tool at `/mcp`. Languages: one JSON file per language in
+command is a REST route (Swagger at `/docs`, for signed-in people) and an MCP tool at `/mcp`. Languages: one JSON file per language in
 `frontend/src/locales/`, help as Markdown in `frontend/src/help/<language>/` – a new language is a new file (Help ›
 Languages). Dependencies only under MIT, Apache-2.0, BSD, ISC or Zlib.
 
@@ -283,6 +371,17 @@ ghcr.io/qwertz098/docs-api:0.1.0-agent   # with Node.js for the agent (subscript
 Use them with `REGISTRY=ghcr.io/qwertz098` and `TAG=0.1.0` in `.env` (`docker login ghcr.io` while the package is
 private); without them, `docker compose up` builds the image locally.
 
-## Licence
+## Part of 2K Werkbank
 
-Private and proprietary for now; the licence of the standalone app is still open.
+Docs runs on its own; no other part is needed. It is also the document store of **2K Werkbank**, a suite by Kristian
+Krause for small engineering businesses: ERP, Plan, Risk, Manual, Time, Parts, the Assistant and the Hub (sign-in and
+the address book of the apps).
+
+With the ERP, invoices, delivery notes and the documents of articles and projects are filed in Docs; the ERP keeps a
+reference and a preview, Docs holds the file (versions, security check, text, retention). The apps talk to each other
+directly; the Hub is optional. 2K Werkbank's other parts are distributed as ready programs and are not open source.
+
+## License
+
+Apache-2.0 – see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Licences of third-party components are listed in
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES).

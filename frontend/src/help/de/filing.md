@@ -5,4 +5,4 @@ Ordnung entsteht nur über Kennzeichnungen. Ein Dokument steht unter **jedem** s
 - **Schlagworte** mit Gruppen (z. B. *Bereich*: Haus, Auto, Versicherung) und **Status** (zu erledigen, erledigt, wichtig, unbezahlt, bezahlt, Steuer).
 - **Kommunikationspartner** (HDI, Sparkasse …) und **Dokumentarten** (Rechnung, Vertrag …).
 - Jede Kennzeichnung hat eine **Zuordnungsregel**: gelernt (automatisch), Wörter, exakt oder regulärer Ausdruck. Daraus kommen die Vorschläge.
-- Bearbeiten, zusammenführen, löschen: [Einstellungen › Ablage](/settings/filing).
+- Bearbeiten, zusammenführen, löschen: [Einstellungen › Ablage](/settings/filing). Mit mehreren Personen ändern nur Administratoren gemeinsame Kennzeichnungen; alle nutzen sie.

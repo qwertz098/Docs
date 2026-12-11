@@ -1,0 +1,17 @@
+# The app for the home network (and a VPN into it): https://DOCS_LAN_HOST:DOCS_LAN_PORT with Caddy's own certificate
+# authority. This site listens only on port 8443, and Compose publishes that port only on DOCS_LAN_BIND – the LAN
+# address of this machine, never 0.0.0.0. That binding is the limit, not the client address: behind rootless Docker,
+# Docker Desktop, Podman or the userland proxy every connection looks local. Sign-in: Docs' own login card
+# (DOCS_AUTH=local), also when the public site runs next to it – with the same accounts and passwords.
+# Devices trust the certificates once Caddy's root certificate is installed on them (Help › "Reachable from outside").
+{$DOCS_LAN_HOST:docs.home.arpa}:8443 {
+	tls internal
+	# Nobody may hand Docs a signed-in person through this site: these headers only come from the sign-in service.
+	# (Other names in DOCS_AUTH_HEADER_* must be removed here too.)
+	request_header -Remote-*
+	encode zstd gzip
+	request_body {
+		max_size 200MB
+	}
+	reverse_proxy docs:8080
+}

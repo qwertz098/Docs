@@ -5,9 +5,20 @@ Cada persona tiene un **espacio personal**; las **entidades** (hogar, empresa) t
 ## Inicio de sesión
 
 - **Sin inicio de sesión** (`DOCS_AUTH=none`, configuración `examples/single.env`): Docs funciona para una sola persona, solo en esta máquina.
-- **Con inicio de sesión** (`DOCS_AUTH=local`): cada persona tiene un usuario y una contraseña. `DOCS_ADMIN_LOGIN` y `DOCS_ADMIN_PASSWORD` en `.env` crean el primer administrador (una sola vez; después cambia la contraseña en Docs). Sin ellos, Docs no arranca con inicio de sesión.
-- Contraseña olvidada: `docker compose exec docs python -m app.auth set-password <login>`.
+- **Con inicio de sesión** (`DOCS_AUTH=local`): cada persona tiene un usuario y una contraseña (al menos 10 caracteres) e inicia sesión en la tarjeta de inicio de sesión de Docs. `DOCS_ADMIN_LOGIN` y `DOCS_ADMIN_PASSWORD` en `.env` crean el primer administrador (una sola vez; después cambia la contraseña en Docs). El inicio de sesión solo funciona por **https** ([Accesible desde fuera](/help/reach)).
+- **Desde internet** (`DOCS_AUTH_PROXY=authelia`): las mismas cuentas inician sesión en la página de Authelia, con un segundo factor. Con `external` (por ejemplo Authentik), las personas vienen de ese servicio.
+- Tras unas cuantas contraseñas erróneas para un usuario (o desde una dirección), cada nuevo intento espera más, hasta 15 minutos; esto sobrevive a un reinicio.
+
+## Contraseña y sesiones
+
+- **Cambiar tu contraseña:** [Ajustes › General](/settings) › Cambiar contraseña. Tus otros dispositivos cierran sesión.
+- **Cerrar sesión** termina esta sesión; **Cerrar sesión en todas partes** termina las sesiones en todos tus dispositivos (por ejemplo, tras perder un móvil). Si iniciaste sesión a través de Authelia, también cierra la sesión allí.
+- **Olvidada:** un administrador elige **Restablecer contraseña** en la persona, en [Ajustes › Personas](/settings/people), y confirma con su propia contraseña. Docs muestra una sola vez una **contraseña de un solo uso**: entrégala en persona. Las sesiones de esa persona terminan; en el siguiente inicio de sesión primero define una contraseña nueva.
+- **Ningún administrador puede entrar:** en el servidor `docker compose exec docs python -m app.auth set-password <login>`.
+- No hay restablecimiento por correo.
 
 ## Administración
 
-Los administradores ven el grupo **Administración** en Ajustes: [Personas](/settings/people) (crear, rol, activo), [IA](/settings/ai), [Copias de seguridad](/settings/backup) e [Importar](/settings/import). Reciben los avisos sobre copias de seguridad e integridad. Siempre queda al menos un administrador activo.
+Los administradores ven el grupo **Administración** en los ajustes: [Personas](/settings/people) (crear, administrador, activa, restablecer contraseña), [IA](/settings/ai), [Copias de seguridad](/settings/backup), [Importar](/settings/import), [Cuarentena](/settings/quarantine) y **Códigos bancarios**. Reciben los avisos sobre copias de seguridad e integridad. Siempre queda al menos un administrador activo.
+
+Con más de una persona, solo los administradores crean, cambian y eliminan las **etiquetas, remitentes, tipos de documento y flujos de trabajo** compartidos; todos los usan. El registro muestra a cada persona solo las entradas de documentos y espacios que puede leer.

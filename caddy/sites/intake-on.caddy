@@ -1,0 +1,12 @@
+# The intake port on the internet: https://DOCS_INTAKE_HOST (DNS → this machine, ports 80 and 443 forwarded). It
+# takes scans and files with a personal code and shows nothing; it stays outside the sign-in service, the personal
+# code is the key. The body limit matches the intake port's own (100 MB per file plus room for the form, 120 MB).
+{$DOCS_INTAKE_HOST:in.docs.example.com} {
+	import public
+	request_header -Remote-*
+	encode zstd gzip
+	request_body {
+		max_size 120MB
+	}
+	reverse_proxy intake:8091
+}

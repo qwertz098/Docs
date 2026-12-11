@@ -1,10 +1,20 @@
-# Docs. Pick a setup from examples/, copy it to .env, fill in what it asks for, then `docker compose up -d`:
-#   examples/single.env      one person on this machine: SQLite, no sign-in, nothing else
-#   examples/team-ocr.env    several people with sign-in, PostgreSQL, text recognition with the local AI reader
-#   examples/team-full.env   + language model, semantic search, sandbox with virus scan, own mail receiver, intake port
-# Only the web port is published, and only on 127.0.0.1 unless DOCS_BIND says otherwise; every other service is
-# reachable inside the stack only. Profiles in COMPOSE_PROFILES switch the optional services on.
+# Docs. One compose file for every setup: pick an env file from examples/, copy it to .env, fill in what it asks
+# for, then `docker compose up -d`. COMPOSE_PROFILES in that file switches the optional services on:
+#   examples/single.env          one person on this machine: SQLite, no sign-in, nothing else
+#   examples/team-lan.env        several people in the home network: sign-in, PostgreSQL, AI reader, Caddy (https)
+#   examples/team-full.env       + language model, semantic search, sandbox with virus scan, mail receiver, intake
+#   examples/exposed-caddy.env   the whole app on the internet: Caddy + Authelia in front (password + second factor)
+#   examples/exposed-npm.env     the same behind Nginx Proxy Manager
+# Published ports: the app on DOCS_BIND (127.0.0.1 unless set), Caddy's home-network port only on DOCS_LAN_BIND (the
+# machine's LAN address), Caddy/NPM 80 and 443 on DOCS_PROXY_BIND, the intake port on 127.0.0.1 unless DOCS_INTAKE_BIND
+# says otherwise, port 25 with the mail receiver. Docker publishes past the host firewall (ufw rules do not apply), so
+# the bind address is the real limit. Every other service is reachable inside the stack only.
 name: docs
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
 
 services:
   docs:
@@ -21,8 +31,11 @@ services:
       DOCS_LLM_URL: ${DOCS_LLM_URL:-}
       DOCS_EMBED_URL: ${DOCS_EMBED_URL:-}
       DOCS_BACKUP_DIR: /backups
-      # Reverse proxy (Caddy, Nginx Proxy Manager): its address or network, so client addresses are taken from it
-      FORWARDED_ALLOW_IPS: ${DOCS_TRUSTED_PROXIES:-127.0.0.1}
+      # Who may hand over client addresses and, with DOCS_AUTH_PROXY, the signed-in person: by default exactly the
+      # two proxies of this stack (Caddy .2 and NPM .3 have fixed addresses in the network "proxy"). Set
+      # DOCS_TRUSTED_PROXIES only for a proxy outside this stack (add these two if you use them as well).
+      DOCS_TRUSTED_PROXIES: ${DOCS_TRUSTED_PROXIES:-${DOCS_PROXY_NET:-172.30.249}.2,${DOCS_PROXY_NET:-172.30.249}.3}
+      FORWARDED_ALLOW_IPS: ${DOCS_TRUSTED_PROXIES:-${DOCS_PROXY_NET:-172.30.249}.2,${DOCS_PROXY_NET:-172.30.249}.3}
       DOCS_INTERNAL_SOCKET: /run/docs-intake/docs.sock
       DOCS_IMPORT_DIR: /import
       # rclone targets (OneDrive/SharePoint, S3, SFTP …): `docker compose exec docs rclone config` writes it here
@@ -31,6 +44,8 @@ services:
       - "${DOCS_BIND:-127.0.0.1}:${DOCS_PORT:-8090}:8080"
     volumes:
       - docs-data:/data
+      # The container runs as uid 10001: the host folders below must be writable for it (README, "Folders"):
+      #   sudo chown -R 10001 ./consume ./backups
       # A scanner share or other folder to take files from (Sources › Folder, path /consume):
       - ${DOCS_CONSUME_DIR:-./consume}:/consume
       # Backups: their own folder, best on another disk or a NAS share (Settings › Backup).
@@ -38,15 +53,20 @@ services:
       # Import (Settings › Import), read-only: a Paperless-ngx export (document_exporter) and Papra's app-data folder.
       - ${PAPERLESS_IMPORT_DIR:-./import/paperless}:/import/paperless:ro
       - ${PAPRA_IMPORT_DIR:-./import/papra}:/import/papra:ro
+      # With Authelia (DOCS_AUTH_PROXY=authelia): Docs writes its user file and reads its messages.
+      - authelia-users:/authelia/users
+      - authelia-notify:/authelia/notify:ro
       # Intake port and mail receiver reach Docs only through this socket (internal listener: intake routes only)
       - intake-socket:/run/docs-intake
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    networks: [default, ai, sandbox, db]
+    <<: *hardened
+    # Uploads and text recognition use /tmp. It lives in memory, so it has a size, and the container has limits.
+    tmpfs: ["/tmp:size=${DOCS_TMP_SIZE:-1g}"]
+    mem_limit: ${DOCS_MEM_LIMIT:-4g}
+    pids_limit: ${DOCS_PIDS_LIMIT:-512}
+    networks: [default, proxy, ai, sandbox, db]
     depends_on:
       db: { condition: service_healthy, required: false }
+      authelia-init: { condition: service_completed_successfully, required: false }
 
   # PostgreSQL (profile "postgres"): for several people and large collections; the same major version as the Werkbank
   # suite. Set DOCS_DATABASE_URL=postgresql://docs:<DOCS_DB_PASSWORD>@db:5432/docs. The major version is fixed: the data
@@ -83,15 +103,14 @@ services:
       DOCS_OCR_URL: ${DOCS_OCR_URL:-}
       DOCS_MAX_UPLOAD_MB: ${DOCS_MAX_UPLOAD_MB:-100}
     networks: [sandbox]
-    read_only: true
+    <<: *hardened
     tmpfs: ["/tmp:size=256m"]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
     mem_limit: 2g
 
-  # Intake port (profile "intake", optional): the only port that has to face the internet. It takes files and scans
-  # (the intake app at /i/<personal code>) and passes them to Docs; it holds no data and shows nothing. Docs itself
-  # stays on DOCS_BIND (home network or 127.0.0.1); the full app from outside goes over a VPN.
+  # Intake port (profile "intake", optional): takes files and scans (the intake app at /i/<personal code>) and passes
+  # them to Docs; it holds no data and shows nothing. Published on 127.0.0.1 by default: put Caddy or NPM in front
+  # (TLS) and open only the proxy. DOCS_INTAKE_BIND=<address> opens the port itself – only on purpose: the personal
+  # codes then cross the network unencrypted.
   intake:
     image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
     profiles: ["intake"]
@@ -101,19 +120,21 @@ services:
       DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:-}
       DOCS_INTERNAL_SOCKET: /run/docs-intake/docs.sock
       DOCS_MAX_UPLOAD_MB: ${DOCS_MAX_UPLOAD_MB:-100}
-      FORWARDED_ALLOW_IPS: ${DOCS_TRUSTED_PROXIES:-127.0.0.1}
+      # Client addresses only from the two proxies of this stack (fixed addresses in the network "edge").
+      FORWARDED_ALLOW_IPS: ${DOCS_EDGE_NET:-172.30.250}.2,${DOCS_EDGE_NET:-172.30.250}.3
     ports:
-      - "${DOCS_INTAKE_BIND:-0.0.0.0}:${DOCS_INTAKE_PORT:-8091}:8091"
+      - "${DOCS_INTAKE_BIND:-127.0.0.1}:${DOCS_INTAKE_PORT:-8091}:8091"
     volumes: [intake-socket:/run/docs-intake]
-    networks: [intake]
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    networks: [edge, intake]
+    <<: *hardened
+    tmpfs: ["/tmp:size=${DOCS_INTAKE_TMP_SIZE:-512m}"]
+    mem_limit: ${DOCS_INTAKE_MEM_LIMIT:-768m}
+    pids_limit: ${DOCS_INTAKE_PIDS_LIMIT:-64}
 
   # Own mail receiver for tag1+tag2+person@DOCS_INBOX_DOMAIN (profile "mx", optional): port 25 open to the internet
   # and an MX record needed. Takes mail only for that domain, never relays, accepts only senders listed in Settings ›
-  # Sources. Without it: a catch-all mailbox at your mail provider, fetched by IMAP (no open port).
+  # Sources – checked by the From address only, without SPF/DKIM. Without it: a catch-all mailbox at your mail
+  # provider, fetched by IMAP (no open port).
   mx:
     image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
     profiles: ["mx"]
@@ -129,40 +150,147 @@ services:
       - "${DOCS_MX_BIND:-0.0.0.0}:25:2525"
     volumes: [intake-socket:/run/docs-intake]
     networks: [intake]
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    <<: *hardened
+    tmpfs: ["/tmp:size=${DOCS_MX_TMP_SIZE:-128m}"]
+    mem_limit: ${DOCS_MX_MEM_LIMIT:-512m}
+    pids_limit: ${DOCS_MX_PIDS_LIMIT:-64}
 
-  # Reverse proxy, pick one (optional). Only the intake belongs on the internet; the app stays in the home network.
-  # Set DOCS_INTAKE_BIND=127.0.0.1 (the intake port is then reached only through the proxy) and
-  # DOCS_TRUSTED_PROXIES=172.16.0.0/12 (client addresses come from the proxy). Help › "Reachable from outside".
+  # Reverse proxy, pick one (optional): Caddy (profile "caddy") or Nginx Proxy Manager (profile "npm"). Both have a
+  # fixed address in the networks "proxy" (to Docs) and "edge" (to the intake port); Docs and the intake port trust
+  # forwarded headers only from these addresses. Help › "Reachable from outside".
   #
-  # Caddy (profile "caddy"): configured by caddy/Caddyfile; DOCS_INTAKE_HOST, DOCS_LAN_HOST in .env.
+  # Caddy: everything is set in .env, the rules are in caddy/. Sites by env (on/off each):
+  #   DOCS_LAN_SITE      on (default): the app at https://DOCS_LAN_HOST:DOCS_LAN_PORT for the home network, with
+  #                      Caddy's own certificate authority and Docs' login card; published only on DOCS_LAN_BIND (the
+  #                      LAN address of this machine)
+  #   DOCS_PUBLIC_SITE   on: the app at https://DOCS_APP_HOST on the internet, only behind the sign-in service
+  #                      DOCS_FORWARD_AUTH (password + second factor); off (default)
+  #   DOCS_INTAKE_SITE   on: the intake port at https://DOCS_INTAKE_HOST; off (default)
+  #   DOCS_FORWARD_AUTH  off (default: the public site refuses every request) | authelia (profile "authelia", in this
+  #                      stack) | authentik (Werkbank: its outpost at DOCS_AUTHENTIK_URL, Docs with DOCS_AUTH_PROXY=external)
+  # Both app sites can run side by side: one account and password, inside with the login card, from the internet
+  # through Authelia. Only the public site passes on the Remote-* headers; the others remove them.
   caddy:
     image: caddy:2
     profiles: ["caddy"]
     restart: unless-stopped
-    ports: ["80:80", "443:443", "443:443/udp"]
+    ports:
+      - "${DOCS_PROXY_BIND:-0.0.0.0}:80:80"
+      - "${DOCS_PROXY_BIND:-0.0.0.0}:443:443"
+      - "${DOCS_PROXY_BIND:-0.0.0.0}:443:443/udp"
+      - "${DOCS_LAN_BIND:-127.0.0.1}:${DOCS_LAN_PORT:-8443}:8443"
     environment:
-      DOCS_INTAKE_HOST: ${DOCS_INTAKE_HOST:-in.docs.example.com}
+      DOCS_LAN_SITE: ${DOCS_LAN_SITE:-on}
+      DOCS_PUBLIC_SITE: ${DOCS_PUBLIC_SITE:-off}
+      DOCS_INTAKE_SITE: ${DOCS_INTAKE_SITE:-off}
+      DOCS_FORWARD_AUTH: ${DOCS_FORWARD_AUTH:-off}
       DOCS_LAN_HOST: ${DOCS_LAN_HOST:-docs.home.arpa}
+      DOCS_APP_HOST: ${DOCS_APP_HOST:-docs.example.com}
+      DOCS_AUTH_HOST: ${DOCS_AUTH_HOST:-auth.example.com}
+      DOCS_INTAKE_HOST: ${DOCS_INTAKE_HOST:-in.docs.example.com}
+      DOCS_AUTHENTIK_URL: ${DOCS_AUTHENTIK_URL:-http://authentik-server:9000}
     volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro
       - caddy-data:/data
-    networks: [default, intake]
+    <<: *hardened
+    cap_add: [NET_BIND_SERVICE]
+    tmpfs: ["/config:size=16m", "/tmp:size=16m"]
+    networks:
+      proxy: { ipv4_address: "${DOCS_PROXY_NET:-172.30.249}.2" }
+      edge: { ipv4_address: "${DOCS_EDGE_NET:-172.30.250}.2" }
 
-  # Nginx Proxy Manager (profile "npm"): set up in the browser on port 81 (first sign-in: admin@example.com /
-  # changeme). Proxy host for the intake address → intake, port 8091; for the app → docs, port 8080 (home network).
+  # Nginx Proxy Manager (profile "npm"): set up in the browser on port 81 (127.0.0.1 only). Its first sign-in is the
+  # publicly known admin@example.com / changeme – change e-mail and password at the first sign-in, before anything
+  # else. Proxy hosts: the app → docs:8080 with the Authelia snippets from npm/ (mounted at /snippets), the sign-in
+  # portal → authelia:9091, the intake address → intake:8091. NPM needs root and writes its configuration inside the
+  # image, so it keeps Docker's default capabilities and a writable root; no-new-privileges still applies.
   npm:
     image: jc21/nginx-proxy-manager:latest
     profiles: ["npm"]
     restart: unless-stopped
-    ports: ["80:80", "443:443", "${DOCS_NPM_ADMIN_BIND:-127.0.0.1}:81:81"]
+    ports:
+      - "${DOCS_PROXY_BIND:-0.0.0.0}:80:80"
+      - "${DOCS_PROXY_BIND:-0.0.0.0}:443:443"
+      - "${DOCS_NPM_ADMIN_BIND:-127.0.0.1}:81:81"
     volumes:
       - npm-data:/data
       - npm-letsencrypt:/etc/letsencrypt
-    networks: [default, intake]
+      - ./npm:/snippets:ro
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      proxy: { ipv4_address: "${DOCS_PROXY_NET:-172.30.249}.3" }
+      edge: { ipv4_address: "${DOCS_EDGE_NET:-172.30.250}.3" }
+
+  # Authelia (profile "authelia", Apache-2.0): the sign-in service in front of the app for exposed operation, with
+  # the second factor (TOTP, passkeys). Docs runs with DOCS_AUTH=local and DOCS_AUTH_PROXY=authelia: people,
+  # passwords and administrators are managed in Docs, which writes Authelia's user file (volume authelia-users) with
+  # the same passwords – the login card inside, Authelia from the internet. Nobody edits files by hand. The first administrator comes from DOCS_ADMIN_LOGIN/PASSWORD/EMAIL. Configuration:
+  # authelia/configuration.yml, filled from .env. Codes for setting up a second factor go by mail
+  # (DOCS_AUTH_SMTP_*) or, without mail, into a file that Docs shows to administrators. Help › "Reachable from outside".
+  #
+  # authelia-init (once per start, our image): creates the secrets in the volume authelia-secrets if they are missing
+  # and hands the shared volumes to uid 10001, which Docs and Authelia both run as.
+  authelia-init:
+    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
+    profiles: ["authelia"]
+    restart: "no"
+    user: "0:0"
+    command:
+      - python
+      - -c
+      - |
+        import os, pathlib, secrets
+        for d in ("secrets", "users", "notify", "data"):
+            p = pathlib.Path("/authelia", d)
+            p.mkdir(exist_ok=True)
+            os.chown(p, 10001, 10001)
+            os.chmod(p, 0o700)
+        for n in ("jwt_secret", "session_secret", "storage_encryption_key"):
+            f = pathlib.Path("/authelia/secrets", n)
+            if not f.exists():
+                f.write_text(secrets.token_hex(64))
+                print("created", n)
+            os.chown(f, 10001, 10001)
+            os.chmod(f, 0o400)
+    volumes:
+      - authelia-secrets:/authelia/secrets
+      - authelia-users:/authelia/users
+      - authelia-notify:/authelia/notify
+      - authelia-data:/authelia/data
+    <<: *hardened
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    network_mode: none
+
+  authelia:
+    image: authelia/authelia:4
+    profiles: ["authelia"]
+    restart: unless-stopped
+    user: "10001:10001"
+    environment:
+      X_AUTHELIA_CONFIG_FILTERS: template
+      DOCS_APP_HOST: ${DOCS_APP_HOST:-docs.example.com}
+      DOCS_AUTH_HOST: ${DOCS_AUTH_HOST:-auth.example.com}
+      DOCS_AUTH_DOMAIN: ${DOCS_AUTH_DOMAIN:-example.com}
+      DOCS_AUTH_SMTP_ADDRESS: ${DOCS_AUTH_SMTP_ADDRESS:-}
+      DOCS_AUTH_SMTP_USER: ${DOCS_AUTH_SMTP_USER:-}
+      DOCS_AUTH_SMTP_PASSWORD: ${DOCS_AUTH_SMTP_PASSWORD:-}
+      DOCS_AUTH_SMTP_SENDER: ${DOCS_AUTH_SMTP_SENDER:-}
+      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE: /secrets/jwt_secret
+      AUTHELIA_SESSION_SECRET_FILE: /secrets/session_secret
+      AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE: /secrets/storage_encryption_key
+    volumes:
+      - ./authelia/configuration.yml:/config/configuration.yml:ro
+      - authelia-secrets:/secrets:ro
+      - authelia-users:/users:ro
+      - authelia-notify:/notify
+      - authelia-data:/data
+    <<: *hardened
+    tmpfs: ["/tmp:size=16m"]
+    networks: [proxy]
+    depends_on:
+      authelia-init: { condition: service_completed_successfully }
+      # Docs writes the user file (first administrator) before Authelia reads it.
+      docs: { condition: service_healthy }
 
   # Small local language model for tag suggestions and answers (Qwen3.5 4B, about 3 GB, CPU).
   llm:
@@ -172,6 +300,8 @@ services:
     command: ["-hf", "unsloth/Qwen3.5-4B-GGUF:Q4_K_M", "--host", "0.0.0.0", "--port", "8080", "-c", "16384", "--jinja", "--no-webui", "--temp", "0.3"]
     environment: { LLAMA_CACHE: /models }
     volumes: [models:/models]
+    <<: *hardened
+    tmpfs: ["/tmp:size=64m"]
     networks: [ai]
 
   # Embeddings for semantic search (Qwen3-Embedding 0.6B, Apache-2.0, about 0.6 GB).
@@ -182,32 +312,93 @@ services:
     command: ["-hf", "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0", "--host", "0.0.0.0", "--port", "8080", "--embedding", "--pooling", "last", "-ub", "8192", "--no-webui"]
     environment: { LLAMA_CACHE: /models }
     volumes: [models:/models]
+    <<: *hardened
+    tmpfs: ["/tmp:size=64m"]
     networks: [ai]
 
-  # AI-OCR for difficult scans (OvisOCR2, Apache-2.0); set DOCS_OCR=ai and DOCS_OCR_URL=http://ocr:8080.
+  # AI-OCR for difficult scans (OvisOCR2, Apache-2.0); set DOCS_OCR=ai and DOCS_OCR_URL=http://ocr:8080. It reads
+  # images from outside, so it runs only in the internal sandbox network, without internet, from the model cache.
+  # ocr-fetch downloads the model (or finds it in the cache), loads it once to see that it works, and exits; only
+  # then the reader starts.
+  ocr-fetch:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    profiles: ["ocr-ai"]
+    restart: "no"
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        /app/llama-server -hf Abiray/OvisOCR2-GGUF:Q8_0 --host 127.0.0.1 --port 8099 -c 2048 --no-webui & p=$$!;
+        until curl -sf http://127.0.0.1:8099/health >/dev/null; do kill -0 $$p 2>/dev/null || exit 1; sleep 5; done;
+        kill $$p
+    environment: { LLAMA_CACHE: /models }
+    volumes: [models:/models]
+    <<: *hardened
+    tmpfs: ["/tmp:size=64m"]
+    healthcheck: { disable: true }
+    networks: [ai]
+
   ocr:
     image: ghcr.io/ggml-org/llama.cpp:server
     profiles: ["ocr-ai"]
     restart: unless-stopped
-    command: ["-hf", "Abiray/OvisOCR2-GGUF:Q8_0", "--host", "0.0.0.0", "--port", "8080", "-c", "16384", "--no-webui"]
+    command: ["-hf", "Abiray/OvisOCR2-GGUF:Q8_0", "--offline", "--host", "0.0.0.0", "--port", "8080", "-c", "16384", "--no-webui"]
     environment: { LLAMA_CACHE: /models }
     volumes: [models:/models]
-    networks: [ai, sandbox]
+    <<: *hardened
+    tmpfs: ["/tmp:size=64m"]
+    networks: [sandbox]
+    depends_on:
+      ocr-fetch: { condition: service_completed_successfully }
 
-  # Virus scanner (GPL, separate container); set DOCS_CLAMAV_HOST=clamav.
+  # Virus scanner (GPL, separate container); set DOCS_CLAMAV_HOST=clamav. The scanner sees files from outside and runs
+  # only in the internal sandbox network; clamav-update fetches the signatures (internet) into the shared volume, and
+  # the scanner reloads them by itself. The image starts as root and switches to its own user, so it keeps the few
+  # capabilities it needs for that and cannot run with a read-only root.
   clamav:
     image: clamav/clamav:stable
     profiles: ["clamav"]
     restart: unless-stopped
+    environment: { CLAMAV_NO_FRESHCLAMD: "true" }
     volumes: [clamavdb:/var/lib/clamav]
-    networks: [ai, sandbox]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    networks: [sandbox]
+
+  clamav-update:
+    image: clamav/clamav:stable
+    profiles: ["clamav"]
+    restart: unless-stopped
+    environment: { CLAMAV_NO_CLAMD: "true" }
+    volumes: [clamavdb:/var/lib/clamav]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck: { disable: true }
+    networks: [ai]
 
 networks:
   ai: {}
+  # Reverse proxy ↔ Docs and Authelia. Fixed subnet: Caddy is .2, NPM is .3; every other container gets an address
+  # from the upper half, so no one else can take the proxies' addresses. DOCS_PROXY_NET changes the first three parts
+  # if 172.30.249.0/24 is already used on this machine.
+  proxy:
+    ipam:
+      config:
+        - subnet: ${DOCS_PROXY_NET:-172.30.249}.0/24
+          ip_range: ${DOCS_PROXY_NET:-172.30.249}.128/25
+          gateway: ${DOCS_PROXY_NET:-172.30.249}.1
+  # Reverse proxy ↔ intake port, the same way (DOCS_EDGE_NET).
+  edge:
+    ipam:
+      config:
+        - subnet: ${DOCS_EDGE_NET:-172.30.250}.0/24
+          ip_range: ${DOCS_EDGE_NET:-172.30.250}.128/25
+          gateway: ${DOCS_EDGE_NET:-172.30.250}.1
   # Internal network of the sandbox: no way out. Docs, the sandbox, the virus scanner and the AI-OCR are in it.
   sandbox:
     internal: true
-  # Intake port, mail receiver and the reverse proxy; Docs is not in it (it is reached only through intake-socket).
+  # Intake port and mail receiver; Docs is not in it (they reach Docs only through intake-socket), the proxies use "edge".
   intake: {}
   # Only Docs reaches the database.
   db:
@@ -222,5 +413,9 @@ volumes:
   caddy-data:
   npm-data:
   npm-letsencrypt:
+  authelia-secrets:
+  authelia-users:
+  authelia-notify:
+  authelia-data:
   models:
   clamavdb:

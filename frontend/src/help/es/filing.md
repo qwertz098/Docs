@@ -5,4 +5,4 @@ El orden viene solo de las etiquetas. Un documento se encuentra bajo **cada una*
 - **Etiquetas** con grupos (por ejemplo *Ámbito*: casa, coche, seguro) y **estado** (pendiente, hecho, importante, sin pagar, pagado, impuestos).
 - **Remitentes** (HDI, Sparkasse…) y **tipos de documento** (factura, contrato…).
 - Cada etiqueta tiene una **regla de asignación**: aprendida (automática), palabras, frase exacta o expresión regular. De ahí salen las sugerencias.
-- Editar, fusionar, eliminar: [Ajustes › Clasificación](/settings/filing).
+- Editar, fusionar, eliminar: [Ajustes › Clasificación](/settings/filing). Con varias personas, solo los administradores cambian las etiquetas compartidas; todos las usan.

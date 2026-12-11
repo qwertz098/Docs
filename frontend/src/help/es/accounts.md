@@ -14,4 +14,4 @@ Las cuentas son contratos de la clase «cuenta». Su valor es el **último saldo
 - «Sin documento» muestra los movimientos a los que les falta un justificante; vincula uno o márcalo como «No necesita documento».
 - **Transferencia:** marca las facturas pendientes, revísalas, crea un archivo **pain.001** y súbelo a tu banca online.
 - **GiroCode:** un código QR junto a cada factura pendiente para la app del banco.
-- **Comprobación del IBAN:** dígitos de control, longitud, banco (con la lista de códigos bancarios del Bundesbank) y tu historial: Docs avisa cuando un remitente conocido tiene de repente un IBAN nuevo. La comprobación real del beneficiario la hace tu banco.
+- **Comprobación del IBAN:** dígitos de control, longitud, banco (con la lista de códigos bancarios del Bundesbank, que un administrador carga en Ajustes › Administración › Códigos bancarios) y tu historial: Docs avisa cuando un remitente conocido tiene de repente un IBAN nuevo. La comprobación real del beneficiario la hace tu banco.

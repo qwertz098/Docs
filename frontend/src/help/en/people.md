@@ -5,9 +5,20 @@ Every person has a **personal space**; **entities** (household, company) have me
 ## Sign-in
 
 - **Without sign-in** (`DOCS_AUTH=none`, setup `examples/single.env`): Docs runs for one person, on this machine only.
-- **With sign-in** (`DOCS_AUTH=local`): every person has a login and password. `DOCS_ADMIN_LOGIN` and `DOCS_ADMIN_PASSWORD` in `.env` create the first administrator (once; change the password in Docs afterwards). Without them Docs does not start with sign-in.
-- Forgotten password: `docker compose exec docs python -m app.auth set-password <login>`.
+- **With sign-in** (`DOCS_AUTH=local`): every person has a login and a password (at least 10 characters) and signs in on Docs' login card. `DOCS_ADMIN_LOGIN` and `DOCS_ADMIN_PASSWORD` in `.env` create the first administrator (once; change the password in Docs afterwards). Sign-in works only over **https** ([Reachable from outside](/help/reach)).
+- **From the internet** (`DOCS_AUTH_PROXY=authelia`): the same accounts sign in on Authelia's page, with a second factor. With `external` (for example Authentik) the people come from that service.
+- After a few wrong passwords for a login (or from one address) each further attempt waits longer, up to 15 minutes; this survives a restart.
+
+## Password and sessions
+
+- **Change your password:** [Settings › General](/settings) › Change password. Your other devices are signed out.
+- **Sign out** ends this session; **Sign out everywhere** ends the sessions on all your devices (for example after losing a phone). Signed in through Authelia, signing out also signs you out there.
+- **Forgotten:** an administrator chooses **Reset password** at the person under [Settings › People](/settings/people) and confirms with their own password. Docs shows a **one-time password** once – pass it on in person. The person's sessions end; at the next sign-in they first set a new password.
+- **No administrator can sign in any more:** on the server `docker compose exec docs python -m app.auth set-password <login>`.
+- There is no reset by mail.
 
 ## Administration
 
-Administrators see the group **Administration** in Settings: [People](/settings/people) (create, role, active), [AI](/settings/ai), [Backup](/settings/backup) and [Import](/settings/import). They get the messages about backups and integrity. At least one active administrator always stays.
+Administrators see the group **Administration** in Settings: [People](/settings/people) (create, administrator, active, reset password), [AI](/settings/ai), [Backup](/settings/backup), [Import](/settings/import), [Quarantine](/settings/quarantine) and **Bank codes**. They get the messages about backups and integrity. At least one active administrator always stays.
+
+With more than one person, shared **tags, correspondents, document types and workflows** are created, changed and deleted by administrators only; everyone uses them. The log shows each person only entries for documents and spaces they can read.
