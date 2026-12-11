@@ -27,7 +27,7 @@ export function DocumentsPage() {
   const [tags, setTags] = useState<Tag[]>([])
   const [view, setView] = useState<View | null>(null)
   const corr = params.get('correspondent') ?? '', q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
-  const chosen = params.getAll('tag'), viewId = params.get('view')
+  const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? ''
   const update = (fn: (p: URLSearchParams) => void) => { const p = new URLSearchParams(params); fn(p); setParams(p) }
   useEffect(() => { api.tags().then(r => setTags(r.items)) }, [])
   const query = (): Record<string, unknown> => view ? { ...view.query } : { q, mode, status, trash, tags: chosen }
@@ -36,7 +36,7 @@ export function DocumentsPage() {
       let v: View | null = null
       if (viewId) v = (await api.views()).items.find(x => x.id === viewId) ?? null
       setView(v)
-      const qy: Record<string, unknown> = v ? { ...v.query } : { q, mode, status, trash, correspondent: corr }
+      const qy: Record<string, unknown> = v ? { ...v.query } : { q, mode, status, trash, correspondent: corr, place }
       const url = new URLSearchParams()
       for (const [k, val] of Object.entries(qy)) if (val !== undefined && val !== '' && val !== false && !Array.isArray(val)) url.set(k, String(val))
       for (const tg of (v ? (v.query.tags as string[] | undefined) ?? [] : chosen)) url.append('tags', tg)
@@ -48,7 +48,7 @@ export function DocumentsPage() {
     load()
     window.addEventListener('docs:changed', load)
     return () => window.removeEventListener('docs:changed', load)
-  }, [q, mode, status, trash, corr, chosen.join('|'), viewId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, mode, status, trash, corr, place, chosen.join('|'), viewId]) // eslint-disable-line react-hooks/exhaustive-deps
   const saveView = async () => {
     const name = prompt(t('name'), [q, ...chosen].filter(Boolean).join(' + ') || t('views'))
     if (!name) return
