@@ -1,7 +1,7 @@
 // Help: topics on the left (phone: list on top), text on the right; every topic has its own address (/help/<id>) so
 // pages can link to the right place.
 import { Fragment, type ReactNode } from 'react'
-import { Link, NavLink, useParams } from 'react-router-dom'
+import { Link, NavLink, useInRouterContext, useParams } from 'react-router-dom'
 import { de, en, type Topic } from '../help'
 import { getLang, t } from '../i18n'
 
@@ -49,4 +49,7 @@ export function HelpPage() {
 }
 
 /** A small "?" that leads to the matching help topic. */
-export const HelpLink = ({ topic }: { topic: string }) => <Link to={`/help/${topic}`} className="help-link" title={t('help')} aria-label={t('help')}>?</Link>
+export function HelpLink({ topic }: { topic: string }) {
+  if (!useInRouterContext()) return null  // the intake app has no help pages
+  return <Link to={`/help/${topic}`} className="help-link" title={t('help')} aria-label={t('help')}>?</Link>
+}

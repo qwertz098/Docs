@@ -64,13 +64,88 @@ def _token() -> str:
     return t
 
 
-@app.get("/i/{code}", response_class=HTMLResponse)
-def page(code: str, request: Request):
-    _limit(request.client.host if request.client else "?")
+def _who(code: str) -> str:
     r = httpx.get(f"{_docs()}/api/v1/intake/{code}", headers={"X-Docs-Intake-Token": _token()}, timeout=20)
     if r.status_code != 200:
         raise HTTPException(404, "Unknown link.")
-    return HTMLResponse(PAGE.replace("{who}", html.escape(r.json().get("name", ""))), headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+    return r.json().get("name", "")
+
+
+def _web():
+    from pathlib import Path
+    d = Path(os.environ.get("DOCS_WEB_DIR", "/app/web"))
+    return d if (d / "intake.html").exists() else None
+
+
+@app.get("/i/{code}", response_class=HTMLResponse)
+def page(code: str, request: Request):
+    """The intake app (scanner with straightening, offline queue) if the web build is there, else a plain upload page."""
+    _limit(request.client.host if request.client else "?")
+    who = _who(code)
+    web = _web()
+    head = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"}
+    if web is not None:
+        import re
+        body = (web / "intake.html").read_text(encoding="utf-8")
+        body = re.sub(r'<script[^>]*registerSW\.js[^>]*></script>', "", body)  # the main app's service worker is not for the intake
+        body = body.replace("<head>", f'<head><link rel="manifest" href="/i/{html.escape(code)}/manifest.webmanifest">', 1)
+        return HTMLResponse(body, headers=head)
+    return HTMLResponse(PAGE.replace("{who}", html.escape(who)), headers=head)
+
+
+@app.get("/i/{code}/who")
+def who(code: str, request: Request):
+    _limit(request.client.host if request.client else "?")
+    return {"name": _who(code)}
+
+
+@app.get("/i/{code}/manifest.webmanifest")
+def manifest(code: str):
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"name": "Docs Einwurf", "short_name": "Einwurf", "start_url": f"/i/{code}", "scope": f"/i/{code}",
+                         "display": "standalone", "theme_color": "#1F6FD1", "background_color": "#EEF1F5",
+                         "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]},
+                        media_type="application/manifest+json")
+
+
+@app.post("/i/{code}/capture")
+async def capture(code: str, request: Request):
+    """The scan of the intake app (PDF plus camera images) passed through to Docs as it came."""
+    _limit(request.client.host if request.client else "?")
+    max_bytes = (int(os.environ.get("DOCS_MAX_UPLOAD_MB", "100")) + 20) * 1024 * 1024
+    body = await request.body()
+    if len(body) > max_bytes:
+        raise HTTPException(413, "Too large.")
+    r = httpx.post(f"{_docs()}/api/v1/intake/{code}/capture", content=body, timeout=600,
+                   headers={"X-Docs-Intake-Token": _token(), "Content-Type": request.headers.get("content-type", "")})
+    if r.status_code != 200:
+        raise HTTPException(r.status_code if r.status_code in (404, 409, 413, 422) else 502,
+                            r.json().get("detail", "Not accepted.") if r.headers.get("content-type", "").startswith("application/json") else "Not accepted.")
+    return r.json()
+
+
+def _static(name: str):
+    from fastapi.responses import FileResponse
+    web = _web()
+    target = (web / name).resolve() if web else None
+    if web is None or web.resolve() not in target.parents or not target.is_file():
+        raise HTTPException(404)
+    return FileResponse(target, headers={"Cache-Control": "public, max-age=604800, immutable"} if name.startswith("assets/") else {})
+
+
+@app.get("/assets/{name}")
+def assets(name: str):
+    return _static(f"assets/{name}")
+
+
+@app.get("/icon-192.png")
+def icon192():
+    return _static("icon-192.png")
+
+
+@app.get("/icon-512.png")
+def icon512():
+    return _static("icon-512.png")
 
 
 @app.post("/i/{code}")

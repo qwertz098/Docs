@@ -7,19 +7,20 @@ import { toast } from '../ui'
 import { AiPage } from './Ai'
 import { FilingPage } from './Filing'
 import { RemindersPage } from './Reminders'
+import { SourcesPage } from './Sources'
 import { WorkflowsPage } from './Workflows'
 
-const TABS: [string, Key][] = [['', 'general'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['ai', 'ai']]
+const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['ai', 'ai']]
 
 export function SettingsPage() {
   const { tab = '' } = useParams()
   return (
     <section className="col" style={{ gap: 18, maxWidth: 1100 }}>
-      <div className="page-head"><h1>{t('settings')}</h1><HelpLink topic={({ filing: 'filing', workflows: 'workflows', reminders: 'reminders', ai: 'ai' } as Record<string, string>)[tab] ?? 'people'} /></div>
+      <div className="page-head"><h1>{t('settings')}</h1><HelpLink topic={({ filing: 'filing', workflows: 'workflows', reminders: 'reminders', ai: 'ai', sources: 'mail' } as Record<string, string>)[tab] ?? 'people'} /></div>
       <nav className="row" aria-label={t('settings')}>
         {TABS.map(([k, label]) => <NavLink key={k} end to={`/settings${k ? '/' + k : ''}`} className={({ isActive }) => `btn ${isActive ? 'primary' : 'ghost'}`}>{t(label)}</NavLink>)}
       </nav>
-      {tab === 'filing' ? <FilingPage /> : tab === 'workflows' ? <WorkflowsPage /> : tab === 'reminders' ? <RemindersPage /> : tab === 'ai' ? <AiPage /> : <GeneralSettings />}
+      {tab === 'filing' ? <FilingPage /> : tab === 'workflows' ? <WorkflowsPage /> : tab === 'reminders' ? <RemindersPage /> : tab === 'sources' ? <SourcesPage mailAllowed={true} /> : tab === 'ai' ? <AiPage /> : <GeneralSettings />}
     </section>
   )
 }

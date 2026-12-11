@@ -135,3 +135,6 @@ export function WorkflowButtons({ id, version, onDone }: { id: string; version?:
     }}>✓ {b.name}</button>
   ))}</>
 }
+
+/** Tell every open list that documents changed (they reload). */
+export const changed = () => window.dispatchEvent(new Event('docs:changed'))

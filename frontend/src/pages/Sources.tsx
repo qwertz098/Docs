@@ -72,7 +72,7 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
   const run = async (fn: () => Promise<unknown>) => { try { const r = await fn(); toast(JSON.stringify(r)); changed(); load() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) } }
   return (
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
-      <div className="page-head"><h1>{t('sourcesNav')}</h1></div>
+      {/* shown as a tab in Settings */}
       <div className="col">
         <div className="row"><h2 className="grow">{t('folderSources')}</h2><button className="btn" onClick={() => setForm('src-new')}>+ {t('newSource')}</button></div>
         <div className="small muted">{t('folderSourcesHint')}</div>

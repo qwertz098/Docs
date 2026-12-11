@@ -25,6 +25,10 @@ export const enqueue = (p: Pending) => tx('readwrite', s => s.put(p))
 export const pending = () => tx<Pending[]>('readonly', s => s.getAll() as IDBRequest<Pending[]>)
 export const remove = (id: string) => tx('readwrite', s => s.delete(id))
 
+/** Where scans go: the app's own API, or the intake port (intake app sets it to /i/<code>/capture). */
+let target = '/api/v1/capture'
+export const setTarget = (url: string) => { target = url }
+
 export async function send(p: Pending): Promise<Response> {
   const form = new FormData()
   form.append('pdf', p.pdf, `${p.title || 'scan'}.pdf`)
@@ -32,7 +36,7 @@ export async function send(p: Pending): Promise<Response> {
   if (p.title) form.append('title', p.title)
   if (p.tags) form.append('tags', p.tags)
   form.append('keep_metadata', String(p.keepMetadata))
-  return fetch('/api/v1/capture', { method: 'POST', body: form })
+  return fetch(target, { method: 'POST', body: form })
 }
 
 /** Try to send everything waiting; returns how many went up. */

@@ -377,3 +377,29 @@ async def inbox_receive(request: Request, session: Session = Depends(get_session
         session.rollback()
         raise HTTPException(exc.status if exc.status >= 400 else 400, str(exc))
     return {"documents": out["documents"]}
+
+
+@router.post("/intake/{code}/capture", include_in_schema=False)
+async def intake_capture(code: str, request: Request, pdf: UploadFile = File(...), images: list[UploadFile] = File([]),
+                         title: str | None = Form(None), keep_metadata: bool | None = Form(None), tags: str | None = Form(None),
+                         session: Session = Depends(get_session)):
+    """The intake app's scan: like /capture, for the person of the intake code; typed tags are matched to existing
+    ones (typos forgiven), unknown words only suggested."""
+    from . import auth, inbox
+    _intake_guard(request)
+    u = inbox.user_of_code(session, code)
+    if u is None:
+        raise HTTPException(404, "Unknown link.")
+    space = auth.personal_space(session, u).id
+    sources = [(i.filename or f"page{n}.jpg", i.content_type or "image/jpeg", await i.read()) for n, i in enumerate(images, 1)]
+    try:
+        d = service.add_document(session, await pdf.read(), pdf.filename or "scan.pdf", "application/pdf", f"intake:{u.login}",
+                                 source="capture", title=title or None, sources=sources, keep_metadata=keep_metadata, space_id=space)
+        if tags:
+            route = inbox.parse_local(session, "+".join(x.strip() for x in tags.split(",") if x.strip()) + f"+{u.login}")
+            inbox.apply(session, d, {**route, "space_id": space})
+        session.commit()
+    except CommandError as exc:
+        session.rollback()
+        raise HTTPException(exc.status if exc.status >= 400 else 409, str(exc))
+    return {"id": d.id, "title": d.title}

@@ -6,7 +6,7 @@ const demo = process.env.VITE_DEMO === '1'
 
 export default defineConfig({
   base: demo ? './' : '/',
-  build: { target: 'es2022', outDir: demo ? 'dist-demo' : 'dist' },
+  build: { target: 'es2022', outDir: demo ? 'dist-demo' : 'dist', rollupOptions: demo ? undefined : { input: { main: 'index.html', intake: 'intake.html' } } },
   plugins: [
     react(),
     !demo && VitePWA({

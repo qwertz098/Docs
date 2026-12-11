@@ -11,10 +11,10 @@ import { SettingsPage } from './pages/Settings'
 import { AccountsPage } from './pages/Accounts'
 import { TasksPage } from './pages/Tasks'
 import { HelpPage } from './pages/Help'
-import { SourcesPage } from './pages/Sources'
 import { CapturePage } from './pages/Capture'
 
-export const changed = () => window.dispatchEvent(new Event('docs:changed'))
+export { changed } from './ui'
+import { changed } from './ui'
 
 export function useInfo() {
   const [info, setInfo] = useState<Info | null>(null)
@@ -75,7 +75,7 @@ function SearchBox() {
 
 const MORE: [string, Key, string][] = [
   ['/help', 'help', 'M12 18h.01M9 9a3 3 0 116 0c0 2-3 2-3 5'],
-  ['/accounts', 'accounts', 'M3 10h18M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18M12 3l9 5H3z'], ['/sources', 'sourcesNav', 'M4 4h16v6H4zM4 14h16v6H4z'],
+  ['/accounts', 'contractsNav', 'M3 10h18M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18M12 3l9 5H3z'],
   ['/settings', 'settings', 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z']]
 
 const Icon = ({ d }: { d: string }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={d} /></svg>
@@ -126,7 +126,7 @@ function Shell() {
   const setShowInfo = (v: boolean) => { setShowInfoState(v); try { localStorage.setItem('docs.statusLines', v ? '1' : '0') } catch { /* private mode */ } }
   const nav: [string, string, number?][] = [
     ['/', t('stack'), c.stack], ['/documents', t('documents')], ['/tasks', t('tasks'), (c.tasks ?? 0) + (c.proposals ?? 0)],
-    ['/accounts', t('accounts')], ['/scan', t('scan')], ['/sources', t('sourcesNav')],
+    ['/accounts', t('contractsNav')], ['/scan', t('scan')],
   ]
   return (
     <div className="app" key={lang}>
@@ -170,7 +170,7 @@ function Shell() {
           <Route path="/ask" element={<Navigate to="/documents" replace />} />
           <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
-          <Route path="/sources" element={<SourcesPage mailAllowed={info?.ocr.mail ?? true} />} />
+          <Route path="/sources" element={<Navigate to="/settings/sources" replace />} />
         </Routes>
       </main>
       <nav className="bottom" aria-label="mobile">

@@ -2,10 +2,10 @@
 // and cropped automatically; the detected frame is a proposal the person can adjust (mouse or finger) before saving.
 import { PDFDocument } from 'pdf-lib'
 import { useEffect, useRef, useState } from 'react'
-import { changed } from '../App'
 import { enqueue, send, type Pending } from '../capture/queue'
 import { detectQuad, enhance, loadBitmap, rotate, stripJpegMetadata, toJpeg, warp, type Filter, type Quad } from '../capture/image'
 import { HelpLink } from './Help'
+import { changed } from '../ui'
 import { t } from '../i18n'
 import { toast } from '../ui'
 
