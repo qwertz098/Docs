@@ -52,12 +52,23 @@ def settings_of(session) -> dict:
                 own[uid] = [mail]
         cfg["own"] = own
     cfg.setdefault("own", {})
+    cfg.setdefault("pending", {})
+    cfg.setdefault("secret", {})
     cfg.pop("senders", None)
+    # a person's account e-mail is always theirs (third review M3): as someone else's own address it counts for nobody
+    accounts = account_mails(session)
+    cfg["own"] = {uid: [a for a in lst if accounts.get(a.strip().lower(), uid) == uid] for uid, lst in cfg["own"].items()}
     return cfg
 
 
+def account_mails(session) -> dict[str, str]:
+    """Account e-mail (lower case) → person id."""
+    from .auth import User
+    return {u.email.strip().lower(): u.id for u in session.scalars(select(User).where(User.email.is_not(None))) if (u.email or "").strip()}
+
+
 def _store(session, cfg: dict) -> None:
-    value = {k: cfg[k] for k in ("domain", "require_sender", "shared_addresses", "own", "allowed")}
+    value = {k: cfg[k] for k in ("domain", "require_sender", "shared_addresses", "own", "allowed", "pending", "secret")}
     row = session.get(m.Setting, "inbox")
     if row is None:
         session.add(m.Setting(key="inbox", value=value))
@@ -101,7 +112,11 @@ def parse_local(session, local: str, sender: str | None = None, cfg: dict | None
         users[_fold(u.login)] = u
         users.setdefault(_fold(u.name), u)
     user = None
-    if parts and (hit := _close(parts[-1], users)) is not None:
+    if parts and cfg is not None and (owner := secret_owner(cfg, parts[-1])) is not None:  # exact, never a near match
+        user = session.get(User, owner)
+        user = user if user is not None and user.active else None
+        parts = parts[:-1]
+    elif parts and (hit := _close(parts[-1], users)) is not None:
         user = hit
         parts = parts[:-1]
     if user is None and sender and cfg is not None:
@@ -162,8 +177,10 @@ def sender_known(cfg: dict, sender: str) -> bool:
         or not cfg.get("require_sender", True)
 
 
-def person_of(session, cfg: dict, sender: str):
-    """Who forwards a mail: the active person whose own addresses contain the sender (unique across people)."""
+def person_of(session, cfg: dict, sender: str, local: str | None = None):
+    """Who forwards a mail: the active person whose confirmed own addresses contain the sender (unique across people).
+    A person who asked for it (S15: sender addresses can be forged) is only taken as the forwarder of mails sent to
+    their secret personal address."""
     from .auth import User
     addr = parseaddr(sender or "")[1].lower()
     if not addr:
@@ -171,8 +188,21 @@ def person_of(session, cfg: dict, sender: str):
     for uid, lst in (cfg.get("own") or {}).items():
         if addr in {a.strip().lower() for a in lst}:
             u = session.get(User, uid)
-            return u if u is not None and u.active else None
+            if u is None or not u.active:
+                return None
+            sec = (cfg.get("secret") or {}).get(uid) or {}
+            if sec.get("only") and secret_owner(cfg, ([p for p in re.split(r"[+]", local or "") if p] or [""])[-1]) != uid:
+                return None
+            return u
     return None
+
+
+def secret_owner(cfg: dict, part: str | None) -> str | None:
+    """The person whose secret mail-in address this local part is (exact match, case-insensitive)."""
+    w = (part or "").strip().lower()
+    if not w:
+        return None
+    return next((uid for uid, sec in (cfg.get("secret") or {}).items() if (sec or {}).get("local") == w), None)
 
 
 def apply(session, doc: m.Document, route: dict) -> None:
@@ -297,12 +327,14 @@ def plan(session, cfg: dict, msg, sender: str, local: str | None) -> dict:
     """Where a mail goes. Precedence: an explicit @marker (from someone's own address, only into a space that person
     may write) > the person in the address > the shared-inbox address. Result keys: `how` (marker | address | shared |
     refuse | none), `space_id`, `route` (True: the letter decides, "hold": shared inbox without auto-assignment),
-    `recipient`, `tags`/`unknown`/`corrected`, `user_id`, `why`, plus the cleaned `subject` and `text`."""
+    `recipient`, `tags`/`unknown`/`corrected`, `user_id`, `why`, `refused` (why an @name decided nothing), plus the
+    cleaned `subject` and `text`. An unclear or forbidden @name never sends a mail to the shared inbox unless it was
+    addressed there: the person in the address keeps it, with a note."""
     from .auth import writable
     from . import routing
     subject = (msg["Subject"] or "").strip()
     mk = markers(subject, mail_text(msg))
-    forwarder = person_of(session, cfg, sender)
+    forwarder = person_of(session, cfg, sender, local)
     names, mtags = (mk["names"], mk["tags"]) if forwarder is not None else ([], [])
     out: dict[str, Any] = {"how": "none", "space_id": None, "route": False, "recipient": None, "tags": [], "unknown": [], "corrected": {},
            "user_id": forwarder.id if forwarder else None, "why": None, "subject": mk["subject"] if forwarder else subject,
@@ -316,12 +348,12 @@ def plan(session, cfg: dict, msg, sender: str, local: str | None) -> dict:
                        recipient={"space_id": target.id, "name": target.name, "kind": "person" if target.kind == "personal" else "entity",
                                   "sure": True, "by": "marker", "candidates": []})
             return out
-        why = why or "not_allowed"
-        if shared_on(cfg):
-            out.update(how="shared", space_id=routing.inbox_space(session, create=True).id, route="hold", why=why)
-        else:
-            out.update(how="refuse", why=why)
-        return out
+        # unclear or not allowed (third review M1): the @name decides nothing, the document says so; the shared inbox
+        # only when the mail went to the shared-inbox address, otherwise the person in the address keeps it
+        out["refused"] = why or "not_allowed"
+        if local and is_shared_local(cfg, local) and shared_on(cfg):
+            out.update(how="shared", space_id=routing.inbox_space(session, create=True).id, route="hold", why=out["refused"])
+            return out
     if local and is_shared_local(cfg, local) and shared_on(cfg):
         if not sender_known(cfg, sender):
             out.update(how="refuse", why="sender")
@@ -337,14 +369,23 @@ def plan(session, cfg: dict, msg, sender: str, local: str | None) -> dict:
     if local:
         r = parse_local(session, local, sender, cfg)
         if r["user_id"] is None:
-            out.update(how="refuse", why="no_person")
+            out.update(how="refuse", why=out.get("refused") or "no_person")
         elif not sender_allowed(cfg, r["user_id"], sender):
             out.update(how="refuse", why="sender")
         else:
             out.update(how="address", space_id=r["space_id"], user_id=r["user_id"], tags=list(dict.fromkeys(r["tags"] + out["tags"])),
                        unknown=list(dict.fromkeys(r["unknown"] + out["unknown"])), corrected={**r["corrected"], **out["corrected"]},
                        user=r["user"], space=r["space"])
+    elif out.get("refused"):
+        out["why"] = out["refused"]
     return out
+
+
+def marker_note(route: dict) -> str | None:
+    """The note on a document whose @name was unclear or not allowed (it was filed without it)."""
+    if not route.get("refused") or not route.get("markers"):
+        return None
+    return f"Not assigned to @{', @'.join(route['markers'])}: unclear or not allowed for this sender."
 
 
 def mail_text(msg) -> str:
@@ -416,6 +457,9 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
     if not made:
         made.append(add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", "inbox", source="mail", title=subject, **kw))
     note_mail(made, msg, dropped, with_text=not stored_mail, text=route["text"])
+    if (why := marker_note(route)) is not None:
+        for d in made:
+            d.note = "\n\n".join(x for x in [d.note, why] if x)
     for d in made:
         d.fields = {**(d.fields or {}), "mail_from": parseaddr(sender)[1], "mail_subject": subject, "mail_to": locals_[0]}
         apply(ctx.session, d, {**route, "space_id": None})
@@ -432,21 +476,49 @@ class InboxSettings(s.BaseModel):
     require_sender: bool = s.Field(True, description="Accept mail only from listed senders (strongly advised)")
     shared_addresses: list[str] = s.Field(SHARED_DEFAULT, description="Local parts that go to the shared inbox (eingang@…, inbox@…); "
                                                                        "empty = no shared-inbox address")
-    own: dict[str, list[str]] = s.Field({}, description="Per person id: own mail addresses (unique across people; who forwards)")
+    own: dict[str, list[str]] = s.Field({}, description="Per person id: confirmed own mail addresses (unique across people; who "
+                                                         "forwards). Set by an administrator: confirmed at once")
     allowed: dict[str, list[str]] = s.Field({}, description="Per person id: allowed external senders (addresses or @domain)")
     senders: dict[str, list[str]] | None = s.Field(None, description="Old single list per person; saved as allowed senders")
+    pending: dict[str, list[str]] = s.Field({}, description="Per person id: own addresses waiting for confirmation (read only)")
 
 
 class SendersIn(s.BaseModel):
     user_id: str | None = s.Field(None, description="Whose lists (administrators: anyone; others: only their own)")
-    own: list[str] = s.Field([], description="Own mail addresses (each belongs to one person only)")
+    own: list[str] = s.Field([], description="Own mail addresses (each belongs to one person only). A new one counts only once "
+                                             "confirmed: by a link sent to it (outgoing mail set up) or by an administrator")
     allowed: list[str] = s.Field([], description="Allowed senders: addresses or a whole domain as @firma.de")
 
 
 class SendersOut(s.BaseModel):
     user_id: str
-    own: list[str]
+    own: list[str] = s.Field(description="Confirmed own addresses")
     allowed: list[str]
+    pending: list[str] = s.Field([], description="Own addresses waiting for confirmation")
+    confirm_by: str = s.Field("admin", description="How pending addresses get confirmed: mail (a link was sent) | admin")
+
+
+class ConfirmIn(s.BaseModel):
+    token: str = s.Field(description="The token from the confirmation link")
+
+
+class ApproveIn(s.BaseModel):
+    user_id: str
+    address: str
+    accept: bool = s.Field(True, description="True: confirm the address as the person's own; False: drop it")
+
+
+class SecretIn(s.BaseModel):
+    enabled: bool = s.Field(True, description="Have a secret personal mail-in address")
+    only: bool = s.Field(False, description="Honour @name/#tag markers only on mails to the secret address (S15: sender "
+                                            "addresses can be forged)")
+    rotate: bool = s.Field(False, description="Make a new secret address (the old one stops working)")
+
+
+class SecretOut(s.BaseModel):
+    local: str | None = s.Field(None, description="Local part of the secret address, e.g. anna.k7x2m9")
+    address: str | None = s.Field(None, description="The full address (None while no mail-in domain is set)")
+    only: bool = False
 
 
 class AddressIn(s.BaseModel):
@@ -477,22 +549,65 @@ def _clean_allowed(lst: list[str]) -> list[str]:
     return sorted({a.strip().lower() for a in lst if _ALLOWED.fullmatch(a.strip())})
 
 
-def _check_unique(cfg: dict, user_id: str, own: list[str]) -> None:
-    for uid, lst in (cfg.get("own") or {}).items():
-        if uid == user_id:
-            continue
-        taken = set(own) & {a.lower() for a in lst}
-        if taken:
-            raise CommandError(f"{sorted(taken)[0]} is already the own address of another person; each own address belongs to one "
-                               "person (it tells Docs who forwards a mail).", 409, code="own_address_taken")
+def _taken_by(session, cfg: dict, address: str, user_id: str) -> str | None:
+    """Another person this address belongs to: their confirmed own address or their account e-mail."""
+    a = address.strip().lower()
+    acc = account_mails(session).get(a)
+    if acc is not None and acc != user_id:
+        return acc
+    return next((uid for uid, lst in (cfg.get("own") or {}).items() if uid != user_id and a in {x.lower() for x in lst}), None)
+
+
+def _check_unique(session, cfg: dict, user_id: str, own: list[str]) -> None:
+    """Administrators: an address that is someone else's own address or account e-mail is refused."""
+    for a in own:
+        if _taken_by(session, cfg, a, user_id) is not None:
+            raise CommandError(f"{a} is already the own address or account e-mail of another person; each own address belongs to "
+                               "one person (it tells Docs who forwards a mail).", 409, code="own_address_taken")
+
+
+def _mail_out() -> bool:
+    import os
+    return bool(os.environ.get("DOCS_SMTP_HOST", "").strip())
+
+
+def _addr_hash(address: str) -> str:
+    import hashlib
+    return hashlib.sha256(address.strip().lower().encode()).hexdigest()[:32]
+
+
+CONFIRM_DAYS = 3
+
+
+def confirm_link(user_id: str, address: str) -> str:
+    from .notify import base_url
+    from .tokens import sign
+    return f"{base_url()}/settings/sources?confirm=" + sign("own_address", user_id, _addr_hash(address), seconds=CONFIRM_DAYS * 86400)
+
+
+def _send_confirmation(session, user_id: str, address: str) -> None:
+    from .auth import User
+    from .workflows import send_mail
+    import logging
+    u = session.get(User, user_id)
+    who = u.name if u else "?"
+    try:
+        send_mail(address, "Docs: confirm your mail address / Mail-Adresse bestätigen",
+                  f"{who} wants to use this address as an own address in Docs (mails from it may then assign documents).\n"
+                  f"Confirm while signed in as {who} (valid {CONFIRM_DAYS} days):\n{confirm_link(user_id, address)}\n\n"
+                  "If this was not you, ignore this mail: nothing changes.\n\n"
+                  f"{who} möchte diese Adresse in Docs als eigene Adresse nutzen. Bestätigen (angemeldet als {who}, "
+                  f"{CONFIRM_DAYS} Tage gültig):\n{confirm_link(user_id, address)}\nWaren Sie das nicht, ignorieren Sie diese Mail.")
+    except Exception as exc:  # noqa: BLE001  the address stays pending; an administrator can still confirm it
+        logging.getLogger("docs.inbox").warning("confirmation mail: %s", exc)
 
 
 def _visible(ctx: Context, cfg: dict) -> InboxSettings:
     from .auth import is_admin
-    out = {k: cfg[k] for k in ("domain", "require_sender", "shared_addresses", "own", "allowed")}
+    out = {k: cfg[k] for k in ("domain", "require_sender", "shared_addresses", "own", "allowed", "pending")}
     if ctx.user_id and not is_admin(ctx.session, ctx.user_id):  # S10: a person sees only their own lists
-        out["own"] = {k: v for k, v in (cfg.get("own") or {}).items() if k == ctx.user_id}
-        out["allowed"] = {k: v for k, v in (cfg.get("allowed") or {}).items() if k == ctx.user_id}
+        for k in ("own", "allowed", "pending"):
+            out[k] = {uid: v for uid, v in (cfg.get(k) or {}).items() if uid == ctx.user_id}
     return InboxSettings(**out)
 
 
@@ -516,13 +631,16 @@ def save_settings(ctx: Context, p: InboxSettings) -> InboxSettings:
     for uid, lst in (p.own or {}).items():
         own[uid] = _clean_own(lst)
     seen: dict[str, str] = {}
+    accounts = account_mails(ctx.session)
     for uid, lst in own.items():
         for a in lst:
-            if a in seen and seen[a] != uid:
-                raise CommandError(f"{a} is the own address of two people; each own address belongs to one person.", 409,
-                                   code="own_address_taken")
+            if (a in seen and seen[a] != uid) or accounts.get(a, uid) != uid:
+                raise CommandError(f"{a} is the own address or account e-mail of another person; each own address belongs to one "
+                                   "person.", 409, code="own_address_taken")
             seen[a] = uid
-    cfg.update(domain=dom, require_sender=p.require_sender, shared_addresses=shared, own=own, allowed=allowed)
+    pending = {uid: [a for a in lst if a not in own.get(uid, [])] for uid, lst in (cfg.get("pending") or {}).items()}
+    cfg.update(domain=dom, require_sender=p.require_sender, shared_addresses=shared, own=own, allowed=allowed,
+               pending={k: v for k, v in pending.items() if v})
     _store(ctx.session, cfg)
     return _visible(ctx, cfg)
 
@@ -539,13 +657,105 @@ def save_senders(ctx: Context, p: SendersIn) -> SendersOut:
     if ctx.session.get(User, uid) is None:
         raise CommandError("Person not found.", 404)
     cfg = settings_of(ctx.session)
-    own = _clean_own(p.own)
-    _check_unique(cfg, uid, own)
+    wanted = _clean_own(p.own)
+    trusted = ctx.user_id is None or is_admin(ctx.session, me)  # an administrator's word (or the sole user) confirms
+    u = ctx.session.get(User, uid)
+    account = (u.email or "").strip().lower() if u else ""
+    had = set((cfg.get("own") or {}).get(uid, []))
+    was_pending = set((cfg.get("pending") or {}).get(uid, []))
+    if trusted:
+        _check_unique(ctx.session, cfg, uid, wanted)
+        own, pending = wanted, []
+    else:  # third review M3: a new address counts only once confirmed; the answer never says whose an address is
+        own = [a for a in wanted if a in had or (a == account and _taken_by(ctx.session, cfg, a, uid) is None)]
+        pending = [a for a in wanted if a not in own]
+        for a in pending:
+            if a not in was_pending and _mail_out() and _taken_by(ctx.session, cfg, a, uid) is None:
+                _send_confirmation(ctx.session, uid, a)
     cfg["own"] = {**(cfg.get("own") or {}), uid: own}
+    cfg["pending"] = {k: v for k, v in {**(cfg.get("pending") or {}), uid: pending}.items() if v}
     cfg["allowed"] = {**(cfg.get("allowed") or {}), uid: _clean_allowed(p.allowed)}
     _store(ctx.session, cfg)
-    audit(ctx.session, ctx.actor, "inbox_senders", None, {"user": uid, "own": len(own), "allowed": len(cfg["allowed"][uid])})
-    return SendersOut(user_id=uid, own=own, allowed=cfg["allowed"][uid])
+    audit(ctx.session, ctx.actor, "inbox_senders", None, {"user": uid, "own": len(own), "pending": len(pending),
+                                                          "allowed": len(cfg["allowed"][uid])})
+    return SendersOut(user_id=uid, own=own, allowed=cfg["allowed"][uid], pending=pending, confirm_by="mail" if _mail_out() else "admin")
+
+
+@command("inbox.own_confirm", "Confirm an own mail address with the link Docs sent to it (signed in as the person who added it)",
+         input=ConfirmIn, output=SendersOut, method="POST", path="/inbox/own/confirm", kind="write", people_only=True)
+def confirm_own(ctx: Context, p: ConfirmIn) -> SendersOut:
+    from .auth import seed
+    from .auditlog import audit
+    from .tokens import verify
+    me = ctx.user_id or seed(ctx.session).id
+    parts = verify("own_address", p.token.strip(), 2)
+    cfg = settings_of(ctx.session)
+    pending = list((cfg.get("pending") or {}).get(me, []))
+    hit = next((a for a in pending if parts and parts[0] == me and _addr_hash(a) == parts[1]), None)
+    if hit is None or _taken_by(ctx.session, cfg, hit, me) is not None:  # one neutral answer for every reason
+        raise CommandError("This confirmation link is not valid (any more), or it was made for someone else.", 400, code="confirm_invalid")
+    cfg["own"] = {**(cfg.get("own") or {}), me: sorted({*(cfg.get("own") or {}).get(me, []), hit})}
+    cfg["pending"] = {k: v for k, v in {**(cfg.get("pending") or {}), me: [a for a in pending if a != hit]}.items() if v}
+    _store(ctx.session, cfg)
+    audit(ctx.session, ctx.actor, "inbox_own_confirmed", None, {"user": me, "by": "mail"})
+    return SendersOut(user_id=me, own=cfg["own"][me], allowed=(cfg.get("allowed") or {}).get(me, []), pending=cfg["pending"].get(me, []),
+                      confirm_by="mail" if _mail_out() else "admin")
+
+
+@command("inbox.own_approve", "Confirm or drop a person's pending own mail address (administration)", input=ApproveIn, output=SendersOut,
+         method="POST", path="/inbox/own/approve", kind="write", admin=True, people_only=True)
+def approve_own(ctx: Context, p: ApproveIn) -> SendersOut:
+    from .auditlog import audit
+    cfg = settings_of(ctx.session)
+    a = p.address.strip().lower()
+    pending = list((cfg.get("pending") or {}).get(p.user_id, []))
+    if a not in pending:
+        raise CommandError("No such pending address.", 404, code="not_found")
+    if p.accept:
+        _check_unique(ctx.session, cfg, p.user_id, [a])
+        cfg["own"] = {**(cfg.get("own") or {}), p.user_id: sorted({*(cfg.get("own") or {}).get(p.user_id, []), a})}
+    cfg["pending"] = {k: v for k, v in {**(cfg.get("pending") or {}), p.user_id: [x for x in pending if x != a]}.items() if v}
+    _store(ctx.session, cfg)
+    audit(ctx.session, ctx.actor, "inbox_own_approved" if p.accept else "inbox_own_dropped", None, {"user": p.user_id})
+    return SendersOut(user_id=p.user_id, own=(cfg.get("own") or {}).get(p.user_id, []), allowed=(cfg.get("allowed") or {}).get(p.user_id, []),
+                      pending=cfg["pending"].get(p.user_id, []), confirm_by="mail" if _mail_out() else "admin")
+
+
+def _secret_out(cfg: dict, uid: str) -> SecretOut:
+    sec = (cfg.get("secret") or {}).get(uid) or {}
+    local = sec.get("local")
+    return SecretOut(local=local, address=f"{local}@{cfg['domain']}" if local and cfg.get("domain") else None, only=bool(sec.get("only")))
+
+
+@command("inbox.secret", "My secret personal mail-in address (S15 mitigation)", input=s.Empty, output=SecretOut, method="GET",
+         path="/inbox/secret")
+def get_secret(ctx: Context, p: s.Empty) -> SecretOut:
+    from .auth import seed
+    return _secret_out(settings_of(ctx.session), ctx.user_id or seed(ctx.session).id)
+
+
+@command("inbox.secret_save", "Make, renew or drop my secret personal mail-in address; optionally honour @name/#tag markers only "
+         "on mails to it", input=SecretIn, output=SecretOut, method="POST", path="/inbox/secret", kind="write", people_only=True)
+def save_secret(ctx: Context, p: SecretIn) -> SecretOut:
+    import secrets
+    from .auth import User, seed
+    from .auditlog import audit
+    uid = ctx.user_id or seed(ctx.session).id
+    u = ctx.session.get(User, uid)
+    cfg = settings_of(ctx.session)
+    sec = dict((cfg.get("secret") or {}).get(uid) or {})
+    if not p.enabled:
+        sec = {}
+    else:
+        if p.rotate or not sec.get("local"):
+            base = re.sub(r"[^a-z0-9]", "", (u.login if u else "me").lower())[:30] or "me"
+            alphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+            sec["local"] = f"{base}.{''.join(secrets.choice(alphabet) for _ in range(8))}"
+        sec["only"] = bool(p.only)
+    cfg["secret"] = {k: v for k, v in {**(cfg.get("secret") or {}), uid: sec}.items() if v}
+    _store(ctx.session, cfg)
+    audit(ctx.session, ctx.actor, "inbox_secret", None, {"user": uid, "enabled": bool(sec), "only": bool(sec.get("only")), "rotated": p.rotate})
+    return _secret_out(cfg, uid)
 
 
 @command("inbox.try", "Show how an address is read: person, space, tags, typos, unknown words", input=AddressIn, output=AddressOut,

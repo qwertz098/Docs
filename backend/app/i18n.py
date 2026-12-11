@@ -74,6 +74,7 @@ BY_CODE = {
     "marker_refused": "Der @Name in der Mail ist unklar oder für diesen Absender nicht erlaubt.",
     "no_person": "In der Adresse wurde keine Person gefunden.",
     "own_address_taken": "Diese Adresse gehört schon einer anderen Person.",
+    "confirm_invalid": "Dieser Bestätigungslink ist nicht (mehr) gültig oder wurde für jemand anderen erstellt.",
     "bad_recipient": "Empfänger ist eine Person oder eine Einheit.",
     "not_in_shared_inbox": "Das Dokument liegt nicht im gemeinsamen Eingang.",
     "not_from_shared_inbox": "Das Dokument kam nicht aus dem gemeinsamen Eingang.",
