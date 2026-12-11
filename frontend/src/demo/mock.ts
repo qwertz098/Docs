@@ -130,7 +130,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const counts = () => {
   const live = docs.filter(d => visible(d) && !d.deleted_at)
   return { documents: live.length, stack: live.filter(d => d.status === 'inbox').length, tasks: live.filter(d => d.tags.some((t: Tag) => t.name === 'todo')).length,
-    trash: docs.filter(d => d.deleted_at).length, proposals: proposals.length, quarantine: 0 }
+    trash: docs.filter(d => d.deleted_at).length, proposals: proposals.length, quarantine: 0,
+    bytes: 1_840_000 + live.length * 312_000, disk_free: 118_400_000_000 }
 }
 
 function addTags(d: Doc, names: string[], group: string | null, source = 'user') {

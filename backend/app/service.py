@@ -941,7 +941,14 @@ def info(ctx: Context, p: s.Empty) -> s.InfoOut:
               "tasks": list_documents(ctx, s.ListIn(todo=True, limit=1)).total,
               "trash": ctx.session.scalar(select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_not(None), mine)),
               "proposals": ctx.session.scalar(select(func.count()).select_from(m.Proposal).where(m.Proposal.status == "open")),
-              "quarantine": ctx.session.scalar(select(func.count()).select_from(m.Quarantine).where(m.Quarantine.status == "held"))}
+              "quarantine": ctx.session.scalar(select(func.count()).select_from(m.Quarantine).where(m.Quarantine.status == "held")),
+              "bytes": ctx.session.scalar(select(func.coalesce(func.sum(m.StoredFile.size_bytes), 0)).join(m.Document)
+                                          .where(m.StoredFile.role != "derived", mine)) or 0}
+    try:
+        import shutil
+        counts["disk_free"] = shutil.disk_usage(settings.storage_dir if settings.storage_dir.exists() else settings.data_dir).free
+    except OSError:
+        pass
     return s.InfoOut(version=__version__, database="sqlite" if settings.is_sqlite else "postgresql", storage="folder",
                      ocr=reading.status(), assistant=bool(settings.assistant_url), keep_capture_metadata=settings.keep_capture_metadata, counts=counts)
 

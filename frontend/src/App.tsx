@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink, Route, Routes, useNavigate, useSearchParams, useLocation, Navigate } from 'react-router-dom'
 import { api, type Info } from './api'
-import { t, useLang, type Key } from './i18n'
+import { getLang, t, useLang, type Key } from './i18n'
 import { flush, pending } from './capture/queue'
 import { Toasts, toast } from './ui'
 import { StackPage } from './pages/Stack'
@@ -99,6 +99,13 @@ function Login({ onDone }: { onDone: () => void }) {
   )
 }
 
+function bytes(n: number): string {
+  const u = ['B', 'KB', 'MB', 'GB', 'TB']
+  let i = 0
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++ }
+  return `${n.toLocaleString(getLang(), { maximumFractionDigits: i < 2 ? 0 : 1 })} ${u[i]}`
+}
+
 export default function App() {
   const [authed, setAuthed] = useState<boolean | null>(null)
   useEffect(() => { fetch('/api/v1/me').then(r => setAuthed(r.status !== 401)).catch(() => setAuthed(true)) }, [])
@@ -151,6 +158,8 @@ function Shell() {
             <div>{t('ocrEngine')}: {info.ocr.engine === 'off' ? t('off') : info.ocr.engine}</div>
             <div>{t('llm')}: {info.ocr.llm ? t('on') : t('off')}</div>
             <div>{t('embeddings')}: {info.ocr.embeddings ? t('on') : t('off')}</div>
+            <div>{t('count', (c.documents ?? 0).toLocaleString(getLang()))} · {bytes(c.bytes ?? 0)}</div>
+            {c.disk_free != null && <div>{t('diskFree', bytes(c.disk_free))}</div>}
             <div><a href="/docs" target="_blank" rel="noreferrer">{t('api')}</a> · v{info.version}</div>
           </>}
           {waiting > 0 && <div className="warn">{t('queueWaiting', waiting)}</div>}
