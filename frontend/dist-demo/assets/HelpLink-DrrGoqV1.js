@@ -1,0 +1,1 @@
+import{N as e,R as t,U as n,t as r}from"./jsx-runtime-Dy2l_YSu.js";var i=r();function a({topic:r}){return n()?(0,i.jsx)(t,{to:`/help/${r}`,className:`help-link`,title:e(`help`),"aria-label":e(`help`),children:`?`}):null}export{a as t};
