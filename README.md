@@ -350,10 +350,15 @@ npm run check-i18n                                 # every language against Engl
 VITE_DEMO=1 npx vite build --outDir dist-demo      # demo without a server, data in the browser
 ```
 
+Licences: `npm run licenses` (also part of `npm run build`) checks the web app's production packages,
+`backend/.venv/bin/python scripts/check_licenses.py` the server's Python packages – both fail on anything outside the
+allowed list. After a dependency changes, `backend/.venv/bin/python scripts/third_party_notices.py` writes
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) anew (`--check` tells whether it is up to date).
+
 Backend: Python 3.13, FastAPI, SQLAlchemy (SQLite or PostgreSQL). Frontend: React, Vite, TypeScript, PWA. Every
 command is a REST route (Swagger at `/docs`, for signed-in people) and an MCP tool at `/mcp`. Languages: one JSON file per language in
 `frontend/src/locales/`, help as Markdown in `frontend/src/help/<language>/` – a new language is a new file (Help ›
-Languages). Dependencies only under MIT, Apache-2.0, BSD, ISC or Zlib.
+Languages). Dependencies only under MIT, Apache-2.0, BSD, ISC or Zlib (exceptions: [License](#license)).
 
 Decisions and ideas: [`docs/decisions.md`](docs/decisions.md), [`docs/ideas.md`](docs/ideas.md).
 
@@ -383,5 +388,8 @@ directly; the Hub is optional. 2K Werkbank's other parts are distributed as read
 
 ## License
 
-Apache-2.0 – see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Licences of third-party components are listed in
-[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES).
+Apache-2.0 – see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Every third-party component that ships with Docs – the
+Python packages, the web app's packages, and in the image Debian, Python, Tesseract and rclone – is listed with its
+licence, copyright line and licence text in [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES); the image carries all three
+files in `/usr/share/doc/docs/`. Dependencies are limited to MIT, Apache-2.0, BSD, ISC and Zlib, with the exceptions
+decided case by case (certifi under MPL-2.0, used unmodified; PSF-2.0, MIT-0, 0BSD, CC0-1.0; Pillow under MIT-CMU).

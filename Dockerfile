@@ -23,6 +23,8 @@ RUN apt-get update \
  && useradd --system --uid 10001 --home /data docs \
  && mkdir -p /data /backups /import && chown docs /data /backups
 COPY --from=build /opt/venv /opt/venv
+# Licence of Docs and the notices of every third-party component (scripts/third_party_notices.py)
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/docs/
 COPY backend/app /app/app
 COPY --from=web /web/dist /app/web
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 DOCS_DATA_DIR=/data DOCS_WEB_DIR=/app/web
