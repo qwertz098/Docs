@@ -27,8 +27,9 @@ from . import schemas as s
 from .commands import CommandError, Context, command
 
 log = logging.getLogger("docs.ai")
-JOBS = ("chat", "ocr", "embed")
-ENV = {"chat": "LLM", "ocr": "OCR", "embed": "EMBED"}
+JOBS = ("chat", "ask", "ocr", "embed")  # chat = suggestions when filing; ask = answers on the Ask page
+ENV = {"chat": "LLM", "ask": "ASK", "ocr": "OCR", "embed": "EMBED"}
+TEXT_JOBS = ("chat", "ask")  # jobs an agent (subscription) may take
 FALLBACK_MODELS = ("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
 
 # Presets for the settings page; the person can change every field.
@@ -43,7 +44,8 @@ PRESETS = {
     "gemini": {"label": "Google Gemini", "protocol": "openai", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": {"chat": "", "ocr": "", "embed": ""}},
     "openrouter": {"label": "OpenRouter", "protocol": "openai", "url": "https://openrouter.ai/api/v1", "model": {"chat": "", "ocr": ""}},
     "custom": {"label": "Eigener Dienst (OpenAI-kompatibel)", "protocol": "openai", "url": "", "model": {}},
-    "agent": {"label": "Agent (Abo): Claude Code, Codex, OpenCode", "protocol": "agent", "url": "", "model": {"chat": ""}, "jobs": ["chat"]},
+    "agent": {"label": "Agent (Abo): Claude Code, Codex, OpenCode", "protocol": "agent", "url": "", "model": {"chat": "", "ask": ""}, "jobs": ["chat", "ask"]},
+    "off": {"label": "Aus", "protocol": "openai", "url": "", "model": {}},
 }
 
 
@@ -90,15 +92,17 @@ def config(job: str, session=None) -> dict:
     """Effective settings of one job: Settings › AI over Compose (environment) over the defaults."""
     from .config import settings
     e = ENV[job]
-    env_url = {"chat": settings.llm_url, "ocr": settings.ocr_url, "embed": settings.embed_url}[job]
-    env_model = {"chat": settings.llm_model, "ocr": settings.ocr_model, "embed": settings.embed_model}[job]
-    env_key = _env(f"DOCS_{e}_API_KEY") or (settings.llm_api_key if job == "chat" else "")
+    stored = _stored(session).get(job)
+    if job == "ask" and not stored and not _env("DOCS_ASK_URL") and not _env("DOCS_ASK_PROTOCOL"):
+        return {**config("chat", session), "source": "chat"}  # questions use what the suggestions use
+    env_url = {"chat": settings.llm_url, "ask": _env("DOCS_ASK_URL"), "ocr": settings.ocr_url, "embed": settings.embed_url}[job]
+    env_model = {"chat": settings.llm_model, "ask": _env("DOCS_ASK_MODEL"), "ocr": settings.ocr_model, "embed": settings.embed_model}[job]
+    env_key = _env(f"DOCS_{e}_API_KEY") or (settings.llm_api_key if job in TEXT_JOBS else "")
     proto = _env(f"DOCS_{e}_PROTOCOL") or ("anthropic" if "anthropic.com" in env_url else "openai")
     cfg = {"protocol": proto, "url": env_url, "model": env_model, "key": env_key, "external_ok": _env(f"DOCS_{e}_EXTERNAL_OK") == "1",
            "preset": "", "source": "compose" if env_url else "off", "agent": _env("DOCS_AGENT", "claude"), "agent_mcp": _env("DOCS_AGENT_MCP") == "1"}
-    if job == "chat" and proto == "agent":
+    if job in TEXT_JOBS and proto == "agent":
         cfg["url"], cfg["source"] = "acp:" + cfg["agent"], "compose"
-    stored = _stored(session).get(job)
     if stored and stored.get("url") is not None:
         from .mail import _fernet
         key = ""
@@ -143,7 +147,7 @@ def chat(job: str, system: str, text: str, image_png: bytes | None = None, max_t
         if image_png is not None:
             raise AiError("The agent (subscription) does not read pictures here; use a local model or Tesseract for text recognition.")
         try:
-            return agent.ask(system, text)
+            return agent.ask(system, text, job=job)
         except agent.AcpError as exc:
             raise AiError(str(exc)) from exc
     content: list | str = text
@@ -232,7 +236,7 @@ class AiOut(s.BaseModel):
 
 
 class JobIn(s.BaseModel):
-    job: str = s.Field(description="chat | ocr | embed")
+    job: str = s.Field(description="chat (suggestions) | ask (questions) | ocr | embed")
     preset: str = ""
     protocol: str = s.Field("openai", description="anthropic | openai | agent (chat only: a signed-in coding agent over ACP)")
     agent: str = s.Field("claude", description="With protocol agent: claude | codex | opencode")
@@ -278,7 +282,7 @@ def ai_save(ctx: Context, p: JobIn) -> JobOut:
         raise CommandError("job: chat, ocr, embed; protocol: anthropic, openai, agent")
     if p.protocol == "agent":
         from .agent import AGENTS
-        if p.job != "chat":
+        if p.job not in TEXT_JOBS:
             raise CommandError("The agent (subscription) answers tagging and questions only.")
         if p.agent not in AGENTS:
             raise CommandError(f"agent: {', '.join(AGENTS)}")

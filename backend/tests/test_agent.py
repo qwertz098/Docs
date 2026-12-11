@@ -66,3 +66,19 @@ def test_terminal_runs_only_fixed_commands_and_takes_input(client, monkeypatch):
             break
         time.sleep(0.1)
     assert "321cba" in t["output"] and "[fertig]" in t["output"]
+
+
+def test_each_function_on_its_own(client, monkeypatch):
+    """Suggestions off, questions through the agent; questions follow suggestions until set on their own."""
+    from app import agent, ai
+    monkeypatch.setenv("DOCS_AGENT_COMMAND", f"{sys.executable} {FAKE}")
+    agent._proc.update(acp=None, key=None)
+    jobs = {j["job"]: j for j in client.get(f"{API}/ai").json()["jobs"]}
+    assert set(jobs) == {"chat", "ask", "ocr", "embed"} and jobs["ask"]["source"] == "chat"
+    client.post(f"{API}/ai", json={"job": "ask", "protocol": "agent", "agent": "claude", "external_ok": True})
+    client.post(f"{API}/ai", json={"job": "chat", "protocol": "openai", "url": ""})  # explicitly off
+    assert ai.ready("ask") and not ai.ready("chat")
+    assert ai.chat("ask", "", "Wann endet die Versicherung?").startswith("Echo:")
+    client.post(f"{API}/ai", json={"job": "ask", "reset": True})
+    assert client.get(f"{API}/ai").json()["jobs"][1]["source"] == "chat" and not ai.ready("ask")
+    agent._proc["acp"].close()

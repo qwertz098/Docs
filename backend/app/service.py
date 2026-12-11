@@ -985,12 +985,12 @@ def ask(ctx: Context, p: s.AskIn) -> s.AskOut:
         if len(sources) >= p.limit:
             break
     from . import ai
-    if not ai.ready("chat", ctx.session):
+    if not ai.ready("ask", ctx.session):
         return s.AskOut(answer=None, sources=sources, model=False)
     if not sources:
         return s.AskOut(answer="No matching documents found.", sources=[], model=True)
     try:
-        answer = ai.chat("chat", ASK_SYSTEM, "Documents:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {p.question}", max_tokens=600, temperature=0.2)
+        answer = ai.chat("ask", ASK_SYSTEM, "Documents:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {p.question}", max_tokens=600, temperature=0.2)
     except ai.AiError as exc:
         answer = f"The language model is not reachable: {exc}"
     audit(ctx.session, ctx.actor, "ask", None, {"question": p.question[:300], "sources": [x.id for x in sources], "via": ctx.via})

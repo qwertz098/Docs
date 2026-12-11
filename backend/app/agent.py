@@ -35,17 +35,17 @@ AGENTS = {
         "run": ["claude-agent-acp"],
         "login": ["claude-agent-acp", "--cli", "auth", "login", "--claudeai"],
         "logout": ["claude-agent-acp", "--cli", "auth", "logout"],
-        "status": ["claude-agent-acp", "--cli", "auth", "status"],
+        "status": ["claude-agent-acp", "--cli", "auth", "status", "--text"],
         "model_env": "",
         "models": ["", "haiku", "sonnet", "opus", "fable"],  # the adapter's model choices (session config option)
     },
     "codex": {
         "label": "Codex (ChatGPT-Abo)",
-        "packages": ["@agentclientprotocol/codex-acp", "@openai/codex"],
+        "packages": ["@agentclientprotocol/codex-acp"],
         "run": ["codex-acp"],
-        "login": ["codex", "login", "--device-auth"],
-        "logout": ["codex", "logout"],
-        "status": ["codex", "login", "status"],
+        "login": ["codex-acp", "cli", "login", "--device-auth"],
+        "logout": ["codex-acp", "cli", "logout"],
+        "status": ["codex-acp", "cli", "login", "status"],
         "model_env": "",
         "models": [""],
     },
@@ -89,10 +89,12 @@ def which(cmd: str) -> str | None:
     return shutil.which(cmd, path=_env()["PATH"])
 
 
-def selected() -> dict:
-    """Agent of the chat job: Settings › AI (job chat, protocol agent) over DOCS_AGENT / DOCS_AGENT_COMMAND."""
+def selected(job: str = "chat") -> dict:
+    """Agent of a job (chat or ask): Settings › AI (protocol agent) over DOCS_AGENT / DOCS_AGENT_COMMAND."""
     from . import ai
-    c = ai.config("chat")
+    c = ai.config(job)
+    if c["protocol"] != "agent" and job == "chat":
+        c = ai.config("ask")
     name = c.get("agent") or os.environ.get("DOCS_AGENT", "claude")
     custom = os.environ.get("DOCS_AGENT_COMMAND", "").strip()  # only from Compose, never from the web page
     a = dict(AGENTS.get(name, AGENTS["claude"]))
@@ -196,7 +198,7 @@ class Acp:
         with self.lock:
             meta = {"systemPrompt": {"append": system}} if system else {}
             if self.agent["name"] == "claude":
-                meta["claudeCode"] = {"options": {"tools": ["ExitPlanMode"], "disallowedTools": CLAUDE_DISALLOWED, "strictMcpConfig": True}}
+                meta["claudeCode"] = {"options": {"tools": [], "disallowedTools": CLAUDE_DISALLOWED, "strictMcpConfig": True}}  # no built-in tool (checked live: the agent reports none)
             params = {"cwd": str(home() / "home"), "mcpServers": mcp, "_meta": meta}
             if system and self.agent["name"] != "claude":  # agents without a system prompt field get it in front of the text
                 text = f"{system}\n\n---\n\n{text}"
@@ -231,9 +233,9 @@ def _client(agent: dict) -> Acp:
         return c
 
 
-def ask(system: str, text: str, user_id: str | None = None) -> str:
-    """The chat job through the agent. With MCP on, the agent may use Docs' tools as the person who asked."""
-    agent = selected()
+def ask(system: str, text: str, user_id: str | None = None, job: str = "chat") -> str:
+    """A text job through the agent. With MCP on, the agent may use Docs' tools as the person who asked."""
+    agent = selected(job)
     mcp = []
     if agent["mcp"]:
         from .auth import make_session, seed
