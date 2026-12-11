@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, api, db, mail, mcp_server, service, sources  # noqa: F401  (modules register their commands)
+from . import __version__, api, auth, backup, db, mail, mcp_server, service, sources  # noqa: F401  (modules register their commands)
 from .commands import Context
 from .config import settings
 

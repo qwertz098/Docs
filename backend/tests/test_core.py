@@ -174,3 +174,27 @@ def test_folder_source_with_subfolder_tags_and_move(client, tmp_path):
     docs = client.get(f"{API}/documents", params={"tag": "Auto"}).json()
     assert docs["total"] == 1
     assert client.post(f"{API}/sources/{src['id']}/run").json()["documents"] == 0
+
+
+def test_backup_set_is_readable_and_verifiable(client, tmp_path, monkeypatch):
+    import json
+    import subprocess
+    monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))
+    d = upload(client, "rechnung.pdf", pdf_with_text("Rechnung Nr. 5 vom 03.12.2026 Gesamtbetrag 10,00 EUR"))
+    client.patch(f"{API}/documents/{d['id']}", json={"doc_date": "2026-12-03", "title": "Stadtwerke Rechnung"})
+    client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["Haus"]})
+    r = client.post(f"{API}/backups", json={"label": "vor Update"}).json()
+    root = tmp_path / "backups" / r["name"]
+    assert r["documents"] == 1
+    for name in ("index.html", "index.csv", "docs.json", "SPEC.md", "LIESMICH.txt", "pruefsummen.sha256", "datenbank/docs.sqlite3"):
+        assert (root / name).exists(), name
+    pdf = root / "Dateien" / "Me" / "2026" / "2026-12-03_Stadtwerke Rechnung.pdf"
+    assert pdf.read_bytes() == pdf_with_text("Rechnung Nr. 5 vom 03.12.2026 Gesamtbetrag 10,00 EUR")
+    meta = json.loads((root / "docs.json").read_text())
+    assert meta["format"] == "docs-backup/1" and meta["documents"][0]["tags"][0]["name"] == "Haus"
+    assert "password" not in (root / "docs.json").read_text()
+    assert "Stadtwerke Rechnung" in (root / "index.html").read_text()
+    assert subprocess.run(["sha256sum", "-c", "--quiet", "pruefsummen.sha256"], cwd=root).returncode == 0
+    assert client.post(f"{API}/backups/{r['name']}/verify").json()["ok"]
+    pdf.write_bytes(b"changed")
+    assert not client.post(f"{API}/backups/{r['name']}/verify").json()["ok"]
