@@ -18,6 +18,7 @@ class Context:
     session: Session
     actor: str = "user"
     via: str = "ui"  # ui | api | mcp
+    user_id: str | None = None  # None only for internal jobs (mailboxes, folder sources)
 
 
 @dataclass

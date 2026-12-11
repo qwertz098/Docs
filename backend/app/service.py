@@ -78,7 +78,7 @@ def _doc_tags(d: m.Document) -> list[s.TagOut]:
 
 
 def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
-    return s.DocumentSummary(id=d.id, title=d.title, status=d.status, doc_type=d.doc_type.code if d.doc_type else None,
+    return s.DocumentSummary(id=d.id, space_id=d.space_id, title=d.title, status=d.status, doc_type=d.doc_type.code if d.doc_type else None,
                              correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
                              amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
                              asn=d.asn, tags=_doc_tags(d), snippet=snippet,
@@ -94,10 +94,14 @@ def detail(d: m.Document) -> s.DocumentDetail:
                             suggestions=d.suggestions or {}, source=d.source, files=files)
 
 
-def _doc(session, doc_id: str, deleted: bool | None = False) -> m.Document:
-    d = session.get(m.Document, doc_id)
+def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:
+    from . import auth
+    d = ctx.session.get(m.Document, doc_id)
     if d is None or (deleted is False and d.deleted_at is not None):
         raise CommandError("Document not found.", 404)
+    auth.require(ctx, d.space_id, write=False)
+    if write:
+        auth.require(ctx, d.space_id, write=True)
     return d
 
 
@@ -210,15 +214,18 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
 
 def add_document(session, data: bytes, filename: str, content_type: str | None, actor: str, source: str = "upload",
                  title: str | None = None, sources: list[tuple[str, str, bytes]] | None = None,
-                 keep_metadata: bool | None = None) -> m.Document:
+                 keep_metadata: bool | None = None, space_id: str | None = None) -> m.Document:
     filename = _safe_name(filename)
     res, ctype = _check(data, filename, content_type or "", actor, session)
     sha = hashlib.sha256(data).hexdigest()
     dup = session.execute(select(m.StoredFile.document_id).join(m.Document).where(
-        m.StoredFile.sha256 == sha, m.StoredFile.role == "main", m.Document.deleted_at.is_(None))).first()
+        m.StoredFile.sha256 == sha, m.StoredFile.role == "main", m.Document.deleted_at.is_(None), m.Document.space_id == space_id)).first()
     if dup:
         raise CommandError(f"„{filename}“ is already stored (document {dup[0]}).", 409)
-    doc = m.Document(id=str(uuid.uuid4()), title=(title or PurePath(filename).stem)[:300], source=source, created_by=actor, fields={}, suggestions={})
+    if space_id is None:
+        from . import auth
+        space_id = auth.personal_space(session, auth.seed(session)).id
+    doc = m.Document(id=str(uuid.uuid4()), space_id=space_id, title=(title or PurePath(filename).stem)[:300], source=source, created_by=actor, fields={}, suggestions={})
     session.add(doc)
     session.flush()
     _store_file(session, doc, data, filename, ctype, "main", 1, res)
@@ -292,7 +299,12 @@ def _tag_by_name(session, name: str, create: bool = True, group: str | None = No
 # --- commands: documents -------------------------------------------------------------------------------
 
 def _query_ids(ctx: Context, p: s.ListIn):
+    from . import auth
     q = select(m.Document)
+    if ctx.user_id is not None:
+        q = q.where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
+    if p.space_id:
+        q = q.where(m.Document.space_id == p.space_id)
     q = q.where(m.Document.deleted_at.is_not(None)) if p.trash else q.where(m.Document.deleted_at.is_(None))
     if p.status:
         q = q.where(m.Document.status == p.status)
@@ -333,13 +345,13 @@ def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
 
 @command("document.get", "One document with text, files, suggestions", input=s.IdIn, output=s.DocumentDetail, method="GET", path="/documents/{id}")
 def get_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
-    return detail(_doc(ctx.session, p.id, deleted=None))
+    return detail(_doc(ctx, p.id, deleted=None, write=False))
 
 
 @command("document.update", "Change title, type, correspondent, dates, amount, ASN, note, own fields",
          input=s.UpdateIn, output=s.DocumentDetail, method="PATCH", path="/documents/{id}", kind="write")
 def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id)
     changes = p.model_dump(exclude_unset=True, exclude={"id", "clear"})
     before = {k: str(getattr(d, k, None)) for k in changes if k not in ("doc_type", "correspondent", "fields")}
     for k, v in changes.items():
@@ -369,7 +381,7 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
 @command("document.apply_suggestions", "Apply suggestions (all or chosen keys) to the document",
          input=s.ApplyIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/apply-suggestions", kind="write")
 def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id)
     sug = {k: v for k, v in (d.suggestions or {}).items() if not k.startswith("_") and (not p.keys or k in p.keys)}
     if p.keys and "tags" not in p.keys and any(k.startswith("tag:") for k in p.keys):
         wanted = {k[4:] for k in p.keys if k.startswith("tag:")}
@@ -406,7 +418,7 @@ def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
 @command("document.file", "Take a document off the unsorted stack (mark as filed)", input=s.IdIn, output=s.DocumentDetail,
          method="POST", path="/documents/{id}/file", kind="write")
 def file_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id)
     d.status = "filed"
     audit(ctx.session, ctx.actor, "file", d.id)
     return detail(d)
@@ -415,7 +427,7 @@ def file_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
 @command("document.unfile", "Put a document back on the unsorted stack", input=s.IdIn, output=s.DocumentDetail,
          method="POST", path="/documents/{id}/unfile", kind="write")
 def unfile_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id)
     d.status = "inbox"
     audit(ctx.session, ctx.actor, "unfile", d.id)
     return detail(d)
@@ -424,7 +436,7 @@ def unfile_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
 @command("document.tag", "Add or remove tags (labels and status such as todo, done, paid, tax)", input=s.TagChangeIn,
          output=s.DocumentDetail, method="POST", path="/documents/{id}/tags", kind="write")
 def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id)
     source = p.source or ("erp" if ctx.actor.lower().startswith("erp") else "ai" if ctx.via == "mcp" else "user")
     have = {t.id for t in d.tags}
     for name in p.add:
@@ -453,7 +465,7 @@ def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
 @command("document.delete", "Move a document to the trash (agents: proposal only)", input=s.IdIn, output=s.Ok,
          method="DELETE", path="/documents/{id}", kind="propose")
 def delete_document(ctx: Context, p: s.IdIn) -> s.Ok:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id)
     d.deleted_at = datetime.now(timezone.utc)
     audit(ctx.session, ctx.actor, "trash", d.id)
     return s.Ok(message=f"Moved to the trash for {settings.trash_days} days.")
@@ -462,16 +474,27 @@ def delete_document(ctx: Context, p: s.IdIn) -> s.Ok:
 @command("document.restore", "Restore a document from the trash", input=s.IdIn, output=s.DocumentDetail,
          method="POST", path="/documents/{id}/restore", kind="write")
 def restore_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id, deleted=None)
+    d = _doc(ctx, p.id, deleted=None)
     d.deleted_at = None
     audit(ctx.session, ctx.actor, "restore", d.id)
+    return detail(d)
+
+
+@command("document.move", "Move a document to another space (needs write access to both)", input=s.MoveIn,
+         output=s.DocumentDetail, method="POST", path="/documents/{id}/move", kind="write")
+def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
+    from . import auth
+    d = _doc(ctx, p.id)
+    auth.require(ctx, p.space_id, write=True)
+    before, d.space_id = d.space_id, p.space_id
+    audit(ctx.session, ctx.actor, "move", d.id, {"from": before, "to": p.space_id})
     return detail(d)
 
 
 @command("document.reread", "Read the text again (text layer, OCR or AI-OCR) and renew the suggestions", input=s.IdIn,
          output=s.DocumentDetail, method="POST", path="/documents/{id}/reread", kind="write")
 def reread_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id)
     f = main_file(d)
     notes = process_text(ctx.session, d, storage.get(f.storage_key), f.filename, f.content_type)
     audit(ctx.session, ctx.actor, "reread", d.id, {"engine": reading.engine(), "notes": notes})
@@ -484,7 +507,7 @@ def reread_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
 @command("document.suggest", "Renew the suggestions from the stored text (rules and language model)", input=s.IdIn,
          output=s.DocumentDetail, method="POST", path="/documents/{id}/suggest", kind="write")
 def suggest_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id)
     d.suggestions = suggest.suggest(d.text or "", pool(ctx.session))
     return detail(d)
 
@@ -492,7 +515,7 @@ def suggest_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
 @command("document.page_image", "One page as PNG (base64), e.g. for an external OCR or agent", input=s.PageIn,
          output=s.PageOut, method="GET", path="/documents/{id}/page-image")
 def page_image(ctx: Context, p: s.PageIn) -> s.PageOut:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id, write=False)
     f = main_file(d)
     data = storage.get(f.storage_key)
     if f.content_type == "application/pdf":
@@ -514,7 +537,7 @@ def page_image(ctx: Context, p: s.PageIn) -> s.PageOut:
 @command("document.set_text", "Store recognised text delivered from outside (agent, other OCR) and renew suggestions",
          input=s.SetTextIn, output=s.DocumentDetail, method="PUT", path="/documents/{id}/text", kind="write")
 def set_text(ctx: Context, p: s.SetTextIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id)
+    d = _doc(ctx, p.id)
     d.text, d.text_source = p.text[:1_000_000], p.source[:20]
     d.suggestions = suggest.suggest(d.text, pool(ctx.session))
     audit(ctx.session, ctx.actor, "set_text", d.id, {"source": p.source, "chars": len(p.text), "via": ctx.via})
@@ -531,7 +554,9 @@ def upload_base64(ctx: Context, p: s.UploadIn) -> s.DocumentDetail:
         data = base64.b64decode(p.content_base64, validate=True)
     except ValueError:
         raise CommandError("content_base64 is not valid base64.")
-    d = add_document(ctx.session, data, p.filename, p.content_type, ctx.actor, source="api" if ctx.via != "ui" else "upload", title=p.title)
+    from . import auth
+    d = add_document(ctx.session, data, p.filename, p.content_type, ctx.actor, source="api" if ctx.via != "ui" else "upload", title=p.title,
+                     space_id=auth.default_space(ctx, p.space_id))
     return detail(d)
 
 
@@ -610,14 +635,17 @@ def _view_out(ctx: Context, v: m.View) -> s.ViewOut:
 
 @command("view.list", "Saved views (search plus tags) with counts", input=s.Empty, output=s.ViewList, method="GET", path="/views")
 def list_views(ctx: Context, p: s.Empty) -> s.ViewList:
-    return s.ViewList(items=[_view_out(ctx, v) for v in ctx.session.scalars(select(m.View).order_by(m.View.name))])
+    q = select(m.View).order_by(m.View.name)
+    if ctx.user_id:
+        q = q.where((m.View.owner_id == ctx.user_id) | m.View.owner_id.is_(None))
+    return s.ViewList(items=[_view_out(ctx, v) for v in ctx.session.scalars(q)])
 
 
 @command("view.create", "Save a view: a search with tag filters (documents are found under every tag they carry)",
          input=s.ViewIn, output=s.ViewOut, method="POST", path="/views", kind="write")
 def create_view(ctx: Context, p: s.ViewIn) -> s.ViewOut:
     q = {k: v for k, v in s.ListIn.model_validate(p.query).model_dump(exclude_defaults=True).items() if k not in ("limit", "offset")}
-    v = m.View(name=p.name.strip()[:200], query=q)
+    v = m.View(name=p.name.strip()[:200], query=q, owner_id=ctx.user_id)
     ctx.session.add(v)
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "view_create", None, {"name": v.name, "query": q})
@@ -677,10 +705,12 @@ def list_doc_types(ctx: Context, p: s.Empty) -> s.NamedList:
 @command("system.info", "Version, database, text recognition, chat, counts (stack, tasks, trash)", input=s.Empty,
          output=s.InfoOut, method="GET", path="/info")
 def info(ctx: Context, p: s.Empty) -> s.InfoOut:
-    live = select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_(None))
+    from . import auth
+    mine = m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]) if ctx.user_id else True
+    live = select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_(None), mine)
     counts = {"documents": ctx.session.scalar(live), "stack": ctx.session.scalar(live.where(m.Document.status == "inbox")),
               "tasks": list_documents(ctx, s.ListIn(todo=True, limit=1)).total,
-              "trash": ctx.session.scalar(select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_not(None))),
+              "trash": ctx.session.scalar(select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_not(None), mine)),
               "proposals": ctx.session.scalar(select(func.count()).select_from(m.Proposal).where(m.Proposal.status == "open")),
               "quarantine": ctx.session.scalar(select(func.count()).select_from(m.Quarantine).where(m.Quarantine.status == "held"))}
     return s.InfoOut(version=__version__, database="sqlite" if settings.is_sqlite else "postgresql", storage="folder",
@@ -771,10 +801,12 @@ def ask(ctx: Context, p: s.AskIn) -> s.AskOut:
     from . import semantic
     word_hits = search.matching_ids(ctx.session, " OR ".join(words), limit=p.limit * 3, any_word=True) if words else []
     hits = semantic.fuse(word_hits, semantic.search(ctx.session, p.question, limit=p.limit * 3))
+    from . import auth
+    readable_ids = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id else set()
     sources, blocks = [], []
     for doc_id, snip in hits:
         d = ctx.session.get(m.Document, doc_id)
-        if d is None or d.deleted_at is not None:
+        if d is None or d.deleted_at is not None or (ctx.user_id and d.space_id not in readable_ids):
             continue
         n = len(sources) + 1
         sources.append(s.AskSource(n=n, id=d.id, title=d.title, snippet=snip))

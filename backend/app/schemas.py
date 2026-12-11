@@ -52,6 +52,7 @@ class FileOut(BaseModel):
 
 class DocumentSummary(BaseModel):
     id: str
+    space_id: str | None = Field(None, description="Personal space or entity the document belongs to")
     title: str
     status: str = Field(description="inbox = unsorted stack, filed = sorted")
     doc_type: str | None = None
@@ -92,6 +93,7 @@ class ListIn(BaseModel):
     doc_type: str | None = None
     todo: bool | None = Field(None, description="Only documents with the status tag 'todo'")
     trash: bool = Field(False, description="Show the trash instead")
+    space_id: str | None = Field(None, description="Only this space")
     limit: int = Field(50, ge=1, le=500)
     offset: int = Field(0, ge=0)
 
@@ -124,7 +126,13 @@ class TagChangeIn(BaseModel):
     source: str | None = Field(None, description="user | ai | rule | erp | mail; default from the caller")
 
 
+class MoveIn(BaseModel):
+    id: str
+    space_id: str
+
+
 class UploadIn(BaseModel):
+    space_id: str | None = Field(None, description="Target space; default the personal space")
     filename: str
     content_base64: str = Field(description="File content, base64")
     content_type: str | None = None

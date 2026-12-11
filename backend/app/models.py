@@ -54,6 +54,7 @@ class View(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(200))
     query: Mapped[dict] = mapped_column(JSON, default=dict)
+    owner_id: Mapped[str | None] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -65,9 +66,11 @@ class DocumentTag(Base):
 
 
 class Document(Base):
-    """Unterlage. Status `inbox` is the unsorted stack, `filed` is sorted; `deleted_at` is the trash."""
+    """Unterlage. Status `inbox` is the unsorted stack, `filed` is sorted; `deleted_at` is the trash.
+    Every document belongs to one space (a person's personal space or an entity)."""
     __tablename__ = "document"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    space_id: Mapped[str | None] = mapped_column(ForeignKey("space.id", ondelete="RESTRICT"), index=True)
     owner_app: Mapped[str] = mapped_column(String(20), default="docs")
     title: Mapped[str] = mapped_column(String(300))
     status: Mapped[str] = mapped_column(String(10), default="inbox")
@@ -165,6 +168,7 @@ class Mailbox(Base):
     __tablename__ = "mailbox"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(80))
+    space_id: Mapped[str | None] = mapped_column(String(36))  # where its documents go
     host: Mapped[str] = mapped_column(String(200))
     port: Mapped[int] = mapped_column(Integer, default=993)
     security: Mapped[str] = mapped_column(String(10), default="ssl")

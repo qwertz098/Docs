@@ -40,8 +40,10 @@ async def _jobs():
 
 def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     db.init(database_url)
+    from . import auth
     with db.SessionLocal() as session:
         service.seed(session)
+        auth.seed(session)
     mcp = mcp_server.build()
     mcp_app = mcp.streamable_http_app(streamable_http_path="/", stateless_http=True, json_response=True)
 

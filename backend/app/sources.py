@@ -33,6 +33,7 @@ class Source(Base):
     __tablename__ = "source"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(80))
+    space_id: Mapped[str | None] = mapped_column(String(36))  # where its documents go
     kind: Mapped[str] = mapped_column(String(10), default="folder")
     path: Mapped[str] = mapped_column(Text)  # folder path in the container, or WebDAV URL of the folder
     username: Mapped[str | None] = mapped_column(String(200))
@@ -61,6 +62,7 @@ class SourceIn(s.BaseModel):
     after: str = s.Field("move", description="move (to a sub-folder Docs-abgelegt) | delete | keep")
     interval_min: int = s.Field(5, ge=1)
     enabled: bool = False
+    space_id: str | None = s.Field(None, description="Space its documents go to; default the personal space")
 
 
 class SourceOut(s.BaseModel):
@@ -196,7 +198,7 @@ def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
                 digest = hashlib.sha256(data).hexdigest()
                 if digest in (x.seen or []):
                     continue
-                d = add_document(ctx.session, data, unquote(name), None, ctx.actor, source="import")
+                d = add_document(ctx.session, data, unquote(name), None, ctx.actor, source="import", space_id=x.space_id)
                 tags = list(x.tags or []) + (subdirs if x.subfolder_tags else [])
                 if tags:
                     tag_document(ctx, s.TagChangeIn(id=d.id, add=tags, group=None, source="rule"))
@@ -248,6 +250,8 @@ def save_source(ctx: Context, p: SourceIn) -> SourceOut:
     for k in ("name", "kind", "path", "recursive", "subfolder_tags", "tags", "after", "interval_min", "enabled"):
         setattr(x, k, getattr(p, k))
     x.username = p.username or None
+    from . import auth
+    x.space_id = auth.default_space(ctx, p.space_id)
     if p.password:
         x.password_enc = encrypt(p.password)
     ctx.session.add(x)
@@ -266,7 +270,10 @@ def delete_source(ctx: Context, p: SourceIdIn) -> s.Ok:
 @command("source.run", "Take new files from a folder source now", input=SourceIdIn, output=RunOut, method="POST",
          path="/sources/{id}/run", kind="write")
 def run_source(ctx: Context, p: SourceIdIn) -> RunOut:
-    return run(ctx, _get(ctx.session, p.id))
+    from . import auth
+    x = _get(ctx.session, p.id)
+    auth.require(ctx, x.space_id, write=True)
+    return run(ctx, x)
 
 
 def due(session) -> list[Source]:

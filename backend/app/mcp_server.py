@@ -3,10 +3,12 @@ Agents act with the asking person's rights; commands of kind `propose` only reco
 import inspect
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver import Context as MCPContext
 from mcp.types import ToolAnnotations
 
 from . import commands
 from .commands import REGISTRY, CommandError, Context
+from .config import settings
 from .db import SessionLocal
 
 INSTRUCTIONS = ("Docs is a document management system. Search with document_list (mode hybrid), read with document_get, "
@@ -17,10 +19,27 @@ INSTRUCTIONS = ("Docs is a document management system. Search with document_list
 def _tool(cmd: commands.Command):
     fields = cmd.input.model_fields
 
-    def fn(**kwargs):
+    def fn(mcp_ctx: MCPContext, **kwargs):
+        from . import auth
         session = SessionLocal()
         try:
-            out = commands.run(Context(session=session, actor="agent", via="mcp"), cmd.name, kwargs)
+            request = None
+            try:
+                request = mcp_ctx.request_context.request
+            except Exception:  # noqa: BLE001  no HTTP request (e.g. stdio)
+                request = None
+            token = None
+            if request is not None:
+                header = request.headers.get("authorization", "")
+                token = header[7:] if header.lower().startswith("bearer ") else request.cookies.get(auth.COOKIE)
+            if settings.auth == "none":
+                user = auth.current_user(session, None)
+            else:
+                uid = auth.read_session(token)
+                user = session.get(auth.User, uid) if uid else None
+                if user is None or not user.active:
+                    return {"error": "Sign in first: send the session token as Authorization: Bearer.", "status": 401}
+            out = commands.run(Context(session=session, actor=f"agent for {user.login}", via="mcp", user_id=user.id), cmd.name, kwargs)
             return out.model_dump(mode="json")
         except CommandError as exc:
             session.rollback()
@@ -28,12 +47,12 @@ def _tool(cmd: commands.Command):
         finally:
             session.close()
 
-    params = []
+    params = [inspect.Parameter("mcp_ctx", inspect.Parameter.KEYWORD_ONLY, annotation=MCPContext)]
     for name, f in fields.items():
         default = inspect.Parameter.empty if f.is_required() else f.default
         params.append(inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=default, annotation=f.annotation))
     fn.__signature__ = inspect.Signature(params, return_annotation=dict)
-    fn.__annotations__ = {**{n: f.annotation for n, f in fields.items()}, "return": dict}
+    fn.__annotations__ = {"mcp_ctx": MCPContext, **{n: f.annotation for n, f in fields.items()}, "return": dict}
     fn.__name__ = cmd.name.replace(".", "_")
     fn.__doc__ = cmd.summary
     return fn

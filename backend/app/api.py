@@ -13,18 +13,26 @@ from . import commands, filecheck, schemas as s, service, storage
 from . import models as m
 from .commands import REGISTRY, CommandError, Context
 from .db import get_session
+from .config import settings
+from . import auth as auth_schemas
 
 router = APIRouter(prefix="/api/v1")
 
 
 def actor(request: Request) -> str:
-    """Single user without sign-in in the prototype; a header names the program when another app calls."""
+    """A header names the program when another app calls (e.g. the ERP); otherwise the signed-in person."""
     return request.headers.get("X-Docs-Actor", "user")[:120]
 
 
 def _ctx(session: Session, request: Request) -> Context:
+    from . import auth
+    try:
+        user = auth.current_user(session, request)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
     via = "api" if request.headers.get("X-Docs-Actor") else "ui"
-    return Context(session=session, actor=actor(request), via=via)
+    name = request.headers.get("X-Docs-Actor") or user.login
+    return Context(session=session, actor=name[:120], via=via, user_id=user.id)
 
 
 def _error(exc: CommandError):
@@ -42,8 +50,9 @@ def _make_route(cmd: commands.Command):
         body = kwargs.get("payload")
         if body is not None:
             data.update(body.model_dump(exclude_unset=True))
+        ctx = _ctx(session, request)
         try:
-            return commands.run(_ctx(session, request), cmd.name, data)
+            return commands.run(ctx, cmd.name, data)
         except CommandError as exc:
             if exc.status == 202:
                 return JSONResponse({"ok": False, "quarantined": True, "message": str(exc)}, status_code=202)
@@ -85,11 +94,17 @@ class UploadResult(BaseModel):
 
 @router.post("/documents/upload", response_model=UploadResult, operation_id="document.upload_files", tags=["document"],
              summary="Upload one or more files (multipart); each becomes a document on the unsorted stack")
-async def upload(request: Request, files: list[UploadFile] = File(...), session: Session = Depends(get_session)):
+async def upload(request: Request, files: list[UploadFile] = File(...), space_id: str | None = Form(None), session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    try:
+        space = auth.default_space(ctx, space_id)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
     added, errors = [], []
     for f in files:
         try:
-            d = service.add_document(session, await f.read(), f.filename or "document", f.content_type, actor(request))
+            d = service.add_document(session, await f.read(), f.filename or "document", f.content_type, ctx.actor, space_id=space)
             session.commit()
             added.append(service.detail(d))
         except CommandError as exc:
@@ -103,14 +118,20 @@ async def upload(request: Request, files: list[UploadFile] = File(...), session:
 async def capture(request: Request, pdf: UploadFile = File(..., description="PDF made on the device"),
                   images: list[UploadFile] = File([], description="Unchanged camera images (originals)"),
                   title: str | None = Form(None), keep_metadata: bool | None = Form(None),
-                  tags: str | None = Form(None, description="Comma separated tag names"), session: Session = Depends(get_session)):
+                  tags: str | None = Form(None, description="Comma separated tag names"), space_id: str | None = Form(None),
+                  session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    try:
+        space = auth.default_space(ctx, space_id)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
     sources = [(i.filename or f"page{n}.jpg", i.content_type or "image/jpeg", await i.read()) for n, i in enumerate(images, 1)]
     try:
-        d = service.add_document(session, await pdf.read(), pdf.filename or "capture.pdf", "application/pdf", actor(request),
-                                 source="capture", title=title or None, sources=sources, keep_metadata=keep_metadata)
+        d = service.add_document(session, await pdf.read(), pdf.filename or "capture.pdf", "application/pdf", ctx.actor,
+                                 source="capture", title=title or None, sources=sources, keep_metadata=keep_metadata, space_id=space)
         session.commit()
         if tags:
-            ctx = _ctx(session, request)
             service.tag_document(ctx, s.TagChangeIn(id=d.id, add=[t.strip() for t in tags.split(",") if t.strip()]))
             session.commit()
         return service.detail(session.get(m.Document, d.id))
@@ -122,20 +143,24 @@ async def capture(request: Request, pdf: UploadFile = File(..., description="PDF
             summary="Content of a stored file (original, bit for bit); inline only for PDF and images",
             responses={200: {"content": {"application/octet-stream": {}}}})
 def file_content(file_id: str, request: Request, download: bool = False, session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
     f = session.get(m.StoredFile, file_id)
-    if f is None or f.role == "derived":
+    if f is None or f.role == "derived" or f.document.space_id not in auth.readable(session, ctx.user_id):
         raise HTTPException(404, "File not found.")
     media, headers = filecheck.safe_headers(f.content_type, f.filename, inline=not download)
-    service.audit(session, actor(request), "view" if not download else "download", f.document_id, {"file": f.id})
+    service.audit(session, ctx.actor, "view" if not download else "download", f.document_id, {"file": f.id})
     session.commit()
     return Response(storage.get(f.storage_key), media_type=media, headers=headers)
 
 
 @router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"], summary="Preview image (derived)",
             responses={200: {"content": {"image/webp": {}}}})
-def thumbnail(id: str, session: Session = Depends(get_session)):
+def thumbnail(id: str, request: Request, session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    t = service.thumb_file(d) if d else None
+    t = service.thumb_file(d) if d and d.space_id in auth.readable(session, ctx.user_id) else None
     if t is None:
         raise HTTPException(404, "No preview.")
     return Response(storage.get(t.storage_key), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
@@ -144,10 +169,11 @@ def thumbnail(id: str, session: Session = Depends(get_session)):
 @router.get("/views/{id}/export", operation_id="view.export", tags=["view"],
             summary="A saved view as ZIP: the originals unchanged plus index.csv", responses={200: {"content": {"application/zip": {}}}})
 def export_view(id: str, request: Request, session: Session = Depends(get_session)):
+    ctx = _ctx(session, request)
     v = session.get(m.View, id)
-    if v is None:
+    if v is None or (v.owner_id and v.owner_id != ctx.user_id):
         raise HTTPException(404, "View not found.")
-    data, name = service.export_query(_ctx(session, request), v.query or {}, v.name)
+    data, name = service.export_query(ctx, v.query or {}, v.name)
     return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
@@ -156,3 +182,26 @@ def export_view(id: str, request: Request, session: Session = Depends(get_sessio
 def export_search(request: Request, q: Annotated[s.ListIn, Query()], session: Session = Depends(get_session)):
     data, name = service.export_query(_ctx(session, request), q.model_dump(exclude_defaults=True), q.q or q.tag or "export")
     return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+# --- sign-in (DOCS_AUTH=local) ----------------------------------------------------------------------------------
+
+@router.post("/auth/login", operation_id="auth.login", tags=["auth"], summary="Sign in with login and password; sets the session cookie")
+def login(body: auth_schemas.LoginIn, session: Session = Depends(get_session)):
+    from . import auth
+    try:
+        user = auth.login(session, body)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
+    resp = JSONResponse(auth.me_out(session, user).model_dump(mode="json"))
+    resp.set_cookie(auth.COOKIE, auth.make_session(user.id), max_age=auth.SESSION_SECONDS, httponly=True, samesite="strict",
+                     secure=False if settings.auth_insecure_cookie else True)
+    return resp
+
+
+@router.post("/auth/logout", operation_id="auth.logout", tags=["auth"], summary="Sign out")
+def logout():
+    from . import auth
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(auth.COOKIE)
+    return resp

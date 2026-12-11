@@ -72,6 +72,7 @@ class MailboxIn(s.BaseModel):
     folder: str = s.Field("INBOX", description="The only folder Docs opens")
     only_keyword: str | None = s.Field(None, description="Optional: only mails with this IMAP keyword (tag)")
     interval_min: int = s.Field(15, ge=1)
+    space_id: str | None = s.Field(None, description="Space its documents go to; default the personal space")
     read_only: bool = s.Field(True, description="Never write flags or keywords to the server")
     sync_tags: bool = s.Field(True, description="IMAP keywords <-> tags, \\Flagged <-> todo")
     store_mail: bool = s.Field(True, description="Keep the mail itself as a document, else attachments only")
@@ -200,7 +201,9 @@ def _close(conn) -> None:
 
 @command("mailbox.list", "Mailboxes (standalone Docs)", input=s.Empty, output=MailboxList, method="GET", path="/mailboxes")
 def list_boxes(ctx: Context, p: s.Empty) -> MailboxList:
-    return MailboxList(items=[_out(b) for b in ctx.session.scalars(select(m.Mailbox).order_by(m.Mailbox.name))])
+    from . import auth
+    mine = auth.writable(ctx.session, ctx.user_id) if ctx.user_id else None
+    return MailboxList(items=[_out(b) for b in ctx.session.scalars(select(m.Mailbox).order_by(m.Mailbox.name)) if mine is None or b.space_id in mine])
 
 
 @command("mailbox.save", "Create or change a mailbox (password write only)", input=MailboxIn, output=MailboxOut,
@@ -221,6 +224,8 @@ def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
     b.mark_filed, b.filed_keyword, b.enabled = p.mark_filed, keyword_atom(p.filed_keyword), p.enabled
     if p.password:
         b.password_enc = encrypt(p.password)
+    from . import auth
+    b.space_id = auth.default_space(ctx, p.space_id)
     ctx.session.add(b)
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "mailbox_save", None, {"name": b.name, "host": b.host, "folder": b.folder,
@@ -241,7 +246,9 @@ def delete_box(ctx: Context, p: MailboxIdIn) -> s.Ok:
 @command("mailbox.test", "Test the connection: open only the configured folder, count matching mails", input=MailboxIdIn,
          output=TestOut, method="POST", path="/mailboxes/{id}/test")
 def test_box(ctx: Context, p: MailboxIdIn) -> TestOut:
+    from . import auth
     b = _box(ctx.session, p.id)
+    auth.require(ctx, b.space_id, write=True)
     conn = connect(b)
     try:
         total = _select(conn, b, readonly=True)
@@ -258,7 +265,10 @@ def test_box(ctx: Context, p: MailboxIdIn) -> TestOut:
          output=FetchOut, method="POST", path="/mailboxes/{id}/fetch", kind="write")
 def fetch_box(ctx: Context, p: MailboxIdIn) -> FetchOut:
     _guard()
-    return fetch(ctx, _box(ctx.session, p.id))
+    from . import auth
+    b = _box(ctx.session, p.id)
+    auth.require(ctx, b.space_id, write=True)
+    return fetch(ctx, b)
 
 
 def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
@@ -293,14 +303,16 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                 sender = (msg["From"] or "").strip()
                 docs = []
                 if b.store_mail:
-                    docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail", title=subject), "mail"))
+                    docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail", title=subject,
+                                              space_id=b.space_id), "mail"))
                 for i, att in enumerate(msg.iter_attachments(), 1):
                     data_att = att.get_payload(decode=True) or b""
                     if not data_att or len(data_att) > MAX_ATTACHMENT:
                         continue
                     name = att.get_filename() or f"attachment{i}"
                     try:
-                        docs.append((add_document(ctx.session, data_att, name, att.get_content_type(), ctx.actor, source="mail"), "attachment"))
+                        docs.append((add_document(ctx.session, data_att, name, att.get_content_type(), ctx.actor, source="mail",
+                                                  space_id=b.space_id), "attachment"))
                     except CommandError as exc:
                         stats.errors.append(f"{subject}: {exc}")
                 for d, part in docs:

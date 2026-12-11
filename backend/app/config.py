@@ -37,6 +37,10 @@ class Settings:
     # Keep metadata (EXIF, XMP, IPTC) of camera captures by default
     keep_capture_metadata: bool = field(default_factory=lambda: _env("DOCS_KEEP_CAPTURE_METADATA", "1") != "0")
     trash_days: int = 30
+    # Sign-in: none (one person, no password) | local (accounts with password); OIDC comes with the suite
+    auth: str = field(default_factory=lambda: _env("DOCS_AUTH", "none"))
+    # Only for a test over plain HTTP: session cookie without the Secure flag
+    auth_insecure_cookie: bool = field(default_factory=lambda: _env("DOCS_INSECURE_COOKIE") == "1")
     # Address of the ERP when Docs runs as its file service; empty = standalone (own mailboxes over IMAP)
     erp_url: str = field(default_factory=lambda: _env("DOCS_ERP_URL"))
     # Encrypts stored mailbox passwords; empty = a random key in data/secret.key on first start
