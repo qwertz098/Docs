@@ -1,7 +1,7 @@
 # Docs
 
 Document management for paper and files – for one person on a laptop, a household on a NAS, or a company. Part of
-the **Werkbank** suite, and fine on its own as a replacement for Paperless-ngx or Papra.
+the **2K Werkbank** suite, and fine on its own as a replacement for Paperless-ngx or Papra.
 
 Everything new lands on the **stack**: Docs reads the text, suggests title, date, amount, due date, correspondent, type
 and tags, and you file it with one key or swipe. You find things by **search, tags and views** – there are no folders.
@@ -27,7 +27,7 @@ Originals are never changed or re-encoded; every change is in a hash-chained log
 - [Configuration](#configuration)
 - [Development](#development)
 - [Versions and images](#versions-and-images)
-- [Part of Werkbank](#part-of-werkbank)
+- [Part of 2K Werkbank](#part-of-2k-werkbank)
 - [License](#license)
 
 ## What it does
@@ -214,7 +214,7 @@ Step by step: in the app under Help › "Reachable from outside" (with this pict
   are managed in Docs, which writes Authelia's user file into a shared volume – one account and one password work both
   ways: inside on the login card, from the internet through Authelia. Docs takes the person from the `Remote-*`
   headers only when they come from Caddy or NPM of this stack.
-- `DOCS_AUTH_PROXY=external` – another service manages the people, e.g. **Authentik** as in the Werkbank
+- `DOCS_AUTH_PROXY=external` – another service manages the people, e.g. **Authentik** as in 2K Werkbank
   (`DOCS_FORWARD_AUTH=authentik`, `DOCS_AUTHENTIK_URL`); unknown people are created at their first visit, members of
   `DOCS_AUTH_ADMIN_GROUP` (`docs-admins`) are administrators.
 
@@ -240,7 +240,7 @@ login or address each attempt waits longer, up to 15 minutes, also across restar
    `docker compose exec docs cat /authelia/notify/notification.txt`.
 4. Managed in Docs: people, passwords, administrators, spaces, entities, memberships. Managed at Authelia: the second
    factor and the sign-in from outside. If even more is wanted (groups for other apps, a full admin UI): LLDAP (a user
-   directory with a web UI, GPL-3.0, own container) behind Authelia, or Authentik as in the Werkbank.
+   directory with a web UI, GPL-3.0, own container) behind Authelia, or Authentik as in 2K Werkbank.
 
 The intake port is never behind the sign-in service: the personal code in the link is the key.
 
@@ -371,15 +371,15 @@ ghcr.io/qwertz098/docs-api:0.1.0-agent   # with Node.js for the agent (subscript
 Use them with `REGISTRY=ghcr.io/qwertz098` and `TAG=0.1.0` in `.env` (`docker login ghcr.io` while the package is
 private); without them, `docker compose up` builds the image locally.
 
-## Part of Werkbank
+## Part of 2K Werkbank
 
-Docs runs on its own; no other part is needed. It is also the document store of **Werkbank**, a suite by Kristian
+Docs runs on its own; no other part is needed. It is also the document store of **2K Werkbank**, a suite by Kristian
 Krause for small engineering businesses: ERP, Plan, Risk, Manual, Time, Parts, the Assistant and the Hub (sign-in and
 the address book of the apps).
 
 With the ERP, invoices, delivery notes and the documents of articles and projects are filed in Docs; the ERP keeps a
 reference and a preview, Docs holds the file (versions, security check, text, retention). The apps talk to each other
-directly; the Hub is optional. Werkbank's other parts are distributed as ready programs and are not open source.
+directly; the Hub is optional. 2K Werkbank's other parts are distributed as ready programs and are not open source.
 
 ## License
 
