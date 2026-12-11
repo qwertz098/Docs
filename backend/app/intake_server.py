@@ -167,6 +167,9 @@ async def upload(code: str, request: Request, files: list[UploadFile] = File(...
 
 
 def main() -> None:
+    missing = [n for n in ['DOCS_INBOX_TOKEN'] if not os.environ.get(n)]
+    if missing:
+        raise SystemExit(f"Set {', '.join(missing)} in .env (see examples/team-full.env).")
     import uvicorn
     if os.environ.get("DOCS_DATABASE_URL"):
         print("Warning: DOCS_DATABASE_URL is set in the intake; it is not used and should be removed.", flush=True)

@@ -1,7 +1,9 @@
-# Docs alone (private or a small company). Start: cp .env.example .env, then `docker compose up -d`.
+# Docs. Pick a setup from examples/, copy it to .env, fill in what it asks for, then `docker compose up -d`:
+#   examples/single.env      one person on this machine: SQLite, no sign-in, nothing else
+#   examples/team-ocr.env    several people with sign-in, PostgreSQL, text recognition with the local AI reader
+#   examples/team-full.env   + language model, semantic search, sandbox with virus scan, own mail receiver, intake port
 # Only the web port is published, and only on 127.0.0.1 unless DOCS_BIND says otherwise; every other service is
-# reachable inside the stack only. The AI services (profile "ai", on by default in .env.example) download their
-# model on first start; remove "ai" from COMPOSE_PROFILES to run without them (rules still suggest tags).
+# reachable inside the stack only. Profiles in COMPOSE_PROFILES switch the optional services on.
 name: docs
 
 services:
@@ -12,7 +14,9 @@ services:
       # runtime (default) or agent: the variant with Node.js for the agent (subscription), see Settings › AI
       target: ${DOCS_BUILD_TARGET:-runtime}
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       DOCS_LLM_URL: ${DOCS_LLM_URL:-}
       DOCS_EMBED_URL: ${DOCS_EMBED_URL:-}
@@ -35,7 +39,28 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [default, ai, sandbox, intake]
+    networks: [default, ai, sandbox, intake, db]
+    depends_on:
+      db: { condition: service_healthy, required: false }
+
+  # PostgreSQL (profile "postgres"): for several people and large collections; the same major version as the Werkbank
+  # suite. Set DOCS_DATABASE_URL=postgresql://docs:<DOCS_DB_PASSWORD>@db:5432/docs. The major version is fixed: the data
+  # directory belongs to it (raise it on purpose, with a dump and restore, or simply through a Docs backup set).
+  db:
+    image: ${POSTGRES_IMAGE:-postgres:19}
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: docs
+      POSTGRES_PASSWORD: ${DOCS_DB_PASSWORD:-}
+      POSTGRES_DB: docs
+    volumes: [pgdata:/var/lib/postgresql]
+    networks: [db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docs -d docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   # Sandbox for files from outside (profile "sandbox", optional): checks and reads every file that comes in (upload,
   # scan, mail, folders, intake, statements) in its own process with limits, without database and file storage, in an
@@ -68,7 +93,7 @@ services:
     restart: unless-stopped
     command: ["python", "-m", "app.intake_server"]
     environment:
-      DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:?set DOCS_INBOX_TOKEN in .env for the intake port}
+      DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:-}
       DOCS_INTERNAL_URL: http://docs:8080
       DOCS_MAX_UPLOAD_MB: ${DOCS_MAX_UPLOAD_MB:-100}
     ports:
@@ -88,8 +113,8 @@ services:
     restart: unless-stopped
     command: ["python", "-m", "app.mx_server"]
     environment:
-      DOCS_INBOX_DOMAIN: ${DOCS_INBOX_DOMAIN:?set DOCS_INBOX_DOMAIN in .env for the mail receiver}
-      DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:?set DOCS_INBOX_TOKEN in .env for the mail receiver}
+      DOCS_INBOX_DOMAIN: ${DOCS_INBOX_DOMAIN:-}
+      DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:-}
       DOCS_INTERNAL_URL: http://docs:8080
       DOCS_MX_TLS_CERT: ${DOCS_MX_TLS_CERT:-}
       DOCS_MX_TLS_KEY: ${DOCS_MX_TLS_KEY:-}
@@ -146,8 +171,12 @@ networks:
     internal: true
   # Intake port and mail receiver talk only to Docs.
   intake: {}
+  # Only Docs reaches the database.
+  db:
+    internal: true
 
 volumes:
   docs-data:
+  pgdata:
   models:
   clamavdb:

@@ -45,6 +45,9 @@ class Handler:
 
 
 def main() -> None:
+    missing = [n for n in ['DOCS_INBOX_DOMAIN', 'DOCS_INBOX_TOKEN'] if not os.environ.get(n)]
+    if missing:
+        raise SystemExit(f"Set {', '.join(missing)} in .env (see examples/team-full.env).")
     import ssl
     import time
     from aiosmtpd.controller import Controller
