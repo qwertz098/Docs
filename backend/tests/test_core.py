@@ -55,7 +55,7 @@ def test_executable_is_rejected(client):
     assert r["errors"] and r["errors"][0]["status"] == 422
 
 
-def test_tags_tasks_folders_export(client):
+def test_tags_tasks_views_export(client):
     d = upload(client, "brief.txt", b"Versicherung Police 4711, Kuendigung bis 30.06.2027", "text/plain")
     client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["Auto", "todo"]})
     client.patch(f"{API}/documents/{d['id']}", json={"due_date": "2027-06-30", "correspondent": "HUK"})
@@ -63,12 +63,14 @@ def test_tags_tasks_folders_export(client):
     assert tasks["total"] == 1 and tasks["items"][0]["due_date"] == "2027-06-30"
     client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["done"]})
     assert client.get(f"{API}/tasks").json()["total"] == 0
-    f = client.post(f"{API}/folders", json={"name": "Auto"}).json()
-    smart = client.post(f"{API}/folders", json={"name": "Alles HUK", "query": {"correspondent": "HUK"}}).json()
-    client.post(f"{API}/documents/{d['id']}/folders", json={"add": [f["id"]]})
-    folders = {x["name"]: x for x in client.get(f"{API}/folders").json()["items"]}
-    assert folders["Auto"]["count"] == 1 and folders["Alles HUK"]["count"] == 1 and folders["Alles HUK"]["smart"]
-    z = zipfile.ZipFile(io.BytesIO(client.get(f"{API}/folders/{smart['id']}/export").content))
+    client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["Versicherung"]})
+    assert client.get(f"{API}/documents", params={"tag": "Auto"}).json()["total"] == 1
+    assert client.get(f"{API}/documents", params={"tag": "Versicherung"}).json()["total"] == 1  # one document, found under every tag
+    both = client.get(f"{API}/documents", params=[("tags", "Auto"), ("tags", "Versicherung")]).json()
+    assert both["total"] == 1
+    view = client.post(f"{API}/views", json={"name": "Auto + HUK", "query": {"tags": ["Auto"], "correspondent": "HUK"}}).json()
+    assert view["count"] == 1 and {x["name"]: x["count"] for x in client.get(f"{API}/tags").json()["items"]}["Auto"] == 1
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"{API}/views/{view['id']}/export").content))
     assert "index.csv" in z.namelist() and len(z.namelist()) == 2
 
 

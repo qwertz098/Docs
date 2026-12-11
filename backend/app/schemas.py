@@ -27,13 +27,13 @@ class TagOut(BaseModel):
     match: str | None = None
     matching: str = Field("auto", description="none | any | all | exact | regex | auto")
     source: str | None = Field(None, description="On a document: who set it (user, ai, rule, erp, mail)")
+    count: int | None = Field(None, description="In tag.list: documents carrying the tag")
 
 
-class FolderOut(BaseModel):
+class ViewOut(BaseModel):
     id: str
     name: str
-    smart: bool
-    query: dict | None = None
+    query: dict
     count: int = 0
 
 
@@ -62,7 +62,6 @@ class DocumentSummary(BaseModel):
     due_date: date | None = None
     asn: int | None = None
     tags: list[TagOut] = []
-    folders: list[str] = []
     snippet: str | None = None
     created_at: datetime
     deleted_at: datetime | None = None
@@ -76,7 +75,6 @@ class DocumentDetail(DocumentSummary):
     suggestions: dict = {}
     source: str
     files: list[FileOut] = []
-    folder_ids: list[str] = []
 
 
 class DocumentList(BaseModel):
@@ -89,7 +87,7 @@ class ListIn(BaseModel):
     mode: str = Field("hybrid", description="Search mode: words | meaning | hybrid (words and meaning; meaning needs DOCS_EMBED_URL)")
     status: str | None = Field(None, description="inbox | filed")
     tag: str | None = Field(None, description="Tag name")
-    folder_id: str | None = None
+    tags: list[str] = Field([], description="Several tag names; a document must carry all of them")
     correspondent: str | None = None
     doc_type: str | None = None
     todo: bool | None = Field(None, description="Only documents with the status tag 'todo'")
@@ -124,12 +122,6 @@ class TagChangeIn(BaseModel):
     remove: list[str] = []
     group: str | None = Field(None, description="Group for tags that are created new")
     source: str | None = Field(None, description="user | ai | rule | erp | mail; default from the caller")
-
-
-class FolderChangeIn(BaseModel):
-    id: str
-    add: list[str] = Field([], description="Folder ids")
-    remove: list[str] = []
 
 
 class UploadIn(BaseModel):
@@ -180,17 +172,17 @@ class TagList(BaseModel):
     items: list[TagOut]
 
 
-class FolderIn(BaseModel):
+class ViewIn(BaseModel):
     name: str
-    query: dict | None = Field(None, description="For a smart folder: the filters of document.list")
+    query: dict = Field(description="The filters of document.list (q, mode, tag, tags, status, correspondent, doc_type, todo)")
 
 
-class FolderIdIn(BaseModel):
+class ViewIdIn(BaseModel):
     id: str
 
 
-class FolderList(BaseModel):
-    items: list[FolderOut]
+class ViewList(BaseModel):
+    items: list[ViewOut]
 
 
 class NamedOut(BaseModel):

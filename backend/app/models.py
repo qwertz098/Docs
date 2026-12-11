@@ -47,12 +47,13 @@ class Tag(Base):
     __table_args__ = (UniqueConstraint("name", "kind", "parent_id", name="uq_tag_name"),)
 
 
-class Folder(Base):
-    """Mappe; with `query` it is a smart folder (saved search)."""
-    __tablename__ = "folder"
+class View(Base):
+    """Saved view: a search with tag filters. There are no folders to put documents in; a document is found under
+    every tag it carries (Kristian 2026-12-11)."""
+    __tablename__ = "saved_view"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(200))
-    query: Mapped[dict | None] = mapped_column(JSON)
+    query: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -61,12 +62,6 @@ class DocumentTag(Base):
     document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
     tag_id: Mapped[str] = mapped_column(ForeignKey("tag.id", ondelete="CASCADE"), primary_key=True)
     source: Mapped[str] = mapped_column(String(10), default="user")  # user | ai | rule | erp | mail
-
-
-class DocumentFolder(Base):
-    __tablename__ = "document_folder"
-    document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
-    folder_id: Mapped[str] = mapped_column(ForeignKey("folder.id", ondelete="CASCADE"), primary_key=True)
 
 
 class Document(Base):
@@ -96,7 +91,6 @@ class Document(Base):
 
     files: Mapped[list["StoredFile"]] = relationship(back_populates="document", cascade="all, delete-orphan", order_by="StoredFile.created_at")
     tags: Mapped[list[Tag]] = relationship(secondary="document_tag", lazy="selectin")
-    folders: Mapped[list[Folder]] = relationship(secondary="document_folder", lazy="selectin")
     doc_type: Mapped[DocType | None] = relationship(lazy="joined")
     correspondent: Mapped[Correspondent | None] = relationship(lazy="joined")
 

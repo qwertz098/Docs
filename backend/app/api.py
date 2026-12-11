@@ -1,5 +1,5 @@
 """HTTP API: one typed route per command (generated from the registry, operation id = command name, so Swagger at /docs
-shows every function with its schema), plus the binary routes (upload, capture, file content, thumbnail, folder export)."""
+shows every function with its schema), plus the binary routes (upload, capture, file content, thumbnail, export)."""
 import inspect
 import re
 from typing import Annotated
@@ -141,11 +141,18 @@ def thumbnail(id: str, session: Session = Depends(get_session)):
     return Response(storage.get(t.storage_key), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
 
 
-@router.get("/folders/{id}/export", operation_id="folder.export", tags=["folder"],
-            summary="Folder as ZIP: the originals unchanged plus index.csv", responses={200: {"content": {"application/zip": {}}}})
-def export(id: str, request: Request, session: Session = Depends(get_session)):
-    try:
-        data, name = service.export_folder(_ctx(session, request), id)
-    except CommandError as exc:
-        raise HTTPException(exc.status, str(exc))
+@router.get("/views/{id}/export", operation_id="view.export", tags=["view"],
+            summary="A saved view as ZIP: the originals unchanged plus index.csv", responses={200: {"content": {"application/zip": {}}}})
+def export_view(id: str, request: Request, session: Session = Depends(get_session)):
+    v = session.get(m.View, id)
+    if v is None:
+        raise HTTPException(404, "View not found.")
+    data, name = service.export_query(_ctx(session, request), v.query or {}, v.name)
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/export", operation_id="document.export", tags=["document"],
+            summary="Any search as ZIP (same filters as document.list)", responses={200: {"content": {"application/zip": {}}}})
+def export_search(request: Request, q: Annotated[s.ListIn, Query()], session: Session = Depends(get_session)):
+    data, name = service.export_query(_ctx(session, request), q.model_dump(exclude_defaults=True), q.q or q.tag or "export")
     return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})

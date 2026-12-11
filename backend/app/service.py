@@ -1,4 +1,4 @@
-"""Core of Docs (prototype): store, check, read, suggest, file, label, folders, proposals, audit. Registers the commands."""
+"""Core of Docs (prototype): store, check, read, suggest, file, tags, saved views, proposals, audit. Registers the commands."""
 import base64
 import csv
 import hashlib
@@ -81,7 +81,7 @@ def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
     return s.DocumentSummary(id=d.id, title=d.title, status=d.status, doc_type=d.doc_type.code if d.doc_type else None,
                              correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
                              amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
-                             asn=d.asn, tags=_doc_tags(d), folders=[f.name for f in d.folders], snippet=snippet,
+                             asn=d.asn, tags=_doc_tags(d), snippet=snippet,
                              created_at=d.created_at, deleted_at=d.deleted_at)
 
 
@@ -91,7 +91,7 @@ def detail(d: m.Document) -> s.DocumentDetail:
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at)
              for f in d.files if f.role in ("main", "source")]
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
-                            suggestions=d.suggestions or {}, source=d.source, files=files, folder_ids=[f.id for f in d.folders])
+                            suggestions=d.suggestions or {}, source=d.source, files=files)
 
 
 def _doc(session, doc_id: str, deleted: bool | None = False) -> m.Document:
@@ -300,8 +300,8 @@ def _query_ids(ctx: Context, p: s.ListIn):
         q = q.where(m.Document.tags.any(func.lower(m.Tag.name) == p.tag.lower()))
     if p.todo:
         q = q.where(m.Document.tags.any((m.Tag.name == "todo") & (m.Tag.kind == "status")))
-    if p.folder_id:
-        q = q.where(m.Document.folders.any(m.Folder.id == p.folder_id))
+    for name in p.tags:
+        q = q.where(m.Document.tags.any(func.lower(m.Tag.name) == name.lower()))
     if p.correspondent:
         q = q.where(m.Document.correspondent.has(func.lower(m.Correspondent.name) == p.correspondent.lower()))
     if p.doc_type:
@@ -450,25 +450,6 @@ def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
     return detail(d)
 
 
-@command("document.folders", "Put a document into folders or take it out (no copy)", input=s.FolderChangeIn,
-         output=s.DocumentDetail, method="POST", path="/documents/{id}/folders", kind="write")
-def folder_document(ctx: Context, p: s.FolderChangeIn) -> s.DocumentDetail:
-    d = _doc(ctx.session, p.id)
-    for fid in p.add:
-        f = ctx.session.get(m.Folder, fid)
-        if f is None or f.query:
-            raise CommandError("Folder not found or a smart folder.", 404)
-        if f not in d.folders:
-            d.folders.append(f)
-    for fid in p.remove:
-        f = ctx.session.get(m.Folder, fid)
-        if f is not None and f in d.folders:
-            d.folders.remove(f)
-    ctx.session.flush()
-    audit(ctx.session, ctx.actor, "folders", d.id, {"add": p.add, "remove": p.remove})
-    return detail(d)
-
-
 @command("document.delete", "Move a document to the trash (agents: proposal only)", input=s.IdIn, output=s.Ok,
          method="DELETE", path="/documents/{id}", kind="propose")
 def delete_document(ctx: Context, p: s.IdIn) -> s.Ok:
@@ -554,11 +535,18 @@ def upload_base64(ctx: Context, p: s.UploadIn) -> s.DocumentDetail:
     return detail(d)
 
 
-# --- tags, folders, lists -----------------------------------------------------------------------------
+# --- tags, saved views, lists -----------------------------------------------------------------------------
 
 @command("tag.list", "All tags (labels and status)", input=s.Empty, output=s.TagList, method="GET", path="/tags")
 def list_tags(ctx: Context, p: s.Empty) -> s.TagList:
-    return s.TagList(items=[_tag(t) for t in ctx.session.scalars(select(m.Tag).order_by(m.Tag.kind.desc(), m.Tag.name))])
+    counts = dict(ctx.session.execute(select(m.DocumentTag.tag_id, func.count()).join(m.Document).where(m.Document.deleted_at.is_(None))
+                                      .group_by(m.DocumentTag.tag_id)).all())
+    items = []
+    for t in ctx.session.scalars(select(m.Tag).order_by(m.Tag.kind.desc(), m.Tag.group, m.Tag.name)):
+        out = _tag(t)
+        out.count = counts.get(t.id, 0)
+        items.append(out)
+    return s.TagList(items=items)
 
 
 @command("tag.create", "Create a label or status tag", input=s.TagIn, output=s.TagOut, method="POST", path="/tags", kind="write")
@@ -612,65 +600,45 @@ def delete_tag(ctx: Context, p: s.IdIn) -> s.Ok:
     return s.Ok()
 
 
-def _folder_out(ctx: Context, f: m.Folder) -> s.FolderOut:
-    if f.query:
-        try:
-            n = list_documents(ctx, s.ListIn.model_validate({**f.query, "limit": 1})).total
-        except Exception:
-            n = 0
-    else:
-        n = ctx.session.scalar(select(func.count()).select_from(m.DocumentFolder).join(m.Document).where(
-            m.DocumentFolder.folder_id == f.id, m.Document.deleted_at.is_(None))) or 0
-    return s.FolderOut(id=f.id, name=f.name, smart=bool(f.query), query=f.query, count=n)
+def _view_out(ctx: Context, v: m.View) -> s.ViewOut:
+    try:
+        n = list_documents(ctx, s.ListIn.model_validate({**(v.query or {}), "limit": 1})).total
+    except Exception:
+        n = 0
+    return s.ViewOut(id=v.id, name=v.name, query=v.query or {}, count=n)
 
 
-@command("folder.list", "All folders and smart folders with counts", input=s.Empty, output=s.FolderList, method="GET", path="/folders")
-def list_folders(ctx: Context, p: s.Empty) -> s.FolderList:
-    return s.FolderList(items=[_folder_out(ctx, f) for f in ctx.session.scalars(select(m.Folder).order_by(m.Folder.name))])
+@command("view.list", "Saved views (search plus tags) with counts", input=s.Empty, output=s.ViewList, method="GET", path="/views")
+def list_views(ctx: Context, p: s.Empty) -> s.ViewList:
+    return s.ViewList(items=[_view_out(ctx, v) for v in ctx.session.scalars(select(m.View).order_by(m.View.name))])
 
 
-@command("folder.create", "Create a folder, or a smart folder with a saved search", input=s.FolderIn, output=s.FolderOut,
-         method="POST", path="/folders", kind="write")
-def create_folder(ctx: Context, p: s.FolderIn) -> s.FolderOut:
-    if p.query is not None:
-        s.ListIn.model_validate(p.query)
-    f = m.Folder(name=p.name.strip()[:200], query=p.query or None)
-    ctx.session.add(f)
+@command("view.create", "Save a view: a search with tag filters (documents are found under every tag they carry)",
+         input=s.ViewIn, output=s.ViewOut, method="POST", path="/views", kind="write")
+def create_view(ctx: Context, p: s.ViewIn) -> s.ViewOut:
+    q = {k: v for k, v in s.ListIn.model_validate(p.query).model_dump(exclude_defaults=True).items() if k not in ("limit", "offset")}
+    v = m.View(name=p.name.strip()[:200], query=q)
+    ctx.session.add(v)
     ctx.session.flush()
-    audit(ctx.session, ctx.actor, "folder_create", None, {"name": f.name, "smart": bool(p.query)})
-    return _folder_out(ctx, f)
+    audit(ctx.session, ctx.actor, "view_create", None, {"name": v.name, "query": q})
+    return _view_out(ctx, v)
 
 
-@command("folder.delete", "Delete a folder (the documents stay)", input=s.FolderIdIn, output=s.Ok, method="DELETE",
-         path="/folders/{id}", kind="propose")
-def delete_folder(ctx: Context, p: s.FolderIdIn) -> s.Ok:
-    f = ctx.session.get(m.Folder, p.id)
-    if f is None:
-        raise CommandError("Folder not found.", 404)
-    ctx.session.delete(f)
-    audit(ctx.session, ctx.actor, "folder_delete", None, {"name": f.name})
+@command("view.delete", "Delete a saved view (the documents stay)", input=s.ViewIdIn, output=s.Ok, method="DELETE",
+         path="/views/{id}", kind="propose")
+def delete_view(ctx: Context, p: s.ViewIdIn) -> s.Ok:
+    v = ctx.session.get(m.View, p.id)
+    if v is None:
+        raise CommandError("View not found.", 404)
+    ctx.session.delete(v)
+    audit(ctx.session, ctx.actor, "view_delete", None, {"name": v.name})
     return s.Ok()
 
 
-def folder_documents(ctx: Context, folder_id: str) -> list[m.Document]:
-    f = ctx.session.get(m.Folder, folder_id)
-    if f is None:
-        raise CommandError("Folder not found.", 404)
-    if f.query:
-        ids = [x.id for x in list_documents(ctx, s.ListIn.model_validate({**f.query, "limit": 500})).items]
-        return [ctx.session.get(m.Document, i) for i in ids]
-    return [d for d in f_docs(ctx, f)]
-
-
-def f_docs(ctx: Context, f: m.Folder):
-    return ctx.session.scalars(select(m.Document).where(m.Document.folders.any(m.Folder.id == f.id), m.Document.deleted_at.is_(None))
-                               .order_by(m.Document.doc_date, m.Document.created_at)).unique()
-
-
-def export_folder(ctx: Context, folder_id: str) -> tuple[bytes, str]:
-    """ZIP with the originals (unchanged) and index.csv."""
-    f = ctx.session.get(m.Folder, folder_id)
-    docs = folder_documents(ctx, folder_id)
+def export_query(ctx: Context, query: dict, name: str) -> tuple[bytes, str]:
+    """ZIP with the originals (unchanged) and index.csv for a view or any search."""
+    ids = [x.id for x in list_documents(ctx, s.ListIn.model_validate({**query, "limit": 500, "offset": 0})).items]
+    docs = [ctx.session.get(m.Document, i) for i in ids]
     buf = io.BytesIO()
     rows = io.StringIO()
     w = csv.writer(rows, delimiter=";")
@@ -678,14 +646,14 @@ def export_folder(ctx: Context, folder_id: str) -> tuple[bytes, str]:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for n, d in enumerate(docs, 1):
             mf = main_file(d)
-            name = f"{n:03d}_{_safe_name(d.title)}{PurePath(mf.filename).suffix}"
-            z.writestr(name, storage.get(mf.storage_key))
-            w.writerow([name, d.title, d.doc_date or "", d.correspondent.name if d.correspondent else "", d.doc_type.code if d.doc_type else "",
+            fname = f"{n:03d}_{_safe_name(d.title)}{PurePath(mf.filename).suffix}"
+            z.writestr(fname, storage.get(mf.storage_key))
+            w.writerow([fname, d.title, d.doc_date or "", d.correspondent.name if d.correspondent else "", d.doc_type.code if d.doc_type else "",
                         d.amount if d.amount is not None else "", ",".join(t.name for t in d.tags), mf.sha256, d.id])
         z.writestr("index.csv", rows.getvalue())
-    audit(ctx.session, ctx.actor, "export", None, {"folder": f.name, "documents": len(docs)})
+    audit(ctx.session, ctx.actor, "export", None, {"name": name, "query": query, "documents": len(docs)})
     ctx.session.commit()
-    return buf.getvalue(), f"{_safe_name(f.name)}.zip"
+    return buf.getvalue(), f"{_safe_name(name)}.zip"
 
 
 @command("task.list", "My tasks: documents with the status tag 'todo', due first", input=s.Empty, output=s.DocumentList,
