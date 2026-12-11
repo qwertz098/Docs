@@ -165,7 +165,7 @@ def local_ticket(request: Request, session: Session = Depends(get_session)):
 
 
 @router.get("/auth/local", include_in_schema=False)
-def local_signin(ticket: str = "", session: Session = Depends(get_session)):
+def local_signin(ticket: str = "", to: str = "/", session: Session = Depends(get_session)):
     """The app's window opens this once with a fresh ticket: it gets the session cookie and lands on the start page. A
     ticket works once; the cookie is the normal Docs session (revocable, HttpOnly, SameSite=Strict)."""
     import time
@@ -180,7 +180,8 @@ def local_signin(ticket: str = "", session: Session = Depends(get_session)):
         raise CommandError("This sign-in link has expired: open Docs from the desktop app again.", 401, code="unauthenticated")
     _TICKETS_USED[ticket] = now + 120
     user = auth._first_admin(session)
-    resp = RedirectResponse("/", status_code=303, headers={"Cache-Control": "no-store"})
+    target = to if to.startswith("/") and not to.startswith(("//", "/\\")) and "\\" not in to else "/"
+    resp = RedirectResponse(target[:2000], status_code=303, headers={"Cache-Control": "no-store"})
     # plain http on 127.0.0.1 only (the app binds there): no Secure flag, the browser would drop the cookie otherwise
     resp.set_cookie(auth.COOKIE, auth.make_session(session, user.id), max_age=auth.SESSION_SECONDS, httponly=True, samesite="strict",
                     secure=False)

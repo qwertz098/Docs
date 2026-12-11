@@ -38,6 +38,8 @@ const proposals: Doc[] = []
 const USERS: Doc[] = [{ id: 'u-me', name: 'Kristian', login: 'kristian', email: 'kristian@example.org', is_admin: true, active: true, has_password: true, must_change_password: false }, { id: 'u-anna', name: 'Anna', login: 'anna', email: 'anna@example.org', is_admin: false, active: true, has_password: true, must_change_password: false }]
 const network: { allow_internal: string[]; from_env: string[] } = { allow_internal: ['nas.home.arpa'], from_env: [] }
 let calendarCode = 'demo'
+// Connected desktop apps (Settings › Desktop app)
+const devices: Doc[] = [{ id: 'dev-1', name: 'Büro-PC', connected: true, code: null, created_at: '2026-12-02T09:12:00Z', last_used_at: '2026-12-11T08:40:00Z' }]
 const corrs = new Set<string>()
 const workflows: Doc[] = [
   { id: 'wf-1', name: 'Rechnung erkennen', enabled: true, position: 0, trigger: { type: 'filed' }, conditions: [{ field: 'doc_type', op: 'is', value: 'invoice' }, { field: 'amount', op: 'set' }, { field: 'tag', op: 'has_not', value: 'paid' }], actions: [{ type: 'add_tags', tags: ['unpaid', 'todo'] }, { type: 'set_field', field: 'due_date', value: 'suggestion' }] },
@@ -247,6 +249,14 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/inbox' && method === 'GET') return json(inboxCfg)
   if (path === '/inbox' && method === 'POST') { Object.assign(inboxCfg, { domain: b.domain, shared_addresses: b.shared_addresses ?? inboxCfg.shared_addresses }); return json(inboxCfg) }
   if (path === '/inbox/senders') { const u = String(b.user_id ?? 'u-me'); inboxCfg.own[u] = b.own ?? []; inboxCfg.allowed[u] = b.allowed ?? []; return json({ user_id: u, own: inboxCfg.own[u], allowed: inboxCfg.allowed[u] }) }
+  if (path === '/devices' && method === 'GET') return json({ items: devices })
+  if (path === '/devices' && method === 'POST') {
+    const key = String(b.key ?? '')
+    const d = { id: uid(), name: String(b.name ?? 'Desktop'), connected: false, code: `${key.slice(0, 4)}-${key.slice(4, 8)}`.toUpperCase(), created_at: new Date().toISOString(), last_used_at: null }
+    devices.push(d)
+    return json(d)
+  }
+  if ((m = path.match(/^\/devices\/([^/]+)$/)) && method === 'DELETE') { const i = devices.findIndex(d => d.id === m![1]); if (i >= 0) devices.splice(i, 1); return json({ ok: true }) }
   if (path === '/groups' && method === 'GET') return json({ items: GROUPS, entities: SPACES.filter(x => x.kind === 'entity').map(x => ({ id: x.id, name: x.name })) })
   if (path === '/groups' && method === 'POST') {
     const g = GROUPS.find(x => x.id === b.id) ?? (() => { const n = { id: uid(), members: [], spaces: [] } as Doc; GROUPS.push(n); return n })()

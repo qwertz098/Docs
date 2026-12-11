@@ -17,3 +17,9 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
 
 Montez un partage NAS avec `uid=10001`. Les dossiers d’import doivent seulement être lisibles.
+## Application de bureau
+
+Pour Windows, Linux et macOS il existe aussi une [application de bureau](/help/desktop) avec dossier surveillé, *Envoyer vers › Docs*, scanner et icône dans la zone de notification. Au premier démarrage, vous choisissez :
+
+- **Se connecter à un serveur Docs** – Docs tourne sur un serveur ou un NAS (cette page) ; l’application est un client. Pour plusieurs personnes et un accès de partout.
+- **Seulement cet ordinateur** – l’application démarre son propre Docs, sans serveur, Docker ni connexion. Pour essayer ou pour une personne sur un PC. Reconnaissance de texte avec Tesseract ; IA seulement via un fournisseur de votre choix ou votre agent d’abonnement – aucun modèle d’IA sur le PC. Plus tard, vous pouvez [passer à un serveur](/help/desktop#passer-a-un-serveur) avec un jeu de sauvegarde.

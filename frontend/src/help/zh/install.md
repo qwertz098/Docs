@@ -17,3 +17,9 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
 
 NAS 共享请用 `uid=10001` 挂载。导入文件夹只需可读。
+## 桌面应用
+
+适用于 Windows、Linux 和 macOS 的[桌面应用](/help/desktop)提供监视文件夹、*发送到 › Docs*、扫描仪和通知区域图标。首次启动时选择：
+
+- **连接到 Docs 服务器**——Docs 运行在服务器或 NAS 上（本页）；应用是客户端。适合多人使用和随处访问。
+- **仅此计算机**——应用启动自己的 Docs，无需服务器、Docker 或登录。适合试用或一人一台电脑。文字识别使用 Tesseract；AI 只能通过你选择的服务商或订阅代理——电脑上没有 AI 模型。以后可以用备份集[迁移到服务器](/help/desktop#迁移到服务器)。

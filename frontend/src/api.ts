@@ -37,6 +37,8 @@ export type Group = { id: string; name: string; description?: string | null; syn
 /** Where a shared-inbox document should go: from the address block of the letter, or set by hand. */
 export type Recipient = { space_id: string | null; name: string | null; kind: string | null; score: number; sure: boolean; held?: boolean; candidates: { space_id: string; name: string; kind: string; score: number }[] }
 export type ScanSettings = { inbox_visibility: 'admins' | 'all'; personal_folders: boolean; shared_inbox_space_id?: string | null; personal_root?: string }
+/** A connected desktop app (Settings › Desktop app); `code` while the approval waits for the app. */
+export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null }
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
 
 export const api = {
@@ -100,6 +102,9 @@ export const api = {
   saveGroup: (b: { id?: string; name: string; description?: string | null; sync?: boolean }) => http.post<Group>('/groups', b),
   deleteGroup: (id: string) => http.del(`/groups/${id}`),
   groupMember: (id: string, user_id: string, member: boolean) => http.post<Group>(`/groups/${id}/members`, { user_id, member }),
+  devices: () => http.get<{ items: Device[] }>('/devices'),
+  approveDevice: (key: string, name: string) => http.post<Device>('/devices', { key, name }),
+  removeDevice: (id: string) => http.del(`/devices/${id}`),
   spaceGroup: (space: string, group_id: string, access: 'read' | 'write' | 'none') => http.post(`/spaces/${space}/groups`, { group_id, access }),
   scanSettings: () => http.get<ScanSettings>('/scan-settings'),
   saveScanSettings: (b: { inbox_visibility: string; personal_folders: boolean }) => http.post<ScanSettings>('/scan-settings', b),

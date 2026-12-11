@@ -42,6 +42,10 @@ def test_token_for_api_and_the_app_window(local):
     me = local.get(f"{API}/me").json()
     assert me["is_admin"] and me["auth"] == "none"
     assert local.get(f"{API}/documents").status_code == 200
+    # a page to land on (only paths of this Docs)
+    for to, where in (("/settings/backup", "/settings/backup"), ("//evil.example", "/"), ("https://evil.example", "/")):
+        t2 = local.post(f"{API}/auth/local-ticket", headers=bearer()).json()["ticket"]
+        assert local.get(f"{API}/auth/local", params={"ticket": t2, "to": to}, follow_redirects=False).headers["location"] == where
     # the ticket works once
     other = local.__class__(local.app)
     assert other.get(f"{API}/auth/local", params={"ticket": ticket}, follow_redirects=False).status_code == 401
@@ -51,3 +55,13 @@ def test_token_for_api_and_the_app_window(local):
 def test_without_require_token_nothing_changes(client):
     assert client.get(f"{API}/documents").status_code == 200
     assert client.post(f"{API}/auth/local-ticket").status_code == 404
+
+
+def test_desktop_app_offers_no_compose_ai(local, monkeypatch):
+    """Only this computer: Tesseract plus external providers or the subscription agents – no Compose AI services."""
+    monkeypatch.setenv("DOCS_LOCAL_APP", "desktop")
+    presets = local.get(f"{API}/ai", headers=bearer()).json()["presets"]
+    assert "local" not in presets and "ollama" not in presets
+    assert {"anthropic", "openai", "custom", "agent", "off"} <= set(presets)
+    r = local.post(f"{API}/ai", headers=bearer(), json={"job": "chat", "preset": "local", "protocol": "openai", "url": "http://llm:8080/v1", "model": "local"})
+    assert r.status_code == 400 and r.json()["code"] == "no_compose"

@@ -1,0 +1,57 @@
+# Desktop app
+
+The desktop app for **Windows, Linux and macOS** shows Docs in its own window and adds what a browser cannot: a **watched folder**, **Send to › Docs**, the **scanner** and an icon in the **tray**. It works in one of two modes, chosen at the first start:
+
+- **Connect to a Docs server:** Docs runs on a server, a NAS or in your company; the app is a client. Choose this when Docs is already set up somewhere or several people use it.
+- **Only this computer:** the app starts its own Docs in the background – no server, no Docker, no sign-in. The documents stay in your user folder. Choose this to try Docs or when only you use it on this PC. See [Move to a server](/help/desktop#move-to-a-server).
+
+## Profiles
+
+Every account of the computer has its own settings. On a computer shared under one account, add a **profile** per person: each has its own Docs address, its own connection (sign-in) and its own watched folder. Profiles are switched in the window and in the tray; a file of one profile's folder only ever goes to that person's Docs.
+
+## Connecting
+
+For a server profile the app opens Docs; sign in as usual. Docs then asks **Connect the desktop app?** and shows a code – the app shows the same one. After **Connect** the app gets its own key: it may **only put files into your personal space**, nothing else (no reading, no searching). Under [Settings](/settings) › *Desktop app* you see your connected apps and remove one with **Disconnect**; *Sign out everywhere* and a password reset end them too. The key is kept in the system's keychain.
+
+With a sign-in service (Authelia) in front, only the app's upload paths pass it; Docs checks the key itself. With Authentik, add `^/api/v1/device/(claim|me|upload|disconnect)$` as unauthenticated paths.
+
+## Watched folder
+
+Each profile suggests `Documents/Docs/<name>`; you can choose another one. New files there go to Docs, **sub-folders become tags**. Afterwards a file moves to the sub-folder **Gesendet** (or *Sent*, in the language of that moment); refused files move to **Docs-abgelehnt**. A file still being written is taken only when it stopped changing. **Offline** the files simply wait and go up later. The tray pauses the watched folders.
+
+## Send to and Open with
+
+- **Windows:** right-click files › **Send to › Docs**, or *Open with › Docs*.
+- **Linux:** *Open with › Docs* in the file manager.
+- **Command line:** `docs-desktop --send file1.pdf file2.jpg`.
+
+The files go to the profile marked *used for Send to and the scanner*; the originals stay where they are.
+
+## Scanner
+
+- **Windows:** WIA – the scanners of nearly every maker. Choose the scanner, scan one or more pages (also from the feeder); they become **one PDF**. TWAIN is not offered: WIA covers the same devices.
+- **Linux, macOS:** with the program `scanimage` (package *sane-utils*, on macOS *sane-backends* from Homebrew) one page per click. Without it, scanning is off.
+
+Existing PDFs are never changed; a scan is made into a new PDF without recompressing the pictures.
+
+## Only this computer
+
+Docs runs at `http://127.0.0.1:<port>` and only answers this computer. Other accounts and programs of the computer get nothing without the key the app keeps in your keychain.
+
+- **Local port:** default 8765 (or the next free one). Change it in the app under *This computer*; if the port is taken at start, the app says so and offers a free one.
+- **Text recognition:** German and English come with the app on Windows; further languages under [Settings](/settings) › Administration › *Text recognition languages*. On Linux and macOS install Tesseract (`tesseract-ocr`, `tesseract-ocr-deu`; macOS: `brew install tesseract tesseract-lang`).
+- **AI:** no AI models come with the app. Suggestions, questions, AI text recognition of difficult scans and semantic search use a provider you choose under [Settings › AI](/settings/ai) – Claude, OpenAI, Mistral, Gemini, OpenRouter or your own service (for example an Ollama or LM Studio you run yourself) – or the agents with your subscription. Document contents go to an outside service only after you confirm it. Without AI everything works with rules and learning.
+- **AI tools** on this computer (Claude Code, Claude Desktop, other MCP clients): see [AI](/help/ai).
+- Logs: *This computer › Open logs*. If Docs stops unexpectedly, the app starts it again.
+
+## Move to a server
+
+There is no synchronisation between the two modes. To move:
+
+1. In the app's Docs: [Settings › Backup](/settings/backup) – create a backup set.
+2. Set up Docs on the server and restore the backup set there ([Backup](/help/backup)).
+3. In the app: add a profile **Connect to a Docs server**, then remove the *This computer* profile (its data stays in your user folder until you delete it).
+
+## Installing
+
+Installers for Windows (`.exe`), Linux (`.deb`, `.rpm`, AppImage) and macOS (`.dmg`, Apple silicon and Intel) come from the release page. They are not signed yet: Windows SmartScreen asks once (*More info › Run anyway*); on macOS open the app the first time with right-click › **Open** (or *System Settings › Privacy & Security › Open anyway*).
