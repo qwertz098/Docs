@@ -158,3 +158,17 @@ def test_tagging_from_pool_rules_learned_and_erp_source(client):
     # the ERP tags over the API; Docs shows where it came from
     e = client.post(f"{API}/documents/{y['id']}/tags", json={"add": ["Lieferschein"]}, headers={"X-Docs-Actor": "erp"}).json()
     assert [(t["name"], t["group"], t["source"]) for t in e["tags"]] == [("Lieferschein", "ERP", "erp")]
+
+
+def test_folder_source_with_subfolder_tags_and_move(client, tmp_path):
+    share = tmp_path / "scanner"
+    (share / "Auto").mkdir(parents=True)
+    (share / "Auto" / "tuev.txt").write_bytes(b"TUeV Bericht Hauptuntersuchung bestanden")
+    (share / "brief.txt").write_bytes(b"Brief der Stadt")
+    src = client.post(f"{API}/sources", json={"name": "Scanner", "kind": "folder", "path": str(share)}).json()
+    r = client.post(f"{API}/sources/{src['id']}/run").json()
+    assert r["documents"] == 2 and r["failed"] == 0
+    assert not (share / "brief.txt").exists() and (share / "Docs-abgelegt" / "Auto" / "tuev.txt").exists()
+    docs = client.get(f"{API}/documents", params={"tag": "Auto"}).json()
+    assert docs["total"] == 1
+    assert client.post(f"{API}/sources/{src['id']}/run").json()["documents"] == 0

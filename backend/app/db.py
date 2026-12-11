@@ -36,7 +36,7 @@ def init(url: str | None = None) -> None:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = make_engine(url)
     SessionLocal.configure(bind=engine)
-    from . import models  # noqa: F401
+    from . import models, sources  # noqa: F401
     Base.metadata.create_all(engine)
     from . import search
     search.ensure_index(engine)
