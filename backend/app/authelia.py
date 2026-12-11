@@ -1,8 +1,9 @@
 """Authelia managed from Docs (DOCS_AUTH=proxy with DOCS_AUTH_PROVIDER=authelia; Kristian 2026-12-11: „Also zumindest
 das Anlegen und so weiter und so fort.").
 
-Docs is the source of truth for people. After every change Docs writes Authelia's file user database
-(DOCS_AUTHELIA_USERS_FILE, Authelia watches it) atomically: a temporary file next to it, then a rename. Passwords go
+Docs is the source of truth for people and their groups. After every change Docs writes Authelia's file user database
+(DOCS_AUTHELIA_USERS_FILE, Authelia watches it) atomically: a temporary file next to it, then a rename. Each person's
+Docs groups go there by name (for Authelia's access rules). Passwords go
 there as PBKDF2-SHA512 digests in the crypt format Authelia reads ($pbkdf2-sha512$<rounds>$<salt>$<key>, adapted
 base64), made with the standard library only. Administrators are in the group `docs-admins` (DOCS_AUTH_ADMIN_GROUP).
 
@@ -76,12 +77,12 @@ def _q(value: str) -> str:
 
 
 def render(session) -> str:
-    from .auth import User
+    from .auth import User, group_names
     lines = ["# Written by Docs (people are managed in Docs › Settings › People). Changes made here are overwritten.", "users:"]
     for u in session.scalars(select(User).order_by(User.login)):
         pw = u.authelia_digest or digest(os.urandom(24).hex())  # no password known yet: nobody can sign in with it
         email = u.email or f"{u.login}@localhost.invalid"
-        groups = [admin_group()] if u.is_admin else []
+        groups = ([admin_group()] if u.is_admin else []) + group_names(session, u.id)  # Docs is the source of truth for groups
         lines += [f"  {_q(u.login)}:", f"    displayname: {_q(u.name or u.login)}", f"    email: {_q(email)}",
                   f"    password: {_q(pw)}", f"    groups: [{', '.join(_q(g) for g in groups)}]",
                   f"    disabled: {'false' if u.active else 'true'}"]

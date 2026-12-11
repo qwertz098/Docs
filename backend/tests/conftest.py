@@ -94,3 +94,18 @@ def jpeg_with_exif() -> bytes:
 
 
 os.environ.setdefault("DOCS_DATA_DIR", "/tmp/docs-test-default")
+
+
+@pytest.fixture()
+def people(client, monkeypatch):  # shared by test_groups, test_shared_inbox, test_mail_markers
+    """Admin 'me', and anna, bob, carol with passwords; then sign-in switched on."""
+    from app.config import settings
+    me = client.get("/api/v1/me").json()
+    ids = {"me": me["id"]}
+    for login_, name in (("anna", "Anna Schmidt"), ("bob", "Bob Meier"), ("carol", "Carol Weber")):
+        ids[login_] = client.post("/api/v1/users", json={"name": name, "login": login_, "password": f"{login_}-secret-pw"}).json()["id"]
+    client.post("/api/v1/users", json={"id": me["id"], "name": "Admin", "login": "me", "password": "admin-secret-pw", "is_admin": True})
+    settle_passwords("anna", "bob", "carol")
+    monkeypatch.setattr(settings, "auth", "local")
+    monkeypatch.setattr(settings, "auth_insecure_cookie", True)
+    return ids

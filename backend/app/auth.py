@@ -3,6 +3,9 @@
 - Every person has a personal space; entities (household, company, club) are spaces with members.
 - A member reads or writes a space; a personal space can be shared the same way (P2 reads P1's space).
 - Every document belongs to exactly one space; search, ask and MCP only see readable spaces.
+- Groups (2026-12-11) get read or write on spaces like a person; members inherit it, the highest right counts. Only
+  administrators manage groups; a personal space is opened to a group only by its owner. The shared inbox of a central
+  scanner (kind `inbox`) is readable by administrators, or by everyone when set so (routing.py).
 
 Sign-in (`DOCS_AUTH`), Kristian 2026-12-11: "Normales Login lassen für internen Betrieb und für exponierten Betrieb den
 vorgeschlagenen Weg mit vorgeschaltenem Dienst benutzen":
@@ -59,7 +62,7 @@ class Space(Base):
     __tablename__ = "space"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(120))
-    kind: Mapped[str] = mapped_column(String(10), default="entity")  # personal | entity
+    kind: Mapped[str] = mapped_column(String(10), default="entity")  # personal | entity | inbox (shared inbox of a scanner)
     owner_id: Mapped[str | None] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))  # for personal spaces
 
 
@@ -68,6 +71,30 @@ class Membership(Base):
     space_id: Mapped[str] = mapped_column(ForeignKey("space.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True)
     access: Mapped[str] = mapped_column(String(5), default="write")  # read | write
+
+
+class Group(Base):
+    """Access group (Kristian 2026-12-11: "gruppen zur einfacheren Organisation von Zugriffsrechte in komplexeren
+    Strukturen"): it gets read or write access to spaces like a person; its members inherit it."""
+    __tablename__ = "access_group"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    description: Mapped[str | None] = mapped_column(String(300))
+    sync: Mapped[bool | None] = mapped_column(Boolean)  # DOCS_AUTH_PROXY=external: members come from the sign-in service
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class GroupMember(Base):
+    __tablename__ = "group_member"
+    group_id: Mapped[str] = mapped_column(ForeignKey("access_group.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True, index=True)
+
+
+class GroupAccess(Base):
+    __tablename__ = "group_access"
+    space_id: Mapped[str] = mapped_column(ForeignKey("space.id", ondelete="CASCADE"), primary_key=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("access_group.id", ondelete="CASCADE"), primary_key=True)
+    access: Mapped[str] = mapped_column(String(5), default="read")  # read | write
 
 
 class AuthSession(Base):
@@ -422,6 +449,8 @@ def _proxy_user(session, request: Request) -> User:
         session.add(u)
         session.flush()
         personal_space(session, u)
+        from . import routing
+        routing.ensure_drop_folder(session, u)
         from .service import audit
         audit(session, "proxy", "user_create", None, {"login": login})
         changed = True
@@ -441,6 +470,8 @@ def _proxy_user(session, request: Request) -> User:
             u.is_admin, changed = False, True
         else:
             log.warning("%s is no longer in %s at the sign-in service but stays administrator: the last active one", login, admin_group)
+    if sync_groups(session, u, groups):
+        changed = True
     if changed:
         session.commit()
     return u
@@ -493,18 +524,76 @@ def current_user(session, request: Request | None) -> User:
     return who(session, request).user
 
 
-def readable(session, user_id: str | None) -> list[str]:
-    if user_id is None:
+def _uniq(ids) -> list[str]:
+    seen: set[str] = set()
+    return [i for i in ids if not (i in seen or seen.add(i))]
+
+
+def inbox_visibility(session) -> str:
+    """Who sees the shared inbox of a central scanner: `admins` (default) or `all` (every active person)."""
+    from .models import Setting
+    row = session.get(Setting, "shared_inbox")
+    v = (row.value or {}).get("visibility") if row is not None else None
+    return v if v in ("admins", "all") else "admins"
+
+
+def sees_shared_inbox(session, user_id: str | None) -> bool:
+    u = session.get(User, user_id) if user_id else None
+    return bool(u and u.active and (u.is_admin or inbox_visibility(session) == "all"))
+
+
+def _inbox_ids(session, user_id: str) -> list[str]:
+    if not sees_shared_inbox(session, user_id):
         return []
-    own = [x.id for x in session.scalars(select(Space).where(Space.kind == "personal", Space.owner_id == user_id))]
-    return own + [m.space_id for m in session.scalars(select(Membership).where(Membership.user_id == user_id))]
+    return list(session.scalars(select(Space.id).where(Space.kind == "inbox")))
+
+
+def _granted(session, user_id: str, write: bool) -> list[str]:
+    """Spaces a person reaches: own personal space, memberships, the groups they are in, the shared inbox (when it is
+    visible to them). The effective right is the highest of these; computed on every request, so a change (a member
+    leaving a group) counts at once."""
+    own = select(Space.id).where(Space.kind == "personal", Space.owner_id == user_id)
+    mem = select(Membership.space_id).where(Membership.user_id == user_id)
+    grp = select(GroupAccess.space_id).join(GroupMember, GroupMember.group_id == GroupAccess.group_id).where(GroupMember.user_id == user_id)
+    if write:
+        mem = mem.where(Membership.access == "write")
+        grp = grp.where(GroupAccess.access == "write")
+    return _uniq([*session.scalars(own), *session.scalars(mem), *session.scalars(grp), *_inbox_ids(session, user_id)])
+
+
+def readable(session, user_id: str | None) -> list[str]:
+    return [] if user_id is None else _granted(session, user_id, write=False)
 
 
 def writable(session, user_id: str | None) -> list[str]:
+    return [] if user_id is None else _granted(session, user_id, write=True)
+
+
+def access_of(session, sp: Space, user_id: str | None) -> str:
+    """owner | write | read | none: the highest of personal ownership, membership, groups and the shared inbox."""
     if user_id is None:
+        return "none"
+    if sp.kind == "personal" and sp.owner_id == user_id:
+        return "owner"
+    if sp.id in writable(session, user_id):
+        return "write"
+    return "read" if sp.id in readable(session, user_id) else "none"
+
+
+def writers(session, space_id: str | None) -> list[str]:
+    """Active people who may write in a space (owner, members, group members, shared inbox viewers)."""
+    sp = session.get(Space, space_id) if space_id else None
+    if sp is None:
         return []
-    own = [x.id for x in session.scalars(select(Space).where(Space.kind == "personal", Space.owner_id == user_id))]
-    return own + [m.space_id for m in session.scalars(select(Membership).where(Membership.user_id == user_id, Membership.access == "write"))]
+    ids = {sp.owner_id} if sp.owner_id else set()
+    ids |= set(session.scalars(select(Membership.user_id).where(Membership.space_id == sp.id, Membership.access == "write")))
+    ids |= set(session.scalars(select(GroupMember.user_id).join(GroupAccess, GroupAccess.group_id == GroupMember.group_id)
+                               .where(GroupAccess.space_id == sp.id, GroupAccess.access == "write")))
+    if sp.kind == "inbox":
+        everyone = inbox_visibility(session) == "all"
+        ids |= {u.id for u in session.scalars(select(User).where(User.active.is_(True))) if everyone or u.is_admin}
+    active = set(session.scalars(select(User.id).where(User.active.is_(True), User.id.in_(ids or {""}))))
+    return sorted(active)
 
 
 def require(ctx: Context, space_id: str | None, write: bool) -> None:
@@ -531,8 +620,9 @@ class SpaceOut(s.BaseModel):
     id: str
     name: str
     kind: str
-    access: str = s.Field(description="What the asking person may do: read | write | owner")
+    access: str = s.Field(description="What the asking person may do: read | write | owner (the highest of own membership and groups)")
     members: list[dict] = []
+    groups: list[dict] = s.Field([], description="Groups with access: [{group_id, name, access}]")
 
 
 class MeOut(s.BaseModel):
@@ -547,6 +637,8 @@ class MeOut(s.BaseModel):
     auth_provider: str | None = s.Field(None, description="DOCS_AUTH=proxy: authelia (people managed in Docs) | external; else null")
     auth_portal_url: str | None = s.Field(None, description="The sign-in service's own page (second factor, devices), DOCS_AUTH_PORTAL_URL")
     several_people: bool = s.Field(False, description="More than one active person: shared master data is admin-only")
+    groups: list[str] = s.Field([], description="Names of the groups the person is in")
+    drop_folder: str | None = s.Field(None, description="Personal drop folder (when switched on): files put there land in the personal space")
 
 
 class UserIn(s.BaseModel):
@@ -591,25 +683,25 @@ class LoginIn(s.BaseModel):
 
 
 def _space_out(session, sp: Space, user_id: str | None) -> SpaceOut:
-    if sp.kind == "personal" and sp.owner_id == user_id:
-        access = "owner"
-    else:
-        mem = session.get(Membership, (sp.id, user_id)) if user_id else None
-        access = mem.access if mem else "none"
+    access = access_of(session, sp, user_id)
     members = [{"user_id": m.user_id, "name": session.get(User, m.user_id).name, "access": m.access}
                for m in session.scalars(select(Membership).where(Membership.space_id == sp.id))]
-    return SpaceOut(id=sp.id, name=sp.name, kind=sp.kind, access=access, members=members)
+    groups = [{"group_id": g.id, "name": g.name, "access": a.access}
+              for a, g in session.execute(select(GroupAccess, Group).join(Group, Group.id == GroupAccess.group_id)
+                                          .where(GroupAccess.space_id == sp.id).order_by(Group.name))]
+    return SpaceOut(id=sp.id, name=sp.name, kind=sp.kind, access=access, members=members, groups=groups)
 
 
 def me_out(session, user: User, via: str = "none") -> MeOut:
     ids = readable(session, user.id)
     spaces = [_space_out(session, session.get(Space, i), user.id) for i in ids]
     spaces.sort(key=lambda x: (x.access != "owner", x.kind != "personal", x.name.lower()))
-    from . import authelia
+    from . import authelia, routing
+    groups = group_names(session, user.id)
     return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces, via=via,
                  must_change_password=bool(user.must_change_password) and passwords_here(),
                  auth_provider=authelia.provider(), auth_portal_url=authelia.portal_url() if authelia.provider() else None,
-                 several_people=several_people(session))
+                 several_people=several_people(session), groups=groups, drop_folder=routing.drop_folder_shown(session, user))
 
 
 def passwords_here() -> bool:
@@ -672,6 +764,8 @@ def save_user(ctx: Context, p: UserIn) -> UserOut:
     if p.id and p.id != ctx.user_id and (p.password or (was_active and not u.active)):
         revoke(ctx.session, u.id)  # also when switched off: the Docs sessions end at once (Authelia: disabled in its file)
     personal_space(ctx.session, u).name = u.name
+    from . import routing
+    routing.ensure_drop_folder(ctx.session, u)
     audit(ctx.session, ctx.actor, "user_save", None, {"login": u.login, "admin": u.is_admin, "password_changed": bool(p.password)})
     authelia.write_users(ctx.session)
     return _user_out(u)
@@ -718,6 +812,8 @@ def set_member(ctx: Context, p: MemberIn) -> SpaceOut:
         raise CommandError("Person not found.", 404)
     if sp.kind == "personal" and sp.owner_id == p.user_id:
         raise CommandError("The owner always has full access.")
+    if sp.kind == "inbox":
+        raise CommandError("Who sees the shared inbox is a setting (administrators only or all members).", 400, code="shared_inbox")
     mem = ctx.session.get(Membership, (sp.id, p.user_id))
     if p.access == "none":
         if mem:
@@ -732,6 +828,187 @@ def set_member(ctx: Context, p: MemberIn) -> SpaceOut:
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "share", None, {"space": sp.name, "user": p.user_id, "access": p.access})
     return _space_out(ctx.session, sp, ctx.user_id)
+
+
+# --- groups --------------------------------------------------------------------------------------------------------
+
+class GroupIn(s.BaseModel):
+    id: str | None = None
+    name: str
+    description: str | None = None
+    sync: bool = s.Field(False, description="DOCS_AUTH_PROXY=external: take the members from the sign-in service (a group of the same name)")
+
+
+class GroupOut(s.BaseModel):
+    id: str
+    name: str
+    description: str | None = None
+    sync: bool = False
+    members: list[dict] = s.Field([], description="[{user_id, name, login}] (administrators only)")
+    spaces: list[dict] = s.Field([], description="[{space_id, name, kind, access}] (administrators only)")
+
+
+class GroupList(s.BaseModel):
+    items: list[GroupOut]
+
+
+class GroupIdIn(s.BaseModel):
+    id: str
+
+
+class GroupMemberIn(s.BaseModel):
+    id: str = s.Field(description="Group id")
+    user_id: str
+    member: bool = s.Field(True, description="true adds the person, false removes them")
+
+
+class GroupSpaceIn(s.BaseModel):
+    id: str = s.Field(description="Space id (an entity, or a personal space by its owner)")
+    group_id: str
+    access: str = s.Field("read", description="read | write | none (removes the group)")
+
+
+def _group(session, gid: str) -> Group:
+    g = session.get(Group, gid)
+    if g is None:
+        raise CommandError("Group not found.", 404, code="not_found")
+    return g
+
+
+def _group_out(session, g: Group, full: bool) -> GroupOut:
+    out = GroupOut(id=g.id, name=g.name, description=g.description, sync=bool(g.sync))
+    if full:
+        out.members = [{"user_id": u.id, "name": u.name, "login": u.login, "active": u.active}
+                       for u in session.scalars(select(User).join(GroupMember, GroupMember.user_id == User.id)
+                                                .where(GroupMember.group_id == g.id).order_by(User.name))]
+        out.spaces = [{"space_id": sp.id, "name": sp.name, "kind": sp.kind, "access": a.access}
+                      for a, sp in session.execute(select(GroupAccess, Space).join(Space, Space.id == GroupAccess.space_id)
+                                                   .where(GroupAccess.group_id == g.id).order_by(Space.name))]
+    return out
+
+
+@command("group.list", "Groups; administrators also see members and spaces (others: names, to share their own spaces)",
+         input=s.Empty, output=GroupList, method="GET", path="/groups")
+def list_groups(ctx: Context, p: s.Empty) -> GroupList:
+    full = ctx.user_id is None or is_admin(ctx.session, ctx.user_id)
+    return GroupList(items=[_group_out(ctx.session, g, full) for g in ctx.session.scalars(select(Group).order_by(Group.name))])
+
+
+@command("group.save", "Create or change a group (name, description, members from the sign-in service); administrators",
+         input=GroupIn, output=GroupOut, method="POST", path="/groups", kind="propose", admin=True)
+def save_group(ctx: Context, p: GroupIn) -> GroupOut:
+    from . import authelia
+    from .service import audit
+    name = p.name.strip()[:120]
+    if not name or not name.isprintable() or "," in name or "|" in name:
+        raise CommandError("A group needs a name without commas and vertical bars.", 400, code="bad_name")
+    if name.lower() == authelia.admin_group().lower():
+        raise CommandError("This name is reserved for the administrators at the sign-in service.", 409, code="reserved")
+    g = _group(ctx.session, p.id) if p.id else Group()
+    other = ctx.session.scalars(select(Group).where(func.lower(Group.name) == name.lower(), Group.id != (p.id or ""))).first()
+    if other:
+        raise CommandError("This group exists already.", 409, code="taken")
+    g.name, g.description, g.sync = name, (p.description or "").strip()[:300] or None, p.sync or None
+    ctx.session.add(g)
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "group_save", None, {"group": g.name, "sync": bool(g.sync)})
+    authelia.write_users(ctx.session)
+    return _group_out(ctx.session, g, True)
+
+
+@command("group.delete", "Delete a group; its members lose what they had only through it at once; administrators",
+         input=GroupIdIn, output=s.Ok, method="DELETE", path="/groups/{id}", kind="propose", admin=True)
+def delete_group(ctx: Context, p: GroupIdIn) -> s.Ok:
+    from . import authelia
+    from .service import audit
+    g = _group(ctx.session, p.id)
+    ctx.session.execute(delete(GroupMember).where(GroupMember.group_id == g.id))
+    ctx.session.execute(delete(GroupAccess).where(GroupAccess.group_id == g.id))
+    ctx.session.delete(g)
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "group_delete", None, {"group": g.name})
+    authelia.write_users(ctx.session)
+    return s.Ok()
+
+
+@command("group.member", "Add a person to a group or remove them (removal takes effect at once); administrators",
+         input=GroupMemberIn, output=GroupOut, method="POST", path="/groups/{id}/members", kind="propose", admin=True)
+def set_group_member(ctx: Context, p: GroupMemberIn) -> GroupOut:
+    from . import authelia
+    from .service import audit
+    g = _group(ctx.session, p.id)
+    if ctx.session.get(User, p.user_id) is None:
+        raise CommandError("Person not found.", 404)
+    row = ctx.session.get(GroupMember, (g.id, p.user_id))
+    if p.member and row is None:
+        ctx.session.add(GroupMember(group_id=g.id, user_id=p.user_id))
+    elif not p.member and row is not None:
+        ctx.session.delete(row)
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "group_member", None, {"group": g.name, "user": p.user_id, "member": p.member})
+    authelia.write_users(ctx.session)
+    return _group_out(ctx.session, g, True)
+
+
+def may_share_with_group(session, sp: Space, user_id: str | None) -> bool:
+    """Entities: who may share them (a writing member or an administrator). Personal spaces: only the owner decides."""
+    if user_id is None:
+        return True
+    if sp.kind == "personal":
+        return sp.owner_id == user_id
+    return sp.kind == "entity" and may_share(session, sp, user_id)
+
+
+@command("space.group", "Give a group read or write access to a space (an entity, or one's own personal space), or remove it",
+         input=GroupSpaceIn, output=SpaceOut, method="POST", path="/spaces/{id}/groups", kind="propose")
+def set_space_group(ctx: Context, p: GroupSpaceIn) -> SpaceOut:
+    from .service import audit
+    sp = ctx.session.get(Space, p.id)
+    if sp is None:
+        raise CommandError("Space not found.", 404)
+    if sp.kind == "inbox":
+        raise CommandError("Who sees the shared inbox is a setting (administrators only or all members).", 400, code="shared_inbox")
+    if not may_share_with_group(ctx.session, sp, ctx.user_id):
+        raise CommandError("Only the owner of a personal space, or a writing member or an administrator for an entity, may share it "
+                           "with a group.", 403, code="forbidden")
+    g = _group(ctx.session, p.group_id)
+    row = ctx.session.get(GroupAccess, (sp.id, g.id))
+    if p.access == "none":
+        if row:
+            ctx.session.delete(row)
+    elif p.access in ("read", "write"):
+        if row is None:
+            ctx.session.add(GroupAccess(space_id=sp.id, group_id=g.id, access=p.access))
+        else:
+            row.access = p.access
+    else:
+        raise CommandError("access: read, write or none.")
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "share_group", None, {"space": sp.name, "group": g.name, "access": p.access})
+    return _space_out(ctx.session, sp, ctx.user_id)
+
+
+def sync_groups(session, user: User, names: set[str]) -> bool:
+    """DOCS_AUTH_PROXY=external: groups marked "members from the sign-in service" follow the group header (same name,
+    case does not matter). Other groups are managed in Docs only."""
+    want = {n.lower() for n in names}
+    changed = False
+    for g in session.scalars(select(Group).where(Group.sync.is_(True))):
+        row = session.get(GroupMember, (g.id, user.id))
+        if g.name.lower() in want and row is None:
+            session.add(GroupMember(group_id=g.id, user_id=user.id))
+            changed = True
+        elif g.name.lower() not in want and row is not None:
+            session.delete(row)
+            changed = True
+    if changed:
+        session.flush()
+    return changed
+
+
+def group_names(session, user_id: str) -> list[str]:
+    return list(session.scalars(select(Group.name).join(GroupMember, GroupMember.group_id == Group.id)
+                                .where(GroupMember.user_id == user_id).order_by(Group.name)))
 
 
 def login(session, p: LoginIn, ip: str | None = None) -> User:

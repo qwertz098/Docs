@@ -141,9 +141,12 @@ def run_actions(ctx: Context, wf: Workflow, d: m.Document) -> list[str]:
     return notes
 
 
-def fire(ctx: Context, trigger: str, d: m.Document, tag: str | None = None) -> None:
-    """Run every enabled workflow with this trigger whose conditions hold (called by the core)."""
+def fire(ctx: Context, trigger: str, d: m.Document, tag: str | None = None, only_space: bool = False) -> None:
+    """Run every enabled workflow with this trigger whose conditions hold (called by the core). `only_space`: only the
+    workflows of the document's space (a document assigned from the shared inbox already met the others)."""
     for wf in ctx.session.scalars(select(Workflow).where(Workflow.enabled.is_(True)).order_by(Workflow.position)):
+        if only_space and wf.space_id != d.space_id:
+            continue
         t = wf.trigger or {}
         if t.get("type") != trigger or (trigger == "tagged" and t.get("tag", "").lower() != (tag or "").lower()):
             continue

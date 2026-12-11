@@ -51,6 +51,7 @@ class Source(Base):
     seen: Mapped[list] = mapped_column(JSON, default=list)  # "path|size|mtime" of files already handled (after = keep)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(300))
+    shared_inbox: Mapped[bool | None] = mapped_column(Boolean)  # central scanner: documents get a recipient (routing.py)
 
 
 class SourceIn(s.BaseModel):
@@ -67,6 +68,8 @@ class SourceIn(s.BaseModel):
     interval_min: int = s.Field(5, ge=1)
     enabled: bool = False
     space_id: str | None = s.Field(None, description="Space its documents go to; default the personal space")
+    shared_inbox: bool = s.Field(False, description="Shared inbox of a central scanner: each document goes to the recipient on the "
+                                                    "letter when that is sure, else it waits in the shared inbox")
 
 
 class SourceOut(s.BaseModel):
@@ -84,6 +87,7 @@ class SourceOut(s.BaseModel):
     enabled: bool
     last_run_at: datetime | None
     last_error: str | None
+    shared_inbox: bool = False
 
 
 class SourceList(s.BaseModel):
@@ -104,7 +108,8 @@ class RunOut(s.BaseModel):
 def _out(x: Source) -> SourceOut:
     return SourceOut(id=x.id, name=x.name, kind=x.kind, path=x.path, username=x.username, has_password=bool(x.password_enc),
                      recursive=x.recursive, subfolder_tags=x.subfolder_tags, tags=x.tags or [], after=x.after,
-                     interval_min=x.interval_min, enabled=x.enabled, last_run_at=x.last_run_at, last_error=x.last_error)
+                     interval_min=x.interval_min, enabled=x.enabled, last_run_at=x.last_run_at, last_error=x.last_error,
+                     shared_inbox=bool(x.shared_inbox))
 
 
 def _get(session, sid: str) -> Source:
@@ -149,8 +154,9 @@ def _key(ref: str, size: int | None, mtime) -> str:
 
 # --- listing and taking files -------------------------------------------------------------------------
 
-def _folder_files(x: Source) -> list[tuple[str, list[str], str]]:
-    """[(path, sub-folder names, seen key)]; symbolic links and files outside the folder are skipped."""
+def _folder_files(x: Source, skip: Path | None = None) -> list[tuple[str, list[str], str]]:
+    """[(path, sub-folder names, seen key)]; symbolic links and files outside the folder are skipped, and so is `skip`
+    (the personal drop folders, when a source watches the whole consume root)."""
     root = folder_of(x.path)
     if not root.is_dir():
         raise CommandError(f"The folder {x.path} does not exist in the container (is the share mounted?).", 404)
@@ -167,7 +173,7 @@ def _folder_files(x: Source) -> list[tuple[str, list[str], str]]:
                 continue
             p = Path(e.path)
             if e.is_dir(follow_symlinks=False):
-                if x.recursive and e.name != DONE_DIR:
+                if x.recursive and e.name != DONE_DIR and (skip is None or p != skip):
                     stack.append(p)
                 continue
             if not e.is_file(follow_symlinks=False):
@@ -234,8 +240,52 @@ def _after(x: Source, ref: str, key: str) -> None:
         client.move(ref, client.url(DONE_DIR, posixpath.basename(unquote(urlparse(ref).path))))
 
 
+def _in_personal(session, path: str) -> bool:
+    from . import routing
+    if not routing.folders_on(session):
+        return False
+    base = routing.personal_root()
+    p = Path(os.path.normpath(path))
+    return p == base or base in p.parents
+
+
+def consume_files(ctx: Context, x: Source, out: RunOut, limit: int = 200, space_id: str | None = None, skip: Path | None = None) -> None:
+    """Take the new files of a source (or a personal drop folder) into Docs; one file failing does not stop the others."""
+    from .service import add_document, tag_document
+    files = _folder_files(x, skip) if x.kind == "folder" else _dav_list(x)
+    out.found = len(files)
+    seen = set(x.seen or [])
+    todo = [f for f in files if f[2] not in seen][:limit]  # what was handled before is not read again
+    target = space_id or x.space_id
+    for ref, subdirs, key in todo:
+        name = posixpath.basename(unquote(urlparse(ref).path).rstrip("/")) if x.kind != "folder" else Path(ref).name
+        try:
+            data = _take(x, ref)
+            d = add_document(ctx.session, data, name, None, ctx.actor, source="import", space_id=target, route=bool(x.shared_inbox))
+            tags = list(x.tags or []) + (subdirs if x.subfolder_tags else [])
+            if tags:
+                tag_document(ctx, s.TagChangeIn(id=d.id, add=tags, group=None, source="rule"))
+            _after(x, ref, key)
+            ctx.session.commit()
+            out.documents += 1
+        except CommandError as exc:
+            ctx.session.rollback()
+            x = ctx.session.get(Source, x.id) if x.id else x
+            if exc.status == 409:  # already stored: treat as taken
+                _after(x, ref, key)
+                ctx.session.commit()
+                continue
+            out.failed += 1
+            out.errors.append(f"{name}: {exc}")
+        except (OSError, httpx.HTTPError) as exc:
+            ctx.session.rollback()
+            x = ctx.session.get(Source, x.id) if x.id else x
+            out.failed += 1
+            out.errors.append(f"{name}: {exc}")
+
+
 def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
-    from .service import add_document, audit, tag_document
+    from .service import audit
     out = RunOut()
     if x.kind == "m365":
         raise CommandError("Microsoft 365 folders are planned (Graph API with an app registration); not in this version.", 501)
@@ -243,35 +293,18 @@ def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
         if x.kind == "webdav":
             from .net import check_url
             check_url(x.path, ctx.session)
-        files = _folder_files(x) if x.kind == "folder" else _dav_list(x)
-        out.found = len(files)
-        seen = set(x.seen or [])
-        todo = [f for f in files if f[2] not in seen][:limit]  # what was handled before is not read again
-        for ref, subdirs, key in todo:
-            name = posixpath.basename(unquote(urlparse(ref).path).rstrip("/")) if x.kind != "folder" else Path(ref).name
-            try:
-                data = _take(x, ref)
-                d = add_document(ctx.session, data, name, None, ctx.actor, source="import", space_id=x.space_id)
-                tags = list(x.tags or []) + (subdirs if x.subfolder_tags else [])
-                if tags:
-                    tag_document(ctx, s.TagChangeIn(id=d.id, add=tags, group=None, source="rule"))
-                _after(x, ref, key)
-                ctx.session.commit()
-                out.documents += 1
-            except CommandError as exc:
-                ctx.session.rollback()
-                x = ctx.session.get(Source, x.id)
-                if exc.status == 409:  # already stored: treat as taken
-                    _after(x, ref, key)
-                    ctx.session.commit()
-                    continue
-                out.failed += 1
-                out.errors.append(f"{name}: {exc}")
-            except (OSError, httpx.HTTPError) as exc:
-                ctx.session.rollback()
-                x = ctx.session.get(Source, x.id)
-                out.failed += 1
-                out.errors.append(f"{name}: {exc}")
+        skip = None
+        if x.kind == "folder":
+            from . import routing
+            if _in_personal(ctx.session, str(folder_of(x.path))):
+                raise CommandError("This folder lies in the personal drop folders; Docs files those itself.", 400, code="personal_folder")
+            skip = routing.personal_root() if routing.folders_on(ctx.session) else None
+        if x.shared_inbox:
+            from . import routing
+            x.space_id = routing.inbox_space(ctx.session, create=True).id
+        sid = x.id
+        consume_files(ctx, x, out, limit, skip=skip)
+        x = ctx.session.get(Source, sid)
         x.last_error = out.errors[-1][:300] if out.errors else None
     except CommandError as exc:
         x.last_error = str(exc)[:300]
@@ -306,6 +339,8 @@ def save_source(ctx: Context, p: SourceIn) -> SourceOut:
         check_url(path, ctx.session)
     elif p.kind == "folder":
         path = str(folder_of(path))
+        if _in_personal(ctx.session, path):
+            raise CommandError("This folder lies in the personal drop folders; Docs files those itself.", 400, code="personal_folder")
     x = _get(ctx.session, p.id) if p.id else Source()
     if p.id and x.password_enc and not p.password and (x.path != path or x.kind != p.kind or (x.username or None) != (p.username or None)):
         raise CommandError("The address changed: please enter the password again.", 400, code="password_required")
@@ -314,17 +349,19 @@ def save_source(ctx: Context, p: SourceIn) -> SourceOut:
         auth.require(ctx, x.space_id, write=True)
     for k in ("name", "kind", "recursive", "subfolder_tags", "tags", "after", "interval_min", "enabled"):
         setattr(x, k, getattr(p, k))
+    x.shared_inbox = p.shared_inbox or None
     if x.path != path:
         x.seen = []
     x.path = path
     x.username = p.username or None
-    from . import auth
-    x.space_id = auth.default_space(ctx, p.space_id)
+    from . import auth, routing
+    x.space_id = routing.inbox_space(ctx.session, create=True).id if p.shared_inbox else auth.default_space(ctx, p.space_id)
     if p.password:
         x.password_enc = encrypt(p.password)
     ctx.session.add(x)
     ctx.session.flush()
-    audit(ctx.session, ctx.actor, "source_save", None, {"name": x.name, "kind": x.kind, "path": x.path, "after": x.after})
+    audit(ctx.session, ctx.actor, "source_save", None, {"name": x.name, "kind": x.kind, "path": x.path, "after": x.after,
+                                                       "shared_inbox": bool(x.shared_inbox)})
     return _out(x)
 
 
