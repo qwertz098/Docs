@@ -19,7 +19,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Licences before anything is published: Python (allowed licences, THIRD_PARTY_NOTICES up to date) and the web
+  # packages. The image build checks the same again against what it installs.
+  licences:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      - name: Install
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -r backend/requirements-dev.txt
+          cd frontend && npm ci
+      - name: Python licences
+        run: backend/.venv/bin/python scripts/check_licenses.py
+      - name: Third-party notices up to date
+        run: backend/.venv/bin/python scripts/third_party_notices.py --check
+      - name: Web licences
+        run: cd frontend && npm run licenses
+
   publish:
+    needs: licences
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

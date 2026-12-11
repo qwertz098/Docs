@@ -84,7 +84,11 @@ def dump_python(requirements: str) -> list[dict]:
         from packaging.requirements import Requirement
         from packaging.utils import canonicalize_name
     except ImportError:
-        raise SystemExit("needs 'packaging' in the backend environment (pip install -r backend/requirements-dev.txt)")
+        try:  # the image's build venv has no 'packaging', but pip carries a copy
+            from pip._vendor.packaging.requirements import Requirement  # type: ignore[no-redef]
+            from pip._vendor.packaging.utils import canonicalize_name  # type: ignore[no-redef]
+        except ImportError:
+            raise SystemExit("needs 'packaging' in the backend environment (pip install -r backend/requirements-dev.txt)")
     reqs = [Requirement(x.split("#")[0].strip()) for x in Path(requirements).read_text().splitlines() if x.split("#")[0].strip()]
     extras: dict[str, set] = {}
     todo = list(reqs)
