@@ -82,8 +82,11 @@ def collect(session) -> dict:
             "users": users, "spaces": spaces, "memberships": members, "tags": tags, "views": views, "documents": docs}
 
 
-def create(session, target: Path | None = None, label: str = "") -> Path:
+def create(session, target: Path | None = None, label: str = "", base_set: dict | None = None) -> Path:
+    """A full set, or with `base_set` ({"name": set name, "files": {file id: backup path}}) a differential set: only files
+    that are not in the base set are copied; the others are referenced as ../<base set>/files/... ."""
     data = collect(session)
+    data["backup"] = {"kind": "differential", "base": base_set["name"]} if base_set else {"kind": "full"}
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     root = (target or backup_dir()) / (stamp + (f"_{_name(label, 40)}" if label else ""))
     files_dir = root / "files"
@@ -96,6 +99,9 @@ def create(session, target: Path | None = None, label: str = "") -> Path:
         date = d["doc_date"] or d["created_at"][:10]
         base = f"{space}/{date[:4]}/{date}_{_name(d['title'])}"
         for f in d["files"]:
+            if base_set and f["id"] in base_set["files"]:
+                f["backup_path"] = f"../{base_set['name']}/{base_set['files'][f['id']]}"
+                continue
             ext = PurePath(f["filename"]).suffix.lower() or ".bin"
             rel = base + (f"_camera-{len([x for x in used if x.startswith(base + '_camera')]) + 1}" if f["role"] == "source" else "")
             n = 2
@@ -104,18 +110,25 @@ def create(session, target: Path | None = None, label: str = "") -> Path:
                 candidate = f"{rel}_{n}{ext}"
                 n += 1
             used.add(candidate)
+            try:
+                content = storage.get(f["storage_key"])
+            except (OSError, ValueError):
+                content = None
+            if content is None or hashlib.sha256(content).hexdigest() != f["sha256"]:
+                # Missing or changed in storage: not copied, marked, everything else is still saved.
+                f["backup_path"], f["damaged"] = "", True
+                data.setdefault("problems", []).append(f"{'missing' if content is None else 'changed'}: {candidate}")
+                continue
             dest = files_dir / candidate
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(storage.get(f["storage_key"]))
-            if _sha(dest) != f["sha256"]:
-                raise RuntimeError(f"checksum differs for {candidate}")
+            dest.write_bytes(content)
             f["backup_path"] = "files/" + candidate
         main = next((f for f in d["files"] if f["role"] == "main"), None)
         rows.append({"title": d["title"], "space": spaces.get(d["space_id"], ""), "date": d["doc_date"] or "", "correspondent": d["correspondent"] or "",
                      "type": d["doc_type"] or "", "amount": d["amount"] if d["amount"] is not None else "", "currency": d["currency"] or "",
                      "due": d["due_date"] or "",
                      "tags": ", ".join(STATUS_NAMES.get(t["name"], t["name"]) if t["kind"] == "status" else t["name"] for t in d["tags"]), "status": d["status"],
-                     "trash": "yes" if d["deleted_at"] else "", "file": main["backup_path"] if main else "", "sha256": main["sha256"] if main else "",
+                     "trash": "yes" if d["deleted_at"] else "", "file": main.get("backup_path", "") if main else "", "sha256": main["sha256"] if main else "",
                      "document_id": d["id"]})
     (root / "docs.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     with open(root / "index.csv", "w", newline="", encoding="utf-8-sig") as fh:
@@ -152,12 +165,30 @@ def verify(root: Path) -> list[str]:
         elif _sha(p) != digest:
             problems.append(f"changed: {rel}")
     data = json.loads((root / "docs.json").read_text(encoding="utf-8"))
+    base = (data.get("backup") or {}).get("base")
+    if base and not (root.parent / base / "docs.json").exists():
+        return problems + [f"base set missing: {base} (a differential set needs its full set next to it)"]
     for d in data["documents"]:
         for f in d["files"]:
-            p = root / f.get("backup_path", "")
-            if not p.is_file() or _sha(p) != f["sha256"]:
+            if f.get("damaged"):
+                continue  # known when the set was made: listed under "problems" in docs.json
+            p = file_path(root, f)
+            if p is None or not p.is_file() or _sha(p) != f["sha256"]:
                 problems.append(f"document file wrong: {f.get('backup_path')}")
     return problems
+
+
+def file_path(root: Path, f: dict) -> Path | None:
+    """Where a document file of a set lies: in the set, or (differential set) in its full set next to it."""
+    rel = f.get("backup_path") or ""
+    p = (root / rel).resolve()
+    return p if p.is_relative_to(root.parent.resolve()) else None
+
+
+def files_of(root: Path) -> dict[str, str]:
+    """{file id: backup path} of a full set (the base of a differential set)."""
+    data = json.loads((root / "docs.json").read_text(encoding="utf-8"))
+    return {f["id"]: f["backup_path"] for d in data["documents"] for f in d["files"] if f.get("backup_path") and not f["backup_path"].startswith("../")}
 
 
 def restore(root: Path) -> str:
@@ -170,12 +201,20 @@ def restore(root: Path) -> str:
     store = settings.storage_dir
     if store.exists() and any(store.iterdir()):
         raise RuntimeError(f"{store} is not empty; restore only into an empty data folder.")
+    db_copy = root / "database" / "docs.sqlite3"
+    if not (db_copy.exists() and settings.is_sqlite):
+        # PostgreSQL, or a set without a database copy: rebuild through the importer (same ids, tags, text, files).
+        from . import db, importer
+        db.init()
+        with db.SessionLocal() as session:
+            r = importer.run(session, importer.DocsBackup(root), actor="restore", keep_ids=True)
+            session.commit()
+        return f"restored from docs.json: {r.new} documents, {r.skipped} already there, {len(r.errors)} errors"
     for d in data["documents"]:
         for f in d["files"]:
             dest = store / f["storage_key"]
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(root / f["backup_path"], dest)
-    db_copy = root / "database" / "docs.sqlite3"
+            shutil.copy2(file_path(root, f), dest)
     if db_copy.exists() and settings.is_sqlite:
         target = Path(settings.database_url.removeprefix("sqlite:///"))
         if target.exists():
@@ -183,7 +222,6 @@ def restore(root: Path) -> str:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(db_copy, target)
         return "database and files restored"
-    return "files restored; without a database copy load docs.json with `python -m app.backup import` (not in this version)"
 
 
 # --- texts in the set -------------------------------------------------------------------------------------------
@@ -221,12 +259,20 @@ recovery).
 | `checksums.sha256` | `sha256  relative/path` for every file of the set except itself (`sha256sum -c` format). |
 | `README.txt` | Short note on what the folder is. |
 
+## Full and differential sets
+
+A full set holds every file. A **differential** set (scheduled backups) holds only the files added since its full set;
+`docs.json`, `index.csv`, `index.html` and the database copy are complete. Its other files are referenced as
+`../<full set>/files/...` and `docs.json` names the full set in `backup.base`. Keep a differential set next to its full
+set; a restore takes the full set plus the newest differential set. Scheduled sets are named `..._full` and `..._diff`.
+
 ## `docs.json`
 
 ```json
 {
   "format": "docs-backup/1",
   "docs_version": "0.1.0",
+  "backup":      {"kind": "full|differential", "base": "2026-12-07_023000_full (differential only)"},
   "created_at": "2026-12-11T21:05:00+00:00",
   "users":       [{"id": "uuid", "name": "P1", "login": "p1", "is_admin": false, "active": true}],
   "spaces":      [{"id": "uuid", "name": "P1", "kind": "personal|entity", "owner_id": "uuid|null"}],
@@ -263,6 +309,8 @@ Meaning:
 ## Restore
 
 - Docs: stop it, then `python -m app.backup restore <set>` into an empty data folder (checks every checksum first).
+  With SQLite the database copy is used; with PostgreSQL, or without a copy, the documents are rebuilt from `docs.json`
+  (same ids). For a differential set name the differential set; its full set must lie next to it.
 - Another system: read `docs.json`, take each document's `files[].backup_path`, map `tags`, `correspondent`, `doc_type`,
   `doc_date`, `amount` to its fields. Paperless-ngx: tags → tags, correspondent → correspondent, doc_type → document type,
   `asn` → archive serial number.

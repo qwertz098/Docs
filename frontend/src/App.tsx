@@ -164,9 +164,9 @@ function Shell() {
         </div>
         <div className="sysinfo">
           {info && showInfo && !narrow && <>
-            <div>{t('ocrEngine')}: {info.ocr.engine === 'off' ? t('off') : info.ocr.engine}</div>
-            <div>{t('llm')}: {info.ocr.llm ? t('on') : t('off')}</div>
-            <div>{t('embeddings')}: {info.ocr.embeddings ? t('on') : t('off')}</div>
+            <div>{t('ocrEngine')}: {info.ocr.engine === 'off' ? t('off') : info.ocr.engine}{info.ocr.ocr_ai_name ? ` + ${info.ocr.ocr_ai_name}` : ''}</div>
+            <div>{t('llm')}: {info.ocr.llm ? info.ocr.llm_name || t('on') : t('off')}</div>
+            <div>{t('embeddings')}: {info.ocr.embeddings ? info.ocr.embed_name || t('on') : t('off')}</div>
             <div>{t('count', c.documents ?? 0)} · {fmtBytes(c.bytes ?? 0)}</div>
             {c.disk_free != null && <div>{t('diskFree', fmtBytes(c.disk_free))}</div>}
             <div><a href="/docs" target="_blank" rel="noreferrer">{t('api')}</a> · v{info.version}</div>

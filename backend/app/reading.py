@@ -48,7 +48,8 @@ def status() -> dict:
     from . import ai
     return {"engine": engine(), "mode": settings.ocr, "ai_url": ai.ready("ocr"),
             "tesseract": bool(shutil.which("tesseract")), "llm": ai.ready("chat"),
-            "embeddings": ai.ready("embed"), "mail": not settings.erp_url}
+            "embeddings": ai.ready("embed"), "mail": not settings.erp_url,
+            "llm_name": ai.describe("chat"), "embed_name": ai.describe("embed"), "ocr_ai_name": ai.describe("ocr")}
 
 
 # --- page images ---------------------------------------------------------------------------------

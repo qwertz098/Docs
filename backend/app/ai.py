@@ -131,6 +131,25 @@ def ready(job: str, session=None) -> bool:
     return not c["external"] or c["external_ok"]
 
 
+AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex", "opencode": "OpenCode"}
+PROVIDER_NAMES = {"local": "Compose", "ollama": "Ollama", "anthropic": "Claude", "openai": "OpenAI", "mistral": "Mistral",
+                  "gemini": "Gemini", "openrouter": "OpenRouter"}
+
+
+def describe(job: str, session=None) -> str:
+    """Which model does the job, for the status lines: "claude-opus-5-5 · Claude", "Claude Code", "" when off."""
+    if not ready(job, session):
+        return ""
+    c = config(job, session)
+    if c["protocol"] == "agent":
+        name = AGENT_NAMES.get(c["agent"], c["agent"])
+        return f"{name} · {c['model']}" if c["model"] else name
+    from urllib.parse import urlparse
+    host = urlparse(c["url"]).hostname or ""
+    where = PROVIDER_NAMES.get(c["preset"]) or ("Compose" if host in ("llm", "embed", "ocr") else host)
+    return " · ".join(x for x in (c["model"], where) if x)
+
+
 def _cfg(job: str) -> dict:
     c = config(job)
     if not c["url"]:

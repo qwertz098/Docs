@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, agent, ai, api, banking, contracts, inbox, auth, backup, db, mail, mcp_server, notify, paper, service, sources, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, banking, contracts, inbox, auth, backup, backup_plan, db, importer, integrity, mail, mcp_server, notify, paper, service, sources, workflows  # noqa: F401  (modules register their commands)
 from . import models
 from .commands import Context
 from .config import settings
@@ -24,7 +24,8 @@ def _page(message: str, body: str) -> str:
 
 
 async def _jobs():
-    """Every minute: fetch due mailboxes (standalone only), purge the trash."""
+    """Every minute: fetch due mailboxes (standalone only), folder sources, purge the trash, workflows, contracts,
+    scheduled backups and integrity runs."""
     while True:
         await asyncio.sleep(60)
         session = db.SessionLocal()
@@ -46,6 +47,11 @@ async def _jobs():
                 await asyncio.to_thread(contracts.daily, session)
             except Exception as exc:  # noqa: BLE001
                 log.warning("workflows: %s", exc)
+            try:
+                await asyncio.to_thread(backup_plan.scheduled, session)
+                await asyncio.to_thread(integrity.scheduled, session)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("backup/integrity: %s", exc)
         except Exception as exc:  # noqa: BLE001
             log.warning("background job: %s", exc)
         finally:

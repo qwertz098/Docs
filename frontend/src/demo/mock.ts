@@ -189,7 +189,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     return json({ data: { name: d?.correspondent ?? '', iban: 'DE02120300000000202051', amount: d?.amount ?? null, purpose: d?.title ?? '', report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [], warnings: [] } }, bookings: [] })
   }
   if (path.endsWith('/girocode.svg') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/accounts') || path.startsWith('/transfers') || path.startsWith('/payments') || path.startsWith('/bookings') || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || /\/asn$/.test(path)) return notHere()
-  if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true }, assistant: false, keep_capture_metadata: true, counts: counts() })
+  if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true, llm_name: 'qwen3.5:4b · Ollama', embed_name: 'qwen3-embedding:0.6b · Ollama' }, assistant: false, keep_capture_metadata: true, counts: counts() })
   if (path === '/documents' && method === 'GET') return json(list(q))
   if (path === '/export') return json({ detail: 'In der Demo nicht verfügbar.' }, 400)
   if ((m = path.match(/^\/documents\/([^/]+)$/))) {

@@ -14,7 +14,7 @@ export type DocDetail = DocSummary & {
   suggestions: Record<string, Suggestion | TagSug[] | string[]>; source: string; files: FileInfo[]
 }
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[] }
-export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
+export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
 export type Proposal = { id: string; command: string; payload: Record<string, unknown>; actor: string; created_at: string }
 export type Mailbox = {
   id: string; name: string; host: string; port: number; security: string; username?: string | null; has_password: boolean; folder: string

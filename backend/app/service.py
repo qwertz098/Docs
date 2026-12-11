@@ -220,7 +220,10 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
 
 def add_document(session, data: bytes, filename: str, content_type: str | None, actor: str, source: str = "upload",
                  title: str | None = None, sources: list[tuple[str, str, bytes]] | None = None,
-                 keep_metadata: bool | None = None, space_id: str | None = None) -> m.Document:
+                 keep_metadata: bool | None = None, space_id: str | None = None, text: str | None = None,
+                 text_source: str = "external", quiet: bool = False, doc_id: str | None = None) -> m.Document:
+    """Store a new document. Imports pass the text they already have (no second recognition), quiet=True (no
+    workflows for old documents) and, for a restore, the original document id."""
     filename = _safe_name(filename)
     res, ctype = _check(data, filename, content_type or "", actor, session)
     sha = hashlib.sha256(data).hexdigest()
@@ -231,7 +234,9 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     if space_id is None:
         from . import auth
         space_id = auth.personal_space(session, auth.seed(session)).id
-    doc = m.Document(id=str(uuid.uuid4()), space_id=space_id, title=(title or PurePath(filename).stem)[:300], source=source, created_by=actor, fields={}, suggestions={})
+    if doc_id and session.get(m.Document, doc_id) is not None:
+        doc_id = None
+    doc = m.Document(id=doc_id or str(uuid.uuid4()), space_id=space_id, title=(title or PurePath(filename).stem)[:300], source=source, created_by=actor, fields={}, suggestions={})
     session.add(doc)
     session.flush()
     _store_file(session, doc, data, filename, ctype, "main", 1, res)
@@ -248,7 +253,11 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
         _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", 1, None)
     session.flush()
     session.refresh(doc)
-    notes = process_text(session, doc, data, filename, ctype)
+    if text is None:
+        notes = process_text(session, doc, data, filename, ctype)
+    else:
+        doc.text, doc.text_source, notes = (text or None), text_source, []
+        doc.suggestions = suggest.suggest(doc.text or "", pool(session))
     sug = doc.suggestions or {}
     if title is None and "title" in sug:
         doc.title = str(sug["title"]["value"])[:300]
@@ -260,7 +269,8 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     if note:
         doc.fields = {**(doc.fields or {}), "_index_note": note}
     from . import contracts, workflows
-    workflows.fire(Context(session, actor, "ui"), "added", doc)
+    if not quiet:
+        workflows.fire(Context(session, actor, "ui"), "added", doc)
     contracts.propose_from(session, doc)
     return doc
 
