@@ -1,9 +1,12 @@
 // Settings › Backup: back up now, the plan (rhythm, full or differential, retention, target), integrity runs, the
 // sets with check and restore. Restoring brings back what is missing (same ids); nothing is overwritten or removed.
 import { useEffect, useState } from 'react'
+import { HelpLink } from '../components/HelpLink'
+import { ErrorBox } from '../components/Load'
+import { http } from '../lib/http'
+import { usePoll } from '../lib/hooks'
+import { toast, toastError } from '../lib/toast'
 import { fmtBytes, fmtDate, t, type Key } from '../i18n'
-import { HelpLink } from './Help'
-import { toast } from '../ui'
 
 type Plan = {
   enabled: boolean; rhythm: string; weekday: number; day: number; time: string; mode: string; full_every: string; keep_full: number
@@ -18,12 +21,8 @@ type Integrity = {
 type BackupSet = { name: string; documents: number; size_bytes: number; kind: string; base?: string | null; scheduled: boolean; problems: string[] }
 type Job = { state: string; label: string; total: number; new: number; skipped: number; errors: string[]; message: string }
 
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const r = await fetch(`/api/v1${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText)
-  return r.json()
-}
-const fail = (e: unknown) => toast(`${t('error')}: ${(e as Error).message}`)
+const call = <T,>(method: string, path: string, body?: unknown): Promise<T> => (method === 'GET' ? http.get<T>(path) : method === 'PUT' ? http.put<T>(path, body) : http.post<T>(path, body))
+const fail = toastError
 const weekday = (n: number) => new Date(2026, 0, 5 + n).toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'long' })
 
 /** Rhythm fields shared by the plan and the integrity runs. */
@@ -63,20 +62,19 @@ export function BackupSettings() {
     const [p, i, b] = await Promise.all([call<Plan>('GET', '/backups/plan'), call<Integrity>('GET', '/integrity'), call<{ items: BackupSet[] }>('GET', '/backups')])
     setPlan(p); setInteg(i); setSets(b.items)
   }
-  useEffect(() => { load().catch(fail) }, [])
-  useEffect(() => {  // follow a running restore
-    if (job?.state !== 'running') return
-    const timer = setInterval(async () => {
-      const j = await call<Job>('GET', '/import').catch(() => null)
-      if (j) { setJob(j); if (j.state !== 'running') { toast(t('restoreDone', j.new, j.skipped)); load().catch(() => {}) } }
-    }, 1500)
-    return () => clearInterval(timer)
-  }, [job?.state])
+  const [error, setError] = useState<unknown>(null)
+  useEffect(() => { load().catch(setError) }, [])
+  usePoll(job?.state === 'running', async () => {  // follow a running restore
+    const j = await call<Job>('GET', '/import')
+    setJob(j)
+    if (j.state !== 'running') { toast(t('restoreDone', j.new, j.skipped)); load().catch(() => undefined); return false }
+  })
   const step = async (name: string, fn: () => Promise<unknown>, done?: string) => {
     setBusy(name)
     try { await fn(); if (done) toast(done); await load() } catch (e) { fail(e) } finally { setBusy('') }
   }
-  if (!plan || !integ) return null
+  if (error && !plan) return <ErrorBox error={error} onRetry={() => { setError(null); load().catch(setError) }} />
+  if (!plan || !integ) return <p className="muted loading" role="status">{t('loading')}</p>
   const up = (p: Partial<Plan>) => setPlan({ ...plan, ...p })
   const savePlan = () => step('plan', () => call('PUT', '/backups/plan', { ...plan, webdav_password: pw || null }).then(() => setPw('')), t('saved'))
   const kindLabel = (b: BackupSet) => b.kind === 'differential' ? t('setDiff') : b.scheduled ? t('setFull') : t('setManual')
@@ -113,12 +111,12 @@ export function BackupSettings() {
         </div>
         {plan.target === 'local' && <div className="small muted">{t('targetLocalHint', plan.local_dir)}</div>}
         {plan.target === 'webdav' && <div className="row wrap">
-          <input className="field grow" style={{ minWidth: 260 }} placeholder="https://cloud.example.org/remote.php/dav/files/me/Docs-Backup/" value={plan.webdav_url} onChange={e => up({ webdav_url: e.target.value })} aria-label="WebDAV URL" />
+          <input className="field grow" style={{ minWidth: 260 }} placeholder="https://cloud.example.org/remote.php/dav/files/me/Docs-Backup/" value={plan.webdav_url} onChange={e => up({ webdav_url: e.target.value })} aria-label={t('webdavUrl')} />
           <input className="field" style={{ width: 160 }} placeholder={t('user')} value={plan.webdav_user} onChange={e => up({ webdav_user: e.target.value })} aria-label={t('user')} />
           <input className="field" style={{ width: 160 }} type="password" placeholder={plan.has_webdav_password ? '••••••' : t('password')} value={pw} onChange={e => setPw(e.target.value)} aria-label={t('password')} />
         </div>}
         {plan.target === 'rclone' && <>
-          <input className="field" placeholder="onedrive-crypt:Docs-Backup" value={plan.rclone_remote} onChange={e => up({ rclone_remote: e.target.value })} aria-label="rclone" />
+          <input className="field" placeholder="onedrive-crypt:Docs-Backup" value={plan.rclone_remote} onChange={e => up({ rclone_remote: e.target.value })} aria-label={t('targetRclone')} />
           <div className="small muted">{t('targetRcloneHint')}</div>
         </>}
         {plan.target !== 'local' && <div className="small warn-text">{t('targetOutsideHint')}</div>}
@@ -157,9 +155,9 @@ export function BackupSettings() {
             <span className="mono grow">{b.name}</span>
             <span className={`badge-soft ${b.kind}`}>{kindLabel(b)}</span>
             <span className="muted small">{t('count', b.documents)} · {fmtBytes(b.size_bytes)}</span>
-            {b.problems.length > 0 && <span className="warn small" title={b.problems.join('\n')}>⚠ {b.problems.length}</span>}
-            <button className="btn" onClick={async () => { try { const r = await call<{ ok: boolean; problems: string[] }>('POST', `/backups/${encodeURIComponent(b.name)}/verify`); toast(r.ok ? t('backupOk') : r.problems.slice(0, 3).join('; ')) } catch (e) { fail(e) } }}>{t('verify')}</button>
-            <button className="btn" disabled={job?.state === 'running'} title={t('restoreHint')} onClick={async () => { try { setJob(await call<Job>('POST', `/backups/${encodeURIComponent(b.name)}/restore`)) } catch (e) { fail(e) } }}>{t('restore')}</button>
+            {b.problems.length > 0 && <span className="warn small" title={b.problems.join('\n')} aria-label={t('integrityFound', b.problems.length)}>⚠ {b.problems.length}</span>}
+            <button className="btn" disabled={!!busy} onClick={() => step(`verify-${b.name}`, async () => { const r = await call<{ ok: boolean; problems: string[] }>('POST', `/backups/${encodeURIComponent(b.name)}/verify`); if (r.ok) toast(t('backupOk')); else toastError(r.problems.slice(0, 3).join('; ')) })}>{busy === `verify-${b.name}` ? '…' : t('verify')}</button>
+            <button className="btn" disabled={!!busy || job?.state === 'running'} title={t('restoreHint')} onClick={() => step('restore', async () => setJob(await call<Job>('POST', `/backups/${encodeURIComponent(b.name)}/restore`)))}>{t('restore')}</button>
           </div>
         ))}
         <div className="small muted">{t('restoreHint')}</div>

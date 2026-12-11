@@ -1,0 +1,134 @@
+// The one HTTP client of the app. Every request to Docs goes through here, so the answers are handled the same way
+// everywhere: errors carry the server's `detail` and `code`, an expired session (401) shows the sign-in over the
+// current page and then repeats the request, a forced password change (403 password_change_required) shows that
+// screen and repeats, and a failed connection marks the app offline (banner) without throwing the page away.
+import { t } from '../i18n'
+
+export class ApiError extends Error {
+  status: number
+  code?: string
+  body: Record<string, unknown>
+  constructor(status: number, detail: string, body: Record<string, unknown> = {}) {
+    super(detail)
+    this.status = status
+    this.code = typeof body.code === 'string' ? body.code : undefined
+    this.body = body
+  }
+}
+
+/** No answer at all (no network, VPN off, server down). */
+export class NetworkError extends Error {}
+
+type Handlers = {
+  /** Session missing or expired: show the sign-in; resolves true once signed in again. */
+  unauthorized?: () => Promise<boolean>
+  /** The person has to set a new password first; resolves true once done. */
+  passwordChange?: () => Promise<boolean>
+  /** Reachability changed (true = no answer from Docs). */
+  reachable?: (ok: boolean) => void
+}
+const handlers: Handlers = {}
+export function setHttpHandlers(h: Handlers) { Object.assign(handlers, h) }
+
+// While the page is being closed, waiting steps still have to reach the server: keepalive requests survive that.
+let keepaliveAll = false
+export function setKeepalive(on: boolean) { keepaliveAll = on }
+
+export type Opts = {
+  body?: unknown
+  form?: FormData
+  query?: Record<string, unknown>
+  signal?: AbortSignal
+  keepalive?: boolean
+  /** false: no sign-in prompt on 401 (the sign-in itself, the first probe, the intake). */
+  auth?: boolean
+  headers?: Record<string, string>
+}
+
+/** "/documents" → "/api/v1/documents"; absolute URLs, "/api/…" and the intake's "/i/…" stay as they are. */
+export const apiUrl = (path: string) => (/^(https?:|\/api\/|\/i\/)/.test(path) ? path : `/api/v1${path}`)
+
+function withQuery(url: string, query?: Record<string, unknown>): string {
+  if (!query) return url
+  const u = new URL(url, location.href)
+  for (const [k, v] of Object.entries(query)) {
+    if (v === undefined || v === null || v === '' || v === false) continue
+    if (Array.isArray(v)) v.forEach(x => u.searchParams.append(k, String(x)))
+    else u.searchParams.set(k, String(v))
+  }
+  return u.origin === location.origin ? u.pathname + u.search : u.href
+}
+
+async function errorOf(r: Response): Promise<ApiError> {
+  let body: Record<string, unknown> = {}
+  try { body = await r.clone().json() } catch { /* not JSON */ }
+  const d = body.detail
+  const detail = typeof d === 'string' && d ? d : Array.isArray(d) ? d.map(x => (x as { msg?: string }).msg ?? JSON.stringify(x)).join('; ') : r.statusText || t('httpError', r.status)
+  return new ApiError(r.status, detail, body)
+}
+
+/** The raw response of a successful request; throws ApiError (with detail and code) or NetworkError. */
+export async function send(method: string, path: string, opts: Opts = {}, retried = false): Promise<Response> {
+  const headers: Record<string, string> = { ...(opts.headers ?? {}) }
+  let body: BodyInit | undefined
+  if (opts.form) body = opts.form
+  else if (opts.body !== undefined) { body = JSON.stringify(opts.body); headers['Content-Type'] = 'application/json' }
+  let r: Response
+  try {
+    r = await fetch(withQuery(apiUrl(path), opts.query), { method, headers, body, signal: opts.signal, keepalive: opts.keepalive ?? keepaliveAll, credentials: 'same-origin' })
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e
+    handlers.reachable?.(false)
+    throw new NetworkError(t('networkError'))
+  }
+  handlers.reachable?.(true)
+  if (r.ok) return r
+  const err = await errorOf(r)
+  if (!retried && opts.auth !== false) {
+    if (r.status === 401 && handlers.unauthorized && (await handlers.unauthorized())) return send(method, path, opts, true)
+    if (r.status === 403 && err.code === 'password_change_required' && handlers.passwordChange && (await handlers.passwordChange())) return send(method, path, opts, true)
+  }
+  throw err
+}
+
+/** JSON answer (undefined for 204). */
+export async function json<T>(method: string, path: string, opts: Opts = {}): Promise<T> {
+  const r = await send(method, path, opts)
+  if (r.status === 204) return undefined as T
+  const text = await r.text()
+  return (text ? JSON.parse(text) : undefined) as T
+}
+
+export const http = {
+  get: <T>(path: string, query?: Record<string, unknown>, opts: Opts = {}) => json<T>('GET', path, { ...opts, query }),
+  post: <T>(path: string, body?: unknown, opts: Opts = {}) => json<T>('POST', path, { ...opts, body }),
+  put: <T>(path: string, body?: unknown, opts: Opts = {}) => json<T>('PUT', path, { ...opts, body }),
+  patch: <T>(path: string, body?: unknown, opts: Opts = {}) => json<T>('PATCH', path, { ...opts, body }),
+  del: <T>(path: string, opts: Opts = {}) => json<T>('DELETE', path, opts),
+  form: <T>(path: string, form: FormData, opts: Opts = {}) => json<T>('POST', path, { ...opts, form }),
+}
+
+/** A readable sentence for any error: the server's detail, the network, or the message. */
+export function errorText(e: unknown): string {
+  if (e instanceof ApiError || e instanceof NetworkError) return e.message
+  if (e instanceof Error) return e.message
+  return String(e)
+}
+
+/** Save a response (or blob) as a file: the browser's download. */
+export function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = filename
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
+
+/** The file name from Content-Disposition (filename* first), else the fallback. */
+export function filenameOf(r: Response, fallback: string): string {
+  const cd = r.headers.get('Content-Disposition') ?? ''
+  const star = cd.match(/filename\*=UTF-8''([^;]+)/i)
+  if (star) return decodeURIComponent(star[1])
+  const plain = cd.match(/filename="?([^";]+)"?/i)
+  return plain ? plain[1] : fallback
+}

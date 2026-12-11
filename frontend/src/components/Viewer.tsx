@@ -1,0 +1,68 @@
+// Large view of a document inside the app (a click on a preview): every page, zoom, open in a new tab, download.
+// Pages are pictures rendered by the server, so it works the same on phones; the original stays one click away.
+// Browsers show JPEG, PNG, GIF and WebP directly; other pictures (TIFF, HEIF, SVG …) come as server-rendered pages,
+// and if even that fails the view offers the original to open or download instead of an empty frame.
+import { useEffect, useRef, useState } from 'react'
+import { fileUrl, pageUrl, thumbUrl, type DocDetail } from '../api'
+import { dragOut } from '../lib/docs'
+import { Dialog } from './Dialog'
+import { t } from '../i18n'
+
+const STEPS = [50, 75, 100, 125, 150, 200, 300]
+const INLINE = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+
+export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }) {
+  const main = doc.files.find(f => f.role === 'main')
+  const [zoom, setZoom] = useState(100)
+  const [broken, setBroken] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const pdf = main?.content_type === 'application/pdf'
+  const image = !!main?.content_type.startsWith('image/')
+  const pages = pdf ? Math.min(main?.pages ?? 1, 200) : 1
+  const width = Math.round(Math.min(2400, 1000 * zoom / 100 * (window.devicePixelRatio > 1 ? 1.6 : 1)))
+  const zoomOut = () => setZoom(z => [...STEPS].reverse().find(s => s < z) ?? z)
+  const zoomIn = () => setZoom(z => STEPS.find(s => s > z) ?? z)
+  useEffect(() => { box.current?.focus() }, [])
+  if (!main) return null
+  return (
+    <Dialog label={doc.title} onClose={onClose} className="viewer-dlg">
+      <div className="viewer-bg" onKeyDown={e => {
+        if (e.key === '+' || e.key === '=') zoomIn()
+        else if (e.key === '-') zoomOut()
+        else if (e.key === '0') setZoom(100)
+        else return
+        e.preventDefault()
+      }}>
+        <div className="viewer-bar">
+          <b className="grow viewer-title">{doc.title}</b>
+          {pdf && <span className="small muted">{t('pagesCount', pages)}</span>}
+          <div className="row viewer-zoom">
+            <button className="btn sm" onClick={zoomOut} aria-label={t('zoomOut')} title={t('zoomOut')}>−</button>
+            <button className="btn sm" onClick={() => setZoom(100)} title={t('zoomFit')}>{zoom} %</button>
+            <button className="btn sm" onClick={zoomIn} aria-label={t('zoomIn')} title={t('zoomIn')}>+</button>
+          </div>
+          <a className="btn sm" href={fileUrl(main.id)} target="_blank" rel="noreferrer" draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>↗ <span className="label">{t('openNewTab')}</span></a>
+          <a className="btn sm" href={fileUrl(main.id, true)} aria-label={t('download')} title={t('download')}>⤓</a>
+          <button className="btn sm" onClick={onClose} aria-label={t('close')} title={t('close')}>✕</button>
+        </div>
+        <div className="viewer-pages" ref={box} tabIndex={-1} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+          {(pdf || image) && !broken
+            ? Array.from({ length: pages }, (_, i) => (
+              <img key={`${i}-${width}`} src={INLINE.includes(main.content_type) ? fileUrl(main.id) : pageUrl(doc.id, i + 1, width)}
+                alt={t('pageOf', i + 1, doc.title)} loading={i < 2 ? 'eager' : 'lazy'} style={{ width: `min(${zoom}%, ${10 * zoom}px)` }}
+                onError={() => setBroken(true)} />
+            ))
+            : <div className="viewer-other card col">
+                <img src={thumbUrl(doc.id)} alt="" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
+                <span>{main.filename}</span>
+                {broken && <span className="small muted">{t('noPreview')}</span>}
+                <div className="row">
+                  <a className="btn primary" href={fileUrl(main.id)} target="_blank" rel="noreferrer">↗ {t('openNewTab')}</a>
+                  <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>
+                </div>
+              </div>}
+        </div>
+      </div>
+    </Dialog>
+  )
+}

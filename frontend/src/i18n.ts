@@ -105,18 +105,10 @@ export function tMaybe(key: string, ...args: (string | number)[]): string | unde
   return m === undefined ? undefined : format(m, args)
 }
 
-// --- numbers, money, dates, sizes: always through Intl, in the chosen language ------------------------------------
+// --- numbers, dates, sizes: always through Intl, in the chosen language (amounts: lib/format.ts) ------------------------------------
 
 export function fmtNumber(n: number, digits?: number): string {
   return n.toLocaleString(lang, digits === undefined ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits })
-}
-
-export function fmtMoney(amount: number, currency = 'EUR'): string {
-  try {
-    return amount.toLocaleString(lang, { style: 'currency', currency })
-  } catch {
-    return `${fmtNumber(amount, 2)} ${currency}`
-  }
 }
 
 /** A date (ISO "2026-12-11" or a full timestamp) in the language's short form. */
