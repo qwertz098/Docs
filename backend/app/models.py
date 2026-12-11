@@ -56,6 +56,9 @@ class View(Base):
     query: Mapped[dict] = mapped_column(JSON, default=dict)
     owner_id: Mapped[str | None] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    builtin: Mapped[str | None] = mapped_column(String(20))  # views that come with Docs (todo, unpaid, …); hidden, not deleted
+    position: Mapped[int | None] = mapped_column(Integer)
+    hidden: Mapped[bool | None] = mapped_column(Boolean)
 
 
 class DocumentTag(Base):

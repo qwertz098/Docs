@@ -35,6 +35,10 @@ class ViewOut(BaseModel):
     name: str
     query: dict
     count: int = 0
+    builtin: str | None = Field(None, description="Key of a view that comes with Docs (the UI shows it in its language)")
+    hidden: bool = False
+    position: int | None = None
+    previews: list[str] = Field([], description="Ids of the first documents, for thumbnails")
 
 
 class FileOut(BaseModel):
@@ -98,6 +102,11 @@ class ListIn(BaseModel):
     space_id: str | None = Field(None, description="Only this space")
     asn: int | None = Field(None, description="Archive serial number of the paper original (also found by q = 'ASN 123')")
     place: str | None = Field(None, description="Paper originals in this box or folder")
+    doc_types: list[str] = Field([], description="Several document type codes; a document may have any of them")
+    has_asn: bool | None = Field(None, description="Only documents whose paper original is kept (with an ASN)")
+    since_days: int | None = Field(None, ge=1, le=3650, description="Only documents added in the last N days")
+    year: str | None = Field(None, description="Year of the document date; 'current' = this year")
+    sort: str = Field("new", description="new (added) | due (due date first) | date (document date) | asn")
     limit: int = Field(50, ge=1, le=500)
     offset: int = Field(0, ge=0)
 
@@ -193,6 +202,13 @@ class ViewIn(BaseModel):
 
 class ViewIdIn(BaseModel):
     id: str
+
+
+class ViewUpdateIn(BaseModel):
+    id: str
+    name: str | None = None
+    hidden: bool | None = None
+    position: int | None = None
 
 
 class ViewList(BaseModel):

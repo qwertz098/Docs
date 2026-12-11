@@ -253,3 +253,25 @@ def test_filing_settings_merge_and_delete(client):
     assert client.delete(f"{API}/doc-types/{dt['id']}").status_code == 200
     assert client.delete(f"{API}/correspondents/{hdi['id']}").status_code == 200
     assert client.get(f"{API}/documents/{a['id']}").json()["correspondent"] is None
+
+
+def test_builtin_views(client):
+    from datetime import date
+    views = {v["builtin"]: v for v in client.get(f"{API}/views").json()["items"] if v["builtin"]}
+    assert list(views)[:3] == ["todo", "unpaid", "recent"] and "paper" in views and "trash" in views
+    d = upload(client, "steuer.pdf", pdf_with_text(f"Spendenquittung\nDatum 01.02.{date.today().year}"))
+    client.patch(f"{API}/documents/{d['id']}", json={"id": d["id"], "doc_date": f"{date.today().year}-02-01"})
+    client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["tax"]})
+    old = upload(client, "alt.pdf", pdf_with_text("Spende 2019"))
+    client.patch(f"{API}/documents/{old['id']}", json={"id": old["id"], "doc_date": "2019-02-01"})
+    client.post(f"{API}/documents/{old['id']}/tags", json={"add": ["tax"]})
+    tax = next(v for v in client.get(f"{API}/views").json()["items"] if v["builtin"] == "tax")
+    assert tax["count"] == 1 and tax["previews"] == [d["id"]]
+    # a built-in view is hidden instead of deleted, and stays hidden after the next start
+    assert client.delete(f"{API}/views/{tax['id']}").status_code == 200
+    from app import db, service
+    with db.SessionLocal() as session:
+        service.seed_views(session)
+    again = [v for v in client.get(f"{API}/views").json()["items"] if v["builtin"] == "tax"]
+    assert len(again) == 1 and again[0]["hidden"]
+    assert client.patch(f"{API}/views/{tax['id']}", json={"id": tax["id"], "hidden": False, "position": 0}).json()["position"] == 0

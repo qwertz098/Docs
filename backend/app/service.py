@@ -328,6 +328,17 @@ def _query_ids(ctx: Context, p: s.ListIn):
         q = q.where(m.Document.asn == p.asn)
     if p.place:
         q = q.where(m.Document.paper_location == p.place)
+    if p.doc_types:
+        q = q.where(m.Document.doc_type.has(m.DocType.code.in_(p.doc_types)))
+    if p.has_asn:
+        q = q.where(m.Document.asn.is_not(None))
+    if p.since_days:
+        q = q.where(m.Document.created_at >= datetime.now(timezone.utc) - timedelta(days=p.since_days))
+    if p.year:
+        y = datetime.now().year if p.year == "current" else int(p.year) if p.year.isdigit() else None
+        if y:
+            from datetime import date as _date
+            q = q.where(m.Document.doc_date >= _date(y, 1, 1), m.Document.doc_date <= _date(y, 12, 31))
     return q
 
 
@@ -352,7 +363,10 @@ def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
         docs = docs[p.offset:p.offset + p.limit]
     else:
         total = ctx.session.scalar(select(func.count()).select_from(q.subquery()))
-        docs = list(ctx.session.scalars(q.order_by(m.Document.created_at.desc()).offset(p.offset).limit(p.limit)).unique())
+        order = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
+                 "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
+                 "asn": (m.Document.asn,)}.get(p.sort, (m.Document.created_at.desc(),))
+        docs = list(ctx.session.scalars(q.order_by(*order).offset(p.offset).limit(p.limit)).unique())
     return s.DocumentList(total=total, items=[summary(d, snippets.get(d.id)) for d in docs])
 
 
@@ -659,15 +673,36 @@ def merge_tag(ctx: Context, p: s.MergeIn) -> s.TagOut:
 
 def _view_out(ctx: Context, v: m.View) -> s.ViewOut:
     try:
-        n = list_documents(ctx, s.ListIn.model_validate({**(v.query or {}), "limit": 1})).total
+        r = list_documents(ctx, s.ListIn.model_validate({**(v.query or {}), "limit": 3}))
+        n, previews = r.total, [x.id for x in r.items]
     except Exception:
-        n = 0
-    return s.ViewOut(id=v.id, name=v.name, query=v.query or {}, count=n)
+        n, previews = 0, []
+    return s.ViewOut(id=v.id, name=v.name, query=v.query or {}, count=n, builtin=v.builtin, hidden=bool(v.hidden), position=v.position, previews=previews)
+
+
+BUILTIN_VIEWS = [  # key, name (the UI translates by key), query
+    ("todo", "To do", {"todo": True, "sort": "due"}),
+    ("unpaid", "Unpaid", {"tag": "unpaid", "sort": "due"}),
+    ("recent", "Recently filed", {"status": "filed", "since_days": 30}),
+    ("tax", "Tax this year", {"tag": "tax", "year": "current"}),
+    ("contracts", "Contracts and insurance", {"doc_types": ["contract", "insurance"]}),
+    ("statements", "Bank statements", {"doc_type": "statement", "sort": "date"}),
+    ("paper", "Paper originals", {"has_asn": True, "sort": "asn"}),
+    ("trash", "Trash", {"trash": True}),
+]
+
+
+def seed_views(session) -> None:
+    have = {b for (b,) in session.execute(select(m.View.builtin).where(m.View.builtin.is_not(None))).all()}
+    for i, (key, name, query) in enumerate(BUILTIN_VIEWS):
+        if key not in have:
+            session.add(m.View(name=name, query=query, builtin=key, position=i))
+    session.commit()
 
 
 @command("view.list", "Saved views (search plus tags) with counts", input=s.Empty, output=s.ViewList, method="GET", path="/views")
 def list_views(ctx: Context, p: s.Empty) -> s.ViewList:
-    q = select(m.View).order_by(m.View.name)
+    q = select(m.View).order_by(m.View.position.is_(None), m.View.position, m.View.name)
     if ctx.user_id:
         q = q.where((m.View.owner_id == ctx.user_id) | m.View.owner_id.is_(None))
     return s.ViewList(items=[_view_out(ctx, v) for v in ctx.session.scalars(q)])
@@ -684,12 +719,30 @@ def create_view(ctx: Context, p: s.ViewIn) -> s.ViewOut:
     return _view_out(ctx, v)
 
 
+@command("view.update", "Rename, hide or move a view (views that come with Docs are hidden, not deleted)", input=s.ViewUpdateIn,
+         output=s.ViewOut, method="PATCH", path="/views/{id}", kind="write")
+def update_view(ctx: Context, p: s.ViewUpdateIn) -> s.ViewOut:
+    v = ctx.session.get(m.View, p.id)
+    if v is None or (v.owner_id and v.owner_id != ctx.user_id):
+        raise CommandError("View not found.", 404)
+    if p.name:
+        v.name = p.name.strip()[:200]
+    if p.hidden is not None:
+        v.hidden = p.hidden
+    if p.position is not None:
+        v.position = p.position
+    return _view_out(ctx, v)
+
+
 @command("view.delete", "Delete a saved view (the documents stay)", input=s.ViewIdIn, output=s.Ok, method="DELETE",
          path="/views/{id}", kind="propose")
 def delete_view(ctx: Context, p: s.ViewIdIn) -> s.Ok:
     v = ctx.session.get(m.View, p.id)
     if v is None:
         raise CommandError("View not found.", 404)
+    if v.builtin:
+        v.hidden = True  # views that come with Docs are hidden, so they do not come back on the next start
+        return s.Ok()
     ctx.session.delete(v)
     audit(ctx.session, ctx.actor, "view_delete", None, {"name": v.name})
     return s.Ok()

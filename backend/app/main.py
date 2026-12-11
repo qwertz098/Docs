@@ -56,6 +56,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     from . import auth
     with db.SessionLocal() as session:
         service.seed(session)
+        service.seed_views(session)
         auth.seed(session)
         workflows.seed(session)
     mcp = mcp_server.build()
