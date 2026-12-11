@@ -42,6 +42,22 @@ First release.
 - **Paper:** archive serial numbers, boxes, labels, destroy dates. **Workflows** as a toolbox (when – if – then,
   buttons). **Reminders** by e-mail, push, phone calendar (address valid for a year, renewable), Telegram, WhatsApp,
   ntfy, webhook.
+- **Reminders to people, spaces and groups:** reminders on a document, the "Remind" step of workflows and contract
+  deadlines have a **To** field: a person, everyone who may read a space or only its writers, a group, or (workflows)
+  the people of the document's space; empty means the person who set it up (workflows that come with Docs and
+  contract deadlines without To keep going to the space's writers). Recipients are worked out when the reminder is
+  sent (who left a group in between gets nothing), each person once over their own channels, and only people who may
+  read the document hear about it. Reminding others needs write access; agents only propose.
+- **Reply to a letter:** on a letter, "Reply" reads the sender's address, references (customer, invoice and contract
+  number, file reference, date), the request, a deadline and the language; asks what is missing (agree or object and
+  why, which date, confirmation of receipt); writes the draft in the letter's language (seven languages) with the own
+  address of the space (new setting per space), place and date, subject with references, body, closing. Editable;
+  as a newly made PDF (Latin script; Chinese and Japanese as text) or as text for a mail; filed as a new document
+  linked to the letter ("Reply to" / "Replies"), status tag `reply`, optional reminder for the deadline. The AI job
+  "Replies to letters" (own settings or those of suggestions) is optional: without it rules and templates. An AI
+  outside the network needs the confirmation in Settings › AI and a yes for each letter; the own address never goes to
+  a model. Only people who may read the letter and write in its space can reply; agents prepare and draft, filing is
+  a proposal.
 - **People and spaces:** personal spaces and entities (household, company) shared to read or write; an
   administration group (people, AI, backup, import, quarantine, bank codes).
 - **Groups:** administrators create groups and manage their members; a group gets read or write on entities (and on a
@@ -61,7 +77,7 @@ First release.
 - **Backup:** readable backup sets (index.html, CSV, JSON, originals, checksums), scheduled full or differential and
   rolling, to a folder, WebDAV or any rclone remote; integrity check of every original before each backup; restore
   in the app or completely from the command line.
-- **AI:** one service per job (suggestions, questions, text recognition, semantic search): local models in the stack,
+- **AI:** one service per job (suggestions, questions, replies to letters, text recognition, semantic search): local models in the stack,
   Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter, an own OpenAI-compatible service, or a coding agent with a
   subscription (ACP). Services outside the network only after confirmation. Every function as a REST route and an
   MCP tool; agents act as the asking person and only propose.

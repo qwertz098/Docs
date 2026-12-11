@@ -32,8 +32,8 @@ stehen in `decisions.md`.
 | Papier-Originale nach ASN, Kartons, Etiketten, Vernichtungsdatum | gebaut | |
 | Große Ansicht in der App, Ziehen auf den Desktop | gebaut | Ziehen nur Chrome/Edge |
 | Verträge & Konten mit Werteverlauf, Kontoauszüge, Zahlungsabgleich, SEPA, GiroCode | gebaut | pain.001 gegen XSD und Bank prüfen: offen |
-| Auf ein Schreiben antworten (Entwurf mit Fragen) | später | |
-| Erinnerungen für Entitäten: Feld „An“ | später | Frage offen |
+| Auf ein Schreiben antworten (Entwurf mit Fragen) | gebaut | Absender, Bezüge, Bitte, Frist, Sprache aus dem Brief; Rückfragen; Entwurf in der Sprache des Briefs mit eigener Anschrift je Bereich; PDF (lateinische Schrift) oder Text für die Mail; als Antwort verknüpft abgelegt, mit Erinnerung; KI optional |
+| Erinnerungen für Entitäten: Feld „An“ | gebaut | Person, Bereich (alle mit Leserecht oder nur Schreibende), Gruppe; Voreinstellung: wer sie anlegt; beim Senden ausgewertet; auch in Abläufen und bei Vertragsfristen |
 
 ## Betrieb und Sicherheit
 
