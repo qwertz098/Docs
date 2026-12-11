@@ -308,6 +308,7 @@ def test_country_and_tax_year(client):
     saved = client.post(f"{API}/settings/region", json={"country": "gb"}).json()
     assert saved["stored"] and saved["country"] == "GB"
     view = next(v for v in client.get(f"{API}/views").json()["items"] if v["builtin"] == "tax")
+    assert view["period"] == f"{start.year}/{(start.year + 1) % 100:02d}"
     ids = {x["id"] for x in client.get(f"{API}/documents", params={"tag": "tax", "year": "current"}).json()["items"]}
     assert inside["id"] in ids and before["id"] not in ids and view["count"] >= 1
     last = {x["id"] for x in client.get(f"{API}/documents", params={"tag": "tax", "year": "last"}).json()["items"]}

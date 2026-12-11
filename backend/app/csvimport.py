@@ -245,6 +245,8 @@ def suggest(data: bytes, preset: str | None = None) -> dict:
         if best is None or cand[:3] > best[:3]:
             best = cand
     _, _, _, key, h, cols, fmt, dec = best
+    if not cols:  # nothing known: no preset, the generic conventions
+        key, fmt, dec = None, PRESETS["generic"]["date_format"], PRESETS["generic"]["decimal"]
     return {"preset": key, "encoding": enc, "delimiter": delimiter, "header_row": (h + 1) if h is not None else 1,
             "decimal": dec, "date_format": fmt, "columns": cols, "debit_marks": list(DEBIT_MARKS)}
 

@@ -43,6 +43,8 @@ class ViewOut(BaseModel):
     hidden: bool = False
     position: int | None = None
     previews: list[str] = Field([], description="Ids of the first documents, for thumbnails")
+    period: str | None = Field(None, description="Views of a tax year (year current/last): '2026', or '2026/27' where the tax year "
+                                                 "does not start on 1 January (country setting)")
 
 
 class FileOut(BaseModel):
