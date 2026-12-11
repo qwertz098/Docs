@@ -22,6 +22,7 @@ stehen in `decisions.md`.
 | Import aus Paperless-ngx (Export, ZIP, API) und Papra (Datenordner, API) | gebaut | |
 | Desktop-App mit Tauri: Scanner (WIA/TWAIN), beobachteter Ordner, „Senden an“, Infobereich | später | erst wenn Scanner oder Kontextmenü gebraucht werden |
 | Native Apps für Android und iPhone (Teilen-Ziel auch auf dem iPhone und in Firefox, Kamera-Scan nativ, Hintergrund-Upload) | später | ausdrücklich nach dem ersten Release; bis dahin PWA, Einwurf-App und iPhone-Kurzbefehl |
+| Eine Desktop-App als Client für die ganze 2K Werkbank (ohne Browser, Umschalter zwischen den Programmen, lokale Extras wie überwachter Ordner) | Werkbank | entspricht der geplanten gemeinsamen Desktop-Hülle (`IDEE.md` der Werkbank); die Docs-Desktop-App ist so geschnitten, dass sie dazu wachsen kann |
 
 ## Ordnung und Finden
 
