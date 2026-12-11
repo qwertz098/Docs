@@ -21,6 +21,7 @@ class Correspondent(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(200), unique=True)
     match: Mapped[str | None] = mapped_column(Text)  # words or e-mail domains that point to it
+    matching: Mapped[str] = mapped_column(String(10), default="auto")  # none | any | all | exact | regex | auto
 
 
 class DocType(Base):
@@ -28,6 +29,8 @@ class DocType(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     code: Mapped[str] = mapped_column(String(40), unique=True)
     name: Mapped[str] = mapped_column(String(120))
+    match: Mapped[str | None] = mapped_column(Text)
+    matching: Mapped[str] = mapped_column(String(10), default="auto")
 
 
 class Tag(Base):
@@ -38,6 +41,9 @@ class Tag(Base):
     kind: Mapped[str] = mapped_column(String(10), default="label")  # label | status
     color: Mapped[str] = mapped_column(String(9), default="#5D6878")
     parent_id: Mapped[str | None] = mapped_column(ForeignKey("tag.id", ondelete="SET NULL"))
+    group: Mapped[str | None] = mapped_column(String(60))  # e.g. Bereich (Haus, Auto, Versicherung), ERP (Lieferschein, Vertrag)
+    match: Mapped[str | None] = mapped_column(Text)  # words, phrase or regular expression (Paperless-ngx style)
+    matching: Mapped[str] = mapped_column(String(10), default="auto")  # none | any | all | exact | regex | auto (learned from tagged documents)
     __table_args__ = (UniqueConstraint("name", "kind", "parent_id", name="uq_tag_name"),)
 
 
@@ -54,6 +60,7 @@ class DocumentTag(Base):
     __tablename__ = "document_tag"
     document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
     tag_id: Mapped[str] = mapped_column(ForeignKey("tag.id", ondelete="CASCADE"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(10), default="user")  # user | ai | rule | erp | mail
 
 
 class DocumentFolder(Base):

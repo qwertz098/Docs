@@ -307,14 +307,16 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                     ctx.session.add(m.MailRef(document_id=d.id, mailbox_id=b.id, uid=uid, uid_validity=validity, message_id=message_id, part=part))
                     d.fields = {**(d.fields or {}), "mail_from": sender, "mail_subject": subject}
                     if b.sync_tags:
-                        for k in keywords:
-                            t = _tag_by_name(ctx.session, k)
-                            if t not in d.tags:
-                                d.tags.append(t)
+                        wanted = [_tag_by_name(ctx.session, k, group="Mail") for k in keywords]
                         if flagged:
-                            t = _tag_by_name(ctx.session, "todo", create=False)
-                            if t is not None and t not in d.tags:
-                                d.tags.append(t)
+                            wanted.append(_tag_by_name(ctx.session, "todo", create=False))
+                        have = {t.id for t in d.tags}
+                        for t in wanted:
+                            if t is not None and t.id not in have:
+                                ctx.session.add(m.DocumentTag(document_id=d.id, tag_id=t.id, source="mail"))
+                                have.add(t.id)
+                        ctx.session.flush()
+                        ctx.session.expire(d, ["tags"])
                 stats.documents += len(docs)
                 stats.new += 1
                 if docs and b.mark_filed and not b.read_only:

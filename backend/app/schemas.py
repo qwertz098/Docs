@@ -23,6 +23,10 @@ class TagOut(BaseModel):
     kind: str
     color: str
     parent_id: str | None = None
+    group: str | None = Field(None, description="Tag group, e.g. Bereich (Haus, Auto), ERP (Lieferschein)")
+    match: str | None = None
+    matching: str = Field("auto", description="none | any | all | exact | regex | auto")
+    source: str | None = Field(None, description="On a document: who set it (user, ai, rule, erp, mail)")
 
 
 class FolderOut(BaseModel):
@@ -118,6 +122,8 @@ class TagChangeIn(BaseModel):
     id: str
     add: list[str] = Field([], description="Tag names to add (created as labels if new)")
     remove: list[str] = []
+    group: str | None = Field(None, description="Group for tags that are created new")
+    source: str | None = Field(None, description="user | ai | rule | erp | mail; default from the caller")
 
 
 class FolderChangeIn(BaseModel):
@@ -156,12 +162,18 @@ class TagIn(BaseModel):
     kind: str = Field("label", description="label | status")
     color: str = "#5D6878"
     parent_id: str | None = None
+    group: str | None = None
+    match: str | None = None
+    matching: str = "auto"
 
 
 class TagUpdateIn(BaseModel):
     id: str
     name: str | None = None
     color: str | None = None
+    group: str | None = None
+    match: str | None = None
+    matching: str | None = None
 
 
 class TagList(BaseModel):
@@ -185,6 +197,15 @@ class NamedOut(BaseModel):
     id: str
     name: str
     code: str | None = None
+    match: str | None = None
+    matching: str = "auto"
+
+
+class MatchIn(BaseModel):
+    id: str
+    name: str | None = None
+    match: str | None = None
+    matching: str | None = Field(None, description="none | any | all | exact | regex | auto")
 
 
 class NamedList(BaseModel):

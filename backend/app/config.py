@@ -46,6 +46,9 @@ class Settings:
     def __post_init__(self) -> None:
         if not self.database_url:
             self.database_url = f"sqlite:///{self.data_dir / 'docs.sqlite3'}"
+        import re
+        # PostgreSQL driver pg8000 (BSD-3), as MiniERP
+        self.database_url = re.sub(r"^postgres(?:ql)?(?:\+\w+)?://", "postgresql+pg8000://", self.database_url)
         if self.storage_dir is None:
             self.storage_dir = Path(_env("DOCS_STORAGE_DIR") or self.data_dir / "files").resolve()
 

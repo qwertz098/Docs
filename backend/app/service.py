@@ -65,15 +65,23 @@ def chain_ok(session) -> bool:
 
 # --- output -----------------------------------------------------------------------------------------
 
-def _tag(t: m.Tag) -> s.TagOut:
-    return s.TagOut(id=t.id, name=t.name, kind=t.kind, color=t.color, parent_id=t.parent_id)
+def _tag(t: m.Tag, source: str | None = None) -> s.TagOut:
+    return s.TagOut(id=t.id, name=t.name, kind=t.kind, color=t.color, parent_id=t.parent_id, group=t.group, match=t.match,
+                    matching=t.matching or "auto", source=source)
+
+
+def _doc_tags(d: m.Document) -> list[s.TagOut]:
+    from sqlalchemy.orm import object_session
+    session = object_session(d)
+    src = dict(session.execute(select(m.DocumentTag.tag_id, m.DocumentTag.source).where(m.DocumentTag.document_id == d.id)).all()) if session else {}
+    return [_tag(t, src.get(t.id)) for t in d.tags]
 
 
 def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
     return s.DocumentSummary(id=d.id, title=d.title, status=d.status, doc_type=d.doc_type.code if d.doc_type else None,
                              correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
                              amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
-                             asn=d.asn, tags=[_tag(t) for t in d.tags], folders=[f.name for f in d.folders], snippet=snippet,
+                             asn=d.asn, tags=_doc_tags(d), folders=[f.name for f in d.folders], snippet=snippet,
                              created_at=d.created_at, deleted_at=d.deleted_at)
 
 
@@ -149,10 +157,50 @@ def _check(data: bytes, filename: str, ctype: str, actor: str, session) -> tuple
     return res, KIND_MIME.get(res.kind, ctype or "application/octet-stream")
 
 
+def pool(session) -> dict:
+    """The existing tags, correspondents and types the suggestions pick from; `auto` items carry words learned from
+    the documents that already have them (as Paperless-ngx learns its matching)."""
+    from collections import Counter
+    live = select(m.Document).where(m.Document.deleted_at.is_(None))
+    total = session.scalar(select(func.count()).select_from(live.subquery())) or 1
+    doc_freq: Counter = Counter()
+    docs_words: dict[str, set[str]] = {}
+    for d in session.scalars(live.order_by(m.Document.created_at.desc()).limit(2000)):
+        ws = suggest.words(f"{d.title} {(d.text or '')[:20000]}")
+        docs_words[d.id] = ws
+        doc_freq.update(ws)
+
+    def learned(doc_ids: list[str]) -> list[str]:
+        if len(doc_ids) < 2:
+            return []
+        c: Counter = Counter()
+        for i in doc_ids:
+            c.update(docs_words.get(i, set()))
+        need = max(2, int(len(doc_ids) * 0.6))
+        return [w for w, n in c.most_common(400) if n >= need and doc_freq[w] <= max(3, total * 0.5)][:30]
+
+    tags = []
+    for t in session.scalars(select(m.Tag)):
+        item = {"name": t.name, "group": t.group, "kind": t.kind, "match": t.match, "matching": t.matching or "auto"}
+        if t.kind == "status":
+            item["matching"] = t.matching if t.matching != "auto" else "none"
+        elif item["matching"] == "auto":
+            item["learned"] = learned([r[0] for r in session.execute(select(m.DocumentTag.document_id).where(m.DocumentTag.tag_id == t.id))])
+        tags.append(item)
+    corrs = []
+    for c in session.scalars(select(m.Correspondent)):
+        item = {"name": c.name, "match": c.match, "matching": c.matching or "auto"}
+        if item["matching"] == "auto":
+            item["learned"] = learned([r[0] for r in session.execute(select(m.Document.id).where(m.Document.correspondent_id == c.id))])
+        corrs.append(item)
+    types = [{"code": d.code, "name": d.code, "match": d.match, "matching": d.matching or "auto"} for d in session.scalars(select(m.DocType))]
+    return {"tags": tags, "correspondents": corrs, "doc_types": types}
+
+
 def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: str) -> list[str]:
     r = reading.read(data, filename, ctype)
     doc.text, doc.text_source = (r["text"] or None), r["source"]
-    doc.suggestions = suggest.suggest(doc.text or "")
+    doc.suggestions = suggest.suggest(doc.text or "", pool(session))
     if r.get("pages"):
         for f in doc.files:
             if f.role == "main" and f.pages is None:
@@ -231,11 +279,11 @@ def _doc_type(session, code: str) -> m.DocType:
     return t
 
 
-def _tag_by_name(session, name: str, create: bool = True) -> m.Tag | None:
+def _tag_by_name(session, name: str, create: bool = True, group: str | None = None) -> m.Tag | None:
     name = name.strip()
     t = session.scalars(select(m.Tag).where(func.lower(m.Tag.name) == name.lower()).order_by(m.Tag.kind.desc())).first()
     if t is None and create:
-        t = m.Tag(name=name[:120], kind="label")
+        t = m.Tag(name=name[:120], kind="label", group=(group or None))
         session.add(t)
         session.flush()
     return t
@@ -323,23 +371,35 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
 def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
     d = _doc(ctx.session, p.id)
     sug = {k: v for k, v in (d.suggestions or {}).items() if not k.startswith("_") and (not p.keys or k in p.keys)}
+    if p.keys and "tags" not in p.keys and any(k.startswith("tag:") for k in p.keys):
+        wanted = {k[4:] for k in p.keys if k.startswith("tag:")}
+        sug["tags"] = [t for t in (d.suggestions or {}).get("tags", []) if isinstance(t, dict) and t.get("name") in wanted]
     upd: dict = {"id": d.id}
     fields: dict = {}
     for k, v in sug.items():
+        if k == "tags" or not isinstance(v, dict):
+            continue
         val = v.get("value")
         if k in ("title", "doc_type", "correspondent", "currency"):
             upd[k] = str(val)
         elif k in ("doc_date", "due_date", "amount"):
             upd[k] = val
-        elif k == "tags":
+        elif k == "tags" or not isinstance(v, dict):
             continue
         else:
             fields[k] = val
     if fields:
         upd["fields"] = fields
     out = update_document(ctx, s.UpdateIn.model_validate(upd))
-    if "tags" in sug and isinstance(sug["tags"].get("value"), list):
-        out = tag_document(ctx, s.TagChangeIn(id=d.id, add=[str(t) for t in sug["tags"]["value"] if t]))
+    tag_sug = sug.get("tags")
+    if isinstance(tag_sug, list) and tag_sug:
+        by_group: dict = {}
+        for t in tag_sug:
+            if isinstance(t, dict) and t.get("name"):
+                by_group.setdefault(t.get("group"), []).append(t["name"])
+        for group, names in by_group.items():
+            src = "rule" if all(x.get("source") == "rule" for x in tag_sug if x.get("name") in names) else "ai"
+            out = tag_document(ctx, s.TagChangeIn(id=d.id, add=names, group=group, source=src))
     return out
 
 
@@ -365,11 +425,14 @@ def unfile_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
          output=s.DocumentDetail, method="POST", path="/documents/{id}/tags", kind="write")
 def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
     d = _doc(ctx.session, p.id)
+    source = p.source or ("erp" if ctx.actor.lower().startswith("erp") else "ai" if ctx.via == "mcp" else "user")
     have = {t.id for t in d.tags}
     for name in p.add:
-        t = _tag_by_name(ctx.session, name)
+        t = _tag_by_name(ctx.session, name, group=p.group)
         if t.id not in have:
-            d.tags.append(t)
+            ctx.session.add(m.DocumentTag(document_id=d.id, tag_id=t.id, source=source))
+            ctx.session.flush()
+            ctx.session.expire(d, ["tags"])
             have.add(t.id)
     for name in p.remove:
         t = _tag_by_name(ctx.session, name, create=False)
@@ -441,7 +504,7 @@ def reread_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
          output=s.DocumentDetail, method="POST", path="/documents/{id}/suggest", kind="write")
 def suggest_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d = _doc(ctx.session, p.id)
-    d.suggestions = suggest.suggest(d.text or "")
+    d.suggestions = suggest.suggest(d.text or "", pool(ctx.session))
     return detail(d)
 
 
@@ -472,7 +535,7 @@ def page_image(ctx: Context, p: s.PageIn) -> s.PageOut:
 def set_text(ctx: Context, p: s.SetTextIn) -> s.DocumentDetail:
     d = _doc(ctx.session, p.id)
     d.text, d.text_source = p.text[:1_000_000], p.source[:20]
-    d.suggestions = suggest.suggest(d.text)
+    d.suggestions = suggest.suggest(d.text, pool(ctx.session))
     audit(ctx.session, ctx.actor, "set_text", d.id, {"source": p.source, "chars": len(p.text), "via": ctx.via})
     search.index(ctx.session, d)
     from . import semantic
@@ -502,7 +565,7 @@ def list_tags(ctx: Context, p: s.Empty) -> s.TagList:
 def create_tag(ctx: Context, p: s.TagIn) -> s.TagOut:
     if p.kind not in ("label", "status"):
         raise CommandError("kind is label or status.")
-    t = m.Tag(name=p.name.strip()[:120], kind=p.kind, color=p.color, parent_id=p.parent_id)
+    t = m.Tag(name=p.name.strip()[:120], kind=p.kind, color=p.color, parent_id=p.parent_id, group=p.group, match=p.match, matching=p.matching)
     ctx.session.add(t)
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "tag_create", None, {"name": t.name})
@@ -518,7 +581,25 @@ def update_tag(ctx: Context, p: s.TagUpdateIn) -> s.TagOut:
         t.name = p.name.strip()[:120]
     if p.color:
         t.color = p.color
+    for k in ("group", "match", "matching"):
+        if getattr(p, k) is not None:
+            setattr(t, k, getattr(p, k) or None if k != "matching" else getattr(p, k))
     return _tag(t)
+
+
+@command("correspondent.update", "Rename a correspondent or set its matching (words, regex, auto)", input=s.MatchIn,
+         output=s.NamedOut, method="PATCH", path="/correspondents/{id}", kind="write")
+def update_correspondent(ctx: Context, p: s.MatchIn) -> s.NamedOut:
+    c = ctx.session.get(m.Correspondent, p.id)
+    if c is None:
+        raise CommandError("Correspondent not found.", 404)
+    if p.name:
+        c.name = p.name.strip()[:200]
+    if p.match is not None:
+        c.match = p.match or None
+    if p.matching:
+        c.matching = p.matching
+    return s.NamedOut(id=c.id, name=c.name, match=c.match, matching=c.matching)
 
 
 @command("tag.delete", "Delete a tag (documents keep everything else)", input=s.IdIn, output=s.Ok, method="DELETE", path="/tags/{id}", kind="propose")
@@ -617,7 +698,7 @@ def list_tasks(ctx: Context, p: s.Empty) -> s.DocumentList:
 
 @command("correspondent.list", "All correspondents", input=s.Empty, output=s.NamedList, method="GET", path="/correspondents")
 def list_correspondents(ctx: Context, p: s.Empty) -> s.NamedList:
-    return s.NamedList(items=[s.NamedOut(id=c.id, name=c.name) for c in ctx.session.scalars(select(m.Correspondent).order_by(m.Correspondent.name))])
+    return s.NamedList(items=[s.NamedOut(id=c.id, name=c.name, match=c.match, matching=c.matching or "auto") for c in ctx.session.scalars(select(m.Correspondent).order_by(m.Correspondent.name))])
 
 
 @command("doc_type.list", "All document types", input=s.Empty, output=s.NamedList, method="GET", path="/doc-types")

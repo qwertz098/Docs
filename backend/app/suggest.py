@@ -70,6 +70,56 @@ def rules(text: str) -> dict:
     return {k: v for k, v in out.items() if v not in (None, "")}
 
 
+# --- matching against the existing pool (Paperless-ngx style), works without a language model ------------------
+
+_WORD = re.compile(r"[a-zäöüß0-9][a-zäöüß0-9-]{2,}")
+
+
+def words(text: str) -> set[str]:
+    return set(_WORD.findall(_fold(text)))
+
+
+def matches(item: dict, text_folded: str, text_words: set[str]) -> bool:
+    """item: {name, match, matching}. `auto` uses the learned words of the item (`learned`), else its name."""
+    how, pattern = item.get("matching") or "auto", (item.get("match") or "").strip()
+    if how == "none":
+        return False
+    if how == "regex":
+        try:
+            return bool(pattern) and re.search(pattern, text_folded, re.I) is not None
+        except re.error:
+            return False
+    if how == "exact":
+        return bool(pattern) and _fold(pattern) in text_folded
+    terms = [w for w in _fold(pattern).split() if w] if pattern else []
+    if how == "any":
+        return any(w in text_words or w in text_folded for w in terms)
+    if how == "all":
+        return bool(terms) and all(w in text_words or w in text_folded for w in terms)
+    # auto: the name itself, or enough of the words learned from documents that carry it
+    name = _fold(item["name"])
+    if len(name) >= 3 and re.search(r"(?<![a-zäöüß0-9])" + re.escape(name) + r"(?![a-zäöüß0-9])", text_folded):
+        return True
+    learned = item.get("learned") or []
+    return len(learned) >= 3 and len(text_words & set(learned)) >= max(3, len(learned) // 3)
+
+
+def from_pool(text: str, pool: dict) -> dict:
+    """Pick tags, correspondent and type from the pool by their rules."""
+    folded, ws = _fold(text), words(text)
+    out: dict = {}
+    tags = [{"name": t["name"], "group": t.get("group"), "existing": True, "source": "rule"} for t in pool.get("tags", []) if matches(t, folded, ws)]
+    if tags:
+        out["tags"] = tags
+    corr = [c for c in pool.get("correspondents", []) if matches(c, folded, ws)]
+    if corr:
+        out["correspondent"] = corr[0]["name"]
+    types = [d for d in pool.get("doc_types", []) if (d.get("matching") or "auto") != "auto" and matches(d, folded, ws)]
+    if types:
+        out["doc_type"] = types[0]["code"]
+    return out
+
+
 SYSTEM = (
     "You read one document (letter, invoice, contract, receipt, statement) for a document management system. "
     "Answer with ONE JSON object only: {\"title\":\"\",\"correspondent\":\"\",\"doc_type\":\"invoice|contract|letter|receipt|insurance|tax|payslip|other\","
@@ -101,9 +151,30 @@ def _found(text_folded: str, key: str, value) -> bool:
     return _fold(value).replace(" ", "") in text_folded.replace(" ", "")
 
 
-def llm(text: str) -> dict:
-    body = {"model": settings.llm_model, "temperature": 0, "max_tokens": 800, "chat_template_kwargs": {"enable_thinking": False},
-            "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text[:12000]}]}
+TAG_RULES = (
+    " For tags, correspondent and doc_type prefer the EXISTING entries listed below; propose a new one only when none fits, "
+    "and then mark it with \"new\": true. tags is a list of {\"name\":\"\",\"group\":\"\",\"new\":false}; group is the tag group "
+    "(e.g. area such as house, car, insurance). At most 5 tags."
+)
+
+
+def _pool_text(pool: dict) -> str:
+    groups: dict[str, list[str]] = {}
+    for t in pool.get("tags", []):
+        if t.get("kind") != "status":
+            groups.setdefault(t.get("group") or "-", []).append(t["name"])
+    lines = [f"Existing tags ({g}): " + ", ".join(sorted(n)[:80]) for g, n in groups.items()]
+    if pool.get("correspondents"):
+        lines.append("Existing correspondents: " + ", ".join(c["name"] for c in pool["correspondents"][:150]))
+    if pool.get("doc_types"):
+        lines.append("Existing document types: " + ", ".join(d["code"] for d in pool["doc_types"]))
+    return "\n".join(lines)
+
+
+def llm(text: str, pool: dict | None = None) -> dict:
+    system = SYSTEM.replace('"tags":[""]', '"tags":[{"name":"","group":"","new":false}]') + (TAG_RULES + "\n" + _pool_text(pool) if pool else "")
+    body = {"model": settings.llm_model, "temperature": 0, "max_tokens": 900, "chat_template_kwargs": {"enable_thinking": False},
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": text[:12000]}]}
     headers = {"Authorization": f"Bearer {settings.llm_api_key}"} if settings.llm_api_key else {}
     r = httpx.post(settings.llm_url.rstrip("/") + "/v1/chat/completions", json=body, headers=headers, timeout=300)
     r.raise_for_status()
@@ -112,21 +183,44 @@ def llm(text: str) -> dict:
     return json.loads(raw[start:end + 1]) if start >= 0 < end else {}
 
 
-def suggest(text: str) -> dict:
-    """{field: {value, source: rules|llm, check: found|check}} plus notes."""
+def suggest(text: str, pool: dict | None = None) -> dict:
+    """{field: {value, source: rules|llm, check: found|check}}; tags as a list of {name, group, existing, source}.
+    The pool (existing tags, correspondents, types) comes first; the language model, if set up, may add new ones."""
     folded = _fold(text or "")
     out: dict = {}
     for k, v in rules(text or "").items():
         out[k] = {"value": v, "source": "rules", "check": "found" if _found(folded, k, v) else "check"}
+    pool = pool or {}
+    picked = from_pool(text or "", pool)
+    for k in ("correspondent", "doc_type"):
+        if k in picked:
+            out[k] = {"value": picked[k], "source": "rule", "check": "found"}
+    tags: list[dict] = picked.get("tags", [])
+    existing = {_fold(t["name"]): t for t in pool.get("tags", [])}
     notes = []
     if settings.llm_url and len((text or "").strip()) >= 20:
         try:
-            for k, v in llm(text).items():
+            for k, v in llm(text, pool).items():
                 if v in (None, "", [], 0):
+                    continue
+                if k == "tags":
+                    for t in v if isinstance(v, list) else []:
+                        name = (t.get("name") if isinstance(t, dict) else str(t) or "").strip()
+                        if not name or any(_fold(x["name"]) == _fold(name) for x in tags):
+                            continue
+                        known = existing.get(_fold(name))
+                        tags.append({"name": known["name"] if known else name, "group": (known or {}).get("group") or (t.get("group") if isinstance(t, dict) else None),
+                                     "existing": bool(known), "source": "llm"})
+                    continue
+                if k == "correspondent":
+                    known = next((c["name"] for c in pool.get("correspondents", []) if _fold(c["name"]) == _fold(v)), None)
+                    out[k] = {"value": known or v, "source": "llm", "check": "found" if _found(folded, k, v) else "check", "existing": bool(known)}
                     continue
                 out[k] = {"value": v, "source": "llm", "check": "found" if _found(folded, k, v) else "check"}
         except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
             notes.append(f"Language model not usable: {exc}")
+    if tags:
+        out["tags"] = tags[:8]
     if notes:
         out["_notes"] = notes
     return out

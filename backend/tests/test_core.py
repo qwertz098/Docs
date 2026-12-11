@@ -138,3 +138,23 @@ def test_semantic_search_and_ask_with_fake_embeddings(client, monkeypatch):
     assert hits["items"][0]["id"] == a["id"]
     ask = client.post(f"{API}/ask", json={"question": "Was kostet mein Auto?"}).json()
     assert ask["model"] is False and ask["sources"][0]["id"] == a["id"]
+
+
+def test_tagging_from_pool_rules_learned_and_erp_source(client):
+    tags = client.post(f"{API}/tags", json={"name": "Auto", "group": "Bereich", "matching": "any", "match": "kfz fahrzeug"}).json()
+    assert tags["group"] == "Bereich"
+    client.post(f"{API}/tags", json={"name": "Lieferschein", "group": "ERP", "matching": "none"})
+    d = upload(client, "kfz.txt", b"HDI Versicherung KFZ-Haftpflicht fuer Ihr Fahrzeug", "text/plain")
+    sug = d["suggestions"]["tags"]
+    assert {"name": "Auto", "group": "Bereich", "existing": True, "source": "rule"} in sug
+    r = client.post(f"{API}/documents/{d['id']}/apply-suggestions", json={"keys": ["tag:Auto"]}).json()
+    assert [(t["name"], t["source"]) for t in r["tags"]] == [("Auto", "rule")]
+    # learned: two documents of a correspondent teach its words
+    for n in (1, 2):
+        x = upload(client, f"spk{n}.txt", f"Sparkasse Kontoauszug Girokonto Nummer {n} Saldo Buchungen Monat".encode(), "text/plain")
+        client.patch(f"{API}/documents/{x['id']}", json={"correspondent": "Sparkasse"})
+    y = upload(client, "spk3.txt", b"Kontoauszug Girokonto Saldo Buchungen Dezember", "text/plain")
+    assert y["suggestions"]["correspondent"]["value"] == "Sparkasse"
+    # the ERP tags over the API; Docs shows where it came from
+    e = client.post(f"{API}/documents/{y['id']}/tags", json={"add": ["Lieferschein"]}, headers={"X-Docs-Actor": "erp"}).json()
+    assert [(t["name"], t["group"], t["source"]) for t in e["tags"]] == [("Lieferschein", "ERP", "erp")]
