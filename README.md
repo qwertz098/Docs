@@ -347,6 +347,13 @@ Docs" on, the agent reaches Docs' MCP tools through a second socket that takes o
 asking person, changes only as proposals). Without Compose (development, `start.bat`) the agent runs as a child
 process of Docs with its home in the data folder; Docs logs that this is less isolated.
 
+The agents get no shell, files, web or sub-agents of their own, only Docs' MCP tools: Claude Code per session; for
+Codex and OpenCode Docs writes fixed settings into their home before every start (Codex `~/.codex/config.toml`:
+shell, image, sub-agent and app tools off, web search disabled, started read-only; OpenCode
+`~/.config/opencode/opencode.json`: every tool denied except `docs_*`), and it refuses every permission request that
+is not for one of its own tools. Settings › AI asks the installed agent what it would offer the model and warns where
+that cannot be confirmed (an adapter version Docs has not checked, a tool still offered, an own agent command).
+
 ## Configuration
 
 Everything is in [`.env.example`](.env.example) with comments. The most used:

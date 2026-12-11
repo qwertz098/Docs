@@ -121,6 +121,10 @@ Two reviews of the prototype were worked through before the release; in short:
   channel becomes a command line or an environment variable. The agent reaches Docs' MCP tools only through a second
   socket that takes nothing but the short-lived agent token, with the rights of the asking person (groups included).
   Without Compose it still runs inside Docs, logged as less isolated and shown on Settings › AI.
+- Codex and OpenCode are restricted like Claude Code: no shell, files, web or sub-agents of their own, only Docs' MCP
+  tools. Docs writes their fixed settings before every start (relay included, never from the channel), starts Codex
+  read-only and checks its session mode, refuses every permission request not for Docs' own tools (also when a title
+  imitates one), and Settings › AI warns where it cannot confirm the restriction (version, tools offered, own command).
 
 ### Operation
 

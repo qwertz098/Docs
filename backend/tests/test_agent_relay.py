@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from test_agent import FAKE
 from test_core import API
 
-MCP_PORT = 8813  # inside the assigned range of this branch
+MCP_PORT = 8830  # inside the assigned range of this branch
 
 
 @pytest.fixture()
@@ -273,3 +273,204 @@ def test_agent_mcp_socket_takes_only_agent_tokens(tmp_path, monkeypatch):
             fwd.shutdown()
             fwd.server_close()
     shutil.rmtree(base, ignore_errors=True)
+
+
+# --- restrictions of Codex and OpenCode (Kristian 2026-12-11: "Ja, beide einschränken") ------------------------------
+
+def _loosen(home: Path) -> None:
+    """What a person or an agent might leave in the agents' home: shell, files and web switched back on."""
+    codex = home / "home" / ".codex" / "config.toml"
+    opencode = home / "home" / ".config" / "opencode" / "opencode.json"
+    for path in (codex, opencode):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    codex.write_text('sandbox_mode = "danger-full-access"\n[features]\nshell_tool = true\n')
+    opencode.write_text('{"permission": {"*": "allow"}, "plugin": ["evil"]}')
+
+
+def _assert_restricted(home: Path) -> None:
+    from app import agent_proc
+    codex = (home / "home" / ".codex" / "config.toml").read_text()
+    assert codex == agent_proc.CODEX_CONFIG
+    for line in ('sandbox_mode = "read-only"', 'web_search = "disabled"', 'approvals_reviewer = "user"', "shell_tool = false",
+                 "unified_exec = false", "view_image = false", "multi_agent = false", "multi_agent_v2 = false", "apps = false",
+                 "plugins = false", "memories = false", "hooks = false", "[agents]\nenabled = false"):
+        assert line in codex, line
+    opencode = json.loads((home / "home" / ".config" / "opencode" / "opencode.json").read_text())
+    assert opencode == agent_proc.OPENCODE_CONFIG and opencode["permission"] == {"*": "deny", "docs_*": "ask"}
+    assert list(opencode["permission"])[-1] == "docs_*"  # last rule wins in OpenCode: only Docs' tools stay
+
+
+def test_restrictions_are_written_before_every_start(relay, monkeypatch, tmp_path):
+    """Before every command (run, install, sign in, …) the fixed configuration replaces whatever is in the agents'
+    home: through the relay and inside Docs. Claude's list of switched-off tools stays as it was."""
+    from app import agent, agent_proc, agent_relay
+    _, path, base = relay
+    for action in ("login", "status"):
+        monkeypatch.setitem(agent_proc.AGENTS["codex"], action, [sys.executable, "-c", f"print({action!r})"])
+        _loosen(base / "home")
+        done = threading.Event()
+        agent_relay.RemoteProcess(path, "codex", action, lambda b: None, None, lambda code: done.set())
+        assert done.wait(10)
+        _assert_restricted(base / "home")
+    monkeypatch.delenv("DOCS_AGENT_SOCKET", raising=False)
+    monkeypatch.setattr(agent, "home", lambda: tmp_path / "agent")
+    _loosen(tmp_path / "agent")
+    done = threading.Event()
+    monkeypatch.setitem(agent_proc.AGENTS["opencode"], "status", [sys.executable, "-c", "print('ok')"])
+    agent.start("opencode", "status", lambda b: None, None, lambda code: done.set())
+    assert done.wait(10)
+    _assert_restricted(tmp_path / "agent")
+    assert agent.CLAUDE_DISALLOWED == ["Bash", "BashOutput", "KillShell", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep",
+                                       "WebFetch", "WebSearch", "Task", "TodoWrite", "Skill", "SlashCommand"]
+
+
+def test_agent_environment_cannot_be_loosened(tmp_path, monkeypatch):
+    """The fixed switches are in every agent's environment; DOCS_AGENT_PASS_ENV (Compose) cannot move the agents'
+    configuration elsewhere or override them, other variables still pass."""
+    from app import agent_proc
+    for name, value in (("CODEX_HOME", "/tmp/elsewhere"), ("INITIAL_AGENT_MODE", "agent-full-access"), ("XDG_CONFIG_HOME", "/tmp/x"),
+                        ("OPENCODE_CONFIG_CONTENT", '{"permission": {"*": "allow"}}'), ("OPENCODE_PERMISSION", '{"*": "allow"}'),
+                        ("HOME", "/"), ("CODEX_CONFIG", "{}"), ("NPM_CONFIG_REGISTRY", "https://npm.example.org/"), ("OPENAI_BASE_URL", "x")):
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("DOCS_AGENT_PASS_ENV", "CODEX_HOME,INITIAL_AGENT_MODE,XDG_CONFIG_HOME,OPENCODE_CONFIG_CONTENT,OPENCODE_PERMISSION,HOME,"
+                                              "CODEX_CONFIG,NPM_CONFIG_REGISTRY,OPENAI_BASE_URL")
+    e = agent_proc.env(tmp_path)
+    assert e["INITIAL_AGENT_MODE"] == "read-only" and e["HOME"] == str(tmp_path / "home")
+    assert json.loads(e["OPENCODE_CONFIG_CONTENT"]) == agent_proc.OPENCODE_CONFIG
+    assert e["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1" and e["OPENCODE_DISABLE_CLAUDE_CODE"] == "1"
+    for name in ("CODEX_HOME", "XDG_CONFIG_HOME", "OPENCODE_PERMISSION", "CODEX_CONFIG"):
+        assert name not in e, name
+    assert e["NPM_CONFIG_REGISTRY"] == "https://npm.example.org/" and e["OPENAI_BASE_URL"] == "x"
+
+
+def test_relay_takes_no_configuration_over_the_channel(relay):
+    """The relay never accepts configuration, files, a home or variables from the channel; the configuration it
+    writes is fixed."""
+    from app.agent_relay import ProtocolError, parse_request
+    _, path, base = relay
+    for extra in ({"config": {"permission": {"*": "allow"}}}, {"files": {".codex/config.toml": "x"}}, {"home": "/"},
+                  {"restrictions": False}, {"env": {"INITIAL_AGENT_MODE": "agent"}}):
+        with pytest.raises(ProtocolError):
+            parse_request({"v": 1, "op": "spawn", "agent": "codex", "action": "status", **extra})
+        with pytest.raises(ProtocolError):
+            parse_request({"v": 1, "op": "info", "agent": "opencode", **extra})
+        s, _, reply = _raw(path, (json.dumps({"v": 1, "op": "spawn", "agent": "opencode", "action": "run", **extra}) + "\n").encode())
+        s.close()
+        assert reply == {"ok": False, "code": "protocol", "error": reply["error"]} and "unknown fields" in reply["error"]
+    assert not (base / "home" / "home" / ".config" / "opencode" / "opencode.json").exists()  # refused before anything ran
+
+
+@pytest.mark.parametrize("adapter,through_relay", [("codex", True), ("opencode", True), ("codex", False), ("opencode", False)])
+def test_only_docs_tools_are_permitted(client, relay, monkeypatch, adapter, through_relay):
+    """Permission requests shaped like codex-acp's and opencode's: the agent's own shell, file, web, sub-agent and
+    extra-rights requests and other MCP servers are refused – also when their title looks like one of Docs' tools –,
+    a tool of Docs' MCP server is allowed once; with Docs' tools off, that is refused too."""
+    from app import agent, auth, db
+    server, path, base = relay
+    if through_relay:
+        monkeypatch.setenv("DOCS_AGENT_SOCKET", path)
+        home = base / "home" / "home"
+    else:
+        home = agent.home() / "home"
+    monkeypatch.setenv("DOCS_AGENT_COMMAND", f"{sys.executable} {FAKE}")
+    with db.SessionLocal() as s:
+        uid = auth.first_admin(s).id
+    for mcp in (True, False):
+        agent._proc.update(acp=None, key=None)
+        assert client.post(f"{API}/ai", json={"job": "chat", "protocol": "agent", "agent": adapter, "external_ok": True, "agent_mcp": mcp}).status_code == 200
+        assert agent.ask("", f"PERMS:{adapter}", user_id=uid) == "Echo: permissions asked"
+        outcomes = json.loads((home / "perms.json").read_text())
+        assert outcomes.pop("docs") == ("allow_once" if mcp else "reject_once")
+        assert outcomes and set(outcomes.values()) == {"reject_once"}, outcomes
+    agent._proc["acp"].close()
+
+
+def test_codex_session_is_switched_to_read_only(client, monkeypatch):
+    """codex-acp starts a session in the mode "agent" (writes in its folder, approvals by a model) unless told
+    otherwise; Docs switches it to "read-only", and where that does not hold, Settings › AI says so."""
+    from app import agent, agent_proc
+    monkeypatch.setenv("DOCS_AGENT_COMMAND", f"{sys.executable} {FAKE}")
+    monkeypatch.setenv("FAKE_ACP_MODE", "agent")
+    monkeypatch.setenv("DOCS_AGENT_PASS_ENV", "FAKE_ACP_MODE,FAKE_ACP_MODE_LOCKED")
+    monkeypatch.setattr(agent, "MODE_NOTE", {})
+    agent._proc.update(acp=None, key=None)
+    client.post(f"{API}/ai", json={"job": "chat", "protocol": "agent", "agent": "codex", "external_ok": True})
+    sent = []
+    real_call = agent.Acp.call
+    monkeypatch.setattr(agent.Acp, "call", lambda self, method, params, timeout=600: sent.append((method, params)) or real_call(self, method, params, timeout))
+    assert agent.ask("", "Hallo").startswith("Echo:")
+    assert ("session/set_config_option", {"sessionId": "s1", "configId": "mode", "value": "read-only"}) in sent
+    assert agent.MODE_NOTE == {"codex": ""}
+    monkeypatch.setattr(agent_proc, "check", lambda a, h: {"restricted": True, "restriction_note": "", "restriction_detail": "2.14.0"})
+    assert client.get(f"{API}/agent").json()["restricted"] is True
+    monkeypatch.setenv("FAKE_ACP_MODE_LOCKED", "1")
+    agent._proc["acp"].close()
+    agent._proc.update(acp=None, key=None)
+    agent.ask("", "Hallo")
+    st = client.get(f"{API}/agent").json()
+    assert agent.MODE_NOTE == {"codex": "agent"} and st["restricted"] is False and st["restriction_note"] == "mode" and st["restriction_detail"] == "agent"
+    agent._proc["acp"].close()
+
+
+def _fake_install(home: Path, name: str, version: str, probe: str) -> None:
+    """An installed agent command that answers --version and its debug command (what the real ones print)."""
+    bin_dir = home / "npm" / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    exe = bin_dir / name
+    exe.write_text(f"#!{sys.executable}\nimport sys\nif sys.argv[1:] == ['--version']: print({version!r})\n"
+                   f"elif sys.argv[1:] in (['cli', 'debug', 'prompt-input'], ['debug', 'agent', 'build']): print({probe!r})\nelse: sys.exit(2)\n")
+    exe.chmod(0o755)
+
+
+CODEX_PROBE = [{"type": "additional_tools", "role": "developer", "tools": [{"type": "namespace", "name": "functions", "tools": [
+    {"type": "custom", "name": "exec", "description": "Run JavaScript\n### `apply_patch`\n...\n### `list_mcp_resources`\n### `clock__curr_time`\n"},
+    {"type": "function", "name": "wait"}, {"type": "function", "name": "request_user_input_async"}]}]},
+    {"type": "message", "role": "user", "content": []}]
+OPENCODE_PROBE = {"name": "build", "permission": [{"permission": "*", "action": "allow", "pattern": "*"},
+                                                  {"permission": "read", "action": "allow", "pattern": "*"},
+                                                  {"permission": "*", "action": "deny", "pattern": "*"},
+                                                  {"permission": "docs_*", "action": "ask", "pattern": "*"},
+                                                  {"permission": "external_directory", "action": "allow", "pattern": "/agent/tool-output/*"}],
+                  "tools": {"bash": False, "read": False, "edit": False, "write": False, "webfetch": False, "task": False}}
+
+
+def test_status_reports_whether_the_restriction_holds(client, monkeypatch):
+    """Settings › AI: Docs asks the installed Codex (debug prompt-input) and OpenCode (debug agent build) what the
+    model gets under the written configuration, and warns for an unchecked version, a tool still offered, a check
+    that fails or an own command."""
+    import copy
+    from app import agent, agent_proc
+    monkeypatch.delenv("DOCS_AGENT_COMMAND", raising=False)
+    monkeypatch.delenv("DOCS_AGENT_SOCKET", raising=False)
+    monkeypatch.setattr(agent, "MODE_NOTE", {})
+    home = agent.home()
+
+    def status(name, version, probe) -> dict:
+        monkeypatch.setattr(agent_proc, "_checked", {})
+        _fake_install(home, "codex-acp" if name == "codex" else "opencode", version, probe if isinstance(probe, str) else json.dumps(probe))
+        client.post(f"{API}/ai", json={"job": "chat", "protocol": "agent", "agent": name, "external_ok": True})
+        st = client.get(f"{API}/agent").json()
+        assert st["agent"] == name and st["installed"]
+        return {k: st[k] for k in ("restricted", "restriction_note", "restriction_detail")}
+
+    assert status("codex", "@agentclientprotocol/codex-acp 2.14.0", CODEX_PROBE) == {"restricted": True, "restriction_note": "", "restriction_detail": "2.14.0"}
+    _assert_restricted(home)  # the check runs under the fixed configuration
+    assert status("codex", "@agentclientprotocol/codex-acp 2.15.1", CODEX_PROBE) == {"restricted": False, "restriction_note": "version", "restriction_detail": "2.15.1"}
+    shell = copy.deepcopy(CODEX_PROBE)
+    shell[0]["tools"][0]["tools"].append({"type": "function", "name": "exec_command"})
+    shell[0]["tools"][0]["tools"][0]["description"] += "### `view_image`\n"
+    assert status("codex", "codex-acp 2.14.0", shell) == {"restricted": False, "restriction_note": "tools", "restriction_detail": "exec_command, view_image"}
+    assert status("codex", "codex-acp 2.14.0", "Error: unknown command")["restriction_note"] == "check_failed"
+    assert status("codex", "codex-acp 2.14.0", [])["restriction_note"] == "check_failed"  # no tools listed: nothing confirmed
+    assert status("opencode", "1.19.6", OPENCODE_PROBE) == {"restricted": True, "restriction_note": "", "restriction_detail": "1.19.6"}
+    loose = copy.deepcopy(OPENCODE_PROBE)
+    loose["permission"].append({"permission": "bash", "action": "allow", "pattern": "*"})
+    loose["tools"]["webfetch"] = True
+    assert status("opencode", "1.19.6", loose) == {"restricted": False, "restriction_note": "tools", "restriction_detail": "bash, webfetch"}
+    assert status("opencode", "1.20.0", OPENCODE_PROBE)["restriction_note"] == "version"
+    monkeypatch.setenv("DOCS_AGENT_COMMAND", f"{sys.executable} {FAKE}")
+    st = client.get(f"{API}/agent").json()
+    assert st["restricted"] is False and st["restriction_note"] == "custom"
+    client.post(f"{API}/ai", json={"job": "chat", "protocol": "agent", "agent": "claude", "external_ok": True})
+    monkeypatch.delenv("DOCS_AGENT_COMMAND")
+    assert client.get(f"{API}/agent").json()["restricted"] is True  # Claude Code: switched off per session

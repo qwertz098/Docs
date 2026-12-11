@@ -3,15 +3,19 @@ chat job instead of an API (Kristian 2026-12-11: "mir geht es darum das abo und 
 
 Pattern from SolidCraft (docs/design/in-app-agent-chat.md): Docs speaks ACP (Agent Client Protocol, JSON-RPC 2.0 over
 stdin/stdout) with the agent. Docs holds no key: the agent keeps its own login in its home folder (~/.claude, ~/.codex,
-…). It gets no file system and no terminal from Docs; Claude's own shell, file and web tools are switched off; with
-`mcp` on it gets Docs' MCP server (as the asking person, with a short-lived agent token) and nothing else.
+…). It gets no file system and no terminal from Docs, and its own shell, file, web and sub-agent tools are switched off
+(Kristian 2026-12-11: "Ja, beide einschränken"): Claude Code per session (CLAUDE_DISALLOWED), Codex and OpenCode by
+fixed configuration files written before every start (`agent_proc.write_restrictions`); Codex's session mode is
+checked here. Every permission request that is not for a tool of Docs' own MCP server is refused. With `mcp` on it
+gets Docs' MCP server (as the asking person, with a short-lived agent token) and nothing else. Where Docs cannot
+confirm a restriction (unknown adapter version, a tool still offered), Settings › AI warns (`agent_proc.check`).
 
 Where the agent runs (S4):
 - DOCS_AGENT_SOCKET set (Compose, profile `agent`): in its own container without Docs' data, database or network to
   Docs. Docs asks the relay there (`agent_relay`) over a Unix socket to start one of the fixed commands; the agent
   reaches Docs' MCP endpoint through a second socket that takes only agent tokens.
 - otherwise (development, Windows without Docker): as a child process of Docs with its home in DOCS_DATA_DIR/agent.
-  Less isolated: Codex and OpenCode keep their own shell there, next to Docs' data. Logged as a warning.
+  Less isolated: next to Docs' data, with only the restrictions above between them. Logged as a warning.
 
 The agent packages are not part of Docs (the Claude Agent SDK is under Anthropic's own terms): the administration
 installs them from Settings › AI, which runs only the fixed commands of `agent_proc.AGENTS`. The same page shows their
@@ -85,7 +89,7 @@ def info(agent: str) -> dict:
         except (RelayDown, FileNotFoundError, NotAllowed) as exc:
             log.warning("agent relay: %s", exc)
             return {"node": False, "installed": {k: False for k in AGENTS}, "runnable": False, "version": None,
-                    "isolated": True, "reachable": False}
+                    "isolated": True, "reachable": False, "restricted": False, "restriction_note": "unreachable", "restriction_detail": ""}
     return {**agent_proc.info(agent, home()), "isolated": False, "reachable": True}
 
 
@@ -119,6 +123,7 @@ class Acp:
         self.lock = threading.Lock()
         self.replies: dict[int, queue.Queue] = {}
         self.chunks: dict[str, list[str]] = {}
+        self.tool_calls: dict[str, dict] = {}  # what the agent reported about each tool call (for permission requests)
         self.stderr: list[str] = []
         self._buf = b""
         self._err_buf = b""
@@ -179,15 +184,24 @@ class Acp:
             u = p.get("update", {})
             if u.get("sessionUpdate") == "agent_message_chunk" and (u.get("content") or {}).get("type") == "text":
                 self.chunks.setdefault(p.get("sessionId", ""), []).append(u["content"]["text"])
+            elif u.get("sessionUpdate") in ("tool_call", "tool_call_update") and isinstance(u.get("toolCallId"), str):
+                seen = self.tool_calls.setdefault(u["toolCallId"], {})
+                seen.update({k: u[k] for k in ("title", "kind", "rawInput", "name", "_meta") if u.get(k) not in (None, "")})
+                while len(self.tool_calls) > 500:
+                    self.tool_calls.pop(next(iter(self.tool_calls)))
         elif "id" in msg and msg.get("method"):
             self._answer(msg)
 
     def _answer(self, msg: dict) -> None:
         """Requests from the agent. Permissions: only tools of Docs' own MCP server (exactly the server named "docs" and
-        a tool it offers); files, shell and web are not offered."""
+        a tool it offers); everything else (the agent's shell, file edits, web, more rights) is refused. Files and a
+        terminal are not offered."""
         if msg["method"] == "session/request_permission":
             p = msg.get("params", {})
-            allow = bool(self.agent.get("mcp")) and docs_tool(p.get("toolCall") or {})
+            call = p.get("toolCall") if isinstance(p.get("toolCall"), dict) else {}
+            cid = call.get("toolCallId")
+            seen = self.tool_calls.get(cid) if isinstance(cid, str) else None
+            allow = bool(self.agent.get("mcp")) and docs_tool(call, seen)
             opt = next((o for o in p.get("options", []) if o.get("kind") == ("allow_once" if allow else "reject_once")), None)
             outcome = {"outcome": "selected", "optionId": opt["optionId"]} if opt else {"outcome": "cancelled"}
             self._send({"jsonrpc": "2.0", "id": msg["id"], "result": {"outcome": outcome}})
@@ -223,6 +237,8 @@ class Acp:
                 text = f"{system}\n\n---\n\n{text}"
             res = self.call("session/new", params, timeout=120)
             sid = res["sessionId"]
+            if self.agent["id"] == "codex":
+                self._read_only(sid, res)
             for opt in res.get("configOptions") or []:  # model chosen in Settings › AI, if the agent offers it
                 want = self.agent.get("model")
                 if opt.get("id") == "model" and want and want != opt.get("currentValue") and any(o.get("value") == want for o in opt.get("options", [])):
@@ -237,11 +253,30 @@ class Acp:
             self.call("session/prompt", {"sessionId": sid, "prompt": blocks}, timeout=timeout)
             return "".join(self.chunks.pop(sid, [])).strip()
 
+    def _read_only(self, sid: str, res: dict) -> None:
+        """Codex: the adapter sets sandbox and approvals per turn from the session mode (default "agent": writes in the
+        working folder, approvals reviewed by a model). Docs wants "read-only" (INITIAL_AGENT_MODE), where every edit,
+        command or network access comes to Docs as a permission request, and sets it when the session has another."""
+        opt = next((o for o in res.get("configOptions") or [] if isinstance(o, dict) and o.get("id") == "mode"), None)
+        current = opt.get("currentValue") if opt else (res.get("modes") or {}).get("currentModeId")
+        if current != "read-only" and opt and any(isinstance(o, dict) and o.get("value") == "read-only" for o in opt.get("options") or []):
+            try:
+                got = self.call("session/set_config_option", {"sessionId": sid, "configId": "mode", "value": "read-only"}, timeout=60)
+            except AcpError as exc:
+                log.warning("agent: could not switch Codex to read-only: %s", exc)
+            else:
+                new = next((o for o in (got or {}).get("configOptions") or [] if isinstance(o, dict) and o.get("id") == "mode"), None)
+                current = new.get("currentValue") if new else "read-only"
+        MODE_NOTE[self.agent["id"]] = "" if current == "read-only" else str(current or "?")
+        if MODE_NOTE[self.agent["id"]]:
+            log.warning("agent: Codex runs in mode %r, not read-only; its edits are not stopped by the sandbox.", current)
+
     def close(self) -> None:
         if self.alive():
             self.proc.terminate()
 
 
+MODE_NOTE: dict[str, str] = {}  # agent → the session mode seen when it was not the restricted one
 _proc: dict = {"acp": None, "key": None}
 _proc_lock = threading.Lock()
 
@@ -258,14 +293,29 @@ def _client(agent: dict) -> Acp:
         return c
 
 
-_TOOL_NAMES = (re.compile(r"mcp__docs__([A-Za-z0-9_]+)"), re.compile(r"docs[./:]([A-Za-z0-9_]+)"), re.compile(r"docs__([A-Za-z0-9_]+)"))
+# How the adapters name a tool of the MCP server "docs": Claude mcp__docs__x, Codex "docs: x" (with server and tool in
+# rawInput), OpenCode docs_x; docs.x, docs/x and docs__x as well.
+_TOOL_NAMES = (re.compile(r"mcp__docs__([A-Za-z0-9_]+)"), re.compile(r"docs[./:]\s?([A-Za-z0-9_]+)"), re.compile(r"docs__?([A-Za-z0-9_]+)"))
+# Kinds of the agent's own tools (ACP ToolKind). A call of these kinds is Docs' only when it names its MCP server.
+_OWN_KINDS = {"execute", "edit", "delete", "move", "read", "search", "fetch"}
 
 
-def docs_tool(call: dict) -> bool:
-    """True when a tool call names a tool of the MCP server "docs" exactly (mcp__docs__x, docs.x, docs/x, docs:x)."""
+def docs_tool(call: dict, seen: dict | None = None) -> bool:
+    """True when a tool call (with what the agent reported about it before, `seen`) is a tool of the MCP server "docs"
+    exactly. A call that names its MCP server in rawInput (Codex) must name "docs" and one of its tools; a shell,
+    file or web call never counts, whatever its title says."""
     from .commands import REGISTRY
     tools = {n.replace(".", "_") for n in REGISTRY if n != "proposal.decide"}
-    names = [call.get("title"), call.get("toolName"), call.get("name")]
+    call = {**(seen or {}), **{k: v for k, v in call.items() if v not in (None, "")}}
+    raw = call.get("rawInput")
+    if isinstance(raw, dict) and ("server" in raw or "serverName" in raw):
+        return raw.get("server", raw.get("serverName")) == "docs" and isinstance(raw.get("tool"), str) and raw["tool"] in tools
+    if call.get("kind") in _OWN_KINDS:
+        return False
+    # OpenCode titles a request with its input (a search query, a URL, a command): such a title names no tool
+    inputs = {v.strip() for v in raw.values() if isinstance(v, str)} if isinstance(raw, dict) else set()
+    title = call.get("title")
+    names = [None if isinstance(title, str) and title.strip() in inputs else title, call.get("toolName"), call.get("name")]
     meta = call.get("_meta") or {}
     for v in meta.values():
         if isinstance(v, dict):
@@ -378,6 +428,9 @@ class AgentOut(s.BaseModel):
     terminal: dict
     isolated: bool = s.Field(False, description="The agent runs in its own container (Compose profile agent), not inside Docs")
     reachable: bool = s.Field(True, description="With its own container: the container answers")
+    restricted: bool = s.Field(False, description="Docs confirmed that the agent has no shell, file, web or sub-agent tools of its own, only Docs' MCP server")
+    restriction_note: str = s.Field("", description="Why not: custom (own command), not_installed, unreachable, version (not checked), check_failed, tools (still offered), mode (Codex not read-only)")
+    restriction_detail: str = s.Field("", description="The version, the tools still offered or the mode")
 
 
 class AgentActionIn(s.BaseModel):
@@ -398,8 +451,11 @@ def agent_status(ctx: Context, p: s.Empty) -> AgentOut:
     a = selected()
     i = info(a["id"])
     agents = {k: {"label": v["label"], "models": v["models"], "installed": bool(i["installed"].get(k))} for k, v in AGENTS.items()}
+    restricted, note, detail = bool(i.get("restricted")), str(i.get("restriction_note", "")), str(i.get("restriction_detail", ""))
+    if restricted and MODE_NOTE.get(a["id"]):
+        restricted, note, detail = False, "mode", MODE_NOTE[a["id"]]
     return AgentOut(agent=a["name"], agents=agents, node=i["node"], installed=i["runnable"], version=i["version"], terminal=_term(),
-                    isolated=i["isolated"], reachable=i["reachable"])
+                    isolated=i["isolated"], reachable=i["reachable"], restricted=restricted, restriction_note=note, restriction_detail=detail)
 
 
 class TermOut(s.BaseModel):

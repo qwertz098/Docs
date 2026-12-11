@@ -117,7 +117,8 @@ services:
   # network to Docs – only its home volume (the agents' logins and packages) and the internet to its provider. Docs
   # starts the fixed agent commands through the relay in this container (socket in agent-socket, uid 10001 only); the
   # agent reaches Docs' MCP tools at http://127.0.0.1:8099/mcp/ inside this container, which the relay passes on to
-  # Docs' agent-only socket (short-lived agent token, proposals only). Codex and OpenCode keep their own shell here.
+  # Docs' agent-only socket (short-lived agent token, proposals only). Codex and OpenCode get fixed settings
+  # without shell, files and web before every start; Settings › AI warns where Docs cannot confirm them.
   agent:
     image: ${REGISTRY:-local}/docs-api:${TAG:-latest}-agent
     build:

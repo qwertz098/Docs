@@ -1,12 +1,13 @@
 """Agent relay: runs in its own container (Compose service `agent`) and starts the fixed agent commands for Docs.
 
-S4: the coding agents (Claude Code, Codex, OpenCode) keep their own shell and file tools in some cases; they must not
-run next to Docs' data. The agent container holds only its own home volume (the agents' logins and npm packages); it
+S4: the coding agents (Claude Code, Codex, OpenCode) are restricted to Docs' MCP tools (agent_proc.write_restrictions,
+agent.CLAUDE_DISALLOWED), but they are large programs with their own logins; they must not run next to Docs' data. The agent container holds only its own home volume (the agents' logins and npm packages); it
 has no /data, no database and no network to Docs. Docs and the relay share one small in-memory volume with two Unix
 sockets, both only for uid 10001 (directory 0700, socket 0600, and the peer's uid is checked):
 
   relay.sock  served here. Docs asks for an agent + action by name; only the commands of `agent_proc.AGENTS` run,
-              nothing from the channel becomes a command line or an environment variable.
+              nothing from the channel becomes a command line, an environment variable or configuration (the
+              agents' fixed configuration is written here before every start).
   mcp.sock    served by Docs: its MCP endpoint, only for the short-lived agent token (proposals only). The relay passes
               it on as http://127.0.0.1:<DOCS_AGENT_MCP_PORT>/mcp/ inside this container, the address the agent gets.
 
