@@ -25,9 +25,10 @@ Originals are never changed or re-encoded; every change is in a hash-chained log
 - [Import from Paperless-ngx and Papra](#import-from-paperless-ngx-and-papra)
 - [AI](#ai)
 - [Configuration](#configuration)
-- [In the Werkbank](#in-the-werkbank)
 - [Development](#development)
 - [Versions and images](#versions-and-images)
+- [Part of Werkbank](#part-of-werkbank)
+- [License](#license)
 
 ## What it does
 
@@ -338,14 +339,6 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 | `DOCS_PROXY_NET` / `DOCS_EDGE_NET` | `172.30.249` / `172.30.250` | the proxies' fixed networks, if those ranges are taken |
 | `DOCS_PUBLIC_URL` | – | the address people use (links in reminders) |
 
-## In the Werkbank
-
-Docs is one of the Werkbank apps and later also the file service behind MiniERP: it stores the ERP's files (versions,
-security check, text, preview, retention with deletion lock, access log), while the ERP stays owner of the business
-record. In the suite, the apps share one PostgreSQL server, and the Hub brings sign-in for all apps (OIDC), the
-address book and change notices. Docs runs alone just as well. Specification and decisions: `Docs.md` and
-`docs/decisions.md` in `qwertz098/Werkbank`.
-
 ## Development
 
 ```sh
@@ -378,6 +371,17 @@ ghcr.io/qwertz098/docs-api:0.1.0-agent   # with Node.js for the agent (subscript
 Use them with `REGISTRY=ghcr.io/qwertz098` and `TAG=0.1.0` in `.env` (`docker login ghcr.io` while the package is
 private); without them, `docker compose up` builds the image locally.
 
-## Licence
+## Part of Werkbank
 
-Private and proprietary for now; the licence of the standalone app is still open.
+Docs runs on its own; no other part is needed. It is also the document store of **Werkbank**, a suite by Kristian
+Krause for small engineering businesses: ERP, Plan, Risk, Manual, Time, Parts, the Assistant and the Hub (sign-in and
+the address book of the apps).
+
+With the ERP, invoices, delivery notes and the documents of articles and projects are filed in Docs; the ERP keeps a
+reference and a preview, Docs holds the file (versions, security check, text, retention). The apps talk to each other
+directly; the Hub is optional. Werkbank's other parts are distributed as ready programs and are not open source.
+
+## License
+
+Apache-2.0 – see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Licences of third-party components are listed in
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES).
