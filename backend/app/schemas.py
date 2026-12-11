@@ -199,11 +199,25 @@ class NamedOut(BaseModel):
     code: str | None = None
     match: str | None = None
     matching: str = "auto"
+    count: int | None = Field(None, description="Documents (not in the trash)")
+
+
+class NamedIn(BaseModel):
+    name: str
+    code: str | None = Field(None, description="Document types: short code, e.g. invoice (default: from the name)")
+    match: str | None = None
+    matching: str = Field("auto", description="none | any | all | exact | regex | auto")
+
+
+class MergeIn(BaseModel):
+    id: str = Field(description="The one that goes away")
+    into: str = Field(description="The one that stays; documents move there")
 
 
 class MatchIn(BaseModel):
     id: str
     name: str | None = None
+    code: str | None = None
     match: str | None = None
     matching: str | None = Field(None, description="none | any | all | exact | regex | auto")
 

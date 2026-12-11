@@ -225,3 +225,31 @@ def test_invoice_to_pay_workflow_with_mail_link(client, monkeypatch):
     assert {"paid"} <= {t["name"] for t in done["tags"]} and not {"unpaid", "todo"} & {t["name"] for t in done["tags"]}
     assert done["fields"]["paid_on"] == date.today().isoformat()
     assert client.post(f"/act/{token[:-2]}xx").status_code == 410
+
+
+def test_filing_settings_merge_and_delete(client):
+    a = upload(client, "a.pdf", pdf_with_text("HDI Versicherung AG\nBeitragsrechnung"))
+    b = upload(client, "b.pdf", pdf_with_text("HDI Versicherung\nPolice"))
+    hdi = client.post(f"{API}/correspondents", json={"name": "HDI", "matching": "any", "match": "hdi"}).json()
+    other = client.post(f"{API}/correspondents", json={"name": "HDI Versicherung AG"}).json()
+    assert client.post(f"{API}/correspondents", json={"name": "hdi"}).status_code == 409
+    assert client.post(f"{API}/correspondents", json={"name": "X", "matching": "regex", "match": "("}).status_code == 400
+    client.patch(f"{API}/documents/{a['id']}", json={"id": a["id"], "correspondent": "HDI Versicherung AG"})
+    r = client.post(f"{API}/correspondents/{other['id']}/merge", json={"id": other["id"], "into": hdi["id"]})
+    assert r.status_code == 200 and r.json()["count"] == 1
+    assert client.get(f"{API}/documents/{a['id']}").json()["correspondent"] == "HDI"
+    # tags: merge KFZ into Auto, status tags stay
+    client.post(f"{API}/documents/{a['id']}/tags", json={"add": ["KFZ"]})
+    client.post(f"{API}/documents/{b['id']}/tags", json={"add": ["KFZ", "Auto"]})
+    tags = {t["name"]: t for t in client.get(f"{API}/tags").json()["items"]}
+    r = client.post(f"{API}/tags/{tags['KFZ']['id']}/merge", json={"id": tags["KFZ"]["id"], "into": tags["Auto"]["id"]})
+    assert r.status_code == 200
+    tags = {t["name"]: t for t in client.get(f"{API}/tags").json()["items"]}
+    assert "KFZ" not in tags and tags["Auto"]["count"] == 2
+    assert client.delete(f"{API}/tags/{tags['todo']['id']}").status_code == 409
+    # document types: create with code, delete keeps documents
+    dt = client.post(f"{API}/doc-types", json={"name": "Kontoauszug", "matching": "any", "match": "kontoauszug"}).json()
+    assert dt["code"] == "kontoauszug"
+    assert client.delete(f"{API}/doc-types/{dt['id']}").status_code == 200
+    assert client.delete(f"{API}/correspondents/{hdi['id']}").status_code == 200
+    assert client.get(f"{API}/documents/{a['id']}").json()["correspondent"] is None

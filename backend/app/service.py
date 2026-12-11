@@ -611,29 +611,39 @@ def update_tag(ctx: Context, p: s.TagUpdateIn) -> s.TagOut:
     return _tag(t)
 
 
-@command("correspondent.update", "Rename a correspondent or set its matching (words, regex, auto)", input=s.MatchIn,
-         output=s.NamedOut, method="PATCH", path="/correspondents/{id}", kind="write")
-def update_correspondent(ctx: Context, p: s.MatchIn) -> s.NamedOut:
-    c = ctx.session.get(m.Correspondent, p.id)
-    if c is None:
-        raise CommandError("Correspondent not found.", 404)
-    if p.name:
-        c.name = p.name.strip()[:200]
-    if p.match is not None:
-        c.match = p.match or None
-    if p.matching:
-        c.matching = p.matching
-    return s.NamedOut(id=c.id, name=c.name, match=c.match, matching=c.matching)
-
-
 @command("tag.delete", "Delete a tag (documents keep everything else)", input=s.IdIn, output=s.Ok, method="DELETE", path="/tags/{id}", kind="propose")
 def delete_tag(ctx: Context, p: s.IdIn) -> s.Ok:
     t = ctx.session.get(m.Tag, p.id)
     if t is None:
         raise CommandError("Tag not found.", 404)
+    if t.kind == "status":
+        raise CommandError("Status tags stay (tasks and workflows use them).", 409)
     ctx.session.delete(t)
     audit(ctx.session, ctx.actor, "tag_delete", None, {"name": t.name})
     return s.Ok()
+
+
+@command("tag.merge", "Merge two tags (documents carry the one that stays)", input=s.MergeIn, output=s.TagOut, method="POST",
+         path="/tags/{id}/merge", kind="propose")
+def merge_tag(ctx: Context, p: s.MergeIn) -> s.TagOut:
+    a, b = ctx.session.get(m.Tag, p.id), ctx.session.get(m.Tag, p.into)
+    if a is None or b is None or a.id == b.id:
+        raise CommandError("Tag not found.", 404)
+    if a.kind == "status":
+        raise CommandError("Status tags stay (tasks and workflows use them).", 409)
+    have = set(ctx.session.scalars(select(m.DocumentTag.document_id).where(m.DocumentTag.tag_id == b.id)))
+    moved = 0
+    for dt in list(ctx.session.scalars(select(m.DocumentTag).where(m.DocumentTag.tag_id == a.id))):
+        if dt.document_id not in have:
+            ctx.session.add(m.DocumentTag(document_id=dt.document_id, tag_id=b.id, source=dt.source))
+            moved += 1
+        ctx.session.delete(dt)
+    for child in ctx.session.scalars(select(m.Tag).where(m.Tag.parent_id == a.id)):
+        child.parent_id = b.id
+    ctx.session.flush()
+    ctx.session.delete(a)
+    audit(ctx.session, ctx.actor, "tag_merge", None, {"from": a.name, "into": b.name, "documents": moved})
+    return _tag(b)
 
 
 def _view_out(ctx: Context, v: m.View) -> s.ViewOut:
@@ -703,14 +713,153 @@ def list_tasks(ctx: Context, p: s.Empty) -> s.DocumentList:
     return res
 
 
-@command("correspondent.list", "All correspondents", input=s.Empty, output=s.NamedList, method="GET", path="/correspondents")
+def _counts(session, col) -> dict:
+    return dict(session.execute(select(col, func.count()).where(m.Document.deleted_at.is_(None), col.is_not(None)).group_by(col)).all())
+
+
+MATCHINGS = ("none", "any", "all", "exact", "regex", "auto")
+
+
+def _check_matching(matching: str | None, match: str | None) -> None:
+    if matching and matching not in MATCHINGS:
+        raise CommandError(f"matching: {', '.join(MATCHINGS)}")
+    if matching == "regex" and match:
+        try:
+            re.compile(match)
+        except re.error as exc:
+            raise CommandError(f"Regular expression: {exc}") from exc
+
+
+def _named(x, counts: dict) -> s.NamedOut:
+    return s.NamedOut(id=x.id, name=x.name, code=getattr(x, "code", None), match=x.match, matching=x.matching or "auto", count=counts.get(x.id, 0))
+
+
+@command("correspondent.list", "All correspondents with document counts", input=s.Empty, output=s.NamedList, method="GET", path="/correspondents")
 def list_correspondents(ctx: Context, p: s.Empty) -> s.NamedList:
-    return s.NamedList(items=[s.NamedOut(id=c.id, name=c.name, match=c.match, matching=c.matching or "auto") for c in ctx.session.scalars(select(m.Correspondent).order_by(m.Correspondent.name))])
+    counts = _counts(ctx.session, m.Document.correspondent_id)
+    return s.NamedList(items=[_named(c, counts) for c in ctx.session.scalars(select(m.Correspondent).order_by(m.Correspondent.name))])
 
 
-@command("doc_type.list", "All document types", input=s.Empty, output=s.NamedList, method="GET", path="/doc-types")
+@command("correspondent.create", "Create a correspondent (company, authority, person) with optional matching",
+         input=s.NamedIn, output=s.NamedOut, method="POST", path="/correspondents", kind="write")
+def create_correspondent(ctx: Context, p: s.NamedIn) -> s.NamedOut:
+    _check_matching(p.matching, p.match)
+    if ctx.session.scalars(select(m.Correspondent).where(func.lower(m.Correspondent.name) == p.name.strip().lower())).first():
+        raise CommandError(f"„{p.name}“ already exists.", 409)
+    c = m.Correspondent(name=p.name.strip()[:200], match=p.match or None, matching=p.matching)
+    ctx.session.add(c)
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "correspondent_create", None, {"name": c.name})
+    return _named(c, {})
+
+
+@command("correspondent.update", "Rename a correspondent or set its matching (words, regex, auto)", input=s.MatchIn,
+         output=s.NamedOut, method="PATCH", path="/correspondents/{id}", kind="write")
+def update_correspondent(ctx: Context, p: s.MatchIn) -> s.NamedOut:
+    c = ctx.session.get(m.Correspondent, p.id)
+    if c is None:
+        raise CommandError("Correspondent not found.", 404)
+    _check_matching(p.matching, p.match)
+    if p.name:
+        c.name = p.name.strip()[:200]
+    if p.match is not None:
+        c.match = p.match or None
+    if p.matching:
+        c.matching = p.matching
+    return _named(c, _counts(ctx.session, m.Document.correspondent_id))
+
+
+def _merge(ctx: Context, model, col, p: s.MergeIn, what: str):
+    a, b = ctx.session.get(model, p.id), ctx.session.get(model, p.into)
+    if a is None or b is None or a.id == b.id:
+        raise CommandError(f"{what} not found.", 404)
+    docs = list(ctx.session.scalars(select(m.Document).where(col == a.id)))
+    for d in docs:
+        setattr(d, col.key, b.id)
+    words = " ".join(x for x in (b.match, a.match) if x) if a.matching == b.matching and a.matching in ("any", "all") else b.match
+    b.match = words
+    ctx.session.delete(a)
+    ctx.session.flush()
+    for d in docs:
+        search.index(ctx.session, d)
+    audit(ctx.session, ctx.actor, f"{what.lower().replace(' ', '_')}_merge", None, {"from": a.name, "into": b.name, "documents": len(docs)})
+    return b
+
+
+@command("correspondent.merge", "Merge two correspondents (documents move to the one that stays)", input=s.MergeIn,
+         output=s.NamedOut, method="POST", path="/correspondents/{id}/merge", kind="propose")
+def merge_correspondent(ctx: Context, p: s.MergeIn) -> s.NamedOut:
+    b = _merge(ctx, m.Correspondent, m.Document.correspondent_id, p, "Correspondent")
+    return _named(b, _counts(ctx.session, m.Document.correspondent_id))
+
+
+@command("correspondent.delete", "Delete a correspondent (documents stay, without correspondent)", input=s.IdIn, output=s.Ok,
+         method="DELETE", path="/correspondents/{id}", kind="propose")
+def delete_correspondent(ctx: Context, p: s.IdIn) -> s.Ok:
+    c = ctx.session.get(m.Correspondent, p.id)
+    if c is None:
+        raise CommandError("Correspondent not found.", 404)
+    for d in ctx.session.scalars(select(m.Document).where(m.Document.correspondent_id == c.id)):
+        d.correspondent_id = None
+    ctx.session.delete(c)
+    audit(ctx.session, ctx.actor, "correspondent_delete", None, {"name": c.name})
+    return s.Ok()
+
+
+@command("doc_type.list", "All document types with document counts", input=s.Empty, output=s.NamedList, method="GET", path="/doc-types")
 def list_doc_types(ctx: Context, p: s.Empty) -> s.NamedList:
-    return s.NamedList(items=[s.NamedOut(id=t.id, name=t.name, code=t.code) for t in ctx.session.scalars(select(m.DocType).order_by(m.DocType.name))])
+    counts = _counts(ctx.session, m.Document.doc_type_id)
+    return s.NamedList(items=[_named(t, counts) for t in ctx.session.scalars(select(m.DocType).order_by(m.DocType.name))])
+
+
+@command("doc_type.create", "Create a document type (e.g. Kontoauszug) with optional matching", input=s.NamedIn, output=s.NamedOut,
+         method="POST", path="/doc-types", kind="write")
+def create_doc_type(ctx: Context, p: s.NamedIn) -> s.NamedOut:
+    _check_matching(p.matching, p.match)
+    code = (p.code or re.sub(r"[^a-z0-9]+", "_", p.name.strip().lower()).strip("_"))[:40]
+    if not code or ctx.session.scalars(select(m.DocType).where(m.DocType.code == code)).first():
+        raise CommandError(f"Code „{code}“ already exists.", 409)
+    t = m.DocType(code=code, name=p.name.strip()[:120], match=p.match or None, matching=p.matching)
+    ctx.session.add(t)
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "doc_type_create", None, {"code": code})
+    return _named(t, {})
+
+
+@command("doc_type.update", "Rename a document type or set its matching (the code stays: workflows and the ERP use it)",
+         input=s.MatchIn, output=s.NamedOut, method="PATCH", path="/doc-types/{id}", kind="write")
+def update_doc_type(ctx: Context, p: s.MatchIn) -> s.NamedOut:
+    t = ctx.session.get(m.DocType, p.id)
+    if t is None:
+        raise CommandError("Document type not found.", 404)
+    _check_matching(p.matching, p.match)
+    if p.name:
+        t.name = p.name.strip()[:120]
+    if p.match is not None:
+        t.match = p.match or None
+    if p.matching:
+        t.matching = p.matching
+    return _named(t, _counts(ctx.session, m.Document.doc_type_id))
+
+
+@command("doc_type.merge", "Merge two document types", input=s.MergeIn, output=s.NamedOut, method="POST",
+         path="/doc-types/{id}/merge", kind="propose")
+def merge_doc_type(ctx: Context, p: s.MergeIn) -> s.NamedOut:
+    b = _merge(ctx, m.DocType, m.Document.doc_type_id, p, "Document type")
+    return _named(b, _counts(ctx.session, m.Document.doc_type_id))
+
+
+@command("doc_type.delete", "Delete a document type (documents stay, without type)", input=s.IdIn, output=s.Ok, method="DELETE",
+         path="/doc-types/{id}", kind="propose")
+def delete_doc_type(ctx: Context, p: s.IdIn) -> s.Ok:
+    t = ctx.session.get(m.DocType, p.id)
+    if t is None:
+        raise CommandError("Document type not found.", 404)
+    for d in ctx.session.scalars(select(m.Document).where(m.Document.doc_type_id == t.id)):
+        d.doc_type_id = None
+    ctx.session.delete(t)
+    audit(ctx.session, ctx.actor, "doc_type_delete", None, {"code": t.code})
+    return s.Ok()
 
 
 @command("system.info", "Version, database, text recognition, chat, counts (stack, tasks, trash)", input=s.Empty,
