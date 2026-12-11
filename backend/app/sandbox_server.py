@@ -16,6 +16,7 @@ import multiprocessing as mp
 import os
 import resource
 import traceback
+from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
@@ -89,7 +90,7 @@ def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s) -> None:
 
 def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200) -> dict:
     timeout = float(_env("DOCS_SANDBOX_TIMEOUT_S", "180"))
-    ctx = mp.get_context(START_METHOD)
+    ctx: Any = mp.get_context(START_METHOD)  # a concrete context (fork/forkserver/spawn) has Process
     parent, child = ctx.Pipe(duplex=False)
     proc = ctx.Process(target=_child, args=(child, op, data, filename, content_type, n, w, int(_env("DOCS_SANDBOX_MEM_MB", "1536")),
                                             float(_env("DOCS_SANDBOX_CPU_S", "120"))), daemon=True)

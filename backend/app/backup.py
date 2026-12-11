@@ -172,8 +172,8 @@ def verify(root: Path) -> list[str]:
         for f in d["files"]:
             if f.get("damaged"):
                 continue  # known when the set was made: listed under "problems" in docs.json
-            p = file_path(root, f)
-            if p is None or not p.is_file() or _sha(p) != f["sha256"]:
+            fp = file_path(root, f)
+            if fp is None or not fp.is_file() or _sha(fp) != f["sha256"]:
                 problems.append(f"document file wrong: {f.get('backup_path')}")
     return problems
 
@@ -214,14 +214,16 @@ def restore(root: Path) -> str:
         for f in d["files"]:
             dest = storage._path(f["storage_key"])  # the key from docs.json must stay inside the file storage
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(file_path(root, f), dest)
-    if db_copy.exists() and settings.is_sqlite:
-        target = Path(settings.database_url.removeprefix("sqlite:///"))
-        if target.exists():
-            raise RuntimeError(f"{target} exists; restore only into an empty data folder.")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(db_copy, target)
-        return "database and files restored"
+            src = file_path(root, f)
+            if src is None:  # verify() already refused such a set; kept for the reader
+                raise RuntimeError(f"document file outside the set: {f.get('backup_path')}")
+            shutil.copy2(src, dest)
+    target = Path(settings.database_url.removeprefix("sqlite:///"))  # SQLite with its database copy (see above)
+    if target.exists():
+        raise RuntimeError(f"{target} exists; restore only into an empty data folder.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(db_copy, target)
+    return "database and files restored"
 
 
 # --- texts in the set -------------------------------------------------------------------------------------------

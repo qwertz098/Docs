@@ -262,7 +262,7 @@ def internal_app():
     socket (DOCS_INTERNAL_SOCKET) that only those two containers share with Docs; they have no network to Docs."""
     app = FastAPI(title="Docs internal", docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(api.intake_router)
-    app.add_exception_handler(CommandError, _command_error)
+    app.add_exception_handler(CommandError, _command_error)  # type: ignore[arg-type]
 
     @app.get("/health")
     def health():
@@ -346,7 +346,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
 
     app = FastAPI(title="Docs API", version=__version__, lifespan=lifespan,
                   description="Document management of the Werkbank suite. Every route is a command; the same commands are MCP tools at /mcp.")
-    app.add_exception_handler(CommandError, _command_error)
+    app.add_exception_handler(CommandError, _command_error)  # type: ignore[arg-type]  # Starlette types the base Exception
     api.build()
     app.include_router(api.router)
     app.include_router(api.intake_router)  # refused by the guard when the internal listener serves them

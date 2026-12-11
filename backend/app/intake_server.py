@@ -305,8 +305,10 @@ async def capture(code: str, request: Request):
 def _static(name: str):
     from fastapi.responses import FileResponse
     web = _web()
-    target = (web / name).resolve() if web else None
-    if web is None or web.resolve() not in target.parents or not target.is_file():
+    if web is None:
+        raise HTTPException(404)
+    target = (web / name).resolve()
+    if web.resolve() not in target.parents or not target.is_file():
         raise HTTPException(404)
     return FileResponse(target, headers={"Cache-Control": "public, max-age=604800, immutable"} if name.startswith("assets/") else {})
 

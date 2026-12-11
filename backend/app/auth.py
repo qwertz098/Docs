@@ -22,6 +22,7 @@ import logging
 import secrets
 import threading
 from datetime import datetime, timedelta, timezone
+from typing import overload
 
 from fastapi import Request
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, delete, func, select
@@ -186,6 +187,12 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+@overload
+def _aware(t: datetime) -> datetime: ...
+@overload
+def _aware(t: None) -> None: ...
+@overload
+def _aware(t: datetime | None) -> datetime | None: ...
 def _aware(t: datetime | None) -> datetime | None:
     return t.replace(tzinfo=timezone.utc) if t is not None and t.tzinfo is None else t
 
@@ -395,6 +402,21 @@ def seed(session) -> User:
     return admin
 
 
+def _first_admin(session) -> User:
+    u = first_admin(session)
+    if u is None:  # seed() makes one at the first start
+        raise CommandError("Docs has no administrator yet.", 503)
+    return u
+
+
+def user_of(session, user_id: str | None) -> User:
+    """The person of an id that must exist (the asking person)."""
+    u = session.get(User, user_id) if user_id else None
+    if u is None:
+        raise CommandError("Person not found.", 404, code="not_found")
+    return u
+
+
 def is_admin(session, user_id: str | None) -> bool:
     u = session.get(User, user_id) if user_id else None
     return bool(u and u.is_admin and u.active)
@@ -503,7 +525,7 @@ def _proxy_user(session, request: Request) -> User:
 
 PROXY_SECRET_HEADER = "X-Docs-Proxy-Secret"
 PROXY_SEEN_DAYS = 60
-_warned = set()
+_warned: set[str] = set()
 
 
 def proxy_secret() -> str:
@@ -594,15 +616,15 @@ def who(session, request: Request | None) -> Who:
     4. the session cookie of the login card
     Without sign-in (DOCS_AUTH=none) always the first admin."""
     if request is None:
-        return Who(first_admin(session), "none")
+        return Who(_first_admin(session), "none")
     from . import authelia
     tok = bearer(request)
     if tok and service_token_ok(tok):
-        return Who(first_admin(session), "service")
+        return Who(_first_admin(session), "service")
     if tok:
         row = find_session(session, tok)
         user = session.get(User, row.user_id) if row is not None else None
-        if user is None or not user.active:
+        if row is None or user is None or not user.active:
             raise CommandError("Please sign in.", 401, code="unauthenticated")
         return Who(user, "agent" if row.kind == "agent" else "session", tok, row)
     if authelia.proxy_mode() != "off" and _proxy_header(request) and peer_trusted(request) and _proxy_secret_ok(request):
@@ -613,10 +635,10 @@ def who(session, request: Request | None) -> Who:
     if cookie:
         row = find_session(session, cookie)
         user = session.get(User, row.user_id) if row is not None else None
-        if user is not None and user.active:
+        if row is not None and user is not None and user.active:
             return Who(user, "agent" if row.kind == "agent" else "session", cookie, row)
     if settings.auth == "none":
-        return Who(first_admin(session), "none")
+        return Who(_first_admin(session), "none")
     raise CommandError("Please sign in.", 401, code="unauthenticated")
 
 
@@ -666,7 +688,7 @@ def default_space(ctx: Context, wanted: str | None = None) -> str:
         return wanted
     if ctx.user_id is None:
         return personal_space(ctx.session, seed(ctx.session)).id
-    return personal_space(ctx.session, ctx.session.get(User, ctx.user_id)).id
+    return personal_space(ctx.session, user_of(ctx.session, ctx.user_id)).id
 
 
 # --- schemas -------------------------------------------------------------------------------------------------------
@@ -776,7 +798,7 @@ def _user_out(u: User) -> UserOut:
 
 @command("me", "The asking person and the spaces they may read or write", input=s.Empty, output=MeOut, method="GET", path="/me")
 def me(ctx: Context, p: s.Empty) -> MeOut:
-    user = ctx.session.get(User, ctx.user_id) if ctx.user_id else seed(ctx.session)
+    user = user_of(ctx.session, ctx.user_id) if ctx.user_id else seed(ctx.session)
     return me_out(ctx.session, user, via_of(ctx.how))
 
 
@@ -795,9 +817,10 @@ def save_user(ctx: Context, p: UserIn) -> UserOut:
     if external and (not p.id or p.password):
         raise CommandError("People and their passwords come from the sign-in service in front of Docs (DOCS_AUTH=proxy).", 409,
                            code="proxy_auth")
-    u = ctx.session.get(User, p.id) if p.id else User()
-    if p.id and u is None:
+    found = ctx.session.get(User, p.id) if p.id else User()
+    if found is None:
         raise CommandError("Person not found.", 404)
+    u = found
     other = ctx.session.scalars(select(User).where(User.login == p.login.strip().lower(), User.id != (p.id or ""))).first()
     if other:
         raise CommandError("This login is taken.", 409)
@@ -805,7 +828,7 @@ def save_user(ctx: Context, p: UserIn) -> UserOut:
         # like password-reset: setting someone's password needs the administrator's own password (agents never can)
         if ctx.via == "mcp" or ctx.how not in ("session", "proxy"):
             raise CommandError("Only a signed-in person can set a password.", 403, code="people_only")
-        verify_own_password(ctx.session, ctx.session.get(User, ctx.user_id), p.admin_password or "", ctx.ip)
+        verify_own_password(ctx.session, user_of(ctx.session, ctx.user_id), p.admin_password or "", ctx.ip)
     was_active = bool(p.id) and u.active
     u.name, u.is_admin, u.active = p.name.strip()[:120], p.is_admin, p.active
     if p.email is not None:

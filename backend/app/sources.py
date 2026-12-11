@@ -277,7 +277,7 @@ def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
                 out.documents += 1
             except CommandError as exc:
                 ctx.session.rollback()
-                x = ctx.session.get(Source, x.id)
+                x = _get(ctx.session, x.id)
                 if exc.status == 409:  # already stored: treat as taken
                     _after(x, ref, key)
                     ctx.session.commit()
@@ -294,7 +294,7 @@ def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
                 out.errors.append(f"{name}: {exc}")
             except (OSError, httpx.HTTPError) as exc:
                 ctx.session.rollback()
-                x = ctx.session.get(Source, x.id)
+                x = _get(ctx.session, x.id)
                 out.failed += 1
                 out.errors.append(f"{name}: {exc}")
         x.last_error = out.errors[-1][:300] if out.errors else None

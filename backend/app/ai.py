@@ -16,6 +16,7 @@ import base64
 import logging
 import os
 import re
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -98,7 +99,7 @@ def config(job: str, session=None) -> dict:
     env_model = {"chat": settings.llm_model, "ask": _env("DOCS_ASK_MODEL"), "ocr": settings.ocr_model, "embed": settings.embed_model}[job]
     env_key = _env(f"DOCS_{e}_API_KEY") or (settings.llm_api_key if job in TEXT_JOBS else "")
     proto = _env(f"DOCS_{e}_PROTOCOL") or ("anthropic" if "anthropic.com" in env_url else "openai")
-    cfg = {"protocol": proto, "url": env_url, "model": env_model, "key": env_key, "external_ok": _env(f"DOCS_{e}_EXTERNAL_OK") == "1",
+    cfg: dict[str, Any] = {"protocol": proto, "url": env_url, "model": env_model, "key": env_key, "external_ok": _env(f"DOCS_{e}_EXTERNAL_OK") == "1",
            "preset": "", "source": "compose" if env_url else "off", "agent": _env("DOCS_AGENT", "claude"), "agent_mcp": _env("DOCS_AGENT_MCP") == "1",
            "agent_ocr": _env("DOCS_OCR_AGENT_MODE", "weak")}
     if job in AGENT_JOBS and proto == "agent":

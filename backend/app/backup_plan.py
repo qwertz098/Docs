@@ -17,6 +17,7 @@ import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -176,7 +177,7 @@ def run(session, now: datetime | None = None) -> dict:
     """Integrity check, then a set, upload, retention. Records the result; raises nothing (errors are reported)."""
     now = now or datetime.now()
     cfg = settings_of(session)
-    result = {"last_run": now.isoformat(timespec="seconds")}
+    result: dict[str, Any] = {"last_run": now.isoformat(timespec="seconds")}
     try:
         check = integrity.check(session) if integrity.settings_of(session)["before_backup"] else {"problems": []}
         healthy = not check["problems"]

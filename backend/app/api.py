@@ -55,7 +55,7 @@ def _make_route(cmd: commands.Command):
     path_params = re.findall(r"{(\w+)}", cmd.path)
     fields = cmd.input.model_fields
     rest = {k: (v.annotation, v) for k, v in fields.items() if k not in path_params}
-    rest_model = create_model(f"{cmd.input.__name__}_{cmd.name.replace('.', '_')}_rest", **rest) if rest else None
+    rest_model = create_model(f"{cmd.input.__name__}_{cmd.name.replace('.', '_')}_rest", **rest) if rest else None  # type: ignore[call-overload]
 
     def endpoint(request: Request, session: Session = Depends(get_session), **kwargs):
         data = {k: kwargs[k] for k in path_params}
@@ -82,7 +82,7 @@ def _make_route(cmd: commands.Command):
         kind = Query() if cmd.method in ("GET", "DELETE") else None
         ann = Annotated[rest_model, kind] if kind is not None else rest_model
         params.append(inspect.Parameter("payload", inspect.Parameter.KEYWORD_ONLY, annotation=ann))
-    endpoint.__signature__ = inspect.Signature(params)
+    endpoint.__signature__ = inspect.Signature(params)  # type: ignore[attr-defined]  # FastAPI reads it
     endpoint.__name__ = cmd.name.replace(".", "_")
     rights = " Administrators only." if cmd.admin else ""
     rights += " People only (not agents)." if cmd.people_only else ""
@@ -157,7 +157,7 @@ def capture(request: Request, pdf: UploadFile = File(..., description="PDF made 
     if tags:
         service.tag_document(ctx, s.TagChangeIn(id=d.id, add=[t.strip() for t in tags.split(",") if t.strip()]))
         session.commit()
-    return service.detail(session.get(m.Document, d.id))
+    return service.detail(d)
 
 
 @router.get("/files/{file_id}", operation_id="file.content", tags=["document"],

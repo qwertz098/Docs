@@ -192,10 +192,13 @@ def _unb64(s: str) -> bytes:
 def _vapid_key() -> ec.EllipticCurvePrivateKey:
     path = settings.data_dir / "vapid.pem"
     if not path.exists():
-        key = ec.generate_private_key(ec.SECP256R1())
-        path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        new = ec.generate_private_key(ec.SECP256R1())
+        path.write_bytes(new.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
         path.chmod(0o600)
-    return serialization.load_pem_private_key(path.read_bytes(), None)
+    key = serialization.load_pem_private_key(path.read_bytes(), None)
+    if not isinstance(key, ec.EllipticCurvePrivateKey):
+        raise RuntimeError(f"{path} does not hold an EC key; remove it and Docs makes a new one")
+    return key
 
 
 def _raw_public(key) -> bytes:

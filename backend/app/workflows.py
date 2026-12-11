@@ -21,12 +21,16 @@ import smtplib
 import uuid
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import JSON, Boolean, Integer, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from . import models as m
 from . import schemas as s
+
+if TYPE_CHECKING:
+    from .notify import Note
 from .commands import CommandError, Context, command
 from .db import Base
 
@@ -253,7 +257,7 @@ def buttons_for(session, d: m.Document) -> list[Workflow]:
             if (wf.trigger or {}).get("type") == "button" and matches(wf, d)]
 
 
-def _note(session, wf: Workflow, a: dict, docs: list[m.Document]) -> "notify.Note":
+def _note(session, wf: Workflow, a: dict, docs: list[m.Document]) -> "Note":
     from . import notify
     base = notify.base_url()
     lines = []
@@ -323,7 +327,7 @@ def read_token(token: str) -> tuple[str, str] | None:
 
 # --- template ------------------------------------------------------------------------------------------------------
 
-TEMPLATE = [
+TEMPLATE: list[dict[str, Any]] = [
     {"name": "Rechnung erkennen", "trigger": {"type": "filed"},
      "conditions": [{"field": "doc_type", "op": "is", "value": "invoice"}, {"field": "amount", "op": "set"},
                     {"field": "tag", "op": "has_not", "value": "paid"}, {"field": "tag", "op": "has_not", "value": "unpaid"}],

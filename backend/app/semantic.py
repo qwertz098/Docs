@@ -50,7 +50,7 @@ def index_document(session, doc: m.Document) -> str | None:
     if not parts:
         return None
     try:
-        vecs = []
+        vecs: list = []
         for i in range(0, len(parts), 32):
             vecs.extend(embed(parts[i:i + 32]))
     except Exception as exc:  # noqa: BLE001  model service down or not set up: word search still works

@@ -66,7 +66,7 @@ def _resolve(host: str) -> list:
     if ip is not None:
         return [ip]
     try:
-        ips = list(dict.fromkeys(ipaddress.ip_address(a[4][0].split("%")[0]) for a in socket.getaddrinfo(host, None)))
+        ips = list(dict.fromkeys(ipaddress.ip_address(str(a[4][0]).split("%")[0]) for a in socket.getaddrinfo(host, None)))
     except (OSError, ValueError, UnicodeError):
         ips = []
     if host.lower() == "localhost" or host.lower().endswith(".localhost"):

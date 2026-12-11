@@ -471,11 +471,11 @@ def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
         total = len(docs)
         docs = docs[p.offset:p.offset + p.limit]
     else:
-        total = ctx.session.scalar(select(func.count()).select_from(q.subquery()))
-        order = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
-                 "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
-                 "asn": (m.Document.asn,)}.get(p.sort, (m.Document.created_at.desc(),))
-        docs = list(ctx.session.scalars(q.order_by(*order).offset(p.offset).limit(p.limit)).unique())
+        total = ctx.session.scalar(select(func.count()).select_from(q.subquery())) or 0
+        sort: tuple = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
+                       "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
+                       "asn": (m.Document.asn,)}.get(p.sort, (m.Document.created_at.desc(),))
+        docs = list(ctx.session.scalars(q.order_by(*sort).offset(p.offset).limit(p.limit)).unique())
     return s.DocumentList(total=total, items=[summary(d, snippets.get(d.id)) for d in docs])
 
 
@@ -587,6 +587,8 @@ def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
     have = {t.id for t in d.tags}
     for name in p.add:
         t = _tag_by_name(ctx.session, name, group=p.group)
+        if t is None:
+            continue
         if t.id not in have:
             ctx.session.add(m.DocumentTag(document_id=d.id, tag_id=t.id, source=source))
             ctx.session.flush()
@@ -885,7 +887,7 @@ def export_query(ctx: Context, query: dict, name: str) -> tuple[bytes, str, bool
             break
     truncated = total > cap or len(ids) > cap
     ids = ids[:cap]
-    docs = [ctx.session.get(m.Document, i) for i in ids]
+    docs = [d for d in (ctx.session.get(m.Document, i) for i in ids) if d is not None]
     buf = io.BytesIO()
     rows = io.StringIO()
     w = csv.writer(rows, delimiter=";")
@@ -1217,7 +1219,7 @@ def list_audit(ctx: Context, p: s.AuditIn) -> s.AuditList:
     if ctx.user_id is not None:
         readable_docs = select(m.Document.id).where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
         user = ctx.session.get(auth.User, ctx.user_id)
-        mine = and_(m.AuditLog.document_id.is_(None), m.AuditLog.actor.in_(_actor_names(user.login)))
+        mine = and_(m.AuditLog.document_id.is_(None), m.AuditLog.actor.in_(_actor_names(user.login) if user else []))
         if auth.is_admin(ctx.session, ctx.user_id):
             gone = ~exists().where(m.Document.id == m.AuditLog.document_id)
             q = q.where(or_(m.AuditLog.document_id.is_(None), m.AuditLog.document_id.in_(readable_docs), gone))
@@ -1264,7 +1266,8 @@ def ask(ctx: Context, p: s.AskIn) -> s.AskOut:
     hits = semantic.fuse(word_hits, semantic.search(ctx.session, p.question, limit=p.limit * 3))
     from . import auth
     readable_ids = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id else set()
-    sources, blocks = [], []
+    sources: list = []
+    blocks: list[str] = []
     for doc_id, snip in hits:
         d = ctx.session.get(m.Document, doc_id)
         if d is None or d.deleted_at is not None or (ctx.user_id and d.space_id not in readable_ids):

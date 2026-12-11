@@ -49,7 +49,7 @@ def _tool(cmd: commands.Command):
     for name, f in fields.items():
         default = inspect.Parameter.empty if f.is_required() else f.default
         params.append(inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=default, annotation=f.annotation))
-    fn.__signature__ = inspect.Signature(params, return_annotation=dict)
+    fn.__signature__ = inspect.Signature(params, return_annotation=dict)  # type: ignore[attr-defined]  # the SDK reads it
     fn.__annotations__ = {"mcp_ctx": MCPContext, **{n: f.annotation for n, f in fields.items()}, "return": dict}
     fn.__name__ = cmd.name.replace(".", "_")
     fn.__doc__ = cmd.summary
