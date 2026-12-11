@@ -153,6 +153,8 @@ BANK = {
     "err_no_transfers": ("No transfers.", "Keine Überweisungen."),
     "err_payee": ("Every transfer needs a payee name.", "Jede Überweisung braucht einen Empfängernamen."),
     "err_version": ("Format: pain.001.001.09 or .03.", "Format: pain.001.001.09 oder .03."),
+    "err_pain_invalid": ("The transfer file does not pass the check against the pain.001 schema, so Docs does not offer it: {0}",
+                         "Die Überweisungsdatei besteht die Prüfung gegen das pain.001-Schema nicht, deshalb bietet Docs sie nicht an: {0}"),
     "err_currency": ("Unknown currency {0} (ISO 4217 code such as EUR, CHF, GBP).", "Unbekannte Währung {0} (ISO-4217-Code wie EUR, CHF, GBP)."),
     "err_sepa_account": ("SEPA transfer files are in euro only; the account “{0}” is kept in {1}.",
                          "SEPA-Überweisungsdateien gibt es nur in Euro; das Konto „{0}“ wird in {1} geführt."),
