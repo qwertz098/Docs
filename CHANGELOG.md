@@ -13,7 +13,9 @@ First release.
   device (waiting scans: retry, save as PDF, delete); mail-in addresses `tag1+tag2+person@domain` (typos recognised,
   unknown words only suggested) with an own mail receiver; IMAP mailboxes (SSL/TLS, STARTTLS); scanner and WebDAV
   folders; a personal intake link with its own small app, which also opens without network; import from
-  Paperless-ngx (export, zip, API), Papra (data folder, API) and Docs backup sets.
+  Paperless-ngx (export, zip, API), Papra (data folder, API) and Docs backup sets. The scan's pixel work (corner
+  detection, straightening, filters) runs in a Web Worker, so the page stays responsive; browsers without
+  OffscreenCanvas run the same code on the main thread and get the same pages.
 - **Stack:** suggestions for title, date, amount, due date, correspondent, type and tags, each marked "found in the
   text" or "please check"; filing takes only sure values; editable on the card; keys (→/↵ file, ← later, Del trash,
   Z undo, 1–9 tags) with the card or page focused; swipe left/right with a finger; on narrow screens the details
