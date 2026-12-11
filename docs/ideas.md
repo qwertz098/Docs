@@ -15,7 +15,7 @@ stehen in `decisions.md`.
 | Einwurf-Link und Einwurf-App (nur scannen und senden) | gebaut | |
 | Ohne Verbindung zu Docs (VPN aus): Hinweis und Scannen über den Einwurf | gebaut | |
 | Mail an `tag+tag+person@domain`, eigener Mail-Empfänger | gebaut | unbekannte Person: Absender entscheidet |
-| Ordner-Quellen (Scanner-Freigabe, WebDAV) | gebaut | Microsoft 365 (Graph) später |
+| Ordner-Quellen (Scanner-Freigabe, WebDAV, Microsoft 365: OneDrive/SharePoint über Graph) | gebaut | eigene App-Registrierung, Gerätecode-Anmeldung |
 | Teilen am Telefon: Android als Teilen-Ziel | gebaut | |
 | Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | fertiger Kurzbefehl zum Laden: später |
 | „Öffnen mit › Docs“ im Explorer (installierte Web-App) | gebaut | Chrome/Edge |
@@ -31,7 +31,7 @@ stehen in `decisions.md`.
 | Steuer-Ansichten letztes und dieses Jahr | gebaut | |
 | Papier-Originale nach ASN, Kartons, Etiketten, Vernichtungsdatum | gebaut | |
 | Große Ansicht in der App, Ziehen auf den Desktop | gebaut | Ziehen nur Chrome/Edge |
-| Verträge & Konten mit Werteverlauf, Kontoauszüge, Zahlungsabgleich, SEPA, GiroCode | gebaut | pain.001 gegen XSD und Bank prüfen: offen |
+| Verträge & Konten mit Werteverlauf, Kontoauszüge, Zahlungsabgleich, SEPA, GiroCode | gebaut | pain.001 gegen Schemaregeln geprüft (offizielle XSD optional); Test mit echter Bank: offen |
 | Auf ein Schreiben antworten (Entwurf mit Fragen) | später | |
 | Erinnerungen für Entitäten: Feld „An“ | später | Frage offen |
 
@@ -65,8 +65,8 @@ stehen in `decisions.md`.
 
 | Idee | Stand | Notiz |
 |---|---|---|
-| Sieben Sprachen, erweiterbar über Dateien | gebaut | Texterkennung (Tesseract) bisher nur Deutsch und Englisch |
+| Sieben Sprachen, erweiterbar über Dateien | gebaut | Texterkennung: Deutsch und Englisch im Image, weitere nachladbar |
 | Hilfe je Sprache mit Inhaltsverzeichnis, Bildern, Tabellen | gebaut | |
 | Seitenleiste einklappbar, Symbole | gebaut | |
 | Rückgängig statt Rückfrage | gebaut | |
-| Tesseract-Sprachen für Französisch, Spanisch, Italienisch, Chinesisch, Japanisch im Image | später | Image wird größer; als Build-Option |
+| Tesseract-Sprachen für Französisch, Spanisch, Italienisch, Chinesisch, Japanisch | gebaut | nicht im Image: `DOCS_OCR_LANGS` oder Einstellungen › Verwaltung lädt sie (tessdata_fast 4.1.0) |
