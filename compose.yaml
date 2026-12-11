@@ -26,7 +26,71 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [default, ai]
+    networks: [default, ai, sandbox, intake]
+
+  # Sandbox for files from outside (profile "sandbox", optional): checks and reads every file that comes in (upload,
+  # scan, mail, folders, intake, statements) in its own process with limits, without database and file storage, in an
+  # internal network without internet. Set DOCS_SANDBOX_URL=http://sandbox:8090 (and the same DOCS_SANDBOX_TOKEN in
+  # both). If it does not answer, files go to quarantine instead of being read unchecked.
+  sandbox:
+    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
+    profiles: ["sandbox"]
+    restart: unless-stopped
+    command: ["python", "-m", "app.sandbox_server"]
+    environment:
+      DOCS_SANDBOX_TOKEN: ${DOCS_SANDBOX_TOKEN:-}
+      DOCS_CLAMAV_HOST: ${DOCS_CLAMAV_HOST:-}
+      DOCS_OCR: ${DOCS_OCR:-auto}
+      DOCS_OCR_URL: ${DOCS_OCR_URL:-}
+      DOCS_MAX_UPLOAD_MB: ${DOCS_MAX_UPLOAD_MB:-100}
+    networks: [sandbox]
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+
+  # Intake port (profile "intake", optional): the only port that has to face the internet. It takes files and scans
+  # (the intake app at /i/<personal code>) and passes them to Docs; it holds no data and shows nothing. Docs itself
+  # stays on DOCS_BIND (home network or 127.0.0.1); the full app from outside goes over a VPN.
+  intake:
+    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
+    profiles: ["intake"]
+    restart: unless-stopped
+    command: ["python", "-m", "app.intake_server"]
+    environment:
+      DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:?set DOCS_INBOX_TOKEN in .env for the intake port}
+      DOCS_INTERNAL_URL: http://docs:8080
+      DOCS_MAX_UPLOAD_MB: ${DOCS_MAX_UPLOAD_MB:-100}
+    ports:
+      - "${DOCS_INTAKE_BIND:-0.0.0.0}:${DOCS_INTAKE_PORT:-8091}:8091"
+    networks: [intake]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Own mail receiver for tag1+tag2+person@DOCS_INBOX_DOMAIN (profile "mx", optional): port 25 open to the internet
+  # and an MX record needed. Takes mail only for that domain, never relays, accepts only senders listed in Settings ›
+  # Sources. Without it: a catch-all mailbox at your mail provider, fetched by IMAP (no open port).
+  mx:
+    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
+    profiles: ["mx"]
+    restart: unless-stopped
+    command: ["python", "-m", "app.mx_server"]
+    environment:
+      DOCS_INBOX_DOMAIN: ${DOCS_INBOX_DOMAIN:?set DOCS_INBOX_DOMAIN in .env for the mail receiver}
+      DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:?set DOCS_INBOX_TOKEN in .env for the mail receiver}
+      DOCS_INTERNAL_URL: http://docs:8080
+      DOCS_MX_TLS_CERT: ${DOCS_MX_TLS_CERT:-}
+      DOCS_MX_TLS_KEY: ${DOCS_MX_TLS_KEY:-}
+    ports:
+      - "${DOCS_MX_BIND:-0.0.0.0}:25:2525"
+    networks: [intake]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   # Small local language model for tag suggestions and answers (Qwen3.5 4B, about 3 GB, CPU).
   llm:
@@ -56,7 +120,7 @@ services:
     command: ["-hf", "Abiray/OvisOCR2-GGUF:Q8_0", "--host", "0.0.0.0", "--port", "8080", "-c", "16384", "--no-webui"]
     environment: { LLAMA_CACHE: /models }
     volumes: [models:/models]
-    networks: [ai]
+    networks: [ai, sandbox]
 
   # Virus scanner (GPL, separate container); set DOCS_CLAMAV_HOST=clamav.
   clamav:
@@ -64,10 +128,15 @@ services:
     profiles: ["clamav"]
     restart: unless-stopped
     volumes: [clamavdb:/var/lib/clamav]
-    networks: [ai]
+    networks: [ai, sandbox]
 
 networks:
   ai: {}
+  # Internal network of the sandbox: no way out. Docs, the sandbox, the virus scanner and the AI-OCR are in it.
+  sandbox:
+    internal: true
+  # Intake port and mail receiver talk only to Docs.
+  intake: {}
 
 volumes:
   docs-data:
