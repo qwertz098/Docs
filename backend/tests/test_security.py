@@ -76,12 +76,12 @@ def test_login_throttle_is_persistent_and_unknown_logins_count(client, two):
     r = client.post(f"{API}/auth/login", json={"login": "bob", "password": "bob-secret-pw"})
     assert r.status_code == 429 and r.json()["code"] == "too_many_attempts" and int(r.headers["Retry-After"]) >= 1
     with db.SessionLocal() as s:
-        assert s.get(auth.LoginThrottle, "login:bob").failures == 3  # in the database: survives a restart
+        assert s.get(auth.LoginThrottle, "pair:bob|testclient").failures == 3  # in the database: survives a restart
         s.query(auth.LoginThrottle).delete()
         s.commit()
     assert client.post(f"{API}/auth/login", json={"login": "nobody", "password": "x" * 12}).status_code == 401
     with db.SessionLocal() as s:
-        assert s.get(auth.LoginThrottle, "login:nobody").failures == 1
+        assert s.get(auth.LoginThrottle, "pair:nobody|testclient").failures == 1
 
 
 def test_password_change_reset_and_forced_change(client, two):
@@ -163,9 +163,14 @@ def test_cli_set_password(client, monkeypatch, tmp_path):
 
 # --- C/E/H: forward-auth headers next to the login card ---------------------------------------------------------
 
-def _proxied(client, monkeypatch, peer):
+PROXY_SECRET = "s" * 40
+
+
+def _proxied(client, monkeypatch, peer, secret=PROXY_SECRET):
+    """A client behind the proxy; the forward-auth step sends the shared secret (H2)."""
     monkeypatch.setenv("DOCS_TRUSTED_PROXIES", "172.18.0.0/16")
-    return TestClient(client.app, client=peer)
+    monkeypatch.setenv("DOCS_PROXY_SECRET", PROXY_SECRET)
+    return TestClient(client.app, client=peer, headers={"X-Docs-Proxy-Secret": secret} if secret else {})
 
 
 def test_proxy_headers_only_from_trusted_proxies(client, two, monkeypatch):
@@ -215,7 +220,8 @@ def test_authelia_managed_users_file_and_same_password(client, two, monkeypatch,
     monkeypatch.setenv("DOCS_AUTHELIA_NOTIFICATIONS_FILE", str(notes))
     monkeypatch.setenv("DOCS_AUTH_PORTAL_URL", "https://auth.example.org")
     login(client, "me")
-    client.post(f"{API}/users", json={"id": bob, "name": "Bob B", "login": "bob", "email": "bob@example.org", "password": "gleiches-pw-123"})
+    client.post(f"{API}/users", json={"id": bob, "name": "Bob B", "login": "bob", "email": "bob@example.org", "password": "gleiches-pw-123",
+                                      "admin_password": "admin-secret-pw"})
     data = yaml.safe_load(users_file.read_text())["users"]
     assert data["bob"]["email"] == "bob@example.org" and data["bob"]["groups"] == [] and data["bob"]["disabled"] is False
     assert data["me"]["groups"] == ["docs-admins"] and data["bob"]["password"].startswith("$pbkdf2-sha512$310000$")

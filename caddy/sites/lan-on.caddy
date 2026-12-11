@@ -9,6 +9,7 @@
 	# Nobody may hand Docs a signed-in person through this site: these headers only come from the sign-in service.
 	# (Other names in DOCS_AUTH_HEADER_* must be removed here too.)
 	request_header -Remote-*
+	request_header -X-Docs-Proxy-Secret
 	encode zstd gzip
 	request_body {
 		max_size 200MB

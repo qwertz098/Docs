@@ -30,6 +30,7 @@ class Context:
     via: str = "ui"  # ui | api | mcp
     user_id: str | None = None  # None only for internal jobs (mailboxes, folder sources)
     how: str = "none"  # how the person came: session | agent | proxy | service | none
+    ip: str | None = None  # the client address (throttling of password checks)
 
 
 @dataclass
@@ -80,6 +81,8 @@ def run(ctx: Context, name: str, payload: BaseModel | dict) -> BaseModel:
     cmd = REGISTRY[name]
     data = payload if isinstance(payload, cmd.input) else cmd.input.model_validate(payload)
     check(ctx, cmd)
+    from . import auth
+    auth.require_password_ok(ctx.session, ctx.user_id, cmd.name)  # the forced password change, for REST and MCP alike
     if cmd.kind == "propose" and ctx.via == "mcp":
         from . import service
         return service.make_proposal(ctx, cmd, data)

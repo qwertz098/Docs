@@ -42,12 +42,13 @@ def _ctx(session: Session, request: Request) -> Context:
     user = w.user
     if user.must_change_password and auth.passwords_here() and (request.method, request.url.path) not in _PASSWORD_FREE:
         raise CommandError("Please choose a new password first.", 403, code="password_change_required")
+    ip = client_ip(request)
     if w.how == "service":
         name = (request.headers.get("X-Docs-Actor") or "service").strip()[:120] or "service"
-        return Context(session=session, actor=name, via="api", user_id=user.id, how=w.how)
+        return Context(session=session, actor=name, via="api", user_id=user.id, how=w.how, ip=ip)
     if w.how == "agent":
-        return Context(session=session, actor=f"agent for {user.login}", via="mcp", user_id=user.id, how=w.how)
-    return Context(session=session, actor=user.login[:120], via="ui", user_id=user.id, how=w.how)
+        return Context(session=session, actor=f"agent for {user.login}", via="mcp", user_id=user.id, how=w.how, ip=ip)
+    return Context(session=session, actor=user.login[:120], via="ui", user_id=user.id, how=w.how, ip=ip)
 
 
 def _make_route(cmd: commands.Command):
@@ -302,6 +303,15 @@ def logout(request: Request, all: bool = False, session: Session = Depends(get_s
     return resp
 
 
+@router.get("/auth/return", include_in_schema=False)
+def auth_return(to: str = "/"):
+    """A plain navigation past the app's service worker (M3): with a sign-in service in front, an expired sign-in is
+    redirected to its portal on the way here, and afterwards this sends the person back to the page they were on."""
+    from fastapi.responses import RedirectResponse
+    target = to if to.startswith("/") and not to.startswith(("//", "/\\")) and "\\" not in to else "/"
+    return RedirectResponse(target[:2000], status_code=303, headers={"Cache-Control": "no-store"})
+
+
 class PasswordIn(BaseModel):
     current: str
     new: str
@@ -329,13 +339,13 @@ def change_password(body: PasswordIn, request: Request, session: Session = Depen
     w = _password_user(session, request)
     auth.verify_own_password(session, w.user, body.current, client_ip(request))
     if body.new == body.current:
-        raise CommandError("The new password is the old one.", 400, code="weak_password")
+        raise CommandError("The new password is the old one.", 400, code="same_password")
     auth.set_password(session, w.user, body.new)
-    auth.revoke(session, w.user.id, keep=w.token)
+    auth.revoke(session, w.user.id, keep=w.token, keep_proxy=auth.proxy_cookie_digest(request) if w.how == "proxy" else None)
     service.audit(session, w.user.login, "password_change", None, {})
     session.commit()
     from . import authelia
-    authelia.write_users(session)
+    authelia.sync(session)
     return Response(status_code=204)
 
 
@@ -353,11 +363,12 @@ def password_reset(id: str, body: ResetIn, request: Request, session: Session = 
         raise CommandError("Person not found.", 404, code="not_found")
     one_time = "-".join(secrets.token_hex(3) for _ in range(3))  # 3 × 6 hex digits, easy to read out
     auth.set_password(session, u, one_time, must_change=True)
-    auth.revoke(session, u.id, keep=w.token if u.id == w.user.id else None)
+    mine = u.id == w.user.id
+    auth.revoke(session, u.id, keep=w.token if mine else None, keep_proxy=auth.proxy_cookie_digest(request) if mine and w.how == "proxy" else None)
     service.audit(session, w.user.login, "password_reset", None, {"login": u.login})
     session.commit()
     from . import authelia
-    authelia.write_users(session)
+    authelia.sync(session)
     return {"one_time_password": one_time}
 
 

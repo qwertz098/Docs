@@ -11,6 +11,7 @@ set up; administrators read them through GET /api/v1/auth/notifications and pass
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import tempfile
@@ -18,6 +19,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+log = logging.getLogger("docs.authelia")
 PBKDF2_ROUNDS = 310000  # Authelia's default for pbkdf2-sha512
 
 
@@ -89,7 +91,8 @@ def render(session) -> str:
 
 
 def write_users(session) -> None:
-    """Write the user database for Authelia (managed mode only); atomic, readable only by the owner and its group."""
+    """Write the user database for Authelia (managed mode only); atomic, readable only by the owner and its group.
+    Raises OSError; changes in Docs use `sync`, which writes after the commit and never fails the request."""
     if not managed():
         return
     target = users_file()
@@ -103,6 +106,41 @@ def write_users(session) -> None:
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+_pending = [False]
+
+
+def _write_fresh() -> bool:
+    """Write the file from the committed state (a session of its own); on failure log it and try again later."""
+    from . import db
+    try:
+        with db.SessionLocal() as fresh:
+            write_users(fresh)
+        _pending[0] = False
+        return True
+    except Exception as exc:  # noqa: BLE001  a full disk or a missing volume must not turn a saved change into a 500
+        _pending[0] = True
+        log.error("Could not write Authelia's user file %s: %s (Docs tries again every minute)", users_file(), exc)
+        return False
+
+
+def sync(session) -> None:
+    """After a change to people: write Authelia's file once the change is committed (not before: a failed commit would
+    leave the file ahead of the database). Without an open transaction (already committed) it is written now."""
+    if not managed():
+        return
+    if session.in_transaction():
+        from sqlalchemy import event
+        event.listen(session, "after_commit", lambda _s: _write_fresh(), once=True)
+    else:
+        _write_fresh()
+
+
+def retry_pending() -> None:
+    """Called every minute: a file that could not be written is written again."""
+    if _pending[0] and managed():
+        _write_fresh()
 
 
 _ENTRY = re.compile(r"^Date: ", re.M)

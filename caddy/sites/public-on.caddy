@@ -1,6 +1,7 @@
 # The whole app on the internet: https://DOCS_APP_HOST, only behind the sign-in service chosen by DOCS_FORWARD_AUTH
 # (Docs with DOCS_AUTH_PROXY). Without one, every request is refused (forward_auth_off in the Caddyfile). The
-# sign-in service sets the Remote-* headers and removes whatever a client sent under these names.
+# sign-in service sets the Remote-* headers; whatever a client sent under these names (and the proxy secret) is
+# removed first, independent of how the Caddy version handles copy_headers.
 {$DOCS_APP_HOST:docs.example.com} {
 	import public
 	encode zstd gzip
@@ -8,6 +9,8 @@
 		max_size 200MB
 	}
 	route {
+		request_header -Remote-*
+		request_header -X-Docs-Proxy-Secret
 		import forward_auth_{$DOCS_FORWARD_AUTH:off}
 		reverse_proxy docs:8080
 	}
