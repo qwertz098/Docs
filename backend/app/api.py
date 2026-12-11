@@ -154,6 +154,18 @@ def file_content(file_id: str, request: Request, download: bool = False, session
     return Response(storage.get(f.storage_key), media_type=media, headers=headers)
 
 
+@router.get("/documents/{id}/original", operation_id="document.original", tags=["document"],
+            summary="The newest original of a document as a download (for dragging it out to the desktop)",
+            responses={200: {"content": {"application/octet-stream": {}}}})
+def document_original(id: str, request: Request, session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    d = session.get(m.Document, id)
+    if d is None or d.space_id not in auth.readable(session, ctx.user_id):
+        raise HTTPException(404, "Document not found.")
+    return file_content(service.main_file(d).id, request, download=True, session=session)
+
+
 @router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"], summary="Preview image (derived)",
             responses={200: {"content": {"image/webp": {}}}})
 def thumbnail(id: str, request: Request, session: Session = Depends(get_session)):

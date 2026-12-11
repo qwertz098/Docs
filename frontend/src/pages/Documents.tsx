@@ -3,15 +3,15 @@
 // with sources above the hits. Editing tags, correspondents and types lives in Settings › Filing.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
+import { api, thumbUrl, type DocSummary, type Named, type Tag, type View, originalUrl } from '../api'
 import { changed } from '../App'
 import { t, type Key } from '../i18n'
-import { afterUndo, fmtAmount, fmtDate, toast, typeName, useHidden } from '../ui'
+import { afterUndo, dragOut, fmtAmount, fmtDate, toast, typeName, useHidden } from '../ui'
 import { groupTags, tagLabel } from './Tags'
 
 export function DocTile({ d }: { d: DocSummary }) {
   return (
-    <Link to={`/documents/${d.id}`} className="tile">
+    <Link to={`/documents/${d.id}`} className="tile" onDragStart={e => dragOut(e, originalUrl(d.id), `${d.title}.pdf`)}>
       <div className="thumb"><img src={thumbUrl(d.id)} alt="" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} /></div>
       <div className="meta">
         <div className="t" title={d.title}>{d.title}</div>

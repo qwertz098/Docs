@@ -600,5 +600,6 @@
   "addedOn": "hinzugefügt {0}",
   "lastUsed": "zuletzt {0}",
   "recoveryLeft": "{0, plural, one {# Ersatzcode übrig} other {# Ersatzcodes übrig}}",
-  "recoveryNew": "Neue Ersatzcodes"
+  "recoveryNew": "Neue Ersatzcodes",
+  "dragHint": "zum Speichern auf den Desktop ziehen"
 }

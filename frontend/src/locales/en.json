@@ -600,5 +600,6 @@
   "addedOn": "added {0}",
   "lastUsed": "last used {0}",
   "recoveryLeft": "{0, plural, one {# recovery code left} other {# recovery codes left}}",
-  "recoveryNew": "New recovery codes"
+  "recoveryNew": "New recovery codes",
+  "dragHint": "drag to the desktop to save"
 }

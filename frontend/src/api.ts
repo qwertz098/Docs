@@ -107,5 +107,6 @@ export const api = {
 /** In demo mode (no server) pictures and files are answered in the browser. */
 const media = (path: string) => (window as unknown as { __docsDemo?: { url: (p: string) => string } }).__docsDemo?.url(path) ?? path
 export const fileUrl = (id: string, download = false) => media(`/api/v1/files/${id}${download ? '?download=true' : ''}`)
+export const originalUrl = (docId: string) => media(`/api/v1/documents/${docId}/original`)
 export const thumbUrl = (id: string) => media(`/api/v1/documents/${id}/thumbnail`)
 export const pageUrl = (id: string, n: number, w = 1200) => media(`/api/v1/documents/${id}/page/${n}?w=${w}`)

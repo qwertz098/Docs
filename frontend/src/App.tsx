@@ -185,6 +185,15 @@ function Shell() {
     window.addEventListener('docs:queued', sync)
     return () => { window.removeEventListener('online', sync); window.removeEventListener('docs:queued', sync) }
   }, [])
+  useEffect(() => {
+    // Files opened with Docs from the file explorer ("Open with", installed app): onto the stack.
+    const lq = (window as unknown as { launchQueue?: { setConsumer: (f: (p: { files?: { getFile: () => Promise<File> }[] }) => void) => void } }).launchQueue
+    lq?.setConsumer(async params => {
+      const files = await Promise.all((params.files ?? []).map(h => h.getFile()))
+      if (!files.length) return
+      try { const r = await api.upload(files); toast(t('uploaded', r.added.length)); changed() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
+    })
+  }, [])
   useEffect(() => { fetch('/api/v1/intake-link').then(r => (r.ok ? r.json() : null)).then(j => { if (j) remember(j.link ?? null) }).catch(() => {}) }, [])
   const c = info?.counts ?? {}
   const [more, setMore] = useState(false)

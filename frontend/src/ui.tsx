@@ -203,3 +203,13 @@ export function WorkflowButtons({ id, version, onDone }: { id: string; version?:
 
 /** Tell every open list that documents changed (they reload). */
 export const changed = () => window.dispatchEvent(new Event('docs:changed'))
+
+/** Drag a document out to the desktop or the file explorer (Chrome and Edge: the browser stores the original there).
+ *  Elsewhere dragging simply does nothing; the download button stays. */
+export function dragOut(e: React.DragEvent, url: string, filename: string, contentType = 'application/octet-stream') {
+  const abs = new URL(url, location.href).href
+  const name = filename.replace(/[:\\/]/g, '_')
+  e.dataTransfer.setData('DownloadURL', `${contentType}:${name}:${abs}`)
+  e.dataTransfer.setData('text/uri-list', abs)
+  e.dataTransfer.effectAllowed = 'copy'
+}

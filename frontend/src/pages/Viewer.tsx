@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fileUrl, pageUrl, thumbUrl, type DocDetail } from '../api'
 import { t } from '../i18n'
+import { dragOut } from '../ui'
 
 const STEPS = [50, 75, 100, 125, 150, 200, 300]
 
@@ -44,7 +45,7 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
           <button className="btn sm" onClick={() => setZoom(100)} title={t('zoomFit')}>{zoom} %</button>
           <button className="btn sm" onClick={() => setZoom(z => STEPS.find(s => s > z) ?? z)} aria-label={t('zoomIn')} title={t('zoomIn')}>+</button>
         </div>
-        <a className="btn sm" href={fileUrl(main.id)} target="_blank" rel="noreferrer">↗ <span className="label">{t('openNewTab')}</span></a>
+        <a className="btn sm" href={fileUrl(main.id)} target="_blank" rel="noreferrer" draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>↗ <span className="label">{t('openNewTab')}</span></a>
         <a className="btn sm" href={fileUrl(main.id, true)} aria-label={t('download')} title={t('download')}>⤓</a>
         <button className="btn sm" onClick={onClose} aria-label={t('close')} title={t('close')}>✕</button>
       </div>

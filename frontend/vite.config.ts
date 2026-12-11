@@ -24,6 +24,8 @@ export default defineConfig({
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
         ],
         share_target: { action: '/share', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', files: [{ name: 'files', accept: ['application/pdf', 'image/*'] }] } },
+        // "Open with › Docs" in the file explorer (installed app in Chrome/Edge): the files land on the stack.
+        file_handlers: [{ action: '/', accept: { 'application/pdf': ['.pdf'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'], 'image/tiff': ['.tif', '.tiff'], 'image/webp': ['.webp'] } }],
       },
       workbox: { importScripts: ['push-sw.js'], navigateFallbackDenylist: [/^\/api/, /^\/mcp/, /^\/docs/, /^\/openapi/, /^\/health/, /^\/share/, /^\/act/, /^\/calendar/] },
     }),

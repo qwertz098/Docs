@@ -1,11 +1,11 @@
 // The unsorted stack as a card stack: one document at a time, suggestions as chips, swipe or keys to decide.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
+import { api, fileUrl, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
 import { changed } from '../App'
 import { Viewer } from './Viewer'
 import { fmtNumber, t, type Key } from '../i18n'
-import { SuggestChip, TagEditor, fmtAmount, fmtDate, toast, typeName, undoLast, useKeys } from '../ui'
+import { SuggestChip, TagEditor, dragOut, fmtAmount, fmtDate, toast, typeName, undoLast, useKeys } from '../ui'
 
 const Svg = ({ d }: { d: string }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 const ICON_FILE = 'M5 12.5l4.5 4.5L19 7.5', ICON_LATER = 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', ICON_TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
@@ -23,7 +23,8 @@ export function Preview({ doc, all = false }: { doc: DocDetail; all?: boolean })
   const n = all && pdf ? Math.min(main.pages ?? 1, 30) : 1
   return (
     <>
-      <button type="button" className="pages-col" onClick={() => setBig(true)} title={t('enlarge')} aria-label={`${t('enlarge')}: ${doc.title}`}>
+      <button type="button" className="pages-col" onClick={() => setBig(true)} title={`${t('enlarge')} · ${t('dragHint')}`} aria-label={`${t('enlarge')}: ${doc.title}`}
+        draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>
         {pdf || main.content_type.startsWith('image/')
           ? Array.from({ length: n }, (_, i) => <img key={i} src={pageUrl(doc.id, i + 1)} alt={`${doc.title} ${i + 1}`} loading="lazy" />)
           : <img src={thumbUrl(doc.id)} alt={doc.title} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />}
