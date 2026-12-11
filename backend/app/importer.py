@@ -584,6 +584,7 @@ class ImportIn(s.BaseModel):
     token: str = s.Field("", description="API token (Paperless) or API key (Papra); used for this run only, never stored")
     space_id: str | None = None
     include_trash: bool = False
+    keep_ids: bool = s.Field(False, description="keep the document ids (restoring a Docs backup set)")
 
 
 class ImportCheckOut(s.BaseModel):
@@ -697,7 +698,7 @@ def start_cmd(ctx: Context, p: ImportIn) -> ImportJobOut:
             def progress(r: Result) -> bool:
                 JOB.update(total=r.total, new=r.new, skipped=r.skipped, errors=r.errors[-50:])
                 return not JOB.get("stop")
-            r = run(session, src, actor=actor, space_id=p.space_id, progress=progress)
+            r = run(session, src, actor=actor, space_id=p.space_id, keep_ids=p.keep_ids, progress=progress)
             JOB.update(state="stopped" if JOB.get("stop") else "done", total=r.total, new=r.new, skipped=r.skipped, errors=r.errors[-50:])
         except Exception as exc:  # noqa: BLE001
             log.warning("import failed: %s", exc)

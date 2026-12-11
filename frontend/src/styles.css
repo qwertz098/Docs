@@ -96,7 +96,7 @@ label.check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .options small { margin-left: auto; color: var(--muted); }
 
 /* stack */
-.stack-wrap { position: relative; height: calc(100vh - 196px); min-height: 500px; margin-bottom: 26px; }
+.stack-wrap { container-type: inline-size; position: relative; height: calc(100vh - 196px); min-height: 500px; margin-bottom: 26px; }
 .stack-back { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 3px rgba(20, 30, 45, .08); }
 .stack-card { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; overflow: hidden; transition: transform .25s ease, opacity .25s ease; touch-action: pan-y; }
 .stack-card.fly-right { transform: translateX(120%) rotate(8deg); opacity: 0; }
@@ -183,20 +183,11 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
   .bottom .more-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; font-size: 11px; color: var(--muted); background: none; border: 0; min-width: 52px; cursor: pointer; }
   .bottom a.scan { position: relative; z-index: 21; width: 62px; height: 62px; margin-top: -26px; border: 4px solid var(--bg, #EEF1F5); border-radius: 31px; background: var(--accent); color: #fff; justify-content: center; box-shadow: 0 6px 18px rgba(31,111,209,.35); }
   .stack-wrap { height: calc(100vh - 220px); }
-  .stack-card { flex-direction: column; }
-  .preview { width: 100%; height: 42%; border-right: 0; border-bottom: 1px solid var(--line); }
-  .stack-body { padding: 14px; }
-  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tag-row .group, .lbl { width: 100%; }
   .tag-input { margin-left: 0; }
   .doc { grid-template-columns: 1fr; }
   .doc .viewer { height: 60vh; }
   .kv { grid-template-columns: 1fr; }
-  .stack-actions { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
-  .stack-actions .grow { display: none; }
-  .stack-actions .btn.big { padding: 0 14px; }
-  .stack-actions .label { display: none; }
-  .keys-hint { display: none; }
 }
 
 .term { background: #11161d; color: #d9e1ea; border-radius: 8px; padding: 12px; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-all; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; }
@@ -286,3 +277,37 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .sheet.filters-sheet { display: flex; flex-direction: column; gap: 6px; max-height: 80vh; overflow: auto; padding-bottom: 20px; }
 .chart { width: 100%; height: 160px; }
 .spark { width: 100%; height: 34px; }
+
+/* Stack card: buttons with symbols; on narrow cards (phone, small window) the document fills the card and the details
+   float over it, translucent, folded to title and buttons with the handle. */
+.stack-actions .btn svg { flex: none; }
+.stack-actions .btn.big { gap: 8px; }
+.label-short, .sheet-handle { display: none; }
+@container (max-width: 860px) {
+  .stack-card { display: block; }
+  .stack-card .preview { position: absolute; inset: 0; width: auto; border: 0; padding: 10px; align-items: flex-start; }
+  .stack-card .preview .pages-col { height: 100%; }
+  .stack-card .preview img { max-height: 100%; object-fit: contain; }
+  .stack-body { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 68%; padding: 0 12px 12px; gap: 10px; border-radius: 14px;
+    background: color-mix(in srgb, var(--panel) 38%, transparent); -webkit-backdrop-filter: blur(3.5px) saturate(1.4); backdrop-filter: blur(3.5px) saturate(1.4);
+    border: 1px solid color-mix(in srgb, var(--panel) 60%, transparent); box-shadow: 0 10px 30px rgba(20, 30, 45, .25); }
+  .stack-body .stack-head h2 { text-shadow: 0 0 6px color-mix(in srgb, var(--panel) 90%, transparent); }
+  .stack-body .tag-input input, .stack-body .field { background: color-mix(in srgb, var(--panel) 80%, transparent); }
+  .stack-body.peek > :not(.sheet-handle):not(.stack-head):not(.stack-actions) { display: none; }
+  .sheet-handle { display: flex; justify-content: center; align-items: center; height: 22px; margin: 0 -12px; border: 0; background: none; cursor: pointer; position: sticky; top: 0; }
+  .sheet-handle i { width: 40px; height: 4px; border-radius: 2px; background: var(--muted); opacity: .55; }
+  .stack-head .small { display: none; }
+  .stack-head h2 { font-size: 16px; line-height: 1.3; }
+  .facts { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+  .fact { padding: 5px 9px; background: color-mix(in srgb, var(--panel) 78%, transparent); }
+  .fact .small { font-size: 11px; }
+  .fact .v { font-size: 13px; }
+  .fact .ok, .fact .chk { display: none; }
+  .fact.found { border-left: 3px solid var(--ok); }
+  .fact.tocheck { border-left: 3px solid var(--warn); }
+  .keys-hint { display: none; }
+  .stack-actions { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
+  .stack-actions .grow, .stack-actions .label { display: none; }
+  .stack-actions .label-short { display: inline; }
+  .stack-actions .btn.big { height: 46px; padding: 0 14px; justify-content: center; }
+}

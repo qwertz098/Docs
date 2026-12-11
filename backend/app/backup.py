@@ -31,6 +31,7 @@ from . import models as m
 from . import schemas as s
 from .commands import CommandError, Context, command
 from .config import settings
+from .importer import ImportJobOut
 
 FORMAT = "docs-backup/1"
 # Readable names of the fixed status tags in index.csv and index.html (docs.json keeps the codes).
@@ -369,6 +370,10 @@ class BackupOut(s.BaseModel):
     path: str
     documents: int
     size_bytes: int
+    kind: str = s.Field("full", description="full | differential")
+    base: str | None = s.Field(None, description="the full set a differential set belongs to")
+    scheduled: bool = False
+    problems: list[str] = s.Field([], description="files that were missing or changed when the set was made")
 
 
 class BackupList(s.BaseModel):
@@ -397,17 +402,24 @@ def _admin(ctx: Context) -> None:
 
 def _out(p: Path) -> BackupOut:
     try:
-        n = len(json.loads((p / "docs.json").read_text(encoding="utf-8"))["documents"])
-    except (OSError, ValueError, KeyError):
-        n = 0
-    return BackupOut(name=p.name, path=str(p), documents=n, size_bytes=sum(f.stat().st_size for f in p.rglob("*") if f.is_file()))
+        data = json.loads((p / "docs.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    info = data.get("backup") or {}
+    return BackupOut(name=p.name, path=str(p), documents=len(data.get("documents", [])),
+                     size_bytes=sum(f.stat().st_size for f in p.rglob("*") if f.is_file()), kind=info.get("kind", "full"),
+                     base=info.get("base"), scheduled=bool(re.match(r"^\d{4}-\d{2}-\d{2}_\d{6}_(full|diff)$", p.name)),
+                     problems=data.get("problems", []))
 
 
 @command("backup.create", "Make a backup set now (readable folder with originals, index.html, SPEC.md, checksums)",
          input=BackupIn, output=BackupOut, method="POST", path="/backups", kind="write")
 def create_cmd(ctx: Context, p: BackupIn) -> BackupOut:
     _admin(ctx)
+    from . import integrity
     from .service import audit
+    if integrity.settings_of(ctx.session)["before_backup"]:
+        integrity.check(ctx.session)
     root = create(ctx.session, label=p.label)
     audit(ctx.session, ctx.actor, "backup", None, {"set": root.name})
     return _out(root)
@@ -429,6 +441,18 @@ def verify_cmd(ctx: Context, p: BackupNameIn) -> VerifyOut:
         raise CommandError("Backup set not found.", 404)
     problems = verify(root)
     return VerifyOut(ok=not problems, problems=problems)
+
+
+@command("backup.restore", "Bring back every document of a set that is missing here (same ids, tags, text); nothing is "
+         "overwritten or removed. Runs in the background like an import (see import.status)", input=BackupNameIn,
+         output=ImportJobOut, method="POST", path="/backups/{name}/restore", kind="write")
+def restore_cmd(ctx: Context, p: BackupNameIn) -> ImportJobOut:
+    _admin(ctx)
+    from . import importer
+    root = backup_dir() / _name(p.name, 120)
+    if not (root / "docs.json").exists():
+        raise CommandError("Backup set not found.", 404)
+    return importer.start_cmd(ctx, importer.ImportIn(kind="docs_backup", path=str(root), keep_ids=True))
 
 
 def main() -> None:

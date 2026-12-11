@@ -7,6 +7,10 @@ import { Viewer } from './Viewer'
 import { t, type Key } from '../i18n'
 import { SuggestChip, TagEditor, fmtAmount, fmtDate, toast, undoLast, useKeys } from '../ui'
 
+const Svg = ({ d }: { d: string }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+const ICON_FILE = 'M5 12.5l4.5 4.5L19 7.5', ICON_LATER = 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', ICON_TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
+const peekKey = 'docs.stackPeek'
+
 const FACTS: [string, Key][] = [['amount', 'amount'], ['due_date', 'due'], ['doc_date', 'date'], ['doc_type', 'type'], ['correspondent', 'correspondent'], ['invoice_number', 'fields'], ['iban', 'fields']]
 
 /** Pages as pictures rendered by the server (PDF viewers in frames fail on phones); a click shows the document large
@@ -41,6 +45,9 @@ export function StackCard({ doc, pool, onDone, onBack }: { doc: DocDetail; pool:
   const [fly, setFly] = useState('')
   const start = useRef<{ x: number; y: number } | null>(null)
   const [dx, setDx] = useState(0)
+  // Narrow cards (phone, small window): the details float over the document; the handle folds them to title and buttons.
+  const [peek, setPeekState] = useState(() => { try { return localStorage.getItem(peekKey) === '1' } catch { return false } })
+  const setPeek = (v: boolean) => { setPeekState(v); try { localStorage.setItem(peekKey, v ? '1' : '0') } catch { /* private mode */ } }
   useEffect(() => setD(doc), [doc])
   const sug = d.suggestions ?? {}
   const tagSugs = ((sug.tags as TagSug[] | undefined) ?? []).filter(s => !d.tags.some(t2 => t2.name.toLowerCase() === s.name.toLowerCase()))
@@ -85,8 +92,9 @@ export function StackCard({ doc, pool, onDone, onBack }: { doc: DocDetail; pool:
         if (mx > 120) decide('file'); else if (mx < -120) decide('later'); else if (my < -140) decide('trash')
       }}>
       <div className="preview"><Preview doc={d} /></div>
-      <div className="stack-body">
-        <div>
+      <div className={`stack-body ${peek ? 'peek' : ''}`}>
+        <button type="button" className="sheet-handle" onClick={() => setPeek(!peek)} aria-expanded={!peek} aria-label={peek ? t('showDetails') : t('hideDetails')} title={peek ? t('showDetails') : t('hideDetails')}><i /></button>
+        <div className="stack-head">
           <div className="small muted">{t(`via_${d.source}` as Key)} · {fmtDate(d.created_at)} · {d.text_source ? `${t('textSource')}: ${d.text_source}` : t('noText')}</div>
           <h2><Link to={`/documents/${d.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{d.title}</Link></h2>
         </div>
@@ -95,7 +103,7 @@ export function StackCard({ doc, pool, onDone, onBack }: { doc: DocDetail; pool:
             {facts.slice(0, 6).map(([k, label]) => {
               const s = sug[k] as Suggestion
               return (
-                <button key={k} className={`fact ${applied(k) ? 'applied' : ''}`} onClick={() => applyKeys([k])} title={t('apply')}>
+                <button key={k} className={`fact ${applied(k) ? 'applied' : ''} ${s.check === 'found' ? 'found' : 'tocheck'}`} onClick={() => applyKeys([k])} title={t('apply')}>
                   <div className="small muted">{k === 'iban' ? 'IBAN' : k === 'invoice_number' ? t('invoiceNo' as Key) : t(label)}</div>
                   <div className="v">{factValue(k, s)}</div>
                   <div className={s.check === 'found' ? 'ok' : 'chk'}>{s.check === 'found' ? `✓ ${t('found')}` : `? ${t('check')}`}{s.source === 'llm' ? ' · ✦' : ''}</div>
@@ -113,10 +121,10 @@ export function StackCard({ doc, pool, onDone, onBack }: { doc: DocDetail; pool:
         )}
         <div className="grow" />
         <div className="row stack-actions">
-          <button className="btn primary big" onClick={() => decide('file')}>{t('fileWithSuggestions')} →</button>
-          <button className="btn big" onClick={() => decide('later')}>← <span className="label">{t('later')}</span></button>
+          <button className="btn primary big" onClick={() => decide('file')} title={`${t('fileWithSuggestions')} (→)`}><Svg d={ICON_FILE} /><span className="label">{t('fileWithSuggestions')}</span><span className="label-short">{t('fileIt')}</span></button>
+          <button className="btn big" onClick={() => decide('later')} title={`${t('later')} (←)`} aria-label={t('later')}><Svg d={ICON_LATER} /><span className="label">{t('later')}</span></button>
           <div className="grow" />
-          <button className="btn big ghost" onClick={() => decide('trash')}>↑ <span className="label">{t('trash')}</span></button>
+          <button className="btn big ghost" onClick={() => decide('trash')} title={`${t('trash')} (↑)`} aria-label={t('trash')}><Svg d={ICON_TRASH} /><span className="label">{t('trash')}</span></button>
         </div>
         <div className="small muted keys-hint">{t('keysHint')}</div>
       </div>
