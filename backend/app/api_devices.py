@@ -1,6 +1,6 @@
 """Routes of the desktop app (devices.py): fetch the token once after the approval, who the token belongs to, and
-upload into the person's own space. With a sign-in service in front, only these three paths pass it without its
-sign-in (authelia/configuration.yml): the device token is the key, Docs checks it."""
+upload into the person's own space. With a sign-in service in front, only the device paths pass it without its
+sign-in (authelia/configuration.yml), plus the app ending its own token: the device token is the key, Docs checks it."""
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from . import schemas as s
 from .api import _ctx, store_files
 from .api_documents import UploadResult
 from .commands import CommandError
+from .config import settings
 from .db import get_session
 
 router = APIRouter(prefix="/api/v1/device")
@@ -36,9 +37,10 @@ class DeviceMe(BaseModel):
 
 
 def _device_ctx(session: Session, request: Request):
-    """The context of a device route: a device token, or nobody signed in at all (DOCS_AUTH=none)."""
+    """The context of a device route: a device token, nobody signed in at all (DOCS_AUTH=none), or the desktop app's
+    own Docs ("only this computer": the service token of DOCS_REQUIRE_TOKEN)."""
     ctx = _ctx(session, request)
-    if ctx.how not in ("device", "none"):
+    if ctx.how not in ("device", "none") and not (ctx.how == "service" and settings.require_token):
         raise CommandError("Connect the desktop app in Docs first (Settings › Desktop app).", 401, code="device_token_required")
     return ctx
 
@@ -82,3 +84,18 @@ def upload(request: Request, files: list[UploadFile] = File(...), tags: list[str
         documents.tag_document(ctx, s.TagChangeIn(id=d.id, add=names, group=None, source="rule"))
         session.commit()
     return UploadResult(added=[documents.detail(d) for d in added], errors=errors)
+
+
+@router.post("/disconnect", response_model=s.Ok, operation_id="device.disconnect", tags=["device"],
+             summary="Desktop app: end its own device token (the profile was removed in the app)")
+def disconnect(request: Request, session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    if ctx.how != "device":
+        raise CommandError("Only a connected desktop app can disconnect itself.", 401, code="device_token_required")
+    d = devices.find(session, auth.bearer(request))
+    if d is not None:
+        auditlog.audit(session, ctx.actor, "device_disconnect", None, {"device": d.id, "name": d.name})
+        session.delete(d)
+        session.commit()
+    return s.Ok()

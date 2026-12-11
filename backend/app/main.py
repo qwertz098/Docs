@@ -219,7 +219,7 @@ class Guard:
         if self.internal_only and path.startswith(INTAKE_PATHS):
             return await refuse(404, "Not found", "not_found")
         if path in DOC_PATHS or path.startswith("/docs/"):
-            if settings.auth != "none":
+            if settings.auth != "none" or settings.require_token:
                 request = Request(scope)
                 with db.SessionLocal() as session:
                     try:

@@ -10,7 +10,8 @@ expires, or the sign-in service in front with its second factor). Instead it hol
   (POST /api/v1/device/claim); an approval not fetched within 10 minutes lapses.
 - Rights: a device token reaches only the device routes (`DEVICE_PATHS`): who it belongs to, and upload into the
   person's own personal space. No reading, no searching, no other space, no MCP. It is refused everywhere else.
-- Revocable: the person removes it under Settings (`device.revoke`); "sign out everywhere", a password reset and
+- Revocable: the person removes it under Settings (`device.revoke`), the app ends its own token when its profile is
+  removed (POST /api/v1/device/disconnect); "sign out everywhere", a password reset and
   switching the person off end it too. Only the SHA-256 of the token is stored.
 With DOCS_AUTH=none (one person, no sign-in) the app needs no token: the device routes answer without one."""
 import hashlib
@@ -35,7 +36,7 @@ SECRET_RE = re.compile(r"[A-Za-z0-9_-]{43,128}")
 PAIR_SECONDS = 10 * 60
 MAX_DEVICES = 20
 # The only routes a device token may use (exact paths; everything else answers 403 device_scope).
-DEVICE_PATHS = frozenset({"/api/v1/device/me", "/api/v1/device/upload"})
+DEVICE_PATHS = frozenset({"/api/v1/device/me", "/api/v1/device/upload", "/api/v1/device/disconnect"})
 
 
 class Device(Base):

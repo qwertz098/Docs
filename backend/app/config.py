@@ -39,6 +39,10 @@ class Settings:
     trash_days: int = 30
     # Sign-in: none (one person, no password) | local (accounts with password); OIDC comes with the suite
     auth: str = field(default_factory=lambda: _env("DOCS_AUTH", "none"))
+    # "Only this computer" (desktop app, DOCS_AUTH=none on 127.0.0.1): every request needs DOCS_SERVICE_TOKEN as bearer
+    # or the session cookie the app gets with it (/api/v1/auth/local), because every OS user and program of the PC can
+    # reach 127.0.0.1. Kristian 2026-12-11.
+    require_token: bool = field(default_factory=lambda: _env("DOCS_REQUIRE_TOKEN") == "1")
     # Only for a test over plain HTTP: session cookie without the Secure flag
     auth_insecure_cookie: bool = field(default_factory=lambda: _env("DOCS_INSECURE_COOKIE") == "1")
     # Address of the ERP when Docs runs as its file service; empty = standalone (own mailboxes over IMAP)

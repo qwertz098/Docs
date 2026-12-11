@@ -651,7 +651,8 @@ def who(session, request: Request | None) -> Who:
     3. the forward-auth headers, when a service is in front (DOCS_AUTH_PROXY) and the request comes from one of
        DOCS_TRUSTED_PROXIES; from any other address the headers are ignored
     4. the session cookie of the login card
-    Without sign-in (DOCS_AUTH=none) always the first admin."""
+    Without sign-in (DOCS_AUTH=none) always the first admin; with DOCS_REQUIRE_TOKEN=1 ("only this computer" in the
+    desktop app) only with 1. or the cookie of 4. (set by /api/v1/auth/local), never without."""
     if request is None:
         return Who(_first_admin(session), "none")
     from . import authelia
@@ -677,13 +678,13 @@ def who(session, request: Request | None) -> Who:
         u = _proxy_user(session, request)
         _proxy_session_ok(session, request, u)
         return Who(u, "proxy")
-    cookie = request.cookies.get(COOKIE) if cookies_here() else None
+    cookie = request.cookies.get(COOKIE) if cookies_here() or settings.require_token else None
     if cookie:
         row = find_session(session, cookie)
         user = session.get(User, row.user_id) if row is not None else None
         if row is not None and user is not None and user.active:
             return Who(user, "agent" if row.kind == "agent" else "session", cookie, row)
-    if settings.auth == "none":
+    if settings.auth == "none" and not settings.require_token:
         return Who(_first_admin(session), "none")
     raise CommandError("Please sign in.", 401, code="unauthenticated")
 

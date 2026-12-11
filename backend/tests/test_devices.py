@@ -170,3 +170,13 @@ def test_sub_folder_names_become_tags(client):
     assert r.status_code == 200, r.text
     names = sorted(t["name"] for t in r.json()["added"][0]["tags"])
     assert names == ["Rechnungen", "Strom"]
+
+
+def test_app_disconnects_itself(client, people):
+    token, _ = connect(client, "p1")
+    other, _ = connect(client, "p2")
+    client.cookies.clear()
+    assert client.post(f"{API}/device/disconnect").status_code == 401  # no token: nothing to end
+    assert client.post(f"{API}/device/disconnect", headers=bearer(token)).status_code == 200
+    assert client.get(f"{API}/device/me", headers=bearer(token)).status_code == 401
+    assert client.get(f"{API}/device/me", headers=bearer(other)).status_code == 200  # P2's app stays connected
