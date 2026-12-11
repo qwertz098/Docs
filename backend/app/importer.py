@@ -264,12 +264,13 @@ class PaperlessExport(Source):
 class PaperlessApi(Source):
     label = "Paperless-ngx API"
 
-    def __init__(self, url: str, token: str):
+    def __init__(self, url: str, token: str, session=None):
         if not url.startswith(("http://", "https://")) or not token:
             raise CommandError("Paperless-ngx: the address (https://…) and an API token are needed (Profile › API token).")
+        from .net import client
         self.base = url.rstrip("/").removesuffix("/api")
-        self.client = httpx.Client(headers={"Authorization": f"Token {token}", "Accept": "application/json; version=9"}, timeout=120,
-                                   follow_redirects=False)
+        self.client = client(session, headers={"Authorization": f"Token {token}", "Accept": "application/json; version=9"}, timeout=120,
+                             follow_redirects=False)
 
     def _get(self, path: str, **params) -> dict:
         r = self.client.get(path if path.startswith("http") else f"{self.base}/api/{path}", params=params or None)
@@ -409,11 +410,12 @@ class PapraData(Source):
 class PapraApi(Source):
     label = "Papra API"
 
-    def __init__(self, url: str, token: str, include_trash: bool = False):
+    def __init__(self, url: str, token: str, include_trash: bool = False, session=None):
         if not url.startswith(("http://", "https://")) or not token:
             raise CommandError("Papra: the address (https://…) and an API key are needed (permissions organizations:read, documents:read, tags:read).")
+        from .net import client
         self.base = url.rstrip("/").removesuffix("/api") + "/api"
-        self.client = httpx.Client(headers={"Authorization": f"Bearer {token}"}, timeout=120, follow_redirects=False)
+        self.client = client(session, headers={"Authorization": f"Bearer {token}"}, timeout=120, follow_redirects=False)
         self.include_trash = include_trash
 
     def _get(self, path: str, **params) -> dict:
@@ -665,11 +667,11 @@ def source_of(p: ImportIn, session=None) -> Source:
     if p.kind == "paperless_export":
         return PaperlessExport(inside(p.path), p.include_trash)
     if p.kind == "paperless_api":
-        return PaperlessApi(p.url, p.token)
+        return PaperlessApi(p.url, p.token, session)
     if p.kind == "papra_data":
         return PapraData(inside(p.path), p.include_trash)
     if p.kind == "papra_api":
-        return PapraApi(p.url, p.token, p.include_trash)
+        return PapraApi(p.url, p.token, p.include_trash, session)
     raise CommandError("kind: docs_backup, paperless_export, paperless_api, papra_data or papra_api.")
 
 

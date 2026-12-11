@@ -7,11 +7,13 @@
 
 Each new file becomes a document on the stack; sub-folder names can become tags. Afterwards the file is moved to a
 "processed" sub-folder, deleted, or kept (then remembered by path, size and modification time, so it is neither read
-nor taken twice).
+nor taken twice). A file that was refused or put into the quarantine is remembered the same way and by its checksum,
+so it is never checked again; with "move" or "delete" it goes to the sub-folder "Docs-abgelehnt" (M1).
 
 Only administrators set up sources (S1). A folder must lie below the consume root (DOCS_CONSUME_ROOT, default /consume)
 after resolving, and symbolic links are never followed, so a source can never reach the file storage or the secret key.
 Changing the address of a source that has a stored password needs the password again (it is not sent to a new host)."""
+import hashlib
 import os
 import posixpath
 import shutil
@@ -31,6 +33,7 @@ from .models import _uuid
 KINDS = ("folder", "webdav", "m365")
 AFTER = ("move", "delete", "keep")
 DONE_DIR = "Docs-abgelegt"
+REJECTED_DIR = "Docs-abgelehnt"
 
 
 class Source(Base):
@@ -49,6 +52,7 @@ class Source(Base):
     interval_min: Mapped[int] = mapped_column(Integer, default=5)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     seen: Mapped[list] = mapped_column(JSON, default=list)  # "path|size|mtime" of files already handled (after = keep)
+    refused: Mapped[list | None] = mapped_column(JSON)  # "path|size|mtime" and "sha256:<hex>" of refused or quarantined files
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(300))
 
@@ -167,7 +171,7 @@ def _folder_files(x: Source) -> list[tuple[str, list[str], str]]:
                 continue
             p = Path(e.path)
             if e.is_dir(follow_symlinks=False):
-                if x.recursive and e.name != DONE_DIR:
+                if x.recursive and e.name not in (DONE_DIR, REJECTED_DIR):
                     stack.append(p)
                 continue
             if not e.is_file(follow_symlinks=False):
@@ -182,7 +186,8 @@ def _folder_files(x: Source) -> list[tuple[str, list[str], str]]:
 def _dav(x: Source):
     from .mail import decrypt
     from .webdav import Client
-    return Client(x.path, (x.username or "", decrypt(x.password_enc)) if x.password_enc else None)
+    from sqlalchemy.orm import object_session
+    return Client(x.path, (x.username or "", decrypt(x.password_enc)) if x.password_enc else None, session=object_session(x))
 
 
 def _dav_list(x: Source, depth_left: int = 5) -> list[tuple[str, list[str], str]]:
@@ -192,7 +197,7 @@ def _dav_list(x: Source, depth_left: int = 5) -> list[tuple[str, list[str], str]
     def walk(url: str, subs: list[str], depth: int) -> None:
         for e in client.list(url):
             if e.is_dir:
-                if x.recursive and depth > 0 and e.name != DONE_DIR:
+                if x.recursive and depth > 0 and e.name not in (DONE_DIR, REJECTED_DIR):
                     walk(e.url.rstrip("/") + "/", subs + [e.name], depth - 1)
             elif not e.name.startswith("."):
                 out.append((e.url, subs, _key(e.url, e.size, e.modified)))
@@ -210,28 +215,34 @@ def _take(x: Source, ref: str) -> bytes:
     return _dav(x).get(ref)
 
 
-def _after(x: Source, ref: str, key: str) -> None:
+def _after(x: Source, ref: str, key: str, refused: bool = False) -> None:
+    """After a file was taken (or refused): remember it (keep), delete it or move it to the sub-folder. A refused file
+    is never deleted: it goes to REJECTED_DIR for a look, and is remembered in any case."""
+    if refused:
+        x.refused = (x.refused or [])[-5000:] + [key]
     if x.after == "keep":
-        x.seen = (x.seen or [])[-5000:] + [key]
+        if not refused:
+            x.seen = (x.seen or [])[-5000:] + [key]
         return
+    folder = REJECTED_DIR if refused else DONE_DIR
     if x.kind == "folder":
         root = folder_of(x.path)
         p = Path(ref)
         if p.is_symlink() or root not in p.resolve().parents:
             return
-        if x.after == "delete":
+        if x.after == "delete" and not refused:
             p.unlink(missing_ok=True)
         else:
-            target = root / DONE_DIR / p.relative_to(root)
+            target = root / folder / p.relative_to(root)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(p), target)
         return
     client = _dav(x)
-    if x.after == "delete":
+    if x.after == "delete" and not refused:
         client.delete(ref)
     else:
-        client.mkcol(client.url(DONE_DIR) + "/")
-        client.move(ref, client.url(DONE_DIR, posixpath.basename(unquote(urlparse(ref).path))))
+        client.mkcol(client.url(folder) + "/")
+        client.move(ref, client.url(folder, posixpath.basename(unquote(urlparse(ref).path))))
 
 
 def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
@@ -245,12 +256,18 @@ def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
             check_url(x.path, ctx.session)
         files = _folder_files(x) if x.kind == "folder" else _dav_list(x)
         out.found = len(files)
-        seen = set(x.seen or [])
-        todo = [f for f in files if f[2] not in seen][:limit]  # what was handled before is not read again
+        seen = set(x.seen or []) | set(x.refused or [])
+        todo = [f for f in files if f[2] not in seen][:limit]  # what was handled or refused before is not read again
         for ref, subdirs, key in todo:
             name = posixpath.basename(unquote(urlparse(ref).path).rstrip("/")) if x.kind != "folder" else Path(ref).name
+            sha = ""
             try:
                 data = _take(x, ref)
+                sha = "sha256:" + hashlib.sha256(data).hexdigest()
+                if sha in seen:  # the same refused content under another name or date: not checked again
+                    _after(x, ref, key, refused=True)
+                    ctx.session.commit()
+                    continue
                 d = add_document(ctx.session, data, name, None, ctx.actor, source="import", space_id=x.space_id)
                 tags = list(x.tags or []) + (subdirs if x.subfolder_tags else [])
                 if tags:
@@ -265,6 +282,14 @@ def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
                     _after(x, ref, key)
                     ctx.session.commit()
                     continue
+                if exc.status in (202, 422):  # quarantined or refused: remembered, never checked again (M1)
+                    x.refused = (x.refused or [])[-5000:] + [sha]
+                    seen.add(sha)
+                    try:
+                        _after(x, ref, key, refused=True)
+                    except (OSError, httpx.HTTPError):
+                        pass
+                    ctx.session.commit()
                 out.failed += 1
                 out.errors.append(f"{name}: {exc}")
             except (OSError, httpx.HTTPError) as exc:
@@ -315,7 +340,7 @@ def save_source(ctx: Context, p: SourceIn) -> SourceOut:
     for k in ("name", "kind", "recursive", "subfolder_tags", "tags", "after", "interval_min", "enabled"):
         setattr(x, k, getattr(p, k))
     if x.path != path:
-        x.seen = []
+        x.seen, x.refused = [], []
     x.path = path
     x.username = p.username or None
     from . import auth

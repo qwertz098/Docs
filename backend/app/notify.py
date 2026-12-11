@@ -154,14 +154,21 @@ def _ntfy(ch: Channel, note: Note) -> None:
     if ch.config.get("token"):
         headers["Authorization"] = f"Bearer {ch.config['token']}"
     _check_target(ch)
-    httpx.post(ch.config["url"], follow_redirects=False, content=_text(ch, note, links=False).encode(), headers=headers, timeout=20).raise_for_status()
+    _pinned_post(ch, content=_text(ch, note, links=False).encode(), headers=headers)
 
 
 def _webhook(ch: Channel, note: Note) -> None:
     body = {"subject": note.subject, "count": note.count, "url": note.url, "buttons": [{"label": a, "url": b} for a, b in note.buttons],
             "lines": [] if ch.minimal else note.lines, "text": _text(ch, note)}
     _check_target(ch)
-    httpx.post(ch.config["url"], json=body, timeout=20, follow_redirects=False).raise_for_status()
+    _pinned_post(ch, json=body)
+
+
+def _pinned_post(ch: Channel, **kw) -> None:
+    """POST to the checked address only (S14: the name is not looked up a second time between check and request)."""
+    from sqlalchemy.orm import object_session
+    from .net import request
+    request("POST", ch.config["url"], object_session(ch), timeout=20, **kw).raise_for_status()
 
 
 def _check_target(ch: Channel) -> None:
@@ -270,6 +277,43 @@ def read_feed_token(session, token: str) -> str | None:
         return None
     uid, version = parts
     return uid if str(_feed_state(session, uid).get("v")) == version else None
+
+
+REMIND_DAYS = 28  # the calendar link's end is announced this long before
+
+
+def feed_fetched(session, user_id: str) -> None:
+    """The phone fetched the calendar: noted once a day, so only links in use are announced before they end."""
+    row = session.get(m.Setting, f"calendar:{user_id}")
+    today = datetime.now(timezone.utc).date().isoformat()
+    if row is not None and row.value and row.value.get("seen") != today:
+        row.value = {**row.value, "seen": today}
+        session.commit()
+
+
+def calendar_reminders(session) -> int:
+    """Some weeks before a calendar link ends: tell its person (their reminder channels) to fetch a new one, once per
+    link and only if the phone fetched it in the last two months (Niedrig: the link ended silently after a year)."""
+    now_ts = int(time.time())
+    n = 0
+    for row in session.scalars(select(m.Setting).where(m.Setting.key.like("calendar:%"))):
+        st = dict(row.value or {})
+        if not st.get("at") or not st.get("seen") or st.get("reminded") == st.get("v"):
+            continue
+        ends = int(st["at"]) + FEED_DAYS * 86400
+        seen = datetime.fromisoformat(str(st["seen"])).replace(tzinfo=timezone.utc).timestamp()
+        if not (now_ts < ends <= now_ts + REMIND_DAYS * 86400) or now_ts - seen > 60 * 86400:
+            continue
+        uid = row.key.split(":", 1)[1]
+        row.value = {**st, "reminded": st.get("v")}
+        session.commit()  # recorded before sending: never twice
+        day = datetime.fromtimestamp(ends, timezone.utc)
+        send(session, [uid], Note(subject="Kalender-Link läuft ab",
+                                  lines=[f"Der Kalender-Link für die Fristen gilt bis {day:%d.%m.%Y}. Unter Einstellungen › Erinnerungen "
+                                         "einen neuen erzeugen und im Kalender neu abonnieren."],
+                                  url=f"{base_url()}/settings/reminders"))
+        n += 1
+    return n
 
 
 def _ics_escape(t: str) -> str:

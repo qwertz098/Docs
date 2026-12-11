@@ -84,10 +84,41 @@ def _lang(request: Request) -> str:
 
 PAGE_TEXT = {
     "de": {"title": "Docs – Einwurf", "h1": "Einwurf in Docs", "intro": "Dateien und Fotos landen auf dem Stapel von <b>{who}</b>. Sonst kann man hier nichts sehen.",
-           "photo": "Foto aufnehmen", "files": "Dateien wählen", "sending": "Wird gesendet …", "ok": "Datei(en) angenommen.", "error": "Fehler"},
+           "photo": "Foto aufnehmen", "files": "Dateien wählen", "sending": "Wird gesendet …", "ok": "Datei(en) angenommen.", "error": "Fehler",
+           "invalid": "Dieser Einwurf-Link gilt nicht (mehr). Den aktuellen Link gibt es in Docs unter Einstellungen › Quellen.",
+           "app_name": "Docs Einwurf", "app_short": "Einwurf"},
     "en": {"title": "Docs – intake", "h1": "Send to Docs", "intro": "Files and photos land on the stack of <b>{who}</b>. Nothing else can be seen here.",
-           "photo": "Take a photo", "files": "Choose files", "sending": "Sending …", "ok": "file(s) accepted.", "error": "Error"},
+           "photo": "Take a photo", "files": "Choose files", "sending": "Sending …", "ok": "file(s) accepted.", "error": "Error",
+           "invalid": "This intake link is not valid (any more). The current link is in Docs under Settings › Sources.",
+           "app_name": "Docs intake", "app_short": "Intake"},
 }
+
+# Security headers of every answer of the intake port; pages get a CSP of their own (`_csp`).
+HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Robots-Tag": "noindex"}
+
+
+def _csp(nonce: str | None = None) -> str:
+    script = f"'nonce-{nonce}'" if nonce else "'self'"
+    return (f"default-src 'self'; script-src {script}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            "connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; "
+            "form-action 'self'; frame-ancestors 'none'")
+
+
+INVALID = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docs</title><style>body{{margin:0;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;padding:16px}}
+main{{max-width:420px}}</style></head><body><main><h1>Docs</h1><p>{text}</p></main>
+<script nonce="{nonce}">if('serviceWorker' in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>{{
+if(new URL(r.scope).pathname.replace(/\\/+$/,'')===location.pathname.replace(/\\/+$/,''))r.unregister()}})).catch(()=>{{}})</script></body></html>"""
+
+
+def _invalid_page(request: Request):
+    """A link that is not valid (any more): a page a person understands instead of JSON, and it removes the link's
+    service worker, so the installed intake app stops opening the old page from its cache."""
+    import secrets
+    nonce = secrets.token_urlsafe(16)
+    lang = _lang(request)
+    body = INVALID.format(lang=lang, text=html.escape(PAGE_TEXT[lang]["invalid"]), nonce=nonce)
+    return HTMLResponse(body, status_code=404, headers={**HEADERS, "Cache-Control": "no-store", "Content-Security-Policy": _csp(nonce)})
 
 PAGE = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title><style>
@@ -136,20 +167,27 @@ def _web():
 def page(code: str, request: Request):
     """The intake app (scanner with straightening, offline queue) if the web build is there, else a plain upload page."""
     _limit(request.client.host if request.client else "?")
-    who = _who(code)
+    try:
+        who = _who(code)
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            return _invalid_page(request)
+        raise
     web = _web()
-    head = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"}
+    head = {**HEADERS, "Cache-Control": "no-store", "Content-Security-Policy": _csp()}
     if web is not None:
         import re
         body = (web / "intake.html").read_text(encoding="utf-8")
         body = re.sub(r'<script[^>]*registerSW\.js[^>]*></script>', "", body)  # the main app's service worker is not for the intake
         body = body.replace("<head>", f'<head><link rel="manifest" href="/i/{html.escape(code)}/manifest.webmanifest">', 1)
         return HTMLResponse(body, headers=head)
+    import secrets
+    nonce = secrets.token_urlsafe(16)
     lang = _lang(request)
-    page = PAGE.replace("{lang}", lang)
+    page = PAGE.replace("{lang}", lang).replace("<script>", f'<script nonce="{nonce}">')
     for k, v in PAGE_TEXT[lang].items():
         page = page.replace("{" + k + "}", v if k != "intro" else v.replace("{who}", html.escape(who)))
-    return HTMLResponse(page, headers=head)
+    return HTMLResponse(page, headers={**head, "Content-Security-Policy": _csp(nonce)})
 
 
 @app.get("/i/{code}/who")
@@ -159,11 +197,12 @@ def who(code: str, request: Request):
 
 
 @app.get("/i/{code}/manifest.webmanifest")
-def manifest(code: str):
+def manifest(code: str, request: Request):
     from fastapi.responses import JSONResponse
     if not CODE.fullmatch(code or ""):
         raise HTTPException(404, "Unknown link.")
-    return JSONResponse({"name": "Docs Einwurf", "short_name": "Einwurf", "start_url": f"/i/{code}", "scope": f"/i/{code}",
+    text = PAGE_TEXT[_lang(request)]
+    return JSONResponse({"name": text["app_name"], "short_name": text["app_short"], "lang": _lang(request), "start_url": f"/i/{code}", "scope": f"/i/{code}",
                          "display": "standalone", "theme_color": "#1F6FD1", "background_color": "#EEF1F5",
                          "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]},
                         media_type="application/manifest+json")
@@ -252,6 +291,11 @@ async def capture(code: str, request: Request):
             return c.post(path, content=body, headers={"X-Docs-Intake-Token": _token(), "Content-Type": request.headers.get("content-type", ""),
                                                       "Accept-Language": request.headers.get("accept-language", "")})
     r = await asyncio.to_thread(forward)
+    if r.status_code == 202:  # held in the quarantine: taken, like an upload (not an error)
+        from fastapi.responses import JSONResponse
+        body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        return JSONResponse({"ok": False, "quarantined": True, "code": "quarantined", "message": body.get("message") or body.get("detail") or ""},
+                            status_code=202)
     if r.status_code != 200:
         raise HTTPException(r.status_code if r.status_code in (404, 409, 413, 422) else 502,
                             r.json().get("detail", "Not accepted.") if r.headers.get("content-type", "").startswith("application/json") else "Not accepted.")
@@ -280,6 +324,15 @@ def icon192():
 @app.get("/icon-512.png")
 def icon512():
     return _static("icon-512.png")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """nosniff, no referrer, no framing for every answer (Niedrig: intake page without security headers)."""
+    response = await call_next(request)
+    for k, v in HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
 
 
 @app.middleware("http")

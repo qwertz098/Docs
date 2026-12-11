@@ -7,6 +7,8 @@ import os
 import socket
 from urllib.parse import urlparse
 
+import httpcore
+import httpx
 from sqlalchemy.orm import Session
 
 from . import models as m
@@ -59,24 +61,73 @@ def _allowed(host: str, ips: list, allow: list[str]) -> bool:
     return False
 
 
+def _resolve(host: str) -> list:
+    ip = parse_ip(host)
+    if ip is not None:
+        return [ip]
+    try:
+        ips = list(dict.fromkeys(ipaddress.ip_address(a[4][0].split("%")[0]) for a in socket.getaddrinfo(host, None)))
+    except (OSError, ValueError, UnicodeError):
+        ips = []
+    if host.lower() == "localhost" or host.lower().endswith(".localhost"):
+        ips = ips or [ipaddress.ip_address("127.0.0.1")]
+    return ips
+
+
+def _check_ips(host: str, ips: list, allow: list[str]) -> None:
+    if any(internal_ip(x) for x in ips) and not _allowed(host, ips, allow):
+        raise CommandError(f"{host} is an internal address; an administrator has to allow it first (Settings › Sources › Addresses in the home network, or "
+                           "DOCS_ALLOW_INTERNAL_HOSTS).", 400, code="internal_address", host=host)
+
+
 def check_host(host: str, session: Session | None = None, resolve: bool = True) -> None:
     """Raise CommandError(code internal_address) when `host` is (or resolves to) an internal address that is not allowed.
-    A name that cannot be resolved now passes (the connection will fail on its own)."""
+    A name that cannot be resolved now passes (the connection will fail on its own; `client` connects only to an
+    address it checked)."""
     host = (host or "").strip().strip("[]")
     if not host:
         raise CommandError("An address is missing.", 400)
-    ip = parse_ip(host)
-    ips = [ip] if ip is not None else []
-    if ip is None and resolve:
-        try:
-            ips = list({ipaddress.ip_address(a[4][0].split("%")[0]) for a in socket.getaddrinfo(host, None)})
-        except (OSError, ValueError, UnicodeError):
-            ips = []
-    if host.lower() == "localhost" or host.lower().endswith(".localhost"):
-        ips = ips or [ipaddress.ip_address("127.0.0.1")]
-    if any(internal_ip(x) for x in ips) and not _allowed(host, ips, _allowlist(session)):
-        raise CommandError(f"{host} is an internal address; an administrator has to allow it first (Settings › Sources › Addresses in the home network, or "
-                           "DOCS_ALLOW_INTERNAL_HOSTS).", 400, code="internal_address", host=host)
+    ips = _resolve(host) if resolve or parse_ip(host) is not None else []
+    _check_ips(host, ips, _allowlist(session))
+
+
+# --- connecting to the address that was checked (S14: no second name lookup between check and request) --------------
+
+class _PinnedBackend(httpcore.SyncBackend):
+    """Resolves the host once, checks every address and connects to a checked one. TLS still verifies the host name
+    (httpcore passes the request's host as server_hostname), so only the address lookup is pinned."""
+
+    def __init__(self, allow: list[str]):
+        self.allow = allow
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        name = str(host).strip("[]")
+        ips = _resolve(name)
+        if not ips:
+            raise httpcore.ConnectError(f"{name} cannot be resolved")
+        _check_ips(name, ips, self.allow)
+        return super().connect_tcp(str(ips[0]), port, timeout, local_address, socket_options)
+
+
+def pinned_transport(session: Session | None = None, **kw) -> httpx.HTTPTransport:
+    """An httpx transport whose connections go only to addresses that passed the internal-address check."""
+    t = httpx.HTTPTransport(**kw)
+    pool = getattr(t, "_pool", None)
+    if isinstance(pool, httpcore.ConnectionPool):
+        pool._network_backend = _PinnedBackend(_allowlist(session))
+    return t
+
+
+def client(session: Session | None = None, **kw) -> httpx.Client:
+    """httpx.Client for addresses people typed in (webhook, ntfy, WebDAV, import APIs). Proxies from the environment
+    keep working; then the proxy resolves the name."""
+    return httpx.Client(transport=pinned_transport(session), **kw)
+
+
+def request(method: str, url: str, session: Session | None = None, **kw) -> httpx.Response:
+    timeout = kw.pop("timeout", 30)
+    with client(session, timeout=timeout, follow_redirects=kw.pop("follow_redirects", False)) as c:
+        return c.request(method, url, **kw)
 
 
 def check_url(url: str, session: Session | None = None) -> None:

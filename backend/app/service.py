@@ -194,7 +194,12 @@ def check_file(session, data: bytes, filename: str, ctype: str, actor: str, sour
         audit_now(session, actor, "reject", None, {"file": filename, "check": res.as_dict()})
         raise CommandError(f"„{filename}“ was not accepted: {' '.join(res.reasons)}", 422, code="rejected")
     if res.status == filecheck.SUSPICIOUS:
-        q = m.Quarantine(id=str(uuid.uuid4()), filename=filename, content_type=ctype, sha256=hashlib.sha256(data).hexdigest(),
+        sha = hashlib.sha256(data).hexdigest()
+        held = session.scalars(select(m.Quarantine).where(m.Quarantine.sha256 == sha, m.Quarantine.status == "held",
+                                                          m.Quarantine.space_id.is_(None) if space_id is None else m.Quarantine.space_id == space_id)).first()
+        if held is not None:  # the same file for the same space is held already: no second copy, no second entry (M1)
+            raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=held.id)
+        q = m.Quarantine(id=str(uuid.uuid4()), filename=filename, content_type=ctype, sha256=sha,
                          storage_key="", findings=res.as_dict(), size_bytes=len(data), source=source, actor=actor[:160], space_id=space_id)
         q.storage_key = f"q/{q.id}"
         storage.put(q.storage_key, data)
@@ -1127,7 +1132,10 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
 
 
 def make_proposal(ctx: Context, cmd: Command, data) -> s.ProposalOut:
-    """An agent asks for a change: its person's rights are checked now (S2); a person who may decide confirms it later."""
+    """An agent asks for a change: its person's rights are checked now (S2); a person who may decide confirms it later.
+    Passwords are never part of a proposal (they would be stored and shown): setting one is for people only."""
+    if any(getattr(data, k, None) for k in ("password", "admin_password")):
+        raise CommandError("Only a person can set a password, not an agent.", 403, code="people_only")
     space_id, doc_id = _target(ctx, cmd, data)
     p = m.Proposal(command=cmd.name, payload=data.model_dump(mode="json"), actor=f"{ctx.actor} (agent)", user_id=ctx.user_id,
                    space_id=space_id, document_id=doc_id)

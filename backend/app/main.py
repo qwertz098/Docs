@@ -63,7 +63,7 @@ def _sources(session) -> None:
 
 JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("trash", service.purge_trash), ("sessions", auth.purge_sessions),
         ("workflows", workflows.daily), ("contracts", contracts.daily), ("backup", backup_plan.scheduled),
-        ("integrity", integrity.scheduled)]
+        ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
 
 
 async def _jobs():
@@ -108,8 +108,27 @@ def check_folders() -> list[str]:
 # --- middleware -----------------------------------------------------------------------------------------------------
 
 APP_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
-           "connect-src 'self'; frame-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; "
+           "connect-src 'self'{connect}; frame-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; "
            "form-action 'self'; frame-ancestors 'none'")
+
+
+def _origin(url: str) -> str | None:
+    """scheme://host[:port] of an http(s) address, None for anything else."""
+    from urllib.parse import urlparse
+    u = urlparse((url or "").strip())
+    if u.scheme not in ("http", "https") or not u.hostname or any(c in u.netloc for c in " ;'\"\\"):
+        return None
+    return f"{u.scheme}://{u.netloc.rsplit('@', 1)[-1].lower()}"
+
+
+def app_csp() -> str:
+    """The app shell's CSP. connect-src also names the intake port's origin (DOCS_INTAKE_URL): when Docs cannot be
+    reached, the installed app sends scans to the personal intake link (H1)."""
+    import os
+    extra = _origin(os.environ.get("DOCS_INTAKE_URL", ""))
+    return APP_CSP.replace("{connect}", f" {extra}" if extra else "")
+
+
 INTAKE_PATHS = ("/api/v1/intake/", "/api/v1/inbox/receive")
 DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
 
@@ -131,6 +150,23 @@ def allowed_hosts() -> list[str] | None:
         if h:
             hosts.add(h.lower())
     if os.environ.get("DOCS_LAN_HOST"):
+        hosts.add(os.environ["DOCS_LAN_HOST"].strip().lower())
+    return sorted(hosts)
+
+
+def mcp_hosts() -> list[str] | None:
+    """Host names /mcp answers to (M2; DNS rebinding): localhost, the compose name `docs`, IP addresses, the hosts of
+    DOCS_PUBLIC_URL and DOCS_LAN_HOST and every name in DOCS_ALLOWED_HOSTS. None (every host) with DOCS_ALLOWED_HOSTS=*."""
+    import os
+    from urllib.parse import urlparse
+    raw = [x.strip().lower() for x in os.environ.get("DOCS_ALLOWED_HOSTS", "").split(",") if x.strip()]
+    if "*" in raw:
+        return None
+    hosts = set(raw) | {"localhost", "docs"}
+    h = urlparse(os.environ.get("DOCS_PUBLIC_URL", "")).hostname
+    if h:
+        hosts.add(h.lower())
+    if os.environ.get("DOCS_LAN_HOST", "").strip():
         hosts.add(os.environ["DOCS_LAN_HOST"].strip().lower())
     return sorted(hosts)
 
@@ -176,6 +212,8 @@ class Guard:
 
         if path != "/health" and not _host_ok(headers.get("host", ""), allowed_hosts()):
             return await refuse(400, "This host name is not one of DOCS_ALLOWED_HOSTS.", "bad_host")
+        if path.startswith("/mcp") and not _host_ok(headers.get("host", ""), mcp_hosts()):
+            return await refuse(421, "This host name is not one of DOCS_ALLOWED_HOSTS.", "bad_host")
         if settings.auth == "none" and method not in ("GET", "HEAD", "OPTIONS") and _cross_site(headers):
             return await refuse(403, "Request from another web site refused.", "foreign_origin")
         if self.internal_only and path.startswith(INTAKE_PATHS):
@@ -196,7 +234,7 @@ class Guard:
                 have = {k.lower() for k, _ in h}
                 extra = {b"x-content-type-options": b"nosniff", b"referrer-policy": b"same-origin"}
                 if shell:
-                    extra[b"content-security-policy"] = APP_CSP.encode()
+                    extra[b"content-security-policy"] = app_csp().encode()
                     extra[b"x-frame-options"] = b"DENY"
                 for k, v in extra.items():
                     if k not in have:
@@ -207,6 +245,9 @@ class Guard:
 
 
 async def _command_error(request: Request, exc: CommandError):
+    if exc.status == 202:  # held in the quarantine: taken, not stored (the same answer everywhere, also for the intake)
+        return JSONResponse({"ok": False, "quarantined": True, "code": "quarantined", "message": str(exc),
+                             "detail": i18n.detail(str(exc), exc.code, _lang(request)), **(exc.extra or {})}, status_code=202)
     status = exc.status if exc.status >= 400 else 409
     body = {"detail": i18n.detail(str(exc), exc.code, _lang(request))}
     if exc.code:
@@ -246,11 +287,26 @@ async def _serve_internal(path: str):
     if os.path.exists(path):
         os.unlink(path)
     server = Quiet(uvicorn.Config(internal_app(), uds=path, lifespan="off", access_log=False, log_level="warning"))
-    task = asyncio.create_task(server.serve())
-    for _ in range(50):
+    async def serve():
+        try:
+            await server.serve()
+        except SystemExit as exc:  # uvicorn ends a failed start with sys.exit; that must not end the main server
+            raise RuntimeError(f"startup failed (exit {exc.code})") from None
+
+    task = asyncio.create_task(serve())
+    for _ in range(200):
         if server.started or task.done():
             break
         await asyncio.sleep(0.05)
+    if not server.started:
+        # The intake port and the mail receiver reach Docs only through this socket: without it they answer 404, so
+        # Docs does not start half-working (a failure used to show up only at shutdown).
+        server.should_exit = True
+        error = task.exception() if task.done() and not task.cancelled() else None
+        if not task.done():
+            task.cancel()
+        log.error("The internal listener on %s did not start: %s", path, error or "timeout")
+        raise RuntimeError(f"The internal listener (DOCS_INTERNAL_SOCKET={path}) did not start: {error or 'timeout'}")
     try:
         os.chmod(path, 0o660)
     except OSError:
@@ -261,6 +317,7 @@ async def _serve_internal(path: str):
 def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     db.init(database_url)
     from . import auth
+    auth.check_proxy_setup()
     check_folders()
     with db.SessionLocal() as session:
         service.seed(session)
@@ -268,7 +325,11 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
         auth.seed(session)
         workflows.seed(session)
     mcp = mcp_server.build()
-    mcp_app = mcp.streamable_http_app(streamable_http_path="/", stateless_http=True, json_response=True)
+    # The host check for /mcp is the Guard's (mcp_hosts: real names, IP addresses, suffixes); the SDK's own list
+    # knows only exact names and answered 421 under every real host name (M2).
+    from mcp.server.transport_security import TransportSecuritySettings
+    mcp_app = mcp.streamable_http_app(streamable_http_path="/", stateless_http=True, json_response=True,
+                                      transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
     socket_path = _internal_socket()
 
     @contextlib.asynccontextmanager
@@ -360,6 +421,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
             uid = notify.read_feed_token(session, token)
             if uid is None:
                 return Response("not found", status_code=404)
+            notify.feed_fetched(session, uid)
             return Response(notify.calendar(session, uid), media_type="text/calendar; charset=utf-8",
                             headers={"Cache-Control": "private, max-age=900"})
         finally:
