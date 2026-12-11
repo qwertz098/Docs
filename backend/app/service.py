@@ -227,13 +227,13 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     filename = _safe_name(filename)
     res, ctype = _check(data, filename, content_type or "", actor, session)
     sha = hashlib.sha256(data).hexdigest()
+    if space_id is None:
+        from . import auth
+        space_id = auth.personal_space(session, auth.seed(session)).id
     dup = session.execute(select(m.StoredFile.document_id).join(m.Document).where(
         m.StoredFile.sha256 == sha, m.StoredFile.role == "main", m.Document.deleted_at.is_(None), m.Document.space_id == space_id)).first()
     if dup:
         raise CommandError(f"„{filename}“ is already stored (document {dup[0]}).", 409)
-    if space_id is None:
-        from . import auth
-        space_id = auth.personal_space(session, auth.seed(session)).id
     if doc_id and session.get(m.Document, doc_id) is not None:
         doc_id = None
     doc = m.Document(id=doc_id or str(uuid.uuid4()), space_id=space_id, title=(title or PurePath(filename).stem)[:300], source=source, created_by=actor, fields={}, suggestions={})

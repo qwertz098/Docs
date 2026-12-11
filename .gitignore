@@ -8,6 +8,7 @@ data/
 *.sqlite3
 *.db
 backups/
+import/
 
 # Python
 __pycache__/

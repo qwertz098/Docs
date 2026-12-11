@@ -15,12 +15,13 @@ RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
 FROM python:3-slim AS runtime
-# Tesseract (Apache-2.0) for light OCR on small machines; German and English data.
+# Tesseract (Apache-2.0) for light OCR on small machines; German and English data. rclone (MIT) for backups to
+# WebDAV, OneDrive/SharePoint, S3, SFTP and encrypted remotes.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng rclone \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home /data docs \
- && mkdir -p /data && chown docs /data
+ && mkdir -p /data /backups /import && chown docs /data /backups
 COPY --from=build /opt/venv /opt/venv
 COPY backend/app /app/app
 COPY --from=web /web/dist /app/web

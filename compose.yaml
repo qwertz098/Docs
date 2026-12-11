@@ -16,12 +16,21 @@ services:
     environment:
       DOCS_LLM_URL: ${DOCS_LLM_URL:-}
       DOCS_EMBED_URL: ${DOCS_EMBED_URL:-}
+      DOCS_BACKUP_DIR: /backups
+      DOCS_IMPORT_DIR: /import
+      # rclone targets (OneDrive/SharePoint, S3, SFTP …): `docker compose exec docs rclone config` writes it here
+      RCLONE_CONFIG: /data/rclone.conf
     ports:
       - "${DOCS_BIND:-127.0.0.1}:${DOCS_PORT:-8090}:8080"
     volumes:
       - docs-data:/data
       # A scanner share or other folder to take files from (Sources › Folder, path /consume):
       - ${DOCS_CONSUME_DIR:-./consume}:/consume
+      # Backups: their own folder, best on another disk or a NAS share (Settings › Backup).
+      - ${DOCS_BACKUP_PATH:-./backups}:/backups
+      # Import (Settings › Import), read-only: a Paperless-ngx export (document_exporter) and Papra's app-data folder.
+      - ${PAPERLESS_IMPORT_DIR:-./import/paperless}:/import/paperless:ro
+      - ${PAPRA_IMPORT_DIR:-./import/papra}:/import/papra:ro
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
