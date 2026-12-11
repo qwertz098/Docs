@@ -1,6 +1,7 @@
 // The intake app: the scanner of Docs on the intake port, for one person (the code in the address). It can only send:
-// no documents, no search, no settings. Scans made while the network is gone wait on the phone (as long as the page
-// is open) and go up when it is back; the list of waiting scans shows what has not arrived and why.
+// no documents, no search, no settings. Scans made while the network is gone wait on the phone and go up when it is
+// back; the list of waiting scans shows what has not arrived and why. The intake port's small service worker
+// (/i/<code>/sw.js) keeps the page, so the link also opens without network (W10).
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flush, setTarget } from './capture/queue'
@@ -14,6 +15,9 @@ import './styles.css'
 
 const base = location.pathname.replace(/\/+$/, '')
 setTarget(`${base}/capture`)
+if (import.meta.env.PROD && 'serviceWorker' in navigator && /^\/i\/[A-Za-z0-9_-]{20,64}$/.test(base)) {
+  navigator.serviceWorker.register(`${base}/sw.js`, { scope: base }).catch(() => undefined)
+}
 
 function Intake() {
   const [who, setWho] = useState('')

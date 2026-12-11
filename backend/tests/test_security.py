@@ -400,6 +400,17 @@ def test_intake_code_is_checked_before_anything_is_forwarded(client, monkeypatch
     assert r.status_code == 413 and not called  # S16: refused before the body is read
 
 
+def test_intake_service_worker_is_scoped_to_the_link():
+    """W10: the intake app opens offline; its service worker covers only its own link and asks nothing of Docs."""
+    from app import intake_server
+    ic = TestClient(intake_server.app)
+    code = "B" * 24
+    r = ic.get(f"/i/{code}/sw.js")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
+    assert r.headers["service-worker-allowed"] == f"/i/{code}" and "method !== 'GET'" in r.text
+    assert ic.get("/i/a%2F..%2Fb/sw.js").status_code == 404
+
+
 def test_intake_rate_counters_are_cleaned(monkeypatch):
     from app import intake_server
     intake_server._hits.clear()
