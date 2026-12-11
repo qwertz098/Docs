@@ -1,15 +1,17 @@
 """Virtual accounts from bank statements, payments matched to invoices (always as proposals), SEPA credit transfer
-files (pain.001) and GiroCodes (Kristian 2026-12-11: "erst dateiformate, immer nur vorschlagen; ebenso
-batch-überweisungsdateien generieren können"; "zusätzlich QR code pro vorgang bzw. neben der rechnung anzeigen").
+files (pain.001), GiroCodes and Swiss QR-bills (Kristian 2026-12-11: "erst dateiformate, immer nur vorschlagen; ebenso
+batch-überweisungsdateien generieren können"; "zusätzlich QR code pro vorgang bzw. neben der rechnung anzeigen";
+"setze die Sachen, Banken, Internationalisierung und so weiter um").
 
-Docs has no bank access: statements come as files (CAMT.053/052, MT940, CSV), transfer files go to the online banking
-by hand. IBANs are checked offline (check digits, length, Bundesbank bank code list) and against the own history:
-a known payee with a new IBAN, or a known IBAN under another name, is flagged ("Empfängerprüfung light"; the real
-Verification of Payee is done by the bank).
+Docs has no bank access: statements come as files (CAMT.053/052, MT940, CSV with a column mapping per account,
+csvimport.py), transfer files go to the online banking by hand. IBANs of all IBAN countries are checked offline
+(iban.py: format, check digits, national check digits, bank directory) and against the own history: a known payee
+with a new IBAN, or a known IBAN under another name, is flagged ("Empfängerprüfung light"; the real Verification of
+Payee is done by the bank). Accounts, bookings and invoices carry their currency (ISO 4217); SEPA files and the
+GiroCode are euro only, the Swiss QR-bill takes CHF and EUR. Texts are made in the reader's language (i18n.BANK);
+match reasons and warnings are kept as codes.
 """
-import csv
 import hashlib
-import io
 import re
 import uuid
 import xml.etree.ElementTree as ET
@@ -19,10 +21,11 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func, or_, select
 from sqlalchemy.orm import Mapped, mapped_column
 
+from . import csvimport, i18n, money
+from . import iban as ib
 from . import models as m
 from . import schemas as s
 from .commands import CommandError, Context, command
-from .config import settings
 from .db import Base
 
 
@@ -43,6 +46,7 @@ class Account(Base):
     bic: Mapped[str | None] = mapped_column(String(11))
     holder: Mapped[str | None] = mapped_column(String(70))  # account holder: debtor name in transfer files
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
+    csv_mapping: Mapped[dict | None] = mapped_column(JSON)  # the column mapping of this bank's CSV export (csvimport.py)
 
 
 class Txn(Base):
@@ -93,73 +97,52 @@ class TransferBatch(Base):
 
 # --- IBAN -------------------------------------------------------------------------------------------------------
 
-IBAN_LENGTH = {"AD": 24, "AT": 20, "BE": 16, "BG": 22, "CH": 21, "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "EE": 20, "ES": 24,
-               "FI": 18, "FR": 27, "GB": 22, "GI": 23, "GR": 27, "HR": 21, "HU": 28, "IE": 22, "IS": 26, "IT": 27, "LI": 21,
-               "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MT": 31, "NL": 18, "NO": 15, "PL": 28, "PT": 25, "RO": 24, "SE": 24,
-               "SI": 19, "SK": 24, "SM": 27, "VA": 22}
-
-
 def norm_iban(iban: str | None) -> str:
-    return re.sub(r"\s+", "", (iban or "")).upper()
+    return ib.norm(iban)
 
 
-def iban_problem(iban: str | None) -> str | None:
-    """None if the IBAN is formally right; otherwise what is wrong."""
-    x = norm_iban(iban)
-    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{8,30}", x):
-        return "Keine IBAN (zwei Buchstaben, zwei Prüfziffern, dann die Kontonummer)."
-    if x[:2] in IBAN_LENGTH and len(x) != IBAN_LENGTH[x[:2]]:
-        return f"Eine IBAN aus {x[:2]} hat {IBAN_LENGTH[x[:2]]} Stellen, diese hat {len(x)}."
-    num = "".join(str(int(c, 36)) for c in x[4:] + x[:4])
-    if int(num) % 97 != 1:
-        return "Die Prüfziffer stimmt nicht (Tipp- oder Lesefehler)."
-    return None
-
-
-def _blz_path():
-    return settings.data_dir / "blz.txt"
-
-
-_blz_cache: dict = {"mtime": None, "data": {}}
+def iban_problem(iban: str | None, lang: str = "en") -> str | None:
+    """None if the IBAN is right as far as can be checked offline; otherwise what is wrong, in the reader's language."""
+    hit = ib.issue(iban)
+    return i18n.bank("iban_" + hit[0], lang, *hit[1]) if hit else None
 
 
 def bank_of(iban: str) -> dict | None:
-    """German IBANs: bank name, place and BIC from the Bundesbank bank code file (data/blz.txt), if present."""
-    x = norm_iban(iban)
-    if not x.startswith("DE") or len(x) != 22:
-        return None
-    path = _blz_path()
-    if not path.exists():
-        return None
-    mt = path.stat().st_mtime
-    if _blz_cache["mtime"] != mt:
-        data = {}
-        for line in path.read_bytes().decode("latin-1").splitlines():
-            if len(line) >= 150 and line[8] == "1":  # main entry of the bank code
-                data[line[0:8]] = {"name": line[9:67].strip(), "place": line[72:107].strip(), "bic": line[139:150].strip() or None}
-        _blz_cache.update(mtime=mt, data=data)
-    return _blz_cache["data"].get(x[4:12])
+    return ib.bank_of(iban)
 
 
-def iban_report(session, iban: str, name: str | None = None, correspondent: str | None = None) -> dict:
-    """Formal check plus the own history: who was paid on this IBAN, and on which IBANs this payee was paid."""
+def _blz_path():
+    return ib._blz_path()
+
+
+def iban_report(session, iban: str, name: str | None = None, correspondent: str | None = None, lang: str = "en",
+                home: str | None = None) -> dict:
+    """Formal check plus the own history: who was paid on this IBAN, and on which IBANs this payee was paid.
+    home: the own country (region.py); an IBAN from elsewhere gets a note "abroad"."""
     x = norm_iban(iban)
-    out = {"iban": x, "ok": iban_problem(x) is None, "problem": iban_problem(x), "bank": bank_of(x), "known_names": [], "warnings": []}
-    if not out["ok"]:
+    hit = ib.issue(x)
+    out = {"iban": x, "ok": hit is None, "problem": iban_problem(x, lang), "problem_code": hit[0] if hit else None, "country": x[:2] or None,
+           "bank": bank_of(x) if hit is None else None, "national_check": ib.has_national_check(x[:2]), "known_names": [],
+           "warnings": [], "warning_codes": []}
+    if hit:
         return out
+
+    def warn(code: str, *args):
+        out["warnings"].append(i18n.bank(code, lang, *args))
+        out["warning_codes"].append(code)
     names = sorted({n for (n,) in session.execute(select(Txn.name).where(Txn.iban == x, Txn.name.is_not(None))).all() if n})
     out["known_names"] = names[:10]
     who = correspondent or name
     if who:
         key = _fold(who)
         if names and not any(_similar(key, _fold(n)) for n in names):
-            out["warnings"].append(f"Diese IBAN gehörte bisher zu: {', '.join(names[:3])} – nicht zu „{who}“.")
+            warn("warn_other_name", ", ".join(names[:3]), who)
         other = {i for (i, n) in session.execute(select(Txn.iban, Txn.name).where(Txn.iban.is_not(None), Txn.amount < 0)).all()
                  if n and i != x and _similar(key, _fold(n))}
         if other and not names:
-            out["warnings"].append(f"„{who}“ wurde bisher auf eine andere IBAN bezahlt ({', '.join(sorted(other)[:2])}). Neue Bankverbindung? Beim Partner auf bekanntem Weg nachfragen.")
-    if out["bank"] is None and x[:2] != "DE":
-        out["warnings"].append(f"Ausländisches Konto ({x[:2]}).")
+            warn("warn_new_iban", who, ", ".join(sorted(other)[:2]))
+    if home and x[:2] != home.upper():
+        warn("warn_foreign", x[:2])
     return out
 
 
@@ -221,7 +204,7 @@ def _text(el, *path) -> str | None:
 def parse_camt(data: bytes) -> tuple[str | None, list[dict]]:
     head = data[:2000].lower()
     if b"<!doctype" in head or b"<!entity" in data.lower():
-        raise ValueError("XML with a DOCTYPE is not read.")
+        raise ValueError(i18n.bank("st_doctype", "en"))
     root = ET.fromstring(data)
     out, acct = [], None
     stmts = [e for e in root.iter() if _local(e.tag) in ("Stmt", "Rpt")]
@@ -254,6 +237,8 @@ def parse_mt940(data: bytes) -> tuple[str | None, list[dict]]:
     if (mm := re.search(r":25:([^\n]+)", text)):
         raw = mm.group(1).strip()
         acct = raw if re.match(r"[A-Z]{2}\d{2}", raw) else None
+    cur = re.search(r":60[FM]:[CD]\d{6}([A-Z]{3})", text)
+    currency = cur.group(1) if cur else "EUR"
     out = []
     for block in re.split(r"\n(?=:61:)", text)[1:]:
         line = re.match(r":61:(\d{6})(\d{4})?(R?[CD])[A-Z]?([\d,]+)", block)
@@ -267,46 +252,9 @@ def parse_mt940(data: bytes) -> tuple[str | None, list[dict]]:
         raw = (info.group(1) if info else "").replace("\n", "")
         fields = dict(re.findall(r"\?(\d{2})([^?]*)", raw))
         purpose = "".join(fields.get(f"{i}", "") for i in range(20, 30)) + "".join(fields.get(f"{i}", "") for i in range(60, 64))
-        out.append({"booking_date": booked, "value_date": booked, "amount": amount, "currency": "EUR",
+        out.append({"booking_date": booked, "value_date": booked, "amount": amount, "currency": currency,
                     "name": ((fields.get("32", "") + fields.get("33", "")).strip() or None), "iban": (fields.get("31") or None),
                     "purpose": purpose.strip() or raw[:300] or None, "reference": None})
-    return acct, out
-
-
-CSV_COLUMNS = {
-    "booking_date": ["buchungstag", "buchungsdatum", "datum", "booking date", "date"],
-    "value_date": ["valutadatum", "valuta", "wertstellung", "value date"],
-    "amount": ["betrag", "umsatz", "betrag (eur)", "amount", "betrag (€)"],
-    "currency": ["waehrung", "währung", "currency"],
-    "name": ["beguenstigter/zahlungspflichtiger", "begünstigter/zahlungspflichtiger", "name zahlungsbeteiligter", "zahlungsempfänger*in",
-             "empfänger", "auftraggeber / begünstigter", "auftraggeber/empfänger", "zahlungspflichtige*r", "name", "payee", "counterparty"],
-    "iban": ["kontonummer/iban", "iban zahlungsbeteiligter", "iban", "kontonummer", "counterparty iban"],
-    "purpose": ["verwendungszweck", "buchungstext verwendungszweck", "purpose", "reference", "description"],
-    "account": ["auftragskonto", "iban auftragskonto", "konto"],
-}
-
-
-def parse_csv(data: bytes) -> tuple[str | None, list[dict]]:
-    text = data.decode("utf-8-sig", errors="replace")
-    if text.count("�") > 3:
-        text = data.decode("latin-1")
-    lines = text.splitlines()
-    head_i = next((i for i, line in enumerate(lines[:30]) if any(w in line.lower() for w in ("betrag", "amount", "umsatz"))), 0)
-    body = "\n".join(lines[head_i:])
-    dialect = csv.Sniffer().sniff(body[:2000], delimiters=";,\t")
-    rows = list(csv.reader(io.StringIO(body), dialect))
-    header = [h.strip().lower() for h in rows[0]]
-    col = {k: next((header.index(n) for n in names if n in header), None) for k, names in CSV_COLUMNS.items()}
-    if col["booking_date"] is None or col["amount"] is None:
-        raise ValueError("CSV: columns for date and amount not found.")
-    acct, out = None, []
-    for r in rows[1:]:
-        if len(r) <= max(i for i in col.values() if i is not None) or not r[col["amount"]].strip():
-            continue
-        get = lambda k: r[col[k]].strip() if col[k] is not None and r[col[k]].strip() else None  # noqa: E731
-        acct = acct or (norm_iban(get("account")) if get("account") and iban_problem(get("account")) is None else None)
-        out.append({"booking_date": _date(get("booking_date") or ""), "value_date": _date(get("value_date") or ""), "amount": _dec(get("amount")),
-                    "currency": get("currency") or "EUR", "name": get("name"), "iban": norm_iban(get("iban")) or None, "purpose": get("purpose"), "reference": None})
     return acct, out
 
 
@@ -337,31 +285,36 @@ def closing_balance(data: bytes, fmt: str) -> tuple[date, Decimal] | None:
     return None
 
 
-def parse(data: bytes, filename: str) -> tuple[str | None, list[dict], str]:
+def parse(data: bytes, filename: str, mapping: dict | None = None) -> tuple[str | None, list[dict], str, dict | None]:
+    """(account IBAN, bookings, format, CSV mapping used). A CSV without mapping is read when its layout is recognised
+    completely; otherwise ValueError csv_mapping (the person assigns the columns)."""
     low = filename.lower()
     head = data[:600].lstrip()
     if head.startswith(b"<") and (b"camt.05" in data[:2000] or b"BkToCstmr" in data[:3000]):
         acct, rows = parse_camt(data)
-        return acct, rows, "camt"
+        return acct, rows, "camt", None
     if b":20:" in data[:400] or low.endswith((".sta", ".mt940", ".940")):
         acct, rows = parse_mt940(data)
-        return acct, rows, "mt940"
-    if low.endswith((".csv", ".txt")) or b";" in data[:2000]:
-        acct, rows = parse_csv(data)
-        return acct, rows, "csv"
-    raise ValueError("Unknown statement format (CAMT.053/052, MT940 or CSV).")
+        return acct, rows, "mt940", None
+    if low.endswith((".csv", ".txt", ".tsv")) or b";" in data[:2000] or b"," in data[:2000]:
+        used = csvimport.clean(mapping) if mapping else csvimport.detect(data)
+        if used is None:
+            raise ValueError(i18n.bank("csv_mapping", "en"))
+        acct, rows = csvimport.parse(data, used)
+        return acct, rows, "csv", used
+    raise ValueError(i18n.bank("st_unknown", "en"))
 
 
-def parse_local(data: bytes, filename: str):
-    """(account IBAN, rows, format, closing balance) of a statement file."""
-    acct, rows, fmt = parse(data, filename)
-    return acct, rows, fmt, closing_balance(data, fmt)
+def parse_local(data: bytes, filename: str, mapping: dict | None = None):
+    """(account IBAN, rows, format, closing balance, CSV mapping used) of a statement file."""
+    acct, rows, fmt, used = parse(data, filename, mapping)
+    return acct, rows, fmt, closing_balance(data, fmt), used
 
 
-def parse_checked(data: bytes, filename: str):
+def parse_checked(data: bytes, filename: str, mapping: dict | None = None):
     """Like parse_local, but in the sandbox when one is set up."""
     from . import sandbox
-    return sandbox.statement(data, filename)
+    return sandbox.statement(data, filename, mapping)
 
 
 def _enc(v):
@@ -380,15 +333,16 @@ def _dec_value(v):
     return v
 
 
-def encode_statement(acct, rows, fmt, bal) -> dict:
+def encode_statement(acct, rows, fmt, bal, mapping=None) -> dict:
     return {"account": acct, "format": fmt, "rows": [{k: _enc(v) for k, v in r.items()} for r in rows],
-            "balance": [_enc(bal[0]), _enc(bal[1])] if bal else None}
+            "balance": [_enc(bal[0]), _enc(bal[1])] if bal else None, "mapping": mapping}
 
 
 def decode_statement(d: dict):
     rows = [{k: _dec_value(v) for k, v in r.items()} for r in d.get("rows") or []]
     bal = tuple(_dec_value(x) for x in d["balance"]) if d.get("balance") else None
-    return d.get("account"), rows, d.get("format"), bal
+    mapping = csvimport.clean(d["mapping"]) if d.get("mapping") else None
+    return d.get("account"), rows, d.get("format"), bal, mapping
 
 
 def _fingerprint(account_id: str, r: dict, n: int) -> str:
@@ -410,7 +364,7 @@ def import_rows(session, acc: Account, rows: list[dict], statement_doc_id: str |
             dup += 1
             continue
         session.add(Txn(account_id=acc.id, booking_date=r["booking_date"], value_date=r.get("value_date"), amount=r["amount"],
-                        currency=r.get("currency") or "EUR", name=(r.get("name") or None) and r["name"][:140], iban=norm_iban(r.get("iban")) or None,
+                        currency=money.code(r.get("currency"), acc.currency or "EUR") or acc.currency or "EUR", name=(r.get("name") or None) and r["name"][:140], iban=norm_iban(r.get("iban")) or None,
                         purpose=r.get("purpose"), reference=(r.get("reference") or None) and r["reference"][:140],
                         statement_doc_id=statement_doc_id, fingerprint=fp))
         new += 1
@@ -428,27 +382,45 @@ def _open_invoices(session, space_id: str | None) -> list[m.Document]:
     return list(session.scalars(q).unique())
 
 
-def score(t: Txn, d: m.Document) -> tuple[int, list[str]]:
+def score(t: Txn, d: m.Document) -> tuple[int, list[dict]]:
+    """Points and reasons (codes with values; reason_text makes the text) for a booking paying an invoice."""
     if abs(Decimal(t.amount)) != Decimal(d.amount).quantize(Decimal("0.01")):
         return 0, []
-    pts, why = 40, ["Betrag gleich"]
+    if d.currency and t.currency and d.currency.upper() != t.currency.upper():
+        return 0, []
+    pts, why = 40, [{"code": "amount"}]
     f = d.fields or {}
     purpose = re.sub(r"\s+", "", (t.purpose or "").lower())
     inv = str(f.get("invoice_number") or "").lower().replace(" ", "")
     if inv and len(inv) >= 3 and inv in purpose:
         pts += 40
-        why.append(f"Rechnungsnummer {f['invoice_number']} im Verwendungszweck")
+        why.append({"code": "invoice", "args": [str(f["invoice_number"])]})
+    ref = re.sub(r"\s+", "", str(f.get("payment_reference") or (f.get("payment_qr") or {}).get("reference") or "")).lower()
+    if ref and len(ref) >= 5 and (ref in purpose or ref == re.sub(r"\s+", "", (t.reference or "").lower())):
+        pts += 40
+        why.append({"code": "reference", "args": [ref.upper()]})
     if f.get("iban") and t.iban and norm_iban(f["iban"]) == t.iban:
         pts += 30
-        why.append("IBAN wie auf der Rechnung")
+        why.append({"code": "iban"})
     if d.correspondent and t.name and _similar(_fold(d.correspondent.name), _fold(t.name)):
         pts += 20
-        why.append(f"Name passt ({t.name})")
-    ref = d.due_date or d.doc_date
-    if ref and -20 <= (t.booking_date - ref).days <= 60:
+        why.append({"code": "name", "args": [t.name]})
+    when = d.due_date or d.doc_date
+    if when and -20 <= (t.booking_date - when).days <= 60:
         pts += 10
-        why.append("Datum passt")
+        why.append({"code": "date"})
     return pts, why
+
+
+def reason_text(reasons: list, lang: str) -> list[str]:
+    """Match reasons in the reader's language (older entries were stored as German text and stay as they are)."""
+    out = []
+    for r in reasons or []:
+        if isinstance(r, dict) and ("reason_" + str(r.get("code"))) in i18n.BANK:
+            out.append(i18n.bank("reason_" + r["code"], lang, *(r.get("args") or [])))
+        else:
+            out.append(str(r))
+    return out
 
 
 def propose(session, acc: Account) -> int:
@@ -546,23 +518,38 @@ def girocode_payload(name: str, iban: str, amount: Decimal | float | None, purpo
     return "\n".join(["BCD", "002", "1", "SCT", (bic or "").strip(), name.strip()[:70], norm_iban(iban), amt, "", "", purpose.strip()[:140]])
 
 
-def payment_data(session, d: m.Document) -> dict:
-    """Payee, IBAN, amount and purpose from the invoice (fields first, then suggestions); with the IBAN report."""
-    f, sug = d.fields or {}, d.suggestions or {}
+PAYEE_ADDRESS = ("payee_street", "payee_number", "payee_postal_code", "payee_town", "payee_country")
 
-    def pick(k: str):
+
+def payment_data(session, d: m.Document, lang: str = "en", home: str | None = None) -> dict:
+    """Payee, IBAN, amount, currency, purpose and (for QR-bills) address and reference from the invoice: fields first,
+    then a payment QR code read from the scan, then suggestions; with the IBAN report."""
+    f, sug = d.fields or {}, d.suggestions or {}
+    qr = f.get("payment_qr") or {}
+
+    def pick(k: str, qr_key: str | None = None):
         if f.get(k):
             return f[k]
+        if qr_key and qr.get(qr_key):
+            return qr[qr_key]
         v = sug.get(k)
         return v.get("value") if isinstance(v, dict) else None
 
-    iban = norm_iban(pick("iban"))
+    iban = norm_iban(pick("iban", "iban"))
     inv = pick("invoice_number")
-    name = d.correspondent.name if d.correspondent else ""
-    out = {"document_id": d.id, "title": d.title, "name": name, "iban": iban or None, "bic": f.get("bic"),
-           "amount": float(d.amount) if d.amount is not None else None, "purpose": (f"Rechnung {inv}" if inv else d.title)[:140],
-           "due_date": d.due_date.isoformat() if d.due_date else None, "prepared": f.get("transfer_prepared"),
-           "report": iban_report(session, iban, correspondent=name) if iban else None}
+    name = (d.correspondent.name if d.correspondent else "") or qr.get("name") or ""
+    currency = (d.currency or qr.get("currency") or "EUR").upper()
+    amount = float(d.amount) if d.amount is not None else qr.get("amount")
+    purpose = qr.get("message") or ((i18n.bank("purpose_invoice", lang, inv) if inv else d.title) or "")
+    out = {"document_id": d.id, "title": d.title, "name": name, "iban": iban or None, "bic": f.get("bic") or qr.get("bic"),
+           "amount": amount, "currency": currency, "purpose": purpose[:140],
+           "reference": f.get("payment_reference") or qr.get("reference"),
+           "address": {k.removeprefix("payee_"): f.get(k) or qr.get(k.removeprefix("payee_")) for k in PAYEE_ADDRESS},
+           "qr_read": qr or None, "due_date": d.due_date.isoformat() if d.due_date else None, "prepared": f.get("transfer_prepared"),
+           "girocode": currency == "EUR", "qrbill": currency in ("CHF", "EUR") and (iban or "")[:2] in ("CH", "LI"),
+           "report": iban_report(session, iban, correspondent=name, lang=lang, home=home) if iban else None}
+    if not out["address"]["country"] and (iban or "")[:2] in ("CH", "LI"):
+        out["address"]["country"] = iban[:2]
     if out["report"] and out["report"].get("bank") and not out["bic"]:
         out["bic"] = out["report"]["bank"]["bic"]
     return out
@@ -570,12 +557,29 @@ def payment_data(session, d: m.Document) -> dict:
 
 # --- commands -----------------------------------------------------------------------------------------------------------
 
+def _t(ctx: Context, key: str, *args) -> str:
+    return i18n.bank(key, ctx.lang, *args)
+
+
+def _home(ctx: Context) -> str | None:
+    from . import region
+    return region.country(ctx.session, ctx.locale)
+
+
+def _currency(ctx: Context, value: str | None) -> str:
+    c = money.code(value)
+    if c is None:
+        raise CommandError(_t(ctx, "err_currency", (value or "").upper()), code="bad_currency")
+    return c
+
+
 class AccountIn(s.BaseModel):
     id: str | None = None
     name: str
     iban: str
     bic: str | None = None
     holder: str | None = s.Field(None, description="Account holder (debtor name in transfer files)")
+    currency: str = s.Field("EUR", description="ISO 4217 currency of the account")
     space_id: str | None = None
 
 
@@ -587,11 +591,12 @@ class AccountOut(AccountIn):
     unlinked: int
     proposals: int
     bank: dict | None = None
+    csv_mapping: dict | None = s.Field(None, description="Column mapping of this bank's CSV export (remembered at the first import)")
 
 
 class AccountList(s.BaseModel):
     items: list[AccountOut]
-    blz_list: bool = s.Field(description="Bundesbank bank code list present (bank names, BIC)")
+    blz_list: bool = s.Field(description="Bundesbank bank code list present (bank names, places, BIC for German IBANs)")
 
 
 class TxnOut(s.BaseModel):
@@ -640,6 +645,7 @@ class TransferItem(s.BaseModel):
     iban: str
     bic: str | None = None
     amount: float = s.Field(gt=0, le=999999999)
+    currency: str = s.Field("EUR", description="SEPA transfers are in euro only")
     purpose: str = ""
 
 
@@ -671,11 +677,32 @@ class CandidateList(s.BaseModel):
     items: list[dict]
 
 
+class MappingIn(s.BaseModel):
+    id: str = s.Field(description="Account id")
+    mapping: dict | None = s.Field(None, description="Column mapping (see banking.csv_presets); empty: forget it, the next CSV import asks again")
+
+
+class CsvOptions(s.BaseModel):
+    presets: list[dict]
+    fields: list[str]
+    date_formats: list[str]
+    encodings: list[str]
+    delimiters: list[str]
+
+
+class Directory(s.BaseModel):
+    source: str | None = s.Field(None, description="Where the bank directory comes from")
+    iban_countries: list[str] = s.Field(description="Countries whose IBAN format (length, structure) is checked")
+    bank_countries: list[str] = s.Field(description="Countries with a bank directory (bank name, BIC from the bank code)")
+    national_check: list[str] = s.Field(description="Countries whose national check digits of the account number are checked")
+    bundesbank_file: bool = s.Field(description="Bundesbank bank code file uploaded (wins for German IBANs, adds the place)")
+
+
 def _acc(ctx: Context, account_id: str, write: bool = False) -> Account:
     from . import auth
     a = ctx.session.get(Account, account_id)
     if a is None:
-        raise CommandError("Account not found.", 404)
+        raise CommandError(_t(ctx, "err_account"), 404, code="account_not_found")
     auth.require(ctx, a.space_id, write)
     return a
 
@@ -687,9 +714,9 @@ def _acc_out(session, a: Account) -> AccountOut:
     n = session.scalar(select(func.count()).select_from(Txn).where(Txn.account_id == a.id)) or 0
     unl = session.scalar(select(func.count()).select_from(Txn).where(Txn.account_id == a.id, Txn.status == "open")) or 0
     props = session.scalar(select(func.count()).select_from(PaymentLink).join(Txn).where(Txn.account_id == a.id, PaymentLink.state == "proposed")) or 0
-    return AccountOut(id=a.id, name=a.name, iban=a.iban, bic=a.bic, holder=a.holder, space_id=a.space_id,
+    return AccountOut(id=a.id, name=a.name, iban=a.iban, bic=a.bic, holder=a.holder, currency=a.currency or "EUR", space_id=a.space_id,
                       balance=float(last[0]) if last else None, balance_date=last[1] if last else None,
-                      bookings=n, unlinked=unl, proposals=props, bank=bank_of(a.iban))
+                      bookings=n, unlinked=unl, proposals=props, bank=bank_of(a.iban), csv_mapping=a.csv_mapping)
 
 
 @command("account.list", "Virtual bank accounts (from statements) with balance, open bookings and proposals", input=s.Empty,
@@ -702,20 +729,23 @@ def list_accounts(ctx: Context, p: s.Empty) -> AccountList:
     return AccountList(items=[_acc_out(ctx.session, a) for a in ctx.session.scalars(q)], blz_list=_blz_path().exists())
 
 
-@command("account.save", "Create or change a virtual account (name, IBAN, BIC, holder)", input=AccountIn, output=AccountOut,
+@command("account.save", "Create or change a virtual account (name, IBAN, BIC, holder, currency)", input=AccountIn, output=AccountOut,
          method="POST", path="/accounts", kind="write", tag="banking")
 def save_account(ctx: Context, p: AccountIn) -> AccountOut:
     from . import auth
-    problem = iban_problem(p.iban)
+    problem = iban_problem(p.iban, ctx.lang)
     if problem:
-        raise CommandError(f"IBAN: {problem}")
+        raise CommandError(_t(ctx, "err_iban", problem), code="bad_iban")
+    currency = _currency(ctx, p.currency)
     a = _acc(ctx, p.id, write=True) if p.id else Account(space_id=auth.default_space(ctx, p.space_id))
     a.name, a.iban, a.holder = p.name.strip()[:120], norm_iban(p.iban), (p.holder or "").strip()[:70] or None
+    a.currency = currency
     a.bic = (p.bic or "").strip().upper() or ((bank_of(a.iban) or {}).get("bic"))
     ctx.session.add(a)
     ctx.session.flush()
     from . import contracts
-    contracts.ensure_for_account(ctx.session, a).name = a.name
+    c = contracts.ensure_for_account(ctx.session, a)
+    c.name, c.currency = a.name, a.currency
     return _acc_out(ctx.session, a)
 
 
@@ -726,12 +756,35 @@ def delete_account(ctx: Context, p: s.IdIn) -> s.Ok:
     return s.Ok()
 
 
-def _txn_out(session, t: Txn) -> TxnOut:
+@command("account.csv_mapping", "Set or forget the CSV column mapping of an account (empty: the next CSV import asks again)",
+         input=MappingIn, output=AccountOut, method="POST", path="/accounts/{id}/csv-mapping", kind="write", tag="banking")
+def set_csv_mapping(ctx: Context, p: MappingIn) -> AccountOut:
+    a = _acc(ctx, p.id, write=True)
+    a.csv_mapping = csvimport.clean(p.mapping) if p.mapping else None
+    ctx.session.flush()
+    return _acc_out(ctx.session, a)
+
+
+@command("banking.csv_presets", "CSV import: presets of common European exports, fields, date formats, encodings, delimiters",
+         input=s.Empty, output=CsvOptions, method="GET", path="/banking/csv-presets", tag="banking")
+def csv_presets(ctx: Context, p: s.Empty) -> CsvOptions:
+    return CsvOptions(presets=csvimport.presets(), fields=list(csvimport.FIELDS), date_formats=list(csvimport.DATE_FORMATS),
+                      encodings=list(csvimport.ENCODINGS), delimiters=list(csvimport.DELIMITERS))
+
+
+@command("banking.directory", "What the offline IBAN check knows: IBAN countries, bank directories, national check digits",
+         input=s.Empty, output=Directory, method="GET", path="/banking/directory", tag="banking")
+def directory(ctx: Context, p: s.Empty) -> Directory:
+    return Directory(**ib.coverage())
+
+
+def _txn_out(session, t: Txn, lang: str = "en") -> TxnOut:
     links = []
     for lk in session.scalars(select(PaymentLink).where(PaymentLink.txn_id == t.id, PaymentLink.state != "rejected")):
         d = session.get(m.Document, lk.document_id)
-        links.append({"id": lk.id, "state": lk.state, "score": lk.score, "reasons": lk.reasons, "document_id": lk.document_id,
-                      "title": d.title if d else "?", "amount": float(d.amount) if d and d.amount is not None else None})
+        links.append({"id": lk.id, "state": lk.state, "score": lk.score, "reasons": reason_text(lk.reasons, lang), "document_id": lk.document_id,
+                      "title": d.title if d else "?", "amount": float(d.amount) if d and d.amount is not None else None,
+                      "currency": (d.currency if d else None) or "EUR"})
     return TxnOut(id=t.id, booking_date=t.booking_date, amount=float(t.amount), currency=t.currency, name=t.name, iban=t.iban,
                   purpose=t.purpose, status=t.status, links=links)
 
@@ -754,7 +807,7 @@ def bookings(ctx: Context, p: TxnQuery) -> TxnList:
         q = q.where(or_(Txn.name.ilike(like), Txn.purpose.ilike(like), Txn.iban.ilike(like)))
     total = ctx.session.scalar(select(func.count()).select_from(q.subquery()))
     rows = ctx.session.scalars(q.order_by(Txn.booking_date.desc(), Txn.id).offset(p.offset).limit(p.limit))
-    return TxnList(total=total, items=[_txn_out(ctx.session, t) for t in rows])
+    return TxnList(total=total, items=[_txn_out(ctx.session, t, ctx.lang) for t in rows])
 
 
 @command("payment.decide", "Confirm or reject a proposed payment for an invoice (confirm: the invoice becomes paid)",
@@ -763,7 +816,7 @@ def decide(ctx: Context, p: DecideIn) -> s.Ok:
     from .service import _doc, audit
     lk = ctx.session.get(PaymentLink, p.id)
     if lk is None or lk.state != "proposed":
-        raise CommandError("Proposal not found.", 404)
+        raise CommandError(_t(ctx, "err_proposal"), 404, code="proposal_not_found")
     t = ctx.session.get(Txn, lk.txn_id)
     _acc(ctx, t.account_id, write=True)
     d = _doc(ctx, lk.document_id)
@@ -783,12 +836,12 @@ def link(ctx: Context, p: LinkIn) -> s.Ok:
     from .service import _doc, audit
     t = ctx.session.get(Txn, p.id)
     if t is None:
-        raise CommandError("Booking not found.", 404)
+        raise CommandError(_t(ctx, "err_booking"), 404, code="booking_not_found")
     _acc(ctx, t.account_id, write=True)
     d = _doc(ctx, p.document_id)
     for old in ctx.session.scalars(select(PaymentLink).where(PaymentLink.txn_id == t.id, PaymentLink.state == "proposed")):
         old.state = "rejected"
-    ctx.session.add(PaymentLink(txn_id=t.id, document_id=d.id, state="confirmed", score=100, reasons=["von Hand"], decided_by=ctx.actor))
+    ctx.session.add(PaymentLink(txn_id=t.id, document_id=d.id, state="confirmed", score=100, reasons=[{"code": "manual"}], decided_by=ctx.actor))
     t.status = "linked"
     if any(x.name == "unpaid" for x in d.tags) and t.amount < 0:
         _mark_paid(ctx, d, t)
@@ -801,7 +854,7 @@ def link(ctx: Context, p: LinkIn) -> s.Ok:
 def ignore(ctx: Context, p: s.IdIn) -> s.Ok:
     t = ctx.session.get(Txn, p.id)
     if t is None:
-        raise CommandError("Booking not found.", 404)
+        raise CommandError(_t(ctx, "err_booking"), 404, code="booking_not_found")
     _acc(ctx, t.account_id, write=True)
     t.status = "ignored" if t.status == "open" else "open"
     return s.Ok()
@@ -811,43 +864,59 @@ class IbanReport(s.BaseModel):
     iban: str
     ok: bool
     problem: str | None = None
+    problem_code: str | None = s.Field(None, description="format | country | length | check | bban | national")
+    country: str | None = None
     bank: dict | None = None
+    national_check: bool = s.Field(False, description="The national check digits of this country were checked too")
     known_names: list[str] = s.Field([], description="Names this IBAN was paid to or received from (own statements)")
     warnings: list[str] = []
+    warning_codes: list[str] = []
 
 
-@command("iban.check", "Check an IBAN offline: check digits, length, bank (Bundesbank list), and the own payment history",
-         input=IbanIn, output=IbanReport, method="POST", path="/iban/check", tag="banking")
+@command("iban.check", "Check an IBAN offline: format and check digits of all IBAN countries, national check digits, bank "
+         "(directory; Bundesbank file for DE), and the own payment history", input=IbanIn, output=IbanReport, method="POST",
+         path="/iban/check", tag="banking")
 def check_iban(ctx: Context, p: IbanIn) -> IbanReport:
-    return IbanReport(**iban_report(ctx.session, p.iban, name=p.name))
+    return IbanReport(**iban_report(ctx.session, p.iban, name=p.name, lang=ctx.lang, home=_home(ctx)))
 
 
-@command("transfer.candidates", "Unpaid invoices for a transfer: payee, IBAN (checked), amount, purpose", input=s.Empty,
+@command("transfer.candidates", "Unpaid invoices for a transfer: payee, IBAN (checked), amount, currency, purpose", input=s.Empty,
          output=CandidateList, method="GET", path="/transfers/candidates", tag="banking")
 def candidates(ctx: Context, p: s.Empty) -> CandidateList:
     from . import auth
     docs = [d for d in _open_invoices(ctx.session, None) if not ctx.user_id or d.space_id in auth.writable(ctx.session, ctx.user_id)]
     docs.sort(key=lambda d: (d.due_date is None, d.due_date or date.max))
-    return CandidateList(items=[payment_data(ctx.session, d) for d in docs])
+    home = _home(ctx)
+    return CandidateList(items=[payment_data(ctx.session, d, ctx.lang, home) for d in docs])
 
 
-@command("transfer.create", "Create a SEPA credit transfer file (pain.001) for the online banking; nothing is sent",
+@command("transfer.create", "Create a SEPA credit transfer file (pain.001, euro only) for the online banking; nothing is sent",
          input=TransferIn, output=TransferOut, method="POST", path="/transfers", kind="write", tag="banking")
 def create_transfer(ctx: Context, p: TransferIn) -> TransferOut:
     from .service import _doc, audit
     a = _acc(ctx, p.account_id, write=True)
     if not p.items:
-        raise CommandError("No transfers.")
+        raise CommandError(_t(ctx, "err_no_transfers"), code="no_transfers")
     if p.version not in ("09", "03"):
-        raise CommandError("version: 09 or 03")
+        raise CommandError(_t(ctx, "err_version"), code="bad_version")
+    if (a.currency or "EUR") != "EUR":
+        raise CommandError(_t(ctx, "err_sepa_account", a.name, a.currency), code="not_euro")
     warnings = []
     for i in p.items:
-        problem = iban_problem(i.iban)
+        cur = (i.currency or "EUR").upper()
+        if cur == "EUR" and i.document_id:
+            d = ctx.session.get(m.Document, i.document_id)
+            cur = ((d.currency if d else None) or "EUR").upper()
+        if cur != "EUR":
+            raise CommandError(_t(ctx, "err_sepa_item", i.name, cur), code="not_euro")
+        problem = iban_problem(i.iban, ctx.lang)
         if problem:
-            raise CommandError(f"{i.name}: IBAN {i.iban}: {problem}")
+            raise CommandError(_t(ctx, "err_item_iban", i.name, i.iban, problem), code="bad_iban")
         if not i.name.strip():
-            raise CommandError("Every transfer needs a payee name.")
-        warnings += [f"{i.name}: {w}" for w in iban_report(ctx.session, i.iban, correspondent=i.name)["warnings"] if "Ausländisches" not in w]
+            raise CommandError(_t(ctx, "err_payee"), code="no_payee_name")
+        rep = iban_report(ctx.session, i.iban, correspondent=i.name, lang=ctx.lang)
+        codes = rep.get("warning_codes") or []
+        warnings += [f"{i.name}: {w}" for n, w in enumerate(rep["warnings"]) if (codes[n] if n < len(codes) else None) != "warn_foreign"]
     if warnings and not p.accept_warnings:
         raise CommandError("Please check: " + " ".join(warnings), 409, code="needs_review", needs_review=True, warnings=warnings)
     execution = p.execution_date or date.today() + timedelta(days=1)
@@ -888,14 +957,70 @@ class PaymentOut(s.BaseModel):
     bookings: list[dict] = []
 
 
-@command("document.payment", "Payment data of an invoice (payee, IBAN check, amount, purpose) and its linked bookings",
-         input=s.IdIn, output=PaymentOut, method="GET", path="/documents/{id}/payment", tag="banking")
-def document_payment(ctx: Context, p: s.IdIn) -> PaymentOut:
-    from .service import _doc
-    d = _doc(ctx, p.id, write=False)
+def _payment_out(ctx: Context, d: m.Document) -> PaymentOut:
     rows = []
     for lk in ctx.session.scalars(select(PaymentLink).where(PaymentLink.document_id == d.id, PaymentLink.state != "rejected")):
         t = ctx.session.get(Txn, lk.txn_id)
-        rows.append({"link_id": lk.id, "state": lk.state, "date": t.booking_date.isoformat(), "amount": float(t.amount), "name": t.name,
-                     "account_id": t.account_id, "reasons": lk.reasons})
-    return PaymentOut(data=payment_data(ctx.session, d), bookings=rows)
+        rows.append({"link_id": lk.id, "state": lk.state, "date": t.booking_date.isoformat(), "amount": float(t.amount), "currency": t.currency,
+                     "name": t.name, "account_id": t.account_id, "reasons": reason_text(lk.reasons, ctx.lang)})
+    return PaymentOut(data=payment_data(ctx.session, d, ctx.lang, _home(ctx)), bookings=rows)
+
+
+@command("document.payment", "Payment data of an invoice (payee, IBAN check, amount, currency, purpose, QR-bill address) and its "
+         "linked bookings", input=s.IdIn, output=PaymentOut, method="GET", path="/documents/{id}/payment", tag="banking")
+def document_payment(ctx: Context, p: s.IdIn) -> PaymentOut:
+    from .service import _doc
+    return _payment_out(ctx, _doc(ctx, p.id, write=False))
+
+
+class PayeeIn(s.BaseModel):
+    id: str = s.Field(description="Document id")
+    street: str | None = None
+    number: str | None = None
+    postal_code: str | None = None
+    town: str | None = None
+    country: str | None = None
+    reference: str | None = s.Field(None, description="QR reference (27 digits) or creditor reference (RF…) of the invoice")
+
+
+@command("document.payee", "Payee address and payment reference of an invoice (for the Swiss QR-bill and matching)",
+         input=PayeeIn, output=PaymentOut, method="POST", path="/documents/{id}/payee", kind="write", tag="banking")
+def save_payee(ctx: Context, p: PayeeIn) -> PaymentOut:
+    from .service import _doc
+    d = _doc(ctx, p.id)
+    f = dict(d.fields or {})
+    for k in ("street", "number", "postal_code", "town", "country"):
+        v = (getattr(p, k) or "").strip()[:70]
+        f["payee_" + k] = (v.upper()[:2] if k == "country" else v) or None
+    ref = re.sub(r"\s", "", p.reference or "").upper()
+    f["payment_reference"] = ref or None
+    d.fields = {k: v for k, v in f.items() if v is not None}
+    ctx.session.flush()
+    return _payment_out(ctx, d)
+
+
+@command("document.payment_qr", "Read a payment QR code (Swiss QR-bill, GiroCode) from the scanned invoice and keep it with the "
+         "invoice's payment data", input=s.IdIn, output=PaymentOut, method="POST", path="/documents/{id}/payment-qr", kind="write", tag="banking")
+def read_payment_qr(ctx: Context, p: s.IdIn) -> PaymentOut:
+    from . import sandbox, service, storage
+    d = service._doc(ctx, p.id)
+    f = service.main_file(d)
+    try:
+        codes = sandbox.payment_qr(storage.get(f.storage_key), f.content_type)
+    except ImportError as exc:
+        raise CommandError(_t(ctx, "err_qr_read"), 501, code="qr_reader_missing") from exc
+    except (ValueError, OSError) as exc:
+        raise CommandError(_t(ctx, "err_qr_page"), 422, code="no_page") from exc
+    fields = dict(d.fields or {})
+    if codes:
+        fields["payment_qr"] = codes[0]
+    else:
+        fields.pop("payment_qr", None)
+    fields["payment_qr_read"] = date.today().isoformat()
+    d.fields = fields
+    if codes and d.amount is None and codes[0].get("amount"):
+        d.amount = Decimal(str(codes[0]["amount"]))
+    if codes and not d.currency and codes[0].get("currency"):
+        d.currency = codes[0]["currency"]
+    ctx.session.flush()
+    return _payment_out(ctx, d)

@@ -281,7 +281,13 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       return json({ id: d.id, space_id: d.space_id, learned: [] })
     } }
   if (path === '/inbox/try') { const parts = String(b.address ?? '').split('@')[0].split('+'); const known = tags.map(x => x.name.toLowerCase()); return json({ user: 'me', space: null, tags: parts.filter(x => known.includes(x.toLowerCase())), unknown: parts.filter(x => !known.includes(x.toLowerCase()) && x !== 'me'), corrected: {} }) }
-  if (path === '/accounts' && method === 'GET') return json({ blz_list: false, items: [{ id: 'acc1', name: 'Girokonto Sparkasse', iban: 'DE89370400440532013000', holder: 'Kristian', balance: 2380.16, bookings: 3, unlinked: 2, proposals: 1 }] })
+  if (path === '/accounts' && method === 'GET') return json({ blz_list: false, items: [{ id: 'acc1', name: 'Girokonto Sparkasse', iban: 'DE89370400440532013000', holder: 'Kristian', currency: 'EUR', balance: 2380.16, bookings: 3, unlinked: 2, proposals: 1, csv_mapping: null }] })
+  if (path === '/banking/directory') return json({ source: 'schwifty (MIT)', iban_countries: Array.from({ length: 127 }, (_, i) => `C${i}`), national_check: ['BE', 'CZ', 'EE', 'ES', 'FI', 'FR', 'IS', 'IT', 'MC', 'NO', 'PL', 'SK', 'SM'],
+    bank_countries: ['AT', 'BE', 'CH', 'CZ', 'DE', 'DK', 'ES', 'FI', 'FR', 'GB', 'HU', 'IE', 'IT', 'LI', 'LU', 'NL', 'NO', 'PL', 'PT', 'SE', 'SI', 'SK'], bundesbank_file: false })
+  if (path === '/banking/csv-presets') return json({ fields: ['booking_date', 'value_date', 'amount', 'debit', 'credit', 'sign', 'currency', 'name', 'iban', 'purpose', 'reference', 'account'],
+    date_formats: ['DD.MM.YYYY', 'DD.MM.YY', 'DD/MM/YYYY', 'YYYY-MM-DD', 'YYYYMMDD'], encodings: ['auto', 'utf-8', 'cp1252', 'latin-1', 'utf-16'], delimiters: [';', ',', '\t', '|'],
+    presets: [['de', 'Deutschland'], ['at', 'Österreich'], ['ch', 'Schweiz / Suisse'], ['fr', 'France'], ['nl', 'Nederland'], ['it', 'Italia'], ['es', 'España'], ['generic', 'Generic']].map(([key, label]) => ({ key, label })) })
+  if (path === '/settings/region') return json({ country: b.country ?? 'DE', stored: !!b.country, tax_year_start: '01-01', current: ['2026-01-01', '2026-12-31'], last: ['2025-01-01', '2025-12-31'], special: { GB: '04-06', AU: '07-01' } })
   if (path.startsWith('/accounts/acc1/bookings')) {
     const strom = docs.find(d => d.title.startsWith('Stromabrechnung'))
     const all = [
@@ -292,7 +298,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     const f = q.get('filter')
     return json({ total: 3, items: all.filter(x => f === 'proposed' ? x.links.length : f === 'unlinked' ? x.status === 'open' : f === 'out' ? x.amount < 0 : f === 'in' ? x.amount > 0 : true) })
   }
-  if (path === '/transfers/candidates') return json({ items: docs.filter(d => !d.deleted_at && d.tags.some((x: Tag) => x.name === 'unpaid')).map(d => ({ document_id: d.id, title: d.title, name: d.correspondent ?? '', iban: 'DE02120300000000202051', amount: d.amount, purpose: d.title, due_date: d.due_date,
+  if (path === '/transfers/candidates') return json({ items: docs.filter(d => !d.deleted_at && d.tags.some((x: Tag) => x.name === 'unpaid')).map(d => ({ document_id: d.id, title: d.title, name: d.correspondent ?? '', iban: 'DE02120300000000202051', amount: d.amount, currency: d.currency ?? 'EUR', girocode: true, qrbill: false, purpose: d.title, due_date: d.due_date,
     report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [d.correspondent ?? ''], warnings: [] } })) })
   if (path === '/transfers' && method === 'GET') return json({ items: [] })
   if (path === '/paper' && method === 'GET') return json({ prefix: 'ASN', digits: 5, per_folder: 500, location: 'Ordner {n}', layout: 'avery-l4731', keep_years: 0, next_asn: 13, papers: 12, mode: 'year', box_year: 'Karton {year}', box_type: 'Karton {type}', rules: [], fallback: 'Sammelkarton',
@@ -300,9 +306,10 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/paper/boxes') return json({ items: [{ place: 'Karton 2025', papers: 7, first_asn: 1, last_asn: 7 }, { place: 'Karton 2026', papers: 5, first_asn: 8, last_asn: 12 }] })
   if ((m = path.match(/^\/documents\/([^/]+)\/payment$/))) {
     const d = docs.find(x => x.id === m![1])
-    return json({ data: { name: d?.correspondent ?? '', iban: 'DE02120300000000202051', amount: d?.amount ?? null, purpose: d?.title ?? '', report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [], warnings: [] } }, bookings: [] })
+    return json({ data: { name: d?.correspondent ?? '', iban: 'DE02120300000000202051', amount: d?.amount ?? null, currency: d?.currency ?? 'EUR', purpose: d?.title ?? '', address: {}, girocode: (d?.currency ?? 'EUR') === 'EUR', qrbill: false,
+      report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [], warnings: [] } }, bookings: [] })
   }
-  if (path.endsWith('/girocode.svg') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/accounts') || path.startsWith('/transfers') || path.startsWith('/payments') || path.startsWith('/bookings') || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || /\/asn$/.test(path)) return notHere()
+  if (path.endsWith('/girocode.svg') || path.endsWith('/qrbill.svg') || path.endsWith('/payment-qr') || path.endsWith('/payee') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/accounts') || path.startsWith('/transfers') || path.startsWith('/payments') || path.startsWith('/bookings') || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || /\/asn$/.test(path)) return notHere()
   if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true, llm_name: 'qwen3.5:4b · Ollama', embed_name: 'qwen3-embedding:0.6b · Ollama' }, assistant: false, keep_capture_metadata: true, counts: counts() })
   if (path === '/documents' && method === 'GET') return json(list(q))
   if (path === '/export') return json({ detail: 'Not available in the demo.' }, 400)

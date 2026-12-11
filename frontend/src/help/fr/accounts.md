@@ -8,10 +8,22 @@ Sous [Contrats et comptes](/accounts), Docs rassemble ce qui appartient à un co
 
 ## Comptes
 
-Les comptes sont des contrats de type « compte ». Leur valeur est le **dernier solde connu** d’après un relevé. Les opérations proviennent des **fichiers de relevé** (CAMT.053/052, MT940, CSV de la banque en ligne). Docs ne se connecte jamais à une banque.
+Les comptes sont des contrats de type « compte ». Leur valeur est le **dernier solde connu** d’après un relevé. Les opérations proviennent de **fichiers de relevé** (CAMT.053/052, MT940, CSV de la banque en ligne). Docs ne se connecte jamais à une banque.
 
-- Après un import, Docs propose quelle opération correspond à quelle facture ouverte (montant, numéro de facture, IBAN, nom, date). **Ce ne sont que des propositions :** vous confirmez, et la facture est alors payée.
-- « Sans justificatif » liste les opérations auxquelles il manque un justificatif ; liez-en un ou marquez « Pas besoin de justificatif ».
-- **Virement :** cochez les factures ouvertes, vérifiez-les, créez un fichier **pain.001** et importez-le dans votre banque en ligne.
-- **GiroCode :** un QR code à côté de chaque facture ouverte, pour l’app bancaire.
-- **Contrôle de l’IBAN :** clé de contrôle, longueur, banque (pour les IBAN allemands, d’après le fichier des codes bancaires de la Bundesbank – le fichier TXT de bundesbank.de, qu’un administrateur téléverse sous [Paramètres › Codes bancaires](/settings/bank-codes) ; sans lui, les IBAN sont tout de même contrôlés, seuls le nom de la banque et le BIC manquent) et votre historique – Docs vous avertit quand un correspondant connu a soudain un nouvel IBAN. La vraie vérification du bénéficiaire est faite par votre banque.
+- Après un import, Docs propose quelle opération correspond à quelle facture ouverte (montant et devise, numéro de facture, référence de paiement, IBAN, nom, date). **Uniquement des propositions :** vous confirmez, puis la facture est payée.
+- « Sans justificatif » liste les opérations sans reçu ; liez-en un ou marquez « n’a pas besoin de justificatif ».
+- **Virement :** cochez des factures ouvertes, vérifiez-les, créez un fichier **pain.001** et chargez-le dans votre banque en ligne. Les fichiers SEPA sont **uniquement en euros**.
+- **Code QR** à côté de chaque facture ouverte pour l’application bancaire : le **GiroCode** pour les paiements en euros, la **QR-facture suisse** pour CHF ou EUR vers un IBAN suisse ou liechtensteinois (adresse du bénéficiaire et référence QR ou RF saisies une fois sur la facture). **Lire le code QR** reprend dans le bloc de paiement une QR-facture ou un GiroCode imprimé sur la facture scannée.
+- **Vérification de l’IBAN** pour tous les pays IBAN, hors ligne : longueur, structure et chiffres de contrôle ; pour 13 pays (p. ex. France, Italie, Espagne, Belgique, Pologne) aussi la clé du numéro de compte. Le nom de la banque et le BIC proviennent de l’annuaire bancaire intégré (Allemagne, Autriche, Suisse, France, Italie, Espagne, Pays-Bas, Belgique, Royaume-Uni et d’autres). Pour les IBAN allemands, un administrateur peut charger le fichier des codes bancaires de la Bundesbank (TXT de bundesbank.de) sous [Réglages › Codes bancaires](/settings/bank-codes) ; il prime et ajoute la localité. Docs vérifie aussi votre historique et avertit quand un correspondant connu a soudain un nouvel IBAN. La vraie vérification du bénéficiaire est faite par votre banque.
+
+## Devises
+
+Chaque compte et chaque contrat a une **devise** (EUR, CHF, GBP, …). Les montants s’affichent avec leur devise au format de votre langue. Les opérations gardent la devise du relevé.
+
+## CSV de n’importe quelle banque
+
+Chaque banque écrit son CSV différemment. Docs reconnaît les formats courants d’Allemagne, d’Autriche, de Suisse, de France, des Pays-Bas, d’Italie et d’Espagne. Pour un format inconnu, il affiche les premières lignes et demande une fois quelle colonne est la date, le montant (ou débit et crédit), le nom, l’IBAN, le libellé et la référence, comment dates et montants sont écrits, le séparateur et la ligne d’en-tête. Docs **mémorise les colonnes par compte** ; « Oublier les colonnes CSV » si la banque change son export.
+
+## Pays et année fiscale
+
+Sous [Réglages](/settings) › Pays, vous indiquez où vous déclarez vos impôts (sans réglage, Docs le déduit de votre langue). Les vues « Impôts année dernière » et « Impôts cette année » suivent son **année fiscale** : Royaume-Uni à partir du 6 avril, Australie à partir du 1er juillet, Nouvelle-Zélande, Inde et Hong Kong à partir du 1er avril, Afrique du Sud à partir du 1er mars, partout ailleurs l’année civile.

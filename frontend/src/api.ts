@@ -17,7 +17,7 @@ export type DocDetail = DocSummary & {
   text?: string | null; text_source?: string | null; note?: string | null; fields: Record<string, unknown>
   suggestions: Record<string, Suggestion | TagSug[] | string[]>; source: string; files: FileInfo[]
 }
-export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[] }
+export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
 export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
 export type Proposal = { id: string; command: string; payload: Record<string, unknown>; actor: string; created_at: string; document_id?: string | number | null; document_title?: string | null }
 export type Mailbox = {

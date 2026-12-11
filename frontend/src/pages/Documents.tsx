@@ -21,8 +21,9 @@ const QUESTION = /\?\s*$|^(wann|wie|was|wo|wer|wen|wem|welche[rsmn]?|wieviel|war
 const isQuestion = (q: string) => q.trim().length > 8 && QUESTION.test(q.trim())
 const viewName = (v: View) => {
   const y = new Date().getFullYear()
-  if (v.builtin === 'tax') return t('view_tax_year', y)
-  if (v.builtin === 'tax_last') return t('view_tax_last_year', y - 1)
+  // the server names the tax year of the country ("2026", or "2026/27" in the UK)
+  if (v.builtin === 'tax') return t('view_tax_year', v.period ?? y)
+  if (v.builtin === 'tax_last') return t('view_tax_last_year', v.period ?? y - 1)
   return v.builtin ? tMaybe(`view_${v.builtin}`) ?? v.name : v.name
 }
 

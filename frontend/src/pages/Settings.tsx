@@ -169,6 +169,36 @@ function SignInMessages() {
   )
 }
 
+// Countries offered for the tax year (the server knows the tax year start; every other country: 1 January).
+const COUNTRIES = ['AT', 'AU', 'BE', 'BG', 'CA', 'CH', 'CN', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HK', 'HR', 'HU', 'IE',
+  'IN', 'IS', 'IT', 'JP', 'LI', 'LT', 'LU', 'LV', 'MC', 'MT', 'NL', 'NO', 'NZ', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'US', 'ZA']
+type Region = { country?: string | null; stored: boolean; tax_year_start: string; current: [string, string]; last: [string, string] }
+
+/** The country: tax year of the built-in tax views, IBANs abroad. Not set: from the language setting. */
+function CountrySetting() {
+  const state = useLoad(() => http.get<Region>('/settings/region'), [])
+  const [busy, run] = useBusy()
+  const names = (() => { try { return new Intl.DisplayNames([getLang()], { type: 'region' }) } catch { return null } })()
+  const name = (c: string) => names?.of(c) ?? c
+  const save = (country: string) => run(async () => { await http.post('/settings/region', { country: country || null }); state.reload() }, t('saved'))
+  return (
+    <Load state={state}>{r => (
+      <div className="col" style={{ gap: 6 }}>
+        <div className="row">
+          <label className="row small grow">{t('country')}
+            <select className="field" style={{ width: 240 }} disabled={busy} value={r.stored ? r.country ?? '' : ''} onChange={e => save(e.target.value)}>
+              <option value="">{t('countryFromLocale', r.country ? name(r.country) : '—')}</option>
+              {[...COUNTRIES].sort((a, b) => name(a).localeCompare(name(b))).map(c => <option key={c} value={c}>{name(c)}</option>)}
+            </select>
+          </label>
+          <HelpLink topic="accounts" />
+        </div>
+        <div className="small muted">{t('countryHint')} {t('taxYear', fmtDate(r.current[0]), fmtDate(r.current[1]))}</div>
+      </div>
+    )}</Load>
+  )
+}
+
 function GeneralSettings() {
   const me = useMe()
   const users = useLoad(async () => (me?.is_admin ? (await api.users()).items : []), [me?.is_admin])
@@ -190,6 +220,7 @@ function GeneralSettings() {
         </label>
         <HelpLink topic="languages" />
       </div>
+      <CountrySetting />
       {canSignOut(me) && (
         <div className="col">
           <div className="row"><h2 className="grow">{t('signInSection')}</h2><HelpLink topic="security" /></div>

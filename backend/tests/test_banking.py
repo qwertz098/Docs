@@ -7,6 +7,7 @@ from test_core import API, upload
 
 DATA = Path(__file__).with_name("data")
 OWN = "DE89370400440532013000"
+DE = {"Accept-Language": "de-DE,de;q=0.9"}
 
 
 def _account(client):
@@ -27,8 +28,9 @@ def _invoice(client):
 def test_iban_checks():
     from app import banking
     assert banking.iban_problem("DE89 3704 0044 0532 0130 00") is None
-    assert "Prüfziffer" in banking.iban_problem("DE89370400440532013001")
-    assert "22 Stellen" in banking.iban_problem("DE8937040044053201300")
+    assert "Prüfziffer" in banking.iban_problem("DE89370400440532013001", "de")
+    assert "check digits" in banking.iban_problem("DE89370400440532013001")
+    assert "22 Stellen" in banking.iban_problem("DE8937040044053201300", "de")
     assert banking.iban_problem("hallo")
 
 
@@ -42,9 +44,11 @@ def test_camt_import_proposal_and_confirm(client):
     assert again["new"] == 0 and again["duplicates"] == 3
     accs = client.get(f"{API}/accounts").json()["items"]
     assert accs[0]["balance"] == 2380.16 and accs[0]["balance_date"] == "2026-12-10" and accs[0]["proposals"] == 1
-    prop = client.get(f"{API}/accounts/{acc['id']}/bookings", params={"filter": "proposed"}).json()["items"][0]
+    prop = client.get(f"{API}/accounts/{acc['id']}/bookings", params={"filter": "proposed"}, headers=DE).json()["items"][0]
     link = prop["links"][0]
-    assert link["document_id"] == inv["id"] and "Rechnungsnummer" in " ".join(link["reasons"])
+    assert link["document_id"] == inv["id"] and "Rechnungsnummer SW-4711 im Verwendungszweck" in link["reasons"]
+    en = client.get(f"{API}/accounts/{acc['id']}/bookings", params={"filter": "proposed"}).json()["items"][0]["links"][0]
+    assert "Invoice number SW-4711 in the purpose" in en["reasons"] and "Same amount" in en["reasons"]
     # proposals only: nothing paid yet
     assert "unpaid" in {t["name"] for t in client.get(f"{API}/documents/{inv['id']}").json()["tags"]}
     assert client.post(f"{API}/payments/{link['id']}/decide", json={"accept": True}).status_code == 200
@@ -76,15 +80,17 @@ def test_payee_history_warns_about_new_iban(client):
     assert ok["ok"] and ok["known_names"] == ["Stadtwerke Hannover AG"] and not ok["warnings"]
     other_name = client.post(f"{API}/iban/check", json={"iban": "DE02120300000000202051", "name": "Fake Inkasso Ltd"}).json()
     assert other_name["warnings"]
-    new_iban = client.post(f"{API}/iban/check", json={"iban": "DE44500105175407324931", "name": "Stadtwerke Hannover"}).json()
-    assert any("andere IBAN" in w for w in new_iban["warnings"])
+    new_iban = client.post(f"{API}/iban/check", json={"iban": "DE44500105175407324931", "name": "Stadtwerke Hannover"}, headers=DE).json()
+    assert any("andere IBAN" in w for w in new_iban["warnings"]) and "warn_new_iban" in new_iban["warning_codes"]
+    new_en = client.post(f"{API}/iban/check", json={"iban": "DE44500105175407324931", "name": "Stadtwerke Hannover"}).json()
+    assert any("another IBAN" in w for w in new_en["warnings"])
 
 
 def test_transfer_file_and_girocode(client):
     from app import banking
     acc = _account(client)
     inv = _invoice(client)
-    cands = client.get(f"{API}/transfers/candidates").json()["items"]
+    cands = client.get(f"{API}/transfers/candidates", headers=DE).json()["items"]
     c = next(x for x in cands if x["document_id"] == inv["id"])
     assert c["iban"] == "DE02120300000000202051" and c["amount"] == 88.20 and c["purpose"] == "Rechnung SW-4711" and c["report"]["ok"]
     body = {"account_id": acc["id"], "execution_date": "2026-12-14", "items": [{**{k: c[k] for k in ("document_id", "name", "iban", "amount", "purpose")}},

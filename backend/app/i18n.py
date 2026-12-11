@@ -99,3 +99,101 @@ def detail(text: str, code: str | None, lang: str) -> str:
 def page(key: str, lang: str, *args) -> str:
     texts = PAGES[key]
     return (texts.get(lang) or texts["en"]).format(*args)
+
+
+# Banking (banking.py, iban.py, qrbill.py, statement import): every text by key, in English and German. Made in the
+# reader's language where it is shown (IBAN checks, warnings, match reasons are stored as codes, not as text).
+BANK = {
+    # IBAN check
+    "iban_format": ("Not an IBAN (two letters, two check digits, then the account number).",
+                    "Keine IBAN (zwei Buchstaben, zwei Prüfziffern, dann die Kontonummer)."),
+    "iban_country": ("{0} is not a country with IBANs.", "{0} ist kein Land mit IBAN."),
+    "iban_length": ("An IBAN from {0} has {1} characters, this one has {2}.", "Eine IBAN aus {0} hat {1} Stellen, diese hat {2}."),
+    "iban_check": ("The check digits do not match (typing or reading error).", "Die Prüfziffer stimmt nicht (Tipp- oder Lesefehler)."),
+    "iban_bban": ("The account part does not have the format of an IBAN from {0}.", "Der Kontoteil hat nicht das Format einer IBAN aus {0}."),
+    "iban_national": ("The check digit of the account number does not match (rules of {0}).",
+                      "Die Prüfziffer der Kontonummer stimmt nicht (Regeln für {0})."),
+    # payee history
+    "warn_other_name": ("This IBAN belonged to {0} so far – not to “{1}”.", "Diese IBAN gehörte bisher zu: {0} – nicht zu „{1}“."),
+    "warn_new_iban": ("“{0}” was paid to another IBAN so far ({1}). New bank details? Ask the partner through a known channel.",
+                      "„{0}“ wurde bisher auf eine andere IBAN bezahlt ({1}). Neue Bankverbindung? Beim Partner auf bekanntem Weg nachfragen."),
+    "warn_foreign": ("Account abroad ({0}).", "Konto im Ausland ({0})."),
+    # match reasons
+    "reason_amount": ("Same amount", "Betrag gleich"),
+    "reason_invoice": ("Invoice number {0} in the purpose", "Rechnungsnummer {0} im Verwendungszweck"),
+    "reason_reference": ("Payment reference {0} in the booking", "Zahlungsreferenz {0} in der Buchung"),
+    "reason_iban": ("IBAN as on the invoice", "IBAN wie auf der Rechnung"),
+    "reason_name": ("Name matches ({0})", "Name passt ({0})"),
+    "reason_date": ("Date fits", "Datum passt"),
+    "reason_manual": ("By hand", "Von Hand"),
+    "purpose_invoice": ("Invoice {0}", "Rechnung {0}"),
+    # errors
+    "err_iban": ("IBAN: {0}", "IBAN: {0}"),
+    "err_item_iban": ("{0}: IBAN {1}: {2}", "{0}: IBAN {1}: {2}"),
+    "err_account": ("Account not found.", "Konto nicht gefunden."),
+    "err_proposal": ("Proposal not found.", "Vorschlag nicht gefunden."),
+    "err_booking": ("Booking not found.", "Buchung nicht gefunden."),
+    "err_transfer_file": ("Transfer file not found.", "Überweisungsdatei nicht gefunden."),
+    "err_no_transfers": ("No transfers.", "Keine Überweisungen."),
+    "err_payee": ("Every transfer needs a payee name.", "Jede Überweisung braucht einen Empfängernamen."),
+    "err_version": ("Format: pain.001.001.09 or .03.", "Format: pain.001.001.09 oder .03."),
+    "err_currency": ("Unknown currency {0} (ISO 4217 code such as EUR, CHF, GBP).", "Unbekannte Währung {0} (ISO-4217-Code wie EUR, CHF, GBP)."),
+    "err_sepa_account": ("SEPA transfer files are in euro only; the account “{0}” is kept in {1}.",
+                         "SEPA-Überweisungsdateien gibt es nur in Euro; das Konto „{0}“ wird in {1} geführt."),
+    "err_sepa_item": ("SEPA transfer files are in euro only; “{0}” is in {1}.", "SEPA-Überweisungsdateien gibt es nur in Euro; „{0}“ ist in {1}."),
+    "err_girocode_currency": ("The GiroCode (EPC QR) is for euro payments only; this invoice is in {0}.",
+                              "Der GiroCode (EPC-QR) ist nur für Zahlungen in Euro; diese Rechnung ist in {0}."),
+    "err_girocode_chf": ("The GiroCode (EPC QR) is for euro payments only; for CHF use the Swiss QR-bill.",
+                         "Der GiroCode (EPC-QR) ist nur für Zahlungen in Euro; für CHF die Schweizer QR-Rechnung nehmen."),
+    "err_no_iban": ("No IBAN found on the invoice.", "Keine IBAN auf der Rechnung gefunden."),
+    "err_no_payee": ("No payee name.", "Kein Empfängername."),
+    "err_qr_currency": ("The Swiss QR-bill is for CHF and EUR only; this invoice is in {0}.",
+                        "Die Schweizer QR-Rechnung gibt es nur in CHF und EUR; diese Rechnung ist in {0}."),
+    "err_qr_iban": ("The Swiss QR-bill needs an IBAN from Switzerland or Liechtenstein.",
+                    "Die Schweizer QR-Rechnung braucht eine IBAN aus der Schweiz oder Liechtenstein."),
+    "err_qr_address": ("The Swiss QR-bill needs the payee's postal code, town and country.",
+                       "Die Schweizer QR-Rechnung braucht Postleitzahl, Ort und Land des Empfängers."),
+    "err_qr_needs_qrr": ("A QR-IBAN needs a QR reference (27 digits).", "Eine QR-IBAN braucht eine QR-Referenz (27 Ziffern)."),
+    "err_qr_no_qrr": ("A QR reference belongs to a QR-IBAN; this IBAN takes a creditor reference (RF…) or none.",
+                      "Eine QR-Referenz gehört zu einer QR-IBAN; diese IBAN nimmt eine Creditor Reference (RF…) oder keine."),
+    "err_qr_reference": ("The reference “{0}” is neither a QR reference (27 digits) nor a creditor reference (RF…), or its check digit is wrong.",
+                         "Die Referenz „{0}“ ist weder eine QR-Referenz (27 Ziffern) noch eine Creditor Reference (RF…), oder ihre Prüfziffer stimmt nicht."),
+    "err_qr_amount": ("The amount must be between 0.01 and 999,999,999.99.", "Der Betrag muss zwischen 0,01 und 999.999.999,99 liegen."),
+    "err_qr_read": ("Reading payment QR codes is not installed (zxing-cpp).", "Das Lesen von Zahlungs-QR-Codes ist nicht installiert (zxing-cpp)."),
+    "err_qr_page": ("The pages of this document cannot be read as pictures.", "Die Seiten dieses Dokuments lassen sich nicht als Bild lesen."),
+    # statement import
+    "err_statement": ("Statement not readable: {0}", "Kontoauszug nicht lesbar: {0}"),
+    "err_other_account": ("The statement belongs to {0}, not to {1}.", "Der Kontoauszug gehört zu {0}, nicht zu {1}."),
+    "st_unknown": ("Unknown statement format (CAMT.053/052, MT940 or CSV).", "Unbekanntes Format (CAMT.053/052, MT940 oder CSV)."),
+    "st_doctype": ("XML with a DOCTYPE is not read.", "XML mit DOCTYPE wird nicht gelesen."),
+    "st_amount": ("“{0}” is not an amount.", "„{0}“ ist kein Betrag."),
+    "st_date": ("“{0}” is not a date ({1}).", "„{0}“ ist kein Datum ({1})."),
+    "csv_columns": ("CSV: the columns for date and amount were not found – please assign the columns.",
+                    "CSV: Spalten für Datum und Betrag nicht gefunden – bitte die Spalten zuordnen."),
+    "csv_row": ("CSV line {0}: {1}", "CSV-Zeile {0}: {1}"),
+    "csv_empty": ("CSV: no bookings found.", "CSV: keine Buchungen gefunden."),
+    "csv_mapping": ("Unknown CSV layout: please assign the columns once; Docs remembers them for this account.",
+                    "Unbekanntes CSV-Format: bitte einmal die Spalten zuordnen; Docs merkt sie sich für dieses Konto."),
+}
+
+
+def bank(key: str, lang: str, *args) -> str:
+    en, de = BANK[key]
+    return (de if lang == "de" else en).format(*args)
+
+
+def _template_regex(template: str) -> re.Pattern:
+    parts = re.split(r"(\{\d\})", template)
+    return re.compile("".join("(.*)" if re.fullmatch(r"\{\d\}", p) else re.escape(p) for p in parts), re.S)
+
+
+def bank_from_en(text: str, lang: str) -> str:
+    """A banking text that was made in English (parsers, the sandbox) in the reader's language; nested texts too."""
+    if lang == "en" or not text:
+        return text
+    for en, de in BANK.values():
+        hit = _template_regex(en).fullmatch(text)
+        if hit:
+            args = [bank_from_en(g, lang) for g in hit.groups()]
+            return de.format(*args) if lang == "de" else en.format(*args)
+    return text

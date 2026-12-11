@@ -31,6 +31,8 @@ class Context:
     user_id: str | None = None  # None only for internal jobs (mailboxes, folder sources)
     how: str = "none"  # how the person came: session | agent | proxy | service | none
     ip: str | None = None  # the client address (throttling of password checks)
+    lang: str = "en"  # language of texts the server makes (i18n.lang_of of Accept-Language)
+    locale: str = ""  # the reader's Accept-Language (country default, region.py)
 
 
 @dataclass

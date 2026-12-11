@@ -10,6 +10,9 @@ Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
 - read:      text, pages and notes (reading.read, OCR included)
 - thumbnail: preview picture (webp, base64)
 - page:      one page as a picture (webp, base64; query n and w)
+- statement: a bank statement file (CAMT, MT940, CSV; query opt: the CSV column mapping as JSON)
+- csv_preview: header, first rows and guessed mapping of a CSV statement (opt: {"mapping", "preset"})
+- payment_qr: payment QR codes (Swiss QR-bill, GiroCode) on the pages of a document
 """
 import base64
 import multiprocessing as mp
@@ -20,7 +23,7 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-OPS = ("check", "read", "thumbnail", "page", "page_png", "statement")
+OPS = ("check", "read", "thumbnail", "page", "page_png", "statement", "csv_preview", "payment_qr")
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
 PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading"]
 
@@ -38,7 +41,7 @@ def _limits(mem_mb: int, cpu_s: float) -> None:
     resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))
 
 
-def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200):
+def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = ""):
     if op == "check":
         from . import filecheck
         return filecheck.check(data, filename, content_type).as_dict()
@@ -56,8 +59,17 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
         png, pages = page_png(data, content_type, n)
         return {"png": base64.b64encode(png).decode(), "pages": pages}
     if op == "statement":
+        import json
         from . import banking
-        return banking.encode_statement(*banking.parse_local(data, filename))
+        return banking.encode_statement(*banking.parse_local(data, filename, json.loads(opt) if opt else None))
+    if op == "csv_preview":
+        import json
+        from . import csvimport
+        o = json.loads(opt) if opt else {}
+        return csvimport.preview(data, o.get("mapping"), o.get("preset"))
+    if op == "payment_qr":
+        from . import qrbill
+        return {"codes": qrbill.read_document(data, content_type)}
     raise ValueError(op)
 
 
@@ -76,10 +88,10 @@ def page_png(data: bytes, content_type: str, n: int) -> tuple[bytes, int]:
     return buf.getvalue(), 1
 
 
-def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s) -> None:
+def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="") -> None:
     try:
         _limits(mem_mb, cpu_s)
-        conn.send({"ok": True, "result": work(op, data, filename, content_type, n, w)})
+        conn.send({"ok": True, "result": work(op, data, filename, content_type, n, w, opt)})
     except MemoryError:
         conn.send({"ok": False, "error": "memory limit"})
     except BaseException as exc:  # noqa: BLE001  report everything, let nothing through
@@ -88,12 +100,12 @@ def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s) -> None:
         conn.close()
 
 
-def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200) -> dict:
+def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "") -> dict:
     timeout = float(_env("DOCS_SANDBOX_TIMEOUT_S", "180"))
     ctx: Any = mp.get_context(START_METHOD)  # a concrete context (fork/forkserver/spawn) has Process
     parent, child = ctx.Pipe(duplex=False)
     proc = ctx.Process(target=_child, args=(child, op, data, filename, content_type, n, w, int(_env("DOCS_SANDBOX_MEM_MB", "1536")),
-                                            float(_env("DOCS_SANDBOX_CPU_S", "120"))), daemon=True)
+                                            float(_env("DOCS_SANDBOX_CPU_S", "120")), opt), daemon=True)
     proc.start()
     child.close()
     try:
@@ -124,7 +136,7 @@ def health():
 
 
 @app.post("/v1/{op}")
-async def process(op: str, request: Request, filename: str = "", content_type: str = "", n: int = 1, w: int = 1200,
+async def process(op: str, request: Request, filename: str = "", content_type: str = "", n: int = 1, w: int = 1200, opt: str = "",
                   x_sandbox_token: str | None = Header(None)):
     from .tokens import ascii_equal
     token = os.environ.get("DOCS_SANDBOX_TOKEN", "")
@@ -138,7 +150,7 @@ async def process(op: str, request: Request, filename: str = "", content_type: s
     if len(data) > int(_env("DOCS_MAX_UPLOAD_MB", "100")) * 1024 * 1024:
         raise HTTPException(413, "too large")
     import asyncio
-    return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, 2400)))
+    return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, 2400)), opt[:20000])
 
 
 def main() -> None:

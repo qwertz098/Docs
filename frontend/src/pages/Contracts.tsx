@@ -18,15 +18,15 @@ import { differs, useUnsaved } from '../lib/unsaved'
 
 type Value = { id: string; at: string; label: string; value: number; state: string; document_id?: string | null }
 type Contract = { id: string; kind: string; name: string; provider?: string | null; number?: string | null; iban?: string | null; account_id?: string | null
-  amount?: number | null; interval?: string | null; start?: string | null; end?: string | null; notice_until?: string | null; note?: string | null
+  amount?: number | null; currency?: string; interval?: string | null; start?: string | null; end?: string | null; notice_until?: string | null; note?: string | null
   latest?: Value | null; history: Value[]; proposals: number; documents: number; docs?: DocSummary[] }
 
 const KINDS = ['account', 'loan', 'pension', 'insurance', 'savings', 'other'] as const
 const ICON: Record<string, string> = { account: '🏦', loan: '🏠', pension: '🌱', insurance: '🛡', savings: '💰', other: '📄' }
-const money = (n: number) => fmtAmount(n, 'EUR')
+const money = (n: number, currency?: string) => fmtAmount(n, currency || 'EUR')
 
 /** History as a line per label; points that are only proposed are drawn hollow. */
-function Chart({ values, height = 140, mini = false }: { values: Value[]; height?: number; mini?: boolean }) {
+function Chart({ values, height = 140, mini = false, currency }: { values: Value[]; height?: number; mini?: boolean; currency?: string }) {
   const pts = values.filter(v => v.state !== 'rejected')
   if (pts.length < 2) return null
   const labels = [...new Set(pts.map(v => v.label))]
@@ -44,7 +44,7 @@ function Chart({ values, height = 140, mini = false }: { values: Value[]; height
           <g key={l}>
             <polyline fill="none" stroke={colors[i % colors.length]} strokeWidth={mini ? 3 : 2.5} vectorEffect="non-scaling-stroke"
               points={line.map(v => `${X(new Date(v.at).getTime())},${Y(v.value)}`).join(' ')} />
-            {!mini && line.map(v => <circle key={v.id} cx={X(new Date(v.at).getTime())} cy={Y(v.value)} r={4} fill={v.state === 'confirmed' ? colors[i % colors.length] : 'var(--panel)'} stroke={colors[i % colors.length]} strokeWidth={2}><title>{`${l}: ${money(v.value)} (${fmtDate(v.at)})`}</title></circle>)}
+            {!mini && line.map(v => <circle key={v.id} cx={X(new Date(v.at).getTime())} cy={Y(v.value)} r={4} fill={v.state === 'confirmed' ? colors[i % colors.length] : 'var(--panel)'} stroke={colors[i % colors.length]} strokeWidth={2}><title>{`${l}: ${money(v.value, currency)} (${fmtDate(v.at)})`}</title></circle>)}
           </g>
         )
       })}
@@ -53,7 +53,7 @@ function Chart({ values, height = 140, mini = false }: { values: Value[]; height
 }
 
 function ContractForm({ c, onSaved, onCancel }: { c: Partial<Contract>; onSaved: () => void; onCancel: () => void }) {
-  const [x, setX] = useState<Partial<Contract> & { amountText?: string }>({ kind: 'insurance', ...c, amountText: c.amount != null ? String(c.amount) : '' })
+  const [x, setX] = useState<Partial<Contract> & { amountText?: string }>({ kind: 'insurance', currency: 'EUR', ...c, amountText: c.amount != null ? String(c.amount) : '' })
   const [start] = useState(x)
   useUnsaved(differs(x, start))
   const [busy, run] = useBusy()
@@ -75,6 +75,7 @@ function ContractForm({ c, onSaved, onCancel }: { c: Partial<Contract>; onSaved:
         {f('iban', t('iban'))}
         <label className="f">{t('cAmount')}<input className="field mono" inputMode="decimal" value={x.amountText ?? ''} aria-invalid={Number.isNaN(amount)} onChange={e => setX({ ...x, amountText: e.target.value })} />
           {Number.isNaN(amount) && <span className="warn small">{t('amountInvalid', x.amountText ?? '')}</span>}</label>
+        <label className="f">{t('bankCurrency')}<input className="field mono" maxLength={3} value={x.currency ?? ''} onChange={e => setX({ ...x, currency: e.target.value.toUpperCase() })} /></label>
         {f('start', t('cStart'), 'date')}
         {f('end', t('cEnd'), 'date')}
         {f('notice_until', t('cNotice'), 'date')}
@@ -102,7 +103,7 @@ function Detail({ id, accounts, onChanged }: { id: string; accounts: Account[]; 
             <div className="row"><h2 className="grow">{ICON[c.kind]} {c.name}</h2><button className="btn sm" onClick={() => setEdit(true)}>{t('edit')}</button></div>
             <div className="small muted">{[t(`ck_${c.kind}` as Key), c.provider, c.number, c.iban].filter(Boolean).join(' · ')}</div>
             <div className="row small" style={{ gap: 16 }}>
-              {c.amount != null && <span>{t('cAmount')}: <b>{money(c.amount)}</b></span>}
+              {c.amount != null && <span>{t('cAmount')}: <b>{money(c.amount, c.currency)}</b></span>}
               {c.start && <span>{t('cStart')}: {fmtDate(c.start)}</span>}
               {c.end && <span>{t('cEnd')}: {fmtDate(c.end)}</span>}
               {c.notice_until && <span className="warn">{t('cNotice')}: {fmtDate(c.notice_until)}</span>}
@@ -110,20 +111,20 @@ function Detail({ id, accounts, onChanged }: { id: string; accounts: Account[]; 
           </div>
         )}
         <div className="card col" style={{ gap: 10 }}>
-          <div className="row"><b className="grow">{t('cHistory')}</b>{c.latest && <span className="small muted">{c.latest.label}: <b>{money(c.latest.value)}</b> · {fmtDate(c.latest.at)}</span>}</div>
-          <Chart values={c.history} />
+          <div className="row"><b className="grow">{t('cHistory')}</b>{c.latest && <span className="small muted">{c.latest.label}: <b>{money(c.latest.value, c.currency)}</b> · {fmtDate(c.latest.at)}</span>}</div>
+          <Chart values={c.history} currency={c.currency} />
           {props.map(v => (
             <div key={v.id} className="proposal open">
               <div className="row" style={{ gap: 8 }}>
                 <span className="small muted">{t('bankProposal')}</span>
-                <span className="grow">{v.label}: <b>{money(v.value)}</b> · {fmtDate(v.at)} {v.document_id && <Link to={`/documents/${v.document_id}`} className="small">({t('cSource')})</Link>}</span>
+                <span className="grow">{v.label}: <b>{money(v.value, c.currency)}</b> · {fmtDate(v.at)} {v.document_id && <Link to={`/documents/${v.document_id}`} className="small">({t('cSource')})</Link>}</span>
                 <button className="btn sm primary" disabled={busy} onClick={() => decide(v, true)}>{t('accept')}</button>
                 <button className="btn sm" disabled={busy} onClick={() => decide(v, false)}>{t('reject')}</button>
               </div>
             </div>
           ))}
           {c.history.filter(v => v.state === 'confirmed').slice().reverse().slice(0, 12).map(v => (
-            <div key={v.id} className="row small"><span className="mono muted" style={{ width: 90 }}>{fmtDate(v.at)}</span><span className="grow">{v.label}</span><b className="mono">{money(v.value)}</b>{v.document_id && <Link to={`/documents/${v.document_id}`} aria-label={t('cSource')}>↗</Link>}</div>
+            <div key={v.id} className="row small"><span className="mono muted" style={{ width: 90 }}>{fmtDate(v.at)}</span><span className="grow">{v.label}</span><b className="mono">{money(v.value, c.currency)}</b>{v.document_id && <Link to={`/documents/${v.document_id}`} aria-label={t('cSource')}>↗</Link>}</div>
           ))}
           <form className="row" onSubmit={e => { e.preventDefault(); if (!add.at || value === null || Number.isNaN(value)) return; run(async () => { await http.post(`/contracts/${c.id}/values`, { id: c.id, at: add.at, label: add.label || (c.latest?.label ?? t('cValue')), value }); setAdd({ at: '', label: '', value: '' }); state.reload(); onChanged() }) }}>
             <input className="field" type="date" style={{ width: 160 }} value={add.at} onChange={e => setAdd({ ...add, at: e.target.value })} aria-label={t('date')} />
@@ -188,8 +189,8 @@ export function ContractsPage() {
                     <button key={c.id} className="card acc" onClick={() => open(c.id)}>
                       <div className="row" style={{ flexWrap: 'nowrap' }}><b className="grow ellipsis">{c.name}</b>{c.proposals > 0 && <span className="chip small warn" aria-label={t('proposalsCount', c.proposals)}>{c.proposals}</span>}</div>
                       <span className="small muted ellipsis">{[c.provider, c.number || c.iban].filter(Boolean).join(' · ') || ' '}</span>
-                      <Chart values={c.history} height={40} mini />
-                      <span className="balance">{c.latest ? money(c.latest.value) : '—'}</span>
+                      <Chart values={c.history} height={40} mini currency={c.currency} />
+                      <span className="balance">{c.latest ? money(c.latest.value, c.currency) : '—'}</span>
                       <span className="small muted">{c.latest ? `${c.latest.label} · ${fmtDate(c.latest.at)}` : t('cNoValue')}{c.notice_until ? ` · ${t('cNotice')} ${fmtDate(c.notice_until)}` : ''}</span>
                     </button>
                   ))}

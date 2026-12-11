@@ -467,10 +467,10 @@ def _query_ids(ctx: Context, p: s.ListIn):
     if p.since_days:
         q = q.where(m.Document.created_at >= datetime.now(timezone.utc) - timedelta(days=p.since_days))
     if p.year:
-        y = {"current": datetime.now().year, "last": datetime.now().year - 1}.get(p.year) or (int(p.year) if p.year.isdigit() else None)
-        if y:
-            from datetime import date as _date
-            q = q.where(m.Document.doc_date >= _date(y, 1, 1), m.Document.doc_date <= _date(y, 12, 31))
+        from . import region
+        span = region.year_range(ctx, p.year)  # current/last: the tax year of the country (UK from 6 April, …)
+        if span:
+            q = q.where(m.Document.doc_date >= span[0], m.Document.doc_date <= span[1])
     return q
 
 
@@ -818,7 +818,13 @@ def _view_out(ctx: Context, v: m.View) -> s.ViewOut:
         n, previews = r.total, [x.id for x in r.items]
     except Exception:
         n, previews = 0, []
-    return s.ViewOut(id=v.id, name=v.name, query=v.query or {}, count=n, builtin=v.builtin, hidden=bool(v.hidden), position=v.position, previews=previews)
+    period = None
+    if (v.query or {}).get("year") in ("current", "last"):
+        from . import region
+        start, end = region.year_range(ctx, v.query["year"])
+        period = str(start.year) if start.year == end.year else f"{start.year}/{end.year % 100:02d}"
+    return s.ViewOut(id=v.id, name=v.name, query=v.query or {}, count=n, builtin=v.builtin, hidden=bool(v.hidden), position=v.position, previews=previews,
+                     period=period)
 
 
 BUILTIN_VIEWS = [  # key, name (the UI translates by key), query
