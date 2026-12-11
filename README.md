@@ -416,7 +416,8 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 ```sh
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # 176 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL)
+.venv/bin/python -m pytest -q                      # 231 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL;
+                                                   #  DOCS_TEST_PAIN_XSD_DIR=<official XSDs> for the 16 schema comparisons)
 ruff check app tests && .venv/bin/python -m mypy   # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
 cd frontend && npm ci && npm run dev               # http://localhost:5173, proxies /api to :8765
