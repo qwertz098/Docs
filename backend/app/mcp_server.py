@@ -28,22 +28,20 @@ def _tool(cmd: commands.Command):
                 request = mcp_ctx.request_context.request
             except Exception:  # noqa: BLE001  no HTTP request (e.g. stdio)
                 request = None
-            token = None
-            if request is not None:
-                header = request.headers.get("authorization", "")
-                token = header[7:] if header.lower().startswith("bearer ") else request.cookies.get(auth.COOKIE)
-            if settings.auth == "none":
-                user = auth.current_user(session, None)
-            else:
-                uid = auth.read_session(token)
-                user = session.get(auth.User, uid) if uid else None
-                if user is None or not user.active:
-                    return {"error": "Sign in first: send the session token as Authorization: Bearer.", "status": 401}
+            if request is None and settings.auth != "none":
+                return {"error": "Sign in first: send a session token as Authorization: Bearer.", "status": 401}
+            try:
+                user = auth.who(session, request).user
+            except CommandError as exc:
+                return {"error": "Sign in first: send a session token as Authorization: Bearer." if exc.status == 401 else str(exc),
+                        "status": exc.status}
+            if user is None or not user.active:
+                return {"error": "Sign in first.", "status": 401}
             out = commands.run(Context(session=session, actor=f"agent for {user.login}", via="mcp", user_id=user.id), cmd.name, kwargs)
             return out.model_dump(mode="json")
         except CommandError as exc:
             session.rollback()
-            return {"error": str(exc), "status": exc.status}
+            return {"error": str(exc), "status": exc.status, **({"code": exc.code} if exc.code else {})}
         finally:
             session.close()
 
