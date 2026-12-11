@@ -18,3 +18,27 @@
 ## Adresses du réseau local
 
 Les boîtes mail, dossiers cloud, webhooks, ntfy et imports joignent les adresses sur Internet. Les adresses du réseau local (NAS, votre propre serveur mail) restent fermées jusqu’à ce qu’un administrateur les inscrive sous [Paramètres › Sources](/settings/sources) › **Adresses du réseau local** : noms d’hôte, adresses ou réseaux entiers, séparés par des virgules (par exemple `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` dans `.env` complète la liste.
+
+## Adresses personnelles et expéditeurs autorisés
+
+Dans [Paramètres › Sources](/settings/sources), chaque personne tient deux listes (les administrateurs peuvent modifier celles de tous) :
+
+- **Adresses mail personnelles** – les adresses depuis lesquelles vous écrivez (par exemple `anna@gmx.de`, `anna.schmidt@gmail.com`). Chacune n'appartient qu'à une personne ; Docs refuse une adresse qui est déjà celle de quelqu'un d'autre. Elles indiquent à Docs qui transfère un mail.
+- **Expéditeurs autorisés** – d'autres dont les mails peuvent arriver pour vous, comme `rechnung@stadtwerke.de` ou un domaine entier `@stadtwerke.de`. Plusieurs personnes peuvent indiquer le même expéditeur.
+
+## Adresse de la boîte commune
+
+Les mails à `eingang@docs.example.com` (ou `inbox@…` ; les administrateurs fixent les noms) vont dans la [boîte commune](/help/scan) : la lettre en pièce jointe décide du destinataire, comme pour le scanner central – sûr va directement au destinataire, incertain attend. Seuls les expéditeurs inscrits sont acceptés.
+
+## Transférer avec @nom et #étiquette
+
+Quand vous transférez un mail depuis une de **vos adresses personnelles**, écrivez `@nom` et `#étiquette` dans l'**objet** ou les **premières lignes** du mail (au-dessus de la partie transférée) :
+
+- Objet `Fwd: Stromrechnung @kristian #steuer` – va dans l'espace de Kristian avec l'étiquette *Steuer*.
+- `@haushalt` – dans l'entité Foyer ; `#auto #versicherung` – deux étiquettes.
+
+`@nom` est un identifiant, un nom ou une entité (les petites fautes de frappe sont tolérées) et ne vaut que pour un espace où vous pouvez **écrire** (le vôtre, une entité où vous écrivez, ou un espace personnel qu'on vous a ouvert, à vous ou à votre groupe). Ambigu, inconnu ou non autorisé : le mail attend dans la boîte commune (sans elle, il est refusé) – il n'arrive jamais chez la mauvaise personne. Les marques d'autres expéditeurs sont ignorées. Docs retire les marques du titre et de la note. Elles fonctionnent à toutes les adresses, y compris dans une simple boîte relevée par IMAP (là, un `@nom` refusé laisse le mail dans l'espace de la boîte).
+
+- **GMX / WEB.DE :** *Weiterleiten*, ajoutez `@nom #étiquette` à la fin de l'objet, envoyez à votre adresse Docs.
+- **Gmail :** *Transférer*, écrivez `@nom #étiquette` sur la première ligne au-dessus de « ---------- Forwarded message --------- ».
+- **Outlook / Apple Mail / Thunderbird :** pareil – dans l'objet ou la première ligne.

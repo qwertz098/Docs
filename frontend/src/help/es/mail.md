@@ -18,3 +18,27 @@
 ## Direcciones de la red de casa
 
 Los buzones, carpetas en la nube, webhooks, ntfy e importaciones llegan a direcciones de internet. Las direcciones de la red de casa (NAS, servidor de correo propio) siguen cerradas hasta que un administrador las añade en [Ajustes › Fuentes](/settings/sources) › **Direcciones de la red de casa**: nombres de host, direcciones o redes enteras, separados por comas (por ejemplo `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` en `.env` completa la lista.
+
+## Direcciones propias y remitentes permitidos
+
+En [Ajustes › Fuentes](/settings/sources) cada persona mantiene dos listas (los administradores pueden editar las de todos):
+
+- **Direcciones de correo propias**: las direcciones desde las que escribe (por ejemplo `anna@gmx.de`, `anna.schmidt@gmail.com`). Cada una pertenece a una sola persona; Docs rechaza una dirección que ya es de otra persona. Indican a Docs quién reenvía un correo.
+- **Remitentes permitidos**: otros cuyos correos pueden llegar para usted, como `rechnung@stadtwerke.de` o un dominio entero `@stadtwerke.de`. Varias personas pueden indicar el mismo remitente.
+
+## Dirección de la bandeja común
+
+Los correos a `eingang@docs.example.com` (o `inbox@…`; los administradores fijan los nombres) van a la [bandeja común](/help/scan): la carta adjunta decide el destinatario, como con el escáner central; lo seguro va directo al destinatario, lo dudoso espera. Solo se aceptan remitentes registrados.
+
+## Reenviar con @nombre y #etiqueta
+
+Cuando reenvía un correo desde una de **sus direcciones propias**, escriba `@nombre` y `#etiqueta` en el **asunto** o en las **primeras líneas** del correo (encima de la parte reenviada):
+
+- Asunto `Fwd: Stromrechnung @kristian #steuer`: va al espacio de Kristian con la etiqueta *Steuer*.
+- `@haushalt`: a la entidad Hogar; `#auto #versicherung`: dos etiquetas.
+
+`@nombre` es un usuario, un nombre o una entidad (se perdonan pequeñas erratas) y solo vale para un espacio en el que pueda **escribir** (el suyo, una entidad en la que escribe o un espacio personal que alguien le abrió a usted o a su grupo). Dudoso, desconocido o no permitido: el correo espera en la bandeja común (sin ella se rechaza); nunca llega a la persona equivocada. Las marcas de otros remitentes se ignoran. Docs quita las marcas del título y de la nota. Funcionan en cualquier dirección, también en un buzón normal leído por IMAP (allí un `@nombre` rechazado deja el correo en el espacio del buzón).
+
+- **GMX / WEB.DE:** *Weiterleiten*, añada `@nombre #etiqueta` al final del asunto y envíelo a su dirección de Docs.
+- **Gmail:** *Reenviar*, escriba `@nombre #etiqueta` en la primera línea encima de «---------- Forwarded message ---------».
+- **Outlook / Apple Mail / Thunderbird:** igual, en el asunto o en la primera línea.
