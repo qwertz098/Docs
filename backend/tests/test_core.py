@@ -186,15 +186,15 @@ def test_backup_set_is_readable_and_verifiable(client, tmp_path, monkeypatch):
     r = client.post(f"{API}/backups", json={"label": "vor Update"}).json()
     root = tmp_path / "backups" / r["name"]
     assert r["documents"] == 1
-    for name in ("index.html", "index.csv", "docs.json", "SPEC.md", "LIESMICH.txt", "pruefsummen.sha256", "datenbank/docs.sqlite3"):
+    for name in ("index.html", "index.csv", "docs.json", "SPEC.md", "README.txt", "checksums.sha256", "database/docs.sqlite3"):
         assert (root / name).exists(), name
-    pdf = root / "Dateien" / "Me" / "2026" / "2026-12-03_Stadtwerke Rechnung.pdf"
+    pdf = root / "files" / "Me" / "2026" / "2026-12-03_Stadtwerke Rechnung.pdf"
     assert pdf.read_bytes() == pdf_with_text("Rechnung Nr. 5 vom 03.12.2026 Gesamtbetrag 10,00 EUR")
     meta = json.loads((root / "docs.json").read_text())
     assert meta["format"] == "docs-backup/1" and meta["documents"][0]["tags"][0]["name"] == "Haus"
     assert "password" not in (root / "docs.json").read_text()
     assert "Stadtwerke Rechnung" in (root / "index.html").read_text()
-    assert subprocess.run(["sha256sum", "-c", "--quiet", "pruefsummen.sha256"], cwd=root).returncode == 0
+    assert subprocess.run(["sha256sum", "-c", "--quiet", "checksums.sha256"], cwd=root).returncode == 0
     assert client.post(f"{API}/backups/{r['name']}/verify").json()["ok"]
     pdf.write_bytes(b"changed")
     assert not client.post(f"{API}/backups/{r['name']}/verify").json()["ok"]

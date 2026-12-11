@@ -1,13 +1,13 @@
 """Backup and restore. A backup set is readable without Docs:
 
-    <set>/LIESMICH.txt, README.txt     what this is (German, English)
+    <set>/README.txt                   what this is
     <set>/SPEC.md                      exact format for developers and language models
     <set>/index.html                   offline page: search, filter by tag, space, year; links to the files
     <set>/index.csv                    one row per document
     <set>/docs.json                    all metadata (spaces, people without passwords, tags, documents, files)
-    <set>/Dateien/<space>/<year>/<date>_<title>.<ext>    originals bit for bit (camera images next to them)
-    <set>/datenbank/                   exact database copy (SQLite file) for a full restore
-    <set>/pruefsummen.sha256           checksums, `sha256sum -c pruefsummen.sha256`
+    <set>/files/<space>/<year>/<date>_<title>.<ext>    originals bit for bit (camera images next to them)
+    <set>/database/                    exact database copy (SQLite file) for a full restore
+    <set>/checksums.sha256             checksums, `sha256sum -c checksums.sha256`
 
 Standalone: `python -m app.backup create|list|verify|restore`, or the API (administrators). In the Werkbank the suite's
 `suite backup` (later Tresor) calls `create` and keeps the set with the others.
@@ -33,6 +33,8 @@ from .commands import CommandError, Context, command
 from .config import settings
 
 FORMAT = "docs-backup/1"
+# Readable names of the fixed status tags in index.csv and index.html (docs.json keeps the codes).
+STATUS_NAMES = {"todo": "To do", "done": "Done", "important": "Important", "paid": "Paid", "unpaid": "Unpaid", "tax": "Tax"}
 
 
 def backup_dir() -> Path:
@@ -84,18 +86,18 @@ def create(session, target: Path | None = None, label: str = "") -> Path:
     data = collect(session)
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     root = (target or backup_dir()) / (stamp + (f"_{_name(label, 40)}" if label else ""))
-    files_dir = root / "Dateien"
+    files_dir = root / "files"
     files_dir.mkdir(parents=True)
     spaces = {x["id"]: x["name"] for x in data["spaces"]}
     used: set[str] = set()
     rows = []
     for d in data["documents"]:
-        space = _name(spaces.get(d["space_id"], "Ohne Bereich"), 60) + (" (Papierkorb)" if d["deleted_at"] else "")
+        space = _name(spaces.get(d["space_id"], "No space"), 60) + (" (trash)" if d["deleted_at"] else "")
         date = d["doc_date"] or d["created_at"][:10]
         base = f"{space}/{date[:4]}/{date}_{_name(d['title'])}"
         for f in d["files"]:
             ext = PurePath(f["filename"]).suffix.lower() or ".bin"
-            rel = base + (f"_Kamerabild-{len([x for x in used if x.startswith(base + '_Kamerabild')]) + 1}" if f["role"] == "source" else "")
+            rel = base + (f"_camera-{len([x for x in used if x.startswith(base + '_camera')]) + 1}" if f["role"] == "source" else "")
             n = 2
             candidate = rel + ext
             while candidate in used:
@@ -107,11 +109,12 @@ def create(session, target: Path | None = None, label: str = "") -> Path:
             dest.write_bytes(storage.get(f["storage_key"]))
             if _sha(dest) != f["sha256"]:
                 raise RuntimeError(f"checksum differs for {candidate}")
-            f["backup_path"] = "Dateien/" + candidate
+            f["backup_path"] = "files/" + candidate
         main = next((f for f in d["files"] if f["role"] == "main"), None)
         rows.append({"title": d["title"], "space": spaces.get(d["space_id"], ""), "date": d["doc_date"] or "", "correspondent": d["correspondent"] or "",
                      "type": d["doc_type"] or "", "amount": d["amount"] if d["amount"] is not None else "", "currency": d["currency"] or "",
-                     "due": d["due_date"] or "", "tags": ", ".join(t["name"] for t in d["tags"]), "status": d["status"],
+                     "due": d["due_date"] or "",
+                     "tags": ", ".join(STATUS_NAMES.get(t["name"], t["name"]) if t["kind"] == "status" else t["name"] for t in d["tags"]), "status": d["status"],
                      "trash": "yes" if d["deleted_at"] else "", "file": main["backup_path"] if main else "", "sha256": main["sha256"] if main else "",
                      "document_id": d["id"]})
     (root / "docs.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -121,12 +124,11 @@ def create(session, target: Path | None = None, label: str = "") -> Path:
         w.writerows(rows)
     (root / "index.html").write_text(_index_html(data, rows), encoding="utf-8")
     (root / "SPEC.md").write_text(SPEC, encoding="utf-8")
-    (root / "LIESMICH.txt").write_text(LIESMICH, encoding="utf-8")
     (root / "README.txt").write_text(README, encoding="utf-8")
     if settings.is_sqlite:
-        (root / "datenbank").mkdir()
+        (root / "database").mkdir()
         src = sqlite3.connect(session.get_bind().url.database)
-        dst = sqlite3.connect(root / "datenbank" / "docs.sqlite3")
+        dst = sqlite3.connect(root / "database" / "docs.sqlite3")
         with dst:
             src.backup(dst)
         src.close()
@@ -135,14 +137,14 @@ def create(session, target: Path | None = None, label: str = "") -> Path:
     for p in sorted(root.rglob("*")):
         if p.is_file():
             sums.append(f"{_sha(p)}  {p.relative_to(root).as_posix()}")
-    (root / "pruefsummen.sha256").write_text("\n".join(sums) + "\n", encoding="utf-8")
+    (root / "checksums.sha256").write_text("\n".join(sums) + "\n", encoding="utf-8")
     return root
 
 
 def verify(root: Path) -> list[str]:
     """Problems found (empty = fine): every checksum, and every document file against docs.json."""
     problems = []
-    for line in (root / "pruefsummen.sha256").read_text(encoding="utf-8").splitlines():
+    for line in (root / "checksums.sha256").read_text(encoding="utf-8").splitlines():
         digest, rel = line.split("  ", 1)
         p = root / rel
         if not p.exists():
@@ -173,7 +175,7 @@ def restore(root: Path) -> str:
             dest = store / f["storage_key"]
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / f["backup_path"], dest)
-    db_copy = root / "datenbank" / "docs.sqlite3"
+    db_copy = root / "database" / "docs.sqlite3"
     if db_copy.exists() and settings.is_sqlite:
         target = Path(settings.database_url.removeprefix("sqlite:///"))
         if target.exists():
@@ -186,24 +188,18 @@ def restore(root: Path) -> str:
 
 # --- texts in the set -------------------------------------------------------------------------------------------
 
-LIESMICH = """Sicherung von Docs
-==================
-Dieser Ordner ist eine vollständige Sicherung und ohne Docs lesbar.
-
-- index.html im Browser öffnen: suchen, nach Schlagwort, Bereich und Jahr filtern, Dateien öffnen.
-- index.csv in einer Tabellenkalkulation öffnen (Trennzeichen Semikolon).
-- Dateien/<Bereich>/<Jahr>/: die Originale, bitgleich; Kamerabilder liegen neben dem PDF.
-- docs.json: alle Angaben (Schlagworte, Korrespondent, Beträge, Text) für eine Wiederherstellung.
-- pruefsummen.sha256: Unverändertheit prüfen mit `sha256sum -c pruefsummen.sha256`.
-- SPEC.md: das genaue Format für Entwickler und Sprachmodelle.
-Passwörter und Schlüssel sind nicht enthalten.
-"""
-
 README = """Docs backup
 ===========
-This folder is a complete backup, readable without Docs. Open index.html in a browser (search, filter by tag, space and
-year), or index.csv in a spreadsheet. Originals are under Dateien/<space>/<year>/, bit for bit. docs.json holds all
-metadata; SPEC.md describes the format exactly. Check integrity with `sha256sum -c pruefsummen.sha256`.
+This folder is a complete backup and can be read without Docs.
+
+- index.html: open it in a browser to search, filter by tag, space and year, and open the files.
+- index.csv: one row per document for a spreadsheet (separator ;).
+- files/<space>/<year>/: the originals, bit for bit; camera images lie next to their PDF (_camera-1, ...).
+- docs.json: all metadata (tags, correspondent, amounts, text, ASN) for a restore or an import elsewhere.
+- database/: exact copy of the database (SQLite installations only).
+- checksums.sha256: check that nothing changed with `sha256sum -c checksums.sha256`.
+- SPEC.md: the exact format, for developers and language models.
+
 No passwords or keys are included.
 """
 
@@ -220,10 +216,10 @@ recovery).
 | `docs.json` | All metadata, UTF-8 JSON, schema below. The source of truth for a restore. |
 | `index.csv` | One row per document, `;` separated, UTF-8 with BOM. Columns: `title; space; date; correspondent; type; amount; currency; due; tags; status; trash; file; sha256; document_id`. `tags` is a `, ` separated list. |
 | `index.html` | Offline viewer (search, filters) generated from the same data; no network access. |
-| `Dateien/<space>/<year>/<date>_<title>[_Kamerabild-n][_n].<ext>` | The stored files, bit for bit. `<date>` is the document date, else the storage date. Trashed documents are in `<space> (Papierkorb)`. |
-| `datenbank/docs.sqlite3` | Exact copy of the SQLite database (only for SQLite installations). |
-| `pruefsummen.sha256` | `sha256  relative/path` for every file of the set except itself (`sha256sum -c` format). |
-| `LIESMICH.txt`, `README.txt` | Short notes in German and English. |
+| `files/<space>/<year>/<date>_<title>[_camera-n][_n].<ext>` | The stored files, bit for bit. `<date>` is the document date, else the storage date. Trashed documents are in `<space> (trash)`. |
+| `database/docs.sqlite3` | Exact copy of the SQLite database (only for SQLite installations). |
+| `checksums.sha256` | `sha256  relative/path` for every file of the set except itself (`sha256sum -c` format). |
+| `README.txt` | Short note on what the folder is. |
 
 ## `docs.json`
 
@@ -248,7 +244,7 @@ recovery).
     "tags": [{"name": "Auto", "group": "Bereich", "kind": "label", "source": "user|ai|rule|erp|mail"}],
     "files": [{"id": "uuid", "role": "main|source", "version": 1, "filename": "original name", "content_type": "application/pdf",
                "size_bytes": 12345, "sha256": "hex", "storage_key": "v/<file id>", "created_at": "ISO 8601",
-               "backup_path": "Dateien/P1/2026/2026-12-03_HDI Beitragsrechnung Kfz.pdf"}]
+               "backup_path": "files/P1/2026/2026-12-03_HDI Beitragsrechnung Kfz.pdf"}]
   }]
 }
 ```
@@ -280,9 +276,9 @@ def _index_html(data: dict, rows: list[dict]) -> str:
 
 
 INDEX_HTML = """<!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'">
-<title>Docs – Sicherung</title>
+<title>Docs – backup</title>
 <style>
 :root{--bg:#EEF1F5;--panel:#fff;--line:#D5DBE3;--fg:#1B2330;--muted:#5D6878;--accent:#1F6FD1}
 @media (prefers-color-scheme:dark){:root{--bg:#12161D;--panel:#1B212B;--line:#323B49;--fg:#E3E8EF;--muted:#9AA5B5;--accent:#5AA2F5}}
@@ -295,12 +291,12 @@ table{width:100%;border-collapse:collapse;background:var(--panel);border:1px sol
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--muted)}
 td.n{font-variant-numeric:tabular-nums;white-space:nowrap}a{color:var(--accent)}.muted{color:var(--muted);font-size:12px}
 </style></head><body>
-<header><h1>Docs – Sicherung</h1><span class="muted">__CREATED__</span>
-<input id="q" type="search" placeholder="Suchen in Titel, Text, Korrespondent, Schlagworten…" aria-label="Suchen">
-<select id="space" aria-label="Bereich"><option value="">Alle Bereiche</option></select>
-<select id="year" aria-label="Jahr"><option value="">Alle Jahre</option></select></header>
+<header><h1>Docs – backup</h1><span class="muted">__CREATED__</span>
+<input id="q" type="search" placeholder="Search title, text, correspondent, tags…" aria-label="Search">
+<select id="space" aria-label="Space"><option value="">All spaces</option></select>
+<select id="year" aria-label="Year"><option value="">All years</option></select></header>
 <main><div class="tags" id="tags"></div><div class="muted" id="count"></div>
-<table><thead><tr><th>Datum</th><th>Titel</th><th>Korrespondent</th><th>Betrag</th><th>Schlagworte</th><th>Bereich</th></tr></thead><tbody id="rows"></tbody></table></main>
+<table><thead><tr><th>Date</th><th>Title</th><th>Correspondent</th><th>Amount</th><th>Tags</th><th>Space</th></tr></thead><tbody id="rows"></tbody></table></main>
 <script>
 const D=__DATA__;const $=id=>document.getElementById(id);const chosen=new Set();
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -311,8 +307,8 @@ for(const t of tags){const b=document.createElement('button');b.className='tag';
 function draw(){const q=$('q').value.toLowerCase().split(/\\s+/).filter(Boolean),sp=$('space').value,yr=$('year').value;
 const out=D.filter(r=>{const t=r.tags?r.tags.split(', '):[];const hay=(r.title+' '+r.correspondent+' '+r.tags+' '+r.text+' '+r.type).toLowerCase();
 return q.every(w=>hay.includes(w))&&(!sp||r.space===sp)&&(!yr||(r.date||'').startsWith(yr))&&[...chosen].every(c=>t.includes(c))});
-$('count').textContent=out.length+' von '+D.length+' Dokumenten';
-$('rows').innerHTML=out.map(r=>`<tr><td class="n">${esc(r.date)}</td><td><a href="${encodeURI(r.file)}">${esc(r.title)}</a>${r.trash?' <span class="muted">(Papierkorb)</span>':''}</td><td>${esc(r.correspondent)}</td><td class="n">${r.amount!==''?esc(r.amount)+' '+esc(r.currency):''}</td><td>${esc(r.tags)}</td><td>${esc(r.space)}</td></tr>`).join('')}
+$('count').textContent=out.length+' of '+D.length+' documents';
+$('rows').innerHTML=out.map(r=>`<tr><td class="n">${esc(r.date)}</td><td><a href="${encodeURI(r.file)}">${esc(r.title)}</a>${r.trash?' <span class="muted">(trash)</span>':''}</td><td>${esc(r.correspondent)}</td><td class="n">${r.amount!==''?esc(r.amount)+' '+esc(r.currency):''}</td><td>${esc(r.tags)}</td><td>${esc(r.space)}</td></tr>`).join('')}
 ['q','space','year'].forEach(id=>$(id).addEventListener('input',draw));draw();
 </script></body></html>
 """
