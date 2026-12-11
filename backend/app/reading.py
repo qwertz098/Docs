@@ -275,6 +275,10 @@ def _agent_ocr_mode() -> str | None:
     return c.get("agent_ocr", "weak") if c["protocol"] == "agent" else None
 
 
+def _tesseract(image: bytes, langs: list[str] | None) -> str:
+    return recognize_tesseract(image) if langs is None else recognize_tesseract(image, langs)
+
+
 def recognize_image(image: bytes, langs: list[str] | None = None) -> str:
     eng = engine()
     if eng == "ai":
@@ -282,14 +286,14 @@ def recognize_image(image: bytes, langs: list[str] | None = None) -> str:
         if mode == "weak" and shutil.which("tesseract"):  # agent (subscription): spend it only where Tesseract fails
             png = image
             try:
-                first = recognize_tesseract(png, langs)
+                first = _tesseract(png, langs)
             except OcrError:
                 first = ""
             if not weak(first):
                 return first
         return recognize_ai(image)
     if eng == "tesseract":
-        return recognize_tesseract(image, langs)
+        return _tesseract(image, langs)
     raise OcrError("Text recognition is not set up.")
 
 
