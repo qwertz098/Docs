@@ -115,7 +115,7 @@ function Shell() {
   const c = info?.counts ?? {}
   const nav: [string, string, number?][] = [
     ['/', t('stack'), c.stack], ['/documents', t('documents')], ['/tags', t('manageTags')], ['/tasks', t('tasks'), (c.tasks ?? 0) + (c.proposals ?? 0)],
-    ['/ask', t('ask')], ['/accounts', t('accounts')], ['/scan', t('scan')], ['/sources', t('sourcesNav')], ['/settings', t('settings')],
+    ['/ask', t('ask')], ['/accounts', t('accounts')], ['/scan', t('scan')], ['/sources', t('sourcesNav')],
   ]
   return (
     <div className="app" key={lang}>
@@ -131,6 +131,7 @@ function Shell() {
             <span>{label}</span>{n ? <b className="badge">{n}</b> : null}
           </NavLink>
         ))}
+        <NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙ {t('settings')}</span></NavLink>
         <div className="sysinfo">
           {info && <>
             <div>{t('ocrEngine')}: {info.ocr.engine === 'off' ? t('off') : info.ocr.engine}</div>
