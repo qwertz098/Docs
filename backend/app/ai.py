@@ -13,14 +13,12 @@ that points at a service outside the own network only runs after a person confir
 when the admin set it in Compose (DOCS_<JOB>_EXTERNAL_OK=1). Without that the job is treated as not set up.
 """
 import base64
-import ipaddress
 import logging
 import os
 import re
 from urllib.parse import urlparse
 
 import httpx
-from sqlalchemy import select
 
 from . import models as m
 from . import schemas as s
@@ -66,14 +64,14 @@ def _with_version(url: str) -> str:
 
 def is_external(url: str) -> bool:
     """True for services outside the own network: public host names and public IP addresses."""
+    from .net import internal_ip, parse_ip
     host = (urlparse(url).hostname or "").lower()
+    ip = parse_ip(host)  # also numeric spellings such as http://134744072/ (= 8.8.8.8)
+    if ip is not None:
+        return not internal_ip(ip)
     if not host or host == "localhost" or "." not in host or host.endswith((".local", ".lan", ".home.arpa", ".internal")):
         return False  # compose service names (llm, ollama), mDNS and home networks
-    try:
-        ip = ipaddress.ip_address(host)
-        return not (ip.is_private or ip.is_loopback or ip.is_link_local)
-    except ValueError:
-        return True
+    return True
 
 
 def _stored(session) -> dict:
@@ -159,15 +157,17 @@ def _cfg(job: str) -> dict:
     return c
 
 
-def chat(job: str, system: str, text: str, image_png: bytes | None = None, max_tokens: int = 900, temperature: float = 0.0) -> str:
-    """One request, one answer (text). job: chat or ocr."""
+def chat(job: str, system: str, text: str, image_png: bytes | None = None, max_tokens: int = 900, temperature: float = 0.0,
+         user_id: str | None = None) -> str:
+    """One request, one answer (text). job: chat or ocr. `user_id`: the asking person; only then may an agent use
+    Docs' tools (with that person's rights, proposals only)."""
     c = _cfg(job)
     if c["protocol"] == "anthropic":
         return _anthropic(c, system, text, image_png)
     if c["protocol"] == "agent":
         from . import agent
         try:
-            return agent.ask(system, text, job=job, image_png=image_png)
+            return agent.ask(system, text, user_id=user_id, job=job, image_png=image_png)
         except agent.AcpError as exc:
             raise AiError(str(exc)) from exc
     content: list | str = text
@@ -278,15 +278,6 @@ def _out(session, job: str) -> JobOut:
                   agent_ocr=c.get("agent_ocr", "weak"))
 
 
-def _admin(ctx: Context) -> None:
-    from .auth import User
-    from .config import settings
-    if settings.auth != "none" and ctx.user_id:
-        u = ctx.session.get(User, ctx.user_id)
-        if u is None or not u.is_admin:
-            raise CommandError("Only the administration may change the AI settings.", 403)
-
-
 @command("ai.settings", "Language models for tagging/questions, AI text recognition and semantic search", input=s.Empty,
          output=AiOut, method="GET", path="/ai")
 def ai_settings(ctx: Context, p: s.Empty) -> AiOut:
@@ -294,13 +285,10 @@ def ai_settings(ctx: Context, p: s.Empty) -> AiOut:
 
 
 @command("ai.save", "Set the model service of one job (admin; not for agents)", input=JobIn, output=JobOut, method="POST",
-         path="/ai", kind="write")
+         path="/ai", kind="write", admin=True, people_only=True)
 def ai_save(ctx: Context, p: JobIn) -> JobOut:
     from .mail import _fernet
     from .service import audit
-    if ctx.via == "mcp":
-        raise CommandError("AI settings are changed by people only.", 403)
-    _admin(ctx)
     if p.job not in JOBS or p.protocol not in ("anthropic", "openai", "agent"):
         raise CommandError("job: chat, ocr, embed; protocol: anthropic, openai, agent")
     if p.protocol == "agent":
@@ -344,10 +332,8 @@ class TestOut(s.BaseModel):
 
 
 @command("ai.test", "Try the model service of one job with a tiny request", input=JobIn, output=TestOut,
-         method="POST", path="/ai/test", kind="write")
+         method="POST", path="/ai/test", kind="write", admin=True, people_only=True)
 def ai_test(ctx: Context, p: JobIn) -> TestOut:
-    if ctx.via == "mcp":
-        raise CommandError("AI settings are changed by people only.", 403)
     try:
         if p.job == "embed":
             vecs, model = embed(["Probe"])

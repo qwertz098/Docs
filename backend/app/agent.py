@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import queue
+import re
 import shlex
 import shutil
 import subprocess
@@ -31,7 +32,7 @@ log = logging.getLogger("docs.agent")
 AGENTS = {
     "claude": {
         "label": "Claude Code (Claude-Abo)",
-        "packages": ["@agentclientprotocol/claude-agent-acp"],
+        "packages": ["@agentclientprotocol/claude-agent-acp@>=0.117.0 <1.0.0"],
         "run": ["claude-agent-acp"],
         "login": ["claude-agent-acp", "--cli", "auth", "login", "--claudeai"],
         "logout": ["claude-agent-acp", "--cli", "auth", "logout"],
@@ -41,7 +42,7 @@ AGENTS = {
     },
     "codex": {
         "label": "Codex (ChatGPT-Abo)",
-        "packages": ["@agentclientprotocol/codex-acp"],
+        "packages": ["@agentclientprotocol/codex-acp@^2.13.0"],
         "run": ["codex-acp"],
         "login": ["codex-acp", "cli", "login", "--device-auth"],
         "logout": ["codex-acp", "cli", "logout"],
@@ -51,7 +52,7 @@ AGENTS = {
     },
     "opencode": {
         "label": "OpenCode (eigene Anbieter-Logins)",
-        "packages": ["opencode-ai"],
+        "packages": ["opencode-ai@^1.19.6"],
         "run": ["opencode", "acp"],
         "login": ["opencode", "auth", "login"],
         "logout": ["opencode", "auth", "logout"],
@@ -164,11 +165,11 @@ class Acp:
             q.put({"error": {"message": "The agent stopped. " + " ".join(self.stderr[-3:])}})
 
     def _answer(self, msg: dict) -> None:
-        """Requests from the agent. Permissions: only Docs' own MCP tools; files and terminal are not offered."""
+        """Requests from the agent. Permissions: only tools of Docs' own MCP server (exactly the server named "docs" and
+        a tool it offers); files, shell and web are not offered."""
         if msg["method"] == "session/request_permission":
             p = msg.get("params", {})
-            title = json.dumps(p.get("toolCall", {}))
-            allow = self.agent.get("mcp") and "docs" in title.lower()
+            allow = bool(self.agent.get("mcp")) and docs_tool(p.get("toolCall") or {})
             opt = next((o for o in p.get("options", []) if o.get("kind") == ("allow_once" if allow else "reject_once")), None)
             outcome = {"outcome": "selected", "optionId": opt["optionId"]} if opt else {"outcome": "cancelled"}
             self._send({"jsonrpc": "2.0", "id": msg["id"], "result": {"outcome": outcome}})
@@ -239,22 +240,50 @@ def _client(agent: dict) -> Acp:
         return c
 
 
+_TOOL_NAMES = (re.compile(r"mcp__docs__([A-Za-z0-9_]+)"), re.compile(r"docs[./:]([A-Za-z0-9_]+)"), re.compile(r"docs__([A-Za-z0-9_]+)"))
+
+
+def docs_tool(call: dict) -> bool:
+    """True when a tool call names a tool of the MCP server "docs" exactly (mcp__docs__x, docs.x, docs/x, docs:x)."""
+    from .commands import REGISTRY
+    tools = {n.replace(".", "_") for n in REGISTRY if n != "proposal.decide"}
+    names = [call.get("title"), call.get("toolName"), call.get("name")]
+    meta = call.get("_meta") or {}
+    for v in meta.values():
+        if isinstance(v, dict):
+            names.append(v.get("toolName"))
+    for n in names:
+        if not isinstance(n, str):
+            continue
+        for pattern in _TOOL_NAMES:
+            hit = pattern.fullmatch(n.strip())
+            if hit and hit.group(1) in tools:
+                return True
+    return False
+
+
 def ask(system: str, text: str, user_id: str | None = None, job: str = "chat", image_png: bytes | None = None) -> str:
-    """A text job through the agent. With MCP on, the agent may use Docs' tools as the person who asked."""
+    """A text job through the agent. With MCP on and a person asking, the agent may use Docs' tools with that person's
+    rights through a short-lived agent token (proposals only, also over REST). Without a person: no tools."""
     agent = selected(job)
-    mcp = []
-    if agent["mcp"]:
-        from .auth import make_session, seed
-        from . import db
-        if user_id is None:
-            with db.SessionLocal() as session:
-                user_id = seed(session).id
+    mcp, token = [], None
+    if agent["mcp"] and user_id is not None and image_png is None:
+        from . import auth, db
+        with db.SessionLocal() as session:
+            token = auth.make_session(session, user_id, kind="agent", seconds=auth.AGENT_SECONDS)
+            session.commit()
         url = os.environ.get("DOCS_INTERNAL_URL", f"http://127.0.0.1:{os.environ.get('DOCS_INTERNAL_PORT', '8080')}") + "/mcp/"
-        mcp = [{"type": "http", "name": "docs", "url": url, "headers": [{"name": "Authorization", "value": f"Bearer {make_session(user_id)}"}]}]
+        mcp = [{"type": "http", "name": "docs", "url": url, "headers": [{"name": "Authorization", "value": f"Bearer {token}"}]}]
     try:
-        return _client(agent).prompt(system, text, [] if image_png is not None else mcp, image_png=image_png)
+        return _client(agent).prompt(system, text, mcp, image_png=image_png)
     except (OSError, BrokenPipeError) as exc:
         raise AcpError(f"The agent could not be started: {exc}") from exc
+    finally:
+        if token:
+            from . import auth, db
+            with db.SessionLocal() as session:
+                auth.end_session(session, token)
+                session.commit()
 
 
 # --- the terminal of Settings › AI ------------------------------------------------------------------------------
@@ -357,23 +386,12 @@ class TerminalIn(s.BaseModel):
     text: str = s.Field(description="Typed input, e.g. the login code; a newline is added")
 
 
-def _admin(ctx: Context) -> None:
-    from .auth import User
-    if ctx.via == "mcp":
-        raise CommandError("Agents are set up by people only.", 403)
-    if settings.auth != "none" and ctx.user_id:
-        u = ctx.session.get(User, ctx.user_id)
-        if u is None or not u.is_admin:
-            raise CommandError("Only the administration sets up agents.", 403)
-
-
 def _term() -> dict:
     return {"action": TERM.action, "running": TERM.running(), "output": TERM.out}
 
 
-@command("agent.status", "Agent (subscription): installed, version, terminal output", input=s.Empty, output=AgentOut, method="GET", path="/agent")
+@command("agent.status", "Agent (subscription): installed, version, terminal output", input=s.Empty, output=AgentOut, method="GET", path="/agent", admin=True, people_only=True)
 def agent_status(ctx: Context, p: s.Empty) -> AgentOut:
-    _admin(ctx)
     a = selected()
     exe = which(a["run"][0])
     version = None
@@ -393,16 +411,14 @@ class TermOut(s.BaseModel):
 
 
 @command("agent.terminal", "Output of the agent command running in the page's terminal", input=s.Empty, output=TermOut,
-         method="GET", path="/agent/terminal")
+         method="GET", path="/agent/terminal", admin=True, people_only=True)
 def agent_terminal(ctx: Context, p: s.Empty) -> TermOut:
-    _admin(ctx)
     return TermOut(**_term())
 
 
 @command("agent.action", "Run a fixed agent command (install, sign in, sign out, status) in the page's terminal", input=AgentActionIn,
-         output=AgentOut, method="POST", path="/agent/action", kind="write")
+         output=AgentOut, method="POST", path="/agent/action", kind="write", admin=True, people_only=True)
 def agent_action(ctx: Context, p: AgentActionIn) -> AgentOut:
-    _admin(ctx)
     if p.agent not in AGENTS or p.action not in ("install", "login", "logout", "status", "stop"):
         raise CommandError("agent: claude, codex, opencode; action: install, login, logout, status, stop")
     a = AGENTS[p.agent]
@@ -421,9 +437,8 @@ def agent_action(ctx: Context, p: AgentActionIn) -> AgentOut:
 
 
 @command("agent.input", "Type into the running agent command (e.g. the login code)", input=TerminalIn, output=TermOut,
-         method="POST", path="/agent/input", kind="write")
+         method="POST", path="/agent/input", kind="write", admin=True, people_only=True)
 def agent_input(ctx: Context, p: TerminalIn) -> TermOut:
-    _admin(ctx)
     TERM.write(p.text.replace("\r", "").replace("\n", ""))
     time.sleep(0.3)
     return TermOut(**_term())

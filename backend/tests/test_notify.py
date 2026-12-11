@@ -1,6 +1,5 @@
 """Reminder channels: Web Push encryption, calendar feed, chat channels with minimal content, schedule digest."""
 import base64
-import json
 from datetime import date, datetime, time, timedelta
 
 from conftest import pdf_with_text

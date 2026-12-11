@@ -6,7 +6,6 @@ import numpy as np
 from sqlalchemy import delete, select
 
 from . import models as m
-from .config import settings
 
 CHUNK = 900
 OVERLAP = 150

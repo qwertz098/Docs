@@ -352,6 +352,45 @@ def parse(data: bytes, filename: str) -> tuple[str | None, list[dict], str]:
     raise ValueError("Unknown statement format (CAMT.053/052, MT940 or CSV).")
 
 
+def parse_local(data: bytes, filename: str):
+    """(account IBAN, rows, format, closing balance) of a statement file."""
+    acct, rows, fmt = parse(data, filename)
+    return acct, rows, fmt, closing_balance(data, fmt)
+
+
+def parse_checked(data: bytes, filename: str):
+    """Like parse_local, but in the sandbox when one is set up."""
+    from . import sandbox
+    return sandbox.statement(data, filename)
+
+
+def _enc(v):
+    if isinstance(v, Decimal):
+        return {"$dec": str(v)}
+    if isinstance(v, date):
+        return {"$date": v.isoformat()}
+    return v
+
+
+def _dec_value(v):
+    if isinstance(v, dict) and "$dec" in v:
+        return Decimal(v["$dec"])
+    if isinstance(v, dict) and "$date" in v:
+        return date.fromisoformat(v["$date"])
+    return v
+
+
+def encode_statement(acct, rows, fmt, bal) -> dict:
+    return {"account": acct, "format": fmt, "rows": [{k: _enc(v) for k, v in r.items()} for r in rows],
+            "balance": [_enc(bal[0]), _enc(bal[1])] if bal else None}
+
+
+def decode_statement(d: dict):
+    rows = [{k: _dec_value(v) for k, v in r.items()} for r in d.get("rows") or []]
+    bal = tuple(_dec_value(x) for x in d["balance"]) if d.get("balance") else None
+    return d.get("account"), rows, d.get("format"), bal
+
+
 def _fingerprint(account_id: str, r: dict, n: int) -> str:
     key = "|".join(str(x) for x in (r["booking_date"], r["amount"], norm_iban(r.get("iban")), (r.get("purpose") or "")[:140],
                                      r.get("reference") or "", n))
@@ -810,7 +849,7 @@ def create_transfer(ctx: Context, p: TransferIn) -> TransferOut:
             raise CommandError("Every transfer needs a payee name.")
         warnings += [f"{i.name}: {w}" for w in iban_report(ctx.session, i.iban, correspondent=i.name)["warnings"] if "Ausländisches" not in w]
     if warnings and not p.accept_warnings:
-        raise CommandError("Bitte prüfen: " + " ".join(warnings), 409)
+        raise CommandError("Please check: " + " ".join(warnings), 409, code="needs_review", needs_review=True, warnings=warnings)
     execution = p.execution_date or date.today() + timedelta(days=1)
     items = [i.model_dump() for i in p.items]
     for n, i in enumerate(items, 1):

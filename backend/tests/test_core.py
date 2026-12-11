@@ -158,12 +158,19 @@ def test_tagging_from_pool_rules_learned_and_erp_source(client):
     y = upload(client, "spk3.txt", b"Kontoauszug Girokonto Saldo Buchungen Dezember", "text/plain")
     assert y["suggestions"]["correspondent"]["value"] == "Sparkasse"
     # the ERP tags over the API; Docs shows where it came from
-    e = client.post(f"{API}/documents/{y['id']}/tags", json={"add": ["Lieferschein"]}, headers={"X-Docs-Actor": "erp"}).json()
+    # the ERP tags over the API with its service token (S11: the actor header counts only with that token)
+    import os
+    os.environ["DOCS_SERVICE_TOKEN"] = "erp-service-token-0123456789"
+    try:
+        e = client.post(f"{API}/documents/{y['id']}/tags", json={"add": ["Lieferschein"]},
+                        headers={"X-Docs-Actor": "erp", "Authorization": "Bearer erp-service-token-0123456789"}).json()
+    finally:
+        del os.environ["DOCS_SERVICE_TOKEN"]
     assert [(t["name"], t["group"], t["source"]) for t in e["tags"]] == [("Lieferschein", "ERP", "erp")]
 
 
 def test_folder_source_with_subfolder_tags_and_move(client, tmp_path):
-    share = tmp_path / "scanner"
+    share = tmp_path / "consume" / "scanner"  # below the consume root (DOCS_CONSUME_ROOT in conftest)
     (share / "Auto").mkdir(parents=True)
     (share / "Auto" / "tuev.txt").write_bytes(b"TUeV Bericht Hauptuntersuchung bestanden")
     (share / "brief.txt").write_bytes(b"Brief der Stadt")
@@ -186,8 +193,10 @@ def test_backup_set_is_readable_and_verifiable(client, tmp_path, monkeypatch):
     r = client.post(f"{API}/backups", json={"label": "vor Update"}).json()
     root = tmp_path / "backups" / r["name"]
     assert r["documents"] == 1
-    for name in ("index.html", "index.csv", "docs.json", "SPEC.md", "README.txt", "checksums.sha256", "database/docs.sqlite3"):
+    from app.config import settings
+    for name in ("index.html", "index.csv", "docs.json", "SPEC.md", "README.txt", "checksums.sha256"):
         assert (root / name).exists(), name
+    assert (root / "database" / "docs.sqlite3").exists() == settings.is_sqlite  # the exact copy exists for SQLite only
     pdf = root / "files" / "Me" / "2026" / "2026-12-03_Stadtwerke Rechnung.pdf"
     assert pdf.read_bytes() == pdf_with_text("Rechnung Nr. 5 vom 03.12.2026 Gesamtbetrag 10,00 EUR")
     meta = json.loads((root / "docs.json").read_text())

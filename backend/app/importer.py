@@ -269,7 +269,7 @@ class PaperlessApi(Source):
             raise CommandError("Paperless-ngx: the address (https://…) and an API token are needed (Profile › API token).")
         self.base = url.rstrip("/").removesuffix("/api")
         self.client = httpx.Client(headers={"Authorization": f"Token {token}", "Accept": "application/json; version=9"}, timeout=120,
-                                   follow_redirects=True)
+                                   follow_redirects=False)
 
     def _get(self, path: str, **params) -> dict:
         r = self.client.get(path if path.startswith("http") else f"{self.base}/api/{path}", params=params or None)
@@ -279,12 +279,16 @@ class PaperlessApi(Source):
         return r.json()
 
     def _all(self, path: str) -> Iterator[dict]:
+        from .net import same_origin
         page = self._get(path, page_size=100)
         while True:
             yield from page.get("results", [])
-            if not page.get("next"):
+            nxt = page.get("next")
+            if not nxt:
                 break
-            page = self._get(page["next"])
+            if not same_origin(self.base, nxt):  # the token goes only to the server it was given for (S14)
+                raise CommandError("Paperless-ngx answered a next page on another server; stopped.", 502, code="foreign_next")
+            page = self._get(nxt)
 
     def summary(self) -> dict:
         return {"documents": self._get("documents/", page_size=1).get("count", 0), "tags": self._get("tags/", page_size=1).get("count", 0),
@@ -409,7 +413,7 @@ class PapraApi(Source):
         if not url.startswith(("http://", "https://")) or not token:
             raise CommandError("Papra: the address (https://…) and an API key are needed (permissions organizations:read, documents:read, tags:read).")
         self.base = url.rstrip("/").removesuffix("/api") + "/api"
-        self.client = httpx.Client(headers={"Authorization": f"Bearer {token}"}, timeout=120, follow_redirects=True)
+        self.client = httpx.Client(headers={"Authorization": f"Bearer {token}"}, timeout=120, follow_redirects=False)
         self.include_trash = include_trash
 
     def _get(self, path: str, **params) -> dict:
@@ -575,6 +579,32 @@ def run(session, source: Source, actor: str = "import", space_id: str | None = N
 
 JOB: dict = {"state": "idle"}
 _lock = threading.Lock()
+JOB_KEY = "import_job"
+
+
+def _save_job() -> None:
+    """The progress is kept in the database too (W12), so it survives a restart; an import that was running when Docs
+    stopped shows as stopped."""
+    from . import db
+    value = {k: v for k, v in JOB.items() if k in ImportJobOut.model_fields}
+    try:
+        with db.SessionLocal() as session:
+            row = session.get(m.Setting, JOB_KEY)
+            if row is None:
+                session.add(m.Setting(key=JOB_KEY, value=value))
+            else:
+                row.value = value
+            session.commit()
+    except Exception as exc:  # noqa: BLE001  progress is a convenience; the import itself goes on
+        log.warning("import progress not saved: %s", exc)
+
+
+def _load_job(session) -> dict:
+    row = session.get(m.Setting, JOB_KEY)
+    value = dict(row.value) if row is not None and row.value else {"state": "idle"}
+    if value.get("state") == "running":
+        value.update(state="stopped", message=value.get("message") or "Docs was restarted during the import.")
+    return value
 
 
 class ImportIn(s.BaseModel):
@@ -617,8 +647,11 @@ class FoundList(s.BaseModel):
     items: list[FoundOut]
 
 
-def source_of(p: ImportIn) -> Source:
+def source_of(p: ImportIn, session=None) -> Source:
     base = import_dir()
+    if p.kind in ("paperless_api", "papra_api") and p.url:
+        from .net import check_url
+        check_url(p.url, session)
 
     def inside(path: str) -> Path:
         from .backup import backup_dir
@@ -640,15 +673,10 @@ def source_of(p: ImportIn) -> Source:
     raise CommandError("kind: docs_backup, paperless_export, paperless_api, papra_data or papra_api.")
 
 
-def _admin(ctx: Context) -> None:
-    from .backup import _admin as check
-    check(ctx)
-
 
 @command("import.found", "Folders ready to import: mounts under /import (paperless, papra) and backup sets", input=s.Empty,
-         output=FoundList, method="GET", path="/import/found")
+         output=FoundList, method="GET", path="/import/found", admin=True)
 def found_cmd(ctx: Context, p: s.Empty) -> FoundList:
-    _admin(ctx)
     from .backup import backup_dir
     out = []
     base = import_dir()
@@ -668,21 +696,19 @@ def found_cmd(ctx: Context, p: s.Empty) -> FoundList:
 
 
 @command("import.check", "Check an import source and count what it holds (nothing is imported)", input=ImportIn, output=ImportCheckOut,
-         method="POST", path="/import/check")
+         method="POST", path="/import/check", admin=True)
 def check_cmd(ctx: Context, p: ImportIn) -> ImportCheckOut:
-    _admin(ctx)
     try:
-        src = source_of(p)
+        src = source_of(p, ctx.session)
         return ImportCheckOut(ok=True, label=src.label, summary=src.summary())
     except (CommandError, OSError, ValueError, httpx.HTTPError, sqlite3.Error, zipfile.BadZipFile) as exc:
         return ImportCheckOut(ok=False, message=str(exc))
 
 
 @command("import.start", "Start an import in the background (one at a time); see import.status", input=ImportIn, output=ImportJobOut,
-         method="POST", path="/import", kind="write")
+         method="POST", path="/import", kind="write", admin=True, people_only=True)
 def start_cmd(ctx: Context, p: ImportIn) -> ImportJobOut:
-    _admin(ctx)
-    src = source_of(p)
+    src = source_of(p, ctx.session)
     actor = ctx.actor
     with _lock:
         if JOB.get("state") == "running":
@@ -697,6 +723,8 @@ def start_cmd(ctx: Context, p: ImportIn) -> ImportJobOut:
         try:
             def progress(r: Result) -> bool:
                 JOB.update(total=r.total, new=r.new, skipped=r.skipped, errors=r.errors[-50:])
+                if r.total % 20 == 0:
+                    _save_job()
                 return not JOB.get("stop")
             r = run(session, src, actor=actor, space_id=p.space_id, keep_ids=p.keep_ids, progress=progress)
             JOB.update(state="stopped" if JOB.get("stop") else "done", total=r.total, new=r.new, skipped=r.skipped, errors=r.errors[-50:])
@@ -706,18 +734,20 @@ def start_cmd(ctx: Context, p: ImportIn) -> ImportJobOut:
         finally:
             JOB["finished"] = datetime.now().isoformat(timespec="seconds")
             session.close()
+            _save_job()
+    _save_job()
     threading.Thread(target=work, name="docs-import", daemon=True).start()
     return status_cmd(ctx, s.Empty())
 
 
-@command("import.status", "Progress of the running or last import", input=s.Empty, output=ImportJobOut, method="GET", path="/import")
+@command("import.status", "Progress of the running or last import", input=s.Empty, output=ImportJobOut, method="GET", path="/import", admin=True)
 def status_cmd(ctx: Context, p: s.Empty) -> ImportJobOut:
-    return ImportJobOut(**{k: v for k, v in JOB.items() if k in ImportJobOut.model_fields})
+    job = JOB if JOB.get("state") != "idle" else _load_job(ctx.session)
+    return ImportJobOut(**{k: v for k, v in job.items() if k in ImportJobOut.model_fields})
 
 
 @command("import.stop", "Stop the running import after the current document", input=s.Empty, output=ImportJobOut, method="POST",
-         path="/import/stop", kind="write")
+         path="/import/stop", kind="write", admin=True)
 def stop_cmd(ctx: Context, p: s.Empty) -> ImportJobOut:
-    _admin(ctx)
     JOB["stop"] = True
     return status_cmd(ctx, p)

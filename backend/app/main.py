@@ -4,63 +4,264 @@ import contextlib
 import html
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, agent, ai, api, banking, contracts, inbox, auth, backup, backup_plan, db, importer, integrity, mail, mcp_server, notify, paper, service, sources, twofactor, workflows  # noqa: F401  (modules register their commands)
-from . import models
-from .commands import Context
+from . import __version__, agent, ai, api, authelia, banking, contracts, inbox, auth, backup, backup_plan, db, importer, integrity, mail, mcp_server, net, notify, paper, quarantine, service, sources, workflows  # noqa: F401  (modules register their commands)
+from . import i18n, models
+from .commands import CommandError, Context
 from .config import settings
 
 log = logging.getLogger("docs")
 
 
-def _page(message: str, body: str) -> str:
-    return ("<!doctype html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+def _page(message: str, body: str, lang: str = "en") -> str:
+    return (f"<!doctype html><html lang='{lang}'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
             "<title>Docs</title><style>body{font:16px system-ui;margin:15vh auto;max-width:420px;padding:0 16px}"
             "button{font:inherit;padding:10px 18px;border-radius:8px;border:0;background:#1F6FD1;color:#fff}</style></head>"
             f"<body><h1>Docs</h1><p>{message}</p>{body}</body></html>")
 
 
+def _lang(request: Request) -> str:
+    return i18n.lang_of(request.headers.get("accept-language"))
+
+
+# --- background jobs: each on its own, off the event loop (P2) -----------------------------------------------------
+
+def _job(name: str, fn) -> None:
+    """One job with its own database session; a failing job does not stop the others."""
+    session = db.SessionLocal()
+    try:
+        fn(session)
+    except Exception as exc:  # noqa: BLE001
+        session.rollback()
+        log.warning("%s: %s", name, exc)
+    finally:
+        session.close()
+
+
+def _mailboxes(session) -> None:
+    if settings.erp_url:
+        return
+    for b in mail.due_boxes(session):
+        try:
+            mail.fetch(Context(session, "mailbox", "ui"), b)
+        except Exception as exc:  # noqa: BLE001  one mailbox does not stop the others
+            session.rollback()
+            log.warning("mailbox %s: %s", b.name, exc)
+
+
+def _sources(session) -> None:
+    for x in sources.due(session):
+        try:
+            sources.run(Context(session, "source", "ui"), x)
+        except Exception as exc:  # noqa: BLE001
+            session.rollback()
+            log.warning("source %s: %s", x.name, exc)
+
+
+JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("trash", service.purge_trash), ("sessions", auth.purge_sessions),
+        ("workflows", workflows.daily), ("contracts", contracts.daily), ("backup", backup_plan.scheduled),
+        ("integrity", integrity.scheduled)]
+
+
 async def _jobs():
-    """Every minute: fetch due mailboxes (standalone only), folder sources, purge the trash, workflows, contracts,
-    scheduled backups and integrity runs."""
+    """Every minute: due mailboxes (standalone only), folder sources, trash, sessions, workflows, contracts, scheduled
+    backups and integrity runs; each in a worker thread with its own session and its own error handling."""
     while True:
         await asyncio.sleep(60)
-        session = db.SessionLocal()
-        try:
-            if not settings.erp_url:
-                for b in mail.due_boxes(session):
+        for name, fn in JOBS:
+            try:
+                await asyncio.to_thread(_job, name, fn)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("background job %s: %s", name, exc)
+
+
+# --- startup checks (N7) -------------------------------------------------------------------------------------------
+
+def check_folders() -> list[str]:
+    """Folders Docs writes to: data, file storage, backups, consume. A folder Docker created as root (bind mount) is
+    not writable for the container user; say so clearly at startup instead of failing later."""
+    import os
+    from pathlib import Path
+    uid = os.getuid() if hasattr(os, "getuid") else None
+    places = [("data", settings.data_dir), ("file storage", settings.storage_dir), ("backups", backup.backup_dir()),
+              ("consume", sources.consume_root())]
+    problems = []
+    for what, path in places:
+        p = Path(path)
+        if not p.exists():
+            try:
+                p.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
+        if p.exists() and not os.access(p, os.W_OK | os.X_OK):
+            fix = f"sudo chown -R {uid} <host folder of {p}>" if uid is not None else f"give the Docs user write access to {p}"
+            msg = (f"The {what} folder {p} is not writable for Docs (user id {uid}). Fix on the host: {fix} "
+                   "(Docker creates missing bind-mount folders as root).")
+            log.error(msg)
+            problems.append(msg)
+    return problems
+
+
+# --- middleware -----------------------------------------------------------------------------------------------------
+
+APP_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
+           "connect-src 'self'; frame-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; "
+           "form-action 'self'; frame-ancestors 'none'")
+INTAKE_PATHS = ("/api/v1/intake/", "/api/v1/inbox/receive")
+DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
+
+
+def allowed_hosts() -> list[str] | None:
+    """Host names Docs answers to (S12, DNS rebinding). None = every host. DOCS_ALLOWED_HOSTS sets them; without it
+    they are enforced only for DOCS_AUTH=none: localhost, the compose name `docs`, IP addresses, and the hosts of
+    DOCS_PUBLIC_URL and DOCS_LAN_HOST."""
+    import os
+    from urllib.parse import urlparse
+    raw = [x.strip().lower() for x in os.environ.get("DOCS_ALLOWED_HOSTS", "").split(",") if x.strip()]
+    if "*" in raw:
+        return None
+    if not raw and settings.auth != "none":
+        return None
+    hosts = set(raw) | {"localhost", "docs"}
+    for name in ("DOCS_PUBLIC_URL", "DOCS_INTAKE_URL"):
+        h = urlparse(os.environ.get(name, "")).hostname
+        if h:
+            hosts.add(h.lower())
+    if os.environ.get("DOCS_LAN_HOST"):
+        hosts.add(os.environ["DOCS_LAN_HOST"].strip().lower())
+    return sorted(hosts)
+
+
+def _host_ok(host: str, allowed: list[str] | None) -> bool:
+    if allowed is None:
+        return True
+    name = host.rsplit(":", 1)[0] if not host.startswith("[") else host[1:host.find("]")]
+    name = name.lower().rstrip(".")
+    if net.parse_ip(name) is not None and not name.isdigit():
+        return True  # an address cannot be rebound to another server
+    return name in allowed or any(a.startswith(".") and name.endswith(a) for a in allowed)
+
+
+def _cross_site(headers: dict) -> bool:
+    """A write from another web site (S12): Sec-Fetch-Site says so, or an Origin that is not this host."""
+    from urllib.parse import urlparse
+    if headers.get("sec-fetch-site") == "cross-site":
+        return True
+    origin = headers.get("origin")
+    if not origin or origin == "null":
+        return False
+    return (urlparse(origin).netloc or "").lower() != (headers.get("host") or "").lower()
+
+
+class Guard:
+    """Pure ASGI middleware: trusted hosts, cross-site writes without sign-in, internal-only routes, API docs behind
+    sign-in, security headers for the app shell."""
+
+    def __init__(self, app, internal_only: bool):
+        self.app, self.internal_only = app, internal_only
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        path, method = scope.get("path", ""), scope.get("method", "GET")
+        lang = i18n.lang_of(headers.get("accept-language"))
+
+        async def refuse(status: int, detail: str, code: str):
+            resp = JSONResponse({"detail": i18n.detail(detail, code, lang), "code": code}, status_code=status)
+            await resp(scope, receive, send)
+
+        if path != "/health" and not _host_ok(headers.get("host", ""), allowed_hosts()):
+            return await refuse(400, "This host name is not one of DOCS_ALLOWED_HOSTS.", "bad_host")
+        if settings.auth == "none" and method not in ("GET", "HEAD", "OPTIONS") and _cross_site(headers):
+            return await refuse(403, "Request from another web site refused.", "foreign_origin")
+        if self.internal_only and path.startswith(INTAKE_PATHS):
+            return await refuse(404, "Not found", "not_found")
+        if path in DOC_PATHS or path.startswith("/docs/"):
+            if settings.auth != "none":
+                request = Request(scope)
+                with db.SessionLocal() as session:
                     try:
-                        await asyncio.to_thread(mail.fetch, Context(session, "mailbox", "ui"), b)
-                    except Exception as exc:  # noqa: BLE001  one mailbox does not stop the others
-                        log.warning("mailbox %s: %s", b.name, exc)
-            for x in sources.due(session):
-                try:
-                    await asyncio.to_thread(sources.run, Context(session, "source", "ui"), x)
-                except Exception as exc:  # noqa: BLE001
-                    log.warning("source %s: %s", x.name, exc)
-            service.purge_trash(session)
-            try:
-                await asyncio.to_thread(workflows.daily, session)
-                await asyncio.to_thread(contracts.daily, session)
-            except Exception as exc:  # noqa: BLE001
-                log.warning("workflows: %s", exc)
-            try:
-                await asyncio.to_thread(backup_plan.scheduled, session)
-                await asyncio.to_thread(integrity.scheduled, session)
-            except Exception as exc:  # noqa: BLE001
-                log.warning("backup/integrity: %s", exc)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("background job: %s", exc)
-        finally:
-            session.close()
+                        auth.who(session, request)
+                    except CommandError:
+                        return await refuse(401, "Please sign in.", "unauthenticated")
+        shell = not path.startswith(("/api/", "/mcp", "/share", "/calendar/")) and path not in DOC_PATHS and not path.startswith("/docs")
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                h = list(message.get("headers", []))
+                have = {k.lower() for k, _ in h}
+                extra = {b"x-content-type-options": b"nosniff", b"referrer-policy": b"same-origin"}
+                if shell:
+                    extra[b"content-security-policy"] = APP_CSP.encode()
+                    extra[b"x-frame-options"] = b"DENY"
+                for k, v in extra.items():
+                    if k not in have:
+                        h.append((k, v))
+                message = {**message, "headers": h}
+            await send(message)
+        return await self.app(scope, receive, send_with_headers)
+
+
+async def _command_error(request: Request, exc: CommandError):
+    status = exc.status if exc.status >= 400 else 409
+    body = {"detail": i18n.detail(str(exc), exc.code, _lang(request))}
+    if exc.code:
+        body["code"] = exc.code
+    body.update(exc.extra or {})
+    headers = {"Retry-After": str(exc.extra["retry_after"])} if exc.extra and "retry_after" in exc.extra else None
+    return JSONResponse(body, status_code=status, headers=headers)
+
+
+def internal_app():
+    """The internal listener (N4): only the routes of the intake port and the own mail receiver, served on a Unix
+    socket (DOCS_INTERNAL_SOCKET) that only those two containers share with Docs; they have no network to Docs."""
+    app = FastAPI(title="Docs internal", docs_url=None, redoc_url=None, openapi_url=None)
+    app.include_router(api.intake_router)
+    app.add_exception_handler(CommandError, _command_error)
+
+    @app.get("/health")
+    def health():
+        return {"ok": True}
+    return app
+
+
+def _internal_socket() -> str:
+    import os
+    return os.environ.get("DOCS_INTERNAL_SOCKET", "").strip()
+
+
+async def _serve_internal(path: str):
+    import os
+    import uvicorn
+
+    class Quiet(uvicorn.Server):
+        @contextlib.contextmanager
+        def capture_signals(self):  # the main server owns the signals
+            yield
+
+    if os.path.exists(path):
+        os.unlink(path)
+    server = Quiet(uvicorn.Config(internal_app(), uds=path, lifespan="off", access_log=False, log_level="warning"))
+    task = asyncio.create_task(server.serve())
+    for _ in range(50):
+        if server.started or task.done():
+            break
+        await asyncio.sleep(0.05)
+    try:
+        os.chmod(path, 0o660)
+    except OSError:
+        pass
+    return server, task
 
 
 def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     db.init(database_url)
     from . import auth
+    check_folders()
     with db.SessionLocal() as session:
         service.seed(session)
         service.seed_views(session)
@@ -68,34 +269,46 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
         workflows.seed(session)
     mcp = mcp_server.build()
     mcp_app = mcp.streamable_http_app(streamable_http_path="/", stateless_http=True, json_response=True)
+    socket_path = _internal_socket()
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         task = asyncio.create_task(_jobs()) if jobs else None
+        internal = await _serve_internal(socket_path) if socket_path else None
         async with mcp.session_manager.run():
             yield
+        if internal:
+            internal[0].should_exit = True
+            await asyncio.wait_for(internal[1], timeout=10)
         if task:
             task.cancel()
 
     app = FastAPI(title="Docs API", version=__version__, lifespan=lifespan,
                   description="Document management of the Werkbank suite. Every route is a command; the same commands are MCP tools at /mcp.")
+    app.add_exception_handler(CommandError, _command_error)
     api.build()
     app.include_router(api.router)
+    app.include_router(api.intake_router)  # refused by the guard when the internal listener serves them
     app.mount("/mcp", mcp_app)
+    app.add_middleware(Guard, internal_only=bool(socket_path))
 
     @app.post("/share", include_in_schema=False)
-    async def share_target(request: Request):
-        """Web Share Target of the PWA (Android: share files to Docs)."""
-        form = await request.form()
+    def share_target(request: Request, files: list[UploadFile] = File([])):
+        """Web Share Target of the PWA (Android: share files to Docs). Only for a signed-in person, into their own
+        space; without a session nothing is stored and the app asks to sign in and share again (S3)."""
         session = db.SessionLocal()
         try:
-            for f in form.getlist("files"):
-                if hasattr(f, "read"):
-                    try:
-                        service.add_document(session, await f.read(), f.filename or "shared", f.content_type, "user", source="upload")
-                        session.commit()
-                    except Exception:  # noqa: BLE001  duplicates and rejected files are reported in the stack later
-                        session.rollback()
+            try:
+                ctx = api._ctx(session, request)
+            except CommandError:
+                return RedirectResponse("/?share=login", status_code=303)
+            space = auth.default_space(ctx)
+            for f in files:
+                try:
+                    service.add_document(session, api.read_upload(f), f.filename or "shared", f.content_type, ctx.actor, source="upload", space_id=space)
+                    session.commit()
+                except CommandError:  # duplicates and rejected files are reported in the stack later
+                    session.rollback()
         finally:
             session.close()
         return RedirectResponse("/", status_code=303)
@@ -112,38 +325,41 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
             session.close()
 
     @app.get("/act/{token}", include_in_schema=False)
-    def act_confirm(token: str):
+    def act_confirm(token: str, request: Request):
         """Button link from a reminder. GET only shows a confirmation (mail and chat scanners open links); the button posts."""
+        lang = _lang(request)
         t = _act_target(token)
         if t is None:
-            return HTMLResponse(_page("Link ungültig oder abgelaufen.", ""), status_code=410)
+            return HTMLResponse(_page(i18n.page("link_invalid", lang), "", lang), status_code=410)
         form = f'<form method="post"><button>{html.escape(t[2])}</button></form>'
-        return HTMLResponse(_page(f"„{html.escape(t[1])}“: {html.escape(t[2])}?", form))
+        return HTMLResponse(_page(html.escape(i18n.page("confirm", lang, t[1], t[2])), form, lang))
 
     @app.post("/act/{token}", include_in_schema=False)
-    def act_do(token: str):
+    def act_do(token: str, request: Request):
+        lang = _lang(request)
         t = _act_target(token)
         if t is None:
-            return HTMLResponse(_page("Link ungültig oder abgelaufen.", ""), status_code=410)
+            return HTMLResponse(_page(i18n.page("link_invalid", lang), "", lang), status_code=410)
         session = db.SessionLocal()
         try:
             workflows.press(Context(session, "mail link", "api"), workflows.ButtonIn(id=t[0][0], workflow_id=t[0][1]))
             session.commit()
         except Exception as exc:  # noqa: BLE001
-            return HTMLResponse(_page(f"Nicht möglich: {html.escape(str(exc))}", ""), status_code=409)
+            msg = i18n.detail(str(exc), getattr(exc, "code", None), lang)
+            return HTMLResponse(_page(html.escape(i18n.page("not_possible", lang, msg)), "", lang), status_code=409)
         finally:
             session.close()
-        return HTMLResponse(_page(f"Erledigt: {html.escape(t[2])}.", '<a href="/tasks">Zu den Aufgaben</a>'))
+        return HTMLResponse(_page(html.escape(i18n.page("done", lang, t[2])), f'<a href="/tasks">{i18n.page("to_tasks", lang)}</a>', lang))
 
     @app.get("/calendar/{token}.ics", include_in_schema=False)
     def calendar_feed(token: str):
-        """Due dates for the phone calendar (subscribe as webcal://). The token in the address is the key, so it is
-        signed per person and only shows what that person may read."""
-        uid = notify.read_feed_token(token)
-        if uid is None:
-            return Response("not found", status_code=404)
+        """Due dates for the phone calendar (subscribe as webcal://). The token in the address is the key: signed per
+        person, renewable (the old link stops working) and valid for a year; only shows what that person may read."""
         session = db.SessionLocal()
         try:
+            uid = notify.read_feed_token(session, token)
+            if uid is None:
+                return Response("not found", status_code=404)
             return Response(notify.calendar(session, uid), media_type="text/calendar; charset=utf-8",
                             headers={"Cache-Control": "private, max-age=900"})
         finally:

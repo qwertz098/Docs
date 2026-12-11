@@ -49,11 +49,12 @@ def check(session, backups: bool | None = None) -> dict:
         size += len(data)
         if hashlib.sha256(data).hexdigest() != sha:
             problems.append(f"changed: {title} ({key}), {len(data)} bytes instead of {n}")
-    if not chain_ok(session):
+    chain = chain_ok(session)
+    if not chain:
         problems.append("audit log: the hash chain is broken (an entry was changed or removed)")
     if cfg["check_backups"] if backups is None else backups:
         problems += _check_backups()
-    result = {"files": files, "bytes": size, "seconds": round(time.monotonic() - started, 1), "problems": problems[:200]}
+    result = {"files": files, "bytes": size, "seconds": round(time.monotonic() - started, 1), "problems": problems[:200], "chain_ok": chain}
     now = datetime.now().isoformat(timespec="seconds")
     _store(session, {**cfg, **result, "last_run": now, "last_ok": now if not problems else cfg.get("last_ok")})
     if problems:
@@ -122,18 +123,14 @@ def _out(session) -> IntegrityOut:
     return IntegrityOut(**{k: v for k, v in cfg.items() if k in IntegrityOut.model_fields}, next_run=nxt)
 
 
-@command("integrity.get", "Integrity runs: settings and the last result", input=s.Empty, output=IntegrityOut, method="GET", path="/integrity")
+@command("integrity.get", "Integrity runs: settings and the last result", input=s.Empty, output=IntegrityOut, method="GET", path="/integrity", admin=True)
 def get_cmd(ctx: Context, p: s.Empty) -> IntegrityOut:
-    from .backup import _admin
-    _admin(ctx)
     return _out(ctx.session)
 
 
 @command("integrity.save", "Set when integrity runs happen (before every backup, own rhythm)", input=IntegrityIn, output=IntegrityOut,
-         method="PUT", path="/integrity", kind="write")
+         method="PUT", path="/integrity", kind="write", admin=True, people_only=True)
 def save_cmd(ctx: Context, p: IntegrityIn) -> IntegrityOut:
-    from .backup import _admin
-    _admin(ctx)
     if p.rhythm not in schedule.RHYTHMS:
         from .commands import CommandError
         raise CommandError("rhythm: daily, weekly or monthly.")
@@ -143,9 +140,7 @@ def save_cmd(ctx: Context, p: IntegrityIn) -> IntegrityOut:
 
 
 @command("integrity.run", "Check every original against its checksum, the audit chain and the newest backups now",
-         input=s.Empty, output=IntegrityOut, method="POST", path="/integrity/run", kind="write")
+         input=s.Empty, output=IntegrityOut, method="POST", path="/integrity/run", kind="write", admin=True)
 def run_cmd(ctx: Context, p: s.Empty) -> IntegrityOut:
-    from .backup import _admin
-    _admin(ctx)
     check(ctx.session)
     return _out(ctx.session)

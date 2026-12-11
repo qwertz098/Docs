@@ -10,24 +10,48 @@ Limits: size per file, files per request, requests per address and minute. Docs 
 """
 import html
 import os
+import re
 import time
-from collections import defaultdict, deque
+from collections import deque
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse
 
 app = FastAPI(title="Docs Intake", docs_url=None, redoc_url=None, openapi_url=None)
-_hits: dict[str, deque] = defaultdict(deque)
+_hits: dict[str, deque] = {}
+_swept = [0.0]
+# Intake codes are made by secrets.token_urlsafe(18) (24 characters of A-Z a-z 0-9 _ -); nothing else reaches Docs (S5).
+CODE = re.compile(r"[A-Za-z0-9_-]{20,64}")
 
 
 def _docs() -> str:
     return os.environ.get("DOCS_INTERNAL_URL", "http://docs:8080").rstrip("/")
 
 
+def _client(timeout: float) -> httpx.Client:
+    """To Docs: over the shared Unix socket (DOCS_INTERNAL_SOCKET, N4: no network to Docs), else over DOCS_INTERNAL_URL."""
+    sock = os.environ.get("DOCS_INTERNAL_SOCKET", "").strip()
+    if sock:
+        return httpx.Client(transport=httpx.HTTPTransport(uds=sock), base_url="http://docs", timeout=timeout)
+    return httpx.Client(base_url=_docs(), timeout=timeout)
+
+
+def _path(code: str, rest: str = "") -> str:
+    if not CODE.fullmatch(code or ""):
+        raise HTTPException(404, "Unknown link.")
+    return f"/api/v1/intake/{quote(code, safe='')}{rest}"
+
+
 def _limit(ip: str) -> None:
     per_min = int(os.environ.get("DOCS_INTAKE_PER_MINUTE", "30"))
-    q, now = _hits[ip], time.monotonic()
+    now = time.monotonic()
+    if now - _swept[0] > 60 or len(_hits) > 10000:  # forget addresses that were quiet for a minute (S16)
+        for k in [k for k, q in _hits.items() if not q or now - q[-1] > 60]:
+            _hits.pop(k, None)
+        _swept[0] = now
+    q = _hits.setdefault(ip, deque())
     while q and now - q[0] > 60:
         q.popleft()
     if len(q) >= per_min:
@@ -35,8 +59,37 @@ def _limit(ip: str) -> None:
     q.append(now)
 
 
-PAGE = """<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Docs – Einwurf</title><style>
+async def _bounded_body(request: Request, max_bytes: int) -> bytes:
+    """The request body, refused as soon as it is larger than allowed (announced or while it streams in)."""
+    try:
+        announced = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        raise HTTPException(400, "Bad Content-Length.")
+    if announced > max_bytes:
+        raise HTTPException(413, "Too large.")
+    buf, size = bytearray(), 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > max_bytes:
+            raise HTTPException(413, "Too large.")
+        buf += chunk
+    return bytes(buf)
+
+
+def _lang(request: Request) -> str:
+    from .i18n import lang_of
+    return lang_of(request.headers.get("accept-language"))
+
+
+PAGE_TEXT = {
+    "de": {"title": "Docs – Einwurf", "h1": "Einwurf in Docs", "intro": "Dateien und Fotos landen auf dem Stapel von <b>{who}</b>. Sonst kann man hier nichts sehen.",
+           "photo": "Foto aufnehmen", "files": "Dateien wählen", "sending": "Wird gesendet …", "ok": "Datei(en) angenommen.", "error": "Fehler"},
+    "en": {"title": "Docs – intake", "h1": "Send to Docs", "intro": "Files and photos land on the stack of <b>{who}</b>. Nothing else can be seen here.",
+           "photo": "Take a photo", "files": "Choose files", "sending": "Sending …", "ok": "file(s) accepted.", "error": "Error"},
+}
+
+PAGE = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title><style>
 :root{--bg:#EEF1F5;--fg:#17202a;--panel:#fff;--accent:#1F6FD1;--muted:#5D6878}
 @media (prefers-color-scheme:dark){:root{--bg:#11161d;--fg:#e6ebf1;--panel:#1a222c;--muted:#9aa7b5}}
 body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg);display:grid;place-items:center;min-height:100vh}
@@ -44,12 +97,12 @@ main{background:var(--panel);border-radius:16px;padding:24px;width:min(420px,cal
 h1{margin:0 0 4px;font-size:22px}p{color:var(--muted);margin:0 0 16px}label{display:block;margin:10px 0;padding:14px;border-radius:12px;
 text-align:center;font-weight:600;background:var(--accent);color:#fff;cursor:pointer}label.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
 input{display:none}#out{margin-top:12px;color:var(--muted)}</style></head><body><main>
-<h1>Einwurf in Docs</h1><p>Dateien und Fotos landen auf dem Stapel von <b>{who}</b>. Sonst kann man hier nichts sehen.</p>
-<label>Foto aufnehmen<input type="file" accept="image/*" capture="environment" multiple></label>
-<label class="alt">Dateien wählen<input type="file" multiple></label><div id="out"></div></main>
+<h1>{h1}</h1><p>{intro}</p>
+<label>{photo}<input type="file" accept="image/*" capture="environment" multiple></label>
+<label class="alt">{files}<input type="file" multiple></label><div id="out"></div></main>
 <script>for(const i of document.querySelectorAll('input'))i.onchange=async()=>{const f=new FormData();for(const x of i.files)f.append('files',x,x.name);
-const o=document.getElementById('out');o.textContent='Wird gesendet …';try{const r=await fetch(location.pathname,{method:'POST',body:f});const j=await r.json();
-o.textContent=r.ok?`${j.accepted} Datei(en) angenommen.`:(j.detail||'Fehler')}catch(e){o.textContent='Fehler: '+e}i.value=''}</script></body></html>"""
+const o=document.getElementById('out');o.textContent='{sending}';try{const r=await fetch(location.pathname,{method:'POST',body:f});const j=await r.json();
+o.textContent=r.ok?`${j.accepted} {ok}`:(j.detail||'{error}')}catch(e){o.textContent='{error}: '+e}i.value=''}</script></body></html>"""
 
 
 @app.get("/health")
@@ -65,7 +118,8 @@ def _token() -> str:
 
 
 def _who(code: str) -> str:
-    r = httpx.get(f"{_docs()}/api/v1/intake/{code}", headers={"X-Docs-Intake-Token": _token()}, timeout=20)
+    with _client(20) as c:
+        r = c.get(_path(code), headers={"X-Docs-Intake-Token": _token()})
     if r.status_code != 200:
         raise HTTPException(404, "Unknown link.")
     return r.json().get("name", "")
@@ -90,7 +144,11 @@ def page(code: str, request: Request):
         body = re.sub(r'<script[^>]*registerSW\.js[^>]*></script>', "", body)  # the main app's service worker is not for the intake
         body = body.replace("<head>", f'<head><link rel="manifest" href="/i/{html.escape(code)}/manifest.webmanifest">', 1)
         return HTMLResponse(body, headers=head)
-    return HTMLResponse(PAGE.replace("{who}", html.escape(who)), headers=head)
+    lang = _lang(request)
+    page = PAGE.replace("{lang}", lang)
+    for k, v in PAGE_TEXT[lang].items():
+        page = page.replace("{" + k + "}", v if k != "intro" else v.replace("{who}", html.escape(who)))
+    return HTMLResponse(page, headers=head)
 
 
 @app.get("/i/{code}/who")
@@ -102,6 +160,8 @@ def who(code: str, request: Request):
 @app.get("/i/{code}/manifest.webmanifest")
 def manifest(code: str):
     from fastapi.responses import JSONResponse
+    if not CODE.fullmatch(code or ""):
+        raise HTTPException(404, "Unknown link.")
     return JSONResponse({"name": "Docs Einwurf", "short_name": "Einwurf", "start_url": f"/i/{code}", "scope": f"/i/{code}",
                          "display": "standalone", "theme_color": "#1F6FD1", "background_color": "#EEF1F5",
                          "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]},
@@ -122,12 +182,16 @@ async def scans_from_the_app(request: Request, call_next):
 async def capture(code: str, request: Request):
     """The scan of the intake app (PDF plus camera images) passed through to Docs as it came."""
     _limit(request.client.host if request.client else "?")
+    path = _path(code, "/capture")
     max_bytes = (int(os.environ.get("DOCS_MAX_UPLOAD_MB", "100")) + 20) * 1024 * 1024
-    body = await request.body()
-    if len(body) > max_bytes:
-        raise HTTPException(413, "Too large.")
-    r = httpx.post(f"{_docs()}/api/v1/intake/{code}/capture", content=body, timeout=600,
-                   headers={"X-Docs-Intake-Token": _token(), "Content-Type": request.headers.get("content-type", "")})
+    body = await _bounded_body(request, max_bytes)
+    import asyncio
+
+    def forward():
+        with _client(600) as c:
+            return c.post(path, content=body, headers={"X-Docs-Intake-Token": _token(), "Content-Type": request.headers.get("content-type", ""),
+                                                      "Accept-Language": request.headers.get("accept-language", "")})
+    r = await asyncio.to_thread(forward)
     if r.status_code != 200:
         raise HTTPException(r.status_code if r.status_code in (404, 409, 413, 422) else 502,
                             r.json().get("detail", "Not accepted.") if r.headers.get("content-type", "").startswith("application/json") else "Not accepted.")
@@ -158,19 +222,35 @@ def icon512():
     return _static("icon-512.png")
 
 
+@app.middleware("http")
+async def size_first(request: Request, call_next):
+    """Refuse an upload whose announced size is too large before its body is read (S16)."""
+    if request.method == "POST" and request.url.path.startswith("/i/"):
+        limit = int(os.environ.get("DOCS_MAX_UPLOAD_MB", "100")) * int(os.environ.get("DOCS_INTAKE_MAX_FILES", "20")) * 1024 * 1024 + 20 * 1024 * 1024
+        try:
+            if int(request.headers.get("content-length") or 0) > limit:
+                from fastapi.responses import JSONResponse
+                return JSONResponse({"detail": "Too large."}, status_code=413)
+        except ValueError:
+            pass
+    return await call_next(request)
+
+
 @app.post("/i/{code}")
-async def upload(code: str, request: Request, files: list[UploadFile] = File(...)):
+def upload(code: str, request: Request, files: list[UploadFile] = File(...)):
     _limit(request.client.host if request.client else "?")
+    path = _path(code)
     if len(files) > int(os.environ.get("DOCS_INTAKE_MAX_FILES", "20")):
         raise HTTPException(413, "Too many files at once.")
     max_bytes = int(os.environ.get("DOCS_MAX_UPLOAD_MB", "100")) * 1024 * 1024
     parts = []
     for f in files:
-        data = await f.read(max_bytes + 1)
+        data = f.file.read(max_bytes + 1)
         if len(data) > max_bytes:
             raise HTTPException(413, f"{f.filename}: too large.")
         parts.append(("files", (f.filename or "datei", data, f.content_type or "application/octet-stream")))
-    r = httpx.post(f"{_docs()}/api/v1/intake/{code}", files=parts, headers={"X-Docs-Intake-Token": _token()}, timeout=600)
+    with _client(600) as c:
+        r = c.post(path, files=parts, headers={"X-Docs-Intake-Token": _token(), "Accept-Language": request.headers.get("accept-language", "")})
     if r.status_code != 200:
         raise HTTPException(r.status_code if r.status_code in (404, 413, 429) else 502, r.json().get("detail", "Not accepted.") if r.headers.get("content-type", "").startswith("application/json") else "Not accepted.")
     return r.json()

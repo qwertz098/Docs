@@ -42,3 +42,14 @@ def next_slot(rhythm: str, time: str, now: datetime, weekday: int = 0, day: int 
 def due(rhythm: str, time: str, last_run: str | None, now: datetime, weekday: int = 0, day: int = 1) -> bool:
     slot = last_slot(rhythm, time, now, weekday, day)
     return last_run is None or datetime.fromisoformat(last_run) < slot
+
+
+def interval_due(last_run: datetime | None, minutes: int, now: datetime | None = None) -> bool:
+    """Mailboxes and folder sources: due when never run or `minutes` have passed since the last run (naive = UTC)."""
+    from datetime import timezone
+    now = now or datetime.now(timezone.utc)
+    if last_run is None:
+        return True
+    if last_run.tzinfo is None:
+        last_run = last_run.replace(tzinfo=timezone.utc)
+    return (now - last_run).total_seconds() >= minutes * 60

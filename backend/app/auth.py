@@ -3,19 +3,27 @@
 - Every person has a personal space; entities (household, company, club) are spaces with members.
 - A member reads or writes a space; a personal space can be shared the same way (P2 reads P1's space).
 - Every document belongs to exactly one space; search, ask and MCP only see readable spaces.
-- `DOCS_AUTH=none` (default): one person, no password, admin. `DOCS_AUTH=local`: accounts with password and a signed
-  session cookie. OIDC comes with the suite. This is membership with read/write, not a role system, so it works on SQLite.
+
+Sign-in (`DOCS_AUTH`), Kristian 2026-12-11: "Normales Login lassen für internen Betrieb und für exponierten Betrieb den
+vorgeschlagenen Weg mit vorgeschaltenem Dienst benutzen":
+- `none` (default): one person, no password, admin.
+- `local`: accounts with password; sessions are stored server-side (revocable), the cookie holds a random token.
+- `proxy`: a forward-auth service in front (Authelia, Authentik) names the person in request headers; accepted only from
+  the addresses in DOCS_TRUSTED_PROXIES. No password and no login form in Docs; the service brings its own 2FA.
+This is membership with read/write, not a role system, so it works on SQLite.
 """
 import base64
 import hashlib
 import hmac
+import ipaddress
 import os
+import re
+import logging
 import secrets
-import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Request
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, delete, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from . import schemas as s
@@ -24,8 +32,13 @@ from .config import settings
 from .db import Base
 from .models import _uuid, now
 
+log = logging.getLogger("docs.auth")
 COOKIE = "docs_session"
 SESSION_SECONDS = 30 * 24 * 3600
+AGENT_SECONDS = 15 * 60
+# scrypt cost (Kristian's decision of 2026-12-11: N=2^17). Older hashes are re-hashed on the next successful sign-in.
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 17, 8, 1
+MIN_PASSWORD = 10
 
 
 class User(Base):
@@ -37,6 +50,9 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    must_change_password: Mapped[bool | None] = mapped_column(Boolean)
+    email: Mapped[str | None] = mapped_column(String(200))
+    authelia_digest: Mapped[str | None] = mapped_column(String(300))  # DOCS_AUTH_PROVIDER=authelia: the password for Authelia
 
 
 class Space(Base):
@@ -54,20 +70,77 @@ class Membership(Base):
     access: Mapped[str] = mapped_column(String(5), default="write")  # read | write
 
 
-# --- passwords and sessions -----------------------------------------------------------------------------
+class AuthSession(Base):
+    """A sign-in. The cookie (or bearer token) holds a random token; only its SHA-256 is stored, so the table alone
+    signs nobody in. `kind`: web (a person in the browser) | agent (short-lived token of the agent: proposals only)."""
+    __tablename__ = "auth_session"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="web")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LoginThrottle(Base):
+    """Failed sign-ins per login and per address; after a few failures each attempt waits longer (up to 15 minutes)."""
+    __tablename__ = "login_throttle"
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)  # login:<login> | ip:<address>
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# --- passwords ---------------------------------------------------------------------------------------------------
+
+def _scrypt(pw: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+    return hashlib.scrypt(pw.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=64 * 1024 * 1024 + 128 * r * n * p)
+
 
 def hash_password(pw: str) -> str:
     salt = os.urandom(16)
-    dk = hashlib.scrypt(pw.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
-    return "scrypt$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(dk).decode()
+    dk = _scrypt(pw, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P)
+    return f"scrypt${SCRYPT_N},{SCRYPT_R},{SCRYPT_P}$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(dk).decode()
+
+
+def _params(stored: str) -> tuple[int, int, int, bytes, bytes] | None:
+    parts = (stored or "").split("$")
+    try:
+        if len(parts) == 3 and parts[0] == "scrypt":  # first format: N=2^14, r=8, p=1
+            return 2 ** 14, 8, 1, base64.b64decode(parts[1]), base64.b64decode(parts[2])
+        if len(parts) == 4 and parts[0] == "scrypt":
+            n, r, p = (int(x) for x in parts[1].split(","))
+            return n, r, p, base64.b64decode(parts[2]), base64.b64decode(parts[3])
+    except ValueError:
+        return None
+    return None
 
 
 def check_password(pw: str, stored: str | None) -> bool:
-    if not stored or not stored.startswith("scrypt$"):
+    got = _params(stored or "")
+    if got is None:
         return False
-    _, salt, dk = stored.split("$")
-    got = hashlib.scrypt(pw.encode(), salt=base64.b64decode(salt), n=2 ** 14, r=8, p=1, dklen=32)
-    return hmac.compare_digest(got, base64.b64decode(dk))
+    n, r, p, salt, dk = got
+    return hmac.compare_digest(_scrypt(pw, salt, n, r, p), dk)
+
+
+def needs_rehash(stored: str | None) -> bool:
+    got = _params(stored or "")
+    return got is None or got[:3] != (SCRYPT_N, SCRYPT_R, SCRYPT_P)
+
+
+_DUMMY: dict[tuple, str] = {}
+
+
+def _burn(pw: str) -> None:
+    """Same work as a real check, for logins that do not exist (no timing difference)."""
+    key = (SCRYPT_N, SCRYPT_R, SCRYPT_P)
+    if key not in _DUMMY:
+        _DUMMY[key] = hash_password(secrets.token_hex(8))
+    check_password(pw, _DUMMY[key])
+
+
+def weak_password(pw: str | None) -> bool:
+    return not pw or len(pw) < MIN_PASSWORD
 
 
 def _secret() -> bytes:
@@ -77,19 +150,93 @@ def _secret() -> bytes:
     return hashlib.sha256(("session:" + key).encode()).digest()
 
 
-def make_session(user_id: str) -> str:
-    exp = str(int(time.time()) + SESSION_SECONDS)
-    sig = hmac.new(_secret(), f"{user_id}|{exp}".encode(), hashlib.sha256).hexdigest()
-    return f"{user_id}|{exp}|{sig}"
+# --- sessions ---------------------------------------------------------------------------------------------------
+
+_TOKEN = re.compile(r"[A-Za-z0-9_-]{32,64}")
 
 
-def read_session(value: str | None) -> str | None:
-    try:
-        user_id, exp, sig = (value or "").split("|")
-    except ValueError:
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _aware(t: datetime | None) -> datetime | None:
+    return t.replace(tzinfo=timezone.utc) if t is not None and t.tzinfo is None else t
+
+
+def make_session(session, user_id: str, kind: str = "web", seconds: int = SESSION_SECONDS) -> str:
+    token = secrets.token_urlsafe(32)
+    session.add(AuthSession(id=_digest(token), user_id=user_id, kind=kind, expires_at=now() + timedelta(seconds=seconds)))
+    session.flush()
+    return token
+
+
+def find_session(session, token: str | None) -> AuthSession | None:
+    if not token or not token.isascii() or not _TOKEN.fullmatch(token):
         return None
-    good = hmac.new(_secret(), f"{user_id}|{exp}".encode(), hashlib.sha256).hexdigest()
-    return user_id if hmac.compare_digest(sig, good) and int(exp) > time.time() else None
+    row = session.get(AuthSession, _digest(token))
+    if row is None or _aware(row.expires_at) < now():
+        return None
+    return row
+
+
+def revoke(session, user_id: str, keep: str | None = None) -> int:
+    """End every session of a person (except `keep`, the token of the current one)."""
+    q = delete(AuthSession).where(AuthSession.user_id == user_id)
+    if keep:
+        q = q.where(AuthSession.id != _digest(keep))
+    n = session.execute(q).rowcount or 0
+    session.flush()
+    return n
+
+
+def end_session(session, token: str | None) -> None:
+    if token and token.isascii() and _TOKEN.fullmatch(token):
+        session.execute(delete(AuthSession).where(AuthSession.id == _digest(token)))
+
+
+def purge_sessions(session) -> None:
+    session.execute(delete(AuthSession).where(AuthSession.expires_at < now()))
+    session.execute(delete(LoginThrottle).where(LoginThrottle.last_at < now() - timedelta(days=1)))
+    session.commit()
+
+
+# --- throttling ---------------------------------------------------------------------------------------------------
+
+def _throttle_keys(login: str, ip: str | None) -> list[str]:
+    return [f"login:{login[:120]}"] + ([f"ip:{ip[:60]}"] if ip else [])
+
+
+def throttle_check(session, keys: list[str]) -> None:
+    t = now()
+    for k in keys:
+        row = session.get(LoginThrottle, k)
+        until = _aware(row.locked_until) if row else None
+        if until and until > t:
+            wait = int((until - t).total_seconds()) + 1
+            raise CommandError(f"Too many failed sign-ins; try again in {wait} seconds.", 429, code="too_many_attempts", retry_after=wait)
+
+
+def throttle_fail(session, keys: list[str]) -> None:
+    t = now()
+    for k in keys:
+        row = session.get(LoginThrottle, k)
+        if row is None:
+            row = LoginThrottle(key=k, failures=0)
+            session.add(row)
+        elif _aware(row.last_at) < t - timedelta(hours=1):
+            row.failures = 0
+        row.failures = (row.failures or 0) + 1
+        row.last_at = t
+        free = 3 if k.startswith("login:") else 10  # an address may hold several people behind one router
+        if row.failures >= free:
+            row.locked_until = t + timedelta(seconds=min(2 ** (row.failures - free), 900))
+    session.flush()
+
+
+def throttle_ok(session, keys: list[str]) -> None:
+    for k in keys:
+        if k.startswith("login:"):
+            session.execute(delete(LoginThrottle).where(LoginThrottle.key == k))
 
 
 # --- setup and lookup ---------------------------------------------------------------------------------------
@@ -107,8 +254,7 @@ def _initial_password(session) -> None:
     """DOCS_AUTH=local: DOCS_ADMIN_LOGIN / DOCS_ADMIN_PASSWORD give that account its first password (only while it has
     none, so a password changed in Docs is never overwritten). Without any administrator who can sign in, Docs refuses
     to start: a sign-in page nobody can pass would only hide an open setup."""
-    from .config import settings
-    if settings.auth != "local":
+    if not passwords_here():
         return
     login = (os.environ.get("DOCS_ADMIN_LOGIN") or "").strip().lower()
     password = os.environ.get("DOCS_ADMIN_PASSWORD") or ""
@@ -118,43 +264,67 @@ def _initial_password(session) -> None:
             u = User(name=login, login=login, is_admin=True)
             session.add(u)
         if not u.password_hash:
-            if len(password) < 10:
-                raise SystemExit("DOCS_ADMIN_PASSWORD needs at least 10 characters.")
-            u.password_hash, u.is_admin, u.active = hash_password(password), True, True
+            if weak_password(password):
+                raise SystemExit(f"DOCS_ADMIN_PASSWORD needs at least {MIN_PASSWORD} characters.")
+            set_password(session, u, password)
+            u.is_admin, u.active = True, True
+            if os.environ.get("DOCS_ADMIN_EMAIL", "").strip():
+                u.email = os.environ["DOCS_ADMIN_EMAIL"].strip()[:200]
         session.flush()
     if not session.scalars(select(User).where(User.is_admin.is_(True), User.active.is_(True), User.password_hash.is_not(None))).first():
-        raise SystemExit("DOCS_AUTH=local needs an administrator who can sign in: set DOCS_ADMIN_LOGIN and DOCS_ADMIN_PASSWORD "
+        raise SystemExit(f"DOCS_AUTH={settings.auth} needs an administrator who can sign in: set DOCS_ADMIN_LOGIN and DOCS_ADMIN_PASSWORD "
                          "in .env (used once, while that account has no password).")
 
 
-def set_password_cli() -> None:
-    """`python -m app.auth set-password <login>`: a new password for a person (forgotten admin password)."""
+def set_password(session, user: User, password: str, must_change: bool = False) -> None:
+    if weak_password(password):
+        raise CommandError(f"The password needs at least {MIN_PASSWORD} characters.", 400, code="weak_password")
+    user.password_hash = hash_password(password)
+    user.must_change_password = must_change or None
+    from . import authelia
+    if authelia.managed():
+        user.authelia_digest = authelia.digest(password)
+
+
+def set_password_cli(argv: list[str] | None = None, read=None) -> None:
+    """`python -m app.auth set-password <login>`: a new password for a person (forgotten admin password). Ends every
+    session of that person."""
     import argparse
     import getpass
     from . import db
     ap = argparse.ArgumentParser(prog="python -m app.auth")
     ap.add_argument("command", choices=["set-password"])
     ap.add_argument("login")
-    a = ap.parse_args()
-    pw = getpass.getpass("New password (at least 10 characters): ")
-    if len(pw) < 10 or pw != getpass.getpass("Again: "):
+    a = ap.parse_args(argv)
+    read = read or getpass.getpass
+    pw = read(f"New password (at least {MIN_PASSWORD} characters): ")
+    if weak_password(pw) or pw != read("Again: "):
         raise SystemExit("Too short or not the same.")
     db.init()
     with db.SessionLocal() as session:
         u = session.scalars(select(User).where(User.login == a.login.strip().lower())).first()
         if u is None:
             raise SystemExit(f"No person with the login {a.login}.")
-        u.password_hash, u.active = hash_password(pw), True
+        set_password(session, u, pw)
+        u.active = True
+        revoke(session, u.id)
         from .service import audit
         audit(session, "cli", "user_password", None, {"login": u.login})
         session.commit()
-    print(f"Password set for {u.login}.")
+        login_name = u.login
+        from . import authelia
+        authelia.write_users(session)
+    print(f"Password set for {login_name}.")
+
+
+def first_admin(session) -> User | None:
+    return session.scalars(select(User).where(User.is_admin.is_(True)).order_by(User.created_at)).first()
 
 
 def seed(session) -> User:
     """First start: one admin person ('me') with a personal space; documents without a space go there."""
     from . import models as m
-    admin = session.scalars(select(User).where(User.is_admin.is_(True)).order_by(User.created_at)).first()
+    admin = first_admin(session)
     if admin is None:
         login = (os.environ.get("DOCS_ADMIN_LOGIN") or "me").strip().lower()
         admin = User(name="Me" if login == "me" else login, login=login, is_admin=True)
@@ -165,18 +335,162 @@ def seed(session) -> User:
     for d in session.scalars(select(m.Document).where(m.Document.space_id.is_(None))):
         d.space_id = sp.id
     session.commit()
+    from . import authelia
+    authelia.write_users(session)
     return admin
 
 
+def is_admin(session, user_id: str | None) -> bool:
+    u = session.get(User, user_id) if user_id else None
+    return bool(u and u.is_admin and u.active)
+
+
+def several_people(session) -> bool:
+    return (session.scalar(select(func.count()).select_from(User).where(User.active.is_(True))) or 0) > 1
+
+
+# --- who is asking ------------------------------------------------------------------------------------------------
+
+class Who:
+    """The person behind a request and how they came: `session` (cookie/bearer), `agent` (agent token: proposals only),
+    `service` (DOCS_SERVICE_TOKEN, another app such as the ERP), `proxy` (forward-auth headers) or `none`."""
+
+    def __init__(self, user: User, how: str, token: str | None = None, row: AuthSession | None = None):
+        self.user, self.how, self.token, self.row = user, how, token, row
+
+
+def bearer(request: Request) -> str | None:
+    h = request.headers.get("authorization", "")
+    return h[7:].strip() if h.lower().startswith("bearer ") else None
+
+
+def service_token_ok(token: str | None) -> bool:
+    from .tokens import ascii_equal
+    want = os.environ.get("DOCS_SERVICE_TOKEN", "").strip()
+    return bool(want) and len(want) >= 20 and ascii_equal(token, want)
+
+
+def _trusted_nets() -> list:
+    raw = os.environ.get("DOCS_TRUSTED_PROXIES") or os.environ.get("FORWARDED_ALLOW_IPS") or "127.0.0.1"
+    out = []
+    for item in raw.split(","):
+        item = item.strip()
+        if not item or item == "*":
+            continue
+        try:
+            out.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            continue
+    return out
+
+
+def peer_trusted(request: Request) -> bool:
+    """Did the request come straight from a trusted proxy? uvicorn (--proxy-headers) replaces the client address with
+    the one from X-Forwarded-For only for a trusted peer, and then without a port (0); a direct connection keeps its real
+    source port. So: port 0 means a trusted proxy forwarded it, otherwise the address itself must be trusted."""
+    client = request.scope.get("client")
+    if not client:
+        return False
+    host, port = client[0], client[1]
+    if port == 0:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(ip in net for net in _trusted_nets())
+
+
+def _proxy_user(session, request: Request) -> User:
+    env = os.environ.get
+    login = (request.headers.get(env("DOCS_AUTH_HEADER_USER", "Remote-User")) or "").strip().lower()[:120]
+    if not login or not login.isprintable():
+        raise CommandError("Please sign in.", 401, code="unauthenticated")
+    name = (request.headers.get(env("DOCS_AUTH_HEADER_NAME", "Remote-Name")) or "").strip()[:120]
+    email = (request.headers.get(env("DOCS_AUTH_HEADER_EMAIL", "Remote-Email")) or "").strip()[:200]
+    groups_raw = request.headers.get(env("DOCS_AUTH_HEADER_GROUPS", "Remote-Groups"))
+    groups = {g.strip() for g in re.split(r"[,|]", groups_raw or "") if g.strip()}  # Authelia: "a,b"; Authentik: "a|b"
+    from . import authelia
+    managed = authelia.managed()
+    admin_group = env("DOCS_AUTH_ADMIN_GROUP", "docs-admins").strip()
+    u = session.scalars(select(User).where(User.login == login)).first()
+    changed = False
+    if u is None:
+        if managed or env("DOCS_AUTH_PROXY_AUTOCREATE", "1").strip() == "0":
+            raise CommandError("This person is not set up in Docs.", 403, code="unknown_user")
+        u = User(name=name or login, login=login, is_admin=False, email=email or None)
+        session.add(u)
+        session.flush()
+        personal_space(session, u)
+        from .service import audit
+        audit(session, "proxy", "user_create", None, {"login": login})
+        changed = True
+    if not u.active:
+        raise CommandError("This account is switched off.", 403, code="inactive")
+    if managed:  # Docs is the source of truth: name, mail and the admin flag come from Docs, not from the headers
+        return u
+    if name and u.name != name:
+        u.name, changed = name, True
+    if email and u.email != email:
+        u.email, changed = email, True
+    if admin_group and admin_group in groups and not u.is_admin:
+        u.is_admin, changed = True, True
+    elif u.is_admin and admin_group not in groups:  # left the admin group at the sign-in service
+        others = session.scalar(select(func.count()).select_from(User).where(User.is_admin.is_(True), User.active.is_(True), User.id != u.id))
+        if others:
+            u.is_admin, changed = False, True
+        else:
+            log.warning("%s is no longer in %s at the sign-in service but stays administrator: the last active one", login, admin_group)
+    if changed:
+        session.commit()
+    return u
+
+
+def _proxy_header(request: Request) -> bool:
+    return bool((request.headers.get(os.environ.get("DOCS_AUTH_HEADER_USER", "Remote-User")) or "").strip())
+
+
+def cookies_here() -> bool:
+    """Docs' own sessions (login card): DOCS_AUTH=local, and Authelia managed by Docs."""
+    from . import authelia
+    return settings.auth == "local" or authelia.managed()
+
+
+def who(session, request: Request | None) -> Who:
+    """Who is asking:
+    1. DOCS_SERVICE_TOKEN as bearer: another app (the ERP), acting for the first administrator
+    2. a bearer session token (the agent's short-lived token, API clients)
+    3. the forward-auth headers, when a service is in front (DOCS_AUTH_PROXY) and the request comes from one of
+       DOCS_TRUSTED_PROXIES; from any other address the headers are ignored
+    4. the session cookie of the login card
+    Without sign-in (DOCS_AUTH=none) always the first admin."""
+    if request is None:
+        return Who(first_admin(session), "none")
+    from . import authelia
+    tok = bearer(request)
+    if tok and service_token_ok(tok):
+        return Who(first_admin(session), "service")
+    if tok:
+        row = find_session(session, tok)
+        user = session.get(User, row.user_id) if row is not None else None
+        if user is None or not user.active:
+            raise CommandError("Please sign in.", 401, code="unauthenticated")
+        return Who(user, "agent" if row.kind == "agent" else "session", tok, row)
+    if authelia.proxy_mode() != "off" and _proxy_header(request) and peer_trusted(request):
+        return Who(_proxy_user(session, request), "proxy")
+    cookie = request.cookies.get(COOKIE) if cookies_here() else None
+    if cookie:
+        row = find_session(session, cookie)
+        user = session.get(User, row.user_id) if row is not None else None
+        if user is not None and user.active:
+            return Who(user, "agent" if row.kind == "agent" else "session", cookie, row)
+    if settings.auth == "none":
+        return Who(first_admin(session), "none")
+    raise CommandError("Please sign in.", 401, code="unauthenticated")
+
+
 def current_user(session, request: Request | None) -> User:
-    """Who is asking. Without sign-in (DOCS_AUTH=none) always the first admin."""
-    if settings.auth == "none" or request is None:
-        return session.scalars(select(User).where(User.is_admin.is_(True)).order_by(User.created_at)).first()
-    uid = read_session(request.cookies.get(COOKIE))
-    user = session.get(User, uid) if uid else None
-    if user is None or not user.active:
-        raise CommandError("Please sign in.", 401)
-    return user
+    return who(session, request).user
 
 
 def readable(session, user_id: str | None) -> list[str]:
@@ -198,7 +512,8 @@ def require(ctx: Context, space_id: str | None, write: bool) -> None:
         return
     allowed = writable(ctx.session, ctx.user_id) if write else readable(ctx.session, ctx.user_id)
     if space_id not in allowed:
-        raise CommandError("Not allowed for this space." if write else "Document not found.", 403 if write else 404)
+        raise CommandError("Not allowed for this space." if write else "Document not found.", 403 if write else 404,
+                           code="forbidden" if write else "not_found")
 
 
 def default_space(ctx: Context, wanted: str | None = None) -> str:
@@ -208,13 +523,6 @@ def default_space(ctx: Context, wanted: str | None = None) -> str:
     if ctx.user_id is None:
         return personal_space(ctx.session, seed(ctx.session)).id
     return personal_space(ctx.session, ctx.session.get(User, ctx.user_id)).id
-
-
-def _admin(ctx: Context) -> User:
-    u = ctx.session.get(User, ctx.user_id) if ctx.user_id else None
-    if u is None or not u.is_admin:
-        raise CommandError("Only an administrator may do this.", 403)
-    return u
 
 
 # --- schemas -------------------------------------------------------------------------------------------------------
@@ -232,16 +540,20 @@ class MeOut(s.BaseModel):
     name: str
     login: str
     is_admin: bool
-    auth: str
+    auth: str = s.Field(description="none | local | proxy")
+    via: str = s.Field("none", description="How this request was signed in: session (login card) | proxy (sign-in service) | none")
     spaces: list[SpaceOut]
-    has_2fa: bool = False
-    require_2fa: bool = False
+    must_change_password: bool = False
+    auth_provider: str | None = s.Field(None, description="DOCS_AUTH=proxy: authelia (people managed in Docs) | external; else null")
+    auth_portal_url: str | None = s.Field(None, description="The sign-in service's own page (second factor, devices), DOCS_AUTH_PORTAL_URL")
+    several_people: bool = s.Field(False, description="More than one active person: shared master data is admin-only")
 
 
 class UserIn(s.BaseModel):
     id: str | None = None
     name: str
     login: str
+    email: str | None = s.Field(None, description="Mail address (DOCS_AUTH_PROVIDER=authelia: for its confirmation codes)")
     password: str | None = s.Field(None, description="Write only")
     is_admin: bool = False
     active: bool = True
@@ -251,9 +563,11 @@ class UserOut(s.BaseModel):
     id: str
     name: str
     login: str
+    email: str | None = None
     is_admin: bool
     active: bool
     has_password: bool
+    must_change_password: bool = False
 
 
 class UserList(s.BaseModel):
@@ -287,13 +601,30 @@ def _space_out(session, sp: Space, user_id: str | None) -> SpaceOut:
     return SpaceOut(id=sp.id, name=sp.name, kind=sp.kind, access=access, members=members)
 
 
-def me_out(session, user: User) -> MeOut:
+def me_out(session, user: User, via: str = "none") -> MeOut:
     ids = readable(session, user.id)
     spaces = [_space_out(session, session.get(Space, i), user.id) for i in ids]
     spaces.sort(key=lambda x: (x.access != "owner", x.kind != "personal", x.name.lower()))
-    from . import twofactor
-    return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces,
-                 has_2fa=twofactor.has_second(session, user.id), require_2fa=twofactor.required() and settings.auth == "local")
+    from . import authelia
+    return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces, via=via,
+                 must_change_password=bool(user.must_change_password) and passwords_here(),
+                 auth_provider=authelia.provider(), auth_portal_url=authelia.portal_url() if authelia.provider() else None,
+                 several_people=several_people(session))
+
+
+def passwords_here() -> bool:
+    """Docs keeps the passwords: local sign-in, or Authelia managed by Docs."""
+    from . import authelia
+    return settings.auth == "local" or authelia.managed()
+
+
+def via_of(how: str) -> str:
+    return {"session": "session", "agent": "session", "proxy": "proxy"}.get(how, "none")
+
+
+def _user_out(u: User) -> UserOut:
+    return UserOut(id=u.id, name=u.name, login=u.login, email=u.email, is_admin=u.is_admin, active=u.active, has_password=bool(u.password_hash),
+                   must_change_password=bool(u.must_change_password))
 
 
 # --- commands ---------------------------------------------------------------------------------------------------------
@@ -301,39 +632,48 @@ def me_out(session, user: User) -> MeOut:
 @command("me", "The asking person and the spaces they may read or write", input=s.Empty, output=MeOut, method="GET", path="/me")
 def me(ctx: Context, p: s.Empty) -> MeOut:
     user = ctx.session.get(User, ctx.user_id) if ctx.user_id else seed(ctx.session)
-    return me_out(ctx.session, user)
+    return me_out(ctx.session, user, via_of(ctx.how))
 
 
-@command("user.list", "People (administrators only)", input=s.Empty, output=UserList, method="GET", path="/users")
+@command("user.list", "People (administrators only)", input=s.Empty, output=UserList, method="GET", path="/users", admin=True)
 def list_users(ctx: Context, p: s.Empty) -> UserList:
-    _admin(ctx)
-    return UserList(items=[UserOut(id=u.id, name=u.name, login=u.login, is_admin=u.is_admin, active=u.active, has_password=bool(u.password_hash))
-                           for u in ctx.session.scalars(select(User).order_by(User.name))])
+    return UserList(items=[_user_out(u) for u in ctx.session.scalars(select(User).order_by(User.name))])
 
 
-@command("user.save", "Create or change a person; each person gets a personal space", input=UserIn, output=UserOut,
-         method="POST", path="/users", kind="propose")
+@command("user.save", "Create or change a person; each person gets a personal space. A password set here for someone "
+         "else is a one-time password: they choose their own at the next sign-in", input=UserIn, output=UserOut,
+         method="POST", path="/users", kind="propose", admin=True)
 def save_user(ctx: Context, p: UserIn) -> UserOut:
-    _admin(ctx)
     from .service import audit
+    from . import authelia
+    external = settings.auth == "proxy" and authelia.provider() == "external"  # only the service in front, no login card
+    if external and (not p.id or p.password):
+        raise CommandError("People and their passwords come from the sign-in service in front of Docs (DOCS_AUTH=proxy).", 409,
+                           code="proxy_auth")
     u = ctx.session.get(User, p.id) if p.id else User()
     if p.id and u is None:
         raise CommandError("Person not found.", 404)
     other = ctx.session.scalars(select(User).where(User.login == p.login.strip().lower(), User.id != (p.id or ""))).first()
     if other:
         raise CommandError("This login is taken.", 409)
-    u.name, u.login, u.is_admin, u.active = p.name.strip()[:120], p.login.strip().lower()[:120], p.is_admin, p.active
+    was_active = bool(p.id) and u.active
+    u.name, u.is_admin, u.active = p.name.strip()[:120], p.is_admin, p.active
+    if p.email is not None:
+        u.email = p.email.strip()[:200] or None
+    if not external:  # with an external sign-in service the login is the name there
+        u.login = p.login.strip().lower()[:120]
     if p.password:
-        if len(p.password) < 10:
-            raise CommandError("The password needs at least 10 characters.")
-        u.password_hash = hash_password(p.password)
+        set_password(ctx.session, u, p.password, must_change=bool(p.id) and p.id != ctx.user_id)
     ctx.session.add(u)
     ctx.session.flush()
     if not ctx.session.scalars(select(User).where(User.is_admin.is_(True), User.active.is_(True))).first():
         raise CommandError("At least one active administrator has to stay.", 409)
+    if p.id and p.id != ctx.user_id and (p.password or (was_active and not u.active)):
+        revoke(ctx.session, u.id)  # also when switched off: the Docs sessions end at once (Authelia: disabled in its file)
     personal_space(ctx.session, u).name = u.name
     audit(ctx.session, ctx.actor, "user_save", None, {"login": u.login, "admin": u.is_admin, "password_changed": bool(p.password)})
-    return UserOut(id=u.id, name=u.name, login=u.login, is_admin=u.is_admin, active=u.active, has_password=bool(u.password_hash))
+    authelia.write_users(ctx.session)
+    return _user_out(u)
 
 
 @command("entity.save", "Create or rename an entity (household, company, club); the creator becomes a writing member",
@@ -357,6 +697,13 @@ def save_entity(ctx: Context, p: EntityIn) -> SpaceOut:
     return _space_out(ctx.session, sp, ctx.user_id)
 
 
+def may_share(session, sp: Space, user_id: str | None) -> bool:
+    if user_id is None:
+        return True
+    owner = sp.kind == "personal" and sp.owner_id == user_id
+    return owner or is_admin(session, user_id) or (sp.kind == "entity" and sp.id in writable(session, user_id))
+
+
 @command("space.member", "Give a person read or write access to a space (an entity or a personal space), or remove it",
          input=MemberIn, output=SpaceOut, method="POST", path="/spaces/{id}/members", kind="propose")
 def set_member(ctx: Context, p: MemberIn) -> SpaceOut:
@@ -364,10 +711,8 @@ def set_member(ctx: Context, p: MemberIn) -> SpaceOut:
     sp = ctx.session.get(Space, p.id)
     if sp is None:
         raise CommandError("Space not found.", 404)
-    me_user = ctx.session.get(User, ctx.user_id) if ctx.user_id else None
-    owner = sp.kind == "personal" and sp.owner_id == ctx.user_id
-    if not (owner or (me_user and me_user.is_admin) or (sp.kind == "entity" and sp.id in writable(ctx.session, ctx.user_id))):
-        raise CommandError("Only the owner, a writing member or an administrator may share this space.", 403)
+    if not may_share(ctx.session, sp, ctx.user_id):
+        raise CommandError("Only the owner, a writing member or an administrator may share this space.", 403, code="forbidden")
     if ctx.session.get(User, p.user_id) is None:
         raise CommandError("Person not found.", 404)
     if sp.kind == "personal" and sp.owner_id == p.user_id:
@@ -388,12 +733,43 @@ def set_member(ctx: Context, p: MemberIn) -> SpaceOut:
     return _space_out(ctx.session, sp, ctx.user_id)
 
 
-def login(session, p: LoginIn) -> User:
-    u = session.scalars(select(User).where(User.login == p.login.strip().lower(), User.active.is_(True))).first()
-    if u is None or not check_password(p.password, u.password_hash):
-        time.sleep(0.5)
-        raise CommandError("Login or password wrong.", 401)
+def login(session, p: LoginIn, ip: str | None = None) -> User:
+    """Password check with throttling per login and address. Unknown logins cost the same time as known ones.
+    A failure is committed before the error is raised (so it counts even though the request fails)."""
+    name = p.login.strip().lower()[:120]
+    keys = _throttle_keys(name, ip)
+    throttle_check(session, keys)
+    u = session.scalars(select(User).where(User.login == name, User.active.is_(True))).first()
+    if u is None or not u.password_hash:
+        _burn(p.password)
+        ok = False
+    else:
+        ok = check_password(p.password, u.password_hash)
+    if not ok:
+        throttle_fail(session, keys)
+        session.commit()
+        raise CommandError("Login or password wrong.", 401, code="bad_login")
+    throttle_ok(session, keys)
+    if needs_rehash(u.password_hash):
+        u.password_hash = hash_password(p.password)
+    from . import authelia
+    if authelia.managed() and not u.authelia_digest:  # people from before Authelia: their password goes there at sign-in
+        u.authelia_digest = authelia.digest(p.password)
+        session.flush()
+        authelia.write_users(session)
+    session.flush()
     return u
+
+
+def verify_own_password(session, user: User, password: str, ip: str | None = None) -> None:
+    """For changes that need the password again (own password change, resetting someone else's): throttled like sign-in."""
+    keys = _throttle_keys(user.login, ip)
+    throttle_check(session, keys)
+    if not check_password(password or "", user.password_hash):
+        throttle_fail(session, keys)
+        session.commit()
+        raise CommandError("The password is wrong.", 403, code="bad_password")
+    throttle_ok(session, keys)
 
 
 def new_token() -> str:

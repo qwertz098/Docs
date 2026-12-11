@@ -12,6 +12,10 @@ class IdIn(BaseModel):
     id: str = Field(description="Document id")
 
 
+class NoContent(BaseModel):
+    """Output of commands that answer HTTP 204 (nothing in the body)."""
+
+
 class Ok(BaseModel):
     ok: bool = True
     message: str | None = None
@@ -266,6 +270,9 @@ class ProposalOut(BaseModel):
     actor: str
     status: str
     created_at: datetime
+    document_id: str | None = None
+    document_title: str | None = None
+    space_id: str | None = None
     message: str = "Proposal recorded; a person confirms it in Docs."
 
 
@@ -290,7 +297,8 @@ class AuditOut(BaseModel):
 
 class AuditList(BaseModel):
     items: list[AuditOut]
-    chain_ok: bool
+    chain_ok: bool = Field(description="Result of the last integrity run (the chain is checked there, not on every list)")
+    chain_checked_at: str | None = None
 
 
 class AuditIn(BaseModel):

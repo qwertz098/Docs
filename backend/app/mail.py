@@ -149,6 +149,9 @@ def _guard() -> None:
 # --- connection --------------------------------------------------------------------------------------------
 
 def connect(b: m.Mailbox):
+    from sqlalchemy.orm import object_session
+    from .net import check_host
+    check_host(b.host, object_session(b))  # no internal hosts unless allowed (S14), checked again at every connection
     try:
         cls = imaplib.IMAP4_SSL if b.security == "ssl" else imaplib.IMAP4
         conn = cls(b.host, b.port, timeout=30)
@@ -215,7 +218,16 @@ def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
         raise CommandError("Encryption: ssl, starttls or none.")
     if not p.name.strip() or not p.host.strip() or not p.folder.strip():
         raise CommandError("Please enter name, server and folder.")
+    from . import auth
+    from .net import check_host
     b = _box(ctx.session, p.id) if p.id else m.Mailbox()
+    if p.id:
+        auth.require(ctx, b.space_id, write=True)  # S1: only who may write in its space changes a mailbox
+        moved = (b.host, b.port, b.security, b.username or None) != (p.host.strip(), p.port or (993 if p.security == "ssl" else 143),
+                                                                    p.security, (p.username or "").strip() or None)
+        if moved and b.password_enc and not p.password:
+            raise CommandError("The server changed: please enter the password again.", 400, code="password_required")
+    check_host(p.host.strip(), ctx.session)
     b.name, b.host, b.security = p.name.strip(), p.host.strip(), p.security
     b.port = p.port or (993 if p.security == "ssl" else 143)
     b.username, b.folder = (p.username or "").strip() or None, p.folder.strip()
@@ -236,8 +248,10 @@ def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
 @command("mailbox.delete", "Delete a mailbox (stored documents stay)", input=MailboxIdIn, output=s.Ok, method="DELETE",
          path="/mailboxes/{id}", kind="propose")
 def delete_box(ctx: Context, p: MailboxIdIn) -> s.Ok:
+    from . import auth
     from .service import audit
     b = _box(ctx.session, p.id)
+    auth.require(ctx, b.space_id, write=True)
     ctx.session.delete(b)
     audit(ctx.session, ctx.actor, "mailbox_delete", None, {"name": b.name})
     return s.Ok()
@@ -305,16 +319,30 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                 if b.store_mail:
                     docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail", title=subject,
                                               space_id=b.space_id), "mail"))
+                dropped = []
                 for i, att in enumerate(msg.iter_attachments(), 1):
                     data_att = att.get_payload(decode=True) or b""
-                    if not data_att or len(data_att) > MAX_ATTACHMENT:
-                        continue
                     name = att.get_filename() or f"attachment{i}"
+                    if not data_att:
+                        continue
+                    if len(data_att) > MAX_ATTACHMENT:
+                        dropped.append(f"{name}: larger than {MAX_ATTACHMENT // 2**20} MB")
+                        continue
                     try:
                         docs.append((add_document(ctx.session, data_att, name, att.get_content_type(), ctx.actor, source="mail",
                                                   space_id=b.space_id), "attachment"))
                     except CommandError as exc:
-                        stats.errors.append(f"{subject}: {exc}")
+                        if exc.status == 409:  # already stored: nothing lost
+                            continue
+                        dropped.append(f"{name}: {exc}")
+                        stats.errors.append(f"{subject}: {exc}"[:300])
+                if dropped:
+                    stats.failed += 1  # W7: refused or quarantined attachments count as errors (last_error shows them)
+                if not docs and dropped:  # nothing stored: keep the mail itself so the text and the note are not lost
+                    docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail",
+                                              title=subject, space_id=b.space_id), "mail"))
+                from . import inbox as _inbox
+                _inbox.note_mail([d for d, _ in docs], msg, dropped, with_text=not b.store_mail)
                 from . import inbox
                 icfg = inbox.settings_of(ctx.session)
                 local = (inbox.addresses_for(icfg, msg) or [None])[0]
@@ -395,10 +423,5 @@ def push_tags(session, doc: m.Document, added: list[str], removed: list[str]) ->
 
 
 def due_boxes(session) -> list[m.Mailbox]:
-    now = datetime.now(timezone.utc)
-    out = []
-    for b in session.scalars(select(m.Mailbox).where(m.Mailbox.enabled.is_(True))):
-        last = b.last_run_at.replace(tzinfo=timezone.utc) if b.last_run_at and b.last_run_at.tzinfo is None else b.last_run_at
-        if last is None or (now - last).total_seconds() >= b.interval_min * 60:
-            out.append(b)
-    return out
+    from .schedule import interval_due
+    return [b for b in session.scalars(select(m.Mailbox).where(m.Mailbox.enabled.is_(True))) if interval_due(b.last_run_at, b.interval_min)]
