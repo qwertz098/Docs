@@ -247,6 +247,8 @@ def revoke(session, user_id: str, keep: str | None = None, keep_proxy: str | Non
     if keep:
         q = q.where(AuthSession.id != _digest(keep))
     n = session.execute(q).rowcount or 0
+    from . import devices
+    devices.revoke_all(session, user_id)  # connected desktop apps end too (after a password reset above all)
     u = session.get(User, user_id)
     if u is not None:
         u.sessions_valid_since = now()  # the sessions Docs saw so far stay recorded: their first sight is older now
@@ -266,6 +268,8 @@ def purge_sessions(session) -> None:
     session.execute(delete(AuthSession).where(AuthSession.expires_at < now()))
     session.execute(delete(LoginThrottle).where(LoginThrottle.last_at < now() - timedelta(days=1)))
     session.execute(delete(ProxySeen).where(ProxySeen.first_at < now() - timedelta(days=PROXY_SEEN_DAYS)))
+    from . import devices
+    devices.purge(session)
     session.commit()
     from . import authelia
     authelia.retry_pending()
@@ -457,7 +461,8 @@ def several_people(session) -> bool:
 
 class Who:
     """The person behind a request and how they came: `session` (cookie/bearer), `agent` (agent token: proposals only),
-    `service` (DOCS_SERVICE_TOKEN, another app such as the ERP), `proxy` (forward-auth headers) or `none`."""
+    `service` (DOCS_SERVICE_TOKEN, another app such as the ERP), `proxy` (forward-auth headers), `device` (a connected
+    desktop app: only devices.DEVICE_PATHS) or `none`."""
 
     def __init__(self, user: User, how: str, token: str | None = None, row: AuthSession | None = None):
         self.user, self.how, self.token, self.row = user, how, token, row
@@ -641,6 +646,7 @@ def cookies_here() -> bool:
 def who(session, request: Request | None) -> Who:
     """Who is asking:
     1. DOCS_SERVICE_TOKEN as bearer: another app (the ERP), acting for the first administrator
+    1b. a device token (dsk_…) of a connected desktop app: only the device routes (devices.py)
     2. a bearer session token (the agent's short-lived token, API clients)
     3. the forward-auth headers, when a service is in front (DOCS_AUTH_PROXY) and the request comes from one of
        DOCS_TRUSTED_PROXIES; from any other address the headers are ignored
@@ -652,6 +658,15 @@ def who(session, request: Request | None) -> Who:
     tok = bearer(request)
     if tok and service_token_ok(tok):
         return Who(_first_admin(session), "service")
+    from . import devices
+    if tok and devices.is_device_token(tok):  # a connected desktop app: only the device routes, only its own space
+        dev = devices.find(session, tok)
+        user = session.get(User, dev.user_id) if dev is not None else None
+        if dev is None or user is None or not user.active:
+            raise CommandError("This desktop app is no longer connected.", 401, code="device_revoked")
+        if request.url.path not in devices.DEVICE_PATHS:
+            raise CommandError("A desktop app may only put files into your space.", 403, code="device_scope")
+        return Who(user, "device", tok)
     if tok:
         row = find_session(session, tok)
         user = session.get(User, row.user_id) if row is not None else None
