@@ -484,5 +484,6 @@
   "zoomOut": "Verkleinern",
   "zoomFit": "Auf Breite",
   "pagesCount": "{0, plural, one {# Seite} other {# Seiten}}",
-  "close": "Schließen"
+  "close": "Schließen",
+  "status": "Status"
 }

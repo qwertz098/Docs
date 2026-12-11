@@ -151,12 +151,16 @@ function Shell() {
             <Icon d={icon} size={18} /><span className="label">{label}</span>{n ? <b className="badge">{n}</b> : null}
           </NavLink>
         ))}
-        <div className="settings-row">
-          <NavLink to="/settings" title={narrow ? t('settings') : undefined} className={({ isActive }) => `grow ${isActive ? 'active' : ''}`}>
+        <div className="side-bottom">
+          <NavLink to="/settings" title={narrow ? t('settings') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon d={ICON.settings} size={18} /><span className="label">{t('settings')}</span>
           </NavLink>
-          <NavLink to="/help" className="btn ghost sm" title={t('help')} aria-label={t('help')}><Icon d={ICON.help} size={16} /></NavLink>
-          <button className="btn ghost sm" aria-expanded={showInfo} aria-label={t('statusLines')} title={t('statusLines')} onClick={() => setShowInfo(!showInfo)}><Icon d={ICON.info} size={16} /></button>
+          <NavLink to="/help" title={narrow ? t('help') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
+            <Icon d={ICON.help} size={18} /><span className="label">{t('help')}</span>
+          </NavLink>
+          <button type="button" className={showInfo ? 'on' : ''} aria-pressed={showInfo} title={t('statusLines')} onClick={() => setShowInfo(!showInfo)}>
+            <Icon d={ICON.info} size={18} /><span className="label">{t('status')}</span>
+          </button>
         </div>
         <div className="sysinfo">
           {info && showInfo && !narrow && <>
@@ -169,8 +173,8 @@ function Shell() {
           </>}
           {waiting > 0 && <div className="warn">{t('queueWaiting', waiting)}</div>}
         </div>
-        <button className="side-toggle" aria-label={narrow ? t('sideExpand') : t('sideCollapse')} title={narrow ? t('sideExpand') : t('sideCollapse')} onClick={() => setNarrow(!narrow)}>
-          <Icon d={narrow ? ICON.expand : ICON.collapse} size={16} /><span className="label">{t('sideCollapse')}</span>
+        <button type="button" className="side-toggle" aria-label={narrow ? t('sideExpand') : t('sideCollapse')} title={narrow ? t('sideExpand') : t('sideCollapse')} onClick={() => setNarrow(!narrow)}>
+          <Icon d={narrow ? ICON.expand : ICON.collapse} size={18} /><span className="label">{t('sideCollapse')}</span>
         </button>
       </nav>
       <main className="main">

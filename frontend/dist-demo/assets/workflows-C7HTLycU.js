@@ -1,0 +1,9 @@
+var e=`# Flujos de trabajo y tareas
+
+Los flujos de trabajo son una caja de herramientas: **cuando** ocurre algo **y** se cumplen las condiciones, **entonces** se ejecutan acciones. Configúralos en [Ajustes › Flujos de trabajo](/settings/workflows).
+
+- **Desencadenantes:** llega un documento, se archiva, se pone una etiqueta, se acerca una fecha, un ritmo (a diario, semanalmente, mensualmente), un botón.
+- **Acciones:** añadir o quitar etiquetas, rellenar un campo (por ejemplo today, today+14, la sugerencia), recordar, escribir en el registro.
+- Los **botones** (por ejemplo «Pagado») aparecen en cada documento al que se ajustan sus condiciones, también como enlace en los recordatorios.
+- Plantillas de serie: *Detectar factura, Recordar antes del vencimiento, Pagado*; desactivadas *Documentos sin procesar* y *Destruir papel*.
+`;export{e as default};

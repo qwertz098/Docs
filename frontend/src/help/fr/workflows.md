@@ -1,0 +1,8 @@
+# Automatisations et tâches
+
+Les automatisations sont une boîte à outils : **quand** quelque chose se produit **et** que des conditions sont remplies, **alors** des actions s’exécutent. Configurez-les sous [Paramètres › Automatisations](/settings/workflows).
+
+- **Déclencheurs :** un document arrive, est classé, une étiquette est ajoutée, une date approche, un rythme (chaque jour, chaque semaine, chaque mois), un bouton.
+- **Actions :** ajouter ou retirer des étiquettes, renseigner un champ (par exemple today, today+14, la suggestion), rappeler, noter dans le journal.
+- Les **boutons** (par exemple « Payé ») apparaissent sur chaque document auquel leurs conditions s’appliquent – aussi sous forme de lien dans les rappels.
+- Modèles d’origine : *Reconnaître une facture, Rappeler avant l’échéance, Payé* ; désactivés : *Documents non traités* et *Détruire le papier*.
