@@ -29,13 +29,14 @@ RUN /opt/venv/bin/python scripts/check_licenses.py /opt/venv/bin/python \
  && touch /licences-checked
 
 FROM python:3-slim AS runtime
-# Tesseract (Apache-2.0) for light OCR on small machines; German and English data. rclone (MIT) for backups to
-# WebDAV, OneDrive/SharePoint, S3, SFTP and encrypted remotes.
+# Tesseract (Apache-2.0) for light OCR on small machines; German and English data. More languages are loaded at run
+# time into /tessdata (DOCS_OCR_LANGS, Compose service tessdata-fetch, app/tessdata.py), not built in. rclone (MIT)
+# for backups to WebDAV, OneDrive/SharePoint, S3, SFTP and encrypted remotes.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng rclone \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home /data docs \
- && mkdir -p /data /backups /import && chown docs /data /backups
+ && mkdir -p /data /backups /import /tessdata && chown docs /data /backups /tessdata
 COPY --from=build /opt/venv /opt/venv
 # Licence of Docs and the notices of every third-party component (scripts/third_party_notices.py)
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/docs/
@@ -43,7 +44,7 @@ COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/docs/
 COPY --from=licences /licences-checked /usr/share/doc/docs/
 COPY backend/app /app/app
 COPY --from=web /web/dist /app/web
-ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 DOCS_DATA_DIR=/data DOCS_WEB_DIR=/app/web
+ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 DOCS_DATA_DIR=/data DOCS_WEB_DIR=/app/web DOCS_TESSDATA_DIR=/tessdata
 WORKDIR /app
 USER docs
 EXPOSE 8080

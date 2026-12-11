@@ -58,12 +58,13 @@ def check(data: bytes, filename: str, content_type: str | None) -> filecheck.Che
     return res
 
 
-def read(data: bytes, filename: str, content_type: str) -> dict:
+def read(data: bytes, filename: str, content_type: str, lang: str | None = None) -> dict:
+    """`lang`: the language to expect for text recognition (reading.languages)."""
     from . import reading
     if not enabled():
-        return reading.read(data, filename, content_type)
+        return reading.read(data, filename, content_type, lang)
     try:
-        return _call("read", data, filename, content_type)
+        return _call("read", data, filename, content_type, opt=lang or "")
     except SandboxUnavailable as exc:
         return {"text": "", "source": "none", "pages": None, "notes": [f"The sandbox could not read the file ({exc})."]}
 

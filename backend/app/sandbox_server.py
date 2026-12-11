@@ -47,7 +47,7 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
         return filecheck.check(data, filename, content_type).as_dict()
     if op == "read":
         from . import reading
-        return reading.read(data, filename, content_type)
+        return reading.read(data, filename, content_type, opt or None)  # opt: the language to expect
     if op == "thumbnail":
         from . import reading
         t = reading.thumbnail(data, content_type)

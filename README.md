@@ -347,6 +347,19 @@ Docs" on, the agent reaches Docs' MCP tools through a second socket that takes o
 asking person, changes only as proposals). Without Compose (development, `start.bat`) the agent runs as a child
 process of Docs with its home in the data folder; Docs logs that this is less isolated.
 
+**Text recognition languages.** Tesseract in the image reads German and English. More languages are loaded at the
+start, not built in: name them in `DOCS_OCR_LANGS` (for example `fra spa ita chi_sim jpn`; the names are those of
+[tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast)), and the one-shot service `tessdata-fetch` downloads
+them from the official repository `tesseract-ocr/tessdata_fast`, tag 4.1.0 (Apache-2.0; the fast models Debian ships
+for German and English too, 1–8 MB each, quick on small machines; checksums checked for the common languages) into
+the volume `tessdata`, which Docs and the sandbox read. Files already there are not loaded again; if a download fails,
+Docs starts anyway and Status shows what is missing. Administrators can also install and remove languages in
+Settings › Administration › Text recognition languages (the same checked list and source, as a background download;
+German and English always stay). Each document is read in its language: the language of its text
+layer, else the language of the person who brings it (or the country of the installation for mail and folders), plus
+English – and if the first page turns out to be in another installed language, Docs reads it again with that one.
+`DOCS_OCR_LANGUAGES=deu+fra` fixes the list instead. Status shows the installed languages.
+
 ## Configuration
 
 Everything is in [`.env.example`](.env.example) with comments. The most used:
@@ -372,6 +385,9 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 | `DOCS_INTAKE_BIND` | `127.0.0.1` | the intake port itself; open it directly only on purpose |
 | `DOCS_DATABASE_URL` | SQLite | `postgresql://docs:…@db:5432/docs` |
 | `DOCS_OCR` / `DOCS_OCR_URL` | `auto` | Tesseract, AI reader, or off |
+| `DOCS_OCR_LANGS` | – | more Tesseract languages, loaded at the start (`fra spa ita chi_sim jpn` …; German and English are built in) |
+| `DOCS_OCR_LANGUAGES` | automatic | a fixed Tesseract language list for every page (`deu+fra`) |
+| `DOCS_TESSDATA_URL` / `DOCS_TESSDATA_HTTPS_PROXY` | tessdata_fast 4.1.0 | a mirror (https) / a proxy for that download |
 | `DOCS_LLM_URL` / `DOCS_EMBED_URL` | – | language model and embeddings |
 | `DOCS_SANDBOX_URL` / `DOCS_SANDBOX_TOKEN` | – | check every file from outside in the sandbox |
 | `DOCS_INBOX_TOKEN` / `DOCS_INBOX_DOMAIN` / `DOCS_INTAKE_URL` | – | intake port and mail receiver |
