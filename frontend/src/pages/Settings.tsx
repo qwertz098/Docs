@@ -9,7 +9,9 @@ import { HelpLink } from '../components/HelpLink'
 import { ErrorBox, Load, NotFound } from '../components/Load'
 import { http } from '../lib/http'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
-import { canSignOut, loadMe, logout, managesPasswords, proxyMode, useMe, viaSession } from '../lib/session'
+import { canSignOut, loadMe, managesPasswords, proxyMode, useMe, viaSession } from '../lib/session'
+import { signOut } from '../lib/signout'
+import { useUnsaved } from '../lib/unsaved'
 import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
 import { fmtDate, getLang, LANGUAGES, languageName, setLang, t, tMaybe, type Key } from '../i18n'
 import { FilingPage } from './Filing'
@@ -67,11 +69,13 @@ export function SettingsPage() {
 function PeopleSettings() {
   const me = useMe()
   const users = useLoad(async () => (await api.users()).items, [])
-  const [nu, setNu] = useState({ name: '', login: '', password: '', email: '' })
+  const [nu, setNu] = useState({ name: '', login: '', password: '', email: '', admin_password: '' })
   const [reset, setReset] = useState<User | null>(null)
   const [busy, run] = useBusy()
   const managed = managesPasswords(me)
   const external = proxyMode(me) === 'external'
+  const authelia = proxyMode(me) === 'authelia'
+  useUnsaved(!!(nu.name || nu.login || nu.password || nu.email))
   const save = (u: User, change: Partial<User>, undoText: string) => run(async () => {
     await api.saveUser({ id: u.id, name: u.name, login: u.login, is_admin: u.is_admin, active: u.active, ...change })
     users.reload()
@@ -93,15 +97,16 @@ function PeopleSettings() {
         ))}
       </>}</Load>
       {!external && (
-        <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveUser({ name: nu.name, login: nu.login, password: nu.password || undefined, email: nu.email || undefined }); setNu({ name: '', login: '', password: '', email: '' }); users.reload() }, t('saved')) }}>
+        <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveUser({ name: nu.name, login: nu.login, password: nu.password || undefined, admin_password: nu.password ? nu.admin_password : undefined, email: nu.email || undefined }); setNu({ name: '', login: '', password: '', email: '', admin_password: '' }); users.reload() }, t('saved')) }}>
           <input className="field" style={{ width: 160 }} placeholder={t('name')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} aria-label={t('name')} />
           <input className="field" style={{ width: 140 }} placeholder={t('user')} value={nu.login} onChange={e => setNu({ ...nu, login: e.target.value })} aria-label={t('user')} />
-          <input className="field" style={{ width: 200 }} type="email" placeholder={t('email')} value={nu.email} onChange={e => setNu({ ...nu, email: e.target.value })} aria-label={t('email')} />
+          <input className="field" style={{ width: 200 }} type="email" required={authelia} placeholder={authelia ? `${t('email')} *` : t('email')} title={authelia ? t('rvEmailForAuthelia') : undefined} value={nu.email} onChange={e => setNu({ ...nu, email: e.target.value })} aria-label={t('email')} />
           {managed && <input className="field" style={{ width: 180 }} type="password" autoComplete="new-password" placeholder={t('passwordOneTimeNew')} title={t('passwordOneTimeNew')} value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} aria-label={t('password')} />}
-          <button className="btn" disabled={busy || !nu.name || !nu.login}>{t('create')}</button>
+          {managed && nu.password && <input className="field" style={{ width: 180 }} type="password" autoComplete="current-password" placeholder={t('yourPassword')} title={t('rvAdminPasswordHint')} value={nu.admin_password} onChange={e => setNu({ ...nu, admin_password: e.target.value })} aria-label={t('yourPassword')} />}
+          <button className="btn" disabled={busy || !nu.name || !nu.login || (authelia && !nu.email) || (!!nu.password && !nu.admin_password)}>{t('create')}</button>
         </form>
       )}
-      <div className="small muted">{t('authHint')}</div>
+      <div className="small muted">{t('authHint')}{authelia ? ` ${t('rvEmailForAuthelia')}` : ''}</div>
       {reset && <ResetPassword user={reset} onClose={() => setReset(null)} />}
       {proxyMode(me) === 'authelia' && <SignInMessages />}
     </section>
@@ -114,8 +119,10 @@ function ResetPassword({ user, onClose }: { user: User; onClose: () => void }) {
   const [otp, setOtp] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  // The one-time password is shown exactly once: closing (Esc, background) asks first.
+  const close = async () => { if (!otp || await confirmDialog(t('rvOneTimeClose'), { text: t('oneTimeOnce'), ok: t('rvCloseAnyway') })) onClose() }
   return (
-    <Dialog labelledBy="reset-title" onClose={onClose} className="ask">
+    <Dialog labelledBy="reset-title" onClose={() => { close().catch(() => undefined) }} className="ask">
       <div className="col">
         <h2 id="reset-title">{t('resetPasswordFor', user.name)}</h2>
         {otp ? <>
@@ -189,8 +196,8 @@ function GeneralSettings() {
           <div className="row">
             {managesPasswords(me) && !pwOpen && <button className="btn" onClick={() => setPwOpen(true)}>{t('changePassword')}</button>}
             {me.auth_portal_url && <a className="btn" href={me.auth_portal_url} target="_blank" rel="noreferrer">{t('secondFactorSetup')} ↗</a>}
-            <button className="btn" onClick={() => logout().catch(toastError)}>{t('signOut')}</button>
-            {viaSession(me) && <button className="btn ghost" onClick={async () => { if (await confirmDialog(t('signOutAll'), { text: t('signOutAllHint'), ok: t('signOutAll') })) logout(true).catch(toastError) }}>{t('signOutAll')}</button>}
+            <button className="btn" onClick={() => signOut().catch(toastError)}>{t('signOut')}</button>
+            {viaSession(me) && <button className="btn ghost" onClick={async () => { if (await confirmDialog(t('signOutAll'), { text: t('signOutAllHint'), ok: t('signOutAll') })) signOut(true).catch(toastError) }}>{t('signOutAll')}</button>}
           </div>
           {me.auth_portal_url && <div className="small muted">{t('secondFactorHint')}</div>}
         </div>

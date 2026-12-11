@@ -19,13 +19,14 @@ export function QuarantinePage() {
     run(async () => {
       const r = await api.release(h.id)
       list.reload(); changed('docs', 'counts')
-      toast(t('releasedToast', h.filename))
-      if (r?.document_id != null) nav(`/documents/${r.document_id}`)
+      // Only open it when it is readable here; it went to the space of the person who sent it in (M7).
+      if (r?.document_id != null && r.readable !== false) { toast(t('releasedToast', h.filename)); nav(`/documents/${r.document_id}`) }
+      else toast(t('rvReleasedTo', h.filename, r?.space_name || h.user || '?'))
     })
   }
   return (
     <section className="col" style={{ gap: 14, maxWidth: 980 }}>
-      <h2>{t('quarantine')}</h2>
+      <h2>{t('quarantine')}{list.data?.length ? <span className="muted"> · {t('quarantineCount', list.data.filter(h => !hidden.has(h.id)).length)}</span> : null}</h2>
       <div className="small muted">{t('quarantineHint')}</div>
       <Load state={list} empty={t('quarantineEmpty')} isEmpty={l => l.filter(h => !hidden.has(h.id)).length === 0}>{items => (
         <ul className="plain-list col">

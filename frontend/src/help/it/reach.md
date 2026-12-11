@@ -31,7 +31,7 @@ La VPN la configuri tu; a Docs non serve nulla:
 - **Fritzbox / router con WireGuard:** nella Fritzbox "VPN (WireGuard)", collega il telefono con il codice QR. Il telefono può attivare la VPN da solo quando non è sul Wi-Fi di casa.
 - **Tailscale o Headscale:** sul telefono e sulla macchina Docker. Il sito della rete di casa ascolta solo sull'indirizzo locale: fai annunciare alla macchina la rete di casa come subnet route, oppure metti in `DOCS_LAN_BIND` il suo indirizzo Tailscale.
 
-Se Docs non è raggiungibile (VPN spenta, nessuna rete), l'app si apre comunque, chiede della VPN e scansiona tramite la porta di invio.
+Se Docs non è raggiungibile (VPN spenta, nessuna rete), l'app si apre comunque e chiede della VPN. Le scansioni attendono sul dispositivo; se la porta di invio è pubblica (`DOCS_INTAKE_URL`), l'app le tenta anche tramite il tuo link di invio personale, e l'avviso dice che arrivano lì solo dopo che una ci è arrivata.
 
 ## Solo la porta di invio pubblica
 
@@ -53,6 +53,15 @@ Solo con un servizio di accesso davanti: **Authelia** (profilo `authelia`) chied
 
 Senza servizio di accesso (`DOCS_FORWARD_AUTH=off`) il sito pubblico rifiuta ogni richiesta. I tunnel tramite servizi di terzi (ad es. Cloudflare) non sono previsti: rompono la cifratura.
 
+**Due cose proteggono l’accesso:**
+
+- `DOCS_PROXY_SECRET` (crealo con `openssl rand -hex 32`): solo il passaggio di accesso di Caddy o NPM lo invia a Docs, e Docs accetta una persona dal proxy solo insieme a esso. Un host proxy senza lo snippet di Authelia mostra quindi la scheda di accesso invece di consegnare l’account di qualcuno. Senza il segreto Docs non si avvia in questa configurazione.
+- Un dominio proprio per Authelia: `DOCS_AUTH_DOMAIN=docs.example.com` con il portale su `auth.docs.example.com`. Ogni sito sotto il dominio del cookie riceve il cookie di accesso di Authelia, quindi non `example.com` se lì gira anche altro.
+
+**Quanto dura un accesso:** `DOCS_AUTH_INACTIVITY` (predefinito 1h senza richieste), `DOCS_AUTH_EXPIRATION` (al massimo 12h), `DOCS_AUTH_REMEMBER_ME` (3d con «ricordami»; `-1` lo disattiva). Quando un accesso è scaduto, l’app installata va da sola alla pagina di Authelia e poi torna alla pagina in cui era.
+
+**Link con una propria chiave:** l’abbonamento al calendario (`/calendar/…`) e i pulsanti nei promemoria (`/act/…`) passano Authelia, così il calendario del telefono può scaricare le scadenze anche da fuori. Docs firma questi link e scadono; chi ne ha uno può usarlo: rinnova il link del calendario in [Impostazioni › Promemoria](/settings/reminders) se è finito in mani sbagliate. Qualche settimana prima che il link del calendario scada, Docs te lo ricorda.
+
 ## Persone con Authelia
 
 Nessuno modifica file: Docs gestisce le persone e scrive da sé l'elenco utenti di Authelia.
@@ -62,6 +71,8 @@ Nessuno modifica file: Docs gestisce le persone e scrive da sé l'elenco utenti 
 - **Password:** una sola password per entrambe le vie. Un cambio, o un reset da parte di un amministratore (password monouso), vale per entrambe insieme.
 - **Secondo fattore:** ogni persona lo configura sulla pagina di Authelia (link in [Impostazioni › Generale](/settings)). Senza mail gli amministratori trovano i codici in Impostazioni › Persone › **Messaggi di accesso** e li consegnano di persona.
 - **In Docs:** spazi, entità, appartenenze, amministratori. **In Authelia:** il secondo fattore e l'accesso da fuori.
+- **Indirizzo e-mail:** serve per ogni persona, perché Authelia vi invia i codici del secondo fattore.
+- **Reimpostazione, disattivazione, «Esci ovunque»:** Docs chiude anche le sessioni Authelia che ha visto. Limite: Authelia non dice a Docs quando una sessione ha fatto l’accesso; Docs si basa su quando l’ha vista per la prima volta. Una sessione mai arrivata prima a Docs, e il suo uso su altri siti dello stesso dominio del cookie, durano finché Authelia non le chiude: tieni «ricordami» breve.
 - **Altri servizi:** Authentik (come nella Werkbank) con `DOCS_AUTH_PROXY=external` e `DOCS_FORWARD_AUTH=authentik` – le persone sono allora gestite in Authentik e Docs riprende ciascuna alla sua prima visita. Una directory utenti con interfaccia web come LLDAP (container a sé) può stare dietro Authelia o Authentik.
 
 ## Nginx Proxy Manager
@@ -73,6 +84,8 @@ Profilo `npm` (modello `exposed-npm.env`), gestito nel browser su `http://127.0.
 | app | `docs`, 8080 | `docs-advanced.conf` |
 | Authelia | `authelia`, 9091 | `auth-advanced.conf` |
 | invio | `intake`, 8091 | `intake-advanced.conf` |
+
+`docs-advanced.conf` invia anche `DOCS_PROXY_SECRET` (`authelia-init` lo scrive per NPM dal `.env`). Usalo su ogni host proxy verso `docs` che passa da Authelia; un host senza di esso non può indicare nessuna persona.
 
 NPM serve ogni host sulla sua porta pubblica 443; un host per la rete di casa sarebbe quindi raggiungibile anche da internet. A casa usa l'indirizzo di Authelia, oppure scegli Caddy, che serve la rete di casa su una porta propria.
 

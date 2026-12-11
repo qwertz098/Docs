@@ -36,7 +36,8 @@ export function Dialog({ label, onClose, className = '', children, closable = tr
 }
 
 // --- confirm and prompt as promises, shown by <DialogHost/> in the shell --------------------------------------------
-type Ask = { id: number; kind: 'confirm' | 'prompt'; title: string; text?: string; ok: string; danger?: boolean; value?: string; resolve: (v: string | null) => void }
+export type Choice = { value: string; label: string; danger?: boolean }
+type Ask = { id: number; kind: 'confirm' | 'prompt' | 'choose'; title: string; text?: string; ok: string; danger?: boolean; value?: string; choices?: Choice[]; resolve: (v: string | null) => void }
 let current: Ask | null = null
 let seq = 0
 const subs = new Set<() => void>()
@@ -50,6 +51,11 @@ export function confirmDialog(title: string, opts: { text?: string; ok?: string;
 /** Ask for a line of text (e.g. the name of a view); resolves null on cancel. */
 export function promptDialog(title: string, value = '', ok = t('save')): Promise<string | null> {
   return new Promise(resolve => set({ id: ++seq, kind: 'prompt', title, value, ok, resolve }))
+}
+
+/** Ask with several answers (buttons, the first is the default); resolves the chosen value, null on cancel. */
+export function chooseDialog(title: string, choices: Choice[], text?: string): Promise<string | null> {
+  return new Promise(resolve => set({ id: ++seq, kind: 'choose', title, text, ok: '', choices, resolve }))
 }
 
 export function DialogHost() {
@@ -69,7 +75,9 @@ function AskDialog({ a }: { a: Ask }) {
         {a.kind === 'prompt' && <input className="field" autoFocus value={value} onChange={e => setValue(e.target.value)} aria-labelledby="ask-title" />}
         <div className="row dlg-actions">
           <button type="button" className="btn ghost" onClick={() => done(null)}>{t('cancel')}</button>
-          <button className={`btn primary ${a.danger ? 'danger-fill' : ''}`} autoFocus={a.kind === 'confirm'}>{a.ok}</button>
+          {a.kind === 'choose'
+            ? a.choices?.map((c, i) => <button key={c.value} type="button" className={`btn ${i === 0 ? 'primary' : ''} ${c.danger ? 'danger' : ''}`} autoFocus={i === 0} onClick={() => done(c.value)}>{c.label}</button>)
+            : <button className={`btn primary ${a.danger ? 'danger-fill' : ''}`} autoFocus={a.kind === 'confirm'}>{a.ok}</button>}
         </div>
       </form>
     </Dialog>

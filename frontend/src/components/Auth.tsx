@@ -2,7 +2,8 @@
 // password. With DOCS_AUTH=proxy the sign-in happens in front of Docs, so none of this is shown there.
 import { useState } from 'react'
 import { ApiError, http } from '../lib/http'
-import { logout } from '../lib/session'
+import { signOut } from '../lib/signout'
+import { useUnsaved } from '../lib/unsaved'
 import { t } from '../i18n'
 
 const MIN = 10
@@ -14,6 +15,7 @@ function problem(e: unknown): string {
     if (e.code === 'proxy_auth' || e.code === 'no_auth') return `${t('loginNotHere')} (${e.message})`
     if (e.code === 'bad_password') return t('badPassword')
     if (e.code === 'weak_password') return t('weakPassword', MIN)
+    if (e.code === 'same_password') return t('rvSamePassword')
     return e.message
   }
   return (e as Error).message
@@ -48,10 +50,12 @@ export function PasswordForm({ onDone, forced = false }: { onDone: () => void; f
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const mismatch = !!again && next !== again
+  useUnsaved(!forced && !!(cur || next || again))
   return (
     <form className="col" style={{ gap: 10, maxWidth: 420 }} onSubmit={async e => {
       e.preventDefault()
       if (next.length < MIN) { setErr(t('weakPassword', MIN)); return }
+      if (next === cur) { setErr(t('rvSamePassword')); return }
       if (mismatch) return
       setBusy(true); setErr('')
       try { await http.post('/account/password', { current: cur, new: next }, { auth: false }); setCur(''); setNext(''); setAgain(''); onDone() } catch (x) { setErr(problem(x)) } finally { setBusy(false) }
@@ -64,7 +68,7 @@ export function PasswordForm({ onDone, forced = false }: { onDone: () => void; f
       {err && <div className="warn" role="alert">{err}</div>}
       <div className="row">
         <button className="btn primary" disabled={busy || !cur || !next || mismatch}>{busy ? t('processing') : t('passwordSet')}</button>
-        {forced && <button type="button" className="btn ghost" onClick={() => logout()}>{t('signOut')}</button>}
+        {forced && <button type="button" className="btn ghost" onClick={() => { signOut().catch(() => undefined) }}>{t('signOut')}</button>}
       </div>
     </form>
   )

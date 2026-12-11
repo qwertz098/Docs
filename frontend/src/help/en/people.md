@@ -7,13 +7,15 @@ Every person has a **personal space**; **entities** (household, company) have me
 - **Without sign-in** (`DOCS_AUTH=none`, setup `examples/single.env`): Docs runs for one person, on this machine only.
 - **With sign-in** (`DOCS_AUTH=local`): every person has a login and a password (at least 10 characters) and signs in on Docs' login card. `DOCS_ADMIN_LOGIN` and `DOCS_ADMIN_PASSWORD` in `.env` create the first administrator (once; change the password in Docs afterwards). Sign-in works only over **https** ([Reachable from outside](/help/reach)).
 - **From the internet** (`DOCS_AUTH_PROXY=authelia`): the same accounts sign in on Authelia's page, with a second factor. With `external` (for example Authentik) the people come from that service.
-- After a few wrong passwords for a login (or from one address) each further attempt waits longer, up to 15 minutes; this survives a restart.
+- After a few wrong passwords for a login from one address (or many from one address) each further attempt there waits longer, up to 15 minutes; from another address the account still works, so nobody can lock it. This survives a restart.
 
 ## Password and sessions
 
 - **New person:** an administrator creates them under [Settings › People](/settings/people) with name, login and e-mail. A password given there is a one-time password: the person sets their own at the first sign-in. Without one, choose **Reset password** to get a one-time password.
+- **Setting a password** for someone else needs your own password. With Authelia every person needs a mail address.
 - **Change your password:** [Settings › General](/settings) › Change password. Your other devices are signed out.
 - **Sign out** ends this session; **Sign out everywhere** ends the sessions on all your devices (for example after losing a phone). Signed in through Authelia, signing out also signs you out there.
+- **Signing out with waiting scans:** Docs asks first – send them now, keep them for you (they go up only when you sign in again, never under another account) or delete them. The device also forgets your intake link and the scan in progress.
 - **Forgotten:** an administrator chooses **Reset password** at the person under [Settings › People](/settings/people) and confirms with their own password. Docs shows a **one-time password** once – pass it on in person. The person's sessions end; at the next sign-in they first set a new password.
 - **No administrator can sign in any more:** on the server `docker compose exec docs python -m app.auth set-password <login>`.
 - There is no reset by mail.

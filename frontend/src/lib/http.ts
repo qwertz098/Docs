@@ -23,8 +23,9 @@ export class ApiError extends Error {
 export class NetworkError extends Error {}
 
 type Handlers = {
-  /** Session missing or expired: show the sign-in; resolves true once signed in again. */
-  unauthorized?: () => Promise<boolean>
+  /** Session missing or expired: show the sign-in (or leave for the sign-in service); resolves true once signed in
+   *  again as the same person, false when the request must not be repeated. */
+  unauthorized?: (err: ApiError) => Promise<boolean>
   /** The person has to set a new password first; resolves true once done. */
   passwordChange?: () => Promise<boolean>
   /** Reachability changed (true = no answer from Docs). */
@@ -74,6 +75,9 @@ async function errorOf(r: Response): Promise<ApiError> {
 /** The raw response of a successful request; throws ApiError (with detail and code) or NetworkError. */
 export async function send(method: string, path: string, opts: Opts = {}, retried = false): Promise<Response> {
   const headers: Record<string, string> = { ...(opts.headers ?? {}) }
+  // Marks requests of the app (not navigations): a sign-in service in front answers them 401 instead of redirecting
+  // to its portal, which fetch cannot follow (M3). Same origin only: elsewhere (the intake link) it would need CORS.
+  if (!/^https?:/.test(path)) headers['X-Requested-With'] ??= 'XMLHttpRequest'
   let body: BodyInit | undefined
   if (opts.form) body = opts.form
   else if (opts.body !== undefined) { body = JSON.stringify(opts.body); headers['Content-Type'] = 'application/json' }
@@ -89,7 +93,7 @@ export async function send(method: string, path: string, opts: Opts = {}, retrie
   if (r.ok) return r
   const err = await errorOf(r)
   if (!retried && opts.auth !== false) {
-    if (r.status === 401 && handlers.unauthorized && (await handlers.unauthorized())) return send(method, path, opts, true)
+    if (r.status === 401 && handlers.unauthorized && (await handlers.unauthorized(err))) return send(method, path, opts, true)
     if (r.status === 403 && err.code === 'password_change_required' && handlers.passwordChange && (await handlers.passwordChange())) return send(method, path, opts, true)
   }
   throw err

@@ -25,6 +25,7 @@ async function enablePush(key: string): Promise<void> {
 
 export function RemindersPage() {
   const state = useLoad(() => api.channels(), [])
+  const [now] = useState(() => Date.now())
   const hidden = useHidden()
   const [nu, setNu] = useState({ kind: 'mail', value: '' })
   const [busy, run] = useBusy()
@@ -74,7 +75,9 @@ export function RemindersPage() {
               <a className="btn primary" href={webcal}>📅 {t('calendar')}</a>
             </div>
             <div className="row small">
-              {expires && <span className="muted grow">{t('calendarExpires', fmtDate(expires))}</span>}
+              {expires && (new Date(`${expires}T12:00:00`).getTime() - now < 28 * 86400_000
+                ? <span className="warn-text grow" role="note">{t('rvCalendarSoon', fmtDate(expires))}</span>
+                : <span className="muted grow">{t('calendarExpires', fmtDate(expires))}</span>)}
               <button className="btn sm ghost" disabled={busy} onClick={async () => { if (await confirmDialog(t('calendarRenew'), { text: t('calendarRenewHint'), ok: t('calendarRenew') })) act(() => api.renewCalendar()) }}>{t('calendarRenew')}</button>
             </div>
           </div>

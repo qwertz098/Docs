@@ -183,6 +183,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if (path === '/users' && method === 'GET') return json({ items: USERS })
   if (path === '/users' && method === 'POST') {
+    if (b.password && !b.admin_password) return json({ detail: 'The password is wrong.', code: 'bad_password' }, 403)
     const u = USERS.find(x => x.id === b.id)
     if (u) Object.assign(u, { name: b.name, login: b.login, is_admin: b.is_admin, active: b.active })
     else USERS.push({ id: uid(), name: b.name, login: b.login, email: b.email ?? null, is_admin: false, active: true, has_password: !!b.password, must_change_password: !!b.password })
@@ -200,9 +201,10 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (i < 0) return json({ detail: 'Not found' }, 404)
     const [h] = held.splice(i, 1)
     if (m[2] === 'discard') return new Response(null, { status: 204 })
+    if (h.user !== ME.name) return json({ document_id: uid(), readable: false, space_name: h.user })  // went to the sender's stack (M7)
     const d = sample(h.filename, '', '(Demo: released from quarantine)', { status: 'inbox', source: h.source, type: null, created: now() })
     docs.unshift(d)
-    return json({ document_id: d.id })
+    return json({ document_id: d.id, readable: true, space_name: ME.name })
   }
   if (path === '/auth/notifications') return json(notifications)
   if ((m = path.match(/^\/proposals\/([^/]+)\/decide$/))) {

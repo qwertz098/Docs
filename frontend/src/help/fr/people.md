@@ -7,13 +7,15 @@ Chaque personne a un **espace personnel** ; les **entités** (foyer, entreprise
 - **Sans connexion** (`DOCS_AUTH=none`, configuration `examples/single.env`) : Docs fonctionne pour une seule personne, sur cette machine seulement.
 - **Avec connexion** (`DOCS_AUTH=local`) : chaque personne a un identifiant et un mot de passe (au moins 10 caractères) et se connecte sur la carte de connexion de Docs. `DOCS_ADMIN_LOGIN` et `DOCS_ADMIN_PASSWORD` dans `.env` créent le premier administrateur (une seule fois ; changez ensuite le mot de passe dans Docs). La connexion ne fonctionne qu’en **https** ([Accessible de l’extérieur](/help/reach)).
 - **Depuis Internet** (`DOCS_AUTH_PROXY=authelia`) : les mêmes comptes se connectent sur la page d’Authelia, avec un second facteur. Avec `external` (par exemple Authentik), les personnes viennent de ce service.
-- Après quelques mauvais mots de passe pour un identifiant (ou depuis une adresse), chaque nouvel essai attend plus longtemps, jusqu’à 15 minutes ; cela survit à un redémarrage.
+- Après quelques mauvais mots de passe pour un identifiant depuis une adresse (ou beaucoup depuis une adresse), chaque nouvel essai depuis celle-ci attend plus longtemps, jusqu’à 15 minutes ; depuis une autre adresse le compte fonctionne toujours, personne ne peut donc le bloquer. Cela survit à un redémarrage.
 
 ## Mot de passe et sessions
 
 - **Nouvelle personne :** un administrateur la crée sous [Paramètres › Personnes](/settings/people) avec nom, identifiant et e-mail. Un mot de passe donné là est un mot de passe à usage unique : la personne choisit le sien à la première connexion. Sans mot de passe, choisissez **Réinitialiser le mot de passe** pour en obtenir un à usage unique.
+- **Définir un mot de passe** pour quelqu’un d’autre exige votre propre mot de passe. Avec Authelia, chaque personne a besoin d’une adresse e-mail.
 - **Changer son mot de passe :** [Paramètres › Général](/settings) › Changer le mot de passe. Vos autres appareils sont déconnectés.
 - **Se déconnecter** termine cette session ; **Se déconnecter partout** termine les sessions sur tous vos appareils (par exemple après la perte d’un téléphone). Connecté via Authelia, la déconnexion vous déconnecte aussi là-bas.
+- **Se déconnecter avec des numérisations en attente :** Docs demande d’abord – les envoyer maintenant, les garder pour vous (elles ne partent qu’à votre prochaine connexion, jamais sous un autre compte) ou les supprimer. L’appareil oublie aussi votre lien de dépôt et la numérisation en cours.
 - **Oublié :** un administrateur choisit **Réinitialiser le mot de passe** chez la personne sous [Paramètres › Personnes](/settings/people) et confirme avec son propre mot de passe. Docs affiche une seule fois un **mot de passe à usage unique** – à transmettre en personne. Les sessions de la personne se terminent ; à la prochaine connexion, elle définit d’abord un nouveau mot de passe.
 - **Plus aucun administrateur ne peut se connecter :** sur le serveur `docker compose exec docs python -m app.auth set-password <login>`.
 - Il n’y a pas de réinitialisation par e-mail.

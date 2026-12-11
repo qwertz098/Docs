@@ -12,6 +12,8 @@
 
 - Passwörter liegen als scrypt-Hash vor; angemeldet wird nur über https; das Sitzungs-Cookie ist HttpOnly und SameSite=Strict.
 - Vom vorgeschalteten Anmeldedienst (Authelia, Authentik) übernimmt Docs die Person nur bei Anfragen, die über Caddy oder Nginx Proxy Manager dieses Stacks kommen (oder von einer Adresse in `DOCS_TRUSTED_PROXIES`); dieselben Kopfzeilen von anderswo werden ignoriert.
+- Docs übernimmt diese Person nur zusammen mit dem gemeinsamen Geheimnis `DOCS_PROXY_SECRET`, das nur der Anmeldeschritt von Caddy oder NPM schickt; ein Proxy-Host ohne es bekommt die Login-Karte. Nach einem Zurücksetzen des Passworts, dem Abschalten oder „Überall abmelden“ lehnt Docs auch die Sitzungen des Anmeldedienstes ab, die es vorher gesehen hat.
+- Falsche Passwörter zählen je Login **und** Adresse, so kann niemand anderes ein Konto sperren; höchstens zwei Passwortprüfungen laufen gleichzeitig.
 - Sitzungen liegen auf dem Server: Abmelden (oder überall abmelden) beendet sie sofort, ein Passwortwechsel beendet alle anderen Sitzungen, das Abschalten einer Person ihre.
 - Falsche Passwörter bremsen: nach einigen wartet jeder weitere Versuch länger, bis zu 15 Minuten.
 - Teilen an Docs (`/share`) und die API-Dokumentation (`/docs`) brauchen eine angemeldete Person.

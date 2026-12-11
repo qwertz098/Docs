@@ -12,6 +12,8 @@
 
 - Le password sono salvate come hash scrypt; l'accesso funziona solo via https; il cookie di sessione è HttpOnly e SameSite=Strict.
 - Dal servizio di accesso davanti (Authelia, Authentik) Docs prende la persona solo per le richieste che passano da Caddy o Nginx Proxy Manager di questo stack (o da un indirizzo in `DOCS_TRUSTED_PROXIES`); le stesse intestazioni da altrove vengono ignorate.
+- Docs accetta quella persona solo insieme al segreto condiviso `DOCS_PROXY_SECRET`, che invia solo il passaggio di accesso di Caddy o NPM; un host proxy senza di esso ottiene la scheda di accesso. Dopo una reimpostazione della password, una disattivazione o «Esci ovunque», Docs rifiuta anche le sessioni del servizio di accesso viste in precedenza.
+- Le password sbagliate si contano per login **e** indirizzo, così nessun altro può bloccare un account; al massimo due verifiche di password girano contemporaneamente.
 - Le sessioni stanno sul server: uscire (o uscire ovunque) le chiude subito, un cambio di password chiude tutte le altre sessioni, disattivare una persona chiude le sue.
 - Le password sbagliate rallentano: dopo alcune, ogni nuovo tentativo attende di più, fino a 15 minuti.
 - Condividere verso Docs (`/share`) e la documentazione dell'API (`/docs`) richiedono una persona che abbia effettuato l'accesso.
