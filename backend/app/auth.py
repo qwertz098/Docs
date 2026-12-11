@@ -663,7 +663,8 @@ def save_user(ctx: Context, p: UserIn) -> UserOut:
     if not external:  # with an external sign-in service the login is the name there
         u.login = p.login.strip().lower()[:120]
     if p.password:
-        set_password(ctx.session, u, p.password, must_change=bool(p.id) and p.id != ctx.user_id)
+        # set for someone else (also a new person) it is a one-time password: they choose their own at the next sign-in
+        set_password(ctx.session, u, p.password, must_change=ctx.user_id is not None and p.id != ctx.user_id)
     ctx.session.add(u)
     ctx.session.flush()
     if not ctx.session.scalars(select(User).where(User.is_admin.is_(True), User.active.is_(True))).first():

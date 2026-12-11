@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import pdf_with_text
+from conftest import pdf_with_text, settle_passwords
 from test_core import API, upload
 
 
@@ -19,6 +19,8 @@ def _users(client, monkeypatch, auth="local"):
     me = client.get(f"{API}/me").json()
     bob = client.post(f"{API}/users", json={"name": "Bob", "login": "bob", "password": "bob-secret-pw"}).json()
     client.post(f"{API}/users", json={"id": me["id"], "name": "Admin", "login": "me", "password": "admin-secret-pw", "is_admin": True})
+    assert bob["must_change_password"]  # set by an administrator: a one-time password
+    settle_passwords("bob")
     monkeypatch.setattr(settings, "auth", auth)
     monkeypatch.setattr(settings, "auth_insecure_cookie", True)
     return me["id"], bob["id"]

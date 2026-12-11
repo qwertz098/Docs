@@ -51,6 +51,17 @@ def client(tmp_path, monkeypatch):
         db.engine.dispose()
 
 
+def settle_passwords(*logins: str) -> None:
+    """A password an administrator sets for someone else is a one-time password; tests that are not about that let
+    these people keep it."""
+    from sqlalchemy import update
+    from app import db
+    from app.auth import User
+    with db.SessionLocal() as s:
+        s.execute(update(User).where(User.login.in_(logins)).values(must_change_password=None))
+        s.commit()
+
+
 def pdf_with_text(text: str) -> bytes:
     """A minimal one-page PDF with a text layer (lines split at newlines)."""
     lines = " T* ".join(f"({line}) Tj" for line in text.split("\n"))

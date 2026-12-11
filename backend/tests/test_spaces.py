@@ -13,6 +13,8 @@ def multi(client, monkeypatch):
     for n in ("p1", "p2", "p3"):
         ids[n] = client.post(f"{API}/users", json={"name": n.upper(), "login": n, "password": f"{n}-secret-pw"}).json()["id"]
     client.post(f"{API}/users", json={"id": admin_me["id"], "name": "Admin", "login": "me", "password": "admin-secret-pw", "is_admin": True})
+    from conftest import settle_passwords
+    settle_passwords("p1", "p2", "p3")
     monkeypatch.setattr(settings, "auth", "local")
     monkeypatch.setattr(settings, "auth_insecure_cookie", True)
     return ids
