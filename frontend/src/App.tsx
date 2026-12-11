@@ -113,6 +113,8 @@ function Shell() {
     return () => { window.removeEventListener('online', sync); window.removeEventListener('docs:queued', sync) }
   }, [])
   const c = info?.counts ?? {}
+  const [showInfo, setShowInfoState] = useState(() => { try { return localStorage.getItem('docs.statusLines') === '1' } catch { return false } })
+  const setShowInfo = (v: boolean) => { setShowInfoState(v); try { localStorage.setItem('docs.statusLines', v ? '1' : '0') } catch { /* private mode */ } }
   const nav: [string, string, number?][] = [
     ['/', t('stack'), c.stack], ['/documents', t('documents')], ['/tags', t('manageTags')], ['/tasks', t('tasks'), (c.tasks ?? 0) + (c.proposals ?? 0)],
     ['/ask', t('ask')], ['/accounts', t('accounts')], ['/scan', t('scan')], ['/sources', t('sourcesNav')],
@@ -131,9 +133,12 @@ function Shell() {
             <span>{label}</span>{n ? <b className="badge">{n}</b> : null}
           </NavLink>
         ))}
-        <NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙ {t('settings')}</span></NavLink>
+        <div className="settings-row">
+          <NavLink to="/settings" className={({ isActive }) => `grow ${isActive ? 'active' : ''}`}><span>⚙ {t('settings')}</span></NavLink>
+          <button className="btn ghost sm" aria-expanded={showInfo} aria-label={t('statusLines')} title={t('statusLines')} onClick={() => setShowInfo(!showInfo)}>ⓘ</button>
+        </div>
         <div className="sysinfo">
-          {info && <>
+          {info && showInfo && <>
             <div>{t('ocrEngine')}: {info.ocr.engine === 'off' ? t('off') : info.ocr.engine}</div>
             <div>{t('llm')}: {info.ocr.llm ? t('on') : t('off')}</div>
             <div>{t('embeddings')}: {info.ocr.embeddings ? t('on') : t('off')}</div>
