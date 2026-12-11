@@ -80,7 +80,9 @@ class Document(Base):
     amount: Mapped[float | None] = mapped_column(Numeric(14, 2))
     currency: Mapped[str | None] = mapped_column(String(3))
     due_date: Mapped[date | None] = mapped_column(Date)
-    asn: Mapped[int | None] = mapped_column(Integer, unique=True)
+    asn: Mapped[int | None] = mapped_column(Integer, unique=True)  # archive serial number of the paper original
+    paper_location: Mapped[str | None] = mapped_column(String(120))  # where the paper is: "Ordner 3", "Karton Keller"
+    destroy_after: Mapped[date | None] = mapped_column(Date)  # the paper may be destroyed after this day
     fields: Mapped[dict] = mapped_column(JSON, default=dict)  # own fields (IBAN, invoice number, ...)
     suggestions: Mapped[dict] = mapped_column(JSON, default=dict)  # from rules and language model, never applied silently
     text: Mapped[str | None] = mapped_column(Text)

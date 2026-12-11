@@ -313,6 +313,9 @@ TEMPLATE = [
     {"name": "Unbearbeitete Dokumente", "enabled": False, "trigger": {"type": "schedule", "every": "weekly", "weekday": 1, "hour": 8},
      "conditions": [{"field": "status", "op": "is", "value": "inbox"}],
      "actions": [{"type": "notify", "message": "Diese Dokumente liegen noch auf dem Stapel.", "open": "stack"}]},
+    {"name": "Papier vernichten", "enabled": False, "trigger": {"type": "date", "field": "destroy_after", "days": 0, "hour": 8},
+     "conditions": [{"field": "asn", "op": "set"}],
+     "actions": [{"type": "notify", "task_tag": "todo", "message": "Das Papier-Original darf vernichtet werden (Ablageort und ASN in Docs)."}]},
     {"name": "Bezahlt", "trigger": {"type": "button"},
      "conditions": [{"field": "tag", "op": "has", "value": "unpaid"}],
      "actions": [{"type": "remove_tags", "tags": ["unpaid", "todo"]}, {"type": "add_tags", "tags": ["paid"]},
@@ -321,10 +324,22 @@ TEMPLATE = [
 
 
 def seed(session) -> None:
-    if session.scalar(select(Workflow.id).limit(1)) is None:
-        for i, w in enumerate(TEMPLATE):
+    """Templates come once each: a template the person deleted stays deleted; new ones in later versions appear."""
+    row = session.get(m.Setting, "workflow_templates")
+    done = set((row.value or {}).get("names", [])) if row is not None else set()
+    if row is None and session.scalar(select(Workflow.id).limit(1)) is not None:
+        done = {w.name for w in session.scalars(select(Workflow))}  # installations from before this bookkeeping
+    added = False
+    for i, w in enumerate(TEMPLATE):
+        if w["name"] not in done:
             session.add(Workflow(position=i, **{"enabled": True, **w}))
-        session.commit()
+            done.add(w["name"])
+            added = True
+    if row is None:
+        session.add(m.Setting(key="workflow_templates", value={"names": sorted(done)}))
+    elif added:
+        row.value = {"names": sorted(done)}
+    session.commit()
 
 
 # --- commands -----------------------------------------------------------------------------------------------------

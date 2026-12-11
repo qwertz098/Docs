@@ -81,7 +81,7 @@ def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
     return s.DocumentSummary(id=d.id, space_id=d.space_id, title=d.title, status=d.status, doc_type=d.doc_type.code if d.doc_type else None,
                              correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
                              amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
-                             asn=d.asn, tags=_doc_tags(d), snippet=snippet,
+                             asn=d.asn, paper_location=d.paper_location, destroy_after=d.destroy_after, tags=_doc_tags(d), snippet=snippet,
                              created_at=d.created_at, deleted_at=d.deleted_at)
 
 
@@ -205,6 +205,10 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     r = reading.read(data, filename, ctype)
     doc.text, doc.text_source = (r["text"] or None), r["source"]
     doc.suggestions = suggest.suggest(doc.text or "", pool(session))
+    from . import paper
+    note = paper.take_asn_from_text(session, doc)
+    if note:
+        r.setdefault("notes", []).append(note)
     if r.get("pages"):
         for f in doc.files:
             if f.role == "main" and f.pages is None:
@@ -320,12 +324,17 @@ def _query_ids(ctx: Context, p: s.ListIn):
         q = q.where(m.Document.correspondent.has(func.lower(m.Correspondent.name) == p.correspondent.lower()))
     if p.doc_type:
         q = q.where(m.Document.doc_type.has(m.DocType.code == p.doc_type))
+    if p.asn is not None:
+        q = q.where(m.Document.asn == p.asn)
     return q
 
 
 @command("document.list", "List and search documents (stack, filed, trash, filters, full text)",
          input=s.ListIn, output=s.DocumentList, method="GET", path="/documents")
 def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
+    asn_q = re.fullmatch(r"\s*(?:asn\s*[:#-]?\s*)0*(\d{1,9})\s*", p.q or "", re.IGNORECASE)
+    if asn_q:  # "ASN 00123": the paper original's number, not a text search
+        p = p.model_copy(update={"asn": int(asn_q.group(1)), "q": None})
     q = _query_ids(ctx, p)
     snippets: dict[str, str] = {}
     if p.q and p.q.strip():
@@ -371,7 +380,7 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
         elif v is not None:
             setattr(d, k, v)
     for k in p.clear:
-        if k in ("doc_date", "amount", "due_date", "asn", "currency", "note"):
+        if k in ("doc_date", "amount", "due_date", "asn", "currency", "note", "paper_location", "destroy_after"):
             setattr(d, k, None)
     ctx.session.flush()
     ctx.session.refresh(d)

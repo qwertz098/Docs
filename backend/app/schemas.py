@@ -62,6 +62,8 @@ class DocumentSummary(BaseModel):
     currency: str | None = None
     due_date: date | None = None
     asn: int | None = None
+    paper_location: str | None = None
+    destroy_after: date | None = None
     tags: list[TagOut] = []
     snippet: str | None = None
     created_at: datetime
@@ -94,6 +96,7 @@ class ListIn(BaseModel):
     todo: bool | None = Field(None, description="Only documents with the status tag 'todo'")
     trash: bool = Field(False, description="Show the trash instead")
     space_id: str | None = Field(None, description="Only this space")
+    asn: int | None = Field(None, description="Archive serial number of the paper original (also found by q = 'ASN 123')")
     limit: int = Field(50, ge=1, le=500)
     offset: int = Field(0, ge=0)
 
@@ -108,9 +111,11 @@ class UpdateIn(BaseModel):
     currency: str | None = None
     due_date: date | None = None
     asn: int | None = None
+    paper_location: str | None = None
+    destroy_after: date | None = None
     note: str | None = None
     fields: dict | None = None
-    clear: list[str] = Field([], description="Fields to clear: doc_date, amount, due_date, asn")
+    clear: list[str] = Field([], description="Fields to clear: doc_date, amount, due_date, asn, paper_location, destroy_after")
 
 
 class ApplyIn(BaseModel):

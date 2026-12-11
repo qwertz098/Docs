@@ -38,6 +38,7 @@ def init(url: str | None = None) -> None:
     SessionLocal.configure(bind=engine)
     from . import auth, models, sources  # noqa: F401
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
     from . import search
     search.ensure_index(engine)
 
@@ -48,3 +49,17 @@ def get_session():
         yield session
     finally:
         session.close()
+
+
+def _add_missing_columns(eng) -> None:
+    """Prototype schema updates without Alembic: new nullable columns are added to existing tables."""
+    from sqlalchemy import inspect, text
+    insp = inspect(eng)
+    with eng.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in have and col.nullable:
+                    conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {col.type.compile(eng.dialect)}'))

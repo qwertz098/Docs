@@ -239,3 +239,17 @@ def logout():
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(auth.COOKIE)
     return resp
+
+
+@router.get("/paper/labels.pdf", operation_id="paper.labels", tags=["paper"],
+            summary="ASN labels as a PDF for a label sheet (text and QR code), from a number on, skipping used labels",
+            responses={200: {"content": {"application/pdf": {}}}})
+def paper_labels(request: Request, start: int | None = Query(None, ge=1), count: int = Query(27, ge=1, le=2000),
+                 layout: str | None = None, skip: int = Query(0, ge=0, le=500), session: Session = Depends(get_session)):
+    from . import paper
+    _ctx(session, request)
+    cfg = paper.settings_of(session)
+    first = start or paper.next_asn(session)
+    data = paper.labels_pdf(cfg, first, count, layout or cfg["layout"], skip)
+    name = f"asn-{first:0{int(cfg['digits'])}d}-{first + count - 1:0{int(cfg['digits'])}d}.pdf"
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}"'})
