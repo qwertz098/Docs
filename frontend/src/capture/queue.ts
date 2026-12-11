@@ -89,31 +89,45 @@ export async function send(p: Pending): Promise<'stored' | 'quarantined'> {
 /** Errors that a new attempt will not fix by itself (the person decides in the list). */
 const permanent = (status?: number) => !!status && status >= 400 && status < 500 && ![401, 403, 408, 425, 429].includes(status)
 
-/** Try what is waiting; `all` also retries scans that failed for good. Returns how many went up and failed. */
-export async function flush(all = false): Promise<{ sent: number; failed: number }> {
-  let sent = 0, failed = 0
-  for (const p of await pending()) {
-    if (!all && permanent(p.status)) continue
-    const r = await retry(p)
-    if (r === 'sent') sent++
-    else if (r === 'offline') break
-    else failed++
-  }
-  return { sent, failed }
+/** Try what is waiting; `all` also retries scans that failed for good. Returns how many went up and failed.
+ *  One run at a time: the shell and the offline banner both flush when the connection comes back, and two runs
+ *  would send the same scan twice. */
+let flushing: Promise<{ sent: number; failed: number }> | null = null
+export function flush(all = false): Promise<{ sent: number; failed: number }> {
+  flushing ??= (async () => {
+    let sent = 0, failed = 0
+    for (const p of await pending()) {
+      if (!all && permanent(p.status)) continue
+      const r = await retry(p)
+      if (r === 'sent') sent++
+      else if (r === 'offline') break
+      else failed++
+    }
+    return { sent, failed }
+  })().finally(() => { flushing = null })
+  return flushing
 }
 
-/** One attempt for one waiting scan; the reason of a failure is stored with it. */
-export async function retry(p: Pending): Promise<'sent' | 'failed' | 'offline'> {
-  try {
-    await send(p)
-    await remove(p.id)
-    return 'sent'
-  } catch (e) {
-    const offline = e instanceof NetworkError
-    await put({ ...p, error: (e as Error).message, status: e instanceof ApiError ? e.status : 0, tries: (p.tries ?? 0) + 1, lastTry: Date.now() })
-    notify()
-    return offline ? 'offline' : 'failed'
-  }
+/** One attempt for one waiting scan; the reason of a failure is stored with it. A scan already on its way is not
+ *  sent a second time: the caller gets the running attempt. */
+const inFlight = new Map<string, Promise<'sent' | 'failed' | 'offline'>>()
+export function retry(p: Pending): Promise<'sent' | 'failed' | 'offline'> {
+  const running = inFlight.get(p.id)
+  if (running) return running
+  const attempt = (async () => {
+    try {
+      await send(p)
+      await remove(p.id)
+      return 'sent' as const
+    } catch (e) {
+      const offline = e instanceof NetworkError
+      await put({ ...p, error: (e as Error).message, status: e instanceof ApiError ? e.status : 0, tries: (p.tries ?? 0) + 1, lastTry: Date.now() })
+      notify()
+      return offline ? 'offline' as const : 'failed' as const
+    }
+  })().finally(() => inFlight.delete(p.id))
+  inFlight.set(p.id, attempt)
+  return attempt
 }
 
 /** The waiting scans, kept up to date. */
