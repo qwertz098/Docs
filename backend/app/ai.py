@@ -1,6 +1,7 @@
-"""Language models for three jobs, each set up on its own (like SolveCraft's SOLVECRAFT_AI_*):
+"""Language models for these jobs, each set up on its own (like SolveCraft's SOLVECRAFT_AI_*):
 
-- chat: tagging suggestions and answers to questions
+- chat: tagging suggestions (ask: answers to questions; reply: drafts of replies to letters; both use chat's settings
+  until they get their own)
 - ocr:  reading scanned pages (a model that takes pictures)
 - embed: vectors for the semantic search
 
@@ -26,10 +27,11 @@ from . import schemas as s
 from .commands import CommandError, Context, command
 
 log = logging.getLogger("docs.ai")
-JOBS = ("chat", "ask", "ocr", "embed")  # chat = suggestions when filing; ask = answers on the Ask page
-ENV = {"chat": "LLM", "ask": "ASK", "ocr": "OCR", "embed": "EMBED"}
-TEXT_JOBS = ("chat", "ask")
-AGENT_JOBS = ("chat", "ask", "ocr")  # jobs an agent (subscription) may take; ocr sends page pictures
+JOBS = ("chat", "ask", "reply", "ocr", "embed")  # chat = suggestions when filing; ask = answers on the Ask page; reply = letters
+ENV = {"chat": "LLM", "ask": "ASK", "reply": "REPLY", "ocr": "OCR", "embed": "EMBED"}
+TEXT_JOBS = ("chat", "ask", "reply")
+AGENT_JOBS = ("chat", "ask", "reply", "ocr")  # jobs an agent (subscription) may take; ocr sends page pictures
+LIKE_CHAT = ("ask", "reply")  # without settings of their own these jobs use what the suggestions use
 FALLBACK_MODELS = ("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
 
 # Presets for the settings page; the person can change every field.
@@ -44,7 +46,7 @@ PRESETS = {
     "gemini": {"label": "Google Gemini", "protocol": "openai", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": {"chat": "", "ocr": "", "embed": ""}},
     "openrouter": {"label": "OpenRouter", "protocol": "openai", "url": "https://openrouter.ai/api/v1", "model": {"chat": "", "ocr": ""}},
     "custom": {"label": "Eigener Dienst (OpenAI-kompatibel)", "protocol": "openai", "url": "", "model": {}},
-    "agent": {"label": "Agent (Abo): Claude Code, Codex, OpenCode", "protocol": "agent", "url": "", "model": {"chat": "", "ask": "", "ocr": ""}, "jobs": ["chat", "ask", "ocr"]},
+    "agent": {"label": "Agent (Abo): Claude Code, Codex, OpenCode", "protocol": "agent", "url": "", "model": {"chat": "", "ask": "", "reply": "", "ocr": ""}, "jobs": ["chat", "ask", "reply", "ocr"]},
     "off": {"label": "Aus", "protocol": "openai", "url": "", "model": {}},
 }
 
@@ -93,10 +95,12 @@ def config(job: str, session=None) -> dict:
     from .config import settings
     e = ENV[job]
     stored = _stored(session).get(job)
-    if job == "ask" and not stored and not _env("DOCS_ASK_URL") and not _env("DOCS_ASK_PROTOCOL"):
-        return {**config("chat", session), "source": "chat"}  # questions use what the suggestions use
-    env_url = {"chat": settings.llm_url, "ask": _env("DOCS_ASK_URL"), "ocr": settings.ocr_url, "embed": settings.embed_url}[job]
-    env_model = {"chat": settings.llm_model, "ask": _env("DOCS_ASK_MODEL"), "ocr": settings.ocr_model, "embed": settings.embed_model}[job]
+    if job in LIKE_CHAT and not stored and not _env(f"DOCS_{e}_URL") and not _env(f"DOCS_{e}_PROTOCOL"):
+        return {**config("chat", session), "source": "chat"}  # questions and replies use what the suggestions use
+    env_url = {"chat": settings.llm_url, "ask": _env("DOCS_ASK_URL"), "reply": _env("DOCS_REPLY_URL"), "ocr": settings.ocr_url,
+               "embed": settings.embed_url}[job]
+    env_model = {"chat": settings.llm_model, "ask": _env("DOCS_ASK_MODEL"), "reply": _env("DOCS_REPLY_MODEL"), "ocr": settings.ocr_model,
+                 "embed": settings.embed_model}[job]
     env_key = _env(f"DOCS_{e}_API_KEY") or (settings.llm_api_key if job in TEXT_JOBS else "")
     proto = _env(f"DOCS_{e}_PROTOCOL") or ("anthropic" if "anthropic.com" in env_url else "openai")
     cfg: dict[str, Any] = {"protocol": proto, "url": env_url, "model": env_model, "key": env_key, "external_ok": _env(f"DOCS_{e}_EXTERNAL_OK") == "1",
@@ -258,7 +262,7 @@ class AiOut(s.BaseModel):
 
 
 class JobIn(s.BaseModel):
-    job: str = s.Field(description="chat (suggestions) | ask (questions) | ocr | embed")
+    job: str = s.Field(description="chat (suggestions) | ask (questions) | reply (replies to letters) | ocr | embed")
     preset: str = ""
     protocol: str = s.Field("openai", description="anthropic | openai | agent (chat only: a signed-in coding agent over ACP)")
     agent: str = s.Field("claude", description="With protocol agent: claude | codex | opencode")
@@ -291,11 +295,11 @@ def ai_save(ctx: Context, p: JobIn) -> JobOut:
     from .mail import _fernet
     from .auditlog import audit
     if p.job not in JOBS or p.protocol not in ("anthropic", "openai", "agent"):
-        raise CommandError("job: chat, ocr, embed; protocol: anthropic, openai, agent")
+        raise CommandError("job: chat, ask, reply, ocr, embed; protocol: anthropic, openai, agent")
     if p.protocol == "agent":
         from .agent import AGENTS
         if p.job not in AGENT_JOBS:
-            raise CommandError("The agent (subscription) takes suggestions, questions and text recognition, no embeddings.")
+            raise CommandError("The agent (subscription) takes suggestions, questions, replies and text recognition, no embeddings.")
         if p.agent_ocr not in ("weak", "always"):
             raise CommandError("agent_ocr: weak | always")
         if p.agent not in AGENTS:

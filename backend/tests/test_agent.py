@@ -74,7 +74,7 @@ def test_each_function_on_its_own(client, monkeypatch):
     monkeypatch.setenv("DOCS_AGENT_COMMAND", f"{sys.executable} {FAKE}")
     agent._proc.update(acp=None, key=None)
     jobs = {j["job"]: j for j in client.get(f"{API}/ai").json()["jobs"]}
-    assert set(jobs) == {"chat", "ask", "ocr", "embed"} and jobs["ask"]["source"] == "chat"
+    assert set(jobs) == {"chat", "ask", "reply", "ocr", "embed"} and jobs["ask"]["source"] == jobs["reply"]["source"] == "chat"
     client.post(f"{API}/ai", json={"job": "ask", "protocol": "agent", "agent": "claude", "external_ok": True})
     client.post(f"{API}/ai", json={"job": "chat", "protocol": "openai", "url": ""})  # explicitly off
     assert ai.ready("ask") and not ai.ready("chat")
