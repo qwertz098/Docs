@@ -2,6 +2,7 @@
 
 ## Files from outside
 
+- **Checked on arrival:** the content must match the file name; PDFs with JavaScript, actions on opening, embedded files or forms that send data, Office files with macros and archives with programs go to quarantine instead of onto the stack.
 - **Sandbox (optional):** checks and reads every file from outside in its own container without internet, database or storage. If it does not answer, the file goes to quarantine.
 - **Quarantine:** files that look dangerous or could not be checked are kept aside, not filed. Administrators see them under [Settings › Quarantine](/settings/quarantine) with reason and source and **release** them (they become a document on the stack) or **discard** them. An AI agent may only propose a release; a person confirms it under [Tasks](/tasks).
 - **Virus scanner (optional):** ClamAV next to the sandbox, without internet; a separate helper fetches its signatures.
@@ -10,6 +11,7 @@
 ## Sign-in and sessions
 
 - Passwords are stored as scrypt hashes; sign-in works only over https; the session cookie is HttpOnly and SameSite=Strict.
+- From the sign-in service in front (Authelia, Authentik), Docs takes the person only from requests that come through Caddy or Nginx Proxy Manager of this stack (or an address in `DOCS_TRUSTED_PROXIES`); the same headers from anywhere else are ignored.
 - Sessions are kept on the server: signing out (or signing out everywhere) ends them at once, a password change ends all other sessions, switching a person off ends theirs.
 - Wrong passwords slow down: after a few, each further attempt waits longer, up to 15 minutes.
 - Sharing to Docs (`/share`) and the API documentation (`/docs`) need a signed-in person.

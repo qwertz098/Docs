@@ -4,10 +4,11 @@ The stack is the way in: every new document that is not filed yet. Docs reads th
 
 ## Deciding
 
-- **→** or **↵** takes the suggestions and files, **←** puts the document to the back (later), **↑** moves it to the trash.
+- With the card or the page focused (not while typing in a field): **→** or **↵** takes the suggestions and files, **←** puts the document to the back (later), **Del** moves it to the trash.
 - **Z** (or Ctrl/⌘+Z) undoes the last decision; the document is back on top.
 - The digits **1–9** take single tag suggestions.
-- On the phone swipe right = file, left = later, up = trash.
+- Filing takes only the values found for sure; suggestions marked "please check" stay open until you take them.
+- On the phone swipe the card with a finger: right = file, left = later. The trash is the button on the card; a mouse does not swipe.
 
 ## Changing values
 

@@ -2,6 +2,7 @@
 
 ## Dateien von außen
 
+- **Prüfung beim Eingang:** der Inhalt muss zum Dateinamen passen; PDFs mit JavaScript, Aktionen beim Öffnen, eingebetteten Dateien oder Formularen, die Daten senden, Office-Dateien mit Makros und Archive mit Programmen kommen in die Quarantäne statt auf den Stapel.
 - **Sandbox (optional):** prüft und liest jede Datei von außen in einem eigenen Container ohne Internet, ohne Datenbank und Speicher. Antwortet sie nicht, kommt die Datei in die Quarantäne.
 - **Quarantäne:** Dateien, die gefährlich aussehen oder nicht geprüft werden konnten, werden beiseitegelegt statt abgelegt. Administratoren sehen sie unter [Einstellungen › Quarantäne](/settings/quarantine) mit Grund und Herkunft und **geben sie frei** (sie werden ein Dokument auf dem Stapel) oder **verwerfen** sie. Ein KI-Agent darf eine Freigabe nur vorschlagen; eine Person bestätigt sie unter [Aufgaben](/tasks).
 - **Virenscanner (optional):** ClamAV neben der Sandbox, ohne Internet; ein eigener Helfer holt die Signaturen.
@@ -10,6 +11,7 @@
 ## Anmeldung und Sitzungen
 
 - Passwörter liegen als scrypt-Hash vor; angemeldet wird nur über https; das Sitzungs-Cookie ist HttpOnly und SameSite=Strict.
+- Vom vorgeschalteten Anmeldedienst (Authelia, Authentik) übernimmt Docs die Person nur bei Anfragen, die über Caddy oder Nginx Proxy Manager dieses Stacks kommen (oder von einer Adresse in `DOCS_TRUSTED_PROXIES`); dieselben Kopfzeilen von anderswo werden ignoriert.
 - Sitzungen liegen auf dem Server: Abmelden (oder überall abmelden) beendet sie sofort, ein Passwortwechsel beendet alle anderen Sitzungen, das Abschalten einer Person ihre.
 - Falsche Passwörter bremsen: nach einigen wartet jeder weitere Versuch länger, bis zu 15 Minuten.
 - Teilen an Docs (`/share`) und die API-Dokumentation (`/docs`) brauchen eine angemeldete Person.

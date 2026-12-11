@@ -5,7 +5,7 @@ Docs is a web app (PWA): open it in the browser and choose **Add to home screen*
 - **At home:** open the address in the home network and install; scans on the road wait on the phone.
 - **On the road** with a VPN, or through Authelia when the app is on the internet: the full app everywhere.
 - **Intake app:** your intake link as its own app – only scan and send.
-- On the phone: at the bottom Stack, Documents, Scan, Tasks and **More** (contracts & accounts, settings, help).
+- On the phone: at the bottom Stack, Documents, Scan, Tasks and **More** (contracts & accounts, settings, help, **Upload files**, and the waiting scans when there are any).
 - **Waiting scans:** scans that have not reached Docs yet are listed on [Scan](/scan) with the reason; their number shows on Scan in the bar. Try again, save as PDF or delete each one.
 
 ## On the server

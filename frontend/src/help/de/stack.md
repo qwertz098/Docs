@@ -4,10 +4,11 @@ Der Stapel ist der Eingang: jedes neue Dokument, noch nicht abgelegt. Docs liest
 
 ## Entscheiden
 
-- **→** oder **↵** übernimmt die Vorschläge und legt ab, **←** legt das Dokument nach hinten (später), **↑** wirft es in den Papierkorb.
+- Wenn die Karte oder die Seite den Fokus hat (nicht beim Tippen in einem Feld): **→** oder **↵** übernimmt die Vorschläge und legt ab, **←** legt das Dokument nach hinten (später), **Entf** wirft es in den Papierkorb.
 - **Z** (oder Strg/⌘+Z) macht die letzte Entscheidung rückgängig; das Dokument liegt dann wieder oben.
 - Ziffern **1–9** übernehmen einzelne Schlagwort-Vorschläge.
-- Am Telefon nach rechts wischen = ablegen, nach links = später, nach oben = Papierkorb.
+- Beim Ablegen werden nur sicher gefundene Angaben übernommen; Vorschläge mit „bitte prüfen“ bleiben offen, bis du sie übernimmst.
+- Am Telefon die Karte mit dem Finger wischen: nach rechts = ablegen, nach links = später. Der Papierkorb ist der Knopf auf der Karte; mit der Maus wird nicht gewischt.
 
 ## Angaben ändern
 

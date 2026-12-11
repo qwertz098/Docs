@@ -4,10 +4,11 @@ La pile est la porte d’entrée : chaque nouveau document qui n’est pas enco
 
 ## Décider
 
-- **→** ou **↵** prend les suggestions et classe, **←** remet le document en dessous (plus tard), **↑** le met à la corbeille.
+- Quand la carte ou la page a le focus (pas pendant la saisie dans un champ) : **→** ou **↵** prend les suggestions et classe, **←** remet le document en dessous (plus tard), **Suppr** le met à la corbeille.
 - **Z** (ou Ctrl/⌘+Z) annule la dernière décision ; le document revient sur le dessus.
 - Les chiffres **1–9** prennent une à une les suggestions d’étiquettes.
-- Sur le téléphone, glisser vers la droite = classer, vers la gauche = plus tard, vers le haut = corbeille.
+- Le classement ne prend que les valeurs trouvées avec certitude ; les suggestions « à vérifier » restent ouvertes jusqu’à ce que vous les preniez.
+- Sur le téléphone, faites glisser la carte du doigt : vers la droite = classer, vers la gauche = plus tard. La corbeille est le bouton de la carte ; la souris ne fait pas glisser.
 
 ## Modifier les valeurs
 

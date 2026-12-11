@@ -5,7 +5,7 @@ Docs es una aplicación web (PWA): ábrela en el navegador y elige **Añadir a p
 - **En casa:** abre la dirección en la red doméstica e instala; fuera de casa los escaneos esperan en el móvil.
 - **Fuera de casa** con VPN, o a través de Authelia cuando la app está en internet: la app completa en todas partes.
 - **App de entrada:** tu enlace de entrada como app propia: solo escanear y enviar.
-- En el móvil: abajo Bandeja, Documentos, Escanear, Tareas y **Más** (contratos y cuentas, ajustes, ayuda).
+- En el móvil: abajo Bandeja, Documentos, Escanear, Tareas y **Más** (contratos y cuentas, ajustes, ayuda, **Subir archivos** y los escaneos en espera, si los hay).
 - **Escaneos en espera:** los que aún no han llegado a Docs aparecen con el motivo en [Escanear](/scan); su número se ve en Escanear en la barra. Para cada uno: reintentar, guardar como PDF o eliminar.
 
 ## En el servidor

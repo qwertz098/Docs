@@ -5,3 +5,4 @@ Under [Settings › Reminders](/settings/reminders) you choose where reminders r
 - Telegram, WhatsApp, ntfy and webhooks run over other people's servers; that is why messages there are **short** by default (no title, amount or names).
 - In spaces with several people everyone who may write gets the reminder, each over their own channels.
 - A failed scheduled backup also reaches the administrators this way.
+- The calendar address is the key to these dates: keep it to yourself. It works for a year (the page shows until when); **New calendar address** makes a new one at any time, and the old one stops working at once.

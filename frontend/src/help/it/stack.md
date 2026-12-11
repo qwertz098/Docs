@@ -4,10 +4,11 @@ La pila è l'ingresso: ogni nuovo documento non ancora archiviato. Docs legge il
 
 ## Decidere
 
-- **→** o **↵** prende i suggerimenti e archivia, **←** mette il documento in fondo (dopo), **↑** lo sposta nel cestino.
+- Con il focus sulla scheda o sulla pagina (non mentre scrivi in un campo): **→** o **↵** prende i suggerimenti e archivia, **←** mette il documento in fondo (dopo), **Canc** lo sposta nel cestino.
 - **Z** (o Ctrl/⌘+Z) annulla l'ultima decisione; il documento torna in cima.
 - Le cifre **1–9** prendono singoli suggerimenti di tag.
-- Sul telefono scorri a destra = archivia, a sinistra = dopo, in alto = cestino.
+- Archiviando si prendono solo i valori trovati con certezza; i suggerimenti «da verificare» restano aperti finché non li prendi.
+- Sul telefono scorri la scheda con il dito: a destra = archivia, a sinistra = dopo. Il cestino è il pulsante sulla scheda; con il mouse non si scorre.
 
 ## Modificare i valori
 

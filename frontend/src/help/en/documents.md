@@ -5,4 +5,5 @@
 - **Search** at the top: words, meaning or both. If the input sounds like a question, the AI answers above the hits with sources [1], [2].
 - **Filters** on the left (phone: the "Filters" button): status, tag groups, correspondents, types, boxes. Several filters combine.
 - **Save as view** turns search and filters into a new tile. Tiles can be ordered and hidden ("Edit views").
-- **Export** downloads the originals as a ZIP with a list (CSV).
+- **Export ZIP** downloads the originals of every hit of the current search, filters or view as a ZIP with a list (CSV). Above 5,000 documents (`DOCS_EXPORT_MAX`) the file holds the first ones and Docs says so.
+- Long lists load piece by piece: **Load more** at the end.

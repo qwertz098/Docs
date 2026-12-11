@@ -11,6 +11,7 @@ Chaque personne a un **espace personnel** ; les **entités** (foyer, entreprise
 
 ## Mot de passe et sessions
 
+- **Nouvelle personne :** un administrateur la crée sous [Paramètres › Personnes](/settings/people) avec nom, identifiant et e-mail. Un mot de passe donné là est un mot de passe à usage unique : la personne choisit le sien à la première connexion. Sans mot de passe, choisissez **Réinitialiser le mot de passe** pour en obtenir un à usage unique.
 - **Changer son mot de passe :** [Paramètres › Général](/settings) › Changer le mot de passe. Vos autres appareils sont déconnectés.
 - **Se déconnecter** termine cette session ; **Se déconnecter partout** termine les sessions sur tous vos appareils (par exemple après la perte d’un téléphone). Connecté via Authelia, la déconnexion vous déconnecte aussi là-bas.
 - **Oublié :** un administrateur choisit **Réinitialiser le mot de passe** chez la personne sous [Paramètres › Personnes](/settings/people) et confirme avec son propre mot de passe. Docs affiche une seule fois un **mot de passe à usage unique** – à transmettre en personne. Les sessions de la personne se terminent ; à la prochaine connexion, elle définit d’abord un nouveau mot de passe.

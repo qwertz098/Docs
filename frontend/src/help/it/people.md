@@ -11,6 +11,7 @@ Ogni persona ha uno **spazio personale**; le **entità** (famiglia, azienda) han
 
 ## Password e sessioni
 
+- **Nuova persona:** un amministratore la crea in [Impostazioni › Persone](/settings/people) con nome, nome utente ed e-mail. Una password data lì è monouso: la persona sceglie la propria al primo accesso. Senza password, scegli **Reimposta password** per ottenerne una monouso.
 - **Cambiare la propria password:** [Impostazioni › Generale](/settings) › Cambia password. Gli altri tuoi dispositivi vengono disconnessi.
 - **Esci** chiude questa sessione; **Esci ovunque** chiude le sessioni su tutti i tuoi dispositivi (ad esempio dopo aver perso un telefono). Se hai effettuato l'accesso tramite Authelia, esci anche da lì.
 - **Dimenticata:** un amministratore sceglie **Reimposta password** presso la persona in [Impostazioni › Persone](/settings/people) e conferma con la propria password. Docs mostra una sola volta una **password monouso** – da consegnare di persona. Le sessioni della persona terminano; al prossimo accesso imposta prima una nuova password.

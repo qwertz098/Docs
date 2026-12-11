@@ -2,6 +2,7 @@
 
 ## Fichiers venant de l’extérieur
 
+- **Contrôle à l’arrivée :** le contenu doit correspondre au nom du fichier ; les PDF avec JavaScript, actions à l’ouverture, fichiers intégrés ou formulaires qui envoient des données, les fichiers Office avec macros et les archives contenant des programmes vont en quarantaine au lieu d’arriver sur la pile.
 - **Bac à sable (facultatif) :** vérifie et lit chaque fichier venant de l’extérieur dans son propre conteneur, sans Internet, base de données ni stockage. S’il ne répond pas, le fichier va en quarantaine.
 - **Quarantaine :** les fichiers qui semblent dangereux ou n’ont pas pu être vérifiés sont mis de côté au lieu d’être classés. Les administrateurs les voient sous [Paramètres › Quarantaine](/settings/quarantine) avec motif et provenance, et les **libèrent** (ils deviennent un document sur la pile) ou les **rejettent**. Un agent IA peut seulement proposer une libération ; une personne la confirme sous [Tâches](/tasks).
 - **Antivirus (facultatif) :** ClamAV à côté du bac à sable, sans Internet ; un assistant à part récupère les signatures.
@@ -10,6 +11,7 @@
 ## Connexion et sessions
 
 - Les mots de passe sont stockés sous forme de hachage scrypt ; la connexion ne fonctionne qu’en https ; le cookie de session est HttpOnly et SameSite=Strict.
+- Du service de connexion placé devant (Authelia, Authentik), Docs ne reprend la personne que pour les requêtes qui passent par Caddy ou Nginx Proxy Manager de cette pile (ou par une adresse de `DOCS_TRUSTED_PROXIES`) ; les mêmes en-têtes venant d’ailleurs sont ignorés.
 - Les sessions sont gardées sur le serveur : se déconnecter (ou se déconnecter partout) les termine aussitôt, un changement de mot de passe termine toutes les autres sessions, désactiver une personne termine les siennes.
 - Les mauvais mots de passe ralentissent : après quelques-uns, chaque nouvel essai attend plus longtemps, jusqu’à 15 minutes.
 - Partager vers Docs (`/share`) et la documentation de l’API (`/docs`) exigent une personne connectée.

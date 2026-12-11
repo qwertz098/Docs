@@ -4,10 +4,11 @@ La bandeja es la entrada: cada documento nuevo que aún no está archivado. Docs
 
 ## Decidir
 
-- **→** o **↵** acepta las sugerencias y archiva, **←** pone el documento al final (más tarde), **↑** lo mueve a la papelera.
+- Con el foco en la tarjeta o en la página (no mientras escribes en un campo): **→** o **↵** acepta las sugerencias y archiva, **←** pone el documento al final (más tarde), **Supr** lo mueve a la papelera.
 - **Z** (o Ctrl/⌘+Z) deshace la última decisión; el documento vuelve a estar arriba.
 - Las cifras **1–9** aceptan sugerencias de etiquetas sueltas.
-- En el móvil, deslizar a la derecha = archivar, a la izquierda = más tarde, hacia arriba = papelera.
+- Al archivar solo se toman los valores encontrados con seguridad; las sugerencias «revísalo» quedan abiertas hasta que las aceptes.
+- En el móvil desliza la tarjeta con el dedo: a la derecha = archivar, a la izquierda = más tarde. La papelera es el botón de la tarjeta; con el ratón no se desliza.
 
 ## Cambiar valores
 

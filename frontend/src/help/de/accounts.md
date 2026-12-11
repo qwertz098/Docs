@@ -13,4 +13,4 @@ Konten sind Verträge der Art „Konto“. Ihr Stand ist der **letzte bekannte K
 - „Ohne Beleg“ zeigt Buchungen, zu denen eine Quittung fehlt; verknüpfen oder als „braucht keinen Beleg“ markieren.
 - **Überweisen:** offene Rechnungen anhaken, prüfen, Datei **pain.001** erzeugen und im Online-Banking hochladen.
 - **GiroCode:** neben jeder offenen Rechnung ein QR-Code für die Banking-App.
-- **IBAN-Prüfung:** Prüfziffer, Länge, Bank (mit der Bankleitzahlen-Liste der Bundesbank, die ein Administrator unter Einstellungen › Administration › Bankleitzahlen lädt) und deine Historie – Docs warnt, wenn ein bekannter Partner plötzlich eine neue IBAN hat. Die echte Empfängerüberprüfung macht deine Bank.
+- **IBAN-Prüfung:** Prüfziffer, Länge, Bank (bei deutschen IBANs aus der Bankleitzahlendatei der Bundesbank – die TXT-Datei von bundesbank.de, die ein Administrator unter [Einstellungen › Bankleitzahlen](/settings/bank-codes) hochlädt; ohne sie werden IBANs trotzdem geprüft, nur Bankname und BIC fehlen) und deine Historie – Docs warnt, wenn ein bekannter Partner plötzlich eine neue IBAN hat. Die echte Empfängerüberprüfung macht deine Bank.

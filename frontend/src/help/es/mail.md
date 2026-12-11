@@ -7,4 +7,14 @@
 - **Persona desconocida** en la dirección (incluso teniendo en cuenta las erratas): si el remitente pertenece a una sola persona, el correo va a ella; en un Docs de una sola persona, a esa persona; si no, se rechaza y se registra: nunca acaba en manos de otra persona.
 - Dos formas: un buzón general (catch-all) por IMAP, sin puerto abierto, o el receptor de correo propio de Docs (perfil de Compose *mx*, puerto 25).
 
-**Enlace de entrada:** tu enlace personal abre la **app de entrada**: escanear con enderezado y subir, nada más. Ideal fuera de casa cuando solo está abierto el puerto de entrada; no necesita inicio de sesión, el código personal del enlace es la llave, así que no compartas el enlace. En el móvil elige «Añadir a pantalla de inicio».
+**Enlace de entrada:** tu enlace personal abre la **app de entrada**: escanear con enderezado y subir, nada más. Ideal fuera de casa cuando solo está abierto el puerto de entrada; no necesita inicio de sesión, el código personal del enlace es la llave, así que no compartas el enlace. En el móvil elige «Añadir a pantalla de inicio». Una vez abierto con conexión, el enlace también se abre sin red; los escaneos esperan entonces en el móvil. **Nuevo enlace** en [Ajustes › Fuentes](/settings/sources) crea otro: el anterior deja de funcionar al instante.
+
+## Buzones y carpetas
+
+- **Buzones** (IMAP): cada persona añade los suyos en [Ajustes › Fuentes](/settings/sources). Cifrado SSL/TLS (puerto 993) o STARTTLS (143); *Ninguno* solo en la red de casa, porque la contraseña viaja entonces legible. Docs abre solo la carpeta indicada y, si quieres, marca con una etiqueta los correos recogidos.
+- **Carpetas** (administradores): una carpeta compartida del escáner montada en el contenedor (por ejemplo `/consume`) o una carpeta en la nube por WebDAV. Los archivos nuevos llegan a la bandeja; después Docs los conserva, los mueve o los borra, según lo configurado.
+- Si cambian la dirección o el usuario de un buzón o una carpeta, vuelve a introducir la contraseña: nunca va a otro servidor sin preguntar.
+
+## Direcciones de la red de casa
+
+Los buzones, carpetas en la nube, webhooks, ntfy e importaciones llegan a direcciones de internet. Las direcciones de la red de casa (NAS, servidor de correo propio) siguen cerradas hasta que un administrador las añade en [Ajustes › Fuentes](/settings/sources) › **Direcciones de la red de casa**: nombres de host, direcciones o redes enteras, separados por comas (por ejemplo `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` en `.env` completa la lista.

@@ -2,6 +2,7 @@
 
 ## Archivos que llegan de fuera
 
+- **Comprobación al llegar:** el contenido debe corresponder al nombre del archivo; los PDF con JavaScript, acciones al abrirse, archivos incrustados o formularios que envían datos, los archivos de Office con macros y los archivos comprimidos con programas van a la cuarentena en lugar de a la bandeja.
 - **Sandbox (opcional):** comprueba y lee cada archivo que llega de fuera en su propio contenedor, sin internet, base de datos ni almacenamiento. Si no responde, el archivo va a cuarentena.
 - **Cuarentena:** los archivos que parecen peligrosos o no se pudieron comprobar se apartan en lugar de archivarse. Los administradores los ven en [Ajustes › Cuarentena](/settings/quarantine) con motivo y origen, y los **liberan** (pasan a ser un documento en la bandeja) o los **descartan**. Un agente de IA solo puede proponer una liberación; una persona la confirma en [Tareas](/tasks).
 - **Antivirus (opcional):** ClamAV junto al sandbox, sin internet; un ayudante aparte obtiene las firmas.
@@ -10,6 +11,7 @@
 ## Inicio de sesión y sesiones
 
 - Las contraseñas se guardan como hash scrypt; el inicio de sesión solo funciona por https; la cookie de sesión es HttpOnly y SameSite=Strict.
+- Del servicio de inicio de sesión que va delante (Authelia, Authentik), Docs toma a la persona solo en las peticiones que llegan a través de Caddy o Nginx Proxy Manager de este stack (o de una dirección de `DOCS_TRUSTED_PROXIES`); las mismas cabeceras desde cualquier otro sitio se ignoran.
 - Las sesiones se guardan en el servidor: cerrar sesión (o cerrar sesión en todas partes) las termina al instante, un cambio de contraseña termina todas las demás sesiones y desactivar a una persona termina las suyas.
 - Las contraseñas erróneas frenan: tras unas cuantas, cada nuevo intento espera más, hasta 15 minutos.
 - Compartir con Docs (`/share`) y la documentación de la API (`/docs`) requieren una persona con sesión iniciada.

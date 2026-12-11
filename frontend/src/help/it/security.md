@@ -2,6 +2,7 @@
 
 ## File da fuori
 
+- **Controllo all'arrivo:** il contenuto deve corrispondere al nome del file; i PDF con JavaScript, azioni all'apertura, file incorporati o moduli che inviano dati, i file Office con macro e gli archivi con programmi vanno in quarantena invece che nella pila.
 - **Sandbox (facoltativa):** controlla e legge ogni file da fuori in un proprio container senza internet, database né archivio. Se non risponde, il file va in quarantena.
 - **Quarantena:** i file che sembrano pericolosi o che non si sono potuti controllare vengono messi da parte invece di essere archiviati. Gli amministratori li vedono in [Impostazioni › Quarantena](/settings/quarantine) con motivo e provenienza e li **rilasciano** (diventano un documento nella pila) o li **scartano**. Un agente IA può solo proporre un rilascio; una persona lo conferma in [Attività](/tasks).
 - **Antivirus (facoltativo):** ClamAV accanto alla sandbox, senza internet; un aiutante a parte scarica le firme.
@@ -10,6 +11,7 @@
 ## Accesso e sessioni
 
 - Le password sono salvate come hash scrypt; l'accesso funziona solo via https; il cookie di sessione è HttpOnly e SameSite=Strict.
+- Dal servizio di accesso davanti (Authelia, Authentik) Docs prende la persona solo per le richieste che passano da Caddy o Nginx Proxy Manager di questo stack (o da un indirizzo in `DOCS_TRUSTED_PROXIES`); le stesse intestazioni da altrove vengono ignorate.
 - Le sessioni stanno sul server: uscire (o uscire ovunque) le chiude subito, un cambio di password chiude tutte le altre sessioni, disattivare una persona chiude le sue.
 - Le password sbagliate rallentano: dopo alcune, ogni nuovo tentativo attende di più, fino a 15 minuti.
 - Condividere verso Docs (`/share`) e la documentazione dell'API (`/docs`) richiedono una persona che abbia effettuato l'accesso.

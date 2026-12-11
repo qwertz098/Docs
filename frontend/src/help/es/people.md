@@ -11,6 +11,7 @@ Cada persona tiene un **espacio personal**; las **entidades** (hogar, empresa) t
 
 ## Contraseña y sesiones
 
+- **Persona nueva:** un administrador la crea en [Ajustes › Personas](/settings/people) con nombre, usuario y correo. Una contraseña puesta allí es de un solo uso: la persona elige la suya al iniciar sesión por primera vez. Sin contraseña, elige **Restablecer contraseña** para obtener una de un solo uso.
 - **Cambiar tu contraseña:** [Ajustes › General](/settings) › Cambiar contraseña. Tus otros dispositivos cierran sesión.
 - **Cerrar sesión** termina esta sesión; **Cerrar sesión en todas partes** termina las sesiones en todos tus dispositivos (por ejemplo, tras perder un móvil). Si iniciaste sesión a través de Authelia, también cierra la sesión allí.
 - **Olvidada:** un administrador elige **Restablecer contraseña** en la persona, en [Ajustes › Personas](/settings/people), y confirma con su propia contraseña. Docs muestra una sola vez una **contraseña de un solo uso**: entrégala en persona. Las sesiones de esa persona terminan; en el siguiente inicio de sesión primero define una contraseña nueva.

@@ -11,6 +11,7 @@ Every person has a **personal space**; **entities** (household, company) have me
 
 ## Password and sessions
 
+- **New person:** an administrator creates them under [Settings › People](/settings/people) with name, login and e-mail. A password given there is a one-time password: the person sets their own at the first sign-in. Without one, choose **Reset password** to get a one-time password.
 - **Change your password:** [Settings › General](/settings) › Change password. Your other devices are signed out.
 - **Sign out** ends this session; **Sign out everywhere** ends the sessions on all your devices (for example after losing a phone). Signed in through Authelia, signing out also signs you out there.
 - **Forgotten:** an administrator chooses **Reset password** at the person under [Settings › People](/settings/people) and confirms with their own password. Docs shows a **one-time password** once – pass it on in person. The person's sessions end; at the next sign-in they first set a new password.
