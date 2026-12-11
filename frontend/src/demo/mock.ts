@@ -1,0 +1,209 @@
+// Demo mode (VITE_DEMO=1): the whole API answered in the browser, with example documents, so the UI runs without a
+// server (published as an Artifact). Nothing leaves the browser; data lives only in this tab.
+type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group: string | null; matching: string; match: string | null }
+type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const uid = () => crypto.randomUUID()
+const now = () => new Date().toISOString()
+const ME = { id: 'u-me', name: 'Kristian', login: 'me', is_admin: true, auth: 'none' }
+const SPACES = [
+  { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
+  { id: 's-home', name: 'Haushalt', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }, { user_id: 'u-anna', name: 'Anna', access: 'write' }] },
+  { id: 's-firm', name: '2K technology', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }] },
+]
+const tags: Tag[] = [
+  ['todo', 'status', '#A86400'], ['done', 'status', '#2E7D32'], ['important', 'status', '#C62828'], ['unpaid', 'status', '#C62828'], ['paid', 'status', '#1F6FD1'], ['tax', 'status', '#6A1B9A'],
+  ['Auto', 'Bereich', '#2E7D32', 'kfz fahrzeug kennzeichen'], ['Haus', 'Bereich', '#1F6FD1', 'strom miete grundsteuer garage'], ['Versicherung', 'Bereich', '#A86400', 'versicherung police beitrag'],
+  ['Bank', 'Bereich', '#6A1B9A', 'kontoauszug girokonto'], ['Gesundheit', 'Bereich', '#C62828', 'arzt rezept krankenkasse'],
+].map(([name, g, color, match]) => ({ id: uid(), name: name!, kind: g === 'status' ? 'status' : 'label', group: g === 'status' ? null : g!, color: color!, matching: match ? 'any' : 'auto', match: match ?? null }))
+const tag = (n: string) => tags.find(t => t.name === n)!
+const views: Doc[] = []
+const proposals: Doc[] = []
+const corrs = new Set<string>()
+const pictures = new Map<string, string>()
+const blobs = new Map<string, Blob>()
+
+function sample(title: string, corr: string, text: string, opts: Doc = {}): Doc {
+  corrs.add(corr)
+  const id = uid(), fid = uid()
+  return {
+    id, space_id: opts.space ?? 's-me', title, status: opts.status ?? 'filed', doc_type: opts.type ?? 'invoice', correspondent: opts.status === 'inbox' ? null : corr,
+    doc_date: opts.date ?? '2026-12-03', amount: opts.status === 'inbox' ? null : opts.amount ?? null, currency: opts.amount ? 'EUR' : null, due_date: opts.due ?? null, asn: null,
+    tags: (opts.tags ?? []).map((n: string) => ({ ...tag(n), source: opts.src ?? 'rule' })), snippet: null, created_at: opts.created ?? now(), deleted_at: null,
+    text: `${corr}\n${text}`, text_source: 'textlayer', note: null, fields: opts.fields ?? {}, source: opts.source ?? 'upload',
+    files: [{ id: fid, role: 'main', version: 1, filename: `${title}.pdf`, content_type: 'application/pdf', size_bytes: 48213, sha256: 'demo' + id.replace(/-/g, '').slice(0, 56), pages: 1, check_result: 'clean' }],
+    suggestions: opts.sug ?? {},
+  }
+}
+const docs: Doc[] = [
+  sample('HDI Beitragsrechnung Kfz 2027', 'HDI Versicherung AG', 'Beitragsrechnung Kfz-Haftpflicht\nKennzeichen H-KK 2026\nJahresbeitrag 486,20 EUR\nfällig am 01.01.2027', {
+    status: 'inbox', source: 'mail', amount: 486.2, sug: {
+      amount: { value: 486.2, source: 'rules', check: 'found' }, due_date: { value: '2027-01-01', source: 'rules', check: 'found' }, doc_type: { value: 'invoice', source: 'rules', check: 'found' },
+      correspondent: { value: 'HDI', source: 'rule', check: 'found' },
+      tags: [{ name: 'Auto', group: 'Bereich', existing: true, source: 'rule' }, { name: 'Versicherung', group: 'Bereich', existing: true, source: 'llm' }, { name: 'Kennzeichen H-KK', group: 'Bereich', existing: false, source: 'llm' }],
+    } }),
+  sample('Kontoauszug Dezember', 'Sparkasse Hannover', 'Kontoauszug Girokonto 12/2026\nSaldo 3.218,40 EUR', {
+    status: 'inbox', source: 'capture', type: 'statement', sug: { correspondent: { value: 'Sparkasse', source: 'rule', check: 'found' }, tags: [{ name: 'Bank', group: 'Bereich', existing: true, source: 'rule' }, { name: 'Haus', group: 'Bereich', existing: true, source: 'llm' }] } }),
+  sample('Stromabrechnung 2026', 'Stadtwerke Hannover', 'Jahresabrechnung Strom 2026\nGesamtbetrag 1.044,70 EUR\nzahlbar bis 15.01.2027', { amount: 1044.7, due: '2027-01-15', tags: ['Haus', 'tax', 'unpaid', 'todo'], space: 's-home', date: '2026-12-01' }),
+  sample('Grundsteuerbescheid 2027', 'Finanzamt Hannover-Nord', 'Grundsteuer Vorauszahlung Q1\nfällig 15.02.2027 – 212,00 EUR', { amount: 212, due: '2027-02-15', tags: ['Haus', 'todo', 'tax'], space: 's-home', type: 'tax', date: '2026-11-20' }),
+  sample('TÜV Bericht', 'TÜV Nord', 'Hauptuntersuchung Fahrzeug H-KK 2026 bestanden\nnächste HU 11/2028', { tags: ['Auto'], type: 'other', date: '2026-11-12' }),
+  sample('Mietvertrag Garage', 'Garagen Krause GbR', 'Mietvertrag Garage Musterstraße 4\nMiete 60,00 EUR monatlich\nKündigung drei Monate zum Monatsende', { amount: 60, tags: ['Haus', 'Auto'], type: 'contract', space: 's-home', date: '2025-04-01' }),
+  sample('Rechnung Schrauben M6', 'Würth', 'Rechnung RE-77821\nSchrauben M6 x 30, 500 Stück\nGesamtbetrag 89,40 EUR', { amount: 89.4, tags: ['paid'], space: 's-firm', date: '2026-12-05', src: 'erp' }),
+]
+
+function pagePicture(d: Doc): string {
+  const key = d.id
+  if (pictures.has(key)) return pictures.get(key)!
+  const c = document.createElement('canvas')
+  c.width = 620; c.height = 877
+  const g = c.getContext('2d')!
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
+  g.fillStyle = '#0b3d91'; g.font = 'bold 26px system-ui'; g.fillText(d.correspondent || String(d.text ?? '').split('\n')[0] || d.title, 50, 80)
+  g.fillStyle = '#1B2330'; g.font = '600 20px system-ui'; g.fillText(d.title, 50, 140)
+  g.font = '16px system-ui'
+  String(d.text ?? '').split('\n').slice(1).forEach((line, i) => g.fillText(line, 50, 190 + i * 30))
+  g.fillStyle = '#EEF1F5'
+  for (let i = 0; i < 12; i++) g.fillRect(50, 340 + i * 30, 420 + ((i * 37) % 100), 10)
+  const url = c.toDataURL('image/jpeg', 0.8)
+  pictures.set(key, url)
+  return url
+}
+
+/** Image and file URLs the UI puts into <img>/<a>: answered here, since no server exists. */
+export function demoUrl(path: string): string {
+  const m = path.match(/documents\/([^/]+)\/(?:page\/\d+|thumbnail)/)
+  if (m) { const d = docs.find(x => x.id === m[1]); if (d) return d._picture ?? pagePicture(d) }
+  const f = path.match(/files\/([^/?]+)/)
+  if (f) {
+    if (blobs.has(f[1])) return URL.createObjectURL(blobs.get(f[1])!)
+    const d = docs.find(x => x.files.some((y: Doc) => y.id === f[1]))
+    if (d) return pagePicture(d)
+  }
+  return path
+}
+
+const visible = (d: Doc) => SPACES.some(s => s.id === d.space_id)
+const summary = (d: Doc) => { const { text: _t, files: _f, suggestions: _s, fields: _fi, note: _n, ...rest } = d; return rest } // eslint-disable-line @typescript-eslint/no-unused-vars
+
+function list(q: URLSearchParams) {
+  const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+  const want = q.getAll('tags').concat(q.getAll('tag'))
+  let out = docs.filter(d => visible(d) && (q.get('trash') === 'true' || q.get('trash') === '1' ? d.deleted_at : !d.deleted_at))
+  if (q.get('status')) out = out.filter(d => d.status === q.get('status'))
+  if (q.get('correspondent')) out = out.filter(d => d.correspondent === q.get('correspondent'))
+  if (q.get('todo') === 'true') out = out.filter(d => d.tags.some((t: Tag) => t.name === 'todo'))
+  out = out.filter(d => want.every(w => d.tags.some((t: Tag) => t.name.toLowerCase() === w.toLowerCase())))
+  out = out.filter(d => words.every(w => `${d.title} ${d.text} ${d.correspondent} ${d.tags.map((t: Tag) => t.name).join(' ')}`.toLowerCase().includes(w)))
+  return { total: out.length, items: out.map(d => ({ ...summary(d), snippet: words.length ? String(d.text).split('\n').find((l: string) => words.some(w => l.toLowerCase().includes(w))) ?? null : null })) }
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const counts = () => {
+  const live = docs.filter(d => visible(d) && !d.deleted_at)
+  return { documents: live.length, stack: live.filter(d => d.status === 'inbox').length, tasks: live.filter(d => d.tags.some((t: Tag) => t.name === 'todo')).length,
+    trash: docs.filter(d => d.deleted_at).length, proposals: proposals.length, quarantine: 0 }
+}
+
+function addTags(d: Doc, names: string[], group: string | null, source = 'user') {
+  for (const n of names) {
+    let tg = tags.find(x => x.name.toLowerCase() === n.toLowerCase())
+    if (!tg) { tg = { id: uid(), name: n, kind: 'label', group, color: '#5D6878', matching: 'auto', match: null }; tags.push(tg) }
+    if (!d.tags.some((x: Tag) => x.id === tg!.id)) d.tags.push({ ...tg, source })
+    if (n === 'done') d.tags = d.tags.filter((x: Tag) => x.name !== 'todo')
+  }
+}
+
+async function handle(method: string, path: string, q: URLSearchParams, body: unknown): Promise<Response> {
+  const b = (body ?? {}) as Doc
+  let m: RegExpMatchArray | null
+  if (path === '/me') return json({ ...ME, spaces: SPACES })
+  if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true }, assistant: false, keep_capture_metadata: true, counts: counts() })
+  if (path === '/documents' && method === 'GET') return json(list(q))
+  if (path === '/export') return json({ detail: 'In der Demo nicht verfügbar.' }, 400)
+  if ((m = path.match(/^\/documents\/([^/]+)$/))) {
+    const d = docs.find(x => x.id === m![1])
+    if (!d) return json({ detail: 'Not found' }, 404)
+    if (method === 'GET') return json(d)
+    if (method === 'DELETE') { d.deleted_at = now(); return json({ ok: true }) }
+    if (method === 'PATCH') {
+      for (const k of ['title', 'correspondent', 'doc_type', 'doc_date', 'due_date', 'amount', 'asn', 'note']) if (k in b) d[k] = b[k] === '' ? null : b[k]
+      for (const k of (b.clear ?? []) as string[]) d[k] = null
+      if (d.correspondent) corrs.add(d.correspondent)
+      return json(d)
+    }
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/(\w[\w-]*)$/))) {
+    const d = docs.find(x => x.id === m![1])!
+    const act = m[2]
+    if (act === 'paid') { d.tags = d.tags.filter((x: Tag) => !['unpaid', 'todo'].includes(x.name)); addTags(d, ['paid'], null); d.fields = { ...d.fields, paid_on: new Date().toISOString().slice(0, 10) } }
+    if (act === 'file') { d.status = 'filed'; if (d.doc_type === 'invoice' && d.amount && !d.tags.some((x: Tag) => ['paid', 'unpaid'].includes(x.name))) addTags(d, ['unpaid', 'todo'], null, 'rule') }
+    if (act === 'unfile') d.status = 'inbox'
+    if (act === 'restore') d.deleted_at = null
+    if (act === 'tags') { addTags(d, b.add ?? [], b.group ?? null); d.tags = d.tags.filter((x: Tag) => !(b.remove ?? []).includes(x.name)) }
+    if (act === 'apply-suggestions') {
+      const s = d.suggestions, keys: string[] = b.keys ?? []
+      for (const k of ['amount', 'due_date', 'doc_date', 'doc_type', 'correspondent']) if (s[k] && (!keys.length || keys.includes(k))) d[k] = s[k].value
+      if (d.amount) d.currency = 'EUR'
+      const tk = keys.filter(k => k.startsWith('tag:')).map(k => k.slice(4))
+      for (const t of (s.tags ?? []) as Doc[]) if (!keys.length || tk.includes(t.name)) addTags(d, [t.name], t.group, t.source === 'llm' ? 'ai' : 'rule')
+    }
+    return json(d)
+  }
+  if (path === '/tags' && method === 'GET') return json({ items: tags.map(t => ({ ...t, count: docs.filter(d => visible(d) && !d.deleted_at && d.tags.some((x: Tag) => x.id === t.id)).length })) })
+  if (path === '/tags' && method === 'POST') { const t = { id: uid(), kind: 'label', color: '#5D6878', matching: 'auto', match: null, ...b } as Tag; tags.push(t); return json(t) }
+  if ((m = path.match(/^\/tags\/([^/]+)$/))) { const t = tags.find(x => x.id === m![1])!; Object.assign(t, b); return json(t) }
+  if (path === '/correspondents') return json({ items: [...corrs].sort().map(n => ({ id: n, name: n, matching: 'auto' })) })
+  if (path === '/views' && method === 'GET') return json({ items: views.map(v => ({ ...v, count: list(new URLSearchParams(Object.entries(v.query).flatMap(([k, val]) => Array.isArray(val) ? val.map(x => [k, String(x)]) : [[k, String(val)]]))).total })) })
+  if (path === '/views' && method === 'POST') { const v = { id: uid(), name: b.name, query: b.query }; views.push(v); return json({ ...v, count: 0 }) }
+  if ((m = path.match(/^\/views\/([^/]+)$/))) { views.splice(views.findIndex(v => v.id === m![1]), 1); return json({ ok: true }) }
+  if (path === '/tasks') return json(list(new URLSearchParams({ todo: 'true' })))
+  if (path === '/proposals') return json({ items: proposals })
+  if (path === '/ask') {
+    const words = String(b.question ?? '').toLowerCase().split(/\W+/).filter(w => w.length > 3)
+    const hits = docs.filter(d => visible(d) && !d.deleted_at && words.some(w => `${d.title} ${d.text}`.toLowerCase().includes(w))).slice(0, 5)
+    const answer = hits.length ? `Demo ohne Sprachmodell. Passend: ${hits.map((d, i) => `${d.title}${d.due_date ? `, fällig ${d.due_date}` : ''}${d.amount ? `, ${d.amount} EUR` : ''} [${i + 1}]`).join('; ')}.` : 'Nichts Passendes gefunden.'
+    return json({ answer, model: true, sources: hits.map((d, i) => ({ n: i + 1, id: d.id, title: d.title, snippet: String(d.text).split('\n')[1] })) })
+  }
+  if (path === '/mailboxes') return json(method === 'GET' ? { items: [] } : { detail: 'In der Demo werden keine Postfächer verbunden.' }, method === 'GET' ? 200 : 400)
+  if (path === '/sources') return json(method === 'GET' ? { items: [] } : { detail: 'In der Demo werden keine Ordner verbunden.' }, method === 'GET' ? 200 : 400)
+  if (path === '/users') return json({ items: [{ id: 'u-me', name: 'Kristian', login: 'me', is_admin: true, active: true, has_password: false }, { id: 'u-anna', name: 'Anna', login: 'anna', is_admin: false, active: true, has_password: true }] })
+  if (path === '/backups') return json(method === 'GET' ? { items: [{ name: '2026-12-11_210500', documents: docs.length, size_bytes: 2_400_000 }] } : { detail: 'In der Demo nicht verfügbar.' }, method === 'GET' ? 200 : 400)
+  if (path.endsWith('/verify')) return json({ ok: true, problems: [] })
+  if (path === '/entities' || path.includes('/members')) return json({ detail: 'In der Demo nicht verfügbar.' }, 400)
+  return json({ detail: `Demo: ${method} ${path} not mocked` }, 404)
+}
+
+async function store(form: FormData, capture: boolean): Promise<Response> {
+  const files = capture ? [form.get('pdf') as File] : (form.getAll('files') as File[])
+  const added = []
+  for (const f of files) {
+    const title = String(form.get('title') || f.name.replace(/\.[^.]+$/, ''))
+    const d = sample(title, '', '', { status: 'inbox', source: capture ? 'capture' : 'upload', type: null, created: now() })
+    d.correspondent = null; d.text = `${title}\n(Demo: kein Server, keine Texterkennung)`
+    d.files[0] = { ...d.files[0], filename: f.name, content_type: f.type || 'application/octet-stream', size_bytes: f.size }
+    blobs.set(d.files[0].id, f)
+    const imgs = capture ? (form.getAll('images') as File[]) : f.type.startsWith('image/') ? [f] : []
+    if (imgs[0]) d._picture = URL.createObjectURL(imgs[0])
+    imgs.forEach((img, i) => { const id = uid(); blobs.set(id, img); if (capture) d.files.push({ id, role: 'source', version: 1, filename: img.name || `page${i + 1}.jpg`, content_type: img.type, size_bytes: img.size, sha256: 'demo', pages: 1 }) })
+    if (form.get('tags')) addTags(d, String(form.get('tags')).split(',').map(s => s.trim()).filter(Boolean), null)
+    docs.unshift(d)
+    added.push(d)
+  }
+  return capture ? json(added[0]) : json({ added, errors: [] })
+}
+
+export function install() {
+  const real = window.fetch.bind(window)
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href)
+    const i = url.pathname.indexOf('/api/v1')
+    if (i < 0) return real(input, init)
+    const path = url.pathname.slice(i + 7)
+    const method = (init?.method ?? 'GET').toUpperCase()
+    await new Promise(r => setTimeout(r, 120))
+    if (init?.body instanceof FormData) return store(init.body, path === '/capture')
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    return handle(method, path, url.searchParams, body)
+  }
+  ;(window as unknown as { __docsDemo: unknown }).__docsDemo = { url: demoUrl }
+}

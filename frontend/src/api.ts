@@ -53,6 +53,7 @@ export const api = {
   correspondents: () => call<{ items: { id: string; name: string; match?: string | null; matching: string }[] }>('GET', '/correspondents'),
   updateCorrespondent: (id: string, b: Record<string, unknown>) => call('PATCH', `/correspondents/${id}`, b),
   trash: (id: string) => call('DELETE', `/documents/${id}`),
+  markPaid: (id: string) => call<DocDetail>('POST', `/documents/${id}/paid`, {}),
   restore: (id: string) => call<DocDetail>('POST', `/documents/${id}/restore`),
   reread: (id: string) => call<DocDetail>('POST', `/documents/${id}/reread`),
   tags: () => call<{ items: Tag[] }>('GET', '/tags'),
@@ -82,5 +83,8 @@ export const api = {
   },
 }
 
-export const fileUrl = (id: string, download = false) => `/api/v1/files/${id}${download ? '?download=true' : ''}`
-export const thumbUrl = (id: string) => `/api/v1/documents/${id}/thumbnail`
+/** In demo mode (no server) pictures and files are answered in the browser. */
+const media = (path: string) => (window as unknown as { __docsDemo?: { url: (p: string) => string } }).__docsDemo?.url(path) ?? path
+export const fileUrl = (id: string, download = false) => media(`/api/v1/files/${id}${download ? '?download=true' : ''}`)
+export const thumbUrl = (id: string) => media(`/api/v1/documents/${id}/thumbnail`)
+export const pageUrl = (id: string, n: number) => media(`/api/v1/documents/${id}/page/${n}?w=1200`)

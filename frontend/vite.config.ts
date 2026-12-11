@@ -2,10 +2,14 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const demo = process.env.VITE_DEMO === '1'
+
 export default defineConfig({
+  base: demo ? './' : '/',
+  build: { target: 'es2022', outDir: demo ? 'dist-demo' : 'dist' },
   plugins: [
     react(),
-    VitePWA({
+    !demo && VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {

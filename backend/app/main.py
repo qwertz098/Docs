@@ -1,17 +1,26 @@
 """Docs: FastAPI app with REST (Swagger at /docs), MCP at /mcp, Krischan manifest, health, the built web UI and background jobs."""
 import asyncio
 import contextlib
+import html
 import logging
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, api, auth, backup, db, mail, mcp_server, service, sources  # noqa: F401  (modules register their commands)
+from . import __version__, api, auth, backup, db, mail, mcp_server, service, sources, workflows  # noqa: F401  (modules register their commands)
+from . import models
 from .commands import Context
 from .config import settings
 
 log = logging.getLogger("docs")
+
+
+def _page(message: str, body: str) -> str:
+    return ("<!doctype html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+            "<title>Docs</title><style>body{font:16px system-ui;margin:15vh auto;max-width:420px;padding:0 16px}"
+            "button{font:inherit;padding:10px 18px;border-radius:8px;border:0;background:#1F6FD1;color:#fff}</style></head>"
+            f"<body><h1>Docs</h1><p>{message}</p>{body}</body></html>")
 
 
 async def _jobs():
@@ -32,6 +41,10 @@ async def _jobs():
                 except Exception as exc:  # noqa: BLE001
                     log.warning("source %s: %s", x.name, exc)
             service.purge_trash(session)
+            try:
+                await asyncio.to_thread(workflows.remind, session)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("reminders: %s", exc)
         except Exception as exc:  # noqa: BLE001
             log.warning("background job: %s", exc)
         finally:
@@ -77,6 +90,36 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
         finally:
             session.close()
         return RedirectResponse("/", status_code=303)
+
+    @app.get("/act/{token}", include_in_schema=False)
+    def act_confirm(token: str):
+        """Link from a reminder mail. GET only shows a confirmation (mail scanners open links); the button posts."""
+        hit = workflows.read_token(token)
+        if hit is None:
+            return HTMLResponse(_page("Link ungültig oder abgelaufen.", ""), status_code=410)
+        session = db.SessionLocal()
+        try:
+            d = session.get(models.Document, hit[0])
+            title = d.title if d else "?"
+        finally:
+            session.close()
+        form = f'<form method="post"><button>Als bezahlt markieren</button></form>'
+        return HTMLResponse(_page(f"„{html.escape(title)}“ als bezahlt markieren?", form))
+
+    @app.post("/act/{token}", include_in_schema=False)
+    def act_do(token: str):
+        hit = workflows.read_token(token)
+        if hit is None or hit[1] != "paid":
+            return HTMLResponse(_page("Link ungültig oder abgelaufen.", ""), status_code=410)
+        session = db.SessionLocal()
+        try:
+            workflows.mark_paid(Context(session, "mail link", "api"), workflows.PaidIn(id=hit[0]))
+            session.commit()
+        except Exception as exc:  # noqa: BLE001
+            return HTMLResponse(_page(f"Nicht möglich: {html.escape(str(exc))}", ""), status_code=409)
+        finally:
+            session.close()
+        return HTMLResponse(_page("Erledigt: als bezahlt markiert.", '<a href="/tasks">Zu den Aufgaben</a>'))
 
     @app.get("/health", tags=["system"], operation_id="system.health")
     def health():

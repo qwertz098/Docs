@@ -18,7 +18,7 @@ from . import schemas as s
 from .commands import REGISTRY, Command, CommandError, Context, command
 from .config import settings
 
-STATUS_TAGS = [("todo", "#A86400"), ("done", "#2E7D32"), ("important", "#C62828"), ("paid", "#1F6FD1"), ("tax", "#6A1B9A")]
+STATUS_TAGS = [("todo", "#A86400"), ("done", "#2E7D32"), ("important", "#C62828"), ("unpaid", "#C62828"), ("paid", "#1F6FD1"), ("tax", "#6A1B9A")]
 DOC_TYPES = [("invoice", "Invoice"), ("contract", "Contract"), ("letter", "Letter"), ("receipt", "Receipt"),
              ("insurance", "Insurance"), ("tax", "Tax"), ("payslip", "Payslip"), ("statement", "Statement"), ("other", "Other")]
 KIND_MIME = {"pdf": "application/pdf", "png": "image/png", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp",
@@ -412,7 +412,10 @@ def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
         for group, names in by_group.items():
             src = "rule" if all(x.get("source") == "rule" for x in tag_sug if x.get("name") in names) else "ai"
             out = tag_document(ctx, s.TagChangeIn(id=d.id, add=names, group=group, source=src))
-    return out
+    from . import workflows
+    ctx.session.refresh(d)
+    workflows.on_filed(ctx, d)
+    return detail(d)
 
 
 @command("document.file", "Take a document off the unsorted stack (mark as filed)", input=s.IdIn, output=s.DocumentDetail,
@@ -421,6 +424,8 @@ def file_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     d.status = "filed"
     audit(ctx.session, ctx.actor, "file", d.id)
+    from . import workflows
+    workflows.on_filed(ctx, d)
     return detail(d)
 
 

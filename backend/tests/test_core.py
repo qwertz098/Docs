@@ -198,3 +198,28 @@ def test_backup_set_is_readable_and_verifiable(client, tmp_path, monkeypatch):
     assert client.post(f"{API}/backups/{r['name']}/verify").json()["ok"]
     pdf.write_bytes(b"changed")
     assert not client.post(f"{API}/backups/{r['name']}/verify").json()["ok"]
+
+
+def test_invoice_to_pay_workflow_with_mail_link(client, monkeypatch):
+    from datetime import date, timedelta
+    from app import db, workflows
+    sent = []
+    monkeypatch.setenv("DOCS_SMTP_HOST", "smtp.example")
+    monkeypatch.setenv("DOCS_NOTIFY_EMAIL", "me@example.org")
+    monkeypatch.setattr(workflows, "send_mail", lambda to, subject, text: sent.append((to, subject, text)))
+    due = (date.today() + timedelta(days=2)).strftime("%d.%m.%Y")
+    d = upload(client, "strom.pdf", pdf_with_text(f"Stadtwerke GmbH\nRechnung Nr. SW-1\nGesamtbetrag 88,20 EUR\nzahlbar bis {due}"))
+    r = client.post(f"{API}/documents/{d['id']}/apply-suggestions", json={"keys": []}).json()
+    names = {t["name"] for t in r["tags"]}
+    assert {"unpaid", "todo"} <= names and r["due_date"] == (date.today() + timedelta(days=2)).isoformat()
+    assert client.get(f"{API}/tasks").json()["total"] == 1
+    with db.SessionLocal() as session:
+        assert workflows.remind(session) == 1
+        assert workflows.remind(session) == 0  # once a day
+    token = sent[0][2].split("/act/")[1].split()[0]
+    assert "bezahlt" in client.get(f"/act/{token}").text and {"unpaid"} <= {t["name"] for t in client.get(f"{API}/documents/{d['id']}").json()["tags"]}
+    assert client.post(f"/act/{token}").status_code == 200
+    done = client.get(f"{API}/documents/{d['id']}").json()
+    assert {"paid"} <= {t["name"] for t in done["tags"]} and not {"unpaid", "todo"} & {t["name"] for t in done["tags"]}
+    assert done["fields"]["paid_on"] == date.today().isoformat()
+    assert client.post(f"/act/{token[:-2]}xx").status_code == 410

@@ -41,7 +41,7 @@ export const en = {
   personal: 'personal', entity: 'entity', acc_owner: 'owner', acc_read: 'reads', acc_write: 'writes', acc_none: 'no access', share: 'Share', newEntity: 'New entity (e.g. household)',
   people: 'People', noPassword: 'no password', authHint: 'With DOCS_AUTH=local everyone signs in; without it Docs runs for one person without a password.', backups: 'Backups', backupNow: 'Back up now',
   backupHint: 'A backup is a plain folder: originals by space and year, index.html with search and tags, index.csv, docs.json, SPEC.md, checksums.', verify: 'Check', backupOk: 'Backup is intact.',
-  singleUser: 'single user, no sign-in', signIn: 'Sign in',
+  singleUser: 'single user, no sign-in', signIn: 'Sign in', st_unpaid: 'unpaid', markPaid: 'Paid', paidToast: 'Marked paid',
   empty: 'Nothing here yet.', error: 'Error', back: 'Back', language: 'Language', quarantined: 'In quarantine', more: 'More',
 }
 
@@ -87,7 +87,7 @@ export const de: Record<Key, string> = {
   personal: 'persönlich', entity: 'Entität', acc_owner: 'Eigentümer', acc_read: 'liest', acc_write: 'schreibt', acc_none: 'kein Zugriff', share: 'Freigeben', newEntity: 'Neue Entität (z. B. Haushalt)',
   people: 'Personen', noPassword: 'kein Passwort', authHint: 'Mit DOCS_AUTH=local meldet sich jede Person an; ohne läuft Docs für eine Person ohne Passwort.', backups: 'Sicherungen', backupNow: 'Jetzt sichern',
   backupHint: 'Eine Sicherung ist ein gewöhnlicher Ordner: Originale nach Bereich und Jahr, index.html mit Suche und Schlagworten, index.csv, docs.json, SPEC.md, Prüfsummen.', verify: 'Prüfen', backupOk: 'Sicherung ist unversehrt.',
-  singleUser: 'eine Person, ohne Anmeldung', signIn: 'Anmelden',
+  singleUser: 'eine Person, ohne Anmeldung', signIn: 'Anmelden', st_unpaid: 'unbezahlt', markPaid: 'Bezahlt', paidToast: 'Als bezahlt markiert',
   empty: 'Hier ist noch nichts.', error: 'Fehler', back: 'Zurück', language: 'Sprache', quarantined: 'In Quarantäne', more: 'Mehr',
 }
 

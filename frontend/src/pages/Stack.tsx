@@ -1,7 +1,7 @@
 // The unsorted stack as a card stack: one document at a time, suggestions as chips, swipe or keys to decide.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, fileUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
+import { api, fileUrl, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
 import { changed } from '../App'
 import { t, type Key } from '../i18n'
 import { SuggestChip, TagEditor, fmtAmount, fmtDate, toast, useKeys } from '../ui'
@@ -17,7 +17,7 @@ export function Preview({ doc, all = false }: { doc: DocDetail; all?: boolean })
   const n = all && pdf ? Math.min(main.pages ?? 1, 30) : 1
   return (
     <a className="pages-col" href={fileUrl(main.id)} target="_blank" rel="noreferrer" title={t('open')}>
-      {Array.from({ length: n }, (_, i) => <img key={i} src={`/api/v1/documents/${doc.id}/page/${i + 1}?w=1200`} alt={`${doc.title} ${i + 1}`} loading="lazy" />)}
+      {Array.from({ length: n }, (_, i) => <img key={i} src={pageUrl(doc.id, i + 1)} alt={`${doc.title} ${i + 1}`} loading="lazy" />)}
     </a>
   )
 }
