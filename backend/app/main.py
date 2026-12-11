@@ -261,7 +261,8 @@ def internal_app():
     """The internal listener (N4): only the routes of the intake port and the own mail receiver, served on a Unix
     socket (DOCS_INTERNAL_SOCKET) that only those two containers share with Docs; they have no network to Docs."""
     app = FastAPI(title="Docs internal", docs_url=None, redoc_url=None, openapi_url=None)
-    app.include_router(api.intake_router)
+    from . import api_intake
+    app.include_router(api_intake.router)
     app.add_exception_handler(CommandError, _command_error)  # type: ignore[arg-type]
 
     @app.get("/health")
@@ -381,9 +382,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     app = FastAPI(title="Docs API", version=__version__, lifespan=lifespan,
                   description="Document management of the Werkbank suite. Every route is a command; the same commands are MCP tools at /mcp.")
     app.add_exception_handler(CommandError, _command_error)  # type: ignore[arg-type]  # Starlette types the base Exception
-    api.build()
-    app.include_router(api.router)
-    app.include_router(api.intake_router)  # refused by the guard when the internal listener serves them
+    api.include(app)  # the intake routes too: refused by the guard when the internal listener serves them
     app.mount("/mcp", mcp_app)
     app.add_middleware(Guard, internal_only=bool(socket_path))
 
@@ -397,13 +396,8 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
                 ctx = api._ctx(session, request)
             except CommandError:
                 return RedirectResponse("/?share=login", status_code=303)
-            space = auth.default_space(ctx)
-            for f in files:
-                try:
-                    filing.add_document(session, api.read_upload(f), f.filename or "shared", f.content_type, ctx.actor, source="upload", space_id=space)
-                    session.commit()
-                except CommandError:  # duplicates and rejected files are reported in the stack later
-                    session.rollback()
+            # duplicates and rejected files are reported in the stack later
+            api.store_files(session, files, ctx.actor, auth.default_space(ctx), fallback="shared")
         finally:
             session.close()
         return RedirectResponse("/", status_code=303)

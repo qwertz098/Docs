@@ -682,8 +682,8 @@ def test_transfer_warnings_are_machine_readable(client, monkeypatch):
 
 def test_upload_routes_do_not_block_the_event_loop():
     import inspect
-    from app import api
-    for fn in (api.upload, api.capture, api.import_statement, api.intake_upload, api.intake_capture):
+    from app import api_banking, api_documents, api_intake
+    for fn in (api_documents.upload, api_documents.capture, api_banking.import_statement, api_intake.intake_upload, api_intake.intake_capture):
         assert not inspect.iscoroutinefunction(fn), fn.__name__  # run in the thread pool (P1)
 
 

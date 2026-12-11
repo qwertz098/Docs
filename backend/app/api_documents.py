@@ -1,0 +1,152 @@
+"""Routes for documents and files: upload, mobile capture, file content, previews, ZIP export, ASN labels."""
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from . import auditlog, documents, filecheck, filing, storage, views
+from . import models as m
+from . import schemas as s
+from .api import _ctx, capture_sources, content_disposition, read_upload, store_files
+from .commands import CommandError
+from .db import get_session
+
+router = APIRouter(prefix="/api/v1")
+
+
+class UploadResult(BaseModel):
+    added: list[s.DocumentDetail]
+    errors: list[dict]
+
+
+
+@router.post("/documents/upload", response_model=UploadResult, operation_id="document.upload_files", tags=["document"],
+             summary="Upload one or more files (multipart); each becomes a document on the unsorted stack")
+def upload(request: Request, files: list[UploadFile] = File(...), space_id: str | None = Form(None), session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    added, errors = store_files(session, files, ctx.actor, auth.default_space(ctx, space_id))
+    return UploadResult(added=[documents.detail(d) for d in added], errors=errors)
+
+
+@router.post("/capture", response_model=s.DocumentDetail, operation_id="capture.upload", tags=["capture"],
+             summary="Mobile capture: the corrected PDF plus the unchanged camera images (originals) in one document")
+def capture(request: Request, pdf: UploadFile = File(..., description="PDF made on the device"),
+            images: list[UploadFile] = File([], description="Unchanged camera images (originals)"),
+            title: str | None = Form(None), keep_metadata: bool | None = Form(None),
+            tags: str | None = Form(None, description="Comma separated tag names"), space_id: str | None = Form(None),
+            session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    space = auth.default_space(ctx, space_id)
+    sources = capture_sources(images)
+    d = filing.add_document(session, read_upload(pdf), pdf.filename or "capture.pdf", "application/pdf", ctx.actor,
+                             source="capture", title=title or None, sources=sources, keep_metadata=keep_metadata, space_id=space)
+    session.commit()
+    if tags:
+        documents.tag_document(ctx, s.TagChangeIn(id=d.id, add=[t.strip() for t in tags.split(",") if t.strip()]))
+        session.commit()
+    return documents.detail(d)
+
+
+@router.get("/files/{file_id}", operation_id="file.content", tags=["document"],
+            summary="Content of a stored file (original, bit for bit); inline only for PDF and images",
+            responses={200: {"content": {"application/octet-stream": {}}}})
+def file_content(file_id: str, request: Request, download: bool = False, session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    f = session.get(m.StoredFile, file_id)
+    if f is None or f.role == "derived" or f.document.space_id not in auth.readable(session, ctx.user_id):
+        raise CommandError("File not found.", 404, code="not_found")
+    media, headers = filecheck.safe_headers(f.content_type, f.filename, inline=not download)
+    auditlog.audit(session, ctx.actor, "view" if not download else "download", f.document_id, {"file": f.id})
+    session.commit()
+    return Response(storage.get(f.storage_key), media_type=media, headers=headers)
+
+
+@router.get("/documents/{id}/original", operation_id="document.original", tags=["document"],
+            summary="The newest original of a document as a download (for dragging it out to the desktop)",
+            responses={200: {"content": {"application/octet-stream": {}}}})
+def document_original(id: str, request: Request, session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    d = session.get(m.Document, id)
+    if d is None or d.space_id not in auth.readable(session, ctx.user_id):
+        raise CommandError("Document not found.", 404, code="not_found")
+    return file_content(filing.main_file(d).id, request, download=True, session=session)
+
+
+@router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"], summary="Preview image (derived)",
+            responses={200: {"content": {"image/webp": {}}}})
+def thumbnail(id: str, request: Request, session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    d = session.get(m.Document, id)
+    t = filing.thumb_file(d) if d and d.space_id in auth.readable(session, ctx.user_id) else None
+    if t is None:
+        raise CommandError("No preview.", 404, code="not_found")
+    return Response(storage.get(t.storage_key), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.get("/documents/{id}/page/{n}", operation_id="document.page_preview", tags=["document"],
+            summary="One page as a picture (derived, for display; PDFs and images)", responses={200: {"content": {"image/webp": {}}}})
+def page_preview(id: str, n: int, request: Request, w: int = 1200, session: Session = Depends(get_session)):
+    from . import auth
+    ctx = _ctx(session, request)
+    d = session.get(m.Document, id)
+    if d is None or d.space_id not in auth.readable(session, ctx.user_id):
+        raise CommandError("Document not found.", 404, code="not_found")
+    f = filing.main_file(d)
+    from . import sandbox
+    try:
+        webp = sandbox.page(storage.get(f.storage_key), f.content_type, n, max(200, min(w, 2400)))
+    except ValueError as exc:
+        raise CommandError("The page cannot be shown.", 404 if "page" in str(exc) or "type" in str(exc) else 422, code="no_page")
+    except Exception:
+        raise CommandError("The page cannot be shown.", 422, code="no_page")
+    return Response(webp, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
+def _zip_response(data: bytes, name: str, truncated: bool) -> Response:
+    headers = {"Content-Disposition": content_disposition("attachment", name)}
+    if truncated:
+        headers["X-Docs-Truncated"] = "1"
+    return Response(data, media_type="application/zip", headers=headers)
+
+
+@router.get("/views/{id}/export", operation_id="view.export", tags=["view"],
+            summary="A saved view as ZIP: the originals unchanged plus index.csv", responses={200: {"content": {"application/zip": {}}}})
+def export_view(id: str, request: Request, session: Session = Depends(get_session)):
+    ctx = _ctx(session, request)
+    v = session.get(m.View, id)
+    if v is None or (v.owner_id and v.owner_id != ctx.user_id):
+        raise CommandError("View not found.", 404, code="not_found")
+    data, name, truncated = views.export_query(ctx, v.query or {}, v.name)
+    return _zip_response(data, name, truncated)
+
+
+@router.get("/export", operation_id="document.export", tags=["document"],
+            summary="Any search as ZIP (the same filters as document.list; limit and offset are ignored). If more documents "
+                    "match than DOCS_EXPORT_MAX (default 5000), the ZIP holds the first ones and the header X-Docs-Truncated is 1",
+            responses={200: {"content": {"application/zip": {}}}})
+def export_search(request: Request, q: Annotated[s.ListIn, Query()], session: Session = Depends(get_session)):
+    query = q.model_dump(exclude_defaults=True, exclude={"limit", "offset"})
+    data, name, truncated = views.export_query(_ctx(session, request), query, q.q or q.tag or "export")
+    return _zip_response(data, name, truncated)
+
+
+
+@router.get("/paper/labels.pdf", operation_id="paper.labels", tags=["paper"],
+            summary="ASN labels as a PDF for a label sheet (text and QR code), from a number on, skipping used labels",
+            responses={200: {"content": {"application/pdf": {}}}})
+def paper_labels(request: Request, start: int | None = Query(None, ge=1), count: int = Query(27, ge=1, le=2000),
+                 layout: str | None = None, skip: int = Query(0, ge=0, le=500), session: Session = Depends(get_session)):
+    from . import paper
+    _ctx(session, request)
+    cfg = paper.settings_of(session)
+    first = start or paper.next_asn(session)
+    data = paper.labels_pdf(cfg, first, count, layout or cfg["layout"], skip)
+    name = f"asn-{first:0{int(cfg['digits'])}d}-{first + count - 1:0{int(cfg['digits'])}d}.pdf"
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("inline", name)})
+
