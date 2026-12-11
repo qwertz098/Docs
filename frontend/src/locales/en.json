@@ -601,5 +601,11 @@
   "lastUsed": "last used {0}",
   "recoveryLeft": "{0, plural, one {# recovery code left} other {# recovery codes left}}",
   "recoveryNew": "New recovery codes",
-  "dragHint": "drag to the desktop to save"
+  "dragHint": "drag to the desktop to save",
+  "wf_invoice": "Detect invoice",
+  "wf_remind": "Remind before the due date",
+  "wf_unprocessed": "Unprocessed documents",
+  "wf_destroy": "Destroy paper",
+  "wf_paid": "Paid",
+  "quoted": "“{0}”"
 }

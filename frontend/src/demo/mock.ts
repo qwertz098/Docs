@@ -5,7 +5,7 @@ type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-expl
 
 const uid = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
-const ME = { id: 'u-me', name: 'Kristian', login: 'me', is_admin: true, auth: 'none' }
+const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', has_2fa: true, require_2fa: false }
 const SPACES = [
   { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
   { id: 's-home', name: 'Haushalt', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }, { user_id: 'u-anna', name: 'Anna', access: 'write' }] },
@@ -147,7 +147,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   const b = (body ?? {}) as Doc
   let m: RegExpMatchArray | null
   if (path === '/me') return json({ ...ME, spaces: SPACES })
-  const notHere = () => json({ detail: 'In der Demo nicht verfügbar.' }, 400)
+  const notHere = () => json({ detail: 'Not available in the demo.' }, 400)
   // --- newer pages: AI, agent, accounts, paper (read-only sample data) ---
   if (path === '/ai' && method === 'GET') {
     const job = (j: string, x: Doc = {}) => ({ job: j, protocol: 'openai', url: '', model: '', has_key: false, external: false, external_ok: false, ready: false, source: 'off', preset: '', agent: '', agent_mcp: false, agent_ocr: 'weak', ...x })
@@ -191,7 +191,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path.endsWith('/girocode.svg') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/accounts') || path.startsWith('/transfers') || path.startsWith('/payments') || path.startsWith('/bookings') || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || /\/asn$/.test(path)) return notHere()
   if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true, llm_name: 'qwen3.5:4b · Ollama', embed_name: 'qwen3-embedding:0.6b · Ollama' }, assistant: false, keep_capture_metadata: true, counts: counts() })
   if (path === '/documents' && method === 'GET') return json(list(q))
-  if (path === '/export') return json({ detail: 'In der Demo nicht verfügbar.' }, 400)
+  if (path === '/export') return json({ detail: 'Not available in the demo.' }, 400)
   if ((m = path.match(/^\/documents\/([^/]+)$/))) {
     const d = docs.find(x => x.id === m![1])
     if (!d) return json({ detail: 'Not found' }, 404)
@@ -234,7 +234,8 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     return json({ ok: true })
   }
   if (path === '/doc-types' && method === 'GET') return json({ items: [['invoice', 'Rechnung'], ['contract', 'Vertrag'], ['letter', 'Brief'], ['delivery_note', 'Lieferschein'], ['statement', 'Kontoauszug']].map(([code, name]) => ({ id: code, code, name, matching: 'auto', count: docs.filter(d => d.doc_type === code && !d.deleted_at).length })) })
-  if (path.startsWith('/doc-types') || (path.startsWith('/tags/') && (method === 'DELETE' || path.endsWith('/merge')))) return json({ detail: 'In der Demo nicht verfügbar.' }, 400)
+  if (path === '/doc-types' && method === 'GET') return json({ items: ['invoice', 'contract', 'letter', 'receipt', 'insurance', 'tax', 'payslip', 'statement', 'other'].map((c, i) => ({ id: `dt-${i}`, code: c, name: c[0].toUpperCase() + c.slice(1), matching: 'auto', count: docs.filter(d => d.doc_type === c).length })) })
+  if (path.startsWith('/doc-types') || (path.startsWith('/tags/') && (method === 'DELETE' || path.endsWith('/merge')))) return json({ detail: 'Not available in the demo.' }, 400)
   if (path === '/workflows' && method === 'GET') return json({ items: workflows })
   if (path === '/workflows' && method === 'POST') { const i = workflows.findIndex(w => w.id === b.id); const w = { ...b, id: b.id ?? uid() }; if (i >= 0) workflows[i] = w; else workflows.push(w); return json(w) }
   if ((m = path.match(/^\/workflows\/([^/]+)$/))) { workflows.splice(workflows.findIndex(w => w.id === m![1]), 1); return json({ ok: true }) }
@@ -255,15 +256,32 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/ask') {
     const words = String(b.question ?? '').toLowerCase().split(/\W+/).filter(w => w.length > 3)
     const hits = docs.filter(d => visible(d) && !d.deleted_at && words.some(w => `${d.title} ${d.text}`.toLowerCase().includes(w))).slice(0, 5)
-    const answer = hits.length ? `Demo ohne Sprachmodell. Passend: ${hits.map((d, i) => `${d.title}${d.due_date ? `, fällig ${d.due_date}` : ''}${d.amount ? `, ${d.amount} EUR` : ''} [${i + 1}]`).join('; ')}.` : 'Nichts Passendes gefunden.'
+    const answer = hits.length ? `Demo without a language model. Matching: ${hits.map((d, i) => `${d.title}${d.due_date ? `, due ${d.due_date}` : ''}${d.amount ? `, ${d.amount} EUR` : ''} [${i + 1}]`).join('; ')}.` : 'Nothing matching found.'
     return json({ answer, model: true, sources: hits.map((d, i) => ({ n: i + 1, id: d.id, title: d.title, snippet: String(d.text).split('\n')[1] })) })
   }
-  if (path === '/mailboxes') return json(method === 'GET' ? { items: [] } : { detail: 'In der Demo werden keine Postfächer verbunden.' }, method === 'GET' ? 200 : 400)
-  if (path === '/sources') return json(method === 'GET' ? { items: [] } : { detail: 'In der Demo werden keine Ordner verbunden.' }, method === 'GET' ? 200 : 400)
+  if (path === '/mailboxes') return json(method === 'GET' ? { items: [] } : { detail: 'The demo connects no mailboxes.' }, method === 'GET' ? 200 : 400)
+  if (path === '/sources') return json(method === 'GET' ? { items: [] } : { detail: 'The demo connects no folders.' }, method === 'GET' ? 200 : 400)
+  if (path === '/audit') return json({ items: [{ id: 2, at: '2026-12-11T09:12:00', actor: 'kristian', action: 'update', document_id: null, detail: {} }, { id: 1, at: '2026-12-11T08:40:00', actor: 'mail', action: 'create', document_id: null, detail: {} }], chain_ok: true })
   if (path === '/users') return json({ items: [{ id: 'u-me', name: 'Kristian', login: 'me', is_admin: true, active: true, has_password: false }, { id: 'u-anna', name: 'Anna', login: 'anna', is_admin: false, active: true, has_password: true }] })
-  if (path === '/backups') return json(method === 'GET' ? { items: [{ name: '2026-12-11_210500', documents: docs.length, size_bytes: 2_400_000 }] } : { detail: 'In der Demo nicht verfügbar.' }, method === 'GET' ? 200 : 400)
+  if (path === '/backups') return json(method === 'GET' ? { items: [
+    { name: '2026-12-11_023000_diff', documents: docs.length, size_bytes: 410_000, kind: 'differential', base: '2026-12-07_023000_full', scheduled: true, problems: [] },
+    { name: '2026-12-10_184212_vor Update', documents: docs.length, size_bytes: 2_380_000, kind: 'full', scheduled: false, problems: [] },
+    { name: '2026-12-07_023000_full', documents: docs.length - 2, size_bytes: 2_250_000, kind: 'full', scheduled: true, problems: [] },
+  ] } : { detail: 'Not available in the demo.' }, method === 'GET' ? 200 : 400)
+  if (path === '/backups/plan') return json({ enabled: true, rhythm: 'daily', weekday: 0, day: 1, time: '02:30', mode: 'differential', full_every: 'weekly', keep_full: 4,
+    target: 'rclone', webdav_url: '', webdav_user: '', has_webdav_password: false, rclone_remote: 'onedrive-crypt:Docs-Backup', keep_local: true, rclone_available: true,
+    local_dir: '/backups', last_run: '2026-12-11T02:30:04', last_ok: '2026-12-11T02:30:04', last_error: null, last_set: '2026-12-11_023000_diff', next_run: '2026-12-12T02:30', retention_paused: false })
+  if (path === '/backups/plan/test') return json({ ok: true, message: 'onedrive-crypt:Docs-Backup: reachable, 3 entries' })
+  if (path === '/integrity') return json({ before_backup: true, own_rhythm: true, rhythm: 'weekly', weekday: 6, day: 1, time: '03:30', check_backups: true,
+    last_run: '2026-12-11T02:29:51', last_ok: '2026-12-11T02:29:51', next_run: '2026-12-13T03:30', files: docs.length + 3, bytes: 3_950_000, seconds: 1.4, problems: [] })
+  if (path === '/import/found') return json({ import_dir: '/import', items: [{ path: '/import/paperless', kind: 'paperless_export', label: 'Paperless-ngx export: paperless' }, { path: '/import/papra', kind: 'papra_data', label: 'Papra data folder: papra' }] })
+  if (path === '/import/check') return json({ ok: true, label: 'Paperless-ngx export', summary: { documents: 1284, tags: 37, correspondents: 112, types: 9 } })
+  if (path === '/import') return json(method === 'GET' ? { state: 'idle', label: '', total: 0, new: 0, skipped: 0, errors: [], message: '' } : { detail: 'Not available in the demo.' }, method === 'GET' ? 200 : 400)
+  if (path === '/account/2fa') return json({ required: false, auth: 'local', recovery_left: 9, items: [
+    { id: 'f1', kind: 'passkey', name: 'iPhone', created_at: '2026-12-08T19:02:00', last_used_at: '2026-12-11T08:14:00' },
+    { id: 'f2', kind: 'totp', name: 'Authenticator', created_at: '2026-12-08T19:05:00', last_used_at: null }] })
   if (path.endsWith('/verify')) return json({ ok: true, problems: [] })
-  if (path === '/entities' || path.includes('/members')) return json({ detail: 'In der Demo nicht verfügbar.' }, 400)
+  if (path === '/entities' || path.includes('/members')) return json({ detail: 'Not available in the demo.' }, 400)
   return json({ detail: `Demo: ${method} ${path} not mocked` }, 404)
 }
 
@@ -297,7 +315,7 @@ export function install() {
     await new Promise(r => setTimeout(r, 120))
     if (init?.body instanceof FormData) {
       if (path === '/capture' || path === '/documents/upload') return store(init.body, path === '/capture')
-      return json({ detail: 'In der Demo nicht verfügbar (Kontoauszüge und Listen importiert der Server).' }, 400)
+      return json({ detail: 'Not available in the demo (statements and lists are imported by the server).' }, 400)
     }
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     return handle(method, path, url.searchParams, body)

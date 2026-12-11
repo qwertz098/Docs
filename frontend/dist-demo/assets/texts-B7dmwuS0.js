@@ -426,6 +426,48 @@ En [Ajustes › IA](/settings/ai) eliges un servicio para cada tarea: **sugerenc
 - Local (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter o un servicio propio.
 - **Agente (suscripción):** Claude Code, Codex u OpenCode con tu suscripción en lugar de una clave de API. Se instala e inicia sesión directamente en los ajustes (terminal con un enlace en el que se puede hacer clic). El agente no tiene acceso a shell ni a archivos. Una suscripción es personal.
 - Los servicios fuera de tu red solo funcionan después de que confirmes que el contenido de los documentos se envía allí.
+`,"./es/backup.md":`# Copias de seguridad
+
+Una copia de seguridad es una **carpeta legible** que se abre sin Docs:
+
+\`\`\`
+2026-12-11_023000_full/
+├─ index.html          search, tags, years – open it in a browser
+├─ index.csv           one row per document
+├─ docs.json           all metadata (for restoring and importing elsewhere)
+├─ files/<space>/<year>/<date>_<title>.pdf   the originals, bit for bit
+├─ database/           copy of the database (SQLite only)
+├─ checksums.sha256    checksums: sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+\`\`\`
+
+Todo está en [Ajustes › Copias de seguridad](/settings/backup) (administradores).
+
+## Copias de seguridad programadas
+
+- **Ritmo:** a diario, semanalmente o mensualmente a una hora. Las ejecuciones perdidas mientras Docs estaba apagado se hacen en el siguiente arranque.
+- **Completa o diferencial:** con la completa, cada copia contiene todos los archivos. La diferencial hace una copia completa cada semana o cada mes y, entre medias, solo lo añadido (\`..._diff\`, que apunta a la copia completa que tiene al lado).
+- **Rotación:** se conservan las N copias completas más recientes con sus diferenciales; las más antiguas se eliminan. Las copias hechas a mano nunca se eliminan.
+
+## Destino
+
+- **Carpeta de copias:** su propio volumen en Compose (\`DOCS_BACKUP_PATH\`), mejor en otro disco o en una carpeta compartida del NAS.
+- **WebDAV:** Nextcloud, ownCloud, la mayoría de los NAS: la dirección de la carpeta, usuario y contraseña.
+- **rclone:** OneDrive, SharePoint (Microsoft 365), S3, SFTP y muchos más. Configúralo con \`docker compose exec docs rclone config\` e introduce después \`remote:folder\`. Para la nube de otros proveedores usa un remote **crypt**: los archivos se cifran antes de salir de casa.
+- «Comprobar destino» prueba que se puede acceder al destino y escribir en él.
+
+## Integridad de los datos
+
+Antes de cada copia de seguridad, Docs vuelve a leer cada original y lo compara con la suma de comprobación guardada desde que se almacenó; también se comprueban la cadena del registro de auditoría y las copias más recientes. Opcionalmente, esto también se ejecuta con su propio ritmo.
+
+- Si la comprobación encuentra algo, la copia se hace igualmente (se guarda todo lo que está intacto y los archivos dañados se listan en \`docs.json\`), pero **las copias anteriores no se eliminan** hasta que todo vuelva a estar bien.
+- Los hallazgos y las copias fallidas llegan a los administradores por sus [canales de recordatorio](/settings/reminders).
+
+## Restaurar
+
+- **En la app:** «Restaurar» junto a un conjunto recupera todos los documentos que faltan aquí, con los mismos ids, etiquetas, texto y estado de papelera. No se sobrescribe ni se elimina nada.
+- **Volver por completo a un estado** (sustituirlo todo): detén Docs, vacía el volumen de datos y ejecuta \`docker compose run --rm docs python -m app.backup restore /backups/<set>\`. Con SQLite se usa la copia de la base de datos; con PostgreSQL todo se reconstruye a partir de \`docs.json\`. Para un conjunto diferencial, indica el conjunto diferencial; su conjunto completo debe estar al lado.
+- **En otro sitio:** \`docs.json\` y \`SPEC.md\` describen todo lo que otro programa (o una IA) necesita para hacerse cargo de los documentos.
 `,"./es/documents.md":`# Buscar, filtrar, preguntar
 
 [Documentos](/documents) muestra primero tus **vistas** como mosaicos: de serie *Pendientes, Sin pagar, Archivados recientemente, Impuestos de este año, Contratos y seguros, Extractos bancarios, Originales en papel, Papelera*, además de las tuyas.
@@ -442,6 +484,40 @@ El orden viene solo de las etiquetas. Un documento se encuentra bajo **cada una*
 - **Remitentes** (HDI, Sparkasse…) y **tipos de documento** (factura, contrato…).
 - Cada etiqueta tiene una **regla de asignación**: aprendida (automática), palabras, frase exacta o expresión regular. De ahí salen las sugerencias.
 - Editar, fusionar, eliminar: [Ajustes › Clasificación](/settings/filing).
+`,"./es/import.md":`# Importar desde Paperless-ngx y Papra
+
+En [Ajustes › Importar](/settings/import) (administradores) traes documentos desde Paperless-ngx, Papra o una copia de seguridad de Docs, con etiquetas, remitentes, tipos, texto, ASN, notas y campos propios. Los archivos se conservan bit a bit y se adopta el texto existente (sin un segundo reconocimiento de texto). Lo que ya está aquí se omite, así que una segunda ejecución solo añade lo nuevo. Los documentos importados cuentan como archivados; los flujos de trabajo no se ejecutan para ellos.
+
+Primero **Comprobar** (cuenta lo que hay) y luego **Iniciar importación**. La importación se ejecuta en segundo plano y se puede detener.
+
+## Paperless-ngx: exportación (recomendado)
+
+1. Exporta en Paperless: \`docker compose exec webserver document_exporter ../export\` (sin \`--passphrase\`; \`--zip\` también funciona).
+2. En el \`.env\` de Docs: \`PAPERLESS_IMPORT_DIR=/path/to/paperless/export\`; Docs ve la carpeta en solo lectura como \`/import/paperless\`.
+3. Importar › Paperless-ngx: exportación, elige la carpeta, Comprobar, Iniciar.
+
+Se adoptan: título, contenido, fecha, remitente, tipo, etiquetas con su regla de asignación y su color, ASN, notas y campos personalizados. Los documentos con la etiqueta de bandeja de entrada de Paperless van a la bandeja. La papelera, solo si está marcada.
+
+## Paperless-ngx: API
+
+La dirección y un token de API (Paperless: perfil › API auth token). El token solo se usa para esta ejecución y no se guarda. Útil cuando Paperless se ejecuta en otra máquina.
+
+## Papra: carpeta de datos
+
+Papra no tiene exportación propia; Docs lee directamente su carpeta de datos:
+
+1. En el \`.env\` de Docs: \`PAPRA_IMPORT_DIR=/path/to/papra/app-data\` (la carpeta con \`db/\` y \`documents/\`).
+2. Importar › Papra: carpeta de datos, Comprobar, Iniciar.
+
+Los archivos que Papra guarda cifrados solo llegan a través de la API.
+
+## Papra: API
+
+La dirección y una clave de API con los permisos \`organizations:read\`, \`documents:read\` y \`tags:read\` (Papra: ajustes › claves de API). Se adoptan todas las organizaciones de la cuenta.
+
+## Copia de seguridad de Docs
+
+Un conjunto de copia de seguridad en \`/import\` o en la carpeta de copias, para pasar de una instalación a otra o para unir dos.
 `,"./es/install.md":`# App en el móvil
 
 Docs es una aplicación web (PWA): ábrela en el navegador y elige **Añadir a pantalla de inicio**.
@@ -455,6 +531,7 @@ Docs es una aplicación web (PWA): ábrela en el navegador y elige **Añadir a p
 **Direcciones de entrada de correo:** envía documentos a \`tag1+tag2+name@docs.example.com\`. Las partes se convierten en etiquetas (se reconocen errores de escritura), la última parte puede ser una persona y una parte también puede ser un espacio (por ejemplo hogar). Las palabras desconocidas solo se sugieren.
 
 - Solo se aceptan los remitentes registrados para ti.
+- **Persona desconocida** en la dirección (incluso teniendo en cuenta las erratas): si el remitente pertenece a una sola persona, el correo va a ella; en un Docs de una sola persona, a esa persona; si no, se rechaza y se registra: nunca acaba en manos de otra persona.
 - Dos formas: un buzón general (catch-all) por IMAP, sin puerto abierto, o el receptor de correo propio de Docs (perfil de Compose *mx*).
 
 **Enlace de entrada:** tu enlace personal abre la **app de entrada**: escanear con enderezado y subir, nada más. Ideal fuera de casa cuando solo está abierto el puerto de entrada. En el móvil elige «Añadir a pantalla de inicio».
@@ -466,10 +543,7 @@ El papel que conservas recibe un **número de serie de archivo (ASN)** y se guar
 - **Cajas:** una caja (como en fileee), por año, por tipo o con reglas propias (por ejemplo etiqueta Coche → caja Coche).
 - **Etiquetas** en PDF para las hojas habituales, una **fecha de destrucción** con recordatorio.
 - Ajustes: [Clasificación › Papel](/settings/filing).
-`,"./es/people.md":`# Personas y espacios
-
-Cada persona tiene un **espacio personal**; las **entidades** (hogar, empresa) tienen miembros. Cada espacio se puede compartir para leer o para escribir, y cada documento pertenece a un espacio. Sin inicio de sesión (DOCS_AUTH=none), Docs funciona para una sola persona. Ajustes: [General](/settings).
-`,"./es/reminders.md":`# Recordatorios
+`,"./es/people.md":"# Personas, espacios, administración\n\nCada persona tiene un **espacio personal**; las **entidades** (hogar, empresa) tienen miembros. Cada espacio se puede compartir para leer o para escribir, y cada documento pertenece a un espacio. Ajustes: [General](/settings).\n\n## Inicio de sesión\n\n- **Sin inicio de sesión** (`DOCS_AUTH=none`, configuración `examples/single.env`): Docs funciona para una sola persona, solo en esta máquina.\n- **Con inicio de sesión** (`DOCS_AUTH=local`): cada persona tiene un usuario y una contraseña. `DOCS_ADMIN_LOGIN` y `DOCS_ADMIN_PASSWORD` en `.env` crean el primer administrador (una sola vez; después cambia la contraseña en Docs). Sin ellos, Docs no arranca con inicio de sesión.\n- Contraseña olvidada: `docker compose exec docs python -m app.auth set-password <login>`.\n\n## Administración\n\nLos administradores ven el grupo **Administración** en Ajustes: [Personas](/settings/people) (crear, rol, activo), [IA](/settings/ai), [Copias de seguridad](/settings/backup) e [Importar](/settings/import). Reciben los avisos sobre copias de seguridad e integridad. Siempre queda al menos un administrador activo.\n","./es/reach.md":"# Accesible desde fuera\n\n![Vías de entrada: puertos y direcciones, proxy inverso, Docs, servicios, servicios en la nube](/help/architecture.png)\n\nRegla: **abrir lo menos posible.** Docs en sí se queda en la red doméstica; solo sale fuera lo que necesitas.\n\n| Configuración | Abierto a internet | Docs fuera de casa |\n|---|---|---|\n| `single.env` | nada | – (solo esta máquina) |\n| `team-ocr.env` | nada | a través de tu VPN |\n| `team-full.env` | 443 entrada, 25 correo | a través de tu VPN; escanear y el correo también sin ella |\n| + `DOCS_REQUIRE_2FA=1` | 443 toda la app | en cualquier sitio, con llave de acceso o código |\n\n## Fuera de casa con una VPN (recomendado)\n\nLa VPN la configuras tú; Docs no necesita nada para ello:\n\n- **Fritzbox / router con WireGuard:** en la Fritzbox, «VPN (WireGuard)», conecta el móvil con el código QR. El móvil puede activar la VPN por sí mismo siempre que no esté en el wifi de casa.\n- **Tailscale o Headscale:** ningún puerto abierto; la app en el móvil y en la máquina Docker, y listo.\n\nLa app solo se instala por **https** (la cámara en directo también lo necesita). En casa funciona con Caddy (`tls internal`, perfil `caddy`) o con el certificado propio de Tailscale.\n\nSi no se puede acceder a Docs (VPN desactivada, sin red), la app se abre igualmente, pregunta por la VPN y escanea a través de la entrada.\n\n## Solo la entrada, pública\n\nEl puerto de entrada recibe escaneos y archivos y no muestra nada: es lo único que tiene que estar abierto sin VPN:\n\n1. En `.env`: perfiles `intake,caddy` (o `intake,npm`), `DOCS_INTAKE_HOST=in.your-domain.com`, `DOCS_INTAKE_BIND=127.0.0.1`, `DOCS_TRUSTED_PROXIES=172.16.0.0/12`, `DOCS_INBOX_TOKEN=` (largo, aleatorio), `DOCS_INTAKE_URL=https://in.your-domain.com`.\n2. En el DNS: `in.your-domain.com` → tu dirección pública; en el router, los puertos 80 y 443 hacia la máquina Docker.\n3. Caddy obtiene el certificado por sí mismo. Tu enlace personal está en [Ajustes › Fuentes](/settings/sources).\n\n## Caddy\n\nPerfil `caddy`, reglas en `caddy/Caddyfile`: la entrada pública y la app (`DOCS_LAN_HOST`) solo para direcciones de la red doméstica. No hay que configurar nada más que las dos direcciones en `.env`.\n\n## Nginx Proxy Manager\n\nPerfil `npm`, se gestiona en el navegador en `http://<machine>:81` (primer inicio de sesión `admin@example.com` / `changeme`; cámbialo enseguida):\n\n1. *Hosts › Proxy Hosts › Add*: dominio `in.your-domain.com`, reenvío `http`, host `intake`, puerto `8091`.\n2. *SSL*: «Request a new SSL Certificate», «Force SSL», «HTTP/2».\n3. *Advanced*: `client_max_body_size 100m;`\n4. Para la app en la red doméstica, un segundo proxy host → `docs`, puerto `8080`, con una *Access List* que solo permita la red doméstica.\n\n## Toda la app, pública\n\nSolo con un segundo factor: `DOCS_AUTH=local` y `DOCS_REQUIRE_2FA=1`. Así, cada inicio de sesión necesita la contraseña **y** una llave de acceso o un código (ver [Personas](/help/people)). En el proxy, publica la app como la entrada (sin la limitación a la red doméstica). No están previstos túneles a través de otros servicios (p. ej. Cloudflare): rompen el cifrado.\n\n## Compartir desde el móvil\n\n- **Android:** la app instalada aparece en el menú de compartir; los archivos compartidos llegan a la bandeja.\n- **iPhone:** Apple no deja entrar a las aplicaciones web en el menú de compartir. Ayuda un atajo: en la app *Atajos* crea uno, activa «Mostrar en la hoja de compartir» (archivos, imágenes, PDF), acción *Obtener contenido de URL*: URL = tu enlace de entrada + `/capture`, método *POST*, cuerpo de la solicitud *Formulario*, campo `pdf` de tipo *Archivo* = *Entrada del atajo*. Así «Docs» aparece en el menú de compartir, también sin VPN.\n","./es/reminders.md":`# Recordatorios
 
 En [Ajustes › Recordatorios](/settings/reminders) eliges dónde te llegan los recordatorios: correo electrónico, push al móvil, Telegram, WhatsApp, ntfy, webhook. También hay una **suscripción de calendario** para el móvil con todos los vencimientos pendientes y los plazos de los contratos.
 
@@ -495,9 +569,26 @@ En [Escanear](/scan) fotografías papel; Docs encuentra las esquinas, endereza y
 
 La bandeja es la entrada: cada documento nuevo que aún no está archivado. Docs lee el texto (capa de texto o, si no la hay, reconocimiento de texto) y sugiere título, fecha, importe, vencimiento, remitente, tipo y etiquetas. Cada sugerencia indica si se ha **encontrado en el texto** o si hay que **revisarla**.
 
-- **↵** acepta las sugerencias y archiva, **→** más tarde, **←** atrás, las cifras **1–9** aceptan sugerencias de etiquetas sueltas.
-- En el móvil, deslizar a la derecha = archivar, deslizar a la izquierda = más tarde.
-- Las palabras desconocidas nunca se crean sin avisar; las etiquetas nuevas solo aparecen cuando las aceptas.
+## Decidir
+
+- **→** o **↵** acepta las sugerencias y archiva, **←** pone el documento al final (más tarde), **↑** lo mueve a la papelera.
+- **Z** (o Ctrl/⌘+Z) deshace la última decisión; el documento vuelve a estar arriba.
+- Las cifras **1–9** aceptan sugerencias de etiquetas sueltas.
+- En el móvil, deslizar a la derecha = archivar, a la izquierda = más tarde, hacia arriba = papelera.
+
+## Cambiar valores
+
+Un toque en un valor (importe, vencimiento, tipo, remitente…) acepta la sugerencia; un segundo toque o el lápiz ✎ lo abre para editarlo. ↵ o salir del campo guarda, Esc cancela. Los valores cambiados llevan «✎ por ti».
+
+## Vista grande
+
+Un clic en la vista previa muestra el documento en grande dentro de la app, con todas las páginas y zoom; desde ahí también se abre en una pestaña nueva o se descarga.
+
+## En el móvil y en ventanas estrechas
+
+El documento ocupa toda la tarjeta y los detalles flotan encima, translúcidos. El asa de la parte superior del panel los pliega hasta dejar el título y los botones cuando quieres ver más del documento.
+
+Las palabras desconocidas nunca se crean sin avisar; las etiquetas nuevas solo aparecen cuando las aceptas.
 `,"./es/start.md":`# Primeros pasos
 
 Docs guarda tus papeles y archivos. Todo lo nuevo llega primero a la **bandeja**; allí revisas las sugerencias y archivas. Encuentras las cosas con la **búsqueda, las etiquetas y las vistas**: no hay carpetas.
@@ -538,6 +629,48 @@ Sous [Paramètres › IA](/settings/ai), vous choisissez un service pour chaque 
 - Local (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter ou votre propre service.
 - **Agent (abonnement)\xA0:** Claude Code, Codex ou OpenCode avec votre abonnement au lieu d’une clé API. Installez-le et connectez-vous directement dans les paramètres (terminal avec un lien cliquable). L’agent n’a ni shell ni fichiers. Un abonnement est personnel.
 - Les services hors de votre réseau ne fonctionnent qu’après avoir confirmé que le contenu des documents y est envoyé.
+`,"./fr/backup.md":`# Sauvegarde
+
+Une sauvegarde est un **dossier lisible** qui s’ouvre sans Docs\xA0:
+
+\`\`\`
+2026-12-11_023000_full/
+├─ index.html          recherche, étiquettes, années – à ouvrir dans un navigateur
+├─ index.csv           une ligne par document
+├─ docs.json           toutes les métadonnées (pour restaurer et importer ailleurs)
+├─ files/<espace>/<année>/<date>_<titre>.pdf   les originaux, bit pour bit
+├─ database/           copie de la base de données (SQLite seulement)
+├─ checksums.sha256    sommes de contrôle : sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+\`\`\`
+
+Tout se trouve sous [Paramètres › Sauvegardes](/settings/backup) (administrateurs).
+
+## Sauvegardes planifiées
+
+- **Rythme\xA0:** chaque jour, chaque semaine ou chaque mois à une heure donnée. Les créneaux manqués pendant que Docs était arrêté sont rattrapés au prochain démarrage.
+- **Complète ou différentielle\xA0:** en mode complet, chaque sauvegarde contient tous les fichiers. Le mode différentiel fait une sauvegarde complète chaque semaine ou chaque mois et, entre les deux, seulement ce qui a été ajouté (\`..._diff\`, qui renvoie à la sauvegarde complète posée à côté).
+- **Rotation\xA0:** les N sauvegardes complètes les plus récentes restent avec leurs différentielles\xA0; les plus anciennes sont supprimées. Les sauvegardes faites à la main ne sont jamais supprimées.
+
+## Destination
+
+- **Dossier de sauvegarde\xA0:** son propre volume dans Compose (\`DOCS_BACKUP_PATH\`), de préférence sur un autre disque ou un partage NAS.
+- **WebDAV\xA0:** Nextcloud, ownCloud, la plupart des NAS – l’adresse du dossier, l’utilisateur, le mot de passe.
+- **rclone\xA0:** OneDrive, SharePoint (Microsoft 365), S3, SFTP et bien d’autres. Configurez-le avec \`docker compose exec docs rclone config\`, puis saisissez \`remote:folder\`. Pour le cloud d’autres fournisseurs, utilisez un remote **crypt**\xA0: les fichiers sont chiffrés avant de quitter la maison.
+- «\xA0Vérifier la destination\xA0» teste que la destination est joignable et accessible en écriture.
+
+## Intégrité des données
+
+Avant chaque sauvegarde, Docs relit chaque original et le compare à la somme de contrôle conservée depuis son enregistrement\xA0; la chaîne du journal et les sauvegardes les plus récentes sont vérifiées aussi. En option, cette vérification tourne aussi selon son propre rythme.
+
+- Si la vérification trouve quelque chose, la sauvegarde a quand même lieu (tout ce qui est intact est sauvegardé, les fichiers endommagés sont listés dans \`docs.json\`), mais **les anciennes sauvegardes ne sont pas supprimées** tant que tout n’est pas rentré dans l’ordre.
+- Les constats et les sauvegardes échouées parviennent aux administrateurs par leurs [canaux de rappel](/settings/reminders).
+
+## Restaurer
+
+- **Dans l’app\xA0:** «\xA0Restaurer\xA0» à côté d’un jeu ramène chaque document qui manque ici – mêmes identifiants, étiquettes, texte et état de corbeille. Rien n’est écrasé ni supprimé.
+- **Revenir entièrement à un état** (tout remplacer)\xA0: arrêtez Docs, videz le volume de données, puis \`docker compose run --rm docs python -m app.backup restore /backups/<set>\`. Avec SQLite, la copie de la base de données est utilisée\xA0; avec PostgreSQL, tout est reconstruit à partir de \`docs.json\`. Pour un jeu différentiel, indiquez le jeu différentiel\xA0; son jeu complet doit se trouver à côté.
+- **Ailleurs\xA0:** \`docs.json\` et \`SPEC.md\` décrivent tout ce dont un autre programme (ou une IA) a besoin pour reprendre les documents.
 `,"./fr/documents.md":`# Rechercher, filtrer, demander
 
 [Documents](/documents) affiche d’abord vos **vues** sous forme de tuiles\xA0: d’origine *À faire, Impayés, Classés récemment, Impôts cette année, Contrats et assurances, Relevés de compte, Originaux papier, Corbeille* – plus les vôtres.
@@ -554,6 +687,40 @@ L’ordre vient uniquement des étiquettes. Un document se retrouve sous **chacu
 - **Correspondants** (HDI, Sparkasse …) et **types de document** (facture, contrat …).
 - Chaque étiquette a une **règle de correspondance**\xA0: apprise (automatique), mots, expression exacte ou expression régulière. Les suggestions en découlent.
 - Modifier, fusionner, supprimer\xA0: [Paramètres › Classement](/settings/filing).
+`,"./fr/import.md":`# Importer depuis Paperless-ngx et Papra
+
+Sous [Paramètres › Import](/settings/import) (administrateurs), vous reprenez des documents depuis Paperless-ngx, Papra ou une sauvegarde Docs – avec étiquettes, correspondants, types, texte, ASN, notes et champs personnels. Les fichiers restent identiques bit pour bit, le texte existant est repris (pas de seconde reconnaissance de texte). Ce qui est déjà ici est ignoré, si bien qu’une deuxième exécution n’ajoute que les nouveautés. Les documents importés comptent comme classés\xA0; les automatisations ne se déclenchent pas pour eux.
+
+D’abord **Vérifier** (compte ce qui est présent), puis **Lancer l’import**. L’import tourne en arrière-plan et peut être arrêté.
+
+## Paperless-ngx\xA0: export (recommandé)
+
+1. Exportez dans Paperless\xA0: \`docker compose exec webserver document_exporter ../export\` (sans \`--passphrase\`\xA0; \`--zip\` fonctionne aussi).
+2. Dans le \`.env\` de Docs\xA0: \`PAPERLESS_IMPORT_DIR=/path/to/paperless/export\` – Docs voit le dossier en lecture seule sous \`/import/paperless\`.
+3. Import › Paperless-ngx\xA0: export, choisissez le dossier, Vérifier, Lancer.
+
+Sont repris\xA0: titre, contenu, date, correspondant, type, étiquettes avec leur règle de correspondance et leur couleur, ASN, notes et champs personnalisés. Les documents portant l’étiquette de boîte de réception de Paperless arrivent sur la pile. La corbeille seulement si la case est cochée.
+
+## Paperless-ngx\xA0: API
+
+L’adresse et un jeton API (Paperless\xA0: profil › jeton d’authentification API). Le jeton ne sert que pour cette exécution et n’est pas stocké. Pratique quand Paperless tourne sur une autre machine.
+
+## Papra\xA0: dossier de données
+
+Papra n’a pas d’export propre\xA0; Docs lit directement son dossier de données\xA0:
+
+1. Dans le \`.env\` de Docs\xA0: \`PAPRA_IMPORT_DIR=/path/to/papra/app-data\` (le dossier avec \`db/\` et \`documents/\`).
+2. Import › Papra\xA0: dossier de données, Vérifier, Lancer.
+
+Les fichiers que Papra garde chiffrés ne passent que par l’API.
+
+## Papra\xA0: API
+
+L’adresse et une clé API avec les permissions \`organizations:read\`, \`documents:read\` et \`tags:read\` (Papra\xA0: paramètres › clés API). Toutes les organisations du compte sont reprises.
+
+## Sauvegarde Docs
+
+Un jeu de sauvegarde sous \`/import\` ou dans le dossier de sauvegarde – pour passer d’une installation à une autre ou en fusionner deux.
 `,"./fr/install.md":`# L’app sur le téléphone
 
 Docs est une application web (PWA)\xA0: ouvrez-la dans le navigateur et choisissez **Sur l’écran d’accueil**.
@@ -567,6 +734,7 @@ Docs est une application web (PWA)\xA0: ouvrez-la dans le navigateur et choisiss
 **Adresses de réception\xA0:** envoyez des documents à \`tag1+tag2+name@docs.example.com\`. Les parties deviennent des étiquettes (les fautes de frappe sont reconnues), la dernière partie peut être une personne, une partie peut aussi être un espace (par exemple foyer). Les mots inconnus sont seulement suggérés.
 
 - Seuls les expéditeurs enregistrés pour vous sont acceptés.
+- **Personne inconnue** dans l’adresse (même en tenant compte des fautes de frappe)\xA0: si l’expéditeur appartient à exactement une personne, l’e-mail va à celle-ci\xA0; dans un Docs à une seule personne, à cette personne\xA0; sinon il est refusé et consigné – il n’arrive jamais chez quelqu’un d’autre.
 - Deux possibilités\xA0: une boîte mail fourre-tout via IMAP – aucun port ouvert – ou le propre serveur de réception de Docs (profil Compose *mx*).
 
 **Lien de dépôt\xA0:** votre lien personnel ouvre l’**app de dépôt** – numériser avec redressement et envoyer, rien d’autre. Idéal en déplacement quand seul le port de dépôt est ouvert. Sur le téléphone, choisissez «\xA0Sur l’écran d’accueil\xA0».
@@ -578,10 +746,7 @@ Le papier que vous gardez reçoit un **numéro d’archive (ASN)** et est rangé
 - **Boîtes\xA0:** une seule boîte (comme fileee), par année, par type ou selon vos propres règles (par exemple étiquette Voiture → boîte Voiture).
 - **Étiquettes** en PDF pour les planches courantes, une **date de destruction** avec rappel.
 - Paramètres\xA0: [Classement › Papier](/settings/filing).
-`,"./fr/people.md":`# Personnes et espaces
-
-Chaque personne a un **espace personnel**\xA0; les **entités** (foyer, entreprise) ont des membres. Chaque espace peut être partagé en lecture ou en écriture, et chaque document appartient à un espace. Sans connexion (DOCS_AUTH=none), Docs fonctionne pour une seule personne. Paramètres\xA0: [Général](/settings).
-`,"./fr/reminders.md":`# Rappels
+`,"./fr/people.md":"# Personnes, espaces, administration\n\nChaque personne a un **espace personnel**\xA0; les **entités** (foyer, entreprise) ont des membres. Chaque espace peut être partagé en lecture ou en écriture, et chaque document appartient à un espace. Paramètres\xA0: [Général](/settings).\n\n## Connexion\n\n- **Sans connexion** (`DOCS_AUTH=none`, configuration `examples/single.env`)\xA0: Docs fonctionne pour une seule personne, sur cette machine seulement.\n- **Avec connexion** (`DOCS_AUTH=local`)\xA0: chaque personne a un identifiant et un mot de passe. `DOCS_ADMIN_LOGIN` et `DOCS_ADMIN_PASSWORD` dans `.env` créent le premier administrateur (une seule fois\xA0; changez ensuite le mot de passe dans Docs). Sans eux, Docs ne démarre pas avec connexion.\n- Mot de passe oublié\xA0: `docker compose exec docs python -m app.auth set-password <login>`.\n\n## Administration\n\nLes administrateurs voient le groupe **Administration** dans les paramètres\xA0: [Personnes](/settings/people) (créer, rôle, actif), [IA](/settings/ai), [Sauvegardes](/settings/backup) et [Import](/settings/import). Ils reçoivent les messages sur les sauvegardes et l’intégrité. Il reste toujours au moins un administrateur actif.\n","./fr/reach.md":"# Joignable de l’extérieur\n\n![Les accès\xA0: ports et adresses, proxy inverse, Docs, services, services cloud](/help/architecture.png)\n\nRègle\xA0: **ouvrir le moins possible.** Docs lui-même reste sur le réseau domestique\xA0; seul ce dont vous avez besoin sort.\n\n| Configuration | Ouvert sur internet | Docs en déplacement |\n|---|---|---|\n| `single.env` | rien | – (cette machine seulement) |\n| `team-ocr.env` | rien | via votre VPN |\n| `team-full.env` | 443 dépôt, 25 e-mail | via votre VPN\xA0; numérisation et e-mail aussi sans |\n| + `DOCS_REQUIRE_2FA=1` | 443 l’app complète | partout, avec clé d’accès ou code |\n\n## En déplacement avec un VPN (recommandé)\n\nVous mettez le VPN en place vous-même\xA0; Docs n’a besoin de rien pour cela\xA0:\n\n- **Fritzbox / routeur avec WireGuard\xA0:** dans la Fritzbox, «\xA0VPN (WireGuard)\xA0», connectez le téléphone par code QR. Le téléphone peut activer le VPN de lui-même dès qu’il n’est pas sur le Wi-Fi de la maison.\n- **Tailscale ou Headscale\xA0:** aucun port ouvert\xA0; l’app sur le téléphone et sur la machine Docker, c’est tout.\n\nL’app ne s’installe que via **https** (la caméra en direct en a besoin aussi). À la maison, cela fonctionne avec Caddy (`tls internal`, profil `caddy`) ou avec le certificat propre de Tailscale.\n\nSi Docs est injoignable (VPN désactivé, pas de réseau), l’app s’ouvre quand même, pose la question du VPN et numérise via le dépôt.\n\n## Seul le dépôt public\n\nLe port de dépôt reçoit les numérisations et les fichiers et n’affiche rien – c’est la seule chose qui doit être ouverte sans VPN\xA0:\n\n1. Dans `.env`\xA0: profils `intake,caddy` (ou `intake,npm`), `DOCS_INTAKE_HOST=in.your-domain.com`, `DOCS_INTAKE_BIND=127.0.0.1`, `DOCS_TRUSTED_PROXIES=172.16.0.0/12`, `DOCS_INBOX_TOKEN=` (long, aléatoire), `DOCS_INTAKE_URL=https://in.your-domain.com`.\n2. Dans le DNS\xA0: `in.your-domain.com` → votre adresse publique\xA0; dans le routeur, les ports 80 et 443 vers la machine Docker.\n3. Caddy obtient le certificat lui-même. Votre lien personnel se trouve sous [Paramètres › Sources](/settings/sources).\n\n## Caddy\n\nProfil `caddy`, règles dans `caddy/Caddyfile`\xA0: le dépôt public, l’app (`DOCS_LAN_HOST`) seulement pour les adresses du réseau domestique. Rien à régler sauf les deux adresses dans `.env`.\n\n## Nginx Proxy Manager\n\nProfil `npm`, géré dans le navigateur sur `http://<machine>:81` (première connexion `admin@example.com` / `changeme`, à changer tout de suite)\xA0:\n\n1. *Hosts › Proxy Hosts › Add*\xA0: domaine `in.your-domain.com`, transfert `http`, hôte `intake`, port `8091`.\n2. *SSL*\xA0: «\xA0Request a new SSL Certificate\xA0», «\xA0Force SSL\xA0», «\xA0HTTP/2\xA0».\n3. *Advanced*\xA0: `client_max_body_size 100m;`\n4. Pour l’app sur le réseau domestique, un second proxy host → `docs`, port `8080`, avec une *Access List* qui n’autorise que le réseau domestique.\n\n## L’app complète publique\n\nSeulement avec un second facteur\xA0: `DOCS_AUTH=local` et `DOCS_REQUIRE_2FA=1`. Chaque connexion demande alors le mot de passe **et** une clé d’accès ou un code (voir [Personnes](/help/people)). Dans le proxy, publiez l’app comme le dépôt (sans la limite au réseau domestique). Les tunnels via d’autres services (par ex. Cloudflare) ne sont pas prévus\xA0: ils cassent le chiffrement.\n\n## Partager depuis le téléphone\n\n- **Android\xA0:** l’app installée figure dans le menu de partage\xA0; les fichiers partagés arrivent sur la pile.\n- **iPhone\xA0:** Apple n’admet pas les applications web dans le menu de partage. Un raccourci aide\xA0: dans l’app *Raccourcis*, créez-en un, activez «\xA0Afficher dans la feuille de partage\xA0» (fichiers, images, PDF), action *Obtenir le contenu de l’URL*\xA0: URL = votre lien de dépôt + `/capture`, méthode *POST*, corps de la requête *Formulaire*, champ `pdf` de type *Fichier* = *Entrée du raccourci*. «\xA0Docs\xA0» apparaît alors dans le menu de partage – sans VPN également.\n","./fr/reminders.md":`# Rappels
 
 Sous [Paramètres › Rappels](/settings/reminders), vous choisissez où les rappels vous parviennent\xA0: e-mail, notification sur le téléphone, Telegram, WhatsApp, ntfy, webhook. Il y a aussi un **abonnement de calendrier** pour le téléphone, avec toutes les échéances ouvertes et les délais des contrats.
 
@@ -607,9 +772,26 @@ Sous [Numériser](/scan), vous photographiez le papier\xA0; Docs trouve les coin
 
 La pile est la porte d’entrée\xA0: chaque nouveau document qui n’est pas encore classé. Docs lit le texte (couche de texte, sinon reconnaissance de texte) et suggère titre, date, montant, échéance, correspondant, type et étiquettes. Chaque suggestion indique si elle a été **trouvée dans le texte** ou si elle est **à vérifier**.
 
-- **↵** appliquer les suggestions et classer, **→** plus tard, **←** retour, les chiffres **1–9** appliquent une suggestion d’étiquette.
-- Sur le téléphone, glisser vers la droite = classer, glisser vers la gauche = plus tard.
-- Les mots inconnus ne sont jamais créés en silence\xA0; les nouvelles étiquettes n’apparaissent que si vous les appliquez.
+## Décider
+
+- **→** ou **↵** prend les suggestions et classe, **←** remet le document en dessous (plus tard), **↑** le met à la corbeille.
+- **Z** (ou Ctrl/⌘+Z) annule la dernière décision\xA0; le document revient sur le dessus.
+- Les chiffres **1–9** prennent une à une les suggestions d’étiquettes.
+- Sur le téléphone, glisser vers la droite = classer, vers la gauche = plus tard, vers le haut = corbeille.
+
+## Modifier les valeurs
+
+Un appui sur une valeur (montant, échéance, type, correspondant …) prend la suggestion\xA0; un second appui ou le crayon ✎ l’ouvre pour la modifier. ↵ ou quitter le champ enregistre, Échap annule. Les valeurs modifiées portent «\xA0✎ par vous\xA0».
+
+## Grand affichage
+
+Un clic sur l’aperçu affiche le document en grand dans l’app, avec toutes les pages et le zoom\xA0; de là, il s’ouvre aussi dans un nouvel onglet ou se télécharge.
+
+## Sur le téléphone et dans les fenêtres étroites
+
+Le document remplit la carte et les détails flottent par-dessus, translucides. La poignée en haut du panneau les replie sur le titre et les boutons quand vous voulez voir davantage du document.
+
+Les mots inconnus ne sont jamais créés en silence\xA0; les nouvelles étiquettes n’apparaissent que si vous les prenez.
 `,"./fr/start.md":`# Premiers pas
 
 Docs conserve vos papiers et vos fichiers. Tout ce qui est nouveau arrive d’abord sur la **pile**\xA0; vous y vérifiez les suggestions et classez. Vous retrouvez les choses par la **recherche, les étiquettes et les vues** – il n’y a pas de dossiers.
@@ -650,6 +832,48 @@ In [Impostazioni › IA](/settings/ai) scegli un servizio per ogni compito: **su
 - Locale (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter o un servizio tuo.
 - **Agente (abbonamento):** Claude Code, Codex o OpenCode con il tuo abbonamento invece di una chiave API. Installa e accedi direttamente dalle impostazioni (terminale con un link cliccabile). L'agente non ha né shell né file. Un abbonamento è personale.
 - I servizi fuori dalla tua rete funzionano solo dopo che hai confermato che il contenuto dei documenti va lì.
+`,"./it/backup.md":`# Backup
+
+Un backup è una **cartella leggibile** che si apre senza Docs:
+
+\`\`\`
+2026-12-11_023000_full/
+├─ index.html          search, tags, years – open it in a browser
+├─ index.csv           one row per document
+├─ docs.json           all metadata (for restoring and importing elsewhere)
+├─ files/<space>/<year>/<date>_<title>.pdf   the originals, bit for bit
+├─ database/           copy of the database (SQLite only)
+├─ checksums.sha256    checksums: sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+\`\`\`
+
+Tutto si trova in [Impostazioni › Backup](/settings/backup) (amministratori).
+
+## Backup pianificati
+
+- **Frequenza:** ogni giorno, ogni settimana o ogni mese a un orario. Gli appuntamenti persi mentre Docs era spento vengono recuperati al successivo avvio.
+- **Completo o differenziale:** con il completo ogni backup contiene ogni file. Il differenziale fa un backup completo ogni settimana o ogni mese e nel frattempo salva solo ciò che è stato aggiunto (\`..._diff\`, che rimanda al backup completo accanto).
+- **A rotazione:** gli N backup completi più recenti restano insieme ai loro differenziali; quelli più vecchi vengono rimossi. I backup fatti a mano non vengono mai rimossi.
+
+## Destinazione
+
+- **Cartella di backup:** un volume a sé in Compose (\`DOCS_BACKUP_PATH\`), meglio su un altro disco o su una condivisione del NAS.
+- **WebDAV:** Nextcloud, ownCloud, la maggior parte dei NAS – indirizzo della cartella, utente, password.
+- **rclone:** OneDrive, SharePoint (Microsoft 365), S3, SFTP e molti altri. Configuralo con \`docker compose exec docs rclone config\`, poi inserisci \`remote:folder\`. Per il cloud di altri fornitori usa un remote **crypt**: i file vengono cifrati prima di lasciare la casa.
+- "Verifica destinazione" controlla che la destinazione sia raggiungibile e scrivibile.
+
+## Integrità dei dati
+
+Prima di ogni backup Docs rilegge ogni originale e lo confronta con il checksum conservato da quando è stato salvato; vengono verificati anche la catena del registro e i backup più recenti. Facoltativamente la verifica gira anche con una frequenza propria.
+
+- Se la verifica trova qualcosa, il backup viene eseguito comunque (tutto ciò che è integro viene salvato, i file danneggiati sono elencati in \`docs.json\`), ma **i backup più vecchi non vengono rimossi** finché tutto non torna a posto.
+- I problemi trovati e i backup non riusciti arrivano agli amministratori tramite i loro [canali dei promemoria](/settings/reminders).
+
+## Ripristino
+
+- **Nell'app:** "Ripristina" accanto a un set riporta ogni documento che qui manca – con gli stessi id, tag, testo e stato del cestino. Nulla viene sovrascritto o rimosso.
+- **Tornare completamente a uno stato** (sostituire tutto): ferma Docs, svuota il volume dei dati, poi \`docker compose run --rm docs python -m app.backup restore /backups/<set>\`. Con SQLite viene usata la copia del database; con PostgreSQL tutto viene ricostruito da \`docs.json\`. Per un set differenziale indica il set differenziale; il suo set completo deve trovarsi accanto.
+- **Altrove:** \`docs.json\` e \`SPEC.md\` descrivono tutto ciò che serve a un altro programma (o a un'IA) per prendere in carico i documenti.
 `,"./it/documents.md":`# Cercare, filtrare, chiedere
 
 [Documenti](/documents) mostra prima le tue **viste** come riquadri: già pronte *Da fare, Non pagati, Archiviati di recente, Tasse di quest'anno, Contratti e assicurazioni, Estratti conto, Originali cartacei, Cestino* – più le tue.
@@ -666,6 +890,40 @@ L'ordine nasce solo dalle etichette. Un documento si trova sotto **ciascuno** de
 - **Corrispondenti** (HDI, Sparkasse …) e **tipi di documento** (fattura, contratto …).
 - Ogni etichetta ha una **regola di assegnazione**: appresa (automatica), parole, frase esatta o espressione regolare. Da queste nascono i suggerimenti.
 - Modificare, unire, eliminare: [Impostazioni › Archiviazione](/settings/filing).
+`,"./it/import.md":`# Importazione da Paperless-ngx e Papra
+
+In [Impostazioni › Importazione](/settings/import) (amministratori) trasferisci documenti da Paperless-ngx, Papra o da un backup di Docs – con tag, corrispondenti, tipi, testo, ASN, note e campi personali. I file restano bit per bit, il testo esistente viene ripreso (nessun secondo riconoscimento del testo). Ciò che è già presente viene saltato, quindi una seconda esecuzione aggiunge solo le novità. I documenti importati contano come archiviati; i flussi di lavoro non partono per loro.
+
+Prima **Verifica** (conta ciò che c'è), poi **Avvia importazione**. L'importazione gira in background e può essere interrotta.
+
+## Paperless-ngx: esportazione (consigliata)
+
+1. Esporta in Paperless: \`docker compose exec webserver document_exporter ../export\` (senza \`--passphrase\`; funziona anche \`--zip\`).
+2. Nel \`.env\` di Docs: \`PAPERLESS_IMPORT_DIR=/path/to/paperless/export\` – Docs vede la cartella in sola lettura come \`/import/paperless\`.
+3. Importazione › Paperless-ngx: esportazione, scegli la cartella, Verifica, Avvia.
+
+Vengono ripresi: titolo, contenuto, data, corrispondente, tipo, tag con la loro regola di assegnazione e il loro colore, ASN, note e campi personalizzati. I documenti con il tag della posta in arrivo di Paperless finiscono nella pila. Il cestino solo se spuntato.
+
+## Paperless-ngx: API
+
+L'indirizzo e un token API (Paperless: profilo › API auth token). Il token viene usato solo per questa esecuzione e non viene salvato. Utile quando Paperless gira su un'altra macchina.
+
+## Papra: cartella dati
+
+Papra non ha un'esportazione propria; Docs legge direttamente la sua cartella dati:
+
+1. Nel \`.env\` di Docs: \`PAPRA_IMPORT_DIR=/path/to/papra/app-data\` (la cartella con \`db/\` e \`documents/\`).
+2. Importazione › Papra: cartella dati, Verifica, Avvia.
+
+I file che Papra conserva cifrati arrivano solo tramite l'API.
+
+## Papra: API
+
+L'indirizzo e una chiave API con i permessi \`organizations:read\`, \`documents:read\` e \`tags:read\` (Papra: impostazioni › chiavi API). Vengono riprese tutte le organizzazioni dell'account.
+
+## Backup di Docs
+
+Un set di backup sotto \`/import\` o nella cartella di backup – per passare da un'installazione a un'altra o per unirne due.
 `,"./it/install.md":`# App sul telefono
 
 Docs è un'app web (PWA): aprila nel browser e scegli **Aggiungi a schermata Home**.
@@ -679,6 +937,7 @@ Docs è un'app web (PWA): aprila nel browser e scegli **Aggiungi a schermata Hom
 **Indirizzi di invio mail:** invia documenti a \`tag1+tag2+name@docs.example.com\`. Le parti diventano tag (gli errori di battitura vengono riconosciuti), l'ultima parte può essere una persona, una parte può anche essere uno spazio (ad esempio famiglia). Le parole sconosciute vengono solo suggerite.
 
 - Sono accettati solo i mittenti registrati per te.
+- **Persona sconosciuta** nell'indirizzo (anche tenendo conto degli errori di battitura): se il mittente appartiene esattamente a una persona, la mail va a lei; in un Docs per una sola persona a quella persona; altrimenti viene rifiutata e registrata – non finisce mai da qualcun altro.
 - Due modi: una casella catch-all via IMAP – nessuna porta aperta – oppure il ricevitore di posta di Docs (profilo Compose *mx*).
 
 **Link di invio:** il tuo link personale apre l'**app di invio** – scansione con raddrizzamento e caricamento, nient'altro. Ideale fuori casa quando è aperta solo la porta di invio. Sul telefono scegli "Aggiungi a schermata Home".
@@ -690,10 +949,7 @@ I fogli che conservi ricevono un **numero di archivio (ASN)** e sono tenuti rigo
 - **Scatole:** una scatola (come fileee), per anno, per tipo o regole tue (ad esempio tag Auto → scatola Auto).
 - **Etichette** in PDF per i fogli più comuni, una **data di distruzione** con promemoria.
 - Impostazioni: [Archiviazione › Carta](/settings/filing).
-`,"./it/people.md":`# Persone e spazi
-
-Ogni persona ha uno **spazio personale**; le **entità** (famiglia, azienda) hanno dei membri. Ogni spazio può essere condiviso in lettura o in scrittura, e ogni documento appartiene a un solo spazio. Senza accesso (DOCS_AUTH=none) Docs funziona per una sola persona. Impostazioni: [Generale](/settings).
-`,"./it/reminders.md":`# Promemoria
+`,"./it/people.md":"# Persone, spazi, amministrazione\n\nOgni persona ha uno **spazio personale**; le **entità** (famiglia, azienda) hanno dei membri. Ogni spazio può essere condiviso in lettura o in scrittura, e ogni documento appartiene a un solo spazio. Impostazioni: [Generale](/settings).\n\n## Accesso\n\n- **Senza accesso** (`DOCS_AUTH=none`, configurazione `examples/single.env`): Docs funziona per una sola persona, solo su questa macchina.\n- **Con accesso** (`DOCS_AUTH=local`): ogni persona ha un nome utente e una password. `DOCS_ADMIN_LOGIN` e `DOCS_ADMIN_PASSWORD` nel `.env` creano il primo amministratore (una volta sola; poi cambia la password in Docs). Senza di essi Docs non si avvia con l'accesso.\n- Password dimenticata: `docker compose exec docs python -m app.auth set-password <login>`.\n\n## Amministrazione\n\nGli amministratori vedono il gruppo **Amministrazione** nelle Impostazioni: [Persone](/settings/people) (creare, ruolo, attivo), [IA](/settings/ai), [Backup](/settings/backup) e [Importazione](/settings/import). Ricevono i messaggi su backup e integrità. Resta sempre almeno un amministratore attivo.\n","./it/reach.md":"# Raggiungibile da fuori\n\n![Vie d'accesso: porte e indirizzi, reverse proxy, Docs, servizi, servizi cloud](/help/architecture.png)\n\nRegola: **apri il meno possibile.** Docs stesso resta nella rete di casa; va fuori solo ciò che ti serve.\n\n| Configurazione | Aperto verso internet | Docs fuori casa |\n|---|---|---|\n| `single.env` | niente | – (solo questa macchina) |\n| `team-ocr.env` | niente | tramite la tua VPN |\n| `team-full.env` | 443 invio, 25 posta | tramite la tua VPN; scansione e posta anche senza |\n| + `DOCS_REQUIRE_2FA=1` | 443 l'intera app | ovunque, con passkey o codice |\n\n## Fuori casa con una VPN (consigliato)\n\nLa VPN la configuri tu; a Docs non serve nulla:\n\n- **Fritzbox / router con WireGuard:** nella Fritzbox \"VPN (WireGuard)\", collega il telefono tramite codice QR. Il telefono può accendere la VPN da solo ogni volta che non è nel Wi-Fi di casa.\n- **Tailscale o Headscale:** nessuna porta aperta; l'app sul telefono e sulla macchina Docker, fatto.\n\nL'app si installa solo tramite **https** (serve anche alla fotocamera dal vivo). A casa funziona con Caddy (`tls internal`, profilo `caddy`) o con il certificato di Tailscale.\n\nSe Docs non è raggiungibile (VPN spenta, nessuna rete), l'app si apre comunque, chiede della VPN e scansiona tramite la porta di invio.\n\n## Solo la porta di invio pubblica\n\nLa porta di invio accetta scansioni e file e non mostra nulla – è l'unica cosa che deve essere aperta senza VPN:\n\n1. Nel `.env`: profili `intake,caddy` (o `intake,npm`), `DOCS_INTAKE_HOST=in.your-domain.com`, `DOCS_INTAKE_BIND=127.0.0.1`, `DOCS_TRUSTED_PROXIES=172.16.0.0/12`, `DOCS_INBOX_TOKEN=` (lungo, casuale), `DOCS_INTAKE_URL=https://in.your-domain.com`.\n2. Nel DNS: `in.your-domain.com` → il tuo indirizzo pubblico; nel router le porte 80 e 443 verso la macchina Docker.\n3. Caddy ottiene il certificato da solo. Il tuo link personale è in [Impostazioni › Fonti](/settings/sources).\n\n## Caddy\n\nProfilo `caddy`, regole in `caddy/Caddyfile`: la porta di invio pubblica, l'app (`DOCS_LAN_HOST`) solo per indirizzi della rete di casa. Non c'è niente da impostare oltre ai due indirizzi nel `.env`.\n\n## Nginx Proxy Manager\n\nProfilo `npm`, gestito nel browser su `http://<machine>:81` (primo accesso `admin@example.com` / `changeme`, cambialo subito):\n\n1. *Hosts › Proxy Hosts › Add*: dominio `in.your-domain.com`, inoltro `http`, host `intake`, porta `8091`.\n2. *SSL*: \"Request a new SSL Certificate\", \"Force SSL\", \"HTTP/2\".\n3. *Advanced*: `client_max_body_size 100m;`\n4. Per l'app nella rete di casa un secondo proxy host → `docs`, porta `8080`, con una *Access List* che consente solo la rete di casa.\n\n## L'intera app pubblica\n\nSolo con un secondo fattore: `DOCS_AUTH=local` e `DOCS_REQUIRE_2FA=1`. Allora ogni accesso richiede la password **e** una passkey o un codice (vedi [Persone](/help/people)). Nel proxy pubblica l'app come la porta di invio (senza il limite alla rete di casa). I tunnel attraverso altri servizi (ad es. Cloudflare) non sono previsti: aprono la cifratura.\n\n## Condividere dal telefono\n\n- **Android:** l'app installata compare nel menu di condivisione; i file condivisi finiscono nella pila.\n- **iPhone:** Apple non ammette le app web nel menu di condivisione. Aiuta un comando rapido: nell'app *Comandi Rapidi* creane uno, attiva \"Mostra nel foglio di condivisione\" (file, immagini, PDF), azione *Ottieni contenuti dell'URL*: URL = il tuo link di invio + `/capture`, metodo *POST*, corpo della richiesta *Modulo*, campo `pdf` di tipo *File* = *Input comando rapido*. Allora \"Docs\" compare nel menu di condivisione – anche senza VPN.\n","./it/reminders.md":`# Promemoria
 
 In [Impostazioni › Promemoria](/settings/reminders) scegli dove ti raggiungono i promemoria: e-mail, push sul telefono, Telegram, WhatsApp, ntfy, webhook. C'è anche un **calendario sottoscritto** per il telefono con tutte le scadenze aperte e i termini dei contratti.
 
@@ -719,9 +975,26 @@ In [Scansiona](/scan) fotografi la carta; Docs trova gli angoli, raddrizza e rit
 
 La pila è l'ingresso: ogni nuovo documento non ancora archiviato. Docs legge il testo (livello di testo, altrimenti riconoscimento del testo) e suggerisce titolo, data, importo, scadenza, corrispondente, tipo e tag. Ogni suggerimento dice se è stato **trovato nel testo** o se va **verificato**.
 
-- **↵** prendi i suggerimenti e archivia, **→** dopo, **←** indietro, le cifre **1–9** prendono singoli suggerimenti di tag.
-- Sul telefono scorri a destra = archivia, scorri a sinistra = dopo.
-- Le parole sconosciute non vengono mai create di nascosto; i nuovi tag compaiono solo quando li prendi.
+## Decidere
+
+- **→** o **↵** prende i suggerimenti e archivia, **←** mette il documento in fondo (dopo), **↑** lo sposta nel cestino.
+- **Z** (o Ctrl/⌘+Z) annulla l'ultima decisione; il documento torna in cima.
+- Le cifre **1–9** prendono singoli suggerimenti di tag.
+- Sul telefono scorri a destra = archivia, a sinistra = dopo, in alto = cestino.
+
+## Modificare i valori
+
+Un tocco su un valore (importo, scadenza, tipo, corrispondente …) prende il suggerimento; un secondo tocco o la matita ✎ lo apre per la modifica. ↵ o uscire dal campo salva, Esc annulla. I valori modificati portano "✎ da te".
+
+## Vista grande
+
+Un clic sull'anteprima mostra il documento in grande dentro l'app, con tutte le pagine e lo zoom; da lì si apre anche in una nuova scheda o si scarica.
+
+## Sul telefono e nelle finestre strette
+
+Il documento riempie la scheda e i dettagli fluttuano sopra, semitrasparenti. La maniglia in cima al pannello li comprime a titolo e pulsanti quando vuoi vedere di più del documento.
+
+Le parole sconosciute non vengono mai create di nascosto; i nuovi tag compaiono solo quando li prendi.
 `,"./it/start.md":`# Per iniziare
 
 Docs custodisce i tuoi documenti cartacei e i tuoi file. Tutto ciò che è nuovo arriva prima nella **pila**; lì controlli i suggerimenti e archivi. Ritrovi le cose con **ricerca, tag e viste** – non ci sono cartelle.
@@ -762,6 +1035,48 @@ I flussi di lavoro sono una cassetta degli attrezzi: **quando** succede qualcosa
 - ローカル（Compose）、Ollama、Claude、OpenAI、Mistral、Gemini、OpenRouter、または独自のサービス。
 - **エージェント（サブスクリプション）:** API キーの代わりに、あなたのサブスクリプションで Claude Code、Codex または OpenCode を使います。インストールとサインインは設定画面で直接行えます（クリックできるリンク付きのターミナル）。エージェントはシェルやファイルにアクセスできません。サブスクリプションは個人用です。
 - ネットワーク外のサービスは、文書の内容がそこへ送られることをあなたが確認した後にのみ動作します。
+`,"./ja/backup.md":`# バックアップ
+
+バックアップは、Docs がなくても開ける **読めるフォルダー** です:
+
+\`\`\`
+2026-12-11_023000_full/
+├─ index.html          search, tags, years – open it in a browser
+├─ index.csv           one row per document
+├─ docs.json           all metadata (for restoring and importing elsewhere)
+├─ files/<space>/<year>/<date>_<title>.pdf   the originals, bit for bit
+├─ database/           copy of the database (SQLite only)
+├─ checksums.sha256    checksums: sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+\`\`\`
+
+すべての設定は [設定 › バックアップ](/settings/backup) にあります（管理者）。
+
+## 定期バックアップ
+
+- **頻度:** 毎日、毎週または毎月、指定した時刻に実行します。Docs が停止していた間に逃した回は、次の起動時に実行されます。
+- **フルまたは差分:** フルでは、毎回のバックアップにすべてのファイルが含まれます。差分では、毎週または毎月フルバックアップを作成し、その間は追加されたものだけを保存します（\`..._diff\`、横にあるフルバックアップを参照します）。
+- **ローテーション:** 最新の N 個のフルバックアップが、その差分バックアップとともに残ります。それより古いものは削除されます。手動で作成したバックアップは決して削除されません。
+
+## 保存先
+
+- **バックアップフォルダー:** Compose では専用のボリューム（\`DOCS_BACKUP_PATH\`）です。別のディスクまたは NAS の共有に置くのが最適です。
+- **WebDAV:** Nextcloud、ownCloud、ほとんどの NAS – フォルダーのアドレス、ユーザー名、パスワードを指定します。
+- **rclone:** OneDrive、SharePoint（Microsoft 365）、S3、SFTP など多数。\`docker compose exec docs rclone config\` で設定し、\`remote:folder\` を入力します。他社のクラウドには **crypt** リモートを使ってください: ファイルは家の外に出る前に暗号化されます。
+- 「保存先を確認」で、保存先に接続でき書き込めるかをテストします。
+
+## データの整合性
+
+毎回のバックアップの前に、Docs はすべての原本を読み直し、保存時から保持しているチェックサムと比較します。監査ログのチェーンと最新のバックアップも検査します。必要に応じて、独自の頻度でも実行できます。
+
+- 検査で問題が見つかってもバックアップは実行されます（問題のないものはすべて保存され、破損したファイルは \`docs.json\` に記載されます）。ただし、すべてが正常に戻るまで **古いバックアップは削除されません**。
+- 検出結果と失敗したバックアップは、管理者の [リマインダーのチャネル](/settings/reminders) に届きます。
+
+## 復元
+
+- **アプリ内で:** セットの横の「元に戻す」で、ここにない文書をすべて戻します – ID、タグ、テキスト、ゴミ箱の状態も同じです。上書きや削除は行いません。
+- **ある状態に完全に戻す**（すべてを置き換える）: Docs を停止し、データボリュームを空にしてから、\`docker compose run --rm docs python -m app.backup restore /backups/<set>\` を実行します。SQLite ではデータベースのコピーが使われ、PostgreSQL ではすべてが \`docs.json\` から再構築されます。差分セットの場合は差分セットを指定してください。対応するフルセットがその横にある必要があります。
+- **別の場所で:** \`docs.json\` と \`SPEC.md\` には、別のプログラム（または AI）が文書を引き継ぐのに必要なすべてが記載されています。
 `,"./ja/documents.md":`# 検索、絞り込み、質問
 
 [文書](/documents) では、まず **ビュー** がタイルで表示されます: 標準で *要対応、未払い、最近保管、今年の税務、契約と保険、銀行の明細書、紙の原本、ゴミ箱* – さらに独自のビューも表示されます。
@@ -778,6 +1093,40 @@ I flussi di lavoro sono una cassetta degli attrezzi: **quando** succede qualcosa
 - **取引先**（HDI、Sparkasse …）と **文書の種類**（請求書、契約 …）。
 - すべてのラベルには **割り当てルール** があります: 学習（自動）、語句、完全一致、または正規表現。候補はこれらから作られます。
 - 編集、統合、削除: [設定 › 分類](/settings/filing)。
+`,"./ja/import.md":`# Paperless-ngx と Papra からの取り込み
+
+[設定 › 取り込み](/settings/import)（管理者）で、Paperless-ngx、Papra または Docs のバックアップから文書を移せます – タグ、取引先、種類、テキスト、ASN、メモ、独自フィールドも一緒です。ファイルはビット単位でそのまま保持され、既存のテキストが引き継がれます（文字認識はやり直しません）。既にあるものはスキップされるため、2 回目の実行では新しいものだけが追加されます。取り込んだ文書は保管済みとして扱われ、ワークフローは実行されません。
+
+まず **確認**（何があるかを数えます）、次に **取り込みを開始** を押します。取り込みはバックグラウンドで実行され、停止できます。
+
+## Paperless-ngx: エクスポート（推奨）
+
+1. Paperless でエクスポートします: \`docker compose exec webserver document_exporter ../export\`（\`--passphrase\` なし。\`--zip\` も使えます）。
+2. Docs の \`.env\` に \`PAPERLESS_IMPORT_DIR=/path/to/paperless/export\` を設定します – Docs からはこのフォルダーが \`/import/paperless\` として読み取り専用で見えます。
+3. 取り込み › Paperless-ngx: エクスポート で、フォルダーを選び、確認して開始します。
+
+引き継がれるもの: タイトル、本文、日付、取引先、種類、割り当てルールと色付きのタグ、ASN、メモ、独自フィールド。Paperless の受信トレイタグが付いた文書はスタックに入ります。ゴミ箱の文書はチェックを付けた場合だけです。
+
+## Paperless-ngx: API
+
+アドレスと API トークン（Paperless: プロフィール › API auth token）。トークンは今回の実行にだけ使われ、保存されません。Paperless が別のマシンで動いている場合に便利です。
+
+## Papra: データフォルダー
+
+Papra には独自のエクスポート機能がないため、Docs はそのデータフォルダーを直接読み取ります:
+
+1. Docs の \`.env\` に \`PAPRA_IMPORT_DIR=/path/to/papra/app-data\`（\`db/\` と \`documents/\` を含むフォルダー）を設定します。
+2. 取り込み › Papra: データフォルダー で、確認して開始します。
+
+Papra が暗号化して保存しているファイルは、API 経由でのみ取り込めます。
+
+## Papra: API
+
+アドレスと、\`organizations:read\`、\`documents:read\`、\`tags:read\` の権限を持つ API キー（Papra: 設定 › API keys）。アカウントのすべての組織が引き継がれます。
+
+## Docs のバックアップ
+
+\`/import\` またはバックアップフォルダーにあるバックアップセット – インストール間の移行や、2 つのインストールの統合に使います。
 `,"./ja/install.md":`# スマートフォンのアプリ
 
 Docs は Web アプリ（PWA）です: ブラウザーで開き、**ホーム画面に追加** を選んでください。
@@ -791,6 +1140,7 @@ Docs は Web アプリ（PWA）です: ブラウザーで開き、**ホーム画
 **メール取り込みアドレス:** 文書を \`tag1+tag2+name@docs.example.com\` に送ります。各部分がタグになり（入力ミスも認識されます）、最後の部分には人を、いずれかの部分にはスペース（例: 世帯）を指定できます。不明な語は提案されるだけです。
 
 - あなた用に登録された送信者からのメールだけが受け付けられます。
+- アドレスの **人が不明** な場合（入力ミスを考慮しても）: 送信者がちょうど 1 人のユーザーに属していれば、メールはその人に届きます。1 人用の Docs ではその人に届きます。それ以外の場合は拒否されて記録されます – 別の人のところに届くことはありません。
 - 方法は 2 つあります: IMAP 経由のキャッチオールメールボックス – 開放ポート不要 – または Docs 独自のメール受信機能（Compose プロファイル *mx*）。
 
 **受付リンク:** 個人用のリンクで **受付アプリ** が開きます – 補正付きのスキャンとアップロードのみができます。受付ポートだけが公開されている外出先に最適です。スマートフォンでは「ホーム画面に追加」を選んでください。
@@ -802,10 +1152,7 @@ Docs は Web アプリ（PWA）です: ブラウザーで開き、**ホーム画
 - **ボックス:** 1 つのボックス（fileee と同様）、年別、種類別、または独自ルール（例: タグ「車」→ ボックス「車」）。
 - 一般的なシート用の **ラベル** を PDF で作成でき、リマインダー付きの **廃棄日** も設定できます。
 - 設定: [分類 › 紙](/settings/filing)。
-`,"./ja/people.md":`# ユーザーとスペース
-
-各ユーザーには **個人スペース** があり、**組織**（世帯、会社）にはメンバーがいます。各スペースは閲覧用または編集用に共有でき、すべての文書はいずれか 1 つのスペースに属します。サインインなし（DOCS_AUTH=none）の場合、Docs は 1 人用として動作します。設定: [一般](/settings)。
-`,"./ja/reminders.md":`# リマインダー
+`,"./ja/people.md":"# ユーザー、スペース、管理\n\n各ユーザーには **個人スペース** があり、**組織**（世帯、会社）にはメンバーがいます。各スペースは閲覧用または編集用に共有でき、すべての文書はいずれか 1 つのスペースに属します。設定: [一般](/settings)。\n\n## サインイン\n\n- **サインインなし**（`DOCS_AUTH=none`、構成 `examples/single.env`）: Docs は 1 人用として、このマシンだけで動作します。\n- **サインインあり**（`DOCS_AUTH=local`）: 各ユーザーにログイン名とパスワードがあります。`.env` の `DOCS_ADMIN_LOGIN` と `DOCS_ADMIN_PASSWORD` で最初の管理者を作成します（1 回だけ。その後 Docs でパスワードを変更してください）。これらがないと、Docs はサインインありでは起動しません。\n- パスワードを忘れた場合: `docker compose exec docs python -m app.auth set-password <login>`。\n\n## 管理\n\n管理者には、設定に **管理** グループが表示されます: [ユーザー](/settings/people)（作成、役割、有効）、[AI](/settings/ai)、[バックアップ](/settings/backup)、[取り込み](/settings/import)。管理者はバックアップと整合性に関する通知を受け取ります。有効な管理者が常に 1 人以上残ります。\n","./ja/reach.md":"# 外部からのアクセス\n\n![入口: ポートとアドレス、リバースプロキシ、Docs、サービス、クラウドサービス](/help/architecture.png)\n\n原則: **公開はできるだけ少なく。** Docs 本体は自宅のネットワーク内にとどまり、必要なものだけを外部に公開します。\n\n| 構成 | インターネットに公開 | 外出先での Docs |\n|---|---|---|\n| `single.env` | なし | –（このマシンのみ） |\n| `team-ocr.env` | なし | 自分の VPN 経由 |\n| `team-full.env` | 443 受付、25 メール | 自分の VPN 経由。スキャンとメールは VPN なしでも可 |\n| + `DOCS_REQUIRE_2FA=1` | 443 アプリ全体 | どこでも、パスキーまたはコードで |\n\n## 外出先で VPN を使う（推奨）\n\nVPN はご自身で設定します。Docs 側の設定は不要です:\n\n- **WireGuard 対応の Fritzbox / ルーター:** Fritzbox の「VPN (WireGuard)」で、スマートフォンを QR コードで接続します。スマートフォンは、自宅の Wi-Fi に接続していないときに自動で VPN をオンにできます。\n- **Tailscale または Headscale:** 開放ポートは不要です。スマートフォンと Docker マシンにアプリを入れれば完了です。\n\nアプリは **https** でのみインストールできます（ライブカメラにも必要です）。自宅では Caddy（`tls internal`、プロファイル `caddy`）または Tailscale 独自の証明書で実現できます。\n\nDocs に接続できない場合（VPN オフ、ネットワークなし）でもアプリは開き、VPN について確認を促し、受付経由でスキャンします。\n\n## 受付だけを公開\n\n受付ポートはスキャンとファイルを受け取るだけで、何も表示しません – VPN なしで開放が必要なのはこれだけです:\n\n1. `.env` に: プロファイル `intake,caddy`（または `intake,npm`）、`DOCS_INTAKE_HOST=in.your-domain.com`、`DOCS_INTAKE_BIND=127.0.0.1`、`DOCS_TRUSTED_PROXIES=172.16.0.0/12`、`DOCS_INBOX_TOKEN=`（長いランダムな値）、`DOCS_INTAKE_URL=https://in.your-domain.com`。\n2. DNS で: `in.your-domain.com` → あなたのパブリックアドレス。ルーターでポート 80 と 443 を Docker マシンに転送します。\n3. Caddy が証明書を自動で取得します。個人用のリンクは [設定 › 取り込み元](/settings/sources) にあります。\n\n## Caddy\n\nプロファイル `caddy`、ルールは `caddy/Caddyfile` にあります: 受付は公開、アプリ（`DOCS_LAN_HOST`）は自宅のネットワークのアドレスからのみ。`.env` の 2 つのアドレス以外に設定は不要です。\n\n## Nginx Proxy Manager\n\nプロファイル `npm`、ブラウザーで `http://<machine>:81` から管理します（初回サインインは `admin@example.com` / `changeme`。すぐに変更してください）:\n\n1. *Hosts › Proxy Hosts › Add*: ドメイン `in.your-domain.com`、転送 `http`、ホスト `intake`、ポート `8091`。\n2. *SSL*: 「Request a new SSL Certificate」、「Force SSL」、「HTTP/2」。\n3. *Advanced*: `client_max_body_size 100m;`\n4. 自宅のネットワークでアプリを使うために、2 つ目のプロキシホスト → `docs`、ポート `8080` を作成し、自宅のネットワークだけを許可する *Access List* を設定します。\n\n## アプリ全体を公開\n\n2 つ目の認証要素を使う場合のみ: `DOCS_AUTH=local` と `DOCS_REQUIRE_2FA=1`。この場合、すべてのサインインにパスワード **と** パスキーまたはコードが必要です（[ユーザー](/help/people) を参照）。プロキシでは、受付と同じようにアプリを公開します（自宅のネットワークの制限なし）。他のサービス（例: Cloudflare）を経由するトンネルは予定していません: 暗号化が途中で解除されるためです。\n\n## スマートフォンから共有\n\n- **Android:** インストールしたアプリが共有メニューに表示されます。共有したファイルはスタックに届きます。\n- **iPhone:** Apple は Web アプリを共有メニューに入れることを認めていません。ショートカットで対応できます: *ショートカット* アプリでショートカットを作成し、「共有シートに表示」（ファイル、画像、PDF）をオンにして、アクション *URL の内容を取得* を追加します: URL = 受付リンク + `/capture`、方法 *POST*、要求本文 *フォーム*、フィールド `pdf`（種類 *ファイル*）= *ショートカットの入力*。これで「Docs」が共有メニューに表示されます – VPN なしでも使えます。\n","./ja/reminders.md":`# リマインダー
 
 [設定 › リマインダー](/settings/reminders) では、リマインダーの通知先を選びます: メール、スマートフォンへのプッシュ通知、Telegram、WhatsApp、ntfy、Webhook。さらに、未処理のすべての期日と契約の期限を含む、スマートフォン用の **カレンダー購読** もあります。
 
@@ -831,9 +1178,26 @@ Docs は Web アプリ（PWA）です: ブラウザーで開き、**ホーム画
 
 スタックは入口です: まだ保管されていない新しい文書がすべてここにあります。Docs はテキストを読み取り（テキストレイヤー、なければ文字認識）、タイトル、日付、金額、期日、取引先、種類、タグを提案します。各候補には、**本文で検出** されたものか **要確認** かが表示されます。
 
-- **↵** で候補を採用して保管、**→** で後で、**←** で戻る、数字 **1–9** で個々のタグ候補を採用します。
-- スマートフォンでは、右にスワイプ = 保管、左にスワイプ = 後で。
-- 不明な語が黙って作成されることはありません。新しいタグは、あなたが採用したときにだけ追加されます。
+## 判断する
+
+- **→** または **↵** で候補を採用して保管、**←** で文書を後ろに回し（後で）、**↑** でゴミ箱に移動します。
+- **Z**（または Ctrl/⌘+Z）で直前の判断を元に戻します。文書は再び先頭に戻ります。
+- 数字 **1–9** で個々のタグ候補を採用します。
+- スマートフォンでは、右にスワイプ = 保管、左 = 後で、上 = ゴミ箱。
+
+## 値を変更する
+
+値（金額、期日、種類、取引先 …）をタップすると候補を採用します。もう一度タップするか鉛筆 ✎ を押すと編集できます。↵ を押すかフィールドを離れると保存、Esc で取り消します。変更した値には「✎ あなたが設定」と表示されます。
+
+## 拡大表示
+
+プレビューをクリックすると、アプリ内で文書を大きく表示します。すべてのページを表示でき、拡大・縮小もできます。そこから新しいタブで開いたり、ダウンロードしたりもできます。
+
+## スマートフォンと狭いウィンドウ
+
+文書がカード全体に表示され、詳細は半透明でその上に重なります。パネル上部のハンドルで、詳細をタイトルとボタンだけに折りたためるので、文書をより広く見られます。
+
+不明な語が黙って作成されることはありません。新しいタグは、あなたが採用したときにだけ追加されます。
 `,"./ja/start.md":`# はじめに
 
 Docs はあなたの紙の書類とファイルを保管します。新しいものはすべてまず **スタック** に届き、そこで候補を確認して保管します。探すときは **検索、タグ、ビュー** を使います – フォルダーはありません。
@@ -874,6 +1238,48 @@ Docs はあなたの紙の書類とファイルを保管します。新しいも
 - 本地（Compose）、Ollama、Claude、OpenAI、Mistral、Gemini、OpenRouter 或你自己的服务。
 - **代理（订阅）：** 用你的订阅使用 Claude Code、Codex 或 OpenCode，而不是 API 密钥。可直接在设置中安装和登录（终端中有可点击的链接）。代理不能使用 shell，也不能访问文件。订阅是个人的。
 - 网络之外的服务只有在你确认文档内容会发送到那里之后才会运行。
+`,"./zh/backup.md":`# 备份
+
+备份是一个**可直接阅读的文件夹**，无需 Docs 即可打开：
+
+\`\`\`
+2026-12-11_023000_full/
+├─ index.html          搜索、标签、年份——用浏览器打开
+├─ index.csv           每个文档一行
+├─ docs.json           全部元数据（用于恢复和导入到其他地方）
+├─ files/<space>/<year>/<date>_<title>.pdf   原件，逐位保持原样
+├─ database/           数据库副本（仅限 SQLite）
+├─ checksums.sha256    校验和：sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+\`\`\`
+
+所有设置都在 [设置 › 备份](/settings/backup) 中（管理员）。
+
+## 计划备份
+
+- **周期：** 每天、每周或每月，在指定时间运行。Docs 关闭期间错过的时间点会在下次启动时补上。
+- **完整或差异：** 完整备份时，每次备份都包含所有文件。差异备份每周或每月做一次完整备份，其间只备份新增的内容（\`..._diff\`，指向旁边的完整备份）。
+- **滚动保留：** 保留最新的 N 个完整备份及其差异备份；更早的会被删除。手动创建的备份永远不会被删除。
+
+## 保存到
+
+- **备份文件夹：** 在 Compose 中是独立的卷（\`DOCS_BACKUP_PATH\`），最好放在另一块磁盘或 NAS 共享上。
+- **WebDAV：** Nextcloud、ownCloud、大多数 NAS——填写文件夹地址、用户名和密码。
+- **rclone：** OneDrive、SharePoint（Microsoft 365）、S3、SFTP 等等。用 \`docker compose exec docs rclone config\` 设置，然后输入 \`remote:folder\`。对于其他服务商的云，请使用 **crypt** 远程：文件在离开家之前就已加密。
+- “检查目标”会测试目标能否访问和写入。
+
+## 数据完整性
+
+每次备份前，Docs 都会重新读取每个原件，并与存储时保存的校验和比对；审计日志的链和最新的备份也会被检查。也可以选择让这项检查按自己的周期运行。
+
+- 如果检查发现问题，备份仍会运行（所有完好的内容都会保存，损坏的文件列在 \`docs.json\` 中），但在一切恢复正常之前，**不会删除较旧的备份**。
+- 发现的问题和失败的备份会通过管理员的[提醒渠道](/settings/reminders)通知他们。
+
+## 恢复
+
+- **在应用中：** 备份集旁的“恢复”会找回此处缺失的所有文档——ID、标签、文本和回收站状态都保持不变。不会覆盖或删除任何内容。
+- **完全回到某个状态**（替换全部内容）：停止 Docs，清空数据卷，然后运行 \`docker compose run --rm docs python -m app.backup restore /backups/<set>\`。使用 SQLite 时会用数据库副本；使用 PostgreSQL 时会根据 \`docs.json\` 重建全部内容。对于差异备份集，请指定该差异备份集；它的完整备份集必须位于旁边。
+- **迁移到别处：** \`docs.json\` 和 \`SPEC.md\` 描述了其他程序（或 AI）接管这些文档所需的一切。
 `,"./zh/documents.md":`# 搜索、筛选、提问
 
 [文档](/documents) 首先以磁贴形式显示你的**视图**：默认有 *待办、未付款、最近归档、今年报税、合同和保险、银行对账单、纸质原件、回收站*——外加你自己的视图。
@@ -890,6 +1296,40 @@ Docs はあなたの紙の書類とファイルを保管します。新しいも
 - **往来方**（HDI、Sparkasse …）和**文档类型**（发票、合同 …）。
 - 每个标记都有一条**匹配规则**：学习（自动）、字词、精确短语或正则表达式。建议就来自这些规则。
 - 编辑、合并、删除：[设置 › 归档](/settings/filing)。
+`,"./zh/import.md":`# 从 Paperless-ngx 和 Papra 导入
+
+在 [设置 › 导入](/settings/import)（管理员）中，你可以从 Paperless-ngx、Papra 或 Docs 备份迁入文档——连同标签、往来方、类型、文本、ASN、备注和自定义字段。文件逐位保持原样，已有的文本会直接沿用（不再进行第二次文字识别）。已有的内容会被跳过，因此再次运行只会添加新内容。导入的文档视为已归档；工作流不会因它们触发。
+
+先点**检查**（统计现有内容），再点**开始导入**。导入在后台运行，可以随时停止。
+
+## Paperless-ngx：导出（推荐）
+
+1. 在 Paperless 中导出：\`docker compose exec webserver document_exporter ../export\`（不加 \`--passphrase\`；\`--zip\` 也可以）。
+2. 在 Docs 的 \`.env\` 中：\`PAPERLESS_IMPORT_DIR=/path/to/paperless/export\`——Docs 以只读方式将该文件夹视为 \`/import/paperless\`。
+3. 导入 › Paperless-ngx：导出，选择文件夹，检查，开始。
+
+会沿用：标题、内容、日期、往来方、类型、标签及其匹配规则和颜色、ASN、备注和自定义字段。带有 Paperless 收件箱标签的文档会进入待归档。回收站中的文档只有在勾选时才会导入。
+
+## Paperless-ngx：API
+
+填写地址和 API 令牌（Paperless：个人资料 › API auth token）。令牌仅用于本次运行，不会保存。适合 Paperless 运行在另一台机器上的情况。
+
+## Papra：数据文件夹
+
+Papra 没有自己的导出功能；Docs 直接读取它的数据文件夹：
+
+1. 在 Docs 的 \`.env\` 中：\`PAPRA_IMPORT_DIR=/path/to/papra/app-data\`（包含 \`db/\` 和 \`documents/\` 的文件夹）。
+2. 导入 › Papra：数据文件夹，检查，开始。
+
+Papra 加密保存的文件只能通过 API 导入。
+
+## Papra：API
+
+填写地址和具有 \`organizations:read\`、\`documents:read\` 和 \`tags:read\` 权限的 API 密钥（Papra：设置 › API keys）。该账户的所有组织都会被导入。
+
+## Docs 备份
+
+\`/import\` 下或备份文件夹中的备份集——用于从一个安装迁移到另一个安装，或合并两个安装。
 `,"./zh/install.md":`# 手机上的应用
 
 Docs 是一个网页应用（PWA）：在浏览器中打开，然后选择**添加到主屏幕**。
@@ -903,6 +1343,7 @@ Docs 是一个网页应用（PWA）：在浏览器中打开，然后选择**添�
 **邮件投递地址：** 将文档发送到 \`tag1+tag2+name@docs.example.com\`。各部分会变成标签（能识别输入错误），最后一部分可以是一个人，某一部分也可以是一个空间（例如家庭）。未知的词只作为建议。
 
 - 只接受为你登记过的发件人。
+- 地址中的**未知人员**（即使考虑了输入错误）：如果发件人只属于一个人，邮件就交给此人；在单人使用的 Docs 中交给这个人；否则拒收并记录——绝不会落到别人手里。
 - 两种方式：通过 IMAP 的全收邮箱——无需开放端口——或 Docs 自带的邮件接收服务（Compose 配置 *mx*）。
 
 **投递链接：** 你的个人链接会打开**投递应用**——只能扫描（带校正）和上传，别无其他。非常适合外出时只开放了投递端口的情况。在手机上选择“添加到主屏幕”。
@@ -914,10 +1355,7 @@ Docs 是一个网页应用（PWA）：在浏览器中打开，然后选择**添�
 - **档案盒：** 一个档案盒（类似 fileee）、按年份、按类型或自定义规则（例如标签 汽车 → 档案盒 汽车）。
 - 适用于常见标签纸的 PDF **标签**，以及带提醒的**销毁日期**。
 - 设置：[归档 › 纸质件](/settings/filing)。
-`,"./zh/people.md":`# 人员和空间
-
-每个人都有一个**个人空间**；**团体**（家庭、公司）有成员。每个空间都可共享为只读或可写，每个文档属于一个空间。不登录时（DOCS_AUTH=none），Docs 供一人使用。设置：[常规](/settings)。
-`,"./zh/reminders.md":`# 提醒
+`,"./zh/people.md":"# 人员、空间、管理\n\n每个人都有一个**个人空间**；**团体**（家庭、公司）有成员。每个空间都可共享为只读或可写，每个文档属于一个空间。设置：[常规](/settings)。\n\n## 登录\n\n- **无需登录**（`DOCS_AUTH=none`，配置 `examples/single.env`）：Docs 供一人使用，仅限本机。\n- **需要登录**（`DOCS_AUTH=local`）：每个人都有用户名和密码。`.env` 中的 `DOCS_ADMIN_LOGIN` 和 `DOCS_ADMIN_PASSWORD` 会创建第一个管理员（只创建一次；之后请在 Docs 中修改密码）。没有它们，Docs 无法以登录模式启动。\n- 忘记密码：`docker compose exec docs python -m app.auth set-password <login>`。\n\n## 管理\n\n管理员会在设置中看到**管理**分组：[人员](/settings/people)（创建、角色、启用）、[AI](/settings/ai)、[备份](/settings/backup) 和 [导入](/settings/import)。他们会收到有关备份和完整性的消息。始终至少保留一名启用的管理员。\n","./zh/reach.md":"# 从外部访问\n\n![访问途径：端口和地址、反向代理、Docs、服务、云服务](/help/architecture.png)\n\n原则：**尽可能少地开放。** Docs 本身留在家庭网络中；只有真正需要的部分才对外开放。\n\n| 配置 | 对互联网开放 | 外出时使用 Docs |\n|---|---|---|\n| `single.env` | 无 | –（仅限本机） |\n| `team-ocr.env` | 无 | 通过你的 VPN |\n| `team-full.env` | 443 投递，25 邮件 | 通过你的 VPN；扫描和邮件无需 VPN 也可用 |\n| + `DOCS_REQUIRE_2FA=1` | 443 整个应用 | 随处可用，需通行密钥或验证码 |\n\n## 外出时使用 VPN（推荐）\n\nVPN 由你自己设置；Docs 不需要为此做任何事：\n\n- **Fritzbox / 带 WireGuard 的路由器：** 在 Fritzbox 的“VPN (WireGuard)”中，用二维码连接手机。只要手机不在家庭 Wi-Fi 中，就可以自动打开 VPN。\n- **Tailscale 或 Headscale：** 无需开放端口；在手机和 Docker 主机上装好应用即可。\n\n应用只能通过 **https** 安装（实时相机也需要 https）。在家中可以用 Caddy（`tls internal`，配置 `caddy`）或 Tailscale 自带的证书实现。\n\n如果无法访问 Docs（VPN 已关闭、没有网络），应用照样会打开，提示检查 VPN，并通过投递功能扫描。\n\n## 只公开投递功能\n\n投递端口接收扫描件和文件，但不显示任何内容——它是不用 VPN 时唯一必须开放的部分：\n\n1. 在 `.env` 中：配置 `intake,caddy`（或 `intake,npm`），`DOCS_INTAKE_HOST=in.your-domain.com`，`DOCS_INTAKE_BIND=127.0.0.1`，`DOCS_TRUSTED_PROXIES=172.16.0.0/12`，`DOCS_INBOX_TOKEN=`（长且随机），`DOCS_INTAKE_URL=https://in.your-domain.com`。\n2. 在 DNS 中：`in.your-domain.com` → 你的公网地址；在路由器中将端口 80 和 443 转发到 Docker 主机。\n3. Caddy 会自行获取证书。你的个人链接在 [设置 › 来源](/settings/sources) 中。\n\n## Caddy\n\n配置 `caddy`，规则在 `caddy/Caddyfile` 中：投递功能公开，应用（`DOCS_LAN_HOST`）仅限家庭网络地址访问。只需在 `.env` 中设置这两个地址。\n\n## Nginx Proxy Manager\n\n配置 `npm`，在浏览器中通过 `http://<machine>:81` 管理（首次登录用 `admin@example.com` / `changeme`，请立即修改）：\n\n1. *Hosts › Proxy Hosts › Add*：域名 `in.your-domain.com`，转发 `http`，主机 `intake`，端口 `8091`。\n2. *SSL*：“Request a new SSL Certificate”、“Force SSL”、“HTTP/2”。\n3. *Advanced*：`client_max_body_size 100m;`\n4. 为家庭网络中的应用再建一个代理主机 → `docs`，端口 `8080`，并配一个只允许家庭网络的 *Access List*。\n\n## 公开整个应用\n\n只能在启用第二验证因素时这样做：`DOCS_AUTH=local` 和 `DOCS_REQUIRE_2FA=1`。这样每次登录都需要密码**和**通行密钥或验证码（参见 [人员](/help/people)）。在代理中像投递功能一样发布应用（不加家庭网络限制）。不计划支持通过其他服务（例如 Cloudflare）的隧道：它们会解开加密。\n\n## 从手机分享\n\n- **Android：** 已安装的应用会出现在分享菜单中；分享的文件进入待归档。\n- **iPhone：** Apple 不允许网页应用进入分享菜单。可以借助一个快捷指令：在*快捷指令* App 中新建一个，打开“在共享表单中显示”（文件、图像、PDF），操作选*获取 URL 内容*：URL = 你的投递链接 + `/capture`，方法 *POST*，请求体 *表单*，字段 `pdf`，类型 *文件* = *快捷指令输入*。之后“Docs”就会出现在分享菜单中——无需 VPN 也可用。\n","./zh/reminders.md":`# 提醒
 
 在 [设置 › 提醒](/settings/reminders) 中选择提醒送达你的方式：电子邮件、推送到手机、Telegram、WhatsApp、ntfy、Webhook。另外还有供手机使用的**日历订阅**，包含所有未完成的到期日和合同期限。
 
@@ -943,9 +1381,26 @@ Docs 是一个网页应用（PWA）：在浏览器中打开，然后选择**添�
 
 待归档是入口：所有尚未归档的新文档都在这里。Docs 读取文本（文本层，否则用文字识别），并建议标题、日期、金额、到期日、往来方、类型和标签。每条建议都会注明是**在文本中找到**的，还是需要**核对**。
 
-- **↵** 采用建议并归档，**→** 稍后，**←** 返回，数字 **1–9** 采用单个标签建议。
-- 在手机上向右滑 = 归档，向左滑 = 稍后。
-- 未知的词绝不会被悄悄创建；新标签只有在你采用时才会出现。
+## 决定
+
+- **→** 或 **↵** 采用建议并归档，**←** 将文档放到最后（稍后），**↑** 将其移到回收站。
+- **Z**（或 Ctrl/⌘+Z）撤销上一个决定；文档会回到最上面。
+- 数字 **1–9** 采用单个标签建议。
+- 在手机上向右滑 = 归档，向左滑 = 稍后，向上滑 = 回收站。
+
+## 修改值
+
+点一下某个值（金额、到期日、类型、往来方 …）即采用该建议；再点一下或点铅笔 ✎ 即可编辑。按 ↵ 或离开该字段即保存，按 Esc 取消。修改过的值会标有“✎ 由你”。
+
+## 大图查看
+
+点击预览会在应用内放大显示文档，包含所有页面并可缩放；在那里也可以在新标签页中打开或下载。
+
+## 在手机上和窄窗口中
+
+文档占满卡片，详细信息以半透明方式浮在上面。想多看一些文档时，用面板顶部的把手将其收起，只留标题和按钮。
+
+未知的词绝不会被悄悄创建；新标签只有在你采用时才会出现。
 `,"./zh/start.md":`# 入门
 
 Docs 保管你的纸质件和文件。所有新内容都会先进入**待归档**；你在那里核对建议并归档。你通过**搜索、标签和视图**查找内容——没有文件夹。

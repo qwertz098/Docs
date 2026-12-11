@@ -601,5 +601,11 @@
   "lastUsed": "zuletzt {0}",
   "recoveryLeft": "{0, plural, one {# Ersatzcode übrig} other {# Ersatzcodes übrig}}",
   "recoveryNew": "Neue Ersatzcodes",
-  "dragHint": "zum Speichern auf den Desktop ziehen"
+  "dragHint": "zum Speichern auf den Desktop ziehen",
+  "wf_invoice": "Rechnung erkennen",
+  "wf_remind": "Erinnern vor Fälligkeit",
+  "wf_unprocessed": "Unbearbeitete Dokumente",
+  "wf_destroy": "Papier vernichten",
+  "wf_paid": "Bezahlt",
+  "quoted": "„{0}“"
 }

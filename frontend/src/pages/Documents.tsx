@@ -193,7 +193,7 @@ export function DocumentsPage() {
       <aside className="facets" aria-label={t('filters')}>{filters}</aside>
       <div className="col" style={{ gap: 12, minWidth: 0 }}>
         <div className="page-head" style={{ marginBottom: 0 }}>
-          <h1>{view ? viewName(view) : q ? `„${q}“` : t('documents')}</h1>
+          <h1>{view ? viewName(view) : q ? t('quoted', q) : t('documents')}</h1>
           <span className="muted small">{res ? t('count', res.total) : ''}</span>
         </div>
         {q && !view && (isQuestion(q) || askAnyway) && <AnswerCard q={q} />}

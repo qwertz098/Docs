@@ -1,0 +1,42 @@
+# Copias de seguridad
+
+Una copia de seguridad es una **carpeta legible** que se abre sin Docs:
+
+```
+2026-12-11_023000_full/
+├─ index.html          search, tags, years – open it in a browser
+├─ index.csv           one row per document
+├─ docs.json           all metadata (for restoring and importing elsewhere)
+├─ files/<space>/<year>/<date>_<title>.pdf   the originals, bit for bit
+├─ database/           copy of the database (SQLite only)
+├─ checksums.sha256    checksums: sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+```
+
+Todo está en [Ajustes › Copias de seguridad](/settings/backup) (administradores).
+
+## Copias de seguridad programadas
+
+- **Ritmo:** a diario, semanalmente o mensualmente a una hora. Las ejecuciones perdidas mientras Docs estaba apagado se hacen en el siguiente arranque.
+- **Completa o diferencial:** con la completa, cada copia contiene todos los archivos. La diferencial hace una copia completa cada semana o cada mes y, entre medias, solo lo añadido (`..._diff`, que apunta a la copia completa que tiene al lado).
+- **Rotación:** se conservan las N copias completas más recientes con sus diferenciales; las más antiguas se eliminan. Las copias hechas a mano nunca se eliminan.
+
+## Destino
+
+- **Carpeta de copias:** su propio volumen en Compose (`DOCS_BACKUP_PATH`), mejor en otro disco o en una carpeta compartida del NAS.
+- **WebDAV:** Nextcloud, ownCloud, la mayoría de los NAS: la dirección de la carpeta, usuario y contraseña.
+- **rclone:** OneDrive, SharePoint (Microsoft 365), S3, SFTP y muchos más. Configúralo con `docker compose exec docs rclone config` e introduce después `remote:folder`. Para la nube de otros proveedores usa un remote **crypt**: los archivos se cifran antes de salir de casa.
+- «Comprobar destino» prueba que se puede acceder al destino y escribir en él.
+
+## Integridad de los datos
+
+Antes de cada copia de seguridad, Docs vuelve a leer cada original y lo compara con la suma de comprobación guardada desde que se almacenó; también se comprueban la cadena del registro de auditoría y las copias más recientes. Opcionalmente, esto también se ejecuta con su propio ritmo.
+
+- Si la comprobación encuentra algo, la copia se hace igualmente (se guarda todo lo que está intacto y los archivos dañados se listan en `docs.json`), pero **las copias anteriores no se eliminan** hasta que todo vuelva a estar bien.
+- Los hallazgos y las copias fallidas llegan a los administradores por sus [canales de recordatorio](/settings/reminders).
+
+## Restaurar
+
+- **En la app:** «Restaurar» junto a un conjunto recupera todos los documentos que faltan aquí, con los mismos ids, etiquetas, texto y estado de papelera. No se sobrescribe ni se elimina nada.
+- **Volver por completo a un estado** (sustituirlo todo): detén Docs, vacía el volumen de datos y ejecuta `docker compose run --rm docs python -m app.backup restore /backups/<set>`. Con SQLite se usa la copia de la base de datos; con PostgreSQL todo se reconstruye a partir de `docs.json`. Para un conjunto diferencial, indica el conjunto diferencial; su conjunto completo debe estar al lado.
+- **En otro sitio:** `docs.json` y `SPEC.md` describen todo lo que otro programa (o una IA) necesita para hacerse cargo de los documentos.

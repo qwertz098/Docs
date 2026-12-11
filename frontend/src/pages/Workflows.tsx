@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Action, type Cond, type Workflow } from '../api'
 import { getLang, t, type Key } from '../i18n'
-import { afterUndo, toast, useHidden } from '../ui'
+import { afterUndo, toast, useHidden, wfName } from '../ui'
 
 const TRIGGERS = ['added', 'filed', 'tagged', 'date', 'schedule', 'button']
 const OPS = ['is', 'is_not', 'has', 'has_not', 'contains', 'gt', 'lt', 'set', 'unset']
@@ -82,10 +82,10 @@ function WorkflowCard({ wf, onSaved }: { wf: Workflow; onSaved: () => void }) {
     <div className="card col" style={{ gap: 8, opacity: w.enabled ? 1 : 0.7 }}>
       <div className="row">
         <label className="row small"><input type="checkbox" checked={w.enabled} onChange={() => { const x = { ...w, enabled: !w.enabled }; setW(x); if (w.id) save(x) }} />{w.enabled ? t('on') : t('off')}</label>
-        <input className="field grow" style={{ fontWeight: 600 }} value={w.name} onChange={e => setW({ ...w, name: e.target.value })} aria-label={t('name')} />
+        <input className="field grow" style={{ fontWeight: 600 }} value={wfName(w.name)} onChange={e => setW({ ...w, name: e.target.value })} aria-label={t('name')} />
         {w.trigger.type === 'button' && <span className="chip">{t('buttonLabel')}</span>}
         <button className="btn primary" disabled={!dirty} onClick={() => save(w)}>{t('save')}</button>
-        {w.id && <button className="btn ghost danger" aria-label={t('remove')} onClick={() => afterUndo(t('removedToast', w.name), w.id!, async () => { await api.deleteWorkflow(w.id!); onSaved() })}>×</button>}
+        {w.id && <button className="btn ghost danger" aria-label={t('remove')} onClick={() => afterUndo(t('removedToast', wfName(w.name)), w.id!, async () => { await api.deleteWorkflow(w.id!); onSaved() })}>×</button>}
       </div>
       <TriggerEditor tr={w.trigger} set={x => setW({ ...w, trigger: x })} />
       {w.conditions.map((c, i) => (

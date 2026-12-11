@@ -187,6 +187,9 @@ export function useKeys(map: Record<string, () => void>, deps: unknown[]) {
 
 export const fmtDate = (d?: string | null) => i18nDate(d)
 /** Name of a document type: built-in types in the chosen language, own types as named. */
+/** Names of the workflows Docs ships, in the chosen language while nobody renamed them. */
+const WF_TEMPLATES: Record<string, string> = { 'Rechnung erkennen': 'wf_invoice', 'Erinnern vor Fälligkeit': 'wf_remind', 'Unbearbeitete Dokumente': 'wf_unprocessed', 'Papier vernichten': 'wf_destroy', 'Bezahlt': 'wf_paid' }
+export const wfName = (name: string) => (WF_TEMPLATES[name] ? tMaybe(WF_TEMPLATES[name]) ?? name : name)
 export const typeName = (code?: string | null, name?: string | null) => (code ? tMaybe(`dt_${code}`) ?? name ?? code : '')
 export const fmtAmount = (a?: number | null, c?: string | null) => (a == null ? '' : `${fmtNumber(a, 2)} ${c ?? ''}`.trim())
 
@@ -196,8 +199,8 @@ export function WorkflowButtons({ id, version, onDone }: { id: string; version?:
   useEffect(() => { api.buttons(id).then(r => setItems(r.items)).catch(() => setItems([])) }, [id, version])
   return <>{items.map(b => (
     <button key={b.id} className="btn primary" onClick={async () => {
-      try { const d = await api.press(id, b.id); toast(`${b.name}: ${d.title}`); onDone(d) } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
-    }}>✓ {b.name}</button>
+      try { const d = await api.press(id, b.id); toast(`${wfName(b.name)}: ${d.title}`); onDone(d) } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
+    }}>✓ {wfName(b.name)}</button>
   ))}</>
 }
 

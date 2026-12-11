@@ -2,6 +2,23 @@
 
 La pile est la porte d’entrée : chaque nouveau document qui n’est pas encore classé. Docs lit le texte (couche de texte, sinon reconnaissance de texte) et suggère titre, date, montant, échéance, correspondant, type et étiquettes. Chaque suggestion indique si elle a été **trouvée dans le texte** ou si elle est **à vérifier**.
 
-- **↵** appliquer les suggestions et classer, **→** plus tard, **←** retour, les chiffres **1–9** appliquent une suggestion d’étiquette.
-- Sur le téléphone, glisser vers la droite = classer, glisser vers la gauche = plus tard.
-- Les mots inconnus ne sont jamais créés en silence ; les nouvelles étiquettes n’apparaissent que si vous les appliquez.
+## Décider
+
+- **→** ou **↵** prend les suggestions et classe, **←** remet le document en dessous (plus tard), **↑** le met à la corbeille.
+- **Z** (ou Ctrl/⌘+Z) annule la dernière décision ; le document revient sur le dessus.
+- Les chiffres **1–9** prennent une à une les suggestions d’étiquettes.
+- Sur le téléphone, glisser vers la droite = classer, vers la gauche = plus tard, vers le haut = corbeille.
+
+## Modifier les valeurs
+
+Un appui sur une valeur (montant, échéance, type, correspondant …) prend la suggestion ; un second appui ou le crayon ✎ l’ouvre pour la modifier. ↵ ou quitter le champ enregistre, Échap annule. Les valeurs modifiées portent « ✎ par vous ».
+
+## Grand affichage
+
+Un clic sur l’aperçu affiche le document en grand dans l’app, avec toutes les pages et le zoom ; de là, il s’ouvre aussi dans un nouvel onglet ou se télécharge.
+
+## Sur le téléphone et dans les fenêtres étroites
+
+Le document remplit la carte et les détails flottent par-dessus, translucides. La poignée en haut du panneau les replie sur le titre et les boutons quand vous voulez voir davantage du document.
+
+Les mots inconnus ne sont jamais créés en silence ; les nouvelles étiquettes n’apparaissent que si vous les prenez.
