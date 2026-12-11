@@ -1,7 +1,10 @@
 """Agent relay: runs in its own container (Compose service `agent`) and starts the fixed agent commands for Docs.
 
 S4: the coding agents (Claude Code, Codex, OpenCode) are restricted to Docs' MCP tools (agent_proc.write_restrictions,
-agent.CLAUDE_DISALLOWED), but they are large programs with their own logins; they must not run next to Docs' data. The agent container holds only its own home volume (the agents' logins and npm packages); it
+agent.CLAUDE_DISALLOWED), but they are large programs with their own logins; they must not run next to Docs' data.
+In the container the relay (uid 10001, like Docs) starts every agent command under the agents' own uid 10002
+(DOCS_AGENT_RUN_UID): the socket folder is the relay's alone (0700), so an agent can neither ask the relay for
+anything nor replace its socket, and code an agent installed never runs as the relay (become_relay). The agent container holds only its own home volume (the agents' logins and npm packages); it
 has no /data, no database and no network to Docs. Docs and the relay share one small in-memory volume with two Unix
 sockets, both only for uid 10001 (directory 0700, socket 0600, and the peer's uid is checked):
 
@@ -388,6 +391,80 @@ class RemoteProcess:
                 pass
 
 
+# --- two uids: the relay and the agents ------------------------------------------------------------------------------
+
+CAP_CHOWN, CAP_SETGID, CAP_SETUID = 0, 6, 7
+_PR_SET_KEEPCAPS = 8
+_CAP_VERSION_3 = 0x20080522
+
+
+def _capset(*caps: int) -> None:
+    """Set this process' permitted and effective capabilities to exactly `caps` (Linux capset, version 3)."""
+    import ctypes
+
+    class Header(ctypes.Structure):
+        _fields_ = [("version", ctypes.c_uint32), ("pid", ctypes.c_int)]
+
+    class Data(ctypes.Structure):
+        _fields_ = [("effective", ctypes.c_uint32), ("permitted", ctypes.c_uint32), ("inheritable", ctypes.c_uint32)]
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    data = (Data * 2)()
+    mask = sum(1 << c for c in caps)
+    data[0].effective = data[0].permitted = mask
+    if libc.capset(ctypes.byref(Header(_CAP_VERSION_3, 0)), data) != 0:
+        raise OSError(ctypes.get_errno(), "capset failed")
+
+
+def become_relay(relay_uid: int, relay_gid: int, home: Path) -> None:
+    """Agent container, started as root: continue as the relay's uid with the agents' group as the only other group and
+    keep only CAP_SETUID and CAP_SETGID, to start agent commands under their own uid (agent_proc.run_as). A home from
+    before the agents had their own uid (everything the relay's) is first handed over to the agents (CAP_CHOWN, then
+    dropped)."""
+    import ctypes
+    ids = agent_proc.run_as()
+    if ids is None:
+        raise SystemExit("DOCS_AGENT_RUN_UID is not set: the agents would run as the relay.")
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(_PR_SET_KEEPCAPS, 1, 0, 0, 0) != 0:
+        raise OSError(ctypes.get_errno(), "prctl(PR_SET_KEEPCAPS) failed")
+    os.setgroups([ids[1]])
+    os.setresgid(relay_gid, relay_gid, relay_gid)
+    os.setresuid(relay_uid, relay_uid, relay_uid)
+    _capset(CAP_CHOWN, CAP_SETGID, CAP_SETUID)
+    try:
+        hand_over(home, relay_uid, ids)
+    finally:
+        _capset(CAP_SETGID, CAP_SETUID)
+    libc.prctl(_PR_SET_KEEPCAPS, 0, 0, 0, 0)
+
+
+def hand_over(home: Path, relay_uid: int, ids: tuple[int, int]) -> None:
+    """Give the agents' files that still belong to the relay (a home from an earlier version) to the agents' uid,
+    once: only when the home folder itself is still the relay's. Links are changed, not followed."""
+    base = home / "home"
+    if not base.is_dir() or base.is_symlink() or base.lstat().st_uid != relay_uid:
+        return
+    log.info("handing the agents' home %s over to uid %s", home, ids[0])
+    for d in (home, base, home / "npm"):  # setgid and group-writable while they are still the relay's
+        if d.is_dir() and not d.is_symlink() and d.lstat().st_uid == relay_uid:
+            os.chmod(d, 0o2775)
+            os.lchown(d, ids[0], ids[1])
+    for root, dirs, files in os.walk(home):
+        for name in dirs + files:
+            p = os.path.join(root, name)
+            if os.lstat(p).st_uid == relay_uid:
+                os.lchown(p, ids[0], ids[1])
+    for rel in (".codex", ".config", ".config/opencode"):  # the folders of the fixed configuration stay the relay's
+        d = base / rel
+        if d.is_dir() and not d.is_symlink():
+            os.lchown(d, relay_uid, ids[1])
+            os.chmod(d, 0o2775)
+
+
+READY = Path(os.environ.get("DOCS_AGENT_READY_FILE", "/tmp/docs-agent-relay.ready"))
+
+
 # --- main ----------------------------------------------------------------------------------------------------------
 
 def main() -> None:
@@ -396,6 +473,10 @@ def main() -> None:
     home = Path(os.environ.get("DOCS_AGENT_HOME", "/agent")).resolve()
     mcp_socket = os.environ.get("DOCS_AGENT_MCP_SOCKET", "").strip()
     port = int(os.environ.get("DOCS_AGENT_MCP_PORT", "8099"))
+    if os.getuid() == 0:  # the image starts as root only to hand the agents their own uid
+        become_relay(int(os.environ.get("DOCS_RELAY_UID", "10001")), int(os.environ.get("DOCS_RELAY_GID", "10001")), home)
+    elif agent_proc.run_as() and agent_proc.run_as() != (os.getuid(), os.getgid()):
+        log.error("DOCS_AGENT_RUN_UID is set, but the relay was not started as root: agent commands cannot start.")
     (home / "home").mkdir(parents=True, exist_ok=True)
     mcp_url = ""
     if mcp_socket:
@@ -403,7 +484,11 @@ def main() -> None:
         threading.Thread(target=fwd.serve_forever, daemon=True).start()
         mcp_url = f"http://127.0.0.1:{port}/mcp/"
     server = RelayServer(path, home, mcp_url)
-    log.info("agent relay on %s (home %s, Docs' tools %s)", path, home, mcp_url or "off")
+    log.info("agent relay on %s (home %s, Docs' tools %s, agents as %s)", path, home, mcp_url or "off", agent_proc.run_as() or "the relay's uid")
+    try:
+        READY.write_text(str(os.getpid()))  # for the health check, which cannot reach the socket folder
+    except OSError as exc:
+        log.warning("ready file %s: %s", READY, exc)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

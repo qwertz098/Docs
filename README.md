@@ -342,7 +342,9 @@ that document contents go there. Without AI, rules and learned matching still su
 The agent runs in its own container (profile `agent`, image tag suffix `-agent`): no `/data`, no database, no `.env`
 and no network to Docs, only its home volume with the agents' logins and the way to its provider. Docs asks a small
 relay there, over a Unix socket that only the two containers share (uid 10001), to start one of the fixed commands
-(run, install, sign in, sign out, status) – nothing else can be started that way. With "the agent may search and read
+(run, install, sign in, sign out, status) – nothing else can be started that way. The agents themselves run under
+their own uid 10002: they cannot enter the socket folder, and nothing they install runs as the relay (the image
+starts as root only to switch; Compose gives it `SETUID`, `SETGID` and, for handing over an older home, `CHOWN`). With "the agent may search and read
 Docs" on, the agent reaches Docs' MCP tools through a second socket that takes only its short-lived token (as the
 asking person, changes only as proposals). Without Compose (development, `start.bat`) the agent runs as a child
 process of Docs with its home in the data folder; Docs logs that this is less isolated.

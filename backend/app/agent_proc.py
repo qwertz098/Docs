@@ -136,15 +136,82 @@ OPENCODE_BUILTIN = ("bash", "read", "glob", "grep", "list", "edit", "write", "pa
                     "codesearch", "todowrite", "todoread", "skill", "lsp", "question")
 
 
+def run_as() -> tuple[int, int] | None:
+    """Agent container: DOCS_AGENT_RUN_UID/GID (image, Compose) – every agent command runs under this uid, not the
+    relay's, so an agent can neither reach the relay's socket folder nor replace the relay's files."""
+    uid = os.environ.get("DOCS_AGENT_RUN_UID", "").strip()
+    if not uid:
+        return None
+    return int(uid), int(os.environ.get("DOCS_AGENT_RUN_GID", "").strip() or uid)
+
+
+def popen_ids() -> dict:
+    """subprocess arguments for starting an agent command under run_as() (no other groups); empty without it."""
+    ids = run_as()
+    return {} if ids is None else {"user": ids[0], "group": ids[1], "extra_groups": []}
+
+
+def _restriction_files() -> tuple[tuple[str, str, str], ...]:
+    """(folder below the agents' home, file name, content) of the fixed configuration."""
+    return ((".codex", "config.toml", CODEX_CONFIG),
+            (".config/opencode", "opencode.json", json.dumps(OPENCODE_CONFIG, indent=2) + "\n"))
+
+
 def write_restrictions(home: Path) -> None:
-    """Write the fixed Codex and OpenCode configuration into the agents' home (`home`/home), replacing what is there."""
-    base = home / "home"
-    for path, text in ((base / ".codex" / "config.toml", CODEX_CONFIG),
-                       (base / ".config" / "opencode" / "opencode.json", json.dumps(OPENCODE_CONFIG, indent=2) + "\n")):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".docs-tmp")
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, path)
+    """Write the fixed Codex and OpenCode configuration into the agents' home (`home`/home), replacing what is there.
+    Raises OSError when that is not possible (the command is then not started).
+
+    With run_as() the home belongs to the agents' uid: the folders are opened without following links and the files
+    created afresh (no link, no file of the agent is ever written through), and the configuration folders belong to
+    the relay with the agents' group (setgid, group-writable), so the agent keeps its login and sessions there and
+    the relay can replace its files, while the agent cannot change who may write them."""
+    ids = run_as()
+    if ids is None:
+        for folder, name, text in _restriction_files():
+            path = home / "home" / folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(name + ".docs-tmp")
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, path)
+        return
+    nofollow = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+    def sub(parent: int, name: str, own: bool) -> int:
+        try:
+            os.mkdir(name, 0o2775, dir_fd=parent)
+        except FileExistsError:
+            pass
+        fd = os.open(name, nofollow, dir_fd=parent)
+        if own and os.fstat(fd).st_uid == os.getuid():
+            os.fchown(fd, -1, ids[1])
+            os.fchmod(fd, 0o2775)
+        return fd
+
+    top = os.open(home, os.O_RDONLY | os.O_DIRECTORY)
+    opened = [top]
+    try:
+        base = sub(top, "home", False)
+        opened.append(base)
+        for folder, name, text in _restriction_files():
+            fd = base
+            for part in folder.split("/"):
+                fd = sub(fd, part, True)
+                opened.append(fd)
+            tmp_name = name + ".docs-tmp"
+            try:
+                os.unlink(tmp_name, dir_fd=fd)
+            except FileNotFoundError:
+                pass
+            out = os.open(tmp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=fd)
+            try:
+                os.write(out, text.encode())
+                os.fchmod(out, 0o644)
+            finally:
+                os.close(out)
+            os.replace(tmp_name, name, src_dir_fd=fd, dst_dir_fd=fd)
+    finally:
+        for fd in opened:
+            os.close(fd)
 
 
 class NotAllowed(ValueError):
@@ -201,7 +268,8 @@ def _run(cmd: list[str], home: Path, timeout: float = 60) -> str | None:
     if not exe:
         return None
     try:
-        r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=timeout, env=env(home), cwd=str(home / "home"))
+        r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=timeout, env=env(home), cwd=str(home / "home"),
+                           **popen_ids())
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout if r.returncode == 0 else None
@@ -267,7 +335,10 @@ def check(agent: str, home: Path) -> dict:
     key = (agent, exe, st.st_mtime_ns, st.st_size)
     if key in _checked:
         return dict(_checked[key])
-    write_restrictions(home)
+    try:
+        write_restrictions(home)
+    except OSError as exc:  # e.g. the agent replaced a configuration folder: its commands do not start either
+        return {"restricted": False, "restriction_note": "check_failed", "restriction_detail": str(exc)[:200]}
     m = re.search(r"\d+\.\d+\.\d+", _run([run, "--version"], home, 20) or "")
     version = m.group(0) if m else ""
     probe = _run(["codex-acp", "cli", "debug", "prompt-input"] if agent == "codex" else ["opencode", "debug", "agent", "build"], home)
@@ -300,7 +371,8 @@ def info(agent: str, home: Path) -> dict:
     exe = which(AGENTS[agent]["run"][0], home) if agent in AGENTS else None
     if exe:
         try:
-            version = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=20, env=env(home)).stdout.strip()[:80] or None
+            version = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=20, env=env(home),
+                                     **popen_ids()).stdout.strip()[:80] or None
         except (OSError, subprocess.TimeoutExpired):
             version = None
     return {"node": bool(which("npm", home)), "installed": installed, "runnable": runnable, "version": version, "cwd": str(home / "home"),
@@ -325,13 +397,13 @@ class Process:
             import pty as ptylib
             master, slave = ptylib.openpty()
             self.proc = subprocess.Popen([exe, *cmd[1:]], stdin=slave, stdout=slave, stderr=slave, env=run_env, cwd=where,
-                                         start_new_session=True, close_fds=True)
+                                         start_new_session=True, close_fds=True, **popen_ids())
             os.close(slave)
             self.fd = master
             threading.Thread(target=self._pump_pty, daemon=True).start()
         else:  # pipes (the ACP agent; Windows has no terminal, most logins still print the link and read from stdin)
             self.proc = subprocess.Popen([exe, *cmd[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                         env=run_env, cwd=where, bufsize=0)
+                                         env=run_env, cwd=where, bufsize=0, **popen_ids())
             self._readers = [threading.Thread(target=self._pump, args=(self.proc.stdout, self.on_out), daemon=True),
                              threading.Thread(target=self._pump, args=(self.proc.stderr, self.on_err), daemon=True)]
             for t in self._readers:

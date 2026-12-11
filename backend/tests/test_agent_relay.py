@@ -474,3 +474,127 @@ def test_status_reports_whether_the_restriction_holds(client, monkeypatch):
     client.post(f"{API}/ai", json={"job": "chat", "protocol": "agent", "agent": "claude", "external_ok": True})
     monkeypatch.delenv("DOCS_AGENT_COMMAND")
     assert client.get(f"{API}/agent").json()["restricted"] is True  # Claude Code: switched off per session
+
+
+# --- the agents under their own uid (agent container) ----------------------------------------------------------------
+
+def test_agent_commands_are_started_under_the_agents_uid(tmp_path, monkeypatch):
+    """With DOCS_AGENT_RUN_UID (agent image) every agent command – the agent, the terminal's commands and the checks
+    behind Settings › AI – is started under the agents' uid and group without other groups, never as the relay; the
+    variable itself does not reach the agent."""
+    from app import agent_proc
+    monkeypatch.setenv("DOCS_AGENT_RUN_UID", "12345")
+    monkeypatch.setenv("DOCS_AGENT_RUN_GID", "23456")
+    want = {"user": 12345, "group": 23456, "extra_groups": []}
+    seen: list[dict] = []
+
+    class Stop(Exception):
+        pass
+
+    def fake_popen(args, **kw):
+        seen.append({k: kw.get(k) for k in want})
+        raise Stop
+
+    def fake_run(args, **kw):
+        seen.append({k: kw.get(k) for k in want})
+        return subprocess.CompletedProcess(args, 0, stdout="x 1.2.3", stderr="")
+
+    import subprocess
+    exe = tmp_path / "npm" / "bin" / "codex-acp"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    monkeypatch.setattr(agent_proc.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(agent_proc.subprocess, "run", fake_run)
+    monkeypatch.setattr(agent_proc, "write_restrictions", lambda home: None)
+    for pty in (False, True):
+        with pytest.raises(Stop):
+            agent_proc.Process(["codex-acp"], tmp_path, lambda b: None, None, lambda c: None, pty=pty)
+    agent_proc.info("codex", tmp_path)  # its --version, and the check's --version and debug command
+    assert len(seen) == 5 and all(s == want for s in seen), seen
+    assert "DOCS_AGENT_RUN_UID" not in agent_proc.env(tmp_path)
+    monkeypatch.delenv("DOCS_AGENT_RUN_UID")
+    assert agent_proc.popen_ids() == {}  # in-process (Docs) and tests: the caller's uid
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() != 0, reason="needs root to switch uids (as the agent image starts)")
+def test_relay_drops_to_its_uid_and_starts_agents_as_theirs():
+    """What the agent image does, without Docker: started as root, the relay continues as its uid with only CAP_SETUID
+    and CAP_SETGID, hands an old home over to the agents' uid, writes the fixed configuration (its own files in
+    folders of the agents' group) and starts agent commands as the agents' uid with no capabilities, no other groups
+    and no way into the relay's socket folder or its configuration files."""
+    import subprocess
+    relay_uid, agent_uid = 65533, 65534
+    base = Path(tempfile.mkdtemp(prefix="du", dir="/tmp"))
+    os.chmod(base, 0o755)
+    home, sockets = base / "agent", base / "run"
+    (home / "home" / ".codex").mkdir(parents=True)
+    (home / "home" / ".codex" / "auth.json").write_text("{}")
+    (home / "npm").mkdir()
+    sockets.mkdir(mode=0o700)
+    for p in (home, home / "home", home / "home" / ".codex", home / "home" / ".codex" / "auth.json", home / "npm", sockets):
+        os.chown(p, relay_uid, relay_uid)  # a home from before: everything the relay's
+    script = f"""
+import json, os, sys, threading
+sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})
+from pathlib import Path
+from app import agent_proc, agent_relay
+home = Path({str(home)!r})
+agent_relay.become_relay({relay_uid}, {relay_uid}, home)
+caps = lambda text: {{l.split(':')[0]: int(l.split()[1], 16) for l in text.splitlines() if l.startswith('Cap')}}
+out = {{"relay": [os.getuid(), os.getgid(), os.getgroups(), caps(open('/proc/self/status').read())]}}
+agent_proc.write_restrictions(home)
+got, done = [], threading.Event()
+probe = ("import json, os; s = open('/proc/self/status').read(); r = {{}}\\n"
+         "for name, f in (('sockets', lambda: os.listdir({str(sockets)!r})), ('config', lambda: open({str(home / 'home' / '.codex' / 'config.toml')!r}, 'a'))):\\n"
+         "    try: f(); r[name] = 'open'\\n"
+         "    except PermissionError: r[name] = 'refused'\\n"
+         "print(json.dumps([os.getuid(), os.getgid(), os.getgroups(), [l for l in s.splitlines() if l.startswith('Cap')], r]))")
+agent_proc.Process([sys.executable, "-c", probe], home, got.append, None, lambda code: done.set())
+done.wait(20)
+out["agent"] = json.loads(b"".join(got))
+print(json.dumps(out))
+"""
+    env = {**os.environ, "DOCS_AGENT_RUN_UID": str(agent_uid), "DOCS_AGENT_RUN_GID": str(agent_uid)}
+    r = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60, env=env, cwd="/")
+    try:
+        assert r.returncode == 0, r.stderr
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        uid, gid, groups, caps = out["relay"]
+        assert (uid, gid, groups) == (relay_uid, relay_uid, [agent_uid])
+        assert caps["CapEff"] == caps["CapPrm"] == (1 << 6) | (1 << 7)  # CAP_SETGID, CAP_SETUID; CAP_CHOWN dropped
+        auid, agid, agroups, acaps, access = out["agent"]
+        assert (auid, agid, agroups) == (agent_uid, agent_uid, [])
+        assert all(int(line.split()[1], 16) == 0 for line in acaps if not line.startswith("CapBnd")), acaps
+        assert access == {"sockets": "refused", "config": "refused"}
+        st = lambda p: os.lstat(p)
+        assert st(home / "home" / ".codex" / "auth.json").st_uid == agent_uid  # handed over
+        assert (st(home / "home").st_uid, st(home / "home").st_mode & 0o7777) == (agent_uid, 0o2775)
+        codex_dir = st(home / "home" / ".codex")
+        assert (codex_dir.st_uid, codex_dir.st_gid, codex_dir.st_mode & 0o7777) == (relay_uid, agent_uid, 0o2775)
+        config = home / "home" / ".codex" / "config.toml"
+        assert config.read_text() == __import__("app.agent_proc").agent_proc.CODEX_CONFIG and st(config).st_uid == relay_uid
+        assert st(home / "home" / ".config" / "opencode" / "opencode.json").st_uid == relay_uid
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_write_restrictions_follows_no_links(tmp_path, monkeypatch):
+    """With the agents under their own uid, a link the agent put in place of a configuration folder or the temporary
+    file is never followed: the write fails instead (the command is not started)."""
+    from app import agent_proc
+    monkeypatch.setenv("DOCS_AGENT_RUN_UID", str(os.getuid()))
+    monkeypatch.setenv("DOCS_AGENT_RUN_GID", str(os.getgid()))
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / ".codex").symlink_to(target)
+    with pytest.raises(OSError):
+        agent_proc.write_restrictions(tmp_path)
+    assert list(target.iterdir()) == []
+    (tmp_path / "home" / ".codex").unlink()
+    (tmp_path / "home" / ".codex").mkdir()
+    (tmp_path / "home" / ".codex" / "config.toml.docs-tmp").symlink_to(target / "victim")
+    agent_proc.write_restrictions(tmp_path)  # the planted link is removed, not written through
+    assert not (target / "victim").exists() and (tmp_path / "home" / ".codex" / "config.toml").read_text() == agent_proc.CODEX_CONFIG
+    assert oct((tmp_path / "home" / ".codex").stat().st_mode & 0o7777) == "0o2775"

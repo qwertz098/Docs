@@ -137,6 +137,10 @@ services:
       - agent-home:/agent
       - agent-socket:/run/docs-agent
     <<: *hardened
+    # Starts as root only to run the agents under their own uid 10002: the relay continues as 10001 and keeps
+    # SETUID/SETGID for that (CHOWN only while handing over a home from an earlier version).
+    user: "0:0"
+    cap_add: [SETUID, SETGID, CHOWN]
     # npm and the agents use /tmp; installing needs a few hundred MB.
     tmpfs: ["/tmp:size=${DOCS_AGENT_TMP_SIZE:-512m}"]
     mem_limit: ${DOCS_AGENT_MEM_LIMIT:-2g}
@@ -464,7 +468,8 @@ volumes:
   # Unix socket between Docs and the intake port / mail receiver: in memory, only for the docs user (uid 10001).
   intake-socket:
     driver_opts: {type: tmpfs, device: tmpfs, o: "size=1m,uid=10001,mode=0700"}
-  # Unix sockets between Docs and the agent container (relay, MCP): in memory, only for uid 10001.
+  # Unix sockets between Docs and the agent container (relay, MCP): in memory, only for uid 10001 (Docs and the
+  # relay; the agents run as 10002 and cannot enter it).
   agent-socket:
     driver_opts: {type: tmpfs, device: tmpfs, o: "size=1m,uid=10001,mode=0700"}
   # The agent container's home: the agents' logins (~/.claude, ~/.codex, …) and their npm packages.

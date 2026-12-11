@@ -61,14 +61,22 @@ COPY --from=node:lts-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_mo
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && node --version && npm --version \
- && useradd --system --uid 10001 --home /agent/home docs \
- && mkdir -p /agent/home /agent/npm && chown -R docs /agent
+ && groupadd --system --gid 10001 docs && useradd --system --uid 10001 --gid 10001 --home /nonexistent --no-create-home docs \
+ && groupadd --system --gid 10002 agent && useradd --system --uid 10002 --gid 10002 --home /agent/home --no-create-home agent \
+ && mkdir -p /agent/home /agent/npm && chown -R agent:agent /agent && chmod 2775 /agent /agent/home /agent/npm
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/docs/
 COPY backend/app/__init__.py backend/app/agent_proc.py backend/app/agent_relay.py /app/app/
-ENV PYTHONUNBUFFERED=1 DOCS_AGENT_HOME=/agent DOCS_AGENT_SOCKET=/run/docs-agent/relay.sock
+# Two uids: the relay (10001, like Docs: the socket folder is only theirs) and the agents (10002, their home in /agent).
+# The image starts as root only for that: the relay continues as 10001 with CAP_SETUID/CAP_SETGID alone and starts
+# every agent command as 10002 (app.agent_relay.become_relay; Compose adds exactly these capabilities, plus CAP_CHOWN
+# for handing over a home from before, dropped right after).
+ENV PYTHONUNBUFFERED=1 DOCS_AGENT_HOME=/agent DOCS_AGENT_SOCKET=/run/docs-agent/relay.sock \
+    DOCS_RELAY_UID=10001 DOCS_RELAY_GID=10001 DOCS_AGENT_RUN_UID=10002 DOCS_AGENT_RUN_GID=10002
 WORKDIR /app
-USER docs
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["python", "-c", "import os, socket, sys; s = socket.socket(socket.AF_UNIX); s.connect(os.environ['DOCS_AGENT_SOCKET']); sys.exit(0)"]
+USER root
+# The health check runs as root without capabilities and cannot enter the relay's socket folder: the relay leaves a
+# ready file in /tmp once it serves.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["python", "-c", "import pathlib, sys; sys.exit(0 if pathlib.Path('/tmp/docs-agent-relay.ready').exists() else 1)"]
 CMD ["python", "-m", "app.agent_relay"]
 
 FROM runtime
