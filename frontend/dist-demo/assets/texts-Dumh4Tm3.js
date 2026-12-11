@@ -20,6 +20,7 @@ Unter [Einstellungen › KI](/settings/ai) wählst du je Aufgabe einen Dienst: *
 
 - Lokal (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter oder eigener Dienst.
 - **Agent (Abo):** Claude Code, Codex oder OpenCode mit deinem Abo statt API-Schlüssel. Installieren und anmelden direkt in den Einstellungen (Terminal mit klickbarem Link). Der Agent bekommt keine Shell und keine Dateien; mit den Werkzeugen von Docs arbeitet er als die fragende Person, sieht nur, was sie sehen darf, und ändert nur per Vorschlag. Ein Abo ist persönlich.
+- **Eigener Container:** Mit Compose läuft der Agent im Container \`agent\` (Profil \`agent\` in \`COMPOSE_PROFILES\` aufnehmen), ohne die Daten, die Datenbank und die \`.env\` von Docs. Docs startet dort nur die festen Befehle (Ausführen, Installieren, Anmelden, Abmelden, Status); mit eingeschalteten Werkzeugen erreicht der Agent Docs nur mit einem kurzlebigen Token. Ohne Compose (zum Ausprobieren, Windows) läuft er im Docs-Prozess neben dessen Daten – die Einstellungsseite sagt das.
 - Dienste außerhalb deines Netzes laufen erst, wenn du bestätigst, dass Dokumentinhalte dorthin gehen.
 `,"./de/backup.md":`# Sicherung
 
@@ -299,6 +300,7 @@ Under [Settings › AI](/settings/ai) you choose a service per job: **suggestion
 
 - Local (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter or your own service.
 - **Agent (subscription):** Claude Code, Codex or OpenCode with your subscription instead of an API key. Install and sign in right in the settings (terminal with a clickable link). The agent gets no shell and no files; with Docs' tools it works as the person asking, sees only what they may see, and changes are only proposals. A subscription is personal.
+- **Its own container:** with Compose the agent runs in the container \`agent\` (add the profile \`agent\` to \`COMPOSE_PROFILES\`), without Docs' data, database or \`.env\`. Docs starts only the fixed commands there (run, install, sign in, sign out, status); with Docs' tools on, the agent reaches them only with a short-lived token. Without Compose (trying it out, Windows) it runs inside Docs, next to its data – the settings page says so.
 - Services outside your network only run after you confirm that document contents go there.
 `,"./en/backup.md":`# Backup
 
@@ -578,6 +580,7 @@ En [Ajustes › IA](/settings/ai) eliges un servicio para cada tarea: **sugerenc
 
 - Local (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter o un servicio propio.
 - **Agente (suscripción):** Claude Code, Codex u OpenCode con tu suscripción en lugar de una clave de API. Se instala e inicia sesión directamente en los ajustes (terminal con un enlace en el que se puede hacer clic). El agente no tiene acceso a shell ni a archivos; con las herramientas de Docs actúa como la persona que pregunta, solo ve lo que ella puede ver y solo cambia cosas mediante propuestas. Una suscripción es personal.
+- **Su propio contenedor:** con Compose, el agente se ejecuta en el contenedor \`agent\` (añade el perfil \`agent\` a \`COMPOSE_PROFILES\`), sin los datos, la base de datos ni el \`.env\` de Docs. Docs solo inicia allí los comandos fijos (ejecutar, instalar, iniciar sesión, cerrar sesión, estado); con las herramientas de Docs activadas, el agente solo llega a ellas con un token de corta duración. Sin Compose (para probar, Windows) se ejecuta dentro de Docs, junto a sus datos; la página de ajustes lo indica.
 - Los servicios fuera de tu red solo funcionan después de que confirmes que el contenido de los documentos se envía allí.
 `,"./es/backup.md":`# Copias de seguridad
 
@@ -857,6 +860,7 @@ Sous [Paramètres › IA](/settings/ai), vous choisissez un service pour chaque 
 
 - Local (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter ou votre propre service.
 - **Agent (abonnement)\xA0:** Claude Code, Codex ou OpenCode avec votre abonnement au lieu d’une clé API. Installez-le et connectez-vous directement dans les paramètres (terminal avec un lien cliquable). L’agent n’a ni shell ni fichiers\xA0; avec les outils de Docs, il agit comme la personne qui pose la question, ne voit que ce qu’elle peut voir et ne modifie que par proposition. Un abonnement est personnel.
+- **Son propre conteneur :** avec Compose, l’agent tourne dans le conteneur \`agent\` (ajoutez le profil \`agent\` à \`COMPOSE_PROFILES\`), sans les données, la base de données ni le \`.env\` de Docs. Docs n’y lance que les commandes prévues (exécuter, installer, se connecter, se déconnecter, état) ; avec les outils de Docs activés, l’agent ne les atteint qu’avec un jeton de courte durée. Sans Compose (pour essayer, Windows), il tourne dans le processus de Docs, à côté de ses données – la page des paramètres l’indique.
 - Les services hors de votre réseau ne fonctionnent qu’après avoir confirmé que le contenu des documents y est envoyé.
 `,"./fr/backup.md":`# Sauvegarde
 
@@ -1136,6 +1140,7 @@ In [Impostazioni › IA](/settings/ai) scegli un servizio per ogni compito: **su
 
 - Locale (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter o un servizio tuo.
 - **Agente (abbonamento):** Claude Code, Codex o OpenCode con il tuo abbonamento invece di una chiave API. Installa e accedi direttamente dalle impostazioni (terminale con un link cliccabile). L'agente non ha né shell né file; con gli strumenti di Docs agisce come la persona che chiede, vede solo ciò che lei può vedere e modifica solo tramite proposte. Un abbonamento è personale.
+- **Un proprio container:** con Compose l'agente gira nel container \`agent\` (aggiungi il profilo \`agent\` a \`COMPOSE_PROFILES\`), senza i dati, il database e il \`.env\` di Docs. Docs vi avvia solo i comandi previsti (esegui, installa, accedi, esci, stato); con gli strumenti di Docs attivi, l'agente li raggiunge solo con un token di breve durata. Senza Compose (per provare, Windows) gira nel processo di Docs, accanto ai suoi dati: la pagina delle impostazioni lo indica.
 - I servizi fuori dalla tua rete funzionano solo dopo che hai confermato che il contenuto dei documenti va lì.
 `,"./it/backup.md":`# Backup
 
@@ -1415,6 +1420,7 @@ I flussi di lavoro sono una cassetta degli attrezzi: **quando** succede qualcosa
 
 - ローカル（Compose）、Ollama、Claude、OpenAI、Mistral、Gemini、OpenRouter、または独自のサービス。
 - **エージェント（サブスクリプション）:** API キーの代わりに、あなたのサブスクリプションで Claude Code、Codex または OpenCode を使います。インストールとサインインは設定画面で直接行えます（クリックできるリンク付きのターミナル）。エージェントはシェルやファイルにアクセスできません。Docs のツールを使う場合は質問した人として動き、その人が見られるものだけを見て、変更は提案としてのみ行います。サブスクリプションは個人用です。
+- **専用のコンテナー:** Compose ではエージェントはコンテナー \`agent\` で動きます（\`COMPOSE_PROFILES\` にプロファイル \`agent\` を追加）。Docs のデータ、データベース、\`.env\` には触れません。Docs がそこで起動するのは決められたコマンド（実行、インストール、サインイン、サインアウト、状態）だけです。Docs のツールを有効にすると、エージェントは短期間だけ有効なトークンでのみそれらに届きます。Compose を使わない場合（お試し、Windows）は Docs のプロセス内でそのデータの隣で動き、設定画面にその旨が表示されます。
 - ネットワーク外のサービスは、文書の内容がそこへ送られることをあなたが確認した後にのみ動作します。
 `,"./ja/backup.md":`# バックアップ
 
@@ -1694,6 +1700,7 @@ Docs はあなたの紙の書類とファイルを保管します。新しいも
 
 - 本地（Compose）、Ollama、Claude、OpenAI、Mistral、Gemini、OpenRouter 或你自己的服务。
 - **代理（订阅）：** 用你的订阅使用 Claude Code、Codex 或 OpenCode，而不是 API 密钥。可直接在设置中安装和登录（终端中有可点击的链接）。代理不能使用 shell，也不能访问文件；使用 Docs 的工具时，它以提问者的身份工作，只能看到此人可见的内容，并且只能以提议的方式做出更改。订阅是个人的。
+- **独立容器：** 使用 Compose 时，代理在容器 \`agent\` 中运行（在 \`COMPOSE_PROFILES\` 中加入配置文件 \`agent\`），接触不到 Docs 的数据、数据库和 \`.env\`。Docs 在那里只启动固定的命令（运行、安装、登录、退出登录、状态）；开启 Docs 的工具后，代理只能用短期令牌访问它们。不使用 Compose 时（试用、Windows），代理在 Docs 进程内与其数据一起运行，设置页面会注明这一点。
 - 网络之外的服务只有在你确认文档内容会发送到那里之后才会运行。
 `,"./zh/backup.md":`# 备份
 
