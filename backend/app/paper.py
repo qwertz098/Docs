@@ -254,7 +254,8 @@ def paper_save(ctx: Context, p: PaperSettings) -> PaperOut:
 @command("document.assign_asn", "Keep the paper: give the document the next free ASN (or a given one) and its place",
          input=AssignIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/asn", kind="write")
 def assign_asn(ctx: Context, p: AssignIn) -> s.DocumentDetail:
-    from .service import _doc, audit, detail
+    from .documents import _doc, detail
+    from .auditlog import audit
     d = _doc(ctx, p.id)
     cfg = settings_of(ctx.session)
     n = p.asn or next_asn(ctx.session)

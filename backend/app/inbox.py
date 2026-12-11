@@ -177,7 +177,7 @@ def person_of(session, cfg: dict, sender: str):
 
 def apply(session, doc: m.Document, route: dict) -> None:
     """Put a document from mail where the address says: space, known tags; unknown words as suggestions."""
-    from .service import _tag_by_name
+    from .masterdata import _tag_by_name
     if route["space_id"] and doc.space_id != route["space_id"]:
         doc.space_id = route["space_id"]
     have = {t.id for t in doc.tags}
@@ -378,7 +378,8 @@ def note_mail(docs: list, msg, dropped: list[str], with_text: bool, text: str | 
 def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope_to: list[str] | None = None) -> dict:
     """One message from the own receiver: decide where it goes (markers, address, shared inbox, see `plan`), check the
     sender, store attachments (or the mail)."""
-    from .service import add_document, audit
+    from .filing import add_document
+    from .auditlog import audit
     if len(raw) > MAX_MESSAGE:
         raise CommandError("The message is too large.", 413)
     cfg = settings_of(ctx.session)
@@ -530,7 +531,7 @@ def save_settings(ctx: Context, p: InboxSettings) -> InboxSettings:
          output=SendersOut, method="POST", path="/inbox/senders", kind="write", people_only=True)
 def save_senders(ctx: Context, p: SendersIn) -> SendersOut:
     from .auth import User, is_admin, seed
-    from .service import audit
+    from .auditlog import audit
     me = ctx.user_id or seed(ctx.session).id
     uid = p.user_id or me
     if uid != me and not is_admin(ctx.session, me):

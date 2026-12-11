@@ -229,7 +229,7 @@ def _target_space(session, space_id: str):
 
 def _move(ctx: Context, d: m.Document, space_id: str) -> None:
     from . import suggest
-    from .service import pool
+    from .masterdata import pool
     keep = {k: v for k, v in (d.suggestions or {}).items() if k == "_recipient"}
     d.space_id = space_id
     d.suggestions = {**suggest.suggest(d.text or "", pool(ctx.session, space_id)), **keep}
@@ -300,7 +300,7 @@ def get_settings(ctx: Context, p: s.Empty) -> ScanSettingsOut:
 @command("scan.settings_save", "Who sees the shared inbox (admins | all) and personal drop folders on or off; administrators",
          input=ScanSettings, output=ScanSettingsOut, method="POST", path="/scan-settings", kind="propose", admin=True)
 def save_settings(ctx: Context, p: ScanSettings) -> ScanSettingsOut:
-    from .service import audit
+    from .auditlog import audit
     if p.inbox_visibility not in ("admins", "all"):
         raise CommandError("inbox_visibility: admins or all.")
     _put(ctx.session, "shared_inbox", {**_setting(ctx.session, "shared_inbox"), "visibility": p.inbox_visibility})
@@ -325,7 +325,8 @@ def recipients(ctx: Context, p: s.Empty) -> RecipientList:
          "the way the recipient was written", input=AssignIn, output=AssignOut, method="POST", path="/shared-inbox/{id}/assign",
          kind="propose")
 def assign(ctx: Context, p: AssignIn) -> AssignOut:
-    from .service import _doc, audit
+    from .documents import _doc
+    from .auditlog import audit
     from . import workflows
     d = _doc(ctx, p.id)  # needs write access to the shared inbox (who sees it)
     src = inbox_space(ctx.session)
@@ -345,7 +346,8 @@ def assign(ctx: Context, p: AssignIn) -> AssignOut:
 @command("shared_inbox.return", "Wrong recipient: send a document that came from the shared inbox back there (Docs unlearns "
          "the match)", input=s.IdIn, output=AssignOut, method="POST", path="/shared-inbox/{id}/return", kind="propose")
 def send_back(ctx: Context, p: s.IdIn) -> AssignOut:
-    from .service import _doc, audit
+    from .documents import _doc
+    from .auditlog import audit
     d = _doc(ctx, p.id)
     src = inbox_space(ctx.session)
     if src is None or "_recipient" not in (d.suggestions or {}) or d.space_id is None or d.space_id == src.id:
@@ -437,7 +439,7 @@ def run_personal(session) -> dict:
         totals["documents"] += out.documents
         totals["failed"] += out.failed
         if out.documents or out.failed:
-            from .service import audit
+            from .auditlog import audit
             audit(session, f"drop:{u.login}", "drop_run", None, {"documents": out.documents, "failed": out.failed})
             session.commit()
     return totals

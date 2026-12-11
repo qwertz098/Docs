@@ -451,7 +451,7 @@ def propose(session, acc: Account) -> int:
 
 
 def _mark_paid(ctx: Context, d: m.Document, t: Txn) -> None:
-    from .service import tag_document
+    from .documents import tag_document
     tag_document(ctx, s.TagChangeIn(id=d.id, add=["paid"], remove=["unpaid", "todo"], source="rule"))
     ctx.session.refresh(d)
     d.fields = {**(d.fields or {}), "paid_on": t.booking_date.isoformat(), "paid_by_booking": t.id}
@@ -825,7 +825,8 @@ def bookings(ctx: Context, p: TxnQuery) -> TxnList:
 @command("payment.decide", "Confirm or reject a proposed payment for an invoice (confirm: the invoice becomes paid)",
          input=DecideIn, output=s.Ok, method="POST", path="/payments/{id}/decide", kind="write", tag="banking")
 def decide(ctx: Context, p: DecideIn) -> s.Ok:
-    from .service import _doc, audit
+    from .documents import _doc
+    from .auditlog import audit
     lk = ctx.session.get(PaymentLink, p.id)
     if lk is None or lk.state != "proposed":
         raise CommandError(_t(ctx, "err_proposal"), 404, code="proposal_not_found")
@@ -847,7 +848,8 @@ def decide(ctx: Context, p: DecideIn) -> s.Ok:
 @command("payment.link", "Link a booking to a document by hand (receipt, invoice); an unpaid invoice becomes paid",
          input=LinkIn, output=s.Ok, method="POST", path="/bookings/{id}/link", kind="write", tag="banking")
 def link(ctx: Context, p: LinkIn) -> s.Ok:
-    from .service import _doc, audit
+    from .documents import _doc
+    from .auditlog import audit
     t = ctx.session.get(Txn, p.id)
     if t is None:
         raise CommandError(_t(ctx, "err_booking"), 404, code="booking_not_found")
@@ -907,7 +909,8 @@ def candidates(ctx: Context, p: s.Empty) -> CandidateList:
 @command("transfer.create", "Create a SEPA credit transfer file (pain.001, euro only) for the online banking; nothing is sent",
          input=TransferIn, output=TransferOut, method="POST", path="/transfers", kind="write", tag="banking")
 def create_transfer(ctx: Context, p: TransferIn) -> TransferOut:
-    from .service import _doc, audit
+    from .documents import _doc
+    from .auditlog import audit
     a = _acc(ctx, p.account_id, write=True)
     if not p.items:
         raise CommandError(_t(ctx, "err_no_transfers"), code="no_transfers")
@@ -985,7 +988,7 @@ def _payment_out(ctx: Context, d: m.Document) -> PaymentOut:
 @command("document.payment", "Payment data of an invoice (payee, IBAN check, amount, currency, purpose, QR-bill address) and its "
          "linked bookings", input=s.IdIn, output=PaymentOut, method="GET", path="/documents/{id}/payment", tag="banking")
 def document_payment(ctx: Context, p: s.IdIn) -> PaymentOut:
-    from .service import _doc
+    from .documents import _doc
     return _payment_out(ctx, _doc(ctx, p.id, write=False))
 
 
@@ -1002,7 +1005,7 @@ class PayeeIn(s.BaseModel):
 @command("document.payee", "Payee address and payment reference of an invoice (for the Swiss QR-bill and matching)",
          input=PayeeIn, output=PaymentOut, method="POST", path="/documents/{id}/payee", kind="write", tag="banking")
 def save_payee(ctx: Context, p: PayeeIn) -> PaymentOut:
-    from .service import _doc
+    from .documents import _doc
     d = _doc(ctx, p.id)
     f = dict(d.fields or {})
     for k in ("street", "number", "postal_code", "town", "country"):
@@ -1018,9 +1021,9 @@ def save_payee(ctx: Context, p: PayeeIn) -> PaymentOut:
 @command("document.payment_qr", "Read a payment QR code (Swiss QR-bill, GiroCode) from the scanned invoice and keep it with the "
          "invoice's payment data", input=s.IdIn, output=PaymentOut, method="POST", path="/documents/{id}/payment-qr", kind="write", tag="banking")
 def read_payment_qr(ctx: Context, p: s.IdIn) -> PaymentOut:
-    from . import sandbox, service, storage
-    d = service._doc(ctx, p.id)
-    f = service.main_file(d)
+    from . import documents, filing, sandbox, storage
+    d = documents._doc(ctx, p.id)
+    f = filing.main_file(d)
     try:
         codes = sandbox.payment_qr(storage.get(f.storage_key), f.content_type)
     except ImportError as exc:

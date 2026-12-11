@@ -178,7 +178,7 @@ def get_network(ctx: Context, p: s.Empty) -> NetworkOut:
 @command("network.save", "Set the internal hosts Docs may reach (administrators, people only)", input=NetworkIn, output=NetworkOut,
          method="POST", path="/network", kind="write", admin=True, people_only=True)
 def save_network(ctx: Context, p: NetworkIn) -> NetworkOut:
-    from .service import audit
+    from .auditlog import audit
     clean = sorted({x.strip().lower()[:200] for x in p.allow_internal if x.strip()})[:100]
     row = ctx.session.get(m.Setting, KEY)
     if row is None:

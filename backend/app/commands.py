@@ -5,7 +5,7 @@ Rights that do not depend on the object are declared on the command and checked 
 - `admin=True`: only administrators (internal jobs without a person pass)
 - `people_only=True`: refused for agents (MCP and agent tokens)
 - `shared=True`: changes shared master data; with more than one person only administrators
-Object rights (a document's space) stay in the handlers (`service._doc`, `auth.require`)."""
+Object rights (a document's space) stay in the handlers (`documents._doc`, `auth.require`)."""
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -86,8 +86,8 @@ def run(ctx: Context, name: str, payload: BaseModel | dict) -> BaseModel:
     from . import auth
     auth.require_password_ok(ctx.session, ctx.user_id, cmd.name)  # the forced password change, for REST and MCP alike
     if cmd.kind == "propose" and ctx.via == "mcp":
-        from . import service
-        return service.make_proposal(ctx, cmd, data)
+        from . import proposals
+        return proposals.make_proposal(ctx, cmd, data)
     result = cmd.handler(ctx, data)
     ctx.session.commit()
     return result

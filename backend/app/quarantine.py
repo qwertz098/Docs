@@ -55,7 +55,8 @@ def list_held(ctx: Context, p: s.Empty) -> QuarantineList:
          input=s.IdIn, output=ReleaseOut, method="POST", path="/quarantine/{id}/release", kind="propose", admin=True)
 def release(ctx: Context, p: s.IdIn) -> ReleaseOut:
     from . import auth
-    from .service import audit, store_released
+    from .auditlog import audit
+    from .filing import store_released
     q = _held(ctx, p.id)
     data = storage.get(q.storage_key)
     space = q.space_id if q.space_id and ctx.session.get(auth.Space, q.space_id) is not None else auth.default_space(ctx)
@@ -71,7 +72,7 @@ def release(ctx: Context, p: s.IdIn) -> ReleaseOut:
 @command("quarantine.discard", "Delete a file from the quarantine for good (people only)", input=s.IdIn, output=s.NoContent, method="POST",
          path="/quarantine/{id}/discard", kind="write", admin=True, people_only=True)
 def discard(ctx: Context, p: s.IdIn) -> s.NoContent:
-    from .service import audit
+    from .auditlog import audit
     q = _held(ctx, p.id)
     storage.remove(q.storage_key)
     q.status = "discarded"

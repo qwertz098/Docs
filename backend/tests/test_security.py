@@ -688,15 +688,15 @@ def test_upload_routes_do_not_block_the_event_loop():
 
 
 def test_suggestion_pool_is_per_space(client):
-    from app import auth, db, service
+    from app import auth, db, masterdata
     sp = client.post(f"{API}/entities", json={"name": "Firma"}).json()
     for n in (1, 2):
         x = upload(client, f"f{n}.txt", f"Zulieferer Kontrakt Lagerhalle Spedition {n}".encode(), "text/plain")
         client.patch(f"{API}/documents/{x['id']}", json={"correspondent": "Spedition Meier"})
     with db.SessionLocal() as s:
         mine = auth.personal_space(s, auth.first_admin(s)).id
-        learned = {c["name"]: c.get("learned") for c in service.pool(s, mine)["correspondents"]}
-        other = {c["name"]: c.get("learned") for c in service.pool(s, sp["id"])["correspondents"]}
+        learned = {c["name"]: c.get("learned") for c in masterdata.pool(s, mine)["correspondents"]}
+        other = {c["name"]: c.get("learned") for c in masterdata.pool(s, sp["id"])["correspondents"]}
     assert learned["Spedition Meier"] and not other["Spedition Meier"]
 
 

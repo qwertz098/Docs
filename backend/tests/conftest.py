@@ -38,9 +38,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "ocr", "off")
     monkeypatch.setenv("DOCS_ALLOWED_HOSTS", "testserver")  # the TestClient's host name (S12 host check)
     monkeypatch.setenv("DOCS_CONSUME_ROOT", str(tmp_path / "consume"))
-    from app import auth, service
+    from app import auth, masterdata
     monkeypatch.setattr(auth, "SCRYPT_N", 2 ** 12)  # fast hashes in tests; test_security checks the real cost
-    service._pools.clear()
+    masterdata._pools.clear()
     from fastapi.testclient import TestClient
     from app.main import create_app
     app = create_app(url, jobs=False)

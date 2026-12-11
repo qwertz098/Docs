@@ -289,7 +289,7 @@ def ai_settings(ctx: Context, p: s.Empty) -> AiOut:
          path="/ai", kind="write", admin=True, people_only=True)
 def ai_save(ctx: Context, p: JobIn) -> JobOut:
     from .mail import _fernet
-    from .service import audit
+    from .auditlog import audit
     if p.job not in JOBS or p.protocol not in ("anthropic", "openai", "agent"):
         raise CommandError("job: chat, ocr, embed; protocol: anthropic, openai, agent")
     if p.protocol == "agent":

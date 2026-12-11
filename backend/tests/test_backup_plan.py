@@ -173,9 +173,9 @@ def test_restore_rebuilds_from_docs_json(client, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", other)
     monkeypatch.setattr(settings, "storage_dir", other / "files")
     db.init(f"sqlite:///{other / 'docs.sqlite3'}")
-    from app import service, auth
+    from app import auth, masterdata
     with db.SessionLocal() as s:
-        service.seed(s)
+        masterdata.seed(s)
         auth.seed(s)
         res = importer.run(s, importer.DocsBackup(root), keep_ids=True)
         assert (res.new, res.skipped, res.errors) == (1, 0, [])

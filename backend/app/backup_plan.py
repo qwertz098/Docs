@@ -311,7 +311,7 @@ def plan_save(ctx: Context, p: PlanIn) -> PlanOut:
     if p.enabled and not c["enabled"] and not c["last_run"]:
         new["last_run"] = datetime.now().isoformat(timespec="seconds")  # first run at the next slot, not at once
     _store(ctx.session, new)
-    from .service import audit
+    from .auditlog import audit
     audit(ctx.session, ctx.actor, "backup_plan", None, {"enabled": p.enabled, "rhythm": p.rhythm, "mode": p.mode, "target": p.target})
     return _out(ctx.session)
 

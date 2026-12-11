@@ -263,7 +263,8 @@ def _in_personal(session, path: str) -> bool:
 def consume_files(ctx: Context, x: Source, out: RunOut, limit: int = 200, space_id: str | None = None, skip: Path | None = None) -> None:
     """Take the new files of a source (or a personal drop folder) into Docs; one file failing does not stop the others.
     Refused or quarantined files are remembered (path key and content hash) and never checked again (M1)."""
-    from .service import add_document, tag_document
+    from .filing import add_document
+    from .documents import tag_document
     files = _folder_files(x, skip) if x.kind == "folder" else _dav_list(x)
     out.found = len(files)
     seen = set(x.seen or []) | set(x.refused or [])
@@ -315,7 +316,7 @@ def consume_files(ctx: Context, x: Source, out: RunOut, limit: int = 200, space_
 
 
 def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
-    from .service import audit
+    from .auditlog import audit
     out = RunOut()
     if x.kind == "m365":
         raise CommandError("Microsoft 365 folders are planned (Graph API with an app registration); not in this version.", 501)
@@ -358,7 +359,7 @@ def list_sources(ctx: Context, p: s.Empty) -> SourceList:
          input=SourceIn, output=SourceOut, method="POST", path="/sources", kind="propose", admin=True)
 def save_source(ctx: Context, p: SourceIn) -> SourceOut:
     from .mail import encrypt
-    from .service import audit
+    from .auditlog import audit
     if p.kind not in KINDS or p.after not in AFTER:
         raise CommandError("kind: folder, webdav, m365; after: move, delete, keep.")
     path = p.path.strip()
@@ -398,7 +399,7 @@ def save_source(ctx: Context, p: SourceIn) -> SourceOut:
 @command("source.delete", "Delete a folder source (stored documents stay)", input=SourceIdIn, output=s.Ok, method="DELETE",
          path="/sources/{id}", kind="propose", admin=True)
 def delete_source(ctx: Context, p: SourceIdIn) -> s.Ok:
-    from .service import audit
+    from .auditlog import audit
     x = _get(ctx.session, p.id)
     ctx.session.delete(x)
     audit(ctx.session, ctx.actor, "source_delete", None, {"name": x.name})

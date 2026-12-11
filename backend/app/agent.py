@@ -428,7 +428,7 @@ def agent_action(ctx: Context, p: AgentActionIn) -> AgentOut:
                 if _proc["acp"] is not None:
                     _proc["acp"].close()
                 _proc.update(acp=None, key=None)
-    from .service import audit
+    from .auditlog import audit
     audit(ctx.session, ctx.actor, "agent", None, {"agent": p.agent, "action": p.action})
     return agent_status(ctx, s.Empty())
 

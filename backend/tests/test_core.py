@@ -280,9 +280,9 @@ def test_builtin_views(client):
     assert tax["count"] == 1 and tax["previews"] == [d["id"]]
     # a built-in view is hidden instead of deleted, and stays hidden after the next start
     assert client.delete(f"{API}/views/{tax['id']}").status_code == 200
-    from app import db, service
+    from app import db, views
     with db.SessionLocal() as session:
-        service.seed_views(session)
+        views.seed_views(session)
     again = [v for v in client.get(f"{API}/views").json()["items"] if v["builtin"] == "tax"]
     assert len(again) == 1 and again[0]["hidden"]
     assert client.patch(f"{API}/views/{tax['id']}", json={"id": tax["id"], "hidden": False, "position": 0}).json()["position"] == 0

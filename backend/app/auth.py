@@ -397,7 +397,7 @@ def set_password_cli(argv: list[str] | None = None, read=None) -> None:
         set_password(session, u, pw)
         u.active = True
         revoke(session, u.id)
-        from .service import audit
+        from .auditlog import audit
         audit(session, "cli", "user_password", None, {"login": u.login})
         session.commit()
         login_name = u.login
@@ -528,7 +528,7 @@ def _proxy_user(session, request: Request) -> User:
         personal_space(session, u)
         from . import routing
         routing.ensure_drop_folder(session, u)
-        from .service import audit
+        from .auditlog import audit
         audit(session, "proxy", "user_create", None, {"login": login})
         changed = True
     if not u.active:
@@ -916,7 +916,7 @@ def list_users(ctx: Context, p: s.Empty) -> UserList:
          "else is a one-time password: they choose their own at the next sign-in", input=UserIn, output=UserOut,
          method="POST", path="/users", kind="propose", admin=True)
 def save_user(ctx: Context, p: UserIn) -> UserOut:
-    from .service import audit
+    from .auditlog import audit
     from . import authelia
     external = settings.auth == "proxy" and authelia.provider() == "external"  # only the service in front, no login card
     if external and (not p.id or p.password):
@@ -964,7 +964,7 @@ def save_user(ctx: Context, p: UserIn) -> UserOut:
 @command("entity.save", "Create or rename an entity (household, company, club); the creator becomes a writing member",
          input=EntityIn, output=SpaceOut, method="POST", path="/entities", kind="write")
 def save_entity(ctx: Context, p: EntityIn) -> SpaceOut:
-    from .service import audit
+    from .auditlog import audit
     if p.id:
         sp = ctx.session.get(Space, p.id)
         if sp is None or sp.kind != "entity":
@@ -992,7 +992,7 @@ def may_share(session, sp: Space, user_id: str | None) -> bool:
 @command("space.member", "Give a person read or write access to a space (an entity or a personal space), or remove it",
          input=MemberIn, output=SpaceOut, method="POST", path="/spaces/{id}/members", kind="propose")
 def set_member(ctx: Context, p: MemberIn) -> SpaceOut:
-    from .service import audit
+    from .auditlog import audit
     sp = ctx.session.get(Space, p.id)
     if sp is None:
         raise CommandError("Space not found.", 404)
@@ -1090,7 +1090,7 @@ def list_groups(ctx: Context, p: s.Empty) -> GroupList:
          input=GroupIn, output=GroupOut, method="POST", path="/groups", kind="propose", admin=True)
 def save_group(ctx: Context, p: GroupIn) -> GroupOut:
     from . import authelia
-    from .service import audit
+    from .auditlog import audit
     name = p.name.strip()[:120]
     if not name or not name.isprintable() or "," in name or "|" in name:
         raise CommandError("A group needs a name without commas and vertical bars.", 400, code="bad_name")
@@ -1112,7 +1112,7 @@ def save_group(ctx: Context, p: GroupIn) -> GroupOut:
          input=GroupIdIn, output=s.Ok, method="DELETE", path="/groups/{id}", kind="propose", admin=True)
 def delete_group(ctx: Context, p: GroupIdIn) -> s.Ok:
     from . import authelia
-    from .service import audit
+    from .auditlog import audit
     g = _group(ctx.session, p.id)
     ctx.session.execute(delete(GroupMember).where(GroupMember.group_id == g.id))
     ctx.session.execute(delete(GroupAccess).where(GroupAccess.group_id == g.id))
@@ -1127,7 +1127,7 @@ def delete_group(ctx: Context, p: GroupIdIn) -> s.Ok:
          input=GroupMemberIn, output=GroupOut, method="POST", path="/groups/{id}/members", kind="propose", admin=True)
 def set_group_member(ctx: Context, p: GroupMemberIn) -> GroupOut:
     from . import authelia
-    from .service import audit
+    from .auditlog import audit
     g = _group(ctx.session, p.id)
     if ctx.session.get(User, p.user_id) is None:
         raise CommandError("Person not found.", 404)
@@ -1154,7 +1154,7 @@ def may_share_with_group(session, sp: Space, user_id: str | None) -> bool:
 @command("space.group", "Give a group read or write access to a space (an entity, or one's own personal space), or remove it",
          input=GroupSpaceIn, output=SpaceOut, method="POST", path="/spaces/{id}/groups", kind="propose")
 def set_space_group(ctx: Context, p: GroupSpaceIn) -> SpaceOut:
-    from .service import audit
+    from .auditlog import audit
     sp = ctx.session.get(Space, p.id)
     if sp is None:
         raise CommandError("Space not found.", 404)

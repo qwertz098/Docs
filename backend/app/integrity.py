@@ -34,7 +34,7 @@ def _store(session, value: dict) -> None:
 
 def check(session, backups: bool | None = None) -> dict:
     """Read every kept file and compare; returns {files, bytes, seconds, problems} and records the result."""
-    from .service import chain_ok
+    from .auditlog import chain_ok
     cfg = settings_of(session)
     started, problems, files, size = time.monotonic(), [], 0, 0
     rows = session.execute(select(m.StoredFile.id, m.StoredFile.storage_key, m.StoredFile.sha256, m.StoredFile.size_bytes,

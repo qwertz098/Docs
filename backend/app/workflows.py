@@ -117,7 +117,8 @@ def _resolve(d: m.Document, field: str, value):
 
 
 def run_actions(ctx: Context, wf: Workflow, d: m.Document) -> list[str]:
-    from .service import audit, tag_document
+    from .auditlog import audit
+    from .documents import tag_document
     notes = []
     for a in wf.actions or []:
         kind = a.get("type")
@@ -224,7 +225,7 @@ def _run_schedule(session, wf: Workflow) -> int:
     docs = [d for d in session.scalars(_candidates(session, wf)) if matches(wf, d)]
     if not docs:
         return 0
-    from .service import audit
+    from .auditlog import audit
     audit(session, "workflow", "workflow", None, {"workflow": wf.name, "documents": len(docs), "notes": digest(session, wf, docs)})
     return 1
 
@@ -280,7 +281,7 @@ def _note(session, wf: Workflow, a: dict, docs: list[m.Document]) -> "Note":
 
 def notify(ctx: Context, wf: Workflow, d: m.Document, a: dict) -> str:
     from . import notify as nt
-    from .service import tag_document
+    from .documents import tag_document
     if a.get("task_tag", "todo"):
         tag_document(ctx, s.TagChangeIn(id=d.id, add=[a.get("task_tag", "todo")], source="rule"))
     out = nt.send(ctx.session, nt.recipients(ctx.session, d.space_id), _note(ctx.session, wf, a, [d]), a.get("channels") or None)
@@ -441,7 +442,7 @@ def _may_edit(ctx: Context, space_id: str | None) -> None:
 @command("workflow.save", "Create or change a workflow (agents: proposal only)", input=WorkflowIn, output=WorkflowOut,
          method="POST", path="/workflows", kind="propose")
 def save_workflow(ctx: Context, p: WorkflowIn) -> WorkflowOut:
-    from .service import audit
+    from .auditlog import audit
     _check(p)
     w = ctx.session.get(Workflow, p.id) if p.id else Workflow()
     if w is None:
@@ -463,7 +464,7 @@ def delete_workflow(ctx: Context, p: s.IdIn) -> s.Ok:
     if w is None:
         raise CommandError("Workflow not found.", 404)
     _may_edit(ctx, w.space_id)
-    from .service import audit
+    from .auditlog import audit
     ctx.session.delete(w)
     audit(ctx.session, ctx.actor, "workflow_delete", None, {"name": w.name})
     return s.Ok()
@@ -472,7 +473,7 @@ def delete_workflow(ctx: Context, p: s.IdIn) -> s.Ok:
 @command("document.buttons", "Button workflows that apply to a document (e.g. Paid)", input=s.IdIn, output=ButtonList,
          method="GET", path="/documents/{id}/buttons")
 def document_buttons(ctx: Context, p: s.IdIn) -> ButtonList:
-    from .service import _doc
+    from .documents import _doc
     d = _doc(ctx, p.id, write=False)
     return ButtonList(items=[{"id": w.id, "name": w.name} for w in buttons_for(ctx.session, d)])
 
@@ -480,7 +481,7 @@ def document_buttons(ctx: Context, p: s.IdIn) -> ButtonList:
 @command("document.press", "Press a button workflow on a document", input=ButtonIn, output=s.DocumentDetail,
          method="POST", path="/documents/{id}/press", kind="write")
 def press(ctx: Context, p: ButtonIn) -> s.DocumentDetail:
-    from .service import _doc, detail
+    from .documents import _doc, detail
     d = _doc(ctx, p.id)
     w = ctx.session.get(Workflow, p.workflow_id)
     if w is None or (w.trigger or {}).get("type") != "button" or not matches(w, d):

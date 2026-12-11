@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, create_model
 from sqlalchemy.orm import Session
 
-from . import commands, filecheck, schemas as s, service, storage
+from . import auditlog, commands, documents, filecheck, filing, masterdata, schemas as s, storage, views
 from . import models as m
 from .commands import REGISTRY, CommandError, Context
 from .db import get_session
@@ -133,9 +133,9 @@ def upload(request: Request, files: list[UploadFile] = File(...), space_id: str 
     added, errors = [], []
     for f in files:
         try:
-            d = service.add_document(session, read_upload(f), f.filename or "document", f.content_type, ctx.actor, space_id=space)
+            d = filing.add_document(session, read_upload(f), f.filename or "document", f.content_type, ctx.actor, space_id=space)
             session.commit()
-            added.append(service.detail(d))
+            added.append(documents.detail(d))
         except CommandError as exc:
             session.rollback()
             errors.append({"filename": f.filename, "message": str(exc), "status": exc.status, "code": exc.code})
@@ -153,13 +153,13 @@ def capture(request: Request, pdf: UploadFile = File(..., description="PDF made 
     ctx = _ctx(session, request)
     space = auth.default_space(ctx, space_id)
     sources = [(i.filename or f"page{n}.jpg", i.content_type or "image/jpeg", read_upload(i)) for n, i in enumerate(images, 1)]
-    d = service.add_document(session, read_upload(pdf), pdf.filename or "capture.pdf", "application/pdf", ctx.actor,
+    d = filing.add_document(session, read_upload(pdf), pdf.filename or "capture.pdf", "application/pdf", ctx.actor,
                              source="capture", title=title or None, sources=sources, keep_metadata=keep_metadata, space_id=space)
     session.commit()
     if tags:
-        service.tag_document(ctx, s.TagChangeIn(id=d.id, add=[t.strip() for t in tags.split(",") if t.strip()]))
+        documents.tag_document(ctx, s.TagChangeIn(id=d.id, add=[t.strip() for t in tags.split(",") if t.strip()]))
         session.commit()
-    return service.detail(d)
+    return documents.detail(d)
 
 
 @router.get("/files/{file_id}", operation_id="file.content", tags=["document"],
@@ -172,7 +172,7 @@ def file_content(file_id: str, request: Request, download: bool = False, session
     if f is None or f.role == "derived" or f.document.space_id not in auth.readable(session, ctx.user_id):
         raise CommandError("File not found.", 404, code="not_found")
     media, headers = filecheck.safe_headers(f.content_type, f.filename, inline=not download)
-    service.audit(session, ctx.actor, "view" if not download else "download", f.document_id, {"file": f.id})
+    auditlog.audit(session, ctx.actor, "view" if not download else "download", f.document_id, {"file": f.id})
     session.commit()
     return Response(storage.get(f.storage_key), media_type=media, headers=headers)
 
@@ -186,7 +186,7 @@ def document_original(id: str, request: Request, session: Session = Depends(get_
     d = session.get(m.Document, id)
     if d is None or d.space_id not in auth.readable(session, ctx.user_id):
         raise CommandError("Document not found.", 404, code="not_found")
-    return file_content(service.main_file(d).id, request, download=True, session=session)
+    return file_content(filing.main_file(d).id, request, download=True, session=session)
 
 
 @router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"], summary="Preview image (derived)",
@@ -195,7 +195,7 @@ def thumbnail(id: str, request: Request, session: Session = Depends(get_session)
     from . import auth
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    t = service.thumb_file(d) if d and d.space_id in auth.readable(session, ctx.user_id) else None
+    t = filing.thumb_file(d) if d and d.space_id in auth.readable(session, ctx.user_id) else None
     if t is None:
         raise CommandError("No preview.", 404, code="not_found")
     return Response(storage.get(t.storage_key), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
@@ -209,7 +209,7 @@ def page_preview(id: str, n: int, request: Request, w: int = 1200, session: Sess
     d = session.get(m.Document, id)
     if d is None or d.space_id not in auth.readable(session, ctx.user_id):
         raise CommandError("Document not found.", 404, code="not_found")
-    f = service.main_file(d)
+    f = filing.main_file(d)
     from . import sandbox
     try:
         webp = sandbox.page(storage.get(f.storage_key), f.content_type, n, max(200, min(w, 2400)))
@@ -234,7 +234,7 @@ def export_view(id: str, request: Request, session: Session = Depends(get_sessio
     v = session.get(m.View, id)
     if v is None or (v.owner_id and v.owner_id != ctx.user_id):
         raise CommandError("View not found.", 404, code="not_found")
-    data, name, truncated = service.export_query(ctx, v.query or {}, v.name)
+    data, name, truncated = views.export_query(ctx, v.query or {}, v.name)
     return _zip_response(data, name, truncated)
 
 
@@ -244,7 +244,7 @@ def export_view(id: str, request: Request, session: Session = Depends(get_sessio
             responses={200: {"content": {"application/zip": {}}}})
 def export_search(request: Request, q: Annotated[s.ListIn, Query()], session: Session = Depends(get_session)):
     query = q.model_dump(exclude_defaults=True, exclude={"limit", "offset"})
-    data, name, truncated = service.export_query(_ctx(session, request), query, q.q or q.tag or "export")
+    data, name, truncated = views.export_query(_ctx(session, request), query, q.q or q.tag or "export")
     return _zip_response(data, name, truncated)
 
 
@@ -273,7 +273,7 @@ def login(body: auth_schemas.LoginIn, request: Request, session: Session = Depen
     resp = JSONResponse(auth.me_out(session, user, "session").model_dump(mode="json"))
     resp.set_cookie(auth.COOKIE, auth.make_session(session, user.id), max_age=auth.SESSION_SECONDS, httponly=True, samesite="strict",
                     secure=not settings.auth_insecure_cookie)
-    service.audit(session, user.login, "login", None, {})
+    auditlog.audit(session, user.login, "login", None, {})
     session.commit()
     return resp
 
@@ -344,7 +344,7 @@ def change_password(body: PasswordIn, request: Request, session: Session = Depen
         raise CommandError("The new password is the old one.", 400, code="same_password")
     auth.set_password(session, w.user, body.new)
     auth.revoke(session, w.user.id, keep=w.token, keep_proxy=auth.proxy_cookie_digest(request) if w.how == "proxy" else None)
-    service.audit(session, w.user.login, "password_change", None, {})
+    auditlog.audit(session, w.user.login, "password_change", None, {})
     session.commit()
     from . import authelia
     authelia.sync(session)
@@ -367,7 +367,7 @@ def password_reset(id: str, body: ResetIn, request: Request, session: Session = 
     auth.set_password(session, u, one_time, must_change=True)
     mine = u.id == w.user.id
     auth.revoke(session, u.id, keep=w.token if mine else None, keep_proxy=auth.proxy_cookie_digest(request) if mine and w.how == "proxy" else None)
-    service.audit(session, w.user.login, "password_reset", None, {"login": u.login})
+    auditlog.audit(session, w.user.login, "password_reset", None, {"login": u.login})
     session.commit()
     from . import authelia
     authelia.sync(session)
@@ -425,7 +425,7 @@ def import_statement(id: str, request: Request, file: UploadFile = File(...), ma
     given = _mapping_form(mapping)
     try:
         acc = banking._acc(ctx, id, write=True)
-        service.check_file(session, data, name, file.content_type or "", ctx.actor)  # before anything reads it
+        filing.check_file(session, data, name, file.content_type or "", ctx.actor)  # before anything reads it
         try:
             acct_iban, rows, fmt, bal, used = banking.parse_checked(data, name, given or acc.csv_mapping)
         except (ValueError, KeyError) as exc:
@@ -442,9 +442,9 @@ def import_statement(id: str, request: Request, file: UploadFile = File(...), ma
             raise CommandError(i18n.bank("err_other_account", ctx.lang, acct_iban, acc.iban), 409, code="other_account")
         doc_id = None
         try:
-            d = service.add_document(session, data, file.filename or f"kontoauszug.{fmt}", file.content_type, ctx.actor, source="import",
+            d = filing.add_document(session, data, file.filename or f"kontoauszug.{fmt}", file.content_type, ctx.actor, source="import",
                                      space_id=acc.space_id)
-            d.doc_type_id = service._doc_type(session, "statement").id
+            d.doc_type_id = masterdata._doc_type(session, "statement").id
             d.status = "filed"
             doc_id = d.id
         except CommandError:
@@ -458,7 +458,7 @@ def import_statement(id: str, request: Request, file: UploadFile = File(...), ma
         if bal:
             contracts.record_balance(session, acc.id, bal[0], bal[1], doc_id)
         proposals = banking.propose(session, acc)
-        service.audit(session, ctx.actor, "statement_import", doc_id, {"account": acc.id, "format": fmt, "new": new, "duplicates": dup, "proposals": proposals})
+        auditlog.audit(session, ctx.actor, "statement_import", doc_id, {"account": acc.id, "format": fmt, "new": new, "duplicates": dup, "proposals": proposals})
         session.commit()
     except CommandError:
         session.rollback()
@@ -479,7 +479,7 @@ def csv_preview(id: str, request: Request, file: UploadFile = File(...), mapping
     ctx = _ctx(session, request)
     banking._acc(ctx, id, write=True)
     data = read_upload(file)
-    service.check_file(session, data, file.filename or "statement.csv", file.content_type or "", ctx.actor)
+    filing.check_file(session, data, file.filename or "statement.csv", file.content_type or "", ctx.actor)
     try:
         out = sandbox.csv_preview(data, _mapping_form(mapping), preset)
     except (ValueError, KeyError) as exc:
@@ -510,7 +510,7 @@ def transfer_file(id: str, request: Request, session: Session = Depends(get_sess
 
 def _payee(ctx, id: str, name: str | None, iban: str | None):
     from . import banking, i18n
-    d = service._doc(ctx, id, write=False)
+    d = documents._doc(ctx, id, write=False)
     pd = banking.payment_data(ctx.session, d, ctx.lang)
     iban = iban or pd["iban"]
     name = name or pd["name"]
@@ -617,7 +617,7 @@ def intake_upload(code: str, request: Request, files: list[UploadFile] = File(..
     accepted, errors = 0, []
     for f in files:
         try:
-            service.add_document(session, read_upload(f), f.filename or "datei", f.content_type, f"intake:{u.login}", source="intake", space_id=space)
+            filing.add_document(session, read_upload(f), f.filename or "datei", f.content_type, f"intake:{u.login}", source="intake", space_id=space)
             session.commit()
             accepted += 1
         except CommandError as exc:
@@ -660,7 +660,7 @@ def intake_capture(code: str, request: Request, pdf: UploadFile = File(...), ima
     space = auth.personal_space(session, u).id
     sources = [(i.filename or f"page{n}.jpg", i.content_type or "image/jpeg", read_upload(i)) for n, i in enumerate(images, 1)]
     try:
-        d = service.add_document(session, read_upload(pdf), pdf.filename or "scan.pdf", "application/pdf", f"intake:{u.login}",
+        d = filing.add_document(session, read_upload(pdf), pdf.filename or "scan.pdf", "application/pdf", f"intake:{u.login}",
                                  source="capture", title=title or None, sources=sources, keep_metadata=keep_metadata, space_id=space)
         if tags:
             route = inbox.parse_local(session, "+".join(x.strip() for x in tags.split(",") if x.strip()) + f"+{u.login}")

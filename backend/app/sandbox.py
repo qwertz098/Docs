@@ -1,6 +1,6 @@
 """Access to the optional sandbox (own container, see app/sandbox_server.py) for everything that checks or reads files
 from outside: upload, scan, share, IMAP, folders and WebDAV, mail-in, intake port, statements. All of them go through
-service.add_document, which calls this module.
+filing.add_document, which calls this module.
 
 Without DOCS_SANDBOX_URL Docs checks and reads itself. With it, nothing the sandbox does not answer (unreachable,
 time or memory limit) is done in Docs instead: the check becomes "suspicious" (quarantine), reading gives no text and

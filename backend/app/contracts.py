@@ -310,7 +310,7 @@ def _out(session, c: Contract, with_docs: bool = False):
                 notice_until=c.notice_until, note=c.note, space_id=c.space_id, latest=_vout(confirmed[-1]) if confirmed else None,
                 history=[_vout(v) for v in vals], proposals=sum(1 for v in vals if v.state == "proposed"), documents=len(docs))
     if with_docs:
-        from .service import summary
+        from .documents import summary
         return ContractDetail(**base, docs=[summary(d) for d in docs[:200]])
     return ContractOut(**base)
 
@@ -392,7 +392,7 @@ def add_value(ctx: Context, p: ValueAddIn) -> s.Ok:
 @command("contract.link", "Link a document to a contract by hand (or unlink)", input=LinkDocIn, output=s.Ok, method="POST",
          path="/contracts/{id}/documents", kind="write", tag="contracts")
 def link_doc(ctx: Context, p: LinkDocIn) -> s.Ok:
-    from .service import _doc
+    from .documents import _doc
     c = _get(ctx, p.id, write=True)
     d = _doc(ctx, p.document_id, write=False)
     row = ctx.session.get(ContractDoc, (c.id, d.id))

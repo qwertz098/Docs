@@ -425,7 +425,7 @@ def _out(p: Path) -> BackupOut:
          input=BackupIn, output=BackupOut, method="POST", path="/backups", kind="propose", admin=True)
 def create_cmd(ctx: Context, p: BackupIn) -> BackupOut:
     from . import integrity
-    from .service import audit
+    from .auditlog import audit
     if integrity.settings_of(ctx.session)["before_backup"]:
         integrity.check(ctx.session)
     root = create(ctx.session, label=p.label)

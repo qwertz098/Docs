@@ -1,0 +1,105 @@
+"""The audit log: every change as an entry in a hash chain (integrity.py checks it); entries that must outlive the
+caller's transaction (audit_now), and the log as a command for the people who may read it."""
+import hashlib
+import json
+from datetime import datetime, timezone
+
+from sqlalchemy import event, select, text
+from sqlalchemy.orm import Session
+
+from . import models as m
+from . import schemas as s
+from .commands import Context, command
+
+def _hash(prev: str, at: datetime, actor: str, action: str, doc_id: str | None, detail: dict) -> str:
+    raw = json.dumps([prev, at.isoformat(), actor, action, doc_id, detail], sort_keys=True, default=str)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _serialise_audit(session) -> None:
+    """Two writers must not read the same predecessor (P4): PostgreSQL takes a transaction lock, SQLite the write
+    lock (a no-op write) before the last entry is read; both are held until commit."""
+    dialect = session.get_bind().dialect.name
+    if dialect == "postgresql":
+        session.execute(text("SELECT pg_advisory_xact_lock(7340551)"))
+    elif dialect == "sqlite":
+        session.execute(text("UPDATE audit_log SET id = id WHERE 0"))
+
+
+def audit(session, actor: str, action: str, doc_id: str | None, detail: dict | None = None) -> None:
+    _serialise_audit(session)
+    last = session.scalars(select(m.AuditLog).order_by(m.AuditLog.id.desc()).limit(1)).first()
+    prev = last.hash if last else "0" * 64
+    at = datetime.now(timezone.utc).replace(microsecond=0)
+    detail = detail or {}
+    session.add(m.AuditLog(at=at, actor=actor, action=action, document_id=doc_id, detail=detail, prev_hash=prev,
+                           hash=_hash(prev, at, actor, action, doc_id, detail)))
+    session.flush()
+
+
+# Sessions that already wrote in their transaction: a second session would wait for their lock (S17 audit below).
+@event.listens_for(Session, "after_flush")
+def _wrote(session, ctx):
+    session.info["wrote"] = True
+
+
+@event.listens_for(Session, "after_commit")
+@event.listens_for(Session, "after_rollback")
+def _clean(session):
+    session.info.pop("wrote", None)
+
+
+def audit_now(session, actor: str, action: str, doc_id: str | None, detail: dict | None = None, extra=None) -> None:
+    """An audit entry (plus optional rows) that stays even when the caller's transaction is rolled back: written in its
+    own session, unless the caller already holds the write lock (then in the caller's session, which commits it with
+    the rest)."""
+    from . import db
+    if session.info.get("wrote") or db.SessionLocal.kw.get("bind") is None:
+        for row in extra or []:
+            session.add(row)
+        audit(session, actor, action, doc_id, detail)
+        return
+    with db.SessionLocal() as own:
+        for row in extra or []:
+            own.add(row)
+        audit(own, actor, action, doc_id, detail)
+        own.commit()
+
+
+def chain_ok(session) -> bool:
+    prev = "0" * 64
+    for row in session.scalars(select(m.AuditLog).order_by(m.AuditLog.id)):
+        at = row.at if row.at.tzinfo else row.at.replace(tzinfo=timezone.utc)
+        if row.prev_hash != prev or row.hash != _hash(prev, at, row.actor, row.action, row.document_id, row.detail):
+            return False
+        prev = row.hash
+    return True
+
+
+def _actor_names(login: str) -> list[str]:
+    return [login, f"agent for {login}", f"intake:{login}", f"{login} (agent)", f"agent for {login} (agent)"]
+
+
+@command("audit.list", "Audit log: entries of documents I can read and my own actions (administrators: also system events)",
+         input=s.AuditIn, output=s.AuditList, method="GET", path="/audit")
+def list_audit(ctx: Context, p: s.AuditIn) -> s.AuditList:
+    from sqlalchemy import and_, exists, or_
+    from . import auth, integrity
+    from .documents import _doc
+    q = select(m.AuditLog).order_by(m.AuditLog.id.desc()).limit(p.limit)
+    if p.document_id:
+        _doc(ctx, p.document_id, deleted=None, write=False)
+        q = q.where(m.AuditLog.document_id == p.document_id)
+    if ctx.user_id is not None:
+        readable_docs = select(m.Document.id).where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
+        user = ctx.session.get(auth.User, ctx.user_id)
+        mine = and_(m.AuditLog.document_id.is_(None), m.AuditLog.actor.in_(_actor_names(user.login) if user else []))
+        if auth.is_admin(ctx.session, ctx.user_id):
+            gone = ~exists().where(m.Document.id == m.AuditLog.document_id)
+            q = q.where(or_(m.AuditLog.document_id.is_(None), m.AuditLog.document_id.in_(readable_docs), gone))
+        else:
+            q = q.where(or_(m.AuditLog.document_id.in_(readable_docs), mine))
+    rows = [s.AuditOut(id=r.id, at=r.at, actor=r.actor, action=r.action, document_id=r.document_id, detail=r.detail, hash=r.hash)
+            for r in ctx.session.scalars(q)]
+    last = integrity.settings_of(ctx.session)
+    return s.AuditList(items=rows, chain_ok=bool(last.get("chain_ok", True)), chain_checked_at=last.get("last_run"))

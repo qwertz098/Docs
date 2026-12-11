@@ -521,14 +521,14 @@ def _space(session, rec: Rec, default: str | None) -> str | None:
 
 def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: bool = False) -> str:
     """One record: 'new', or 'skipped' when its file is already stored."""
-    from . import search, service
+    from . import auditlog, filing, masterdata, search
     data = rec.load()
     sources = []
     for name, ctype, path in rec.extra.get("sources") or []:
         if path is not None and Path(path).is_file():
             sources.append((name, ctype, Path(path).read_bytes()))
     try:
-        doc = service.add_document(session, data, rec.filename, rec.content_type, actor, source="import", title=rec.title,
+        doc = filing.add_document(session, data, rec.filename, rec.content_type, actor, source="import", title=rec.title,
                                    sources=sources or None, keep_metadata=True, space_id=_space(session, rec, space_id),
                                    text=rec.text, text_source="external",
                                    quiet=True, doc_id=rec.doc_id if keep_ids else None)
@@ -538,7 +538,7 @@ def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: 
         raise
     doc.doc_date = rec.doc_date or doc.doc_date
     if rec.correspondent:
-        doc.correspondent_id = service._correspondent(session, rec.correspondent).id
+        doc.correspondent_id = masterdata._correspondent(session, rec.correspondent).id
     if rec.doc_type:
         doc.doc_type_id = _doc_type(session, rec.doc_type).id
     if rec.asn is not None and not session.scalars(select(m.Document.id).where(m.Document.asn == rec.asn)).first():
@@ -566,7 +566,7 @@ def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: 
     session.flush()
     session.refresh(doc)
     search.index(session, doc)
-    service.audit(session, actor, "import", doc.id, {"origin": rec.origin, "file": rec.filename})
+    auditlog.audit(session, actor, "import", doc.id, {"origin": rec.origin, "file": rec.filename})
     return "new"
 
 

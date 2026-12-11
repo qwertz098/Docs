@@ -228,7 +228,7 @@ def list_boxes(ctx: Context, p: s.Empty) -> MailboxList:
          method="POST", path="/mailboxes", kind="propose")
 def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
     _guard()
-    from .service import audit
+    from .auditlog import audit
     if p.security not in SECURITY:
         raise CommandError("Encryption: ssl, starttls or none.")
     if not p.name.strip() or not p.host.strip() or not p.folder.strip():
@@ -264,7 +264,7 @@ def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
          path="/mailboxes/{id}", kind="propose")
 def delete_box(ctx: Context, p: MailboxIdIn) -> s.Ok:
     from . import auth
-    from .service import audit
+    from .auditlog import audit
     b = _box(ctx.session, p.id)
     auth.require(ctx, b.space_id, write=True)
     ctx.session.delete(b)
@@ -301,7 +301,9 @@ def fetch_box(ctx: Context, p: MailboxIdIn) -> FetchOut:
 
 
 def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
-    from .service import add_document, audit, _tag_by_name
+    from .filing import add_document
+    from .auditlog import audit
+    from .masterdata import _tag_by_name
     stats = FetchOut()
     conn = connect(b)
     try:

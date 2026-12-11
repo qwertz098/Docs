@@ -8,7 +8,7 @@ from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, agent, ai, api, authelia, banking, contracts, inbox, auth, backup, backup_plan, db, importer, integrity, mail, mcp_server, net, notify, paper, quarantine, region, routing, service, sources, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, auditlog, authelia, banking, contracts, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, mail, masterdata, mcp_server, net, notify, paper, proposals, quarantine, questions, region, routing, sources, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from .commands import CommandError, Context
 from .config import settings
@@ -61,7 +61,7 @@ def _sources(session) -> None:
             log.warning("source %s: %s", x.name, exc)
 
 
-JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", routing.run_personal), ("trash", service.purge_trash), ("sessions", auth.purge_sessions),
+JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", routing.run_personal), ("trash", documents.purge_trash), ("sessions", auth.purge_sessions),
         ("workflows", workflows.daily), ("contracts", contracts.daily), ("backup", backup_plan.scheduled),
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
 
@@ -350,8 +350,8 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     auth.check_proxy_setup()
     check_folders()
     with db.SessionLocal() as session:
-        service.seed(session)
-        service.seed_views(session)
+        masterdata.seed(session)
+        views.seed_views(session)
         auth.seed(session)
         workflows.seed(session)
     mcp = mcp_server.build()
@@ -400,7 +400,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
             space = auth.default_space(ctx)
             for f in files:
                 try:
-                    service.add_document(session, api.read_upload(f), f.filename or "shared", f.content_type, ctx.actor, source="upload", space_id=space)
+                    filing.add_document(session, api.read_upload(f), f.filename or "shared", f.content_type, ctx.actor, source="upload", space_id=space)
                     session.commit()
                 except CommandError:  # duplicates and rejected files are reported in the stack later
                     session.rollback()
