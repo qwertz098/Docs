@@ -17,8 +17,6 @@ import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote, unquote, urlparse
-from xml.etree import ElementTree
 
 import httpx
 
@@ -84,38 +82,26 @@ class Local(Target):
 
 class WebDav(Target):
     def __init__(self, url: str, user: str, password: str):
-        self.url, self.auth = url.rstrip("/") + "/", ((user, password) if user else None)
-
-    def _req(self, method: str, url: str, **kw) -> httpx.Response:
-        r = httpx.request(method, url, auth=self.auth, timeout=120, **kw)
-        if r.status_code >= 400 and not (method == "MKCOL" and r.status_code == 405):
-            raise CommandError(f"WebDAV answers {r.status_code} for {method} {url}.", 502)
-        return r
-
-    def _join(self, *parts: str) -> str:
-        return self.url + "/".join(quote(p) for p in parts)
+        from .webdav import Client
+        self.client = Client(url, (user, password) if user else None)
+        self.url = self.client.base
 
     def upload(self, root: Path) -> None:
-        self._req("MKCOL", self._join(root.name) + "/")
+        c = self.client
+        c.mkcol(c.url(root.name) + "/")
         for p in sorted(root.rglob("*")):
             rel = p.relative_to(root).parts
             if p.is_dir():
-                self._req("MKCOL", self._join(root.name, *rel) + "/")
+                c.mkcol(c.url(root.name, *rel) + "/")
             else:
                 with open(p, "rb") as fh:
-                    self._req("PUT", self._join(root.name, *rel), content=fh.read())
+                    c.put(c.url(root.name, *rel), fh.read())
 
     def names(self) -> list[str]:
-        r = self._req("PROPFIND", self.url, headers={"Depth": "1"})
-        out = []
-        for href in ElementTree.fromstring(r.content).iter("{DAV:}href"):
-            name = unquote((href.text or "").rstrip("/").rsplit("/", 1)[-1])
-            if name and urlparse(self.url).path.rstrip("/").rsplit("/", 1)[-1] != name:
-                out.append(name)
-        return sorted(out)
+        return sorted(e.name for e in self.client.list() if e.name)
 
     def remove(self, name: str) -> None:
-        self._req("DELETE", self._join(name) + "/")
+        self.client.delete(self.client.url(name) + "/")
 
     def test(self) -> str:
         self.names()
@@ -151,11 +137,13 @@ class Rclone(Target):
         return f"{self.remote}: reachable, {len(self.names())} entries"
 
 
-def target_of(cfg: dict) -> Target:
+def target_of(cfg: dict, session=None) -> Target:
     if cfg["target"] == "webdav":
         from .mail import decrypt
         if not cfg["webdav_url"].startswith(("https://", "http://")):
             raise CommandError("WebDAV needs the URL of the folder.")
+        from .net import check_url
+        check_url(cfg["webdav_url"], session)
         return WebDav(cfg["webdav_url"], cfg["webdav_user"], decrypt(cfg["webdav_password"]) if cfg["webdav_password"] else "")
     if cfg["target"] == "rclone":
         return Rclone(cfg["rclone_remote"])
@@ -193,7 +181,7 @@ def run(session, now: datetime | None = None) -> dict:
         check = integrity.check(session) if integrity.settings_of(session)["before_backup"] else {"problems": []}
         healthy = not check["problems"]
         kind, base = _kind(cfg, now)
-        target = target_of(cfg)
+        target = target_of(cfg, session)
         root = backup.create(session, label=kind, base_set=base)
         if kind == "full":
             (_state_dir() / f"{root.name}.json").write_text(json.dumps(backup.files_of(root)), encoding="utf-8")
@@ -304,15 +292,13 @@ def _out(session) -> PlanOut:
 
 
 @command("backup.plan", "Scheduled backups: rhythm, full or differential, retention, target, last result", input=s.Empty,
-         output=PlanOut, method="GET", path="/backups/plan")
+         output=PlanOut, method="GET", path="/backups/plan", admin=True)
 def plan_cmd(ctx: Context, p: s.Empty) -> PlanOut:
-    backup._admin(ctx)
     return _out(ctx.session)
 
 
-@command("backup.plan_save", "Set the scheduled backups", input=PlanIn, output=PlanOut, method="PUT", path="/backups/plan", kind="write")
+@command("backup.plan_save", "Set the scheduled backups", input=PlanIn, output=PlanOut, method="PUT", path="/backups/plan", kind="write", admin=True, people_only=True)
 def plan_save(ctx: Context, p: PlanIn) -> PlanOut:
-    backup._admin(ctx)
     if p.rhythm not in schedule.RHYTHMS or p.mode not in ("full", "differential") or p.full_every not in ("weekly", "monthly") \
             or p.target not in ("local", "webdav", "rclone"):
         raise CommandError("rhythm: daily|weekly|monthly; mode: full|differential; full_every: weekly|monthly; target: local|webdav|rclone.")
@@ -330,19 +316,17 @@ def plan_save(ctx: Context, p: PlanIn) -> PlanOut:
 
 
 @command("backup.plan_test", "Check that the backup target is reachable and writable", input=s.Empty, output=TestOut,
-         method="POST", path="/backups/plan/test")
+         method="POST", path="/backups/plan/test", admin=True)
 def plan_test(ctx: Context, p: s.Empty) -> TestOut:
-    backup._admin(ctx)
     try:
-        return TestOut(ok=True, message=target_of(settings_of(ctx.session)).test())
+        return TestOut(ok=True, message=target_of(settings_of(ctx.session), ctx.session).test())
     except (CommandError, OSError, httpx.HTTPError, subprocess.SubprocessError) as exc:
         return TestOut(ok=False, message=str(exc))
 
 
 @command("backup.plan_run", "Run the scheduled backup now (integrity check, set, upload, retention)", input=s.Empty,
-         output=PlanOut, method="POST", path="/backups/plan/run", kind="write")
+         output=PlanOut, method="POST", path="/backups/plan/run", kind="write", admin=True)
 def plan_run(ctx: Context, p: s.Empty) -> PlanOut:
-    backup._admin(ctx)
     run(ctx.session)
     return _out(ctx.session)
 

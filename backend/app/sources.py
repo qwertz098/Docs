@@ -6,14 +6,18 @@
 - `m365`: OneDrive/SharePoint over Microsoft Graph: planned (needs an app registration and device-code sign-in).
 
 Each new file becomes a document on the stack; sub-folder names can become tags. Afterwards the file is moved to a
-"processed" sub-folder, deleted, or kept (then remembered by hash so it is not taken twice)."""
-import hashlib
+"processed" sub-folder, deleted, or kept (then remembered by path, size and modification time, so it is neither read
+nor taken twice).
+
+Only administrators set up sources (S1). A folder must lie below the consume root (DOCS_CONSUME_ROOT, default /consume)
+after resolving, and symbolic links are never followed, so a source can never reach the file storage or the secret key.
+Changing the address of a source that has a stored password needs the password again (it is not sent to a new host)."""
+import os
 import posixpath
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote, unquote, urlparse
-from xml.etree import ElementTree
+from urllib.parse import unquote, urlparse
 
 import httpx
 from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text, select
@@ -44,7 +48,7 @@ class Source(Base):
     after: Mapped[str] = mapped_column(String(10), default="move")
     interval_min: Mapped[int] = mapped_column(Integer, default=5)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    seen: Mapped[list] = mapped_column(JSON, default=list)  # hashes taken while `after` is keep
+    seen: Mapped[list] = mapped_column(JSON, default=list)  # "path|size|mtime" of files already handled (after = keep)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(300))
 
@@ -53,7 +57,7 @@ class SourceIn(s.BaseModel):
     id: str | None = None
     name: str
     kind: str = s.Field("folder", description="folder (also a mounted network share) | webdav (cloud folder) | m365 (planned)")
-    path: str = s.Field(description="Folder in the container, e.g. /consume/scanner, or the WebDAV URL of the folder")
+    path: str = s.Field(description="Folder below the consume root (e.g. /consume/scanner), or the WebDAV URL of the folder")
     username: str | None = None
     password: str | None = s.Field(None, description="Write only")
     recursive: bool = True
@@ -110,77 +114,124 @@ def _get(session, sid: str) -> Source:
     return x
 
 
+# --- where folders may be ---------------------------------------------------------------------------------------
+
+def consume_root() -> Path:
+    from .config import settings
+    raw = os.environ.get("DOCS_CONSUME_ROOT", "").strip()
+    if raw:
+        return Path(raw).resolve()
+    return Path("/consume").resolve() if Path("/consume").is_dir() else (settings.data_dir / "consume").resolve()
+
+
+def folder_of(path: str) -> Path:
+    """The folder of a source, checked: absolute or relative to the consume root, inside it after resolving, and no
+    symbolic link on the way."""
+    root = consume_root()
+    raw = Path(path)
+    norm = Path(os.path.normpath(raw if raw.is_absolute() else root / raw))
+    if norm != root and root not in norm.parents:
+        raise CommandError(f"A folder source must lie below {root}.", 400, code="outside_consume_root")
+    cur = norm
+    while cur != root:  # no symbolic link anywhere between the root and the folder
+        if cur.is_symlink():
+            raise CommandError("A folder source must not be or pass through a symbolic link.", 400, code="symlink")
+        cur = cur.parent
+    resolved = norm.resolve()
+    if resolved != root and root not in resolved.parents:
+        raise CommandError(f"A folder source must lie below {root}.", 400, code="outside_consume_root")
+    return norm
+
+
+def _key(ref: str, size: int | None, mtime) -> str:
+    return f"{ref}|{size if size is not None else ''}|{mtime or ''}"
+
+
 # --- listing and taking files -------------------------------------------------------------------------
 
-def _folder_files(x: Source) -> list[tuple[str, list[str]]]:
-    """[(path, sub-folder names)]"""
-    root = Path(x.path)
+def _folder_files(x: Source) -> list[tuple[str, list[str], str]]:
+    """[(path, sub-folder names, seen key)]; symbolic links and files outside the folder are skipped."""
+    root = folder_of(x.path)
     if not root.is_dir():
         raise CommandError(f"The folder {x.path} does not exist in the container (is the share mounted?).", 404)
-    files = root.rglob("*") if x.recursive else root.glob("*")
     out = []
-    for p in files:
-        rel = p.relative_to(root)
-        if p.is_file() and not p.name.startswith(".") and DONE_DIR not in rel.parts and p.stat().st_size > 0:
-            out.append((str(p), list(rel.parts[:-1])))
+    stack = [root]
+    while stack:
+        d = stack.pop()
+        try:
+            entries = list(os.scandir(d))
+        except OSError:
+            continue
+        for e in entries:
+            if e.is_symlink() or e.name.startswith("."):
+                continue
+            p = Path(e.path)
+            if e.is_dir(follow_symlinks=False):
+                if x.recursive and e.name != DONE_DIR:
+                    stack.append(p)
+                continue
+            if not e.is_file(follow_symlinks=False):
+                continue
+            st = e.stat(follow_symlinks=False)
+            if st.st_size > 0:
+                rel = p.relative_to(root)
+                out.append((str(p), list(rel.parts[:-1]), _key(str(rel), st.st_size, int(st.st_mtime))))
     return sorted(out)
 
 
-def _dav_auth(x: Source):
+def _dav(x: Source):
     from .mail import decrypt
-    return (x.username or "", decrypt(x.password_enc)) if x.password_enc else None
+    from .webdav import Client
+    return Client(x.path, (x.username or "", decrypt(x.password_enc)) if x.password_enc else None)
 
 
-def _dav_list(x: Source, url: str, depth_left: int) -> list[tuple[str, list[str]]]:
-    r = httpx.request("PROPFIND", url, headers={"Depth": "1"}, auth=_dav_auth(x), timeout=60)
-    if r.status_code not in (207, 200):
-        raise CommandError(f"WebDAV answers {r.status_code} for {url}.", 502)
-    ns = {"d": "DAV:"}
-    base = urlparse(url)
+def _dav_list(x: Source, depth_left: int = 5) -> list[tuple[str, list[str], str]]:
+    client = _dav(x)
     out = []
-    for resp in ElementTree.fromstring(r.content).findall("d:response", ns):
-        href = unquote(resp.findtext("d:href", default="", namespaces=ns))
-        full = f"{base.scheme}://{base.netloc}{quote(href)}" if href.startswith("/") else href
-        if full.rstrip("/") == url.rstrip("/"):
-            continue
-        is_dir = resp.find(".//d:resourcetype/d:collection", ns) is not None
-        name = posixpath.basename(href.rstrip("/"))
-        if is_dir:
-            if x.recursive and depth_left > 0 and name != DONE_DIR:
-                out += [(u, [name] + sub) for u, sub in _dav_list(x, full.rstrip("/") + "/", depth_left - 1)]
-        elif not name.startswith("."):
-            out.append((full, []))
-    return out
+
+    def walk(url: str, subs: list[str], depth: int) -> None:
+        for e in client.list(url):
+            if e.is_dir:
+                if x.recursive and depth > 0 and e.name != DONE_DIR:
+                    walk(e.url.rstrip("/") + "/", subs + [e.name], depth - 1)
+            elif not e.name.startswith("."):
+                out.append((e.url, subs, _key(e.url, e.size, e.modified)))
+    walk(client.base, [], depth_left)
+    return sorted(out)
 
 
 def _take(x: Source, ref: str) -> bytes:
     if x.kind == "folder":
-        return Path(ref).read_bytes()
-    r = httpx.get(ref, auth=_dav_auth(x), timeout=300)
-    r.raise_for_status()
-    return r.content
+        p = Path(ref)
+        root = folder_of(x.path)
+        if p.is_symlink() or root not in p.resolve().parents:
+            raise CommandError("The file is outside the source folder.", 400, code="outside_consume_root")
+        return p.read_bytes()
+    return _dav(x).get(ref)
 
 
-def _after(x: Source, ref: str, digest: str) -> None:
+def _after(x: Source, ref: str, key: str) -> None:
     if x.after == "keep":
-        x.seen = (x.seen or [])[-5000:] + [digest]
+        x.seen = (x.seen or [])[-5000:] + [key]
         return
     if x.kind == "folder":
+        root = folder_of(x.path)
         p = Path(ref)
+        if p.is_symlink() or root not in p.resolve().parents:
+            return
         if x.after == "delete":
             p.unlink(missing_ok=True)
         else:
-            target = Path(x.path) / DONE_DIR / p.relative_to(x.path)
+            target = root / DONE_DIR / p.relative_to(root)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(p), target)
         return
+    client = _dav(x)
     if x.after == "delete":
-        httpx.request("DELETE", ref, auth=_dav_auth(x), timeout=60)
+        client.delete(ref)
     else:
-        root = x.path.rstrip("/") + "/"
-        httpx.request("MKCOL", root + DONE_DIR + "/", auth=_dav_auth(x), timeout=60)
-        dest = root + DONE_DIR + "/" + quote(posixpath.basename(urlparse(ref).path))
-        httpx.request("MOVE", ref, headers={"Destination": dest, "Overwrite": "F"}, auth=_dav_auth(x), timeout=60)
+        client.mkcol(client.url(DONE_DIR) + "/")
+        client.move(ref, client.url(DONE_DIR, posixpath.basename(unquote(urlparse(ref).path))))
 
 
 def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
@@ -189,27 +240,29 @@ def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
     if x.kind == "m365":
         raise CommandError("Microsoft 365 folders are planned (Graph API with an app registration); not in this version.", 501)
     try:
-        files = _folder_files(x) if x.kind == "folder" else _dav_list(x, x.path.rstrip("/") + "/", 5)
+        if x.kind == "webdav":
+            from .net import check_url
+            check_url(x.path, ctx.session)
+        files = _folder_files(x) if x.kind == "folder" else _dav_list(x)
         out.found = len(files)
-        for ref, subdirs in files[:limit]:
-            name = posixpath.basename(ref.rstrip("/")) if x.kind != "folder" else Path(ref).name
+        seen = set(x.seen or [])
+        todo = [f for f in files if f[2] not in seen][:limit]  # what was handled before is not read again
+        for ref, subdirs, key in todo:
+            name = posixpath.basename(unquote(urlparse(ref).path).rstrip("/")) if x.kind != "folder" else Path(ref).name
             try:
                 data = _take(x, ref)
-                digest = hashlib.sha256(data).hexdigest()
-                if digest in (x.seen or []):
-                    continue
-                d = add_document(ctx.session, data, unquote(name), None, ctx.actor, source="import", space_id=x.space_id)
+                d = add_document(ctx.session, data, name, None, ctx.actor, source="import", space_id=x.space_id)
                 tags = list(x.tags or []) + (subdirs if x.subfolder_tags else [])
                 if tags:
                     tag_document(ctx, s.TagChangeIn(id=d.id, add=tags, group=None, source="rule"))
-                _after(x, ref, digest)
+                _after(x, ref, key)
                 ctx.session.commit()
                 out.documents += 1
             except CommandError as exc:
                 ctx.session.rollback()
                 x = ctx.session.get(Source, x.id)
                 if exc.status == 409:  # already stored: treat as taken
-                    _after(x, ref, "")
+                    _after(x, ref, key)
                     ctx.session.commit()
                     continue
                 out.failed += 1
@@ -230,25 +283,40 @@ def run(ctx: Context, x: Source, limit: int = 200) -> RunOut:
     return out
 
 
-# --- commands ------------------------------------------------------------------------------------------------
+# --- commands (administrators) --------------------------------------------------------------------------------
 
-@command("source.list", "Folder sources (scanner shares, cloud folders)", input=s.Empty, output=SourceList, method="GET", path="/sources")
+@command("source.list", "Folder sources (scanner shares, cloud folders); administrators", input=s.Empty, output=SourceList,
+         method="GET", path="/sources", admin=True)
 def list_sources(ctx: Context, p: s.Empty) -> SourceList:
     return SourceList(items=[_out(x) for x in ctx.session.scalars(select(Source).order_by(Source.name))])
 
 
-@command("source.save", "Create or change a folder source (password write only)", input=SourceIn, output=SourceOut,
-         method="POST", path="/sources", kind="propose")
+@command("source.save", "Create or change a folder source (password write only; a new address needs the password again)",
+         input=SourceIn, output=SourceOut, method="POST", path="/sources", kind="propose", admin=True)
 def save_source(ctx: Context, p: SourceIn) -> SourceOut:
     from .mail import encrypt
     from .service import audit
     if p.kind not in KINDS or p.after not in AFTER:
         raise CommandError("kind: folder, webdav, m365; after: move, delete, keep.")
-    if p.kind == "webdav" and not p.path.startswith(("http://", "https://")):
-        raise CommandError("A WebDAV source needs the URL of the folder.")
+    path = p.path.strip()
+    if p.kind == "webdav":
+        if not path.startswith(("http://", "https://")):
+            raise CommandError("A WebDAV source needs the URL of the folder.")
+        from .net import check_url
+        check_url(path, ctx.session)
+    elif p.kind == "folder":
+        path = str(folder_of(path))
     x = _get(ctx.session, p.id) if p.id else Source()
-    for k in ("name", "kind", "path", "recursive", "subfolder_tags", "tags", "after", "interval_min", "enabled"):
+    if p.id and x.password_enc and not p.password and (x.path != path or x.kind != p.kind or (x.username or None) != (p.username or None)):
+        raise CommandError("The address changed: please enter the password again.", 400, code="password_required")
+    if p.id:
+        from . import auth
+        auth.require(ctx, x.space_id, write=True)
+    for k in ("name", "kind", "recursive", "subfolder_tags", "tags", "after", "interval_min", "enabled"):
         setattr(x, k, getattr(p, k))
+    if x.path != path:
+        x.seen = []
+    x.path = path
     x.username = p.username or None
     from . import auth
     x.space_id = auth.default_space(ctx, p.space_id)
@@ -261,14 +329,17 @@ def save_source(ctx: Context, p: SourceIn) -> SourceOut:
 
 
 @command("source.delete", "Delete a folder source (stored documents stay)", input=SourceIdIn, output=s.Ok, method="DELETE",
-         path="/sources/{id}", kind="propose")
+         path="/sources/{id}", kind="propose", admin=True)
 def delete_source(ctx: Context, p: SourceIdIn) -> s.Ok:
-    ctx.session.delete(_get(ctx.session, p.id))
+    from .service import audit
+    x = _get(ctx.session, p.id)
+    ctx.session.delete(x)
+    audit(ctx.session, ctx.actor, "source_delete", None, {"name": x.name})
     return s.Ok()
 
 
 @command("source.run", "Take new files from a folder source now", input=SourceIdIn, output=RunOut, method="POST",
-         path="/sources/{id}/run", kind="write")
+         path="/sources/{id}/run", kind="write", admin=True)
 def run_source(ctx: Context, p: SourceIdIn) -> RunOut:
     from . import auth
     x = _get(ctx.session, p.id)
@@ -277,10 +348,6 @@ def run_source(ctx: Context, p: SourceIdIn) -> RunOut:
 
 
 def due(session) -> list[Source]:
-    now = datetime.now(timezone.utc)
-    out = []
-    for x in session.scalars(select(Source).where(Source.enabled.is_(True), Source.kind != "m365")):
-        last = x.last_run_at.replace(tzinfo=timezone.utc) if x.last_run_at and x.last_run_at.tzinfo is None else x.last_run_at
-        if last is None or (now - last).total_seconds() >= x.interval_min * 60:
-            out.append(x)
-    return out
+    from .schedule import interval_due
+    return [x for x in session.scalars(select(Source).where(Source.enabled.is_(True), Source.kind != "m365"))
+            if interval_due(x.last_run_at, x.interval_min)]

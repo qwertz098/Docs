@@ -16,7 +16,6 @@ import argparse
 import csv
 import hashlib
 import html
-import io
 import json
 import re
 import shutil
@@ -139,7 +138,7 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
     (root / "index.html").write_text(_index_html(data, rows), encoding="utf-8")
     (root / "SPEC.md").write_text(SPEC, encoding="utf-8")
     (root / "README.txt").write_text(README, encoding="utf-8")
-    if settings.is_sqlite:
+    if session.get_bind().dialect.name == "sqlite":
         (root / "database").mkdir()
         src = sqlite3.connect(session.get_bind().url.database)
         dst = sqlite3.connect(root / "database" / "docs.sqlite3")
@@ -213,7 +212,7 @@ def restore(root: Path) -> str:
         return f"restored from docs.json: {r.new} documents, {r.skipped} already there, {len(r.errors)} errors"
     for d in data["documents"]:
         for f in d["files"]:
-            dest = store / f["storage_key"]
+            dest = storage._path(f["storage_key"])  # the key from docs.json must stay inside the file storage
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(file_path(root, f), dest)
     if db_copy.exists() and settings.is_sqlite:
@@ -239,7 +238,10 @@ This folder is a complete backup and can be read without Docs.
 - checksums.sha256: check that nothing changed with `sha256sum -c checksums.sha256`.
 - SPEC.md: the exact format, for developers and language models.
 
-No passwords or keys are included.
+docs.json, index.* and files/ contain no passwords and no keys. The database copy (database/, SQLite only) is the
+whole database: it holds the password hashes (scrypt) of the people, the intake codes and the encrypted mailbox,
+source and AI-key secrets (useless without the installation's secret key, which is not in this set). Keep this
+folder as protected as the server itself.
 """
 
 SPEC = """# Docs backup format `docs-backup/1`
@@ -305,7 +307,9 @@ Meaning:
 - **Files**: `role: main` is the document (versions by `version`), `role: source` are the unchanged camera images behind a
   capture. Files are never re-encoded; `sha256` is of the exact bytes.
 - **Text** is for search only; `text_source` tells whether it is exact (`textlayer`) or recognised (`ocr`, `ai_ocr`).
-- Not included: passwords, keys, mailbox and source credentials, derived files (thumbnails, search index, embeddings).
+- Not in `docs.json`: passwords, keys, mailbox and source credentials, derived files (thumbnails, search index, embeddings).
+  The SQLite copy in `database/` is the complete database: password hashes, intake codes and encrypted secrets
+  (decryptable only with the installation's secret key, which no set contains). Protect the set like the server.
 
 ## Restore
 
@@ -393,12 +397,6 @@ class VerifyOut(s.BaseModel):
     problems: list[str]
 
 
-def _admin(ctx: Context) -> None:
-    from . import auth
-    u = ctx.session.get(auth.User, ctx.user_id) if ctx.user_id else None
-    if u is None or not u.is_admin:
-        raise CommandError("Only an administrator may do this.", 403)
-
 
 def _out(p: Path) -> BackupOut:
     try:
@@ -413,9 +411,8 @@ def _out(p: Path) -> BackupOut:
 
 
 @command("backup.create", "Make a backup set now (readable folder with originals, index.html, SPEC.md, checksums)",
-         input=BackupIn, output=BackupOut, method="POST", path="/backups", kind="write")
+         input=BackupIn, output=BackupOut, method="POST", path="/backups", kind="propose", admin=True)
 def create_cmd(ctx: Context, p: BackupIn) -> BackupOut:
-    _admin(ctx)
     from . import integrity
     from .service import audit
     if integrity.settings_of(ctx.session)["before_backup"]:
@@ -425,17 +422,15 @@ def create_cmd(ctx: Context, p: BackupIn) -> BackupOut:
     return _out(root)
 
 
-@command("backup.list", "Backup sets", input=s.Empty, output=BackupList, method="GET", path="/backups")
+@command("backup.list", "Backup sets", input=s.Empty, output=BackupList, method="GET", path="/backups", admin=True)
 def list_cmd(ctx: Context, p: s.Empty) -> BackupList:
-    _admin(ctx)
     base = backup_dir()
     return BackupList(items=[_out(x) for x in sorted(base.iterdir(), reverse=True) if (x / "docs.json").exists()] if base.exists() else [])
 
 
 @command("backup.verify", "Check a backup set (every checksum and every document file)", input=BackupNameIn, output=VerifyOut,
-         method="POST", path="/backups/{name}/verify")
+         method="POST", path="/backups/{name}/verify", admin=True)
 def verify_cmd(ctx: Context, p: BackupNameIn) -> VerifyOut:
-    _admin(ctx)
     root = backup_dir() / _name(p.name, 120)
     if not (root / "docs.json").exists():
         raise CommandError("Backup set not found.", 404)
@@ -445,9 +440,8 @@ def verify_cmd(ctx: Context, p: BackupNameIn) -> VerifyOut:
 
 @command("backup.restore", "Bring back every document of a set that is missing here (same ids, tags, text); nothing is "
          "overwritten or removed. Runs in the background like an import (see import.status)", input=BackupNameIn,
-         output=ImportJobOut, method="POST", path="/backups/{name}/restore", kind="write")
+         output=ImportJobOut, method="POST", path="/backups/{name}/restore", kind="write", admin=True, people_only=True)
 def restore_cmd(ctx: Context, p: BackupNameIn) -> ImportJobOut:
-    _admin(ctx)
     from . import importer
     root = backup_dir() / _name(p.name, 120)
     if not (root / "docs.json").exists():
