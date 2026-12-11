@@ -14,6 +14,7 @@ import re
 import socket
 import struct
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 
 from .config import settings
@@ -138,6 +139,45 @@ def _pdf_names(data: bytes) -> set[str]:
     return out
 
 
+_PDF_STREAM = re.compile(rb"(?<![A-Za-z])stream\r?\n")
+_PDF_OBJSTM_MAX = 50 * 1024 * 1024
+
+
+def _pdf_outside_streams(data: bytes) -> tuple[bytes, bool]:
+    """The PDF without the bodies of its streams, and whether every object stream could be read.
+
+    Stream bodies are images, fonts and page contents: binary data in which a name like /JS turns up by chance (a
+    phone scan of a few pages hits it often). Objects – and so actions like /JavaScript – only live outside streams or
+    inside object streams; those are inflated (FlateDecode) or kept as they are (no filter) and checked as well."""
+    parts, pos, readable = [], 0, True
+    while True:
+        mm = _PDF_STREAM.search(data, pos)
+        if mm is None:
+            parts.append(data[pos:])
+            break
+        head = data[pos:mm.start()]
+        parts.append(head)
+        end = data.find(b"endstream", mm.end())
+        if end < 0:  # damaged: check the rest as it is
+            parts.append(data[mm.start():])
+            break
+        dict_names = _pdf_names(head)
+        if "ObjStm" in dict_names:
+            body = data[mm.end():end]
+            filters = dict_names & {"FlateDecode", "Fl", "LZWDecode", "ASCII85Decode", "ASCIIHexDecode", "RunLengthDecode", "DCTDecode"}
+            if not filters:
+                parts.append(body)
+            elif filters <= {"FlateDecode", "Fl"}:
+                try:
+                    parts.append(zlib.decompressobj().decompress(body, _PDF_OBJSTM_MAX))
+                except zlib.error:
+                    readable = False
+            else:
+                readable = False
+        pos = end + len(b"endstream")
+    return b"\n".join(parts), readable
+
+
 _PDF_FILESPEC = re.compile(rb"/(?:UF|F)\s*\(([^()]{1,120})\)")
 
 
@@ -158,8 +198,44 @@ def _only_einvoice_xml(data: bytes) -> bool:
     return any(k in low for k in (b"factur-x", b"zugferd", b"xrechnung"))
 
 
+def _pdf_object_names(data: bytes) -> set[str] | None:
+    """Keys and name values of every object the PDF's cross-reference lists, objects inside object streams included
+    (pypdf). None when the file cannot be parsed."""
+    try:
+        from pypdf import PdfReader
+        from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject
+        reader = PdfReader(io.BytesIO(data), strict=False)
+        ids = {(n, g) for g, table in reader.xref.items() for n in table} | {(n, 0) for n in reader.xref_objStm}
+        out: set[str] = set()
+
+        def walk(o, depth=0):
+            if depth > 30:
+                return
+            if isinstance(o, NameObject):
+                out.add(str(o)[1:])
+            elif isinstance(o, DictionaryObject):
+                for k, v in o.items():
+                    out.add(str(k)[1:])
+                    walk(v, depth + 1)
+            elif isinstance(o, ArrayObject):
+                for v in o:
+                    walk(v, depth + 1)
+        walk(reader.trailer)
+        for n, g in list(ids)[:200_000]:
+            try:
+                walk(reader.get_object(IndirectObject(n, g, reader)))
+            except Exception:  # noqa: BLE001 – a broken object: the raw check still sees it
+                continue
+        return out
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _check_pdf(data: bytes, res: CheckResult) -> None:
-    names = _pdf_names(data)
+    skeleton, objstm_read = _pdf_outside_streams(data)
+    structured = _pdf_object_names(data)
+    # Names outside stream bodies, plus every object pypdf finds; a file pypdf cannot read is checked byte by byte.
+    names = _pdf_names(skeleton) | (structured if structured is not None else _pdf_names(data))
     seen = set()
     if "EmbeddedFile" in names and _only_einvoice_xml(data):
         names.discard("EmbeddedFile")
@@ -170,7 +246,7 @@ def _check_pdf(data: bytes, res: CheckResult) -> None:
             res.raise_to(SUSPICIOUS, tr(msg))
     if "OpenAction" in names and ("JavaScript" in names or "JS" in names or "Launch" in names):
         res.raise_to(SUSPICIOUS, tr("PDF runs an action when opened."))
-    if "ObjStm" in names and not seen:
+    if "ObjStm" in names and not objstm_read and not seen:
         # Objektströme sind normal, aber dort können Schlüsselwörter komprimiert versteckt sein; der Virenscanner prüft sie.
         res.findings.append(tr("PDF uses compressed object streams; keywords inside them are only checked by the virus scanner."))
     if "Encrypt" in names:

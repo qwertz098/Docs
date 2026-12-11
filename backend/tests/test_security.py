@@ -747,3 +747,29 @@ def test_regex_rules_are_limited(client):
     assert r.status_code == 400 and r.json()["code"] == "bad_regex"
     assert client.post(f"{API}/tags", json={"name": "Gut", "matching": "regex", "match": r"rechnung\s+nr"}).status_code == 200
 
+
+def _pdf(objects: list[bytes]) -> bytes:
+    """A PDF from numbered object bodies (1 = catalog) with a correct cross-reference table."""
+    out, offsets = b"%PDF-1.7\n", []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % n + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+
+
+def test_pdf_check_ignores_names_inside_binary_streams_but_finds_real_actions():
+    """A phone scan's JPEG data can contain the bytes '/JS' by chance: that is no JavaScript (found in the integration
+    run: every such scan went to quarantine). Real actions are still found, also behind a fake stream in a string."""
+    from app import filecheck
+    page = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << /Im 4 0 R >> >> >>"]
+    jpeg = b"\xff\xd8\xff\xe0" + b"\x14=\xcd/JS\x1dY\x87/Launch\x00/XFA\x93" * 50 + b"\xff\xd9"
+    image = b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB " \
+            b"/Filter /DCTDecode /Length %d >>\nstream\n" % len(jpeg) + jpeg + b"\nendstream"
+    assert filecheck.check(_pdf(page + [image]), "scan.pdf", "application/pdf").status == filecheck.CLEAN
+    js = [b"<< /Type /Catalog /Pages 2 0 R /OpenAction 5 0 R >>", *page[1:], b"(fake <</Length 5>> stream\n)",
+          b"<< /S /JavaScript /JS (app.alert(1)) >>", b"(endstream)"]
+    r = filecheck.check(_pdf(js), "x.pdf", "application/pdf")
+    assert r.status == filecheck.SUSPICIOUS and "PDF contains JavaScript." in r.reasons
