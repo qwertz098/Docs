@@ -8,9 +8,28 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def database_url(tmp_path) -> str:
+    """SQLite by default; DOCS_TEST_DATABASE_URL=postgresql://user:pw@host/db runs the same tests on PostgreSQL
+    (the schema `public` of that database is wiped before every test)."""
+    url = os.environ.get("DOCS_TEST_DATABASE_URL", "").strip()
+    if not url:
+        return f"sqlite:///{tmp_path / 'docs.sqlite3'}"
+    import re
+    from sqlalchemy import create_engine, text
+    url = re.sub(r"^postgres(?:ql)?(?:\+\w+)?://", "postgresql+pg8000://", url)
+    eng = create_engine(url)
+    with eng.begin() as c:
+        c.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+        c.execute(text("CREATE SCHEMA public"))
+    eng.dispose()
+    return url
+
+
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     from app.config import settings
+    url = database_url(tmp_path)
+    monkeypatch.setattr(settings, "database_url", url)
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     monkeypatch.setattr(settings, "storage_dir", tmp_path / "files")
     monkeypatch.setattr(settings, "secret_key", "test-secret")
@@ -19,9 +38,12 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "ocr", "off")
     from fastapi.testclient import TestClient
     from app.main import create_app
-    app = create_app(f"sqlite:///{tmp_path / 'docs.sqlite3'}", jobs=False)
+    app = create_app(url, jobs=False)
     with TestClient(app) as c:
         yield c
+    from app import db
+    if db.engine is not None:
+        db.engine.dispose()
 
 
 def pdf_with_text(text: str) -> bytes:

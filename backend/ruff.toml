@@ -1,0 +1,7 @@
+# Lint settings for the backend (`ruff check app tests`). Long lines are the house style of this code base.
+line-length = 200
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "B006", "B008"]
+ignore = ["E701", "E702", "E731", "B008"]

@@ -4,3 +4,5 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.sh  text eol=lf
+# Test fixtures stay byte for byte (MT940 uses CRLF)
+backend/tests/data/** -text

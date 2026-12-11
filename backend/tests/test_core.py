@@ -186,8 +186,10 @@ def test_backup_set_is_readable_and_verifiable(client, tmp_path, monkeypatch):
     r = client.post(f"{API}/backups", json={"label": "vor Update"}).json()
     root = tmp_path / "backups" / r["name"]
     assert r["documents"] == 1
-    for name in ("index.html", "index.csv", "docs.json", "SPEC.md", "README.txt", "checksums.sha256", "database/docs.sqlite3"):
+    from app.config import settings
+    for name in ("index.html", "index.csv", "docs.json", "SPEC.md", "README.txt", "checksums.sha256"):
         assert (root / name).exists(), name
+    assert (root / "database" / "docs.sqlite3").exists() == settings.is_sqlite  # the exact copy exists for SQLite only
     pdf = root / "files" / "Me" / "2026" / "2026-12-03_Stadtwerke Rechnung.pdf"
     assert pdf.read_bytes() == pdf_with_text("Rechnung Nr. 5 vom 03.12.2026 Gesamtbetrag 10,00 EUR")
     meta = json.loads((root / "docs.json").read_text())

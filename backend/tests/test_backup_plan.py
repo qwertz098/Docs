@@ -162,7 +162,7 @@ def test_restore_rebuilds_from_docs_json(client, tmp_path, monkeypatch):
     client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["Haus"]})
     r = client.post(f"{API}/backups", json={"label": ""}).json()
     root = tmp_path / "backups" / r["name"]
-    shutil.rmtree(root / "database")
+    shutil.rmtree(root / "database", ignore_errors=True)  # SQLite only
     sums = [l for l in (root / "checksums.sha256").read_text().splitlines() if "database/" not in l]
     (root / "checksums.sha256").write_text("\n".join(sums) + "\n")
     # an empty second installation

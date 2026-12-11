@@ -3,7 +3,7 @@
 secrets/
 
 # Local data (SQLite, file folder, backups)
-data/
+/data/
 *.sqlite
 *.sqlite3
 *.db
