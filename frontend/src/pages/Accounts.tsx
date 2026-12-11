@@ -9,7 +9,7 @@ import { fmtAmount, fmtDate, toast } from '../ui'
 import { HelpLink } from './Help'
 import { GiroCode } from './Payment'
 
-type Account = { id: string; name: string; iban: string; bic?: string | null; holder?: string | null; balance: number; bookings: number; unlinked: number; proposals: number; bank?: { name: string; place: string; bic?: string } | null }
+export type Account = { id: string; name: string; iban: string; bic?: string | null; holder?: string | null; balance?: number | null; balance_date?: string | null; bookings: number; unlinked: number; proposals: number; bank?: { name: string; place: string; bic?: string } | null }
 type LinkRow = { id: string; state: string; score: number; reasons: string[]; document_id: string; title: string; amount?: number | null }
 type Booking = { id: string; booking_date: string; amount: number; currency: string; name?: string | null; iban?: string | null; purpose?: string | null; status: string; links: LinkRow[] }
 type Candidate = { document_id: string; title: string; name: string; iban?: string | null; bic?: string | null; amount?: number | null; purpose: string; due_date?: string | null; prepared?: string | null;
@@ -40,7 +40,7 @@ function LinkPicker({ booking, onDone }: { booking: Booking; onDone: () => void 
   )
 }
 
-function Bookings({ acc, reload }: { acc: Account; reload: () => void }) {
+export function Bookings({ acc, reload }: { acc: Account; reload: () => void }) {
   const [filter, setFilter] = useState(acc.proposals ? 'proposed' : 'all')
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<Booking[]>([])
@@ -90,7 +90,7 @@ function Bookings({ acc, reload }: { acc: Account; reload: () => void }) {
   )
 }
 
-function Transfers({ accounts }: { accounts: Account[] }) {
+export function Transfers({ accounts }: { accounts: Account[] }) {
   const [cands, setCands] = useState<Candidate[]>([])
   const [pick, setPick] = useState<Record<string, Candidate & { on: boolean }>>({})
   const [acc, setAcc] = useState(accounts[0]?.id ?? '')
@@ -203,7 +203,7 @@ export function AccountsPage() {
             <button key={a.id} className={`card acc ${a.id === sel ? 'sel' : ''}`} onClick={() => setSel(a.id)}>
               <b>{a.name}</b>
               <span className="mono small muted">{a.iban.replace(/(.{4})/g, '$1 ')}</span>
-              <span className="balance">{money(a.balance)} EUR</span>
+              <span className="balance">{a.balance != null ? `${money(a.balance)} EUR` : '—'}</span>
               <span className="small muted">{t('bankStats', a.bookings, a.unlinked, a.proposals)}</span>
             </button>
           ))}

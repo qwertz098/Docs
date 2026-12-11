@@ -8,7 +8,7 @@ import { StackPage } from './pages/Stack'
 import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
 import { SettingsPage } from './pages/Settings'
-import { AccountsPage } from './pages/Accounts'
+import { ContractsPage } from './pages/Contracts'
 import { TasksPage } from './pages/Tasks'
 import { HelpPage } from './pages/Help'
 import { CapturePage } from './pages/Capture'
@@ -74,9 +74,9 @@ function SearchBox() {
 }
 
 const MORE: [string, Key, string][] = [
-  ['/help', 'help', 'M12 18h.01M9 9a3 3 0 116 0c0 2-3 2-3 5'],
   ['/accounts', 'contractsNav', 'M3 10h18M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18M12 3l9 5H3z'],
-  ['/settings', 'settings', 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z']]
+  ['/settings', 'settings', 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z'],
+  ['/help', 'help', 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01']]
 
 const Icon = ({ d }: { d: string }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={d} /></svg>
 
@@ -168,7 +168,7 @@ function Shell() {
           <Route path="/settings/:tab" element={<SettingsPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/ask" element={<Navigate to="/documents" replace />} />
-          <Route path="/accounts" element={<AccountsPage />} />
+          <Route path="/accounts" element={<ContractsPage />} />
           <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
           <Route path="/sources" element={<Navigate to="/settings/sources" replace />} />
         </Routes>
@@ -181,7 +181,7 @@ function Shell() {
         <button className={`more-btn ${moreActive ? 'active' : ''}`} aria-expanded={more} onClick={() => setMore(!more)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" />{t('more')}</button>
       </nav>
       {more && (
-        <div className="sheet-bg" onClick={() => setMore(false)}>
+        <div className="sheet-bg more" onClick={() => setMore(false)}>
           <nav className="sheet" aria-label={t('more')} onClick={e => e.stopPropagation()}>
             {MORE.map(([to, label, d]) => (
               <NavLink key={to} to={to} onClick={() => setMore(false)} className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={d} /><span>{t(label)}</span></NavLink>
