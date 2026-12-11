@@ -1,22 +1,57 @@
-# Caddy in front of Docs (Compose profile "caddy"). Certificates come from Let's Encrypt by themselves.
+# Caddy in front of Docs (Compose profile "caddy"). Nothing to edit here: the sites are switched on and filled in from
+# .env (DOCS_LAN_SITE, DOCS_PUBLIC_SITE, DOCS_INTAKE_SITE, DOCS_FORWARD_AUTH and the host names), see compose.yaml and
+# Help › "Reachable from outside". Public sites get certificates from Let's Encrypt by themselves; the home-network
+# site uses Caddy's own certificate authority (tls internal).
 
-# Public: only the intake port (scans and files go in, nothing can be seen). DNS: in.docs.example.com → this machine.
-{$DOCS_INTAKE_HOST:in.docs.example.com} {
-	encode zstd gzip
-	request_body {
-		max_size 100MB
-	}
-	reverse_proxy intake:8091
+{
+	# The container cannot (and need not) add its own root certificate to a system store; devices get it by hand.
+	skip_install_trust
 }
 
-# The app itself, for the home network only (and over the VPN). Caddy's own certificate authority; addresses from
-# outside get 403. Leave this block out if you open Docs by http://<machine>:8090 at home.
-{$DOCS_LAN_HOST:docs.home.arpa} {
-	tls internal
-	@outside not remote_ip private_ranges
-	respond @outside 403
-	request_body {
-		max_size 200MB
-	}
-	reverse_proxy docs:8080
+# --- Forward auth: who may reach the app when it is public (DOCS_FORWARD_AUTH) -----------------------------------
+# The headers Remote-User, Remote-Name, Remote-Email and Remote-Groups are always taken from the sign-in service's
+# answer; whatever a client sends under these names is removed first (the other sites remove them too). Docs
+# (DOCS_AUTH_PROXY) trusts them only from this proxy's fixed address.
+
+# No sign-in service: the public app is refused instead of being published with the local login only.
+(forward_auth_off) {
+	respond "Docs is published to the internet only behind a sign-in service: set DOCS_FORWARD_AUTH (authelia or authentik)." 503
 }
+
+# Authelia (profile "authelia"): its portal is DOCS_AUTH_HOST, see sites/auth-authelia.caddy.
+(forward_auth_authelia) {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+	}
+}
+
+# Authentik (as in the Werkbank): its outpost at DOCS_AUTHENTIK_URL. Authentik's header names are mapped to the ones
+# Docs reads, and its group separator "|" becomes ",".
+(forward_auth_authentik) {
+	reverse_proxy /outpost.goauthentik.io/* {$DOCS_AUTHENTIK_URL}
+	forward_auth {$DOCS_AUTHENTIK_URL} {
+		uri /outpost.goauthentik.io/auth/caddy
+		copy_headers X-Authentik-Username>Remote-User X-Authentik-Groups>Remote-Groups X-Authentik-Email>Remote-Email X-Authentik-Name>Remote-Name
+		trusted_proxies private_ranges
+	}
+	request_header Remote-Groups "|" ","
+}
+
+# Public sites only: browsers remember to use https for a year.
+(public) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+# --- Sites ------------------------------------------------------------------------------------------------------
+# The app in the home network (login card): on (default) | off
+import sites/lan-{$DOCS_LAN_SITE:on}.caddy
+# The app on the internet, behind the sign-in service: on | off (default)
+import sites/public-{$DOCS_PUBLIC_SITE:off}.caddy
+# The intake port on the internet: on | off (default)
+import sites/intake-{$DOCS_INTAKE_SITE:off}.caddy
+# The sign-in portal, when it runs in this stack: authelia | off (default; Authentik runs in its own stack)
+import sites/auth-{$DOCS_FORWARD_AUTH:off}.caddy
