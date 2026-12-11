@@ -9,11 +9,20 @@ Unter [Verträge & Konten](/accounts) sammelt Docs, was zu einem Vertrag gehört
 ## Konten
 Konten sind Verträge der Art „Konto“. Ihr Stand ist der **letzte bekannte Kontostand** laut Auszug. Buchungen aus **Kontoauszugsdateien** (CAMT.053/052, MT940, CSV aus dem Online-Banking). Docs verbindet sich nie mit einer Bank.
 
-- Nach dem Import schlägt Docs vor, welche Buchung zu welcher offenen Rechnung gehört (Betrag, Rechnungsnummer, IBAN, Name, Datum). **Nur Vorschläge:** du bestätigst, dann ist die Rechnung bezahlt.
+- Nach dem Import schlägt Docs vor, welche Buchung zu welcher offenen Rechnung gehört (Betrag und Währung, Rechnungsnummer, Zahlungsreferenz, IBAN, Name, Datum). **Nur Vorschläge:** du bestätigst, dann ist die Rechnung bezahlt.
 - „Ohne Beleg“ zeigt Buchungen, zu denen eine Quittung fehlt; verknüpfen oder als „braucht keinen Beleg“ markieren.
-- **Überweisen:** offene Rechnungen anhaken, prüfen, Datei **pain.001** erzeugen und im Online-Banking hochladen.
-- **GiroCode:** neben jeder offenen Rechnung ein QR-Code für die Banking-App.
-- **IBAN-Prüfung:** Prüfziffer, Länge, Bank (bei deutschen IBANs aus der Bankleitzahlendatei der Bundesbank – die TXT-Datei von bundesbank.de, die ein Administrator unter [Einstellungen › Bankleitzahlen](/settings/bank-codes) hochlädt; ohne sie werden IBANs trotzdem geprüft, nur Bankname und BIC fehlen) und deine Historie – Docs warnt, wenn ein bekannter Partner plötzlich eine neue IBAN hat. Die echte Empfängerüberprüfung macht deine Bank.
+- **Überweisen:** offene Rechnungen anhaken, prüfen, Datei **pain.001** erzeugen und im Online-Banking hochladen. SEPA-Dateien gibt es **nur in Euro**.
+- **QR-Code** neben jeder offenen Rechnung für die Banking-App: der **GiroCode** für Zahlungen in Euro, die **Schweizer QR-Rechnung** für CHF oder EUR an eine IBAN aus der Schweiz oder Liechtenstein (Adresse des Empfängers und QR- oder RF-Referenz einmal an der Rechnung eintragen). **QR-Code lesen** übernimmt eine QR-Rechnung oder einen GiroCode, der auf der gescannten Rechnung steht, in die Zahlungsbox.
+- **IBAN-Prüfung** für alle IBAN-Länder, offline: Länge, Aufbau und Prüfziffern; für 13 Länder (z. B. Frankreich, Italien, Spanien, Belgien, Polen) auch die Prüfziffer der Kontonummer. Bankname und BIC kommen aus dem eingebauten Bankverzeichnis (Deutschland, Österreich, Schweiz, Frankreich, Italien, Spanien, Niederlande, Belgien, Großbritannien und weitere). Für deutsche IBANs kann ein Administrator unter [Einstellungen › Bankleitzahlen](/settings/bank-codes) die Bankleitzahlendatei der Bundesbank hochladen (TXT von bundesbank.de); sie hat Vorrang und ergänzt den Ort. Docs prüft außerdem deine Historie und warnt, wenn ein bekannter Partner plötzlich eine neue IBAN hat. Die echte Empfängerüberprüfung macht deine Bank.
+
+## Währungen
+Jedes Konto und jeder Vertrag hat eine **Währung** (EUR, CHF, GBP, …). Beträge erscheinen mit ihrer Währung im Format deiner Sprache. Buchungen behalten die Währung des Auszugs.
+
+## CSV von jeder Bank
+Jede Bank schreibt ihr CSV anders. Docs erkennt übliche Formate aus Deutschland, Österreich, der Schweiz, Frankreich, den Niederlanden, Italien und Spanien. Bei einem unbekannten Format zeigt es die ersten Zeilen und fragt einmal, welche Spalte Datum, Betrag (oder Soll und Haben), Name, IBAN, Verwendungszweck und Referenz ist, wie Datum und Betrag geschrieben sind, das Trennzeichen und die Kopfzeile. Docs **merkt sich die Spalten je Konto**; „CSV-Spalten vergessen“, wenn die Bank ihren Export ändert.
+
+## Land und Steuerjahr
+Unter [Einstellungen](/settings) › Land legst du fest, wo du deine Steuern erklärst (ohne Einstellung nimmt Docs es aus deiner Sprache). Die Ansichten „Steuer letztes Jahr“ und „Steuer dieses Jahr“ folgen seinem **Steuerjahr**: Großbritannien ab 6. April, Australien ab 1. Juli, Neuseeland, Indien und Hongkong ab 1. April, Südafrika ab 1. März, überall sonst das Kalenderjahr.
 `,"./de/ai.md":`# KI und Agent (Abo)
 
 Unter [Einstellungen › KI](/settings/ai) wählst du je Aufgabe einen Dienst: **Vorschläge, Fragen, Texterkennung, semantische Suche**.
@@ -288,11 +297,23 @@ Under [Contracts & accounts](/accounts) Docs collects what belongs to a contract
 
 Accounts are contracts of the kind "account". Their value is the **last known balance** from a statement. Bookings come from **statement files** (CAMT.053/052, MT940, CSV from online banking). Docs never connects to a bank.
 
-- After an import Docs proposes which booking belongs to which open invoice (amount, invoice number, IBAN, name, date). **Only proposals:** you confirm, then the invoice is paid.
+- After an import Docs proposes which booking belongs to which open invoice (amount and currency, invoice number, payment reference, IBAN, name, date). **Only proposals:** you confirm, then the invoice is paid.
 - "Without document" lists bookings that lack a receipt; link one or mark "needs no document".
-- **Transfer:** tick open invoices, check them, create a **pain.001** file and upload it to your online banking.
-- **GiroCode:** a QR code next to every open invoice for the banking app.
-- **IBAN check:** check digits, length, bank (for German IBANs from the Bundesbank bank code file – the TXT file from bundesbank.de, which an administrator uploads under [Settings › Bank codes](/settings/bank-codes); without it IBANs are still checked, only bank name and BIC are missing) and your history – Docs warns when a known correspondent suddenly has a new IBAN. The real payee check is done by your bank.
+- **Transfer:** tick open invoices, check them, create a **pain.001** file and upload it to your online banking. SEPA files are **euro only**.
+- **QR code** next to every open invoice for the banking app: the **GiroCode** for euro payments, the **Swiss QR-bill** for CHF or EUR to a Swiss or Liechtenstein IBAN (payee address and QR or RF reference are entered once at the invoice). **Read QR code** takes a QR-bill or GiroCode printed on the scanned invoice into the payment box.
+- **IBAN check** for all IBAN countries, offline: length, structure and check digits; for 13 countries (e.g. France, Italy, Spain, Belgium, Poland) also the check digit of the account number. Bank name and BIC come from the built-in bank directory (Germany, Austria, Switzerland, France, Italy, Spain, the Netherlands, Belgium, the UK and more). For German IBANs an administrator can upload the Bundesbank bank code file (TXT from bundesbank.de) under [Settings › Bank codes](/settings/bank-codes); it wins and adds the place. Docs also checks your history and warns when a known correspondent suddenly has a new IBAN. The real payee check is done by your bank.
+
+## Currencies
+
+Every account and contract has a **currency** (EUR, CHF, GBP, …). Amounts are shown with their currency in your language's format. Bookings keep the currency of the statement.
+
+## CSV from any bank
+
+Every bank writes its CSV differently. Docs recognises common layouts from Germany, Austria, Switzerland, France, the Netherlands, Italy and Spain. For an unknown layout it shows the first rows and asks once which column is the date, the amount (or debit and credit), the name, IBAN, purpose and reference, how dates and amounts are written, the delimiter and the header line. Docs **remembers the columns per account**; "Forget CSV columns" if the bank changes its export.
+
+## Country and tax year
+
+Under [Settings](/settings) › Country you set where you file your taxes (without a setting Docs takes it from your language). The views "Tax last year" and "Tax this year" follow its **tax year**: United Kingdom from 6 April, Australia from 1 July, New Zealand, India and Hong Kong from 1 April, South Africa from 1 March, everywhere else the calendar year.
 `,"./en/ai.md":`# AI and agent (subscription)
 
 Under [Settings › AI](/settings/ai) you choose a service per job: **suggestions, questions, text recognition, semantic search**.
@@ -565,13 +586,25 @@ En [Contratos y cuentas](/accounts) Docs reúne lo que pertenece a un contrato: 
 
 ## Cuentas
 
-Las cuentas son contratos de la clase «cuenta». Su valor es el **último saldo conocido** de un extracto. Los movimientos vienen de **archivos de extractos** (CAMT.053/052, MT940, CSV de la banca online). Docs nunca se conecta a un banco.
+Las cuentas son contratos del tipo «cuenta». Su valor es el **último saldo conocido** según un extracto. Los movimientos vienen de **ficheros de extracto** (CAMT.053/052, MT940, CSV de la banca online). Docs nunca se conecta a un banco.
 
-- Después de una importación, Docs propone qué movimiento corresponde a qué factura pendiente (importe, número de factura, IBAN, nombre, fecha). **Solo son propuestas:** tú confirmas y entonces la factura queda pagada.
-- «Sin documento» muestra los movimientos a los que les falta un justificante; vincula uno o márcalo como «No necesita documento».
-- **Transferencia:** marca las facturas pendientes, revísalas, crea un archivo **pain.001** y súbelo a tu banca online.
-- **GiroCode:** un código QR junto a cada factura pendiente para la app del banco.
-- **Comprobación del IBAN:** dígitos de control, longitud, banco (para IBAN alemanes, del archivo de códigos bancarios del Bundesbank – el archivo TXT de bundesbank.de, que un administrador sube en [Ajustes › Códigos bancarios](/settings/bank-codes); sin él los IBAN se comprueban igual, solo faltan el nombre del banco y el BIC) y tu historial: Docs avisa cuando un remitente conocido tiene de repente un IBAN nuevo. La comprobación real del beneficiario la hace tu banco.
+- Tras una importación, Docs propone qué movimiento corresponde a qué factura abierta (importe y moneda, número de factura, referencia de pago, IBAN, nombre, fecha). **Solo propuestas:** tú confirmas y la factura queda pagada.
+- «Sin justificante» muestra movimientos sin recibo; vincula uno o márcalo como «no necesita justificante».
+- **Transferir:** marca facturas abiertas, revísalas, crea un fichero **pain.001** y súbelo a tu banca online. Los ficheros SEPA son **solo en euros**.
+- **Código QR** junto a cada factura abierta para la app bancaria: el **GiroCode** para pagos en euros, la **QR-factura suiza** para CHF o EUR a un IBAN de Suiza o Liechtenstein (la dirección del beneficiario y la referencia QR o RF se introducen una vez en la factura). **Leer código QR** lleva al bloque de pago una QR-factura o un GiroCode impreso en la factura escaneada.
+- **Comprobación del IBAN** para todos los países con IBAN, sin conexión: longitud, estructura y dígitos de control; en 13 países (p. ej. Francia, Italia, España, Bélgica, Polonia) también el dígito de control del número de cuenta. El nombre del banco y el BIC vienen del directorio bancario integrado (Alemania, Austria, Suiza, Francia, Italia, España, Países Bajos, Bélgica, Reino Unido y otros). Para IBAN alemanes, un administrador puede subir el fichero de códigos bancarios del Bundesbank (TXT de bundesbank.de) en [Ajustes › Códigos bancarios](/settings/bank-codes); prevalece y añade la localidad. Docs también revisa tu historial y avisa cuando un interlocutor conocido tiene de repente un IBAN nuevo. La verificación real del beneficiario la hace tu banco.
+
+## Monedas
+
+Cada cuenta y cada contrato tiene una **moneda** (EUR, CHF, GBP, …). Los importes se muestran con su moneda en el formato de tu idioma. Los movimientos conservan la moneda del extracto.
+
+## CSV de cualquier banco
+
+Cada banco escribe su CSV de forma distinta. Docs reconoce formatos habituales de Alemania, Austria, Suiza, Francia, Países Bajos, Italia y España. Ante un formato desconocido muestra las primeras filas y pregunta una vez qué columna es la fecha, el importe (o cargo y abono), el nombre, el IBAN, el concepto y la referencia, cómo se escriben fechas e importes, el separador y la línea de encabezado. Docs **recuerda las columnas por cuenta**; «Olvidar las columnas CSV» si el banco cambia su exportación.
+
+## País y año fiscal
+
+En [Ajustes](/settings) › País indicas dónde declaras tus impuestos (sin ajuste, Docs lo toma de tu idioma). Las vistas «Impuestos del año pasado» e «Impuestos de este año» siguen su **año fiscal**: Reino Unido desde el 6 de abril, Australia desde el 1 de julio, Nueva Zelanda, India y Hong Kong desde el 1 de abril, Sudáfrica desde el 1 de marzo, en el resto el año natural.
 `,"./es/ai.md":`# IA y agente (suscripción)
 
 En [Ajustes › IA](/settings/ai) eliges un servicio para cada tarea: **sugerencias, preguntas, reconocimiento de texto, búsqueda semántica**.
@@ -844,13 +877,25 @@ Sous [Contrats et comptes](/accounts), Docs rassemble ce qui appartient à un co
 
 ## Comptes
 
-Les comptes sont des contrats de type «\xA0compte\xA0». Leur valeur est le **dernier solde connu** d’après un relevé. Les opérations proviennent des **fichiers de relevé** (CAMT.053/052, MT940, CSV de la banque en ligne). Docs ne se connecte jamais à une banque.
+Les comptes sont des contrats de type « compte ». Leur valeur est le **dernier solde connu** d’après un relevé. Les opérations proviennent de **fichiers de relevé** (CAMT.053/052, MT940, CSV de la banque en ligne). Docs ne se connecte jamais à une banque.
 
-- Après un import, Docs propose quelle opération correspond à quelle facture ouverte (montant, numéro de facture, IBAN, nom, date). **Ce ne sont que des propositions\xA0:** vous confirmez, et la facture est alors payée.
-- «\xA0Sans justificatif\xA0» liste les opérations auxquelles il manque un justificatif\xA0; liez-en un ou marquez «\xA0Pas besoin de justificatif\xA0».
-- **Virement\xA0:** cochez les factures ouvertes, vérifiez-les, créez un fichier **pain.001** et importez-le dans votre banque en ligne.
-- **GiroCode\xA0:** un QR code à côté de chaque facture ouverte, pour l’app bancaire.
-- **Contrôle de l’IBAN\xA0:** clé de contrôle, longueur, banque (pour les IBAN allemands, d’après le fichier des codes bancaires de la Bundesbank – le fichier TXT de bundesbank.de, qu’un administrateur téléverse sous [Paramètres › Codes bancaires](/settings/bank-codes) ; sans lui, les IBAN sont tout de même contrôlés, seuls le nom de la banque et le BIC manquent) et votre historique – Docs vous avertit quand un correspondant connu a soudain un nouvel IBAN. La vraie vérification du bénéficiaire est faite par votre banque.
+- Après un import, Docs propose quelle opération correspond à quelle facture ouverte (montant et devise, numéro de facture, référence de paiement, IBAN, nom, date). **Uniquement des propositions :** vous confirmez, puis la facture est payée.
+- « Sans justificatif » liste les opérations sans reçu ; liez-en un ou marquez « n’a pas besoin de justificatif ».
+- **Virement :** cochez des factures ouvertes, vérifiez-les, créez un fichier **pain.001** et chargez-le dans votre banque en ligne. Les fichiers SEPA sont **uniquement en euros**.
+- **Code QR** à côté de chaque facture ouverte pour l’application bancaire : le **GiroCode** pour les paiements en euros, la **QR-facture suisse** pour CHF ou EUR vers un IBAN suisse ou liechtensteinois (adresse du bénéficiaire et référence QR ou RF saisies une fois sur la facture). **Lire le code QR** reprend dans le bloc de paiement une QR-facture ou un GiroCode imprimé sur la facture scannée.
+- **Vérification de l’IBAN** pour tous les pays IBAN, hors ligne : longueur, structure et chiffres de contrôle ; pour 13 pays (p. ex. France, Italie, Espagne, Belgique, Pologne) aussi la clé du numéro de compte. Le nom de la banque et le BIC proviennent de l’annuaire bancaire intégré (Allemagne, Autriche, Suisse, France, Italie, Espagne, Pays-Bas, Belgique, Royaume-Uni et d’autres). Pour les IBAN allemands, un administrateur peut charger le fichier des codes bancaires de la Bundesbank (TXT de bundesbank.de) sous [Réglages › Codes bancaires](/settings/bank-codes) ; il prime et ajoute la localité. Docs vérifie aussi votre historique et avertit quand un correspondant connu a soudain un nouvel IBAN. La vraie vérification du bénéficiaire est faite par votre banque.
+
+## Devises
+
+Chaque compte et chaque contrat a une **devise** (EUR, CHF, GBP, …). Les montants s’affichent avec leur devise au format de votre langue. Les opérations gardent la devise du relevé.
+
+## CSV de n’importe quelle banque
+
+Chaque banque écrit son CSV différemment. Docs reconnaît les formats courants d’Allemagne, d’Autriche, de Suisse, de France, des Pays-Bas, d’Italie et d’Espagne. Pour un format inconnu, il affiche les premières lignes et demande une fois quelle colonne est la date, le montant (ou débit et crédit), le nom, l’IBAN, le libellé et la référence, comment dates et montants sont écrits, le séparateur et la ligne d’en-tête. Docs **mémorise les colonnes par compte** ; « Oublier les colonnes CSV » si la banque change son export.
+
+## Pays et année fiscale
+
+Sous [Réglages](/settings) › Pays, vous indiquez où vous déclarez vos impôts (sans réglage, Docs le déduit de votre langue). Les vues « Impôts année dernière » et « Impôts cette année » suivent son **année fiscale** : Royaume-Uni à partir du 6 avril, Australie à partir du 1er juillet, Nouvelle-Zélande, Inde et Hong Kong à partir du 1er avril, Afrique du Sud à partir du 1er mars, partout ailleurs l’année civile.
 `,"./fr/ai.md":`# IA et agent (abonnement)
 
 Sous [Paramètres › IA](/settings/ai), vous choisissez un service pour chaque tâche\xA0: **suggestions, questions, reconnaissance de texte, recherche sémantique**.
@@ -1123,13 +1168,25 @@ In [Contratti e conti](/accounts) Docs raccoglie ciò che appartiene a un contra
 
 ## Conti
 
-I conti sono contratti di tipo "conto". Il loro valore è l'**ultimo saldo noto** da un estratto conto. I movimenti arrivano dai **file degli estratti conto** (CAMT.053/052, MT940, CSV dall'home banking). Docs non si collega mai a una banca.
+I conti sono contratti di tipo «conto». Il loro valore è l’**ultimo saldo noto** da un estratto. I movimenti provengono da **file di estratto conto** (CAMT.053/052, MT940, CSV dall’home banking). Docs non si collega mai a una banca.
 
-- Dopo un'importazione Docs propone quale movimento appartiene a quale fattura aperta (importo, numero di fattura, IBAN, nome, data). **Solo proposte:** tu confermi, poi la fattura risulta pagata.
-- "Senza documento" elenca i movimenti a cui manca una ricevuta; collegane una o segna "Non serve un documento".
-- **Bonifico:** spunta le fatture aperte, verificale, crea un file **pain.001** e caricalo nel tuo home banking.
-- **GiroCode:** un codice QR accanto a ogni fattura aperta per l'app della banca.
-- **Controllo IBAN:** cifre di controllo, lunghezza, banca (per gli IBAN tedeschi dal file dei codici bancari della Bundesbank – il file TXT di bundesbank.de, che un amministratore carica in [Impostazioni › Codici bancari](/settings/bank-codes); senza di esso gli IBAN vengono comunque controllati, mancano solo nome della banca e BIC) e la tua cronologia – Docs avvisa quando un corrispondente noto ha all'improvviso un nuovo IBAN. La vera verifica del beneficiario la fa la tua banca.
+- Dopo un’importazione Docs propone quale movimento appartiene a quale fattura aperta (importo e valuta, numero di fattura, riferimento di pagamento, IBAN, nome, data). **Solo proposte:** tu confermi, poi la fattura risulta pagata.
+- «Senza documento» elenca i movimenti senza ricevuta; collegane una o segna «non serve documento».
+- **Bonifico:** spunta le fatture aperte, controllale, crea un file **pain.001** e caricalo nell’home banking. I file SEPA sono **solo in euro**.
+- **Codice QR** accanto a ogni fattura aperta per l’app della banca: il **GiroCode** per i pagamenti in euro, la **QR-fattura svizzera** per CHF o EUR verso un IBAN svizzero o del Liechtenstein (indirizzo del beneficiario e riferimento QR o RF si inseriscono una volta sulla fattura). **Leggi codice QR** porta nel riquadro di pagamento una QR-fattura o un GiroCode stampato sulla fattura scansionata.
+- **Verifica IBAN** per tutti i paesi IBAN, offline: lunghezza, struttura e cifre di controllo; per 13 paesi (ad es. Francia, Italia, Spagna, Belgio, Polonia) anche il carattere di controllo del numero di conto. Nome della banca e BIC provengono dall’elenco bancario integrato (Germania, Austria, Svizzera, Francia, Italia, Spagna, Paesi Bassi, Belgio, Regno Unito e altri). Per gli IBAN tedeschi un amministratore può caricare il file dei codici bancari della Bundesbank (TXT da bundesbank.de) in [Impostazioni › Codici bancari](/settings/bank-codes); prevale e aggiunge la località. Docs controlla anche il tuo storico e avvisa quando un corrispondente noto ha improvvisamente un nuovo IBAN. La vera verifica del beneficiario la fa la tua banca.
+
+## Valute
+
+Ogni conto e ogni contratto ha una **valuta** (EUR, CHF, GBP, …). Gli importi sono mostrati con la loro valuta nel formato della tua lingua. I movimenti mantengono la valuta dell’estratto.
+
+## CSV di qualsiasi banca
+
+Ogni banca scrive il suo CSV in modo diverso. Docs riconosce i formati comuni di Germania, Austria, Svizzera, Francia, Paesi Bassi, Italia e Spagna. Per un formato sconosciuto mostra le prime righe e chiede una volta quale colonna è la data, l’importo (o addebito e accredito), il nome, l’IBAN, la causale e il riferimento, come sono scritti date e importi, il separatore e la riga di intestazione. Docs **ricorda le colonne per conto**; «Dimentica le colonne CSV» se la banca cambia la sua esportazione.
+
+## Paese e anno fiscale
+
+In [Impostazioni](/settings) › Paese indichi dove presenti la dichiarazione dei redditi (senza impostazione Docs lo ricava dalla lingua). Le viste «Tasse anno scorso» e «Tasse quest’anno» seguono il suo **anno fiscale**: Regno Unito dal 6 aprile, Australia dal 1° luglio, Nuova Zelanda, India e Hong Kong dal 1° aprile, Sudafrica dal 1° marzo, altrove l’anno solare.
 `,"./it/ai.md":`# IA e agente (abbonamento)
 
 In [Impostazioni › IA](/settings/ai) scegli un servizio per ogni compito: **suggerimenti, domande, riconoscimento del testo, ricerca semantica**.
@@ -1402,13 +1459,25 @@ I flussi di lavoro sono una cassetta degli attrezzi: **quando** succede qualcosa
 
 ## 口座
 
-口座は種類が「口座」の契約です。その値は明細書から得た **最新の残高** です。取引は **明細書ファイル**（CAMT.053/052、MT940、オンラインバンキングの CSV）から取り込みます。Docs が銀行に接続することはありません。
+口座は種類「口座」の契約です。その値は明細書による**最後に分かっている残高**です。取引は**明細ファイル**（オンラインバンキングの CAMT.053/052、MT940、CSV）から取り込みます。Docs が銀行に接続することはありません。
 
-- 取り込み後、Docs はどの取引がどの未払いの請求書に対応するかを提案します（金額、請求書番号、IBAN、名前、日付）。**提案のみです:** あなたが確定すると、請求書が支払済みになります。
-- 「文書なし」には、領収書のない取引が一覧表示されます。文書をリンクするか、「文書不要」にしてください。
-- **振込:** 未払いの請求書にチェックを付けて確認し、**pain.001** ファイルを作成して、オンラインバンキングにアップロードします。
-- **GiroCode:** 未払いの請求書ごとに、バンキングアプリ用の QR コードが表示されます。
-- **IBAN チェック:** チェックディジット、桁数、銀行（ドイツの IBAN はドイツ連邦銀行の銀行コードファイルから。bundesbank.de の TXT ファイルを管理者が [設定 › 銀行コード](/settings/bank-codes) でアップロードします。ファイルがなくても IBAN はチェックされ、銀行名と BIC だけが表示されません）、過去の履歴を確認します – 既知の取引先の IBAN が突然変わった場合、Docs が警告します。実際の受取人確認は銀行が行います。
+- 取り込み後、Docs はどの取引がどの未払い請求書に当たるかを提案します（金額と通貨、請求書番号、支払参照番号、IBAN、名前、日付）。**提案だけです：** あなたが確認すると、請求書は支払済みになります。
+- 「証憑なし」は領収書が欠けている取引を一覧します。証憑をリンクするか、「証憑不要」にします。
+- **振込：** 未払いの請求書にチェックを入れて確認し、**pain.001** ファイルを作ってオンラインバンキングにアップロードします。SEPA ファイルは**ユーロのみ**です。
+- 未払いの請求書ごとに銀行アプリ用の **QR コード**：ユーロの支払いには **GiroCode**、スイスまたはリヒテンシュタインの IBAN への CHF・EUR の支払いには**スイス QR 請求書**（受取人の住所と QR または RF 参照番号は請求書で一度入力）。**QR コードを読む** で、スキャンした請求書に印刷された QR 請求書や GiroCode を支払い欄に取り込めます。
+- **IBAN チェック**はすべての IBAN 対応国についてオフラインで行います：長さ、構成、チェックディジット。13 か国（フランス、イタリア、スペイン、ベルギー、ポーランドなど）では口座番号のチェックディジットも検査します。銀行名と BIC は内蔵の銀行ディレクトリ（ドイツ、オーストリア、スイス、フランス、イタリア、スペイン、オランダ、ベルギー、英国ほか）から取得します。ドイツの IBAN については、管理者が[設定 › 銀行コード](/settings/bank-codes)でドイツ連邦銀行の銀行コードファイル（bundesbank.de の TXT）をアップロードできます。こちらが優先され、所在地も加わります。Docs は履歴も確認し、既知の取引先の IBAN が突然変わったときに警告します。本当の受取人確認は銀行が行います。
+
+## 通貨
+
+すべての口座と契約に**通貨**（EUR、CHF、GBP など）があります。金額は通貨付きで、使用言語の書式で表示されます。取引は明細書の通貨を保ちます。
+
+## どの銀行の CSV でも
+
+CSV の形式は銀行ごとに異なります。Docs はドイツ、オーストリア、スイス、フランス、オランダ、イタリア、スペインの一般的な形式を認識します。未知の形式では最初の行を表示し、どの列が日付、金額（または出金と入金）、名前、IBAN、摘要、参照番号か、日付と金額の書き方、区切り文字、見出し行を一度だけ尋ねます。Docs は**口座ごとに列を記憶**します。銀行が出力形式を変えたら「CSV の列を忘れる」を選んでください。
+
+## 国と課税年度
+
+[設定](/settings) › 国 で税金を申告する国を設定します（未設定なら言語から判断します）。ビュー「昨年の税金」「今年の税金」はその国の**課税年度**に従います：英国は 4 月 6 日から、オーストラリアは 7 月 1 日から、ニュージーランド、インド、香港は 4 月 1 日から、南アフリカは 3 月 1 日から、それ以外は暦年です。
 `,"./ja/ai.md":`# AI とエージェント（サブスクリプション）
 
 [設定 › AI](/settings/ai) では、用途ごとにサービスを選びます: **候補、質問、文字認識、意味検索**。
@@ -1681,13 +1750,25 @@ Docs はあなたの紙の書類とファイルを保管します。新しいも
 
 ## 账户
 
-账户是种类为“账户”的合同。它的数值是对账单中的**最近已知余额**。交易来自**对账单文件**（CAMT.053/052、MT940、网上银行导出的 CSV）。Docs 从不连接银行。
+账户是类型为“账户”的合同。它的值是对账单中**最后已知的余额**。交易记录来自**对账单文件**（网上银行导出的 CAMT.053/052、MT940、CSV）。Docs 从不连接银行。
 
-- 导入后，Docs 会提议哪笔交易对应哪张未付发票（金额、发票号、IBAN、名称、日期）。**只是提议：** 由你确认，发票随后标为已付款。
-- “无文档”列出缺少收据的交易；关联一份文档，或标记为“无需文档”。
-- **转账：** 勾选未付发票，核对后创建 **pain.001** 文件，上传到你的网上银行。
-- **GiroCode：** 每张未付发票旁都有一个供银行应用扫描的二维码。
-- **IBAN 检查：** 校验位、长度、银行（德国 IBAN 依据德国联邦银行的银行代码文件——即 bundesbank.de 提供的 TXT 文件，由管理员在 [设置 › 银行代码](/settings/bank-codes) 中上传；没有该文件时 IBAN 仍会检查，只是缺少银行名称和 BIC）以及你的历史记录——当已知往来方突然使用新的 IBAN 时，Docs 会发出警告。真正的收款人核验由你的银行完成。
+- 导入后，Docs 会提议哪笔交易对应哪张未付发票（金额和币种、发票号、付款参考号、IBAN、名称、日期）。**只是提议：**你确认后，发票才算已付。
+- “无凭证”列出缺少收据的交易；可关联一张，或标记为“不需要凭证”。
+- **转账：**勾选未付发票，核对后生成 **pain.001** 文件，上传到网上银行。SEPA 文件**仅支持欧元**。
+- 每张未付发票旁都有供银行应用扫描的**二维码**：欧元付款用 **GiroCode**；向瑞士或列支敦士登 IBAN 支付 CHF 或 EUR 用**瑞士 QR 账单**（收款人地址和 QR 或 RF 参考号只需在发票上填写一次）。**读取二维码**可把扫描发票上印刷的 QR 账单或 GiroCode 读入付款框。
+- **IBAN 检查**覆盖所有 IBAN 国家，离线进行：长度、结构和校验位；对 13 个国家（如法国、意大利、西班牙、比利时、波兰）还检查账号的校验位。银行名称和 BIC 来自内置银行目录（德国、奥地利、瑞士、法国、意大利、西班牙、荷兰、比利时、英国等）。对德国 IBAN，管理员可在[设置 › 银行代码](/settings/bank-codes)上传德国联邦银行的银行代码文件（来自 bundesbank.de 的 TXT）；它优先并补充所在地。Docs 还会检查你的历史记录，当熟悉的往来方突然换了新 IBAN 时发出警告。真正的收款人核验由你的银行完成。
+
+## 币种
+
+每个账户和合同都有**币种**（EUR、CHF、GBP……）。金额按你所用语言的格式连同币种显示。交易保留对账单中的币种。
+
+## 任意银行的 CSV
+
+每家银行的 CSV 都不一样。Docs 能识别德国、奥地利、瑞士、法国、荷兰、意大利和西班牙的常见格式。遇到未知格式时，它会显示前几行，并询问一次：哪一列是日期、金额（或借方和贷方）、名称、IBAN、用途和参考号，日期和金额的写法，分隔符和表头行。Docs **按账户记住这些列**；银行更改导出格式时，选择“忘记 CSV 列”。
+
+## 国家和纳税年度
+
+在[设置](/settings) › 国家中设定你报税的国家（未设置时，Docs 根据你的语言推断）。“去年税务”和“今年税务”视图遵循该国的**纳税年度**：英国从 4 月 6 日起，澳大利亚从 7 月 1 日起，新西兰、印度和香港从 4 月 1 日起，南非从 3 月 1 日起，其他地方均为日历年。
 `,"./zh/ai.md":`# AI 和代理（订阅）
 
 在 [设置 › AI](/settings/ai) 中，你可以为每项任务选择一个服务：**建议、提问、文字识别、语义搜索**。
