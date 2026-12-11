@@ -10,8 +10,20 @@ Under [Contracts & accounts](/accounts) Docs collects what belongs to a contract
 
 Accounts are contracts of the kind "account". Their value is the **last known balance** from a statement. Bookings come from **statement files** (CAMT.053/052, MT940, CSV from online banking). Docs never connects to a bank.
 
-- After an import Docs proposes which booking belongs to which open invoice (amount, invoice number, IBAN, name, date). **Only proposals:** you confirm, then the invoice is paid.
+- After an import Docs proposes which booking belongs to which open invoice (amount and currency, invoice number, payment reference, IBAN, name, date). **Only proposals:** you confirm, then the invoice is paid.
 - "Without document" lists bookings that lack a receipt; link one or mark "needs no document".
-- **Transfer:** tick open invoices, check them, create a **pain.001** file and upload it to your online banking.
-- **GiroCode:** a QR code next to every open invoice for the banking app.
-- **IBAN check:** check digits, length, bank (for German IBANs from the Bundesbank bank code file – the TXT file from bundesbank.de, which an administrator uploads under [Settings › Bank codes](/settings/bank-codes); without it IBANs are still checked, only bank name and BIC are missing) and your history – Docs warns when a known correspondent suddenly has a new IBAN. The real payee check is done by your bank.
+- **Transfer:** tick open invoices, check them, create a **pain.001** file and upload it to your online banking. SEPA files are **euro only**.
+- **QR code** next to every open invoice for the banking app: the **GiroCode** for euro payments, the **Swiss QR-bill** for CHF or EUR to a Swiss or Liechtenstein IBAN (payee address and QR or RF reference are entered once at the invoice). **Read QR code** takes a QR-bill or GiroCode printed on the scanned invoice into the payment box.
+- **IBAN check** for all IBAN countries, offline: length, structure and check digits; for 13 countries (e.g. France, Italy, Spain, Belgium, Poland) also the check digit of the account number. Bank name and BIC come from the built-in bank directory (Germany, Austria, Switzerland, France, Italy, Spain, the Netherlands, Belgium, the UK and more). For German IBANs an administrator can upload the Bundesbank bank code file (TXT from bundesbank.de) under [Settings › Bank codes](/settings/bank-codes); it wins and adds the place. Docs also checks your history and warns when a known correspondent suddenly has a new IBAN. The real payee check is done by your bank.
+
+## Currencies
+
+Every account and contract has a **currency** (EUR, CHF, GBP, …). Amounts are shown with their currency in your language's format. Bookings keep the currency of the statement.
+
+## CSV from any bank
+
+Every bank writes its CSV differently. Docs recognises common layouts from Germany, Austria, Switzerland, France, the Netherlands, Italy and Spain. For an unknown layout it shows the first rows and asks once which column is the date, the amount (or debit and credit), the name, IBAN, purpose and reference, how dates and amounts are written, the delimiter and the header line. Docs **remembers the columns per account**; "Forget CSV columns" if the bank changes its export.
+
+## Country and tax year
+
+Under [Settings](/settings) › Country you set where you file your taxes (without a setting Docs takes it from your language). The views "Tax last year" and "Tax this year" follow its **tax year**: United Kingdom from 6 April, Australia from 1 July, New Zealand, India and Hong Kong from 1 April, South Africa from 1 March, everywhere else the calendar year.

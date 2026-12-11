@@ -24,7 +24,19 @@ First release.
   desktop.
 - **Contracts & accounts:** account, loan, pension, insurance, savings with documents, deadlines and value history
   (values from text are proposals); statement files (CAMT.053/052, MT940, CSV); payment matching as proposals; SEPA
-  transfer files (pain.001); GiroCode; offline IBAN check with the Bundesbank bank code file and the own history.
+  transfer files (pain.001); GiroCode; offline IBAN check with the own history.
+- **European banking:** IBAN check for all 127 IBAN countries (length, structure, check digits; national check digits
+  of the account number for 13 countries) with a built-in bank directory for 46 countries (bank name, BIC; data of the
+  schwifty project, MIT); the Bundesbank bank code file stays optional and wins for German IBANs. CSV statements of
+  any bank: a column mapping per account (dates, amount or debit/credit or a debit/credit mark, currency, name, IBAN,
+  purpose, reference; date and number format, encoding, delimiter, header line), presets for German, Austrian, Swiss,
+  French, Dutch, Italian and Spanish exports, an unknown layout asks once with a preview and is remembered.
+  Currencies (ISO 4217) for accounts, bookings and contracts, amounts shown with their currency; pain.001 and the
+  GiroCode refuse other currencies than euro. Swiss QR-bill per invoice (CHF/EUR, QR and creditor references, the
+  code with the Swiss cross); payment QR codes (QR-bill, GiroCode) read from a scanned invoice (zxing-cpp,
+  Apache-2.0). Country setting (default from the language) with the tax year of the tax views (UK from 6 April,
+  Australia from 1 July, New Zealand, India and Hong Kong from 1 April, South Africa from 1 March). IBAN problems,
+  warnings and match reasons in English or German by the reader's language.
 - **Paper:** archive serial numbers, boxes, labels, destroy dates. **Workflows** as a toolbox (when – if – then,
   buttons). **Reminders** by e-mail, push, phone calendar (address valid for a year, renewable), Telegram, WhatsApp,
   ntfy, webhook.

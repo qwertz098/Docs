@@ -8,10 +8,22 @@ In [Contratti e conti](/accounts) Docs raccoglie ciò che appartiene a un contra
 
 ## Conti
 
-I conti sono contratti di tipo "conto". Il loro valore è l'**ultimo saldo noto** da un estratto conto. I movimenti arrivano dai **file degli estratti conto** (CAMT.053/052, MT940, CSV dall'home banking). Docs non si collega mai a una banca.
+I conti sono contratti di tipo «conto». Il loro valore è l’**ultimo saldo noto** da un estratto. I movimenti provengono da **file di estratto conto** (CAMT.053/052, MT940, CSV dall’home banking). Docs non si collega mai a una banca.
 
-- Dopo un'importazione Docs propone quale movimento appartiene a quale fattura aperta (importo, numero di fattura, IBAN, nome, data). **Solo proposte:** tu confermi, poi la fattura risulta pagata.
-- "Senza documento" elenca i movimenti a cui manca una ricevuta; collegane una o segna "Non serve un documento".
-- **Bonifico:** spunta le fatture aperte, verificale, crea un file **pain.001** e caricalo nel tuo home banking.
-- **GiroCode:** un codice QR accanto a ogni fattura aperta per l'app della banca.
-- **Controllo IBAN:** cifre di controllo, lunghezza, banca (per gli IBAN tedeschi dal file dei codici bancari della Bundesbank – il file TXT di bundesbank.de, che un amministratore carica in [Impostazioni › Codici bancari](/settings/bank-codes); senza di esso gli IBAN vengono comunque controllati, mancano solo nome della banca e BIC) e la tua cronologia – Docs avvisa quando un corrispondente noto ha all'improvviso un nuovo IBAN. La vera verifica del beneficiario la fa la tua banca.
+- Dopo un’importazione Docs propone quale movimento appartiene a quale fattura aperta (importo e valuta, numero di fattura, riferimento di pagamento, IBAN, nome, data). **Solo proposte:** tu confermi, poi la fattura risulta pagata.
+- «Senza documento» elenca i movimenti senza ricevuta; collegane una o segna «non serve documento».
+- **Bonifico:** spunta le fatture aperte, controllale, crea un file **pain.001** e caricalo nell’home banking. I file SEPA sono **solo in euro**.
+- **Codice QR** accanto a ogni fattura aperta per l’app della banca: il **GiroCode** per i pagamenti in euro, la **QR-fattura svizzera** per CHF o EUR verso un IBAN svizzero o del Liechtenstein (indirizzo del beneficiario e riferimento QR o RF si inseriscono una volta sulla fattura). **Leggi codice QR** porta nel riquadro di pagamento una QR-fattura o un GiroCode stampato sulla fattura scansionata.
+- **Verifica IBAN** per tutti i paesi IBAN, offline: lunghezza, struttura e cifre di controllo; per 13 paesi (ad es. Francia, Italia, Spagna, Belgio, Polonia) anche il carattere di controllo del numero di conto. Nome della banca e BIC provengono dall’elenco bancario integrato (Germania, Austria, Svizzera, Francia, Italia, Spagna, Paesi Bassi, Belgio, Regno Unito e altri). Per gli IBAN tedeschi un amministratore può caricare il file dei codici bancari della Bundesbank (TXT da bundesbank.de) in [Impostazioni › Codici bancari](/settings/bank-codes); prevale e aggiunge la località. Docs controlla anche il tuo storico e avvisa quando un corrispondente noto ha improvvisamente un nuovo IBAN. La vera verifica del beneficiario la fa la tua banca.
+
+## Valute
+
+Ogni conto e ogni contratto ha una **valuta** (EUR, CHF, GBP, …). Gli importi sono mostrati con la loro valuta nel formato della tua lingua. I movimenti mantengono la valuta dell’estratto.
+
+## CSV di qualsiasi banca
+
+Ogni banca scrive il suo CSV in modo diverso. Docs riconosce i formati comuni di Germania, Austria, Svizzera, Francia, Paesi Bassi, Italia e Spagna. Per un formato sconosciuto mostra le prime righe e chiede una volta quale colonna è la data, l’importo (o addebito e accredito), il nome, l’IBAN, la causale e il riferimento, come sono scritti date e importi, il separatore e la riga di intestazione. Docs **ricorda le colonne per conto**; «Dimentica le colonne CSV» se la banca cambia la sua esportazione.
+
+## Paese e anno fiscale
+
+In [Impostazioni](/settings) › Paese indichi dove presenti la dichiarazione dei redditi (senza impostazione Docs lo ricava dalla lingua). Le viste «Tasse anno scorso» e «Tasse quest’anno» seguono il suo **anno fiscale**: Regno Unito dal 6 aprile, Australia dal 1° luglio, Nuova Zelanda, India e Hong Kong dal 1° aprile, Sudafrica dal 1° marzo, altrove l’anno solare.

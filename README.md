@@ -50,9 +50,15 @@ Paperless-ngx and Papra.
 | ![Contracts and accounts](docs/screenshots/contracts.png) | ![Pension with history](docs/screenshots/pension.png) |
 | **Contracts & accounts**: account, loan, pension, insurance, savings, with their documents and deadlines. | **History** from the documents (balance, expected pension, remaining debt) – values from text are proposals. |
 | ![SEPA transfer](docs/screenshots/transfer.png) | ![Workflows](docs/screenshots/workflows.png) |
-| **Transfers**: tick open invoices, check, get a pain.001 file for your online banking. Docs never talks to a bank. | **Workflows** as a toolbox: when – and if – then; buttons like "Paid" on every fitting document. |
+| **Transfers**: tick open invoices, check, get a pain.001 file for your online banking. Docs never talks to a bank. Swiss invoices get a QR-bill code; CSV statements of any European bank (columns assigned once per account); IBANs of all IBAN countries checked offline. | **Workflows** as a toolbox: when – and if – then; buttons like "Paid" on every fitting document. |
 | ![Scan](docs/screenshots/scan.png) | ![Help](docs/screenshots/help.png) |
 | **Scan** with the phone or the webcam; without network scans wait on the device and go up later. | **Help** in the app for every page, in all seven languages. |
+
+Banking across Europe: statements as CAMT.053/052, MT940 or CSV in any bank's layout (presets for German,
+Austrian, Swiss, French, Dutch, Italian and Spanish exports; an unknown layout is assigned once and remembered);
+accounts, bookings and contracts in their own currency; GiroCode for euro and the Swiss QR-bill for CHF/EUR, both
+also read from a scanned invoice; IBAN check for all IBAN countries with a built-in bank directory (the Bundesbank
+file is optional); the tax views follow the country's tax year (UK from 6 April, Australia from 1 July …).
 
 Also: reminders by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook; paper originals by archive
 serial number (ASN) with boxes and labels; people and spaces (personal, household, company) shared to read or write;
@@ -347,7 +353,7 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 ```sh
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # 107 tests
+.venv/bin/python -m pytest -q                      # 117 tests
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
 cd frontend && npm ci && npm run dev               # http://localhost:5173, proxies /api to :8765
 npm run check-i18n                                 # every language against English
