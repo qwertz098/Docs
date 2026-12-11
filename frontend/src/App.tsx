@@ -9,6 +9,7 @@ import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
 import { TagsPage } from './pages/Tags'
 import { SettingsPage } from './pages/Settings'
+import { AccountsPage } from './pages/Accounts'
 import { TasksPage } from './pages/Tasks'
 import { AskPage } from './pages/Ask'
 import { SourcesPage } from './pages/Sources'
@@ -114,7 +115,7 @@ function Shell() {
   const c = info?.counts ?? {}
   const nav: [string, string, number?][] = [
     ['/', t('stack'), c.stack], ['/documents', t('documents')], ['/tags', t('manageTags')], ['/tasks', t('tasks'), (c.tasks ?? 0) + (c.proposals ?? 0)],
-    ['/ask', t('ask')], ['/scan', t('scan')], ['/sources', t('sourcesNav')], ['/settings', t('settings')],
+    ['/ask', t('ask')], ['/accounts', t('accounts')], ['/scan', t('scan')], ['/sources', t('sourcesNav')], ['/settings', t('settings')],
   ]
   return (
     <div className="app" key={lang}>
@@ -150,6 +151,7 @@ function Shell() {
           <Route path="/settings/:tab" element={<SettingsPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/ask" element={<AskPage />} />
+          <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
           <Route path="/sources" element={<SourcesPage mailAllowed={info?.ocr.mail ?? true} />} />
         </Routes>

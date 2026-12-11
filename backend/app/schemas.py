@@ -97,6 +97,7 @@ class ListIn(BaseModel):
     trash: bool = Field(False, description="Show the trash instead")
     space_id: str | None = Field(None, description="Only this space")
     asn: int | None = Field(None, description="Archive serial number of the paper original (also found by q = 'ASN 123')")
+    place: str | None = Field(None, description="Paper originals in this box or folder")
     limit: int = Field(50, ge=1, le=500)
     offset: int = Field(0, ge=0)
 

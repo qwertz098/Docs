@@ -6,7 +6,7 @@ export type Suggestion = { value: unknown; source: string; check: 'found' | 'che
 export type TagSug = { name: string; group?: string | null; existing: boolean; source: string }
 export type DocSummary = {
   id: string; title: string; status: 'inbox' | 'filed'; doc_type?: string | null; correspondent?: string | null; doc_date?: string | null
-  amount?: number | null; currency?: string | null; due_date?: string | null; asn?: number | null; tags: Tag[]
+  amount?: number | null; currency?: string | null; due_date?: string | null; asn?: number | null; paper_location?: string | null; destroy_after?: string | null; tags: Tag[]
   snippet?: string | null; created_at: string; deleted_at?: string | null
 }
 export type DocDetail = DocSummary & {
@@ -63,6 +63,7 @@ export const api = {
   updateNamed: (kind: string, id: string, b: Record<string, unknown>) => call<Named>('PATCH', `/${kind}/${id}`, { id, ...b }),
   deleteNamed: (kind: string, id: string) => call<unknown>('DELETE', `/${kind}/${id}`),
   mergeNamed: (kind: string, id: string, into: string) => call<unknown>('POST', `/${kind}/${id}/merge`, { id, into }),
+  assignAsn: (id: string, asn?: number) => call<DocDetail>('POST', `/documents/${id}/asn`, asn ? { asn } : {}),
   buttons: (id: string) => call<{ items: { id: string; name: string }[] }>('GET', `/documents/${id}/buttons`),
   press: (id: string, workflow_id: string) => call<DocDetail>('POST', `/documents/${id}/press`, { workflow_id }),
   workflows: () => call<{ items: Workflow[] }>('GET', '/workflows'),

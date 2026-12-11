@@ -44,3 +44,29 @@ def test_destroy_template_is_there_but_off(client):
     with db.SessionLocal() as session:
         workflows.seed(session)  # a deleted template does not come back
     assert "Papier vernichten" not in {w["name"] for w in client.get(f"{API}/workflows").json()["items"]}
+
+
+def test_boxes_by_year_type_and_rules(client):
+    def doc(name, text):
+        d = upload(client, name, pdf_with_text(text))
+        client.post(f"{API}/documents/{d['id']}/apply-suggestions", json={"keys": []})
+        return client.post(f"{API}/documents/{d['id']}/asn", json={}).json()
+    base = {"prefix": "ASN", "digits": 5, "per_folder": 2, "location": "Ordner {n}", "layout": "avery-l4731", "keep_years": 0}
+    client.post(f"{API}/paper", json={**base, "mode": "year"})
+    a = doc("a.pdf", "Stadtwerke\nRechnung Nr. 1\nDatum 03.02.2024\nGesamtbetrag 10,00 EUR")
+    assert a["paper_location"] == "Karton 2024"
+    client.post(f"{API}/paper", json={**base, "mode": "type"})
+    b = doc("b.pdf", "HDI\nVersicherungsschein Police 123\nDatum 03.02.2025")
+    assert b["paper_location"].startswith("Karton "), b["paper_location"]
+    rules = [{"box": "Karton Auto", "conditions": [{"field": "text", "op": "contains", "value": "Fahrzeug"}]}]
+    assert client.post(f"{API}/paper", json={**base, "mode": "rules", "rules": [{"box": "", "conditions": []}]}).status_code == 400
+    client.post(f"{API}/paper", json={**base, "mode": "rules", "rules": rules, "fallback": "Sammelkarton"})
+    c1 = doc("c1.pdf", "Zulassung Fahrzeug A\nDatum 01.01.2026")
+    c2 = doc("c2.pdf", "Fahrzeug B Werkstattrechnung\nDatum 02.01.2026")
+    c3 = doc("c3.pdf", "Fahrzeug C TÜV\nDatum 03.01.2026")
+    other = doc("x.pdf", "Brief von Oma\nDatum 04.01.2026")
+    assert [c1["paper_location"], c2["paper_location"], c3["paper_location"]] == ["Karton Auto", "Karton Auto", "Karton Auto / 2"]
+    assert other["paper_location"] == "Sammelkarton"
+    boxes = {b["place"]: b for b in client.get(f"{API}/paper/boxes").json()["items"]}
+    assert boxes["Karton Auto"]["papers"] == 2 and boxes["Karton 2024"]["first_asn"] == 1
+    assert client.get(f"{API}/documents", params={"place": "Sammelkarton"}).json()["total"] == 1

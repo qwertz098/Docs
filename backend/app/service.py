@@ -326,6 +326,8 @@ def _query_ids(ctx: Context, p: s.ListIn):
         q = q.where(m.Document.doc_type.has(m.DocType.code == p.doc_type))
     if p.asn is not None:
         q = q.where(m.Document.asn == p.asn)
+    if p.place:
+        q = q.where(m.Document.paper_location == p.place)
     return q
 
 

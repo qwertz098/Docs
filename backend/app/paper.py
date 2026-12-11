@@ -15,7 +15,10 @@ from . import models as m
 from . import schemas as s
 from .commands import CommandError, Context, command
 
-DEFAULTS = {"prefix": "ASN", "digits": 5, "per_folder": 500, "location": "Ordner {n}", "layout": "avery-l4731", "keep_years": 0}
+DEFAULTS = {"prefix": "ASN", "digits": 5, "per_folder": 500, "location": "Ordner {n}", "layout": "avery-l4731", "keep_years": 0,
+            # boxes (Kristian 2026-12-11: "wie fileee ablage …, jedoch optional mit mehreren kartons (Jahre, Typen, Freie zuordnung)")
+            "mode": "single", "box_year": "Karton {year}", "box_type": "Karton {type}", "rules": [], "fallback": "Sammelkarton"}
+MODES = ("single", "year", "type", "rules")
 
 # Label sheets (A4, mm): label width/height, columns, rows, left/top margin, horizontal/vertical pitch.
 LAYOUTS = {
@@ -63,14 +66,44 @@ def take_asn_from_text(session, doc: m.Document) -> str | None:
     other = session.scalars(select(m.Document).where(m.Document.asn == n, m.Document.id != doc.id)).first()
     if other is not None:
         return f"{label_text(cfg, n)} on the page is already used by „{other.title}“; not taken."
-    _set(cfg, doc, n)
+    _set(cfg, doc, n, session)
     return f"{label_text(cfg, n)} read from the page."
 
 
-def _set(cfg: dict, doc: m.Document, n: int) -> None:
+def box_for(cfg: dict, doc: m.Document) -> str | None:
+    """The box the paper goes into; None in single mode (place from the number alone)."""
+    mode = cfg.get("mode", "single")
+    if mode == "year":
+        return cfg["box_year"].replace("{year}", str((doc.doc_date or date.today()).year))
+    if mode == "type":
+        return cfg["box_type"].replace("{type}", doc.doc_type.name if doc.doc_type else "Sonstiges")
+    if mode == "rules":
+        from .workflows import holds
+        for r in cfg.get("rules") or []:
+            if r.get("box") and r.get("conditions") and all(holds(doc, c) for c in r["conditions"]):
+                return r["box"]
+        return cfg.get("fallback") or "Sammelkarton"
+    return None
+
+
+def place_for(session, cfg: dict, doc: m.Document, n: int) -> str | None:
+    box = box_for(cfg, doc)
+    if box is None:
+        return location_for(cfg, n)
+    per = int(cfg.get("per_folder") or 0)
+    if not per:
+        return box
+    inside = session.scalar(select(func.count()).select_from(m.Document).where(
+        m.Document.deleted_at.is_(None), m.Document.id != doc.id, m.Document.asn.is_not(None),
+        (m.Document.paper_location == box) | m.Document.paper_location.like(f"{box} / %"))) or 0
+    part = inside // per + 1
+    return box if part == 1 else f"{box} / {part}"
+
+
+def _set(cfg: dict, doc: m.Document, n: int, session=None) -> None:
     doc.asn = n
     if not doc.paper_location:
-        doc.paper_location = location_for(cfg, n)
+        doc.paper_location = place_for(session, cfg, doc, n) if session is not None else location_for(cfg, n)
     if not doc.destroy_after and int(cfg.get("keep_years") or 0):
         base = doc.doc_date or date.today()
         try:
@@ -127,7 +160,7 @@ def labels_pdf(cfg: dict, start: int, count: int, layout: str, skip: int = 0, wi
         tx = x + 2 * pad + q
         room = w - (tx - x) - pad
         size = max(4.0, min(h * 0.42, room / (len(text) * 0.6)))
-        loc = location_for(cfg, n) if with_location else None
+        loc = location_for(cfg, n) if with_location and cfg.get("mode", "single") == "single" else None
         ty = y_top - h / 2 - size * 0.35 + (size * 0.45 if loc and h > 14 * MM else 0)
         ops.append(f"BT /F1 {size:.1f} Tf {tx:.2f} {ty:.2f} Td ({_esc(text)}) Tj ET")
         if loc and h > 14 * MM:
@@ -169,6 +202,11 @@ class PaperSettings(s.BaseModel):
     location: str = s.Field("Ordner {n}", description="Place from the number: {n} folder number, {from}/{to} its range")
     layout: str = "avery-l4731"
     keep_years: int = s.Field(0, ge=0, le=30, description="Destroy date = end of the document's year + N years; 0 = none")
+    mode: str = s.Field("single", description="single (one box, place from the number) | year | type | rules")
+    box_year: str = s.Field("Karton {year}", description="Box name by year")
+    box_type: str = s.Field("Karton {type}", description="Box name by document type")
+    rules: list[dict] = s.Field([], description='Free assignment, first match wins: [{"box": "Karton Auto", "conditions": [{"field": "tag", "op": "has", "value": "Auto"}]}]')
+    fallback: str = s.Field("Sammelkarton", description="Box when no rule fits")
 
 
 class PaperOut(PaperSettings):
@@ -195,6 +233,12 @@ def paper_settings(ctx: Context, p: s.Empty) -> PaperOut:
 def paper_save(ctx: Context, p: PaperSettings) -> PaperOut:
     if p.layout not in LAYOUTS:
         raise CommandError(f"layout: {', '.join(LAYOUTS)}")
+    if p.mode not in MODES:
+        raise CommandError(f"mode: {', '.join(MODES)}")
+    from .workflows import OPS
+    for r in p.rules:
+        if not str(r.get("box", "")).strip() or any(c.get("op") not in OPS for c in r.get("conditions", [])):
+            raise CommandError("Every rule needs a box and conditions with a known operator.")
     if not re.fullmatch(r"[A-Za-z]{1,8}", p.prefix):
         raise CommandError("prefix: 1–8 letters, e.g. ASN")
     row = ctx.session.get(m.Setting, "paper")
@@ -217,6 +261,29 @@ def assign_asn(ctx: Context, p: AssignIn) -> s.DocumentDetail:
     if other is not None:
         raise CommandError(f"{label_text(cfg, n)} is already used by „{other.title}“.", 409)
     d.paper_location = None if d.asn != n else d.paper_location
-    _set(cfg, d, n)
+    _set(cfg, d, n, ctx.session)
     audit(ctx.session, ctx.actor, "asn", d.id, {"asn": n, "place": d.paper_location})
     return detail(d)
+
+
+class Box(s.BaseModel):
+    place: str
+    papers: int
+    first_asn: int
+    last_asn: int
+
+
+class BoxList(s.BaseModel):
+    items: list[Box]
+
+
+@command("paper.boxes", "Boxes and folders with the number of papers and their ASN range", input=s.Empty, output=BoxList,
+         method="GET", path="/paper/boxes")
+def boxes(ctx: Context, p: s.Empty) -> BoxList:
+    from . import auth
+    q = select(m.Document.paper_location, func.count(), func.min(m.Document.asn), func.max(m.Document.asn)).where(
+        m.Document.asn.is_not(None), m.Document.deleted_at.is_(None))
+    if ctx.user_id:
+        q = q.where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
+    rows = ctx.session.execute(q.group_by(m.Document.paper_location)).all()
+    return BoxList(items=sorted((Box(place=r[0] or "—", papers=r[1], first_asn=r[2], last_asn=r[3]) for r in rows), key=lambda b: b.place))

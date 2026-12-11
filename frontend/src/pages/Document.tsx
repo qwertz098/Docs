@@ -4,6 +4,7 @@ import { api, fileUrl, type DocDetail, type Tag, type TagSug } from '../api'
 import { changed } from '../App'
 import { t } from '../i18n'
 import { SuggestChip, TagEditor, WorkflowButtons, fmtDate, toast } from '../ui'
+import { PaymentBox } from './Payment'
 import { Preview } from './Stack'
 
 export function DocumentPage() {
@@ -16,7 +17,7 @@ export function DocumentPage() {
   const load = async () => {
     const doc = await api.get(id)
     setD(doc)
-    setForm({ title: doc.title, correspondent: doc.correspondent ?? '', doc_type: doc.doc_type ?? '', doc_date: doc.doc_date ?? '', amount: doc.amount?.toString() ?? '', due_date: doc.due_date ?? '', asn: doc.asn?.toString() ?? '', note: doc.note ?? '' })
+    setForm({ title: doc.title, correspondent: doc.correspondent ?? '', doc_type: doc.doc_type ?? '', doc_date: doc.doc_date ?? '', amount: doc.amount?.toString() ?? '', due_date: doc.due_date ?? '', asn: doc.asn?.toString() ?? '', note: doc.note ?? '', paper_location: doc.paper_location ?? '', destroy_after: doc.destroy_after ?? '' })
     setHistory((await api.audit(id)).items)
   }
   useEffect(() => { load(); api.tags().then(r => setPool(r.items)) }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -27,6 +28,7 @@ export function DocumentPage() {
     for (const k of ['doc_date', 'due_date']) { if (form[k]) body[k] = form[k]; else clear.push(k) }
     if (form.amount) body.amount = Number(form.amount.replace(',', '.')); else clear.push('amount')
     if (form.asn) body.asn = Number(form.asn); else clear.push('asn')
+    for (const k of ['paper_location', 'destroy_after']) { if (form[k]) body[k] = form[k]; else clear.push(k) }
     body.clear = clear
     try { setD(await api.update(d.id, body)); toast(t('saved')); changed() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
   }
@@ -52,6 +54,7 @@ export function DocumentPage() {
       <div className="doc">
         <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>
         <div className="col">
+          {(d.tags.some(x => x.name === 'unpaid') || (d.doc_type === 'invoice' && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join() + (d.fields?.transfer_prepared ?? '')} />}
           <div className="card col">
             {field('title', t('title'))}
             <div className="kv">
@@ -60,7 +63,18 @@ export function DocumentPage() {
               {field('doc_date', t('date'), 'date')}
               {field('due_date', t('due'), 'date')}
               {field('amount', t('amount'))}
-              {field('asn', t('asn'), 'number')}
+            </div>
+            <div className="paper">
+              <div className="row small"><b className="grow">📁 {t('paperOriginal')}</b>
+                {d.asn == null
+                  ? <button className="btn" onClick={async () => { try { setD(await api.assignAsn(d.id)); toast(t('saved')); changed() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) } }}>{t('paperKeep')}</button>
+                  : <a className="btn ghost" href={`/api/v1/paper/labels.pdf?start=${d.asn}&count=1`} target="_blank" rel="noreferrer">🏷 {t('paperLabel')}</a>}
+              </div>
+              <div className="kv">
+                {field('asn', t('asn'), 'number')}
+                {field('paper_location', t('paperPlace'))}
+                {field('destroy_after', t('paperDestroy'), 'date')}
+              </div>
             </div>
             <label className="f">{t('note')}<textarea className="field" value={form.note ?? ''} onChange={e => setForm({ ...form, note: e.target.value })} /></label>
             <div className="row"><button className="btn primary" onClick={save}>{t('save')}</button></div>
