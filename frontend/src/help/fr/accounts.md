@@ -14,4 +14,4 @@ Les comptes sont des contrats de type « compte ». Leur valeur est le **derni
 - « Sans justificatif » liste les opérations auxquelles il manque un justificatif ; liez-en un ou marquez « Pas besoin de justificatif ».
 - **Virement :** cochez les factures ouvertes, vérifiez-les, créez un fichier **pain.001** et importez-le dans votre banque en ligne.
 - **GiroCode :** un QR code à côté de chaque facture ouverte, pour l’app bancaire.
-- **Contrôle de l’IBAN :** clé de contrôle, longueur, banque (avec la liste des codes bancaires de la Bundesbank) et votre historique – Docs vous avertit quand un correspondant connu a soudain un nouvel IBAN. La vraie vérification du bénéficiaire est faite par votre banque.
+- **Contrôle de l’IBAN :** clé de contrôle, longueur, banque (avec la liste des codes bancaires de la Bundesbank, qu’un administrateur charge sous Paramètres › Administration › Codes bancaires) et votre historique – Docs vous avertit quand un correspondant connu a soudain un nouvel IBAN. La vraie vérification du bénéficiaire est faite par votre banque.

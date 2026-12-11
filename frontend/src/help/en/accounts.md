@@ -14,4 +14,4 @@ Accounts are contracts of the kind "account". Their value is the **last known ba
 - "Without document" lists bookings that lack a receipt; link one or mark "needs no document".
 - **Transfer:** tick open invoices, check them, create a **pain.001** file and upload it to your online banking.
 - **GiroCode:** a QR code next to every open invoice for the banking app.
-- **IBAN check:** check digits, length, bank (with the Bundesbank bank code list) and your history – Docs warns when a known correspondent suddenly has a new IBAN. The real payee check is done by your bank.
+- **IBAN check:** check digits, length, bank (with the Bundesbank bank code list, which an administrator loads under Settings › Administration › Bank codes) and your history – Docs warns when a known correspondent suddenly has a new IBAN. The real payee check is done by your bank.

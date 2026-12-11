@@ -5,9 +5,20 @@
 ## 登录
 
 - **无需登录**（`DOCS_AUTH=none`，配置 `examples/single.env`）：Docs 供一人使用，仅限本机。
-- **需要登录**（`DOCS_AUTH=local`）：每个人都有用户名和密码。`.env` 中的 `DOCS_ADMIN_LOGIN` 和 `DOCS_ADMIN_PASSWORD` 会创建第一个管理员（只创建一次；之后请在 Docs 中修改密码）。没有它们，Docs 无法以登录模式启动。
-- 忘记密码：`docker compose exec docs python -m app.auth set-password <login>`。
+- **需要登录**（`DOCS_AUTH=local`）：每个人都有用户名和密码（至少 10 个字符），并在 Docs 的登录卡片上登录。`.env` 中的 `DOCS_ADMIN_LOGIN` 和 `DOCS_ADMIN_PASSWORD` 会创建第一个管理员（只创建一次；之后请在 Docs 中修改密码）。只能通过 **https** 登录（[从外部访问](/help/reach)）。
+- **从互联网**（`DOCS_AUTH_PROXY=authelia`）：同样的账户在 Authelia 页面上登录，并使用第二验证因素。使用 `external`（例如 Authentik）时，人员来自该服务。
+- 某个用户名（或某个地址）输错几次密码后，每次再尝试都要等待更久，最多 15 分钟；重启后依然有效。
+
+## 密码和会话
+
+- **修改自己的密码：** [设置 › 常规](/settings) › 修改密码。你的其他设备会被退出登录。
+- **退出登录** 结束当前会话；**在所有设备上退出** 结束你所有设备上的会话（例如手机丢失后）。如果是通过 Authelia 登录的，退出登录也会在那里退出。
+- **忘记密码：** 管理员在 [设置 › 人员](/settings/people) 中该人员处选择**重置密码**，并用自己的密码确认。Docs 只显示一次**一次性密码**——请当面转交。该人员的会话会结束；下次登录时需先设置新密码。
+- **没有管理员能再登录：** 在服务器上运行 `docker compose exec docs python -m app.auth set-password <login>`。
+- 不提供通过邮件重置密码。
 
 ## 管理
 
-管理员会在设置中看到**管理**分组：[人员](/settings/people)（创建、角色、启用）、[AI](/settings/ai)、[备份](/settings/backup) 和 [导入](/settings/import)。他们会收到有关备份和完整性的消息。始终至少保留一名启用的管理员。
+管理员会在设置中看到**管理**分组：[人员](/settings/people)（创建、管理员、启用、重置密码）、[AI](/settings/ai)、[备份](/settings/backup)、[导入](/settings/import)、[隔离区](/settings/quarantine) 和**银行代码**。他们会收到有关备份和完整性的消息。始终至少保留一名启用的管理员。
+
+有多于一人时，只有管理员可以创建、修改和删除共享的**标签、往来方、文档类型和工作流**；所有人都可以使用它们。日志只向每个人显示其有权阅读的文档和空间的条目。

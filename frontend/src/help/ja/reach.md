@@ -1,53 +1,82 @@
 # 外部からのアクセス
 
-![入口: ポートとアドレス、リバースプロキシ、Docs、サービス、クラウドサービス](/help/architecture.png)
+![アクセス経路: ポートとアドレス、リバースプロキシ、サインインサービス、Docs、サービス、クラウドサービス](/help/architecture.png)
 
-原則: **公開はできるだけ少なく。** Docs 本体は自宅のネットワーク内にとどまり、必要なものだけを外部に公開します。
+原則: **公開は最小限に。** 各ポートは `.env` で指定したアドレスにだけ公開されます。Docker はマシンのファイアウォールを素通りする（ufw のルールは効かない）ため、このアドレスが本当の境界です – アプリには決して `0.0.0.0` を使わないでください。
 
-| 構成 | インターネットに公開 | 外出先での Docs |
+| 構成 | インターネットに公開 | 外出先 |
 |---|---|---|
-| `single.env` | なし | –（このマシンのみ） |
-| `team-ocr.env` | なし | 自分の VPN 経由 |
-| `team-full.env` | 443 受付、25 メール | 自分の VPN 経由。スキャンとメールは VPN なしでも可 |
-| + `DOCS_REQUIRE_2FA=1` | 443 アプリ全体 | どこでも、パスキーまたはコードで |
+| `single.env` | なし | – |
+| `team-lan.env` | なし | VPN |
+| `team-full.env` | 443 受付、25 メール | VPN、受付、メール |
+| `exposed-caddy.env` | 443 アプリ（Authelia） | どこでも |
+| `exposed-npm.env` | 443 アプリ（Authelia） | どこでも |
 
-## 外出先で VPN を使う（推奨）
+## 自宅のネットワークで（Caddy）
 
-VPN はご自身で設定します。Docs 側の設定は不要です:
+Docs のサインインは **https** でのみ行えます。サーバーへの通常の http では「https が必要」と応答します。Caddy（プロファイル `caddy`）が自宅のネットワーク用に専用のアドレスを用意します:
 
-- **WireGuard 対応の Fritzbox / ルーター:** Fritzbox の「VPN (WireGuard)」で、スマートフォンを QR コードで接続します。スマートフォンは、自宅の Wi-Fi に接続していないときに自動で VPN をオンにできます。
-- **Tailscale または Headscale:** 開放ポートは不要です。スマートフォンと Docker マシンにアプリを入れれば完了です。
+1. `.env` に: `DOCS_LAN_SITE=on`、`DOCS_LAN_HOST=docs.home.arpa`、`DOCS_LAN_BIND=` にこのマシンの自宅ネットワーク内のアドレス（`hostname -I`、例: `192.168.178.20`）。
+2. ルーターの DNS（または各端末の hosts ファイル）に: `docs.home.arpa` → そのアドレス。
+3. `https://docs.home.arpa:8443` を開きます。証明書は Caddy 独自の認証局が発行します。そのルート証明書を各端末に一度インストールしてください。取得は `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt docs-root.crt`。Android: *設定 › セキュリティ › 証明書のインストール › CA 証明書*。iPhone: ファイルを開いてプロファイルをインストールし、*一般 › 情報 › 証明書信頼設定* でオンにします。Windows と macOS: 信頼されたルート証明機関としてインポートします。
 
-アプリは **https** でのみインストールできます（ライブカメラにも必要です）。自宅では Caddy（`tls internal`、プロファイル `caddy`）または Tailscale 独自の証明書で実現できます。
+このサイトは専用のポート（8443）を持ち、LAN のアドレスにだけ公開されます。接続元のアドレスには頼りません: rootless Docker、Docker Desktop、Podman、IPv6 の環境では、どの接続も自宅のネットワークから来たように見えることがあります。
 
-Docs に接続できない場合（VPN オフ、ネットワークなし）でもアプリは開き、VPN について確認を促し、受付経由でスキャンします。
+完全に信頼できるネットワークに限り: `DOCS_INSECURE_COOKIE=1` で通常の `http://<マシン>:8090` からのサインインを許可します – その場合、パスワードとセッションは途中で読み取られる可能性があります。
+
+## 外出先で VPN を使う
+
+VPN はご自身で設定します。Docs 側で必要なものはありません:
+
+- **Fritzbox / WireGuard 対応ルーター:** Fritzbox の「VPN (WireGuard)」で、QR コードを使ってスマートフォンを接続します。スマートフォンは自宅の Wi-Fi にいないときに自動で VPN をオンにできます。
+- **Tailscale または Headscale:** スマートフォンと Docker マシンに入れます。自宅ネットワーク用のサイトは LAN のアドレスでしか待ち受けません: マシンに自宅のネットワークをサブネットルートとして広告させるか、`DOCS_LAN_BIND` にその Tailscale アドレスを設定します。
+
+Docs にアクセスできない場合（VPN オフ、ネットワークなし）でもアプリは開き、VPN について尋ね、受付経由でスキャンします。
 
 ## 受付だけを公開
 
-受付ポートはスキャンとファイルを受け取るだけで、何も表示しません – VPN なしで開放が必要なのはこれだけです:
+受付ポートは個人コード付きのスキャンとファイルを受け取り、何も表示しません:
 
-1. `.env` に: プロファイル `intake,caddy`（または `intake,npm`）、`DOCS_INTAKE_HOST=in.your-domain.com`、`DOCS_INTAKE_BIND=127.0.0.1`、`DOCS_TRUSTED_PROXIES=172.16.0.0/12`、`DOCS_INBOX_TOKEN=`（長いランダムな値）、`DOCS_INTAKE_URL=https://in.your-domain.com`。
-2. DNS で: `in.your-domain.com` → あなたのパブリックアドレス。ルーターでポート 80 と 443 を Docker マシンに転送します。
-3. Caddy が証明書を自動で取得します。個人用のリンクは [設定 › 取り込み元](/settings/sources) にあります。
+1. `.env` に: プロファイル `intake,caddy`、`DOCS_INTAKE_SITE=on`、`DOCS_INTAKE_HOST=in.your-domain.com`、`DOCS_INBOX_TOKEN=`（長いランダムな文字列）、`DOCS_INTAKE_URL=https://in.your-domain.com`、`DOCS_PROXY_BIND=0.0.0.0`。
+2. DNS で: `in.your-domain.com` → あなたのグローバルアドレス。ルーターでポート 80 と 443 を Docker マシンへ転送します。
+3. 証明書は Caddy が自分で取得します。個人用のリンクは [設定 › 取り込み元](/settings/sources) にあります。
 
-## Caddy
+受付ポート自体は `127.0.0.1`（`DOCS_INTAKE_BIND`）にとどまり、Caddy だけがアクセスします。サインインサービスの後ろには決して置きません – 個人コードが鍵です。
 
-プロファイル `caddy`、ルールは `caddy/Caddyfile` にあります: 受付は公開、アプリ（`DOCS_LAN_HOST`）は自宅のネットワークのアドレスからのみ。`.env` の 2 つのアドレス以外に設定は不要です。
+## アプリ全体をインターネットに公開（Authelia）
+
+前段にサインインサービスを置く場合に限ります: **Authelia**（プロファイル `authelia`）は、Docs のどの部分にも届く前にパスワード **と** 2 つ目の認証要素（認証アプリまたはパスキー）を求めます。自宅では Docs のサインインカードがそのまま使えます – 同じアカウント、同じパスワードです。
+
+1. `examples/exposed-caddy.env` から始めます: `DOCS_AUTH=local`、`DOCS_AUTH_PROXY=authelia`、`DOCS_PUBLIC_SITE=on`、`DOCS_FORWARD_AUTH=authelia`、ホスト `DOCS_APP_HOST`（アプリ）と `DOCS_AUTH_HOST`（Authelia のページ）を 1 つのドメイン `DOCS_AUTH_DOMAIN` の下に置き、さらに `DOCS_ADMIN_LOGIN`、`DOCS_ADMIN_PASSWORD`、`DOCS_ADMIN_EMAIL`。
+2. 両方のホストの DNS → あなたのグローバルアドレス。ルーターでポート 80 と 443 をマシンへ転送します。次に `docker compose up -d`。Authelia の鍵は自動で作成されます。
+3. アプリのアドレスを開き、Authelia のページで管理者としてサインインし、2 つ目の認証要素を設定します。Authelia は確認コードを送ります: `DOCS_AUTH_SMTP_*` が設定されていればメールで、そうでなければファイルに書き込みます – 最初のコードはサーバーで `docker compose exec docs cat /authelia/notify/notification.txt` で読みます。
+
+サインインサービスがない場合（`DOCS_FORWARD_AUTH=off`）、公開サイトはすべてのリクエストを拒否します。他社サービス経由のトンネル（例: Cloudflare）は想定していません: 暗号化が途中で解かれてしまいます。
+
+## Authelia を使う場合のユーザー
+
+ファイルを編集する人はいません: Docs がユーザーを管理し、Authelia のユーザー一覧を自分で書き込みます。
+
+- **最初の管理者:** 初回起動時に `.env` から作成されます。
+- **作成、無効化、管理者にする:** いつもどおり [設定 › ユーザー](/settings/people) で行います。無効にすると、サインインカードからも Authelia 経由でもサインインできなくなり、開いているセッションは終了します。
+- **パスワード:** 両方の入口で 1 つのパスワードです。変更や管理者によるリセット（ワンタイムパスワード）は両方に同時に適用されます。
+- **2 つ目の認証要素:** 各ユーザーが Authelia のページで設定します（リンクは [設定 › 一般](/settings) にあります）。メールがない場合、管理者は 設定 › ユーザー › **サインインのメッセージ** でコードを確認し、本人に直接伝えます。
+- **Docs で管理:** スペース、組織、メンバーシップ、管理者。**Authelia で管理:** 2 つ目の認証要素と外部からのサインイン。
+- **ほかのサービス:** Authentik（Werkbank と同じ）を `DOCS_AUTH_PROXY=external` と `DOCS_FORWARD_AUTH=authentik` で使えます – その場合ユーザーは Authentik で管理され、Docs は各ユーザーを最初の訪問時に取り込みます。LLDAP のような Web 画面付きのユーザーディレクトリ（専用コンテナー）を Authelia や Authentik の後ろに置くこともできます。
 
 ## Nginx Proxy Manager
 
-プロファイル `npm`、ブラウザーで `http://<machine>:81` から管理します（初回サインインは `admin@example.com` / `changeme`。すぐに変更してください）:
+プロファイル `npm`（テンプレート `exposed-npm.env`）。マシン上のブラウザーで `http://127.0.0.1:81` から管理します（別の場所から: `ssh -L 81:127.0.0.1:81 <マシン>`）。初回サインインの `admin@example.com` / `changeme` は公開されている情報です – メールアドレスとパスワードをすぐに変更してください。その後、プロキシホストを 3 つ作成し、それぞれ「Request a new SSL Certificate」「Force SSL」「HSTS」を有効にし、*Advanced* に `npm/` フォルダーのファイルの内容を入れます:
 
-1. *Hosts › Proxy Hosts › Add*: ドメイン `in.your-domain.com`、転送 `http`、ホスト `intake`、ポート `8091`。
-2. *SSL*: 「Request a new SSL Certificate」、「Force SSL」、「HTTP/2」。
-3. *Advanced*: `client_max_body_size 100m;`
-4. 自宅のネットワークでアプリを使うために、2 つ目のプロキシホスト → `docs`、ポート `8080` を作成し、自宅のネットワークだけを許可する *Access List* を設定します。
+| ホスト | 転送先 | Advanced |
+|---|---|---|
+| アプリ | `docs`、8080 | `docs-advanced.conf` |
+| Authelia | `authelia`、9091 | `auth-advanced.conf` |
+| 受付 | `intake`、8091 | `intake-advanced.conf` |
 
-## アプリ全体を公開
-
-2 つ目の認証要素を使う場合のみ: `DOCS_AUTH=local` と `DOCS_REQUIRE_2FA=1`。この場合、すべてのサインインにパスワード **と** パスキーまたはコードが必要です（[ユーザー](/help/people) を参照）。プロキシでは、受付と同じようにアプリを公開します（自宅のネットワークの制限なし）。他のサービス（例: Cloudflare）を経由するトンネルは予定していません: 暗号化が途中で解除されるためです。
+NPM はすべてのホストを公開ポート 443 で提供するため、そこに自宅ネットワーク用のホストを作るとインターネットからも届いてしまいます。自宅でも Authelia のアドレスを使うか、自宅ネットワークを専用ポートで提供する Caddy を使ってください。
 
 ## スマートフォンから共有
 
-- **Android:** インストールしたアプリが共有メニューに表示されます。共有したファイルはスタックに届きます。
+- **Android:** インストールしたアプリが共有メニューに表示され、共有したファイルはスタックに入ります。サインインしている必要があります。していない場合、Docs はサインインしてからもう一度共有するよう求めます。
 - **iPhone:** Apple は Web アプリを共有メニューに入れることを認めていません。ショートカットで対応できます: *ショートカット* アプリでショートカットを作成し、「共有シートに表示」（ファイル、画像、PDF）をオンにして、アクション *URL の内容を取得* を追加します: URL = 受付リンク + `/capture`、方法 *POST*、要求本文 *フォーム*、フィールド `pdf`（種類 *ファイル*）= *ショートカットの入力*。これで「Docs」が共有メニューに表示されます – VPN なしでも使えます。

@@ -1,6 +1,30 @@
-# Sicherheit und Erreichbarkeit
+# Sicherheit
+
+## Dateien von außen
 
 - **Sandbox (optional):** prüft und liest jede Datei von außen in einem eigenen Container ohne Internet, ohne Datenbank und Speicher. Antwortet sie nicht, kommt die Datei in die Quarantäne.
-- **Nur Annahme-Port öffentlich (optional):** nach außen ist nur der Einwurf erreichbar; die App selbst bleibt im Heimnetz.
-- **Volle App unterwegs:** über VPN (Fritzbox, WireGuard, Tailscale) – dann ist nichts weiter öffentlich.
-- Originale werden nie verändert; jede Änderung steht im Protokoll (mit Prüfsummenkette).
+- **Quarantäne:** Dateien, die gefährlich aussehen oder nicht geprüft werden konnten, werden beiseitegelegt statt abgelegt. Administratoren sehen sie unter [Einstellungen › Quarantäne](/settings/quarantine) mit Grund und Herkunft und **geben sie frei** (sie werden ein Dokument auf dem Stapel) oder **verwerfen** sie. Ein KI-Agent darf eine Freigabe nur vorschlagen; eine Person bestätigt sie unter [Aufgaben](/tasks).
+- **Virenscanner (optional):** ClamAV neben der Sandbox, ohne Internet; ein eigener Helfer holt die Signaturen.
+- **Mail:** erlaubte Absender werden nur an der Absenderadresse (From) erkannt, ohne SPF oder DKIM – siehe [Mail](/help/mail).
+
+## Anmeldung und Sitzungen
+
+- Passwörter liegen als scrypt-Hash vor; angemeldet wird nur über https; das Sitzungs-Cookie ist HttpOnly und SameSite=Strict.
+- Sitzungen liegen auf dem Server: Abmelden (oder überall abmelden) beendet sie sofort, ein Passwortwechsel beendet alle anderen Sitzungen, das Abschalten einer Person ihre.
+- Falsche Passwörter bremsen: nach einigen wartet jeder weitere Versuch länger, bis zu 15 Minuten.
+- Teilen an Docs (`/share`) und die API-Dokumentation (`/docs`) brauchen eine angemeldete Person.
+- Mit mehreren Personen ändern nur Administratoren gemeinsame Schlagworte, Kommunikationspartner, Dokumentarten und Abläufe; das Protokoll zeigt jeder Person nur, was sie lesen darf.
+- Aus dem Internet verlangt Authelia Passwort und zweiten Faktor, bevor Docs erreichbar ist ([Von außen erreichbar](/help/reach)).
+
+## Erreichbarkeit
+
+- Jeder Port wird nur auf seiner eigenen Adresse veröffentlicht; Docker geht an der Firewall des Rechners vorbei, deshalb ist diese Adresse die eigentliche Grenze.
+- **Heimnetz:** Caddys eigener Port auf der LAN-Adresse. **Unterwegs:** ein VPN oder die App hinter Authelia. **Nur der Einwurf:** Scans mit persönlichem Code, nichts zu sehen.
+
+## In den Containern
+
+- Docs, Sandbox, Einwurf-Port und Mail-Empfänger: schreibgeschütztes Dateisystem, keine zusätzlichen Rechte, Benutzer 10001, ein größenbegrenztes `/tmp`, Grenzen für Speicher und Prozesse.
+- Caddy, Authelia, die Sprachmodelle und der KI-Leser laufen ebenfalls schreibgeschützt ohne Rechte; KI-Leser und Virenscanner haben kein Internet.
+- Nginx Proxy Manager braucht root; seine erste Anmeldung ist öffentlich bekannt – sofort ändern.
+
+Originale werden nie verändert; jede Änderung steht im Protokoll (mit Prüfsummenkette).

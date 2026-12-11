@@ -1,53 +1,82 @@
 # Raggiungibile da fuori
 
-![Vie d'accesso: porte e indirizzi, reverse proxy, Docs, servizi, servizi cloud](/help/architecture.png)
+![Vie di accesso: porte e indirizzi, reverse proxy, servizio di accesso, Docs, servizi, servizi cloud](/help/architecture.png)
 
-Regola: **apri il meno possibile.** Docs stesso resta nella rete di casa; va fuori solo ciò che ti serve.
+Principio: **aprire il meno possibile.** Ogni porta viene pubblicata solo sull'indirizzo indicato per lei nel `.env`. Docker scavalca il firewall della macchina (le regole di ufw non valgono), quindi questo indirizzo è il vero limite – per l'app mai `0.0.0.0`.
 
-| Configurazione | Aperto verso internet | Docs fuori casa |
+| Configurazione | Aperto verso internet | Fuori casa |
 |---|---|---|
-| `single.env` | niente | – (solo questa macchina) |
-| `team-ocr.env` | niente | tramite la tua VPN |
-| `team-full.env` | 443 invio, 25 posta | tramite la tua VPN; scansione e posta anche senza |
-| + `DOCS_REQUIRE_2FA=1` | 443 l'intera app | ovunque, con passkey o codice |
+| `single.env` | niente | – |
+| `team-lan.env` | niente | VPN |
+| `team-full.env` | 443 invio, 25 mail | VPN; invio, mail |
+| `exposed-caddy.env` | 443 app con Authelia | ovunque |
+| `exposed-npm.env` | 443 app con Authelia | ovunque |
 
-## Fuori casa con una VPN (consigliato)
+## Nella rete di casa (Caddy)
+
+Docs fa accedere solo via **https**; via http semplice verso il server risponde "https richiesto". Caddy (profilo `caddy`) dà alla rete di casa un indirizzo proprio:
+
+1. Nel `.env`: `DOCS_LAN_SITE=on`, `DOCS_LAN_HOST=docs.home.arpa` e `DOCS_LAN_BIND=` l'indirizzo di questa macchina nella rete di casa (`hostname -I`, ad esempio `192.168.178.20`).
+2. Nel DNS del router (o nel file hosts di ogni dispositivo): `docs.home.arpa` → questo indirizzo.
+3. Apri `https://docs.home.arpa:8443`. Il certificato viene dall'autorità di certificazione propria di Caddy; installa una volta il suo certificato radice su ogni dispositivo. Prendilo con `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt docs-root.crt`; Android: *Impostazioni › Sicurezza › Installa certificato › Certificato CA*; iPhone: apri il file, installa il profilo, poi attivalo in *Generali › Info › Impostazioni certificati attendibili*; Windows e macOS: importalo come autorità radice attendibile.
+
+Questo sito ha una porta propria (8443), pubblicata solo sull'indirizzo della rete locale. Non si fida dell'indirizzo del client: dietro Docker rootless, Docker Desktop, Podman o IPv6 ogni connessione può sembrare provenire dalla rete di casa.
+
+Solo in una rete di cui ti fidi completamente: `DOCS_INSECURE_COOKIE=1` permette l'accesso via semplice `http://<macchina>:8090` – password e sessione sono allora leggibili lungo il percorso.
+
+## Fuori casa con una VPN
 
 La VPN la configuri tu; a Docs non serve nulla:
 
-- **Fritzbox / router con WireGuard:** nella Fritzbox "VPN (WireGuard)", collega il telefono tramite codice QR. Il telefono può accendere la VPN da solo ogni volta che non è nel Wi-Fi di casa.
-- **Tailscale o Headscale:** nessuna porta aperta; l'app sul telefono e sulla macchina Docker, fatto.
-
-L'app si installa solo tramite **https** (serve anche alla fotocamera dal vivo). A casa funziona con Caddy (`tls internal`, profilo `caddy`) o con il certificato di Tailscale.
+- **Fritzbox / router con WireGuard:** nella Fritzbox "VPN (WireGuard)", collega il telefono con il codice QR. Il telefono può attivare la VPN da solo quando non è sul Wi-Fi di casa.
+- **Tailscale o Headscale:** sul telefono e sulla macchina Docker. Il sito della rete di casa ascolta solo sull'indirizzo locale: fai annunciare alla macchina la rete di casa come subnet route, oppure metti in `DOCS_LAN_BIND` il suo indirizzo Tailscale.
 
 Se Docs non è raggiungibile (VPN spenta, nessuna rete), l'app si apre comunque, chiede della VPN e scansiona tramite la porta di invio.
 
 ## Solo la porta di invio pubblica
 
-La porta di invio accetta scansioni e file e non mostra nulla – è l'unica cosa che deve essere aperta senza VPN:
+La porta di invio accetta scansioni e file con un codice personale e non mostra nulla:
 
-1. Nel `.env`: profili `intake,caddy` (o `intake,npm`), `DOCS_INTAKE_HOST=in.your-domain.com`, `DOCS_INTAKE_BIND=127.0.0.1`, `DOCS_TRUSTED_PROXIES=172.16.0.0/12`, `DOCS_INBOX_TOKEN=` (lungo, casuale), `DOCS_INTAKE_URL=https://in.your-domain.com`.
+1. Nel `.env`: profili `intake,caddy`, `DOCS_INTAKE_SITE=on`, `DOCS_INTAKE_HOST=in.your-domain.com`, `DOCS_INBOX_TOKEN=` (lungo, casuale), `DOCS_INTAKE_URL=https://in.your-domain.com`, `DOCS_PROXY_BIND=0.0.0.0`.
 2. Nel DNS: `in.your-domain.com` → il tuo indirizzo pubblico; nel router le porte 80 e 443 verso la macchina Docker.
 3. Caddy ottiene il certificato da solo. Il tuo link personale è in [Impostazioni › Fonti](/settings/sources).
 
-## Caddy
+La porta di invio stessa resta su `127.0.0.1` (`DOCS_INTAKE_BIND`); solo Caddy la raggiunge. Non sta mai dietro il servizio di accesso – il codice personale è la chiave.
 
-Profilo `caddy`, regole in `caddy/Caddyfile`: la porta di invio pubblica, l'app (`DOCS_LAN_HOST`) solo per indirizzi della rete di casa. Non c'è niente da impostare oltre ai due indirizzi nel `.env`.
+## L'intera app su internet (Authelia)
+
+Solo con un servizio di accesso davanti: **Authelia** (profilo `authelia`) chiede la password **e** un secondo fattore (app di autenticazione o passkey) prima che si possa raggiungere qualsiasi cosa di Docs. A casa resta la scheda di accesso di Docs – stesso account, stessa password.
+
+1. Parti da `examples/exposed-caddy.env`: `DOCS_AUTH=local`, `DOCS_AUTH_PROXY=authelia`, `DOCS_PUBLIC_SITE=on`, `DOCS_FORWARD_AUTH=authelia`, gli host `DOCS_APP_HOST` (l'app) e `DOCS_AUTH_HOST` (la pagina di Authelia) sotto un unico dominio `DOCS_AUTH_DOMAIN`, più `DOCS_ADMIN_LOGIN`, `DOCS_ADMIN_PASSWORD`, `DOCS_ADMIN_EMAIL`.
+2. DNS di entrambi gli host → il tuo indirizzo pubblico; nel router le porte 80 e 443 verso la macchina. Poi `docker compose up -d`; le chiavi di Authelia si creano da sole.
+3. Apri l'indirizzo dell'app, accedi sulla pagina di Authelia come amministratore e configura il secondo fattore. Authelia invia un codice di conferma: per mail se `DOCS_AUTH_SMTP_*` è impostato, altrimenti in un file – il primissimo lo leggi sul server con `docker compose exec docs cat /authelia/notify/notification.txt`.
+
+Senza servizio di accesso (`DOCS_FORWARD_AUTH=off`) il sito pubblico rifiuta ogni richiesta. I tunnel tramite servizi di terzi (ad es. Cloudflare) non sono previsti: rompono la cifratura.
+
+## Persone con Authelia
+
+Nessuno modifica file: Docs gestisce le persone e scrive da sé l'elenco utenti di Authelia.
+
+- **Primo amministratore:** dal `.env` al primo avvio.
+- **Creare, disattivare, rendere amministratore:** [Impostazioni › Persone](/settings/people), come sempre. Disattivata significa nessun accesso, né dalla scheda di accesso né tramite Authelia; le sessioni aperte terminano.
+- **Password:** una sola password per entrambe le vie. Un cambio, o un reset da parte di un amministratore (password monouso), vale per entrambe insieme.
+- **Secondo fattore:** ogni persona lo configura sulla pagina di Authelia (link in [Impostazioni › Generale](/settings)). Senza mail gli amministratori trovano i codici in Impostazioni › Persone › **Messaggi di accesso** e li consegnano di persona.
+- **In Docs:** spazi, entità, appartenenze, amministratori. **In Authelia:** il secondo fattore e l'accesso da fuori.
+- **Altri servizi:** Authentik (come nella Werkbank) con `DOCS_AUTH_PROXY=external` e `DOCS_FORWARD_AUTH=authentik` – le persone sono allora gestite in Authentik e Docs riprende ciascuna alla sua prima visita. Una directory utenti con interfaccia web come LLDAP (container a sé) può stare dietro Authelia o Authentik.
 
 ## Nginx Proxy Manager
 
-Profilo `npm`, gestito nel browser su `http://<machine>:81` (primo accesso `admin@example.com` / `changeme`, cambialo subito):
+Profilo `npm` (modello `exposed-npm.env`), gestito nel browser su `http://127.0.0.1:81` sulla macchina (da altrove: `ssh -L 81:127.0.0.1:81 <macchina>`). Il suo primo accesso `admin@example.com` / `changeme` è noto pubblicamente – cambia subito e-mail e password. Poi tre proxy host, ciascuno con "Request a new SSL Certificate", "Force SSL" e "HSTS", e in *Advanced* il testo del file della cartella `npm/`:
 
-1. *Hosts › Proxy Hosts › Add*: dominio `in.your-domain.com`, inoltro `http`, host `intake`, porta `8091`.
-2. *SSL*: "Request a new SSL Certificate", "Force SSL", "HTTP/2".
-3. *Advanced*: `client_max_body_size 100m;`
-4. Per l'app nella rete di casa un secondo proxy host → `docs`, porta `8080`, con una *Access List* che consente solo la rete di casa.
+| Host | Inoltra a | Advanced |
+|---|---|---|
+| app | `docs`, 8080 | `docs-advanced.conf` |
+| Authelia | `authelia`, 9091 | `auth-advanced.conf` |
+| invio | `intake`, 8091 | `intake-advanced.conf` |
 
-## L'intera app pubblica
-
-Solo con un secondo fattore: `DOCS_AUTH=local` e `DOCS_REQUIRE_2FA=1`. Allora ogni accesso richiede la password **e** una passkey o un codice (vedi [Persone](/help/people)). Nel proxy pubblica l'app come la porta di invio (senza il limite alla rete di casa). I tunnel attraverso altri servizi (ad es. Cloudflare) non sono previsti: aprono la cifratura.
+NPM serve ogni host sulla sua porta pubblica 443; un host per la rete di casa sarebbe quindi raggiungibile anche da internet. A casa usa l'indirizzo di Authelia, oppure scegli Caddy, che serve la rete di casa su una porta propria.
 
 ## Condividere dal telefono
 
-- **Android:** l'app installata compare nel menu di condivisione; i file condivisi finiscono nella pila.
+- **Android:** l'app installata compare nel menu di condivisione; i file condivisi finiscono nella pila. Devi aver effettuato l'accesso; altrimenti Docs ti chiede di accedere e condividere di nuovo.
 - **iPhone:** Apple non ammette le app web nel menu di condivisione. Aiuta un comando rapido: nell'app *Comandi Rapidi* creane uno, attiva "Mostra nel foglio di condivisione" (file, immagini, PDF), azione *Ottieni contenuti dell'URL*: URL = il tuo link di invio + `/capture`, metodo *POST*, corpo della richiesta *Modulo*, campo `pdf` di tipo *File* = *Input comando rapido*. Allora "Docs" compare nel menu di condivisione – anche senza VPN.

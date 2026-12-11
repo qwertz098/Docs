@@ -5,9 +5,20 @@ Chaque personne a un **espace personnel** ; les **entités** (foyer, entreprise
 ## Connexion
 
 - **Sans connexion** (`DOCS_AUTH=none`, configuration `examples/single.env`) : Docs fonctionne pour une seule personne, sur cette machine seulement.
-- **Avec connexion** (`DOCS_AUTH=local`) : chaque personne a un identifiant et un mot de passe. `DOCS_ADMIN_LOGIN` et `DOCS_ADMIN_PASSWORD` dans `.env` créent le premier administrateur (une seule fois ; changez ensuite le mot de passe dans Docs). Sans eux, Docs ne démarre pas avec connexion.
-- Mot de passe oublié : `docker compose exec docs python -m app.auth set-password <login>`.
+- **Avec connexion** (`DOCS_AUTH=local`) : chaque personne a un identifiant et un mot de passe (au moins 10 caractères) et se connecte sur la carte de connexion de Docs. `DOCS_ADMIN_LOGIN` et `DOCS_ADMIN_PASSWORD` dans `.env` créent le premier administrateur (une seule fois ; changez ensuite le mot de passe dans Docs). La connexion ne fonctionne qu’en **https** ([Accessible de l’extérieur](/help/reach)).
+- **Depuis Internet** (`DOCS_AUTH_PROXY=authelia`) : les mêmes comptes se connectent sur la page d’Authelia, avec un second facteur. Avec `external` (par exemple Authentik), les personnes viennent de ce service.
+- Après quelques mauvais mots de passe pour un identifiant (ou depuis une adresse), chaque nouvel essai attend plus longtemps, jusqu’à 15 minutes ; cela survit à un redémarrage.
+
+## Mot de passe et sessions
+
+- **Changer son mot de passe :** [Paramètres › Général](/settings) › Changer le mot de passe. Vos autres appareils sont déconnectés.
+- **Se déconnecter** termine cette session ; **Se déconnecter partout** termine les sessions sur tous vos appareils (par exemple après la perte d’un téléphone). Connecté via Authelia, la déconnexion vous déconnecte aussi là-bas.
+- **Oublié :** un administrateur choisit **Réinitialiser le mot de passe** chez la personne sous [Paramètres › Personnes](/settings/people) et confirme avec son propre mot de passe. Docs affiche une seule fois un **mot de passe à usage unique** – à transmettre en personne. Les sessions de la personne se terminent ; à la prochaine connexion, elle définit d’abord un nouveau mot de passe.
+- **Plus aucun administrateur ne peut se connecter :** sur le serveur `docker compose exec docs python -m app.auth set-password <login>`.
+- Il n’y a pas de réinitialisation par e-mail.
 
 ## Administration
 
-Les administrateurs voient le groupe **Administration** dans les paramètres : [Personnes](/settings/people) (créer, rôle, actif), [IA](/settings/ai), [Sauvegardes](/settings/backup) et [Import](/settings/import). Ils reçoivent les messages sur les sauvegardes et l’intégrité. Il reste toujours au moins un administrateur actif.
+Les administrateurs voient le groupe **Administration** dans les paramètres : [Personnes](/settings/people) (créer, administrateur, actif, réinitialiser le mot de passe), [IA](/settings/ai), [Sauvegardes](/settings/backup), [Import](/settings/import), [Quarantaine](/settings/quarantine) et **Codes bancaires**. Ils reçoivent les messages sur les sauvegardes et l’intégrité. Il reste toujours au moins un administrateur actif.
+
+Avec plus d’une personne, seuls les administrateurs créent, modifient et suppriment les **étiquettes, correspondants, types de documents et automatisations** communs ; tout le monde les utilise. Le journal ne montre à chacun que les entrées des documents et espaces qu’il peut lire.

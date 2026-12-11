@@ -14,4 +14,4 @@ I conti sono contratti di tipo "conto". Il loro valore è l'**ultimo saldo noto*
 - "Senza documento" elenca i movimenti a cui manca una ricevuta; collegane una o segna "Non serve un documento".
 - **Bonifico:** spunta le fatture aperte, verificale, crea un file **pain.001** e caricalo nel tuo home banking.
 - **GiroCode:** un codice QR accanto a ogni fattura aperta per l'app della banca.
-- **Controllo IBAN:** cifre di controllo, lunghezza, banca (con l'elenco dei codici bancari della Bundesbank) e la tua cronologia – Docs avvisa quando un corrispondente noto ha all'improvviso un nuovo IBAN. La vera verifica del beneficiario la fa la tua banca.
+- **Controllo IBAN:** cifre di controllo, lunghezza, banca (con l'elenco dei codici bancari della Bundesbank, che un amministratore carica in Impostazioni › Amministrazione › Codici bancari) e la tua cronologia – Docs avvisa quando un corrispondente noto ha all'improvviso un nuovo IBAN. La vera verifica del beneficiario la fa la tua banca.

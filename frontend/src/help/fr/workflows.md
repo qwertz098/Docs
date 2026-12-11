@@ -1,6 +1,6 @@
 # Automatisations et tâches
 
-Les automatisations sont une boîte à outils : **quand** quelque chose se produit **et** que des conditions sont remplies, **alors** des actions s’exécutent. Configurez-les sous [Paramètres › Automatisations](/settings/workflows).
+Les automatisations sont une boîte à outils : **quand** quelque chose se produit **et** que des conditions sont remplies, **alors** des actions s’exécutent. Configurez-les sous [Paramètres › Automatisations](/settings/workflows). Avec plusieurs personnes, les administrateurs modifient les automatisations communes.
 
 - **Déclencheurs :** un document arrive, est classé, une étiquette est ajoutée, une date approche, un rythme (chaque jour, chaque semaine, chaque mois), un bouton.
 - **Actions :** ajouter ou retirer des étiquettes, renseigner un champ (par exemple today, today+14, la suggestion), rappeler, noter dans le journal.
