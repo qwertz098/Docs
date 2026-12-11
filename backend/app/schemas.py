@@ -105,7 +105,7 @@ class ListIn(BaseModel):
     doc_types: list[str] = Field([], description="Several document type codes; a document may have any of them")
     has_asn: bool | None = Field(None, description="Only documents whose paper original is kept (with an ASN)")
     since_days: int | None = Field(None, ge=1, le=3650, description="Only documents added in the last N days")
-    year: str | None = Field(None, description="Year of the document date; 'current' = this year")
+    year: str | None = Field(None, description="Year of the document date; 'current' = this year, 'last' = last year (tax return)")
     sort: str = Field("new", description="new (added) | due (due date first) | date (document date) | asn")
     limit: int = Field(50, ge=1, le=500)
     offset: int = Field(0, ge=0)

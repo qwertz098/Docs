@@ -265,7 +265,9 @@ def test_builtin_views(client):
     old = upload(client, "alt.pdf", pdf_with_text("Spende 2019"))
     client.patch(f"{API}/documents/{old['id']}", json={"id": old["id"], "doc_date": "2019-02-01"})
     client.post(f"{API}/documents/{old['id']}/tags", json={"add": ["tax"]})
-    tax = next(v for v in client.get(f"{API}/views").json()["items"] if v["builtin"] == "tax")
+    items = client.get(f"{API}/views").json()["items"]
+    assert any(v["builtin"] == "tax_last" for v in items)
+    tax = next(v for v in items if v["builtin"] == "tax")
     assert tax["count"] == 1 and tax["previews"] == [d["id"]]
     # a built-in view is hidden instead of deleted, and stays hidden after the next start
     assert client.delete(f"{API}/views/{tax['id']}").status_code == 200

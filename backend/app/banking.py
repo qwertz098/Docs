@@ -310,6 +310,33 @@ def parse_csv(data: bytes) -> tuple[str | None, list[dict]]:
     return acct, out
 
 
+def closing_balance(data: bytes, fmt: str) -> tuple[date, Decimal] | None:
+    """The last closing balance of a statement file (CAMT: CLBD, MT940: :62F:/:62M:), or None (CSV has none)."""
+    try:
+        if fmt == "camt":
+            root = ET.fromstring(data)
+            best = None
+            for bal in (e for e in root.iter() if _local(e.tag) == "Bal"):
+                if (_text(bal, "Tp", "CdOrPrtry", "Cd") or "") not in ("CLBD", "CLAV"):
+                    continue
+                amt = Decimal(_text(bal, "Amt"))
+                if _text(bal, "CdtDbtInd") == "DBIT":
+                    amt = -amt
+                when = _date(_text(bal, "Dt", "Dt") or _text(bal, "Dt", "DtTm") or "")
+                if when and (best is None or when >= best[0]):
+                    best = (when, amt)
+            return best
+        if fmt == "mt940":
+            hits = re.findall(r":62[FM]:([CD])(\d{6})[A-Z]{3}([\d,]+)", data.decode("latin-1"))
+            if hits:
+                sign, d6, amt = hits[-1]
+                v = _dec(amt)
+                return datetime.strptime(d6, "%y%m%d").date(), (-v if sign == "D" else v)
+    except (ET.ParseError, InvalidOperation, ValueError, TypeError):
+        return None
+    return None
+
+
 def parse(data: bytes, filename: str) -> tuple[str | None, list[dict], str]:
     low = filename.lower()
     head = data[:600].lstrip()
@@ -515,7 +542,8 @@ class AccountIn(s.BaseModel):
 
 class AccountOut(AccountIn):
     id: str
-    balance: float
+    balance: float | None = s.Field(None, description="Last known balance from a statement (None: no statement with a balance yet)")
+    balance_date: date | None = None
     bookings: int
     unlinked: int
     proposals: int
@@ -614,11 +642,14 @@ def _acc(ctx: Context, account_id: str, write: bool = False) -> Account:
 
 
 def _acc_out(session, a: Account) -> AccountOut:
-    bal = session.scalar(select(func.coalesce(func.sum(Txn.amount), 0)).where(Txn.account_id == a.id)) or 0
+    from .contracts import Contract, ContractValue
+    last = session.execute(select(ContractValue.value, ContractValue.at).join(Contract).where(
+        Contract.account_id == a.id, ContractValue.state == "confirmed", ContractValue.label == "Kontostand").order_by(ContractValue.at.desc()).limit(1)).first()
     n = session.scalar(select(func.count()).select_from(Txn).where(Txn.account_id == a.id)) or 0
     unl = session.scalar(select(func.count()).select_from(Txn).where(Txn.account_id == a.id, Txn.status == "open")) or 0
     props = session.scalar(select(func.count()).select_from(PaymentLink).join(Txn).where(Txn.account_id == a.id, PaymentLink.state == "proposed")) or 0
-    return AccountOut(id=a.id, name=a.name, iban=a.iban, bic=a.bic, holder=a.holder, space_id=a.space_id, balance=float(bal),
+    return AccountOut(id=a.id, name=a.name, iban=a.iban, bic=a.bic, holder=a.holder, space_id=a.space_id,
+                      balance=float(last[0]) if last else None, balance_date=last[1] if last else None,
                       bookings=n, unlinked=unl, proposals=props, bank=bank_of(a.iban))
 
 
@@ -644,6 +675,8 @@ def save_account(ctx: Context, p: AccountIn) -> AccountOut:
     a.bic = (p.bic or "").strip().upper() or ((bank_of(a.iban) or {}).get("bic"))
     ctx.session.add(a)
     ctx.session.flush()
+    from . import contracts
+    contracts.ensure_for_account(ctx.session, a).name = a.name
     return _acc_out(ctx.session, a)
 
 

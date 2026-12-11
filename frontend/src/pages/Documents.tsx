@@ -25,7 +25,12 @@ export function DocTile({ d }: { d: DocSummary }) {
 
 const QUESTION = /\?\s*$|^(wann|wie|was|wo|wer|wen|wem|welche[rsmn]?|wieviel|warum|weshalb|wozu|habe|hab|hat|ist|sind|gibt|muss|kann|when|what|how|where|who|which|why|do|does|did|is|are|can)\b/i
 export const isQuestion = (q: string) => q.trim().length > 8 && QUESTION.test(q.trim())
-export const viewName = (v: View) => (v.builtin ? t(`view_${v.builtin}` as Key) : v.name)
+export const viewName = (v: View) => {
+  const y = new Date().getFullYear()
+  if (v.builtin === 'tax') return t('view_tax_year', y)
+  if (v.builtin === 'tax_last') return t('view_tax_last_year', y - 1)
+  return v.builtin ? t(`view_${v.builtin}` as Key) : v.name
+}
 
 type Answer = Awaited<ReturnType<typeof api.ask>>
 type Box = { place: string; papers: number }

@@ -21,7 +21,8 @@ const views: Doc[] = [
   { id: 'v-todo', builtin: 'todo', name: 'To do', query: { todo: true }, position: 0 },
   { id: 'v-unpaid', builtin: 'unpaid', name: 'Unpaid', query: { tag: 'unpaid' }, position: 1 },
   { id: 'v-recent', builtin: 'recent', name: 'Recently filed', query: { status: 'filed' }, position: 2 },
-  { id: 'v-tax', builtin: 'tax', name: 'Tax this year', query: { tag: 'tax' }, position: 3 },
+  { id: 'v-tax-last', builtin: 'tax_last', name: 'Tax last year', query: { tag: 'tax' }, position: 3 },
+  { id: 'v-tax', builtin: 'tax', name: 'Tax this year', query: { tag: 'tax' }, position: 4 },
   { id: 'v-auto', name: 'Auto', query: { tags: ['Auto'] }, position: 4 },
   { id: 'v-trash', builtin: 'trash', name: 'Trash', query: { trash: true }, position: 5 },
 ]

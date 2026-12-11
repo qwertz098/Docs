@@ -41,7 +41,7 @@ def test_camt_import_proposal_and_confirm(client):
     again = client.post(f"{API}/accounts/{acc['id']}/import", files={"file": ("auszug2.xml", (DATA / "camt053.xml").read_bytes(), "application/xml")}).json()
     assert again["new"] == 0 and again["duplicates"] == 3
     accs = client.get(f"{API}/accounts").json()["items"]
-    assert accs[0]["balance"] == 2406.85 and accs[0]["proposals"] == 1
+    assert accs[0]["balance"] == 2380.16 and accs[0]["balance_date"] == "2026-12-10" and accs[0]["proposals"] == 1
     prop = client.get(f"{API}/accounts/{acc['id']}/bookings", params={"filter": "proposed"}).json()["items"][0]
     link = prop["links"][0]
     assert link["document_id"] == inv["id"] and "Rechnungsnummer" in " ".join(link["reasons"])

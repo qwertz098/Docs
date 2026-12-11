@@ -267,6 +267,11 @@ async def import_statement(id: str, request: Request, file: UploadFile = File(..
             session.rollback()  # the same file again: bookings are still checked against duplicates
             acc = banking._acc(ctx, id, write=True)
         new, dup = banking.import_rows(session, acc, rows, doc_id)
+        from . import contracts
+        contracts.ensure_for_account(session, acc)
+        bal = banking.closing_balance(data, fmt)
+        if bal:
+            contracts.record_balance(session, acc.id, bal[0], bal[1], doc_id)
         proposals = banking.propose(session, acc)
         service.audit(session, ctx.actor, "statement_import", doc_id, {"account": acc.id, "format": fmt, "new": new, "duplicates": dup, "proposals": proposals})
         session.commit()

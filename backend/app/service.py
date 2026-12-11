@@ -259,8 +259,9 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     note = semantic.index_document(session, doc)
     if note:
         doc.fields = {**(doc.fields or {}), "_index_note": note}
-    from . import workflows
+    from . import contracts, workflows
     workflows.fire(Context(session, actor, "ui"), "added", doc)
+    contracts.propose_from(session, doc)
     return doc
 
 
@@ -338,7 +339,7 @@ def _query_ids(ctx: Context, p: s.ListIn):
     if p.since_days:
         q = q.where(m.Document.created_at >= datetime.now(timezone.utc) - timedelta(days=p.since_days))
     if p.year:
-        y = datetime.now().year if p.year == "current" else int(p.year) if p.year.isdigit() else None
+        y = {"current": datetime.now().year, "last": datetime.now().year - 1}.get(p.year) or (int(p.year) if p.year.isdigit() else None)
         if y:
             from datetime import date as _date
             q = q.where(m.Document.doc_date >= _date(y, 1, 1), m.Document.doc_date <= _date(y, 12, 31))
@@ -687,7 +688,8 @@ BUILTIN_VIEWS = [  # key, name (the UI translates by key), query
     ("todo", "To do", {"todo": True, "sort": "due"}),
     ("unpaid", "Unpaid", {"tag": "unpaid", "sort": "due"}),
     ("recent", "Recently filed", {"status": "filed", "since_days": 30}),
-    ("tax", "Tax this year", {"tag": "tax", "year": "current"}),
+    ("tax_last", "Tax last year (return)", {"tag": "tax", "year": "last"}),
+    ("tax", "Tax this year (collecting)", {"tag": "tax", "year": "current"}),
     ("contracts", "Contracts and insurance", {"doc_types": ["contract", "insurance"]}),
     ("statements", "Bank statements", {"doc_type": "statement", "sort": "date"}),
     ("paper", "Paper originals", {"has_asn": True, "sort": "asn"}),

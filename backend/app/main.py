@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, agent, ai, api, banking, inbox, auth, backup, db, mail, mcp_server, notify, paper, service, sources, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, banking, contracts, inbox, auth, backup, db, mail, mcp_server, notify, paper, service, sources, workflows  # noqa: F401  (modules register their commands)
 from . import models
 from .commands import Context
 from .config import settings
@@ -43,6 +43,7 @@ async def _jobs():
             service.purge_trash(session)
             try:
                 await asyncio.to_thread(workflows.daily, session)
+                await asyncio.to_thread(contracts.daily, session)
             except Exception as exc:  # noqa: BLE001
                 log.warning("workflows: %s", exc)
         except Exception as exc:  # noqa: BLE001
