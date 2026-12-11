@@ -834,5 +834,7 @@
   "grpHeld": "retenu : le @nom du mail était ambigu ou non autorisé",
   "grpWrongRecipient": "Mauvais destinataire",
   "grpWrongRecipientHint": "Retour dans la boîte commune ; Docs ne vous enverra plus de telles lettres automatiquement.",
-  "grpReturnedToast": "« {0} » renvoyé dans la boîte commune"
+  "grpReturnedToast": "« {0} » renvoyé dans la boîte commune",
+  "rv3CsvConfirmDecimal": "Le séparateur décimal est correct ({0})",
+  "rv3CsvConfirmDate": "Le format de date est correct ({0})"
 }

@@ -834,5 +834,7 @@
   "grpHeld": "held: the @name in the mail was unclear or not allowed",
   "grpWrongRecipient": "Wrong recipient",
   "grpWrongRecipientHint": "Back to the shared inbox; Docs will no longer send such letters to you automatically.",
-  "grpReturnedToast": "„{0}“ back to the shared inbox"
+  "grpReturnedToast": "„{0}“ back to the shared inbox",
+  "rv3CsvConfirmDecimal": "The decimal sign is right ({0})",
+  "rv3CsvConfirmDate": "The date format is right ({0})"
 }

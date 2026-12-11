@@ -834,5 +834,7 @@
   "grpHeld": "trattenuto: il @nome nella mail non era chiaro o non era consentito",
   "grpWrongRecipient": "Destinatario sbagliato",
   "grpWrongRecipientHint": "Di nuovo nella posta comune; Docs non ti invierà più lettere simili automaticamente.",
-  "grpReturnedToast": "«{0}» di nuovo nella posta comune"
+  "grpReturnedToast": "«{0}» di nuovo nella posta comune",
+  "rv3CsvConfirmDecimal": "Il separatore decimale è corretto ({0})",
+  "rv3CsvConfirmDate": "Il formato della data è corretto ({0})"
 }

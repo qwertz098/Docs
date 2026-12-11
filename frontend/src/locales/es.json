@@ -834,5 +834,7 @@
   "grpHeld": "retenido: el @nombre del correo no estaba claro o no estaba permitido",
   "grpWrongRecipient": "Destinatario equivocado",
   "grpWrongRecipientHint": "De vuelta a la bandeja común; Docs ya no le enviará estas cartas automáticamente.",
-  "grpReturnedToast": "«{0}» de vuelta a la bandeja común"
+  "grpReturnedToast": "«{0}» de vuelta a la bandeja común",
+  "rv3CsvConfirmDecimal": "El separador decimal es correcto ({0})",
+  "rv3CsvConfirmDate": "El formato de fecha es correcto ({0})"
 }

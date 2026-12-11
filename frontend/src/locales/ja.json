@@ -834,5 +834,7 @@
   "grpHeld": "保留：メールの @名前 が不明確か、許可されていません",
   "grpWrongRecipient": "宛先違い",
   "grpWrongRecipientHint": "共有受信箱に戻します。Docs は今後このような手紙を自動であなたに送りません。",
-  "grpReturnedToast": "「{0}」を共有受信箱に戻しました"
+  "grpReturnedToast": "「{0}」を共有受信箱に戻しました",
+  "rv3CsvConfirmDecimal": "小数点記号は正しい（{0}）",
+  "rv3CsvConfirmDate": "日付形式は正しい（{0}）"
 }

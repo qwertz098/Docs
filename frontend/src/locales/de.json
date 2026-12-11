@@ -834,5 +834,7 @@
   "grpHeld": "zurückgehalten: der @name in der Mail war unklar oder nicht erlaubt",
   "grpWrongRecipient": "Falscher Empfänger",
   "grpWrongRecipientHint": "Zurück in den gemeinsamen Eingang; Docs schickt dir solche Briefe nicht mehr von selbst.",
-  "grpReturnedToast": "„{0}“ zurück in den gemeinsamen Eingang"
+  "grpReturnedToast": "„{0}“ zurück in den gemeinsamen Eingang",
+  "rv3CsvConfirmDecimal": "Das Dezimalzeichen stimmt ({0})",
+  "rv3CsvConfirmDate": "Das Datumsformat stimmt ({0})"
 }

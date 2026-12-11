@@ -167,21 +167,47 @@ def _column(header: list[str], ref) -> int | None:
     return None
 
 
+_GROUPED = {",": re.compile(r"(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?"), ".": re.compile(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")}
+
+
+def _digits(text: str) -> str:
+    return re.sub(r"[^\d.,]", "", text or "")
+
+
 def amount(text: str, decimal: str) -> Decimal:
+    """An amount written with this decimal sign; the other sign only groups thousands in threes ("1.044,70" with ",",
+    "1,044.70" with "."). Anything else is refused, so a wrong decimal sign never stores a wrong amount (third review
+    H2: "-55,10" read with "." was -5510.00)."""
     t = (text or "").strip()
     neg = t.startswith(("-", "−")) or t.endswith(("-", "−")) or (t.startswith("(") and t.endswith(")"))
-    t = re.sub(r"[^\d.,]", "", t)
-    if not t:
+    t = _digits(t)
+    if not t or not any(c.isdigit() for c in t):
         raise ValueError(f"“{text}” is not an amount.")
-    if decimal == ",":
-        t = t.replace(".", "").replace(",", ".")
-    else:
-        t = t.replace(",", "")
+    dec = "," if decimal == "," else "."
+    if not _GROUPED[dec].fullmatch(t):
+        raise ValueError(f"“{text}” is not an amount with the decimal sign “{dec}”.")
+    t = t.replace("." if dec == "," else ",", "").replace(",", ".")
     try:
         v = Decimal(t)
     except InvalidOperation as exc:
         raise ValueError(f"“{text}” is not an amount.") from exc
     return -v if neg else v
+
+
+def decimal_of(text: str) -> str | None:
+    """The decimal sign an amount shows by itself, or None when it can be read both ways ("1.044", "2,500") or has none."""
+    t = _digits(text)
+    if "," in t and "." in t:
+        return "," if t.rfind(",") > t.rfind(".") else "."
+    for sep, other in ((",", "."), (".", ",")):
+        n = t.count(sep)
+        if n > 1:
+            return other  # repeated: it groups thousands
+        if n == 1:
+            whole, frac = t.split(sep)
+            if len(frac) != 3 or not whole or len(whole) > 3 or whole.startswith("0"):
+                return sep  # 1, 2 or 4+ digits after it, or a whole part that cannot be a thousands group
+    return None
 
 
 def parse_date(text: str, fmt: str) -> date:
@@ -193,29 +219,68 @@ def parse_date(text: str, fmt: str) -> date:
         raise ValueError(f"“{text}” is not a date ({fmt}).") from exc
 
 
+def date_formats_fitting(samples: list[str]) -> list[str]:
+    """Every date format that reads all samples."""
+    out = []
+    for fmt in DATE_FORMATS:
+        try:
+            for x in samples:
+                parse_date(x, fmt)
+        except ValueError:
+            continue
+        out.append(fmt)
+    return out if samples else []
+
+
 def _guess_date(samples: list[str], default: str) -> str:
-    order = [default] + [f for f in DATE_FORMATS if f != default]
-    for fmt in order:
-        ok = 0
-        for s in samples:
-            try:
-                parse_date(s, fmt)
-                ok += 1
-            except ValueError:
-                break
-        if samples and ok == len(samples):
-            return fmt
-    return default
+    fits = date_formats_fitting(samples)
+    return default if default in fits or not fits else fits[0]
 
 
 def _guess_decimal(samples: list[str], default: str) -> str:
-    comma = sum(bool(re.search(r",\d{1,2}\s*(?:[A-Z€$£]{1,3})?\s*-?$", s)) for s in samples)
-    point = sum(bool(re.search(r"\.\d{1,2}\s*(?:[A-Z€$£]{1,3})?\s*-?$", s)) for s in samples)
+    votes = [decimal_of(x) for x in samples]
+    comma, point = votes.count(","), votes.count(".")
     if comma > point:
         return ","
     if point > comma:
         return "."
     return default
+
+
+_AMOUNTISH = re.compile(r"[-+−(]?\s*[\d.,' ]*\d[\d.,' ]*\s*\)?\s*-?\s*(?:[A-Z]{3}|[€$£])?")
+_DATEISH = re.compile(r"\d{1,4}[./-]\d{1,2}[./-]\d{1,4}(?: \d{1,2}:\d{2})?|\d{8}")
+
+
+def _cells(body: list[list[str]], pattern: re.Pattern, need: str = "") -> list[str]:
+    return [c for r in body for c in r if c and pattern.fullmatch(c) and (not need or re.search(need, c))]
+
+
+def issues(mapping: dict, amounts: list[str], dates: list[str]) -> list[str]:
+    """What keeps a CSV from being imported safely although every row can be read: amounts whose decimal sign speaks
+    against the mapping, amounts that can be read two ways while nothing in the file decides, more than two decimal
+    places, dates that fit several formats. A preset (a country's convention) or the person's confirmation
+    (`confirmed`: "decimal", "date_format") settles the ambiguous cases, never a contradiction."""
+    out: list[str] = []
+    dec = "," if mapping.get("decimal") == "," else "."
+    confirmed = set(mapping.get("confirmed") or [])
+    votes = [(x, decimal_of(x)) for x in amounts]
+    against = [x for x, v in votes if v is not None and v != dec]
+    if against:
+        out.append(f"CSV: amounts like “{against[0]}” use “{decimal_of(against[0])}” as decimal sign; please check the decimal sign.")
+    elif not any(v for _, v in votes) and "decimal" not in confirmed and not mapping.get("preset"):
+        unclear = [x for x in amounts if re.search(r"[.,]", _digits(x))]
+        if unclear:
+            out.append(f"CSV: amounts like “{unclear[0]}” can be read two ways; please choose the decimal sign and confirm it.")
+    if not out and "decimal" not in confirmed:
+        many = [x for x in amounts if re.search(r"[" + re.escape(dec) + r"]\d{3,}$", _digits(x))]
+        if many:
+            out.append(f"CSV: “{many[0]}” would have more than two decimal places; please check the decimal sign.")
+    fits = date_formats_fitting(dates)
+    if len(fits) > 1 and "date_format" not in confirmed and not mapping.get("preset"):
+        readings = {fmt: [parse_date(x, fmt) for x in dates] for fmt in fits}
+        if len({tuple(v) for v in readings.values()}) > 1:
+            out.append(f"CSV: dates like “{dates[0]}” fit {' and '.join(fits)}; please choose the date format and confirm it.")
+    return out
 
 
 def suggest(data: bytes, preset: str | None = None) -> dict:
@@ -247,8 +312,11 @@ def suggest(data: bytes, preset: str | None = None) -> dict:
             best = cand
     assert best is not None  # PRESETS is never empty
     _, _, _, key, h, cols, fmt, dec = best
-    if not cols:  # nothing known: no preset, the generic conventions
-        key, fmt, dec = None, PRESETS["generic"]["date_format"], PRESETS["generic"]["decimal"]
+    if not cols:  # nothing known: no preset; decimal sign and date format guessed from the cells that look like them
+        key = None
+        body = [r for r in rows[1:41] if any(r)]
+        fmt = _guess_date(_cells(body, _DATEISH)[:20], PRESETS["generic"]["date_format"])
+        dec = _guess_decimal(_cells(body, _AMOUNTISH, r"[.,]")[:40], PRESETS["generic"]["decimal"])
     return {"preset": key, "encoding": enc, "delimiter": delimiter, "header_row": (h + 1) if h is not None else 1,
             "decimal": dec, "date_format": fmt, "columns": cols, "debit_marks": list(DEBIT_MARKS)}
 
@@ -314,6 +382,8 @@ def parse(data: bytes, mapping: dict) -> tuple[str | None, list[dict]]:
     idx = _index(header, mapping)
     acct: str | None = None
     out: list[dict] = []
+    amounts: list[str] = []
+    dates: list[str] = []
     for n, r in enumerate(body, h + 1):
         if not any(c.strip() for c in r):
             continue
@@ -329,9 +399,18 @@ def parse(data: bytes, mapping: dict) -> tuple[str | None, list[dict]]:
         if a and not acct and issue(a) is None:
             acct = norm(a)
         out.append(row)
+        amounts += _raw(r, idx, ("amount", "debit", "credit"))
+        dates += _raw(r, idx, DATE_FIELDS)
     if not out:
         raise ValueError("CSV: no bookings found.")
+    problems = issues(mapping, amounts, dates)
+    if problems:
+        raise ValueError(problems[0])
     return acct, out
+
+
+def _raw(r: list[str], idx: dict, fields) -> list[str]:
+    return [r[i].strip() for f in fields if (i := idx.get(f)) is not None and i < len(r) and r[i].strip()]
 
 
 def _is_footer(r: list[str], idx: dict) -> bool:
@@ -349,10 +428,18 @@ def preview(data: bytes, mapping: dict | None = None, preset: str | None = None,
     parsed: list[dict | None] = []
     errors = 0
     first_error: str | None = None
-    for r in [x for x in body if any(c.strip() for c in x)][:limit]:
+    filled = [x for x in body if any(c.strip() for c in x)]
+    amounts = [c for r in filled for c in _raw(r, idx, ("amount", "debit", "credit"))]
+    dates = [c for r in filled for c in _raw(r, idx, DATE_FIELDS)]
+    problems = issues(m, amounts, dates) if ok else []
+    for r in filled[:limit]:
         try:
             row = _row(r, idx, m) if ok else None
-            parsed.append({k: (str(v) if isinstance(v, Decimal | date) else v) for k, v in row.items()} if row else None)
+            out = {k: (str(v) if isinstance(v, Decimal | date) else v) for k, v in row.items()} if row else None
+            flag = issues(m, _raw(r, idx, ("amount", "debit", "credit")), _raw(r, idx, DATE_FIELDS)) if out is not None and problems else []
+            if out is not None and flag:
+                out["flag"] = flag[0]  # this row shows the problem the whole file has
+            parsed.append(out)
         except ValueError as exc:
             errors += 1
             parsed.append({"error": str(exc)})
@@ -363,8 +450,10 @@ def preview(data: bytes, mapping: dict | None = None, preset: str | None = None,
             ok, first_error = False, str(exc)
     else:
         first_error = "CSV: the columns for date and amount were not found – please assign the columns."
-    return {"mapping": m, "header": header, "rows": [r for r in body if any(c.strip() for c in r)][:limit], "parsed": parsed,
-            "complete": ok, "error": first_error}
+    guess = {"decimal": _guess_decimal(amounts[:200], m.get("decimal") or "."),
+             "date_format": _guess_date(dates[:200], m.get("date_format") or "DD.MM.YYYY")}
+    return {"mapping": m, "header": header, "rows": filled[:limit], "parsed": parsed, "complete": ok, "error": first_error,
+            "issues": problems, "guess": guess}
 
 
 def detect(data: bytes) -> dict | None:
@@ -395,7 +484,8 @@ def clean(mapping: dict) -> dict:
             "decimal": "," if m.get("decimal") == "," else ".",
             "date_format": m.get("date_format") if m.get("date_format") in DATE_FORMATS else "DD.MM.YYYY",
             "columns": cols,
-            "debit_marks": [str(x)[:20] for x in (m.get("debit_marks") or DEBIT_MARKS)][:12]}
+            "debit_marks": [str(x)[:20] for x in (m.get("debit_marks") or DEBIT_MARKS)][:12],
+            "confirmed": sorted({x for x in (m.get("confirmed") or []) if x in ("decimal", "date_format")})}
 
 
 def presets() -> list[dict]:

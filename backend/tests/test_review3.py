@@ -228,3 +228,68 @@ def test_m3_secret_personal_address_and_markers_only_there(client, monkeypatch, 
     assert client.post(f"{API}/inbox/secret", json={"enabled": True}, headers=_agent_token(people["bob"])).status_code == 403
     login(client, "anna")
     assert client.post(f"{API}/inbox/secret", json={"enabled": False}).json()["local"] is None
+
+
+# --- H2: CSV amounts are never read with the wrong decimal sign ---------------------------------------------------------------
+
+COMMA_FILE = "Datum;Text;Wert\n03.12.2026;Miete;-1.044,70\n04.12.2026;Gehalt;2.500,00\n05.12.2026;Bäcker;-55,10\n".encode()
+
+
+def _preview(client, acc, data, mapping=None, headers=None):
+    import json
+    form = {"mapping": json.dumps(mapping)} if mapping else {}
+    return client.post(f"{API}/accounts/{acc['id']}/csv-preview", files={"file": ("x.csv", data, "text/csv")}, data=form,
+                       headers=headers or {}).json()
+
+
+def test_h2_decimal_comma_file_with_an_unknown_layout(client):
+    from test_banking_intl import _account, _import, _rows
+    acc = _account(client)
+    r = _import(client, acc, "export.csv", COMMA_FILE)
+    assert r.status_code == 409 and r.json()["code"] == "csv_mapping_needed"
+    guessed = r.json()["preview"]["mapping"]
+    assert guessed["decimal"] == "," and guessed["date_format"] == "DD.MM.YYYY" and guessed["delimiter"] == ";"
+    # the reviewer's mapping: decimal point kept → refused, never "-1.04", "2.50", "-5510.00"
+    wrong = {**guessed, "decimal": ".", "columns": {"booking_date": "Datum", "amount": "Wert", "purpose": ["Text"]}}
+    shown = _preview(client, acc, COMMA_FILE, wrong, headers={"Accept-Language": "de"})
+    assert not shown["complete"] and all(p.get("error") for p in shown["parsed"]), shown
+    assert "Dezimalzeichen" in shown["parsed"][0]["error"] and shown["guess"]["decimal"] == ","
+    assert _import(client, acc, "export.csv", COMMA_FILE, wrong).status_code == 400
+    assert _rows(client, acc) == []
+    right = {**wrong, "decimal": ","}
+    shown = _preview(client, acc, COMMA_FILE, right)
+    assert shown["complete"] and [p["amount"] for p in shown["parsed"]] == ["-1044.70", "2500.00", "-55.10"] and shown["issues"] == []
+    assert _import(client, acc, "export.csv", COMMA_FILE, right).json()["new"] == 3
+    assert [x[1] for x in _rows(client, acc)] == [-1044.7, 2500.0, -55.1]
+
+
+def test_h2_strict_thousands_and_ambiguous_values_block_until_confirmed(client):
+    import pytest
+    from decimal import Decimal
+    from app import csvimport
+    assert csvimport.amount("-1.044,70", ",") == Decimal("-1044.70") and csvimport.amount("1,044.70", ".") == Decimal("1044.70")
+    assert csvimport.amount("5'200.00", ".") == Decimal("5200.00") and csvimport.amount("2 100,00", ",") == Decimal("2100.00")
+    for bad, dec in (("-55,10", "."), ("2.500,00", "."), ("1.04", ","), ("12.34.56", ","), ("1,0447", ".")):
+        with pytest.raises(ValueError):
+            csvimport.amount(bad, dec)
+    assert [csvimport.decimal_of(x) for x in ("1.044", "2,500", "-55,10", "1.044,70", "0.125", "1234.567", "12")] == \
+        [None, None, ",", ",", ".", ".", None]
+    from test_banking_intl import _account, _import
+    acc = _account(client)
+    unclear = b"when;what;value\n2026-12-03;x;1.044\n2026-12-04;y;2.500\n"
+    mapping = {**csvimport.suggest(unclear), "columns": {"booking_date": "when", "amount": "value"}}
+    shown = _preview(client, acc, unclear, mapping)
+    assert not shown["complete"] and "two ways" in shown["error"] and shown["parsed"][0]["flag"]
+    assert _import(client, acc, "a.csv", unclear, mapping).status_code == 400
+    ok = {**mapping, "decimal": ",", "confirmed": ["decimal"]}
+    assert _preview(client, acc, unclear, ok)["complete"]
+    # dates that fit two formats (01/02 or 02/01) wait for a choice; a country preset settles it
+    dates = b"when;value\n01/02/2026;-3,50\n03/02/2026;-1,00\n"
+    m = {**csvimport.suggest(dates), "columns": {"booking_date": "when", "amount": "value"}, "decimal": ","}
+    shown = _preview(client, acc, dates, m, headers={"Accept-Language": "de"})
+    assert not shown["complete"] and "Datumsformat" in shown["error"], shown
+    assert _preview(client, acc, dates, {**m, "confirmed": ["date_format"]})["complete"]
+    assert _preview(client, acc, dates, {**m, "preset": "fr", "date_format": "DD/MM/YYYY"})["complete"]
+    # a confirmation never overrules a contradiction
+    against = {**m, "decimal": ".", "confirmed": ["decimal", "date_format"]}
+    assert not _preview(client, acc, dates, against)["complete"]

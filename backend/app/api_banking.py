@@ -103,8 +103,10 @@ def _translate_preview(out: dict, lang: str) -> dict:
     if out.get("error"):
         out["error"] = i18n.bank_from_en(out["error"], lang)
     for row in out.get("parsed") or []:
-        if row and row.get("error"):
-            row["error"] = i18n.bank_from_en(row["error"], lang)
+        for k in ("error", "flag"):
+            if row and row.get(k):
+                row[k] = i18n.bank_from_en(row[k], lang)
+    out["issues"] = [i18n.bank_from_en(x, lang) for x in out.get("issues") or []]
     return out
 
 
