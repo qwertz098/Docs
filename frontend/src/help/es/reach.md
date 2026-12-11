@@ -91,5 +91,4 @@ NPM sirve todos los hosts en su puerto público 443; un host para la red domést
 
 ## Compartir desde el móvil
 
-- **Android:** la app instalada aparece en el menú de compartir; los archivos compartidos llegan a la bandeja. Tienes que haber iniciado sesión; si no, Docs te pide que inicies sesión y vuelvas a compartir.
-- **iPhone:** Apple no deja entrar a las aplicaciones web en el menú de compartir. Ayuda un atajo: en la app *Atajos* crea uno, activa «Mostrar en la hoja de compartir» (archivos, imágenes, PDF), acción *Obtener contenido de URL*: URL = tu enlace de entrada + `/capture`, método *POST*, cuerpo de la solicitud *Formulario*, campo `pdf` de tipo *Archivo* = *Entrada del atajo*. Así «Docs» aparece en el menú de compartir, también sin VPN.
+Android: la app instalada y la app de entrada instalada aparecen en el menú de compartir (Chrome, Edge, Samsung Internet; no Firefox); lo compartido espera en el móvil hasta que Docs o el puerto de entrada estén accesibles. iPhone: un atajo que cada persona crea una vez con su propio enlace de entrada; solo necesita el puerto de entrada, sin VPN. Paso a paso: [Escanear con el móvil y el PC › Compartir desde el móvil](/help/scan#compartir-desde-el-movil).

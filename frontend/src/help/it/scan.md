@@ -8,6 +8,45 @@ In [Scansiona](/scan) fotografi la carta; Docs trova gli angoli, raddrizza e rit
 - Senza connessione le scansioni aspettano sul dispositivo e vengono caricate dopo. Se Docs ne rifiuta una (troppo grande, link non più valido …), resta con il motivo in **Scansioni in attesa** su questa pagina: riprova, salva come PDF o elimina.
 - Le foto originali sono conservate accanto al PDF; i loro metadati (EXIF) solo se lo scegli.
 
+## Condividere dal telefono
+
+### Android
+
+Docs installato (e l'app di invio installata) compaiono nel menu di condivisione delle altre app: galleria, gestore file, app di posta, visualizzatore PDF. Funziona in **Chrome**, **Edge** e **Samsung Internet**: installa l'app in quel browser (*Installa app* o *Aggiungi a schermata Home*) e aprila una volta con la connessione. **Firefox per Android non può**: non supporta le app web come destinazione di condivisione (Web Share Target); per questo installa Docs con uno degli altri browser, anche se per il resto usi Firefox.
+
+Docs accetta tutti i tipi di file che archivia: PDF, immagini (anche HEIC), file Office e OpenDocument, testo, CSV, email (`.eml`, `.msg`), ZIP e file CAD. Programmi e script non vengono offerti. Ogni file diventa un documento a sé e passa gli stessi controlli di un caricamento (antivirus, sandbox, quarantena).
+
+**App completa (*Condividi › Docs*):**
+
+- I file condivisi vengono prima trattenuti sul telefono, poi Docs si apre con una breve finestra: **titolo** (per un solo file), **etichette**, **spazio** (predefinito: la pila del tuo spazio personale). *Invia* invia con questi dati, *Invia così* o la chiusura della finestra invia senza.
+- **Senza connessione** (VPN spenta, nessuna rete): la condivisione attende in **Scansioni in attesa** nella pagina [Scansiona](/scan) e viene caricata appena Docs è di nuovo raggiungibile. Non si perde nulla.
+- **Disconnesso o accesso scaduto:** la condivisione attende anch'essa e viene caricata dopo l'accesso, solo con l'account dell'ultima persona che ha effettuato l'accesso su questo telefono, mai con quello di altri. Se nessuno aveva effettuato l'accesso, alla prossima persona che accede viene chiesto se i file sono suoi: *Sì, mio*, *No, non è mio* (restano per la persona successiva) o *Elimina*.
+- **Un testo o un link condiviso** senza file (per esempio con *Condividi* del browser) diventa una **nota**: un piccolo documento di testo con il testo e il link, ricercabile come ogni documento. Il testo che accompagna dei file (per esempio l'oggetto di una email) non viene archiviato; dai piuttosto un titolo al documento nella finestra.
+
+**App di invio (*Condividi › Docs intake*):** il link di invio personale installato è una destinazione di condivisione a sé, utile fuori casa quando è aperta solo la porta di invio. I file attendono nell'app di invio sul telefono e vanno nel tuo spazio personale appena c'è connessione; lì non c'è finestra (né etichette né spazio). Anche qui il testo condiviso diventa una nota.
+
+### iPhone e iPad: il tuo comando rapido
+
+Apple non ammette le app web nel menu di condivisione (le app web di Safari non possono essere destinazione di condivisione). Ogni persona crea invece una volta un **comando rapido** nell'app *Comandi Rapidi* di Apple, con dentro il proprio link di invio; per questo non c'è un comando rapido già pronto da scaricare. Il link è la chiave della tua pila: non condividere mai il comando rapido né il link.
+
+I nomi delle azioni sono indicati in inglese tra virgolette, con una descrizione; li trovi così anche nella ricerca delle azioni di *Comandi Rapidi* se l'iPhone è in inglese, altrimenti cerca la funzione descritta.
+
+**Cosa invia il comando rapido:** `POST` al tuo link di invio `https://<indirizzo di invio>/i/<il tuo codice>` (esattamente il link, senza aggiunte), corpo della richiesta *Modulo* (multipart), campo `files` di tipo *File*. Docs risponde `{"accepted": 1, "errors": []}`; un file non accettato compare in `errors` con `status` e `message` (`202` = trattenuto in quarantena, `409` = già archiviato, `422` = rifiutato, per esempio un programma). Per richiesta al massimo 20 file e 100 MB per file (impostabile dall'amministratore: `DOCS_INTAKE_MAX_FILES`, `DOCS_MAX_UPLOAD_MB`), circa 30 richieste al minuto (`DOCS_INTAKE_PER_MINUTE`).
+
+1. In Docs apri [Impostazioni › Fonti](/settings/sources) e copia il tuo **link di invio**. Se non c'è un link, l'amministratore non ha reso pubblica la porta di invio (`DOCS_INTAKE_URL`, vedi [Raggiungibile da fuori](/help/reach)).
+2. Apri l'app *Comandi Rapidi*, scheda *Comandi rapidi*, tocca **+** (nuovo comando rapido) e chiamalo "Invia a Docs".
+3. Tocca la **ⓘ** (dettagli) in basso e attiva **"Show in Share Sheet"** (mostra nel foglio di condivisione). In alto il comando rapido ora inizia con il blocco di input ("Receive … input from Share Sheet"): tocca i tipi e lascia attivi solo **immagini**, **PDF** e **file** ("Images", "PDFs", "Files"). Per il caso senza input ("If there's no input") scegli "Stop and Respond" (fermati).
+4. Aggiungi l'azione **"Text"** (testo) e incolla il tuo link di invio, per esempio `https://in.example.com/i/AbCdEf…`.
+5. Aggiungi l'azione **"Repeat with Each"** (ripeti per ogni elemento) e scegli **"Shortcut Input"** (l'input del comando rapido). Così ogni file condiviso va in una richiesta propria: uno o molti funzionano allo stesso modo.
+6. Dentro la ripetizione aggiungi **"Get Contents of URL"** (ottieni i contenuti di un URL): come URL la variabile **"Text"** (del passo 4). Tocca la freccia (mostra altro): **metodo** *POST*, **corpo della richiesta** ("Request Body") *"Form"* (modulo), aggiungi campo › **"File"**, chiave `files`, valore la variabile **"Repeat Item"** (l'elemento della ripetizione).
+7. Facoltativo, dopo la ripetizione: **"Show Notification"** (mostra notifica) con la variabile **"Repeat Results"** (risultati della ripetizione): mostra la risposta di Docs per ogni file (`"accepted":1` = arrivato).
+8. **Prova:** nell'app *File* condividi un piccolo PDF › *Invia a Docs*. La notifica mostra `"accepted":1` e il documento è nella tua [pila](/). La prima volta iOS chiede se il comando rapido può collegarsi al tuo indirizzo di invio: consenti.
+
+- **Più file insieme:** selezionali e condividi una volta; la ripetizione li invia uno dopo l'altro. Più di circa 30 file in un minuto: alcuni vengono respinti con "Too many requests"; condividili di nuovo un minuto dopo.
+- **Senza connessione** il comando rapido fallisce ("Get Contents of URL" segnala un errore) e **non resta nulla in attesa**: a differenza delle app, un comando rapido non ha coda. Condividi più tardi, oppure apri il link di invio in Safari: l'app di invio trattiene scansioni e file senza rete e li invia dopo.
+- **Nuovo link di invio** (in [Impostazioni › Fonti](/settings/sources), per esempio perché il vecchio è stato divulgato): il vecchio link smette subito di funzionare; sostituiscilo nell'azione "Text" del comando rapido.
+- **Foto:** iOS condivide le foto HEIC così come sono; Docs le archivia. Una lettera ripresa con la fotocamera si condivide meglio come PDF (nell'app *File*: *Scansiona documenti*).
+
 ## Scanner centrale: posta comune
 
 Un amministratore segna una cartella sorgente come **posta comune** in [Impostazioni › Fonti](/settings/sources) (per esempio la cartella in cui scrive lo scanner dell'ufficio). Docs legge il **destinatario** nel blocco dell'indirizzo di ogni lettera e lo confronta con le persone e le entità che conosce e con le grafie già imparate.

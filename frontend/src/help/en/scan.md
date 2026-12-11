@@ -8,6 +8,43 @@ Under [Scan](/scan) you photograph paper; Docs finds the corners, straightens an
 - Without a connection scans wait on the device and go up later. If Docs refuses one (too large, link no longer valid …), it stays under **Waiting scans** on this page with the reason: try again, save as PDF or delete.
 - The original photos are kept next to the PDF; their metadata (EXIF) only if you choose so.
 
+## Sharing from the phone
+
+### Android
+
+Installed Docs (and the installed intake app) appear in the share menu of other apps: in the photo gallery, the file manager, the mail app, a PDF viewer. This works in **Chrome**, **Edge** and **Samsung Internet**: install the app there (*Install app* or *Add to home screen*) and open it once with a connection. **Firefox for Android cannot** – it does not support web apps as share targets (Web Share Target); install Docs with one of the other browsers for this, even if you otherwise use Firefox.
+
+Docs accepts every file type it stores: PDF, images (also HEIC), Office and OpenDocument files, text, CSV, mails (`.eml`, `.msg`), ZIP and CAD files. Programs and scripts are not offered. Each file becomes a document of its own and goes through the same checks as an upload (virus scan, sandbox, quarantine).
+
+**Full app (*Share › Docs*):**
+
+- The shared files are first kept on the phone, then Docs opens with a short dialog: **title** (for a single file), **tags**, **space** (default: the stack of your personal space). *Send* sends with these details, *Send as it is* or closing the dialog sends without them.
+- **Without a connection** (VPN off, no network): the share waits under **Waiting scans** on the [Scan](/scan) page and goes up as soon as Docs can be reached again. Nothing is lost.
+- **Signed out or the sign-in has expired:** the share waits as well and goes up after you sign in – only under the account of the person last signed in on this phone, never under someone else's. If nobody was signed in, the next person who signs in is asked whether the shared files are theirs: *Yes, mine*, *No, not mine* (they stay for the next person) or *Delete*.
+- **Shared text or a link** without a file (for example from the browser's *Share*) becomes a **note**: a small text document with the text and the link, searchable like any document. Text that comes along with files (for example a mail subject) is not stored; give the document a title in the dialog instead.
+
+**Intake app (*Share › Docs intake*):** the installed personal intake link is a share target of its own – useful on the road when only the intake port is open. The files wait in the intake app on the phone and go up into your personal space as soon as there is a connection; there is no dialog (no tags, no space). Shared text becomes a note here too.
+
+### iPhone and iPad: your own shortcut
+
+Apple does not let web apps into the share menu (Safari web apps cannot be share targets). Instead every person builds a **shortcut** in Apple's *Shortcuts* app once – with their own intake link inside, which is why there is no ready-made shortcut to download. The link is the key to your stack: never share the shortcut or the link with anyone.
+
+**What the shortcut sends:** `POST` to your intake link `https://<intake address>/i/<your code>` (exactly the link, no addition), request body *Form* (multipart), field `files` of type *File*. Docs answers with `{"accepted": 1, "errors": []}`; a file not taken is listed under `errors` with `status` and `message` (`202` = held in the quarantine, `409` = already stored, `422` = refused, for example a program). Per request at most 20 files and 100 MB per file (set by the administrator: `DOCS_INTAKE_MAX_FILES`, `DOCS_MAX_UPLOAD_MB`), about 30 requests per minute (`DOCS_INTAKE_PER_MINUTE`).
+
+1. In Docs, open [Settings › Sources](/settings/sources) and copy your **intake link** (field *Intake link*). If there is no link, the administrator has not made the intake port public (`DOCS_INTAKE_URL`, see [Reachable from outside](/help/reach)).
+2. Open the *Shortcuts* app, tab *Shortcuts*, tap **+** (new shortcut) and name it "Send to Docs".
+3. Tap the **ⓘ** (details) at the bottom and switch on **"Show in Share Sheet"**. At the top the shortcut now starts with **"Receive … input from Share Sheet"**: tap the types and leave only **Images**, **PDFs** and **Files** on. For *If there's no input* choose **Stop and Respond** (or "Stop").
+4. Add the action **"Text"** and paste your intake link into it, for example `https://in.example.com/i/AbCdEf…`.
+5. Add the action **"Repeat with Each"** and choose **Shortcut Input** as what to repeat with. This sends each shared file in its own request – one file or many work the same way.
+6. Inside the repeat, add **"Get Contents of URL"**: as URL choose the variable **Text** (from step 4). Tap the arrow (*Show More*): **Method** *POST*, **Request Body** *Form*, *Add new field* › **File**, key `files`, value the variable **Repeat Item**.
+7. Optional, after the repeat: **"Show Notification"** with the variable **Repeat Results** – it shows Docs' answer for every file (`"accepted":1` = arrived).
+8. **Test:** in the *Files* app, share a small PDF › *Send to Docs*. The notification shows `"accepted":1`, and the document is on your [stack](/). The first time, iOS asks whether the shortcut may connect to your intake address: allow it.
+
+- **Several files at once:** select them, share once; the repeat sends one after the other. More than about 30 files within a minute: some are refused with "Too many requests" – share those again a minute later.
+- **Without a connection** the shortcut fails (*Get Contents of URL* reports an error) and **nothing waits** – unlike the apps, a shortcut has no queue. Share again later, or open the intake link in Safari: the intake app keeps scans and files without network and sends them later.
+- **New intake link** (made under [Settings › Sources](/settings/sources), for example because the old one got out): the old link stops working at once; replace it in the *Text* action of the shortcut.
+- **Photos:** iOS shares HEIC photos as they are; Docs stores them. Sharing a scan made with the camera works best as a PDF (in the *Files* app: *Scan documents*).
+
 ## Central scanner: shared inbox
 
 An administrator marks a folder source as **shared inbox** under [Settings › Sources](/settings/sources) (for example the folder the office scanner writes to). Docs reads the **addressee** in the address block of each letter and compares it with the people and entities it knows, and with the ways of writing it learned before.
