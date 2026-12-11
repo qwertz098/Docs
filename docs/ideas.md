@@ -16,8 +16,9 @@ stehen in `decisions.md`.
 | Ohne Verbindung zu Docs (VPN aus): Hinweis und Scannen über den Einwurf | gebaut | |
 | Mail an `tag+tag+person@domain`, eigener Mail-Empfänger | gebaut | unbekannte Person: Absender entscheidet |
 | Ordner-Quellen (Scanner-Freigabe, WebDAV) | gebaut | Microsoft 365 (Graph) später |
-| Teilen am Telefon: Android als Teilen-Ziel | gebaut | |
-| Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | fertiger Kurzbefehl zum Laden: später |
+| Teilen am Telefon: Android als Teilen-Ziel | gebaut | ohne Verlust: Warteschlange auf dem Telefon (ohne Netz, ohne Anmeldung, nur unter dem eigenen Konto), alle Dateiarten, Text/Link als Notiz, kurzer Dialog (Titel, Schlagworte, Bereich); Firefox kann kein Teilen-Ziel sein |
+| Einwurf-App als Teilen-Ziel (Android) | gebaut | Warteschlange der Einwurf-App; ohne Service Worker nimmt der Einwurf-Port es selbst an |
+| Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | Schritt für Schritt in der Hilfe zum Selbstbauen; kein fertiger Kurzbefehl (der eigene Link gehört hinein); ohne Netz keine Warteschlange |
 | „Öffnen mit › Docs“ im Explorer (installierte Web-App) | gebaut | Chrome/Edge |
 | Import aus Paperless-ngx (Export, ZIP, API) und Papra (Datenordner, API) | gebaut | |
 | Desktop-App mit Tauri: Scanner (WIA/TWAIN), beobachteter Ordner, „Senden an“, Infobereich | später | erst wenn Scanner oder Kontextmenü gebraucht werden |

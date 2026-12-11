@@ -34,7 +34,8 @@ Originals are never changed or re-encoded; every change is in a hash-chained log
 
 **Bring documents in** – upload or drag into the window, scan with the phone (corners found, straightened, cropped,
 several pages to one PDF; queued without network), mail to `tag1+tag2+person@your-domain` (typos are recognised,
-unknown words only suggested), mailboxes over IMAP, scanner shares and WebDAV folders, "Share" on Android, a shortcut on
+unknown words only suggested), mailboxes over IMAP, scanner shares and WebDAV folders, "Share" on Android (every file
+type, shared text as a note; kept on the phone until it is sent, also from the intake app), a shortcut you build once on
 the iPhone, "Open with › Docs" on the PC, a personal **intake link** for scanning from anywhere, and imports from
 Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for that person or entity
 (only from your own address, only where you may write).
@@ -286,8 +287,9 @@ The intake port is never behind the sign-in service: the personal code in the li
   address and an allowed sender can deliver documents to you (they land on the stack, unchecked). A catch-all mailbox
   over IMAP adds your provider's filters.
 - **Several people:** shared tags, correspondents, document types and workflows are changed by administrators only;
-  the log shows each person only what they can read. Sharing to Docs (`/share`) and the API docs (`/docs`) need a
-  signed-in person.
+  the log shows each person only what they can read. A share from the phone waits on the device until its owner (the
+  person last signed in there) is signed in again; the server's `/share` and the API docs (`/docs`) need a signed-in
+  person.
 - **Containers:** docs, sandbox, intake and mx run read-only as uid 10001 without capabilities, with a size-limited
   `/tmp`, `mem_limit` and `pids_limit` (`DOCS_MEM_LIMIT`, `DOCS_TMP_SIZE`, … in `.env.example`). Caddy, Authelia and
   the llama.cpp services run read-only without capabilities; the AI reader and the virus scanner sit only in the

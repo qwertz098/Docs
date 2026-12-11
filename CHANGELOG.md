@@ -16,6 +16,16 @@ First release.
   Paperless-ngx (export, zip, API), Papra (data folder, API) and Docs backup sets. The scan's pixel work (corner
   detection, straightening, filters) runs in a Web Worker, so the page stays responsive; browsers without
   OffscreenCanvas run the same code on the main thread and get the same pages.
+- **Sharing from the phone:** on Android (Chrome, Edge, Samsung Internet; Firefox cannot be a share target) the
+  installed app takes every file type Docs stores (the list comes from the server's file check) plus shared text or
+  links, which become a note. The service worker keeps each share in the waiting queue on the phone first, so nothing
+  is lost without network or with an expired sign-in; a short dialog asks for title, tags and space, closing it sends
+  as it is; the share goes the normal upload path and only under the account of the person last signed in on the
+  device – a share made while nobody was known is offered to the next person who signs in. The installed intake app
+  is a share target of its own (queue in the intake app, also when only the intake port is open); without a service
+  worker both servers take the share themselves (`/share`, `/i/<code>/share`, same limits and checks). The upload
+  takes an optional title and tags. iPhone: a step-by-step guide in the help to build one's own shortcut with the
+  personal intake link (no ready-made shortcut).
 - **Stack:** suggestions for title, date, amount, due date, correspondent, type and tags, each marked "found in the
   text" or "please check"; filing takes only sure values; editable on the card; keys (→/↵ file, ← later, Del trash,
   Z undo, 1–9 tags) with the card or page focused; swipe left/right with a finger; on narrow screens the details
