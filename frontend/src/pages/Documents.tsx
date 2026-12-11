@@ -1,35 +1,29 @@
 // Documents: one place to search, filter and ask. Without a search it opens with view tiles (built-in and own);
 // a search or a tile shows the hits with filters on the left (phone: a sheet), and a question gets an answer card
-// with sources above the hits. Editing tags, correspondents and types lives in Settings › Filing.
+// with sources above the hits. Hits come page by page ("Load more"); the export takes the same filters.
+// Editing tags, correspondents and types lives in Settings › Filing.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api, thumbUrl, type DocSummary, type Named, type Tag, type View, originalUrl } from '../api'
-import { changed } from '../App'
-import { t, type Key } from '../i18n'
-import { afterUndo, dragOut, fmtAmount, fmtDate, toast, typeName, useHidden } from '../ui'
-import { groupTags, tagLabel } from './Tags'
+import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
+import { DocTile } from '../components/DocTile'
+import { Dialog, promptDialog } from '../components/Dialog'
+import { ErrorBox } from '../components/Load'
+import { changed, useChanged } from '../lib/events'
+import { filenameOf, http, saveBlob } from '../lib/http'
+import { groupTags, tagLabel, typeName } from '../lib/docs'
+import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
+import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
+import { t, tMaybe } from '../i18n'
 
-export function DocTile({ d }: { d: DocSummary }) {
-  return (
-    <Link to={`/documents/${d.id}`} className="tile" onDragStart={e => dragOut(e, originalUrl(d.id), `${d.title}.pdf`)}>
-      <div className="thumb"><img src={thumbUrl(d.id)} alt="" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} /></div>
-      <div className="meta">
-        <div className="t" title={d.title}>{d.title}</div>
-        <div className="small muted">{[d.correspondent, fmtDate(d.doc_date), fmtAmount(d.amount, d.currency)].filter(Boolean).join(' · ') || fmtDate(d.created_at)}</div>
-        <div className="dots">{d.tags.map(x => <span key={x.id} className="chip" style={{ height: 22, fontSize: 11, ['--c' as string]: x.color }}><i className="dot" />{tagLabel(x)}</span>)}</div>
-        {d.snippet && <div className="snippet">{d.snippet}</div>}
-      </div>
-    </Link>
-  )
-}
+const PAGE = 60
 
 const QUESTION = /\?\s*$|^(wann|wie|was|wo|wer|wen|wem|welche[rsmn]?|wieviel|warum|weshalb|wozu|habe|hab|hat|ist|sind|gibt|muss|kann|when|what|how|where|who|which|why|do|does|did|is|are|can)\b/i
-export const isQuestion = (q: string) => q.trim().length > 8 && QUESTION.test(q.trim())
-export const viewName = (v: View) => {
+const isQuestion = (q: string) => q.trim().length > 8 && QUESTION.test(q.trim())
+const viewName = (v: View) => {
   const y = new Date().getFullYear()
   if (v.builtin === 'tax') return t('view_tax_year', y)
   if (v.builtin === 'tax_last') return t('view_tax_last_year', y - 1)
-  return v.builtin ? t(`view_${v.builtin}` as Key) : v.name
+  return v.builtin ? tMaybe(`view_${v.builtin}`) ?? v.name : v.name
 }
 
 type Answer = Awaited<ReturnType<typeof api.ask>>
@@ -70,30 +64,32 @@ function Facet({ title, items, open = true }: { title: string; items: FacetItem[
 function ViewTiles({ views, onChanged }: { views: View[]; onChanged: () => void }) {
   const hidden = useHidden()
   const [edit, setEdit] = useState(false)
+  const [busy, run] = useBusy()
   const list = edit ? views : views.filter(v => !v.hidden)
-  const move = async (i: number, dir: number) => {
+  const move = (i: number, dir: number) => run(async () => {
     const order = [...views]; const [x] = order.splice(i, 1); order.splice(i + dir, 0, x)
     await Promise.all(order.map((v, n) => api.updateView(v.id, { position: n }))); onChanged()
-  }
+  })
   return (
     <div className="col" style={{ gap: 12 }}>
-      <div className="row"><h2 className="grow" style={{ margin: 0 }}>{t('views')}</h2><button className="btn sm ghost" onClick={() => setEdit(!edit)}>{edit ? t('done') : t('editViews')}</button></div>
+      <div className="row"><h2 className="grow" style={{ margin: 0 }}>{t('views')}</h2><button className="btn sm ghost" aria-pressed={edit} onClick={() => setEdit(!edit)}>{edit ? t('done') : t('editViews')}</button></div>
       <div className="view-grid">
-        {!edit && <Link className="card view-tile" to="/documents?all=1"><b>{t('allDocuments')}</b><span className="small muted">→</span></Link>}
+        {!edit && <Link className="card view-tile" to="/documents?all=1"><b>{t('allDocuments')}</b><span className="small muted" aria-hidden="true">→</span></Link>}
         {list.filter(v => !hidden.has(v.id)).map(v => {
           const i = views.indexOf(v)
+          const name = viewName(v)
           const body = <>
-            <div className="row" style={{ flexWrap: 'nowrap' }}><b className="grow ellipsis">{viewName(v)}</b><span className="count">{v.count}</span></div>
+            <div className="row" style={{ flexWrap: 'nowrap' }}><b className="grow ellipsis">{name}</b><span className="count">{v.count}</span></div>
             <div className="thumbs">{(v.previews ?? []).map(id => <img key={id} src={thumbUrl(id)} alt="" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />)}</div>
           </>
           return edit ? (
             <div key={v.id} className={`card view-tile ${v.hidden ? 'off' : ''}`}>
               {body}
               <div className="row" style={{ gap: 4 }}>
-                <button className="btn sm ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="↑">↑</button>
-                <button className="btn sm ghost" disabled={i === views.length - 1} onClick={() => move(i, 1)} aria-label="↓">↓</button>
-                <button className="btn sm ghost" onClick={async () => { await api.updateView(v.id, { hidden: !v.hidden }); onChanged() }}>{v.hidden ? t('show') : t('hide')}</button>
-                {!v.builtin && <button className="btn sm ghost danger" onClick={() => afterUndo(t('removedToast', v.name), v.id, async () => { await api.deleteView(v.id); onChanged() })}>×</button>}
+                <button className="btn sm ghost" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`${t('moveUp')}: ${name}`}>↑</button>
+                <button className="btn sm ghost" disabled={busy || i === views.length - 1} onClick={() => move(i, 1)} aria-label={`${t('moveDown')}: ${name}`}>↓</button>
+                <button className="btn sm ghost" disabled={busy} onClick={() => run(async () => { await api.updateView(v.id, { hidden: !v.hidden }); onChanged() })}>{v.hidden ? t('show') : t('hide')}</button>
+                {!v.builtin && <button className="btn sm ghost danger" aria-label={`${t('remove')}: ${name}`} onClick={() => afterUndo(t('removedToast', v.name), v.id, async () => { await api.deleteView(v.id); onChanged() })}>×</button>}
               </div>
             </div>
           ) : <Link key={v.id} className="card view-tile" to={`/documents?view=${v.id}`}>{body}</Link>
@@ -106,60 +102,50 @@ function ViewTiles({ views, onChanged }: { views: View[]; onChanged: () => void 
 export function DocumentsPage() {
   const [params, setParams] = useSearchParams()
   const [res, setRes] = useState<{ total: number; items: DocSummary[] } | null>(null)
-  const [tags, setTags] = useState<Tag[]>([])
-  const [corrs, setCorrs] = useState<Named[]>([])
-  const [types, setTypes] = useState<Named[]>([])
-  const [views, setViews] = useState<View[]>([])
-  const [boxes, setBoxes] = useState<Box[]>([])
+  const [error, setError] = useState<unknown>(null)
+  const [more, setMore] = useState(false)
   const [sheet, setSheet] = useState(false)
   const [askAnyway, setAskAnyway] = useState(false)
+  const [exporting, runExport] = useBusy()
   const corr = params.get('correspondent') ?? '', q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
   const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', type = params.get('doc_type') ?? '', all = params.get('all') === '1'
+  const facets = useLoad(async () => {
+    const [a, b, c, v] = await Promise.all([api.tags(), api.correspondents(), api.docTypes(), api.views()])
+    const boxes = await http.get<{ items?: Box[] }>('/paper/boxes').then(j => j.items ?? []).catch(() => [] as Box[])
+    return { tags: a.items as Tag[], corrs: b.items.filter(x => x.count !== 0) as Named[], types: c.items.filter(x => x.count !== 0) as Named[], views: v.items, boxes }
+  }, [], ['tags', 'views', 'counts'])
+  const { tags = [], corrs = [], types = [], views = [], boxes = [] } = facets.data ?? {}
   const view = viewId ? views.find(v => v.id === viewId) ?? null : null
   const home = !q && !viewId && !all && !corr && !status && !trash && !place && !type && chosen.length === 0
+  usePageTitle(view ? viewName(view) : q ? t('quoted', q) : t('documents'))
   const update = (fn: (p: URLSearchParams) => void) => { const p = new URLSearchParams(params); fn(p); p.delete('all'); if (![...p.keys()].length) p.set('all', '1'); setParams(p) }
   const setOne = (k: string, v: string) => update(p => { if (p.get(k) === v || !v) p.delete(k); else p.set(k, v); p.delete('view') })
   const toggleTag = (name: string) => update(p => { const list = p.getAll('tag'); const next = list.includes(name) ? list.filter(n => n !== name) : [...list, name]; p.delete('tag'); next.forEach(n => p.append('tag', n)); p.delete('view') })
-  const loadFacets = async () => {
-    const [a, b, c, v] = await Promise.all([api.tags(), api.correspondents(), api.docTypes(), api.views()])
-    setTags(a.items); setCorrs(b.items.filter(x => x.count !== 0)); setTypes(c.items.filter(x => x.count !== 0)); setViews(v.items)
-    fetch('/api/v1/paper/boxes').then(r => (r.ok ? r.json() : { items: [] })).then(j => setBoxes(j.items ?? [])).catch(() => setBoxes([]))
-  }
-  useEffect(() => { loadFacets(); window.addEventListener('docs:changed', loadFacets); return () => window.removeEventListener('docs:changed', loadFacets) }, [])
   useEffect(() => setAskAnyway(false), [q])
   const query = (): Record<string, unknown> => view ? { ...view.query } : { q, mode, status, trash, tags: chosen, correspondent: corr || undefined, doc_type: type || undefined, place: place || undefined }
+  const key = [home, q, mode, status, trash, corr, place, type, chosen.join('|'), viewId, view?.id].join('¦')
+  const load = async (offset = 0) => {
+    const r = await api.list({ ...query(), limit: PAGE, offset })
+    setRes(prev => (offset && prev ? { total: r.total, items: [...prev.items, ...r.items.filter(x => !prev.items.some(y => y.id === x.id))] } : r))
+    setError(null)
+  }
   useEffect(() => {
     if (home) { setRes(null); return }
     if (viewId && !view) return
-    const load = async () => {
-      const qy = query()
-      const url = new URLSearchParams()
-      for (const [k, val] of Object.entries(qy)) {
-        if (Array.isArray(val)) val.forEach(x => url.append(k, String(x)))
-        else if (val !== undefined && val !== '' && val !== false) url.set(k, String(val))
-      }
-      url.set('limit', '200')
-      const r = await fetch(`/api/v1/documents?${url}`)
-      setRes(await r.json())
-    }
-    load()
-    window.addEventListener('docs:changed', load)
-    return () => window.removeEventListener('docs:changed', load)
-  }, [home, q, mode, status, trash, corr, place, type, chosen.join('|'), viewId, view?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+    setRes(null)
+    load().catch(setError)
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useChanged(() => { if (!home && (!viewId || view)) load().catch(setError) }, ['docs'])
   const saveView = async () => {
-    const name = prompt(t('name'), [q, corr, ...chosen].filter(Boolean).join(' + ') || t('views'))
+    const name = await promptDialog(t('saveView'), [q, corr, ...chosen].filter(Boolean).join(' + ') || t('views'))
     if (!name) return
-    await api.createView(name, query())
-    toast(t('saved')); changed()
+    try { await api.createView(name, query()); toast(t('saved')); changed('views') } catch (e) { toastError(e) }
   }
-  const exportUrl = () => {
-    if (view) return `/api/v1/views/${view.id}/export`
-    const u = new URLSearchParams()
-    if (q) u.set('q', q)
-    if (status) u.set('status', status)
-    chosen.forEach(x => u.append('tags', x))
-    return `/api/v1/export?${u}`
-  }
+  const doExport = () => runExport(async () => {
+    const { blob, truncated, response } = await api.exportZip(query(), view?.id)
+    saveBlob(blob, filenameOf(response, 'docs-export.zip'))
+    if (truncated) toastError(t('exportTruncated'))
+  })
   const active: [string, () => void][] = [
     ...(view ? [[viewName(view), () => update(p => p.delete('view'))] as [string, () => void]] : []),
     ...(status ? [[status === 'inbox' ? t('inbox') : t('filed'), () => setOne('status', '')] as [string, () => void]] : []),
@@ -187,38 +173,52 @@ export function DocumentsPage() {
       <Link className="small" to="/settings/filing">{t('editInSettings')}</Link>
     </>
   )
-  if (home) return <section><div className="page-head"><h1>{t('documents')}</h1></div><ViewTiles views={views} onChanged={loadFacets} /></section>
+  if (home) return (
+    <section>
+      <div className="page-head"><h1>{t('documents')}</h1></div>
+      {facets.error ? <ErrorBox error={facets.error} onRetry={facets.reload} /> : null}
+      {facets.data ? <ViewTiles views={views} onChanged={() => changed('views')} /> : !facets.error && <p className="muted loading" role="status">{t('loading')}</p>}
+    </section>
+  )
   return (
     <section className="docs-layout">
       <aside className="facets" aria-label={t('filters')}>{filters}</aside>
       <div className="col" style={{ gap: 12, minWidth: 0 }}>
         <div className="page-head" style={{ marginBottom: 0 }}>
           <h1>{view ? viewName(view) : q ? t('quoted', q) : t('documents')}</h1>
-          <span className="muted small">{res ? t('count', res.total) : ''}</span>
+          <span className="muted small" aria-live="polite">{res ? t('count', res.total) : ''}</span>
         </div>
         {q && !view && (isQuestion(q) || askAnyway) && <AnswerCard q={q} />}
         <div className="row" style={{ gap: 6 }}>
           <Link className="btn sm ghost" to="/documents">← {t('views')}</Link>
-          <button className="btn sm filter-btn" onClick={() => setSheet(true)}>⚲ {t('filters')}{active.length ? ` (${active.length})` : ''}</button>
-          {active.map(([label, off]) => <button key={label} className="chip" onClick={off} title={t('remove')}>{label} ×</button>)}
+          <button className="btn sm filter-btn" aria-haspopup="dialog" onClick={() => setSheet(true)}>⚲ {t('filters')}{active.length ? ` (${active.length})` : ''}</button>
+          {active.map(([label, off]) => <button key={label} className="chip" onClick={off} aria-label={t('removeFilter', label)}>{label} <span aria-hidden="true">×</span></button>)}
           {q && !view && !isQuestion(q) && !askAnyway && <button className="btn sm ghost" onClick={() => setAskAnyway(true)}>✦ {t('askAi')}</button>}
           <div className="grow" />
           {q && <select className="field" style={{ width: 170, height: 30 }} value={mode} onChange={e => update(p => p.set('mode', e.target.value))} aria-label={t('searchMode')}>
             <option value="hybrid">{t('modeHybrid')}</option><option value="words">{t('modeWords')}</option><option value="meaning">{t('modeMeaning')}</option>
           </select>}
           {!view && (q || active.length > 0) && <button className="btn sm" onClick={saveView}>{t('saveView')}</button>}
-          <a className="btn sm" href={exportUrl()}>{t('export')}</a>
+          <button className="btn sm" disabled={exporting} onClick={doExport}>{exporting ? t('processing') : t('export')}</button>
         </div>
+        {error ? <ErrorBox error={error} onRetry={() => load().catch(setError)} /> : null}
+        {!res && !error && <p className="muted loading" role="status">{t('loading')}</p>}
         {res && res.items.length === 0 && <p className="muted">{t('empty')}</p>}
         <div className="grid">{res?.items.map(d => <DocTile key={d.id} d={d} />)}</div>
+        {res && res.items.length < res.total && (
+          <div className="row" style={{ justifyContent: 'center' }}>
+            <span className="small muted">{t('shownOf', res.items.length, res.total)}</span>
+            <button className="btn" disabled={more} onClick={async () => { setMore(true); try { await load(res.items.length) } catch (e) { toastError(e) } finally { setMore(false) } }}>{more ? t('loading') : t('loadMore')}</button>
+          </div>
+        )}
       </div>
       {sheet && (
-        <div className="sheet-bg" onClick={() => setSheet(false)}>
-          <div className="sheet filters-sheet" onClick={e => e.stopPropagation()}>
+        <Dialog label={t('filters')} onClose={() => setSheet(false)} className="sheet-dlg">
+          <div className="sheet filters-sheet">
             <div className="row"><b className="grow">{t('filters')}</b><button className="btn sm primary" onClick={() => setSheet(false)}>{t('showHits', res?.total ?? 0)}</button></div>
             {filters}
           </div>
-        </div>
+        </Dialog>
       )}
     </section>
   )
