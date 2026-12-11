@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { NavLink, Route, Routes, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
+import { NavLink, Route, Routes, useNavigate, useSearchParams, useLocation, Navigate } from 'react-router-dom'
 import { api, type Info } from './api'
-import { setLang, t, useLang, type Key } from './i18n'
+import { t, useLang, type Key } from './i18n'
 import { flush, pending } from './capture/queue'
 import { Toasts, toast } from './ui'
 import { StackPage } from './pages/Stack'
 import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
-import { TagsPage } from './pages/Tags'
 import { SettingsPage } from './pages/Settings'
 import { AccountsPage } from './pages/Accounts'
 import { TasksPage } from './pages/Tasks'
-import { AskPage } from './pages/Ask'
+import { HelpPage } from './pages/Help'
 import { SourcesPage } from './pages/Sources'
 import { CapturePage } from './pages/Capture'
 
@@ -28,6 +27,8 @@ export function useInfo() {
   return info
 }
 
+const onScan = () => location.pathname.startsWith('/scan') || location.hash.startsWith('#/scan')
+
 function UploadButton() {
   const [over, setOver] = useState(false)
   const send = async (files: File[]) => {
@@ -40,11 +41,11 @@ function UploadButton() {
     } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
   }
   useEffect(() => {
-    const onDrag = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files') && !location.pathname.startsWith('/scan')) { e.preventDefault(); setOver(true) } }
+    const onDrag = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files') && !onScan()) { e.preventDefault(); setOver(true) } }
     const onLeave = (e: DragEvent) => { if (!e.relatedTarget) setOver(false) }
     const onDrop = (e: DragEvent) => {
       setOver(false)
-      if (location.pathname.startsWith('/scan')) return
+      if (onScan()) return
       if (e.dataTransfer?.files.length) { e.preventDefault(); send([...e.dataTransfer.files]) }
     }
     window.addEventListener('dragover', onDrag); window.addEventListener('dragleave', onLeave); window.addEventListener('drop', onDrop)
@@ -52,7 +53,7 @@ function UploadButton() {
   }, [])
   return (
     <>
-      <label className="btn primary upload">
+      <label className="btn primary upload" title={t('uploadHint')}>
         {t('upload')}
         <input type="file" multiple hidden onChange={e => { send([...(e.target.files ?? [])]); e.target.value = '' }} />
       </label>
@@ -73,7 +74,7 @@ function SearchBox() {
 }
 
 const MORE: [string, Key, string][] = [
-  ['/tags', 'manageTags', 'M4 12l8-8h8v8l-8 8zM15 9h.01'], ['/ask', 'ask', 'M12 18h.01M9 9a3 3 0 116 0c0 2-3 2-3 5'],
+  ['/help', 'help', 'M12 18h.01M9 9a3 3 0 116 0c0 2-3 2-3 5'],
   ['/accounts', 'accounts', 'M3 10h18M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18M12 3l9 5H3z'], ['/sources', 'sourcesNav', 'M4 4h16v6H4zM4 14h16v6H4z'],
   ['/settings', 'settings', 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z']]
 
@@ -124,8 +125,8 @@ function Shell() {
   const [showInfo, setShowInfoState] = useState(() => { try { return localStorage.getItem('docs.statusLines') === '1' } catch { return false } })
   const setShowInfo = (v: boolean) => { setShowInfoState(v); try { localStorage.setItem('docs.statusLines', v ? '1' : '0') } catch { /* private mode */ } }
   const nav: [string, string, number?][] = [
-    ['/', t('stack'), c.stack], ['/documents', t('documents')], ['/tags', t('manageTags')], ['/tasks', t('tasks'), (c.tasks ?? 0) + (c.proposals ?? 0)],
-    ['/ask', t('ask')], ['/accounts', t('accounts')], ['/scan', t('scan')], ['/sources', t('sourcesNav')],
+    ['/', t('stack'), c.stack], ['/documents', t('documents')], ['/tasks', t('tasks'), (c.tasks ?? 0) + (c.proposals ?? 0)],
+    ['/accounts', t('accounts')], ['/scan', t('scan')], ['/sources', t('sourcesNav')],
   ]
   return (
     <div className="app" key={lang}>
@@ -133,7 +134,6 @@ function Shell() {
         <NavLink to="/" className="brand">Docs</NavLink>
         <SearchBox />
         <UploadButton />
-        <button className="btn ghost" onClick={() => setLang(lang === 'de' ? 'en' : 'de')} title={t('language')}>{lang === 'de' ? 'EN' : 'DE'}</button>
       </header>
       <nav className="side" aria-label="main">
         {nav.map(([to, label, n]) => (
@@ -143,6 +143,7 @@ function Shell() {
         ))}
         <div className="settings-row">
           <NavLink to="/settings" className={({ isActive }) => `grow ${isActive ? 'active' : ''}`}><span>⚙ {t('settings')}</span></NavLink>
+          <NavLink to="/help" className="btn ghost sm" title={t('help')} aria-label={t('help')}>?</NavLink>
           <button className="btn ghost sm" aria-expanded={showInfo} aria-label={t('statusLines')} title={t('statusLines')} onClick={() => setShowInfo(!showInfo)}>ⓘ</button>
         </div>
         <div className="sysinfo">
@@ -160,11 +161,13 @@ function Shell() {
           <Route path="/" element={<StackPage />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/documents/:id" element={<DocumentPage />} />
-          <Route path="/tags" element={<TagsPage />} />
+          <Route path="/tags" element={<Navigate to="/documents" replace />} />
+          <Route path="/help" element={<HelpPage />} />
+          <Route path="/help/:topic" element={<HelpPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/:tab" element={<SettingsPage />} />
           <Route path="/tasks" element={<TasksPage />} />
-          <Route path="/ask" element={<AskPage />} />
+          <Route path="/ask" element={<Navigate to="/documents" replace />} />
           <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
           <Route path="/sources" element={<SourcesPage mailAllowed={info?.ocr.mail ?? true} />} />

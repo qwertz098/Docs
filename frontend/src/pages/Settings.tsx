@@ -1,7 +1,8 @@
 // People, spaces (personal and entities, shared read or write) and backups.
 import { useEffect, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
-import { t, type Key } from '../i18n'
+import { getLang, setLang, t, type Key } from '../i18n'
+import { HelpLink } from './Help'
 import { toast } from '../ui'
 import { AiPage } from './Ai'
 import { FilingPage } from './Filing'
@@ -14,7 +15,7 @@ export function SettingsPage() {
   const { tab = '' } = useParams()
   return (
     <section className="col" style={{ gap: 18, maxWidth: 1100 }}>
-      <div className="page-head"><h1>{t('settings')}</h1></div>
+      <div className="page-head"><h1>{t('settings')}</h1><HelpLink topic={({ filing: 'filing', workflows: 'workflows', reminders: 'reminders', ai: 'ai' } as Record<string, string>)[tab] ?? 'people'} /></div>
       <nav className="row" aria-label={t('settings')}>
         {TABS.map(([k, label]) => <NavLink key={k} end to={`/settings${k ? '/' + k : ''}`} className={({ isActive }) => `btn ${isActive ? 'primary' : 'ghost'}`}>{t(label)}</NavLink>)}
       </nav>
@@ -50,7 +51,14 @@ function GeneralSettings() {
   if (!me) return null
   return (
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
-      <div className="muted small">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</div>
+      <div className="row">
+        <span className="muted small grow">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</span>
+        <label className="row small">{t('language')}
+          <select className="field" style={{ width: 140 }} value={getLang()} onChange={e => setLang(e.target.value as 'de' | 'en')} aria-label={t('language')}>
+            <option value="de">Deutsch</option><option value="en">English</option>
+          </select>
+        </label>
+      </div>
       <div className="col">
         <h2>{t('spaces')}</h2>
         <div className="small muted">{t('spacesHint')}</div>

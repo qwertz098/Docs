@@ -6,6 +6,7 @@ import { api, type DocSummary } from '../api'
 import { changed } from '../App'
 import { t, type Key } from '../i18n'
 import { fmtAmount, fmtDate, toast } from '../ui'
+import { HelpLink } from './Help'
 import { GiroCode } from './Payment'
 
 type Account = { id: string; name: string; iban: string; bic?: string | null; holder?: string | null; balance: number; bookings: number; unlinked: number; proposals: number; bank?: { name: string; place: string; bic?: string } | null }
@@ -190,7 +191,7 @@ export function AccountsPage() {
   return (
     <section className="col" style={{ gap: 18 }}>
       <div className="page-head">
-        <h1>{t('accounts')}</h1>
+        <h1 className="row" style={{ gap: 8 }}>{t('accounts')} <HelpLink topic="accounts" /></h1>
         <div className="row">
           <button className={`btn ${tab === 'bookings' ? 'primary' : 'ghost'}`} onClick={() => setTab('bookings')}>{t('bankBookings')}</button>
           <button className={`btn ${tab === 'transfer' ? 'primary' : 'ghost'}`} onClick={() => setTab('transfer')}>{t('bankTransfer')}</button>

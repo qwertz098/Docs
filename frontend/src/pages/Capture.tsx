@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { changed } from '../App'
 import { enqueue, send, type Pending } from '../capture/queue'
 import { detectQuad, enhance, loadBitmap, rotate, stripJpegMetadata, toJpeg, warp, type Filter, type Quad } from '../capture/image'
+import { HelpLink } from './Help'
 import { t } from '../i18n'
 import { toast } from '../ui'
 
@@ -178,12 +179,17 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
       {current && <CornerEditor page={current} onDone={async q => { setEditing(null); if (q) await update(current.id, { quad: q }) }} />}
       {!cam && !current && (
         <>
-          <div className="row">
-            <label className="btn primary big">{t('takePhoto')}<input type="file" accept="image/*" capture="environment" hidden onChange={e => { add([...(e.target.files ?? [])]); e.target.value = '' }} /></label>
-            <label className="btn big">{t('fromGallery')}<input type="file" accept="image/*" multiple hidden onChange={e => { add([...(e.target.files ?? [])]); e.target.value = '' }} /></label>
-            {'mediaDevices' in navigator && <button className="btn big" onClick={() => setCam(true)}>{t('webcam')}</button>}
+          <div className={`scan-drop ${over ? 'drop-on' : ''} ${pages.length ? 'compact' : ''}`}>
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0" /></svg>
+            {!pages.length && <b className="scan-title">{t('scanDropTitle')}</b>}
+            <div className="row scan-actions">
+              <label className="btn primary big phone-first">{t('takePhoto')}<input type="file" accept="image/*" capture="environment" hidden onChange={e => { add([...(e.target.files ?? [])]); e.target.value = '' }} /></label>
+              <label className="btn big pc-first">{t('fromGallery')}<input type="file" accept="image/*" multiple hidden onChange={e => { add([...(e.target.files ?? [])]); e.target.value = '' }} /></label>
+              {'mediaDevices' in navigator && <button className="btn big" onClick={() => setCam(true)}>{t('webcam')}</button>}
+              <HelpLink topic="scan" />
+            </div>
+            {!pages.length && <span className="small muted" style={{ maxWidth: 520 }}>{t('scanDrop')}</span>}
           </div>
-          <div className={`card small muted ${over ? 'drop-on' : ''}`} style={{ borderStyle: 'dashed', textAlign: 'center' }}>{t('scanDrop')}</div>
           {pages.length > 0 && (
             <>
               <div className="seg" role="group" aria-label="filter">

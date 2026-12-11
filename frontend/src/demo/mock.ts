@@ -17,7 +17,14 @@ const tags: Tag[] = [
   ['Bank', 'Bereich', '#6A1B9A', 'kontoauszug girokonto'], ['Gesundheit', 'Bereich', '#C62828', 'arzt rezept krankenkasse'],
 ].map(([name, g, color, match]) => ({ id: uid(), name: name!, kind: g === 'status' ? 'status' : 'label', group: g === 'status' ? null : g!, color: color!, matching: match ? 'any' : 'auto', match: match ?? null }))
 const tag = (n: string) => tags.find(t => t.name === n)!
-const views: Doc[] = []
+const views: Doc[] = [
+  { id: 'v-todo', builtin: 'todo', name: 'To do', query: { todo: true }, position: 0 },
+  { id: 'v-unpaid', builtin: 'unpaid', name: 'Unpaid', query: { tag: 'unpaid' }, position: 1 },
+  { id: 'v-recent', builtin: 'recent', name: 'Recently filed', query: { status: 'filed' }, position: 2 },
+  { id: 'v-tax', builtin: 'tax', name: 'Tax this year', query: { tag: 'tax' }, position: 3 },
+  { id: 'v-auto', name: 'Auto', query: { tags: ['Auto'] }, position: 4 },
+  { id: 'v-trash', builtin: 'trash', name: 'Trash', query: { trash: true }, position: 5 },
+]
 const proposals: Doc[] = []
 const corrs = new Set<string>()
 const workflows: Doc[] = [
@@ -218,7 +225,8 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if ((m = path.match(/^\/notify\/channels\/([^/]+)\/test$/))) return json({ notes: ['Demo: nichts gesendet'] })
   if ((m = path.match(/^\/notify\/channels\/([^/]+)$/))) { channels.splice(channels.findIndex(c => c.id === m![1]), 1); return json({ ok: true }) }
-  if (path === '/views' && method === 'GET') return json({ items: views.map(v => ({ ...v, count: list(new URLSearchParams(Object.entries(v.query).flatMap(([k, val]) => Array.isArray(val) ? val.map(x => [k, String(x)]) : [[k, String(val)]]))).total })) })
+  if (path === '/views' && method === 'GET') return json({ items: views.map(v => { const r = list(new URLSearchParams(Object.entries(v.query).flatMap(([k, val]) => Array.isArray(val) ? val.map(x => [k, String(x)]) : [[k, String(val)]]))); return { ...v, count: r.total, previews: r.items.slice(0, 3).map((d: Doc) => d.id) } }) })
+  if ((m = path.match(/^\/views\/([^/]+)$/)) && method === 'PATCH') { const v = views.find(x => x.id === m![1]); if (v) Object.assign(v, b); return json(v ?? {}) }
   if (path === '/views' && method === 'POST') { const v = { id: uid(), name: b.name, query: b.query }; views.push(v); return json({ ...v, count: 0 }) }
   if ((m = path.match(/^\/views\/([^/]+)$/))) { views.splice(views.findIndex(v => v.id === m![1]), 1); return json({ ok: true }) }
   if (path === '/tasks') return json(list(new URLSearchParams({ todo: 'true' })))
