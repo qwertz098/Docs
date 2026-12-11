@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type Named, type Tag } from '../api'
 import { t, type Key } from '../i18n'
-import { toast } from '../ui'
+import { toast, useHidden } from '../ui'
 import { MATCHING, MergeDelete, TagRow } from './Tags'
 
 type Tab = 'tags' | 'correspondents' | 'doc-types' | 'paper'
@@ -117,6 +117,7 @@ function PaperSettings() {
 }
 
 export function FilingPage() {
+  const hidden = useHidden()
   const [tab, setTab] = useState<Tab>('tags')
   const [tags, setTags] = useState<Tag[]>([])
   const [corrs, setCorrs] = useState<Named[]>([])
@@ -154,8 +155,8 @@ export function FilingPage() {
       </form>
       <div className="card col" style={{ gap: 0, overflowX: 'auto' }}>
         {tab === 'tags'
-          ? tags.map(x => <TagRow key={x.id + x.name + x.group + x.matching + x.match + x.color + x.count} tag={x} all={tags} onSaved={load} />)
-          : list.map(x => <NamedRow key={x.id + x.name + x.matching + x.match + x.count} kind={tab} item={x} all={list} onSaved={load} />)}
+          ? tags.filter(x => !hidden.has(x.id)).map(x => <TagRow key={x.id + x.name + x.group + x.matching + x.match + x.color + x.count} tag={x} all={tags} onSaved={load} />)
+          : list.filter(x => !hidden.has(x.id)).map(x => <NamedRow key={x.id + x.name + x.matching + x.match + x.count} kind={tab} item={x} all={list} onSaved={load} />)}
         {(tab === 'tags' ? tags : list).length === 0 && <p className="muted">{t('empty')}</p>}
       </div>
       </>}

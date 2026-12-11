@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { api, type Tag, type View } from '../api'
 import { changed } from '../App'
 import { t, type Key } from '../i18n'
-import { toast } from '../ui'
+import { afterUndo, toast } from '../ui'
 
 export const MATCHING: [string, Key][] = [['auto', 'mAuto'], ['any', 'mAny'], ['all', 'mAll'], ['exact', 'mExact'], ['regex', 'mRegex'], ['none', 'mNone']]
 
@@ -40,18 +40,18 @@ export function TagRow({ tag, onSaved, all }: { tag: Tag; onSaved: () => void; a
 
 /** Merge into another entry or delete; documents stay. Used for tags, correspondents and document types. */
 export function MergeDelete({ kind, item, label, others, onDone }: { kind: string; item: { id: string; count?: number | null }; label: string; others: { id: string; name: string }[]; onDone: () => void }) {
-  const run = async (fn: () => Promise<unknown>) => { try { await fn(); toast(t('saved')); onDone(); changed() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) } }
+  const later = (text: string, fn: () => Promise<unknown>) => afterUndo(text, item.id, async () => { await fn(); onDone(); changed() })
   return (
     <>
       <span className="muted small" style={{ width: 70, textAlign: 'right' }}>{t('count', item.count ?? 0)}</span>
       <select className="field" style={{ width: 170 }} value="" aria-label={t('mergeInto')} onChange={e => {
         const into = others.find(o => o.id === e.target.value)
-        if (into && confirm(t('confirmMerge', label, into.name))) run(() => api.mergeNamed(kind, item.id, into.id))
+        if (into) later(t('mergedToast', label, into.name), () => api.mergeNamed(kind, item.id, into.id))
       }}>
         <option value="">{t('mergeInto')}</option>
         {others.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
       </select>
-      <button className="btn ghost danger" aria-label={t('remove')} onClick={() => { if (confirm(t('confirmDelete', label))) run(() => api.deleteNamed(kind, item.id)) }}>×</button>
+      <button className="btn ghost danger" aria-label={t('remove')} onClick={() => later(t('removedToast', label), () => api.deleteNamed(kind, item.id))}>×</button>
     </>
   )
 }

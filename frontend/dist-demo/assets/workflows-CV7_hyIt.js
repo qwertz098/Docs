@@ -1,0 +1,9 @@
+var e=`# Workflows and tasks
+
+Workflows are a toolbox: **when** something happens **and** conditions hold, **then** actions run. Set them up under [Settings › Workflows](/settings/workflows).
+
+- **Triggers:** a document comes in, is filed, a tag is set, a date comes near, a rhythm (daily, weekly, monthly), a button.
+- **Actions:** add or remove tags, set a field (for example today, today+14, the suggestion), remind, write to the log.
+- **Buttons** (for example "Paid") appear on every document their conditions fit – also as a link in reminders.
+- Templates out of the box: *Detect invoice, Remind before due date, Paid*; switched off *Unprocessed documents* and *Destroy paper*.
+`;export{e as default};

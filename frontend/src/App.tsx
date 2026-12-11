@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink, Route, Routes, useNavigate, useSearchParams, useLocation, Navigate } from 'react-router-dom'
 import { api, type Info } from './api'
-import { getLang, t, useLang, type Key } from './i18n'
+import { fmtBytes, t, useLang, type Key } from './i18n'
 import { flush, pending } from './capture/queue'
 import { Toasts, toast } from './ui'
 import { StackPage } from './pages/Stack'
@@ -78,7 +78,14 @@ const MORE: [string, Key, string][] = [
   ['/settings', 'settings', 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z'],
   ['/help', 'help', 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01']]
 
-const Icon = ({ d }: { d: string }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={d} /></svg>
+const Icon = ({ d, size = 22 }: { d: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+
+// Symbols of the main menu (sidebar and phone bar share them).
+const ICON = {
+  stack: 'M4 7h16v13H4zM7 3h10', documents: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4', tasks: 'M4 7h16M4 12h16M4 17h10',
+  contracts: MORE[0][2], scan: 'M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0', settings: MORE[1][2], help: MORE[2][2],
+  info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01', collapse: 'M15 6l-6 6 6 6', expand: 'M9 6l6 6-6 6',
+}
 
 function Login({ onDone }: { onDone: () => void }) {
   const [login, setLogin] = useState('')
@@ -99,12 +106,6 @@ function Login({ onDone }: { onDone: () => void }) {
   )
 }
 
-function bytes(n: number): string {
-  const u = ['B', 'KB', 'MB', 'GB', 'TB']
-  let i = 0
-  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++ }
-  return `${n.toLocaleString(getLang(), { maximumFractionDigits: i < 2 ? 0 : 1 })} ${u[i]}`
-}
 
 export default function App() {
   const [authed, setAuthed] = useState<boolean | null>(null)
@@ -131,39 +132,46 @@ function Shell() {
   const moreActive = MORE.some(([to]) => here.startsWith(to))
   const [showInfo, setShowInfoState] = useState(() => { try { return localStorage.getItem('docs.statusLines') === '1' } catch { return false } })
   const setShowInfo = (v: boolean) => { setShowInfoState(v); try { localStorage.setItem('docs.statusLines', v ? '1' : '0') } catch { /* private mode */ } }
-  const nav: [string, string, number?][] = [
-    ['/', t('stack'), c.stack], ['/documents', t('documents')], ['/tasks', t('tasks'), (c.tasks ?? 0) + (c.proposals ?? 0)],
-    ['/accounts', t('contractsNav')], ['/scan', t('scan')],
+  const [narrow, setNarrowState] = useState(() => { try { return localStorage.getItem('docs.sideCollapsed') === '1' } catch { return false } })
+  const setNarrow = (v: boolean) => { setNarrowState(v); try { localStorage.setItem('docs.sideCollapsed', v ? '1' : '0') } catch { /* private mode */ } }
+  const nav: [string, string, string, number?][] = [
+    ['/', t('stack'), ICON.stack, c.stack], ['/documents', t('documents'), ICON.documents], ['/tasks', t('tasks'), ICON.tasks, (c.tasks ?? 0) + (c.proposals ?? 0)],
+    ['/accounts', t('contractsNav'), ICON.contracts], ['/scan', t('scan'), ICON.scan],
   ]
   return (
-    <div className="app" key={lang}>
+    <div className={`app ${narrow ? 'narrow' : ''}`} key={lang}>
       <header className="top">
         <NavLink to="/" className="brand">Docs</NavLink>
         <SearchBox />
         <UploadButton />
       </header>
       <nav className="side" aria-label="main">
-        {nav.map(([to, label, n]) => (
-          <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
-            <span>{label}</span>{n ? <b className="badge">{n}</b> : null}
+        {nav.map(([to, label, icon, n]) => (
+          <NavLink key={to} to={to} end={to === '/'} title={narrow ? label : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
+            <Icon d={icon} size={18} /><span className="label">{label}</span>{n ? <b className="badge">{n}</b> : null}
           </NavLink>
         ))}
         <div className="settings-row">
-          <NavLink to="/settings" className={({ isActive }) => `grow ${isActive ? 'active' : ''}`}><span>⚙ {t('settings')}</span></NavLink>
-          <NavLink to="/help" className="btn ghost sm" title={t('help')} aria-label={t('help')}>?</NavLink>
-          <button className="btn ghost sm" aria-expanded={showInfo} aria-label={t('statusLines')} title={t('statusLines')} onClick={() => setShowInfo(!showInfo)}>ⓘ</button>
+          <NavLink to="/settings" title={narrow ? t('settings') : undefined} className={({ isActive }) => `grow ${isActive ? 'active' : ''}`}>
+            <Icon d={ICON.settings} size={18} /><span className="label">{t('settings')}</span>
+          </NavLink>
+          <NavLink to="/help" className="btn ghost sm" title={t('help')} aria-label={t('help')}><Icon d={ICON.help} size={16} /></NavLink>
+          <button className="btn ghost sm" aria-expanded={showInfo} aria-label={t('statusLines')} title={t('statusLines')} onClick={() => setShowInfo(!showInfo)}><Icon d={ICON.info} size={16} /></button>
         </div>
         <div className="sysinfo">
-          {info && showInfo && <>
+          {info && showInfo && !narrow && <>
             <div>{t('ocrEngine')}: {info.ocr.engine === 'off' ? t('off') : info.ocr.engine}</div>
             <div>{t('llm')}: {info.ocr.llm ? t('on') : t('off')}</div>
             <div>{t('embeddings')}: {info.ocr.embeddings ? t('on') : t('off')}</div>
-            <div>{t('count', (c.documents ?? 0).toLocaleString(getLang()))} · {bytes(c.bytes ?? 0)}</div>
-            {c.disk_free != null && <div>{t('diskFree', bytes(c.disk_free))}</div>}
+            <div>{t('count', c.documents ?? 0)} · {fmtBytes(c.bytes ?? 0)}</div>
+            {c.disk_free != null && <div>{t('diskFree', fmtBytes(c.disk_free))}</div>}
             <div><a href="/docs" target="_blank" rel="noreferrer">{t('api')}</a> · v{info.version}</div>
           </>}
           {waiting > 0 && <div className="warn">{t('queueWaiting', waiting)}</div>}
         </div>
+        <button className="side-toggle" aria-label={narrow ? t('sideExpand') : t('sideCollapse')} title={narrow ? t('sideExpand') : t('sideCollapse')} onClick={() => setNarrow(!narrow)}>
+          <Icon d={narrow ? ICON.expand : ICON.collapse} size={16} /><span className="label">{t('sideCollapse')}</span>
+        </button>
       </nav>
       <main className="main">
         <Routes>
@@ -183,10 +191,10 @@ function Shell() {
         </Routes>
       </main>
       <nav className="bottom" aria-label="mobile">
-        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}><Icon d="M4 7h16v13H4zM7 3h10" />{t('stack')}</NavLink>
-        <NavLink to="/documents" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d="M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4" />{t('documents')}</NavLink>
-        <NavLink to="/scan" className="scan" aria-label={t('scan')}><Icon d="M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0" /></NavLink>
-        <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d="M4 7h16M4 12h16M4 17h10" />{t('tasks')}</NavLink>
+        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.stack} />{t('stack')}</NavLink>
+        <NavLink to="/documents" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.documents} />{t('documents')}</NavLink>
+        <NavLink to="/scan" className="scan" aria-label={t('scan')}><Icon d={ICON.scan} /></NavLink>
+        <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.tasks} />{t('tasks')}</NavLink>
         <button className={`more-btn ${moreActive ? 'active' : ''}`} aria-expanded={more} onClick={() => setMore(!more)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" />{t('more')}</button>
       </nav>
       {more && (

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type DocSummary } from '../api'
 import { changed } from '../App'
-import { t, type Key } from '../i18n'
+import { fmtNumber, t, type Key } from '../i18n'
 import { fmtAmount, fmtDate, toast } from '../ui'
 import { HelpLink } from './Help'
 import { GiroCode } from './Payment'
@@ -22,7 +22,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return r.json()
 }
 const err = (e: unknown) => toast(`${t('error')}: ${(e as Error).message}`)
-const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = (n: number) => fmtNumber(n, 2)
 
 function LinkPicker({ booking, onDone }: { booking: Booking; onDone: () => void }) {
   const [q, setQ] = useState(booking.name ?? '')

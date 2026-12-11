@@ -1,126 +1,139 @@
-// UI texts: English is the default, German the first translation and always complete (checked by `npm run check-i18n`).
+// UI texts. One JSON file per language in ./locales (en.json is the base and always complete). A new language is a
+// new file: it shows up in the language menu by itself, is loaded only when chosen, and missing keys fall back to
+// English. `npm run check-i18n` checks every file against en.json (keys, placeholders, plural forms, help topics).
+//
+// Message syntax (a small ICU subset):
+//   {0}, {1}                                   positional arguments
+//   {0, plural, one {# page} other {# pages}}  plural by Intl.PluralRules; `=0 {…}` for exact numbers; # = the number
 import { useSyncExternalStore } from 'react'
-
-export const en = {
-  appName: 'Docs', stack: 'Stack', documents: 'Documents', folders: 'Folders', tasks: 'Tasks', ask: 'Ask', mail: 'Mail', scan: 'Scan',
-  search: 'Search documents…', searchMode: 'Search', modeHybrid: 'Words and meaning', modeWords: 'Words', modeMeaning: 'Meaning',
-  upload: 'Upload', dropHere: 'Drop files here to store them', uploading: 'Storing…', uploaded: '{0} stored', uploadErrors: 'Not stored',
-  stackEmpty: 'The stack is empty. New documents land here first.', stackOf: '{0} of {1}', fileIt: 'File', fileWithSuggestions: 'Apply and file',
-  later: 'Later', trash: 'Trash', toTrash: 'Move to trash', restore: 'Restore', suggestions: 'Suggestions', found: 'found in the text',
-  check: 'please check', apply: 'Apply', applyAll: 'Apply all', title: 'Title', type: 'Type', correspondent: 'Correspondent', date: 'Date',
-  amount: 'Amount', due: 'Due', asn: 'ASN', note: 'Note', fields: 'Own fields', tags: 'Tags', addTag: 'Add tag…', save: 'Save', saved: 'Saved',
-  files: 'Files', original: 'Original', cameraImage: 'Camera image (original)', text: 'Text', textSource: 'Text from', history: 'History',
-  open: 'Open', download: 'Download', reread: 'Read again', noText: 'No text yet.', all: 'All', inbox: 'On the stack', filed: 'Filed',
-  newFolder: 'New folder', smartFolder: 'Smart folder from current search', name: 'Name', create: 'Create', export: 'Export ZIP',
-  count: '{0} documents', smart: 'smart', addToFolder: 'Add to folder…', tasksEmpty: 'Nothing to do.', done: 'Done', proposals: 'Proposals from agents',
-  accept: 'Confirm', reject: 'Reject', askPlaceholder: 'Ask your documents, e.g. “When does the car insurance end?”', askButton: 'Ask',
-  noModel: 'No language model is set up; here are the matching documents.', sources: 'Sources', mailboxes: 'Mailboxes', newMailbox: 'New mailbox',
-  host: 'Server', port: 'Port', security: 'Encryption', user: 'User name', password: 'Password', passwordKeep: 'leave empty to keep', folder: 'Folder',
-  folderHint: 'Docs opens only this folder.', onlyKeyword: 'Only mails with keyword (optional)', interval: 'Every … minutes', readOnly: 'Read only (write nothing)',
-  syncTags: 'Keywords ↔ tags', storeMail: 'Keep the mail itself', markFiled: 'Tag mails as filed', filedKeyword: 'Keyword for filed', enabled: 'Fetch automatically',
-  test: 'Test', fetch: 'Fetch now', lastRun: 'Last run', erpMail: 'Docs is attached to an ERP; mail comes through the ERP.',
-  scanTitle: 'Scan', takePhoto: 'Take photo', fromGallery: 'Choose photos', pages: 'Pages', page: 'Page {0}', retake: 'Retake', remove: 'Remove',
-  moveUp: 'Up', moveDown: 'Down', corners: 'Drag the corners onto the paper edges.', rotate: 'Rotate', colour: 'Colour', grey: 'Grey', bw: 'Black and white',
-  useCorners: 'Straighten', keepMetadata: 'Keep metadata (time, device, GPS)', saveScan: 'Save as PDF', processing: 'Processing…',
-  queued: 'No network: saved on the device, it goes up automatically.', queueWaiting: '{0} scan(s) waiting for the network', sent: 'Stored.',
-  info: 'System', ocrEngine: 'Text recognition', llm: 'Language model', embeddings: 'Semantic search', on: 'on', off: 'off', api: 'API (Swagger)', diskFree: 'Free disk space: {0}',
-  undo: 'Undo', src_rule: 'by rule', src_rules: 'by rule', src_llm: 'by AI', src_ai: 'by AI', src_erp: 'from the ERP', src_mail: 'from mail', src_user: 'by you',
-  st_todo: 'to do', st_done: 'done', st_important: 'important', st_paid: 'paid', st_tax: 'for tax', fromPool: 'from your tags', newTag: 'new tag', new: 'new',
-  statusGroup: 'Status', labels: 'Tags', allFiled: 'All filed', allFiledHint: 'Nothing left on the stack.', keysHint: '→ file · ← later · ↑ trash · 1–9 take a suggestion',
-  filedToast: 'Filed: {0}', laterToast: 'Later: {0}', trashToast: 'In the trash: {0}', welcome: 'Good to see you', dueSoon: 'Due soon', recent: 'Recently stored',
-  home: 'Home', group: 'Group', matching: 'Matching', mNone: 'never', mAny: 'any word', mAll: 'all words', mExact: 'exact phrase', mRegex: 'regular expression', mAuto: 'learn automatically',
-  manageTags: 'Tags', tagsHint: 'Tags are grouped (e.g. area: house, car, insurance). Matching decides when Docs suggests them; “learn automatically” learns from documents you tagged.',
-  via_upload: 'Upload', via_capture: 'Scan', via_mail: 'Mail', via_import: 'Folder', via_api: 'API', invoiceNo: 'Invoice no.', sourcesNav: 'Sources', settings: 'Settings',
-  editTags: 'Edit tags', views: 'Saved views', viewsHint: 'A view is a search plus tags. Documents are not put anywhere: each one is found under every tag it carries.', saveView: 'Save as view',
-  autoDetect: 'Detect again', webcam: 'Live camera', shoot: 'Shoot', camDone: 'Done ({0} pages)', camBlocked: 'The camera is blocked here (embedded page or no permission). Use “Take photo” or open Docs directly in the browser.', scanDrop: 'Drop photos here, or use the camera or the file picker. Pages are straightened and cropped automatically; adjust the frame with ⌗.', adjustCorners: 'Adjust corners',
-  kind: 'Kind', kindFolder: 'Folder (also a mounted network share)', kindWebdav: 'Cloud folder (WebDAV)', planned: 'planned', path: 'Path in the container', afterImport: 'After taking a file',
-  afterMove: 'Move to Docs-abgelegt', afterDelete: 'Delete', afterKeep: 'Keep (remember)', recursive: 'Include sub-folders', subfolderTags: 'Sub-folder names become tags', folderSources: 'Folders', newSource: 'New folder source',
-  folderSourcesHint: 'A scanner share (SMB/NFS mounted into the container, e.g. /consume) or a cloud folder over WebDAV (Nextcloud, NAS). New files land on the stack.',
-  edit: 'Edit', m365Hint: 'Microsoft 365 (Outlook mail with categories, OneDrive/SharePoint) is planned over Microsoft Graph.', spaces: 'Spaces',
-  spacesHint: 'Every person has a personal space; entities (household, company) have members. Each space can be shared to read or to write. Every document belongs to one space.',
-  personal: 'personal', entity: 'entity', acc_owner: 'owner', acc_read: 'reads', acc_write: 'writes', acc_none: 'no access', share: 'Share', newEntity: 'New entity (e.g. household)',
-  people: 'People', noPassword: 'no password', authHint: 'With DOCS_AUTH=local everyone signs in; without it Docs runs for one person without a password.', backups: 'Backups', backupNow: 'Back up now',
-  backupHint: 'A backup is a plain folder: originals by space and year, index.html with search and tags, index.csv, docs.json, SPEC.md, checksums.', verify: 'Check', backupOk: 'Backup is intact.',
-  singleUser: 'single user, no sign-in', signIn: 'Sign in', st_unpaid: 'unpaid', markPaid: 'Paid', paidToast: 'Marked paid',
-  empty: 'Nothing here yet.', error: 'Error', back: 'Back', language: 'Language', quarantined: 'In quarantine', more: 'More',
-  ai: "AI", aiChat: "Suggestions when filing", mailInTitle: "Mail to Docs and intake link", mailInHint: "Send documents to an address with tags in it, or use your personal intake link (scan and send, nothing else) – also when only the intake port is open.", intakeLink: "My intake link (intake app)", intakeRotate: "New link", intakeRotateQ: "Make a new link? The old one stops working.", intakeNoUrl: "Set DOCS_INTAKE_URL (address of the intake port) to get a link.", mailInAddress: "Mail-in addresses", mailInDomain: "Domain", mailInSenders: "My allowed senders (addresses or @domain)", mailInExample: "Example:", mailInTry: "Try address", mailInSuggested: "only suggested", ck_account: "Account", ck_loan: "Loan", ck_pension: "Pension", ck_insurance: "Insurance", ck_savings: "Savings", ck_other: "Other", ck_accounts: "Accounts", ck_loans: "Loans", ck_pensions: "Pensions", ck_insurances: "Insurance", ck_savingss: "Savings", ck_others: "Other contracts", cProvider: "Provider", cNumber: "Contract number", cAmount: "Premium / rate", cStart: "Start", cEnd: "End", cNotice: "Notice until", cNumberHint: "Documents that mention the contract number or IBAN belong to the contract; values in them (balance, expected pension, remaining debt, surrender value) are proposed.", cHistory: "History", cSource: "source", cValue: "Value", cAddValue: "Value", cMatching: "Match payments and receipts", cDocuments: "Documents", cNoDocs: "No document yet: documents that mention the number or IBAN show up here.", cNoValue: "no value yet", cEmpty: "No contract yet.", cNew: "New contract", help: "Help", aiAnswer: "Answer from your documents", askAi: "Ask the AI", less: "Less", moreItems: "{0} more", filters: "Filters", showHits: "Show {0}", editViews: "Edit views", allDocuments: "All documents", show: "Show", hide: "Hide", view_todo: "To do", view_unpaid: "Unpaid", view_recent: "Recently filed", view_tax: "Tax this year", view_tax_year: "Tax {0} – collecting", view_tax_last_year: "Tax {0} – return", view_contracts: "Contracts and insurance", view_statements: "Bank statements", view_paper: "Paper originals", view_trash: "Trash", scanDropTitle: "Drop photos here or take them", uploadHint: "Or drag files anywhere into the window", boxMode: "Boxes", box_single: "One box", box_year: "By year", box_type: "By type", box_rules: "Own rules", box_single_hint: "Like fileee: everything into one box in ASN order; a new folder after “Papers per folder”.", box_year_hint: "One box per year of the document date; inside in ASN order.", box_type_hint: "One box per document type (Invoice, Contract, Insurance …); inside in ASN order.", box_rules_hint: "Own rules, the first that fits wins; otherwise the fallback box. Inside each box in ASN order.", boxName: "Box name ({year} or {type} is filled in)", boxRule: "Rule", boxFallback: "Fallback box", paperOriginal: "Paper original", paperKeep: "Keep paper: give ASN", paperLabel: "Print label", paperPlace: "Place", paperDestroy: "May be destroyed after", paper: "Paper (ASN)", paperHint: "Paper originals are kept strictly in ASN order (folder 1: ASN 1–500, …); the order by topic lives in Docs. A label on the first page before scanning: Docs reads the number. Or “Keep paper” on a document gives the next free number.", paperPrefix: "Prefix", paperDigits: "Digits", paperPerFolder: "Papers per folder", paperPattern: "Place pattern ({n} = folder)", paperKeepYears: "Destroy date: end of year + years (0 = none)", paperSheet: "Label sheet", paperFrom: "From number", paperCount: "Count", paperSkip: "Skip used labels", paperPrint: "Labels as PDF", paperNext: "Next free number: {0} · {1} papers kept", accounts: "Accounts", contractsNav: "Contracts & accounts", intakeApp: "Intake", intakeHint: "Scans go straight onto your stack in Docs. Nothing can be viewed here. Add this page to your home screen to use it like an app.", statusLines: "Show or hide status lines", bankSearch: "Search bookings (name, purpose, IBAN)…", bankFindDoc: "Find a document (receipt, invoice)…", bankPaidToast: "Confirmed: invoice paid", bankProposals: "Proposals", bankUnlinked: "Without document", bankOut: "Out", bankIn: "In", bankProposal: "Proposal:", bankLinkDoc: "Link a document", bankNoDoc: "Needs no document", bankNeedsDoc: "Needs a document after all", bankCreateAnyway: "Create the file anyway?", bankTransferHint: "Tick open invoices, check payee, IBAN, amount and purpose, then create a SEPA file (pain.001) for your online banking. Docs sends nothing; the bank checks the payee name when you release it.", bankNoOpen: "No open invoices.", bankPrepared: "transfer prepared", bankQr: "GiroCode for the banking app", bankPayee: "Payee", bankPurpose: "Purpose", bankKnownAs: "paid before as", bankNoIban: "No IBAN found on the invoice: enter it.", bankFrom: "From account", bankExecution: "Execution", bankOlder: "older software", bankCreateFile: "Create transfer file", bankNeedAccount: "Create an account first (your IBAN).", bankFiles: "Transfer files", bankImported: "{0} new bookings, {1} already there, {2} proposals", bankBookings: "Bookings", bankTransfer: "Transfer", bankStats: "{0} bookings · {1} without document · {2} proposals", bankNewAccount: "New account", bankAccountName: "Name, e.g. Girokonto Sparkasse", bankHolder: "Account holder", bankImport: "Import statement", bankImportHint: "CAMT.053/052 (XML), MT940 or CSV from your online banking. The file is kept as a document; bookings already imported are skipped.", bankBlzHint: "Bundesbank bank code file (TXT) for bank names and BIC", bankNoAccounts: "No account yet. Accounts are built from statement files; Docs never connects to a bank.", bankQrHint: "Scan with your banking app (GiroCode). Check payee and amount there.", bankPay: "Pay", aiAsk: "Questions (Ask page)", aiOcrWeak: "Only pages Tesseract reads badly (saves the subscription)", aiOcrAlways: "Every page without a text layer", aiLikeChat: "like suggestions", aiOcr: "AI text recognition (scans)", aiEmbed: "Semantic search (embeddings)", aiReady: "ready", aiOff: "off", aiProvider: "Provider", aiAgent: "Agent (subscription)", aiNotInstalled: "not installed", aiInstalled: "installed", aiModel: "Model", aiKey: "API key", aiAgentDefault: "agent default", aiAgentMcp: "The agent may search and read Docs itself (MCP, as the asking person)", aiExternalOk: "I know that document contents (also names and addresses in them) go to this service outside our network.", aiBackToCompose: "Back to Compose", aiAgentHint: "Uses the subscription of a coding agent you sign in to (Claude Code, Codex, OpenCode) instead of an API key. Docs holds no key; the agent keeps its login in Docs' data folder and gets no shell and no files. Only for one person: a subscription is personal.", aiNoNode: "Node.js/npm is missing: use the image variant with the agent (Compose: DOCS_BUILD_TARGET=agent) or install Node.js.", aiUpdate: "Update", aiInstall: "Install", aiLogin: "Sign in", aiStatus: "Status", aiLogout: "Sign out", aiStop: "Stop", aiTermInput: "Input, e.g. the code from the login page", aiSend: "Send", aiHint: "Three jobs, each with its own service: local (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter, your own, or a coding agent with your subscription. Settings here win over Compose; keys are stored encrypted.",
-  general: "General", filing: "Filing", reminders: "Reminders", workflows: "Workflows", correspondents: "Correspondents", docTypes: "Document types", code: "Code", mergeInto: "Merge into…", confirmDelete: "Delete “{0}”? The documents stay.", confirmMerge: "Merge “{0}” into “{1}”? Its documents move there.", filingHint: "Tags, correspondents and document types. Matching decides what Docs suggests on its own: learned (auto), words or a regular expression.", editInSettings: "Edit in Settings › Filing", newCorrespondent: "New correspondent (e.g. HDI)", newDocType: "New document type (e.g. bank statement)", channelsHint: "Where your reminders reach you. Every person sets their own channels.", ch_mail: "E-mail", ch_push: "Push on this device", ch_telegram: "Telegram", ch_whatsapp: "WhatsApp", ch_ntfy: "ntfy", ch_webhook: "Webhook", minimal: "Short: no titles, amounts or names", externalHint: "Runs over external servers; short by default.", enablePush: "Enable push on this device", pushDenied: "The browser does not allow notifications here.", pushNeedsHttps: "Push needs HTTPS (or localhost) and the installed app.", calendar: "Phone calendar", calendarHint: "Subscribe to this address in the phone calendar (iPhone: Settings › Calendar › Accounts › Subscribed calendar; Android: via Google Calendar on the web or ICSx⁵). It shows due dates of open documents with an alarm. Keep it private: the address is the key.", copy: "Copy", copied: "Copied", notAvailable: "not set up on the server", address: "Address", chatId: "Chat ID", phone: "Phone number", url: "URL", addChannel: "Add", workflowsHint: "A workflow: when something happens, and conditions hold, then actions run. Buttons appear on every document their conditions fit.", when: "When", andIf: "and", then: "then", tr_added: "a document arrives", tr_filed: "a document is filed", tr_tagged: "a tag is set", tr_date: "a date comes near", tr_schedule: "on a rhythm", tr_button: "a button is pressed", every_daily: "daily", every_weekly: "weekly", every_monthly: "monthly", daysBefore: "days before", atHour: "from", hourSuffix: "o’clock", onDay: "on day", op_is: "is", op_is_not: "is not", op_has: "has", op_has_not: "has not", op_contains: "contains", op_gt: "greater than", op_lt: "less than", op_set: "is set", op_unset: "is empty", f_status: "Status", f_source: "Source", f_text: "Text", act_add_tags: "add tags", act_remove_tags: "remove tags", act_set_field: "set field", act_notify: "remind", act_log: "note in history", addCondition: "+ condition", addAction: "+ action", newWorkflow: "New workflow", message: "Message", allChannels: "all my channels", value: "Value", field: "Field", valueHint: "today, today+14, suggestion or a value", buttonLabel: "Button", everything: "every document",
-}
+import en from './locales/en.json'
 
 export type Key = keyof typeof en
+type Dict = Partial<Record<Key, string>>
 
-export const de: Record<Key, string> = {
-  appName: 'Docs', stack: 'Stapel', documents: 'Dokumente', folders: 'Mappen', tasks: 'Aufgaben', ask: 'Fragen', mail: 'Mail', scan: 'Scannen',
-  search: 'Dokumente durchsuchen…', searchMode: 'Suche', modeHybrid: 'Wörter und Bedeutung', modeWords: 'Wörter', modeMeaning: 'Bedeutung',
-  upload: 'Hochladen', dropHere: 'Dateien hier ablegen', uploading: 'Wird abgelegt…', uploaded: '{0} abgelegt', uploadErrors: 'Nicht abgelegt',
-  stackEmpty: 'Der Stapel ist leer. Neues landet zuerst hier.', stackOf: '{0} von {1}', fileIt: 'Ablegen', fileWithSuggestions: 'Übernehmen und ablegen',
-  later: 'Später', trash: 'Papierkorb', toTrash: 'In den Papierkorb', restore: 'Wiederherstellen', suggestions: 'Vorschläge', found: 'im Text gefunden',
-  check: 'bitte prüfen', apply: 'Übernehmen', applyAll: 'Alle übernehmen', title: 'Titel', type: 'Art', correspondent: 'Korrespondent', date: 'Datum',
-  amount: 'Betrag', due: 'Fällig', asn: 'Archivnummer', note: 'Notiz', fields: 'Eigene Felder', tags: 'Schlagworte', addTag: 'Schlagwort…', save: 'Speichern', saved: 'Gespeichert',
-  files: 'Dateien', original: 'Original', cameraImage: 'Kamerabild (Original)', text: 'Text', textSource: 'Text aus', history: 'Verlauf',
-  open: 'Öffnen', download: 'Herunterladen', reread: 'Neu lesen', noText: 'Noch kein Text.', all: 'Alle', inbox: 'Auf dem Stapel', filed: 'Abgelegt',
-  newFolder: 'Neue Mappe', smartFolder: 'Intelligente Mappe aus der Suche', name: 'Name', create: 'Anlegen', export: 'Als ZIP ausgeben',
-  count: '{0} Dokumente', smart: 'intelligent', addToFolder: 'In Mappe…', tasksEmpty: 'Nichts zu erledigen.', done: 'Erledigt', proposals: 'Vorschläge von Agenten',
-  accept: 'Bestätigen', reject: 'Ablehnen', askPlaceholder: 'Frag deine Dokumente, z. B. „Wann endet die Autoversicherung?“', askButton: 'Fragen',
-  noModel: 'Es ist kein Sprachmodell eingerichtet; hier sind die passenden Dokumente.', sources: 'Quellen', mailboxes: 'Postfächer', newMailbox: 'Neues Postfach',
-  host: 'Server', port: 'Port', security: 'Verschlüsselung', user: 'Benutzername', password: 'Passwort', passwordKeep: 'leer lassen = unverändert', folder: 'Ordner',
-  folderHint: 'Docs öffnet nur diesen Ordner.', onlyKeyword: 'Nur Mails mit Schlüsselwort (optional)', interval: 'Alle … Minuten', readOnly: 'Nur lesen (nichts schreiben)',
-  syncTags: 'Schlüsselwörter ↔ Schlagworte', storeMail: 'Die Mail selbst aufbewahren', markFiled: 'Mails als abgelegt markieren', filedKeyword: 'Schlüsselwort für abgelegt', enabled: 'Automatisch abholen',
-  test: 'Testen', fetch: 'Jetzt abholen', lastRun: 'Letzter Lauf', erpMail: 'Docs hängt an einem ERP; Mails kommen über das ERP.',
-  scanTitle: 'Scannen', takePhoto: 'Foto aufnehmen', fromGallery: 'Fotos wählen', pages: 'Seiten', page: 'Seite {0}', retake: 'Neu aufnehmen', remove: 'Entfernen',
-  moveUp: 'Hoch', moveDown: 'Runter', corners: 'Ecken auf die Papierkanten ziehen.', rotate: 'Drehen', colour: 'Farbe', grey: 'Graustufen', bw: 'Schwarzweiß',
-  useCorners: 'Entzerren', keepMetadata: 'Metadaten behalten (Zeit, Gerät, GPS)', saveScan: 'Als PDF speichern', processing: 'Wird verarbeitet…',
-  queued: 'Kein Netz: auf dem Gerät gespeichert, geht automatisch hoch.', queueWaiting: '{0} Scan(s) warten auf Netz', sent: 'Abgelegt.',
-  info: 'System', ocrEngine: 'Texterkennung', llm: 'Sprachmodell', embeddings: 'Semantische Suche', on: 'an', off: 'aus', api: 'API (Swagger)', diskFree: 'Freier Speicher: {0}',
-  undo: 'Rückgängig', src_rule: 'nach Regel', src_rules: 'nach Regel', src_llm: 'von der KI', src_ai: 'von der KI', src_erp: 'aus dem ERP', src_mail: 'aus der Mail', src_user: 'von dir',
-  st_todo: 'zu erledigen', st_done: 'erledigt', st_important: 'wichtig', st_paid: 'bezahlt', st_tax: 'zur Steuer', fromPool: 'aus deinen Schlagworten', newTag: 'neues Schlagwort', new: 'neu',
-  statusGroup: 'Status', labels: 'Schlagworte', allFiled: 'Alles abgelegt', allFiledHint: 'Auf dem Stapel liegt nichts mehr.', keysHint: '→ ablegen · ← später · ↑ Papierkorb · 1–9 Vorschlag übernehmen',
-  filedToast: 'Abgelegt: {0}', laterToast: 'Später: {0}', trashToast: 'Im Papierkorb: {0}', welcome: 'Schön, dass du da bist', dueSoon: 'Bald fällig', recent: 'Zuletzt abgelegt',
-  home: 'Start', group: 'Gruppe', matching: 'Zuordnung', mNone: 'nie', mAny: 'eines der Wörter', mAll: 'alle Wörter', mExact: 'genauer Ausdruck', mRegex: 'regulärer Ausdruck', mAuto: 'automatisch lernen',
-  manageTags: 'Schlagworte', tagsHint: 'Schlagworte haben Gruppen (z. B. Bereich: Haus, Auto, Versicherung). Die Zuordnung bestimmt, wann Docs sie vorschlägt; „automatisch lernen“ lernt aus den Dokumenten, die du schon verschlagwortet hast.',
-  via_upload: 'Hochgeladen', via_capture: 'Scan', via_mail: 'Mail', via_import: 'Ordner', via_api: 'API', invoiceNo: 'Rechnungsnr.', sourcesNav: 'Quellen', settings: 'Einstellungen',
-  editTags: 'Schlagworte bearbeiten', views: 'Gespeicherte Ansichten', viewsHint: 'Eine Ansicht ist eine Suche plus Schlagworte. Dokumente werden nirgends hineingelegt: jedes findet man unter allen seinen Schlagworten.', saveView: 'Als Ansicht speichern',
-  autoDetect: 'Neu erkennen', webcam: 'Live-Kamera', shoot: 'Auslösen', camDone: 'Fertig ({0} Seiten)', camBlocked: 'Die Kamera ist hier gesperrt (eingebettete Seite oder keine Erlaubnis). „Foto aufnehmen“ nutzen oder Docs direkt im Browser öffnen.', scanDrop: 'Fotos hier ablegen oder Kamera bzw. Dateiauswahl nutzen. Seiten werden automatisch entzerrt und zugeschnitten; den Rahmen mit ⌗ anpassen.', adjustCorners: 'Ecken anpassen',
-  kind: 'Art', kindFolder: 'Ordner (auch eingebundene Netzwerkfreigabe)', kindWebdav: 'Cloud-Ordner (WebDAV)', planned: 'geplant', path: 'Pfad im Container', afterImport: 'Nach dem Abholen',
-  afterMove: 'Nach Docs-abgelegt verschieben', afterDelete: 'Löschen', afterKeep: 'Liegen lassen (merken)', recursive: 'Unterordner einbeziehen', subfolderTags: 'Unterordnernamen werden Schlagworte', folderSources: 'Ordner', newSource: 'Neue Ordnerquelle',
-  folderSourcesHint: 'Eine Scanner-Freigabe (SMB/NFS in den Container eingebunden, z. B. /consume) oder ein Cloud-Ordner über WebDAV (Nextcloud, NAS). Neue Dateien landen auf dem Stapel.',
-  edit: 'Bearbeiten', m365Hint: 'Microsoft 365 (Outlook-Mail mit Kategorien, OneDrive/SharePoint) ist über Microsoft Graph geplant.', spaces: 'Bereiche',
-  spacesHint: 'Jede Person hat einen persönlichen Bereich; Entitäten (Haushalt, Firma) haben Mitglieder. Jeder Bereich lässt sich zum Lesen oder Schreiben freigeben. Jedes Dokument gehört zu einem Bereich.',
-  personal: 'persönlich', entity: 'Entität', acc_owner: 'Eigentümer', acc_read: 'liest', acc_write: 'schreibt', acc_none: 'kein Zugriff', share: 'Freigeben', newEntity: 'Neue Entität (z. B. Haushalt)',
-  people: 'Personen', noPassword: 'kein Passwort', authHint: 'Mit DOCS_AUTH=local meldet sich jede Person an; ohne läuft Docs für eine Person ohne Passwort.', backups: 'Sicherungen', backupNow: 'Jetzt sichern',
-  backupHint: 'Eine Sicherung ist ein gewöhnlicher Ordner: Originale nach Bereich und Jahr, index.html mit Suche und Schlagworten, index.csv, docs.json, SPEC.md, Prüfsummen.', verify: 'Prüfen', backupOk: 'Sicherung ist unversehrt.',
-  singleUser: 'eine Person, ohne Anmeldung', signIn: 'Anmelden', st_unpaid: 'unbezahlt', markPaid: 'Bezahlt', paidToast: 'Als bezahlt markiert',
-  empty: 'Hier ist noch nichts.', error: 'Fehler', back: 'Zurück', language: 'Sprache', quarantined: 'In Quarantäne', more: 'Mehr',
-  ai: "KI", aiChat: "Vorschläge beim Ablegen", mailInTitle: "Mail an Docs und Einwurf-Link", mailInHint: "Dokumente an eine Adresse mit Schlagworten darin schicken oder den persönlichen Einwurf-Link nutzen (scannen und senden, sonst nichts) – auch wenn nur der Annahme-Port offen ist.", intakeLink: "Mein Einwurf-Link (Einwurf-App)", intakeRotate: "Neuer Link", intakeRotateQ: "Neuen Link erzeugen? Der alte hört auf zu funktionieren.", intakeNoUrl: "DOCS_INTAKE_URL (Adresse des Annahme-Ports) setzen, dann gibt es hier einen Link.", mailInAddress: "Mail-Adressen", mailInDomain: "Domain", mailInSenders: "Meine erlaubten Absender (Adressen oder @domain)", mailInExample: "Beispiel:", mailInTry: "Adresse ausprobieren", mailInSuggested: "nur Vorschlag", ck_account: "Konto", ck_loan: "Kredit", ck_pension: "Rente", ck_insurance: "Versicherung", ck_savings: "Sparen/Depot", ck_other: "Sonstiges", ck_accounts: "Konten", ck_loans: "Kredite", ck_pensions: "Renten", ck_insurances: "Versicherungen", ck_savingss: "Sparen und Depots", ck_others: "Sonstige Verträge", cProvider: "Anbieter", cNumber: "Vertragsnummer", cAmount: "Beitrag / Rate", cStart: "Beginn", cEnd: "Ende", cNotice: "Kündbar bis", cNumberHint: "Dokumente, in denen Vertragsnummer oder IBAN stehen, gehören zum Vertrag; Werte darin (Kontostand, voraussichtliche Rente, Restschuld, Rückkaufswert) werden vorgeschlagen.", cHistory: "Verlauf", cSource: "Quelle", cValue: "Wert", cAddValue: "Wert", cMatching: "Zahlungen und Belege abgleichen", cDocuments: "Dokumente", cNoDocs: "Noch kein Dokument: Dokumente mit der Nummer oder IBAN erscheinen hier.", cNoValue: "noch kein Wert", cEmpty: "Noch kein Vertrag.", cNew: "Neuer Vertrag", help: "Hilfe", aiAnswer: "Antwort aus deinen Dokumenten", askAi: "KI fragen", less: "Weniger", moreItems: "{0} weitere", filters: "Filter", showHits: "{0} anzeigen", editViews: "Ansichten bearbeiten", allDocuments: "Alle Dokumente", show: "Einblenden", hide: "Ausblenden", view_todo: "Zu erledigen", view_unpaid: "Unbezahlt", view_recent: "Zuletzt abgelegt", view_tax: "Steuer dieses Jahr", view_tax_year: "Steuer {0} – sammeln", view_tax_last_year: "Steuer {0} – Erklärung", view_contracts: "Verträge und Versicherungen", view_statements: "Kontoauszüge", view_paper: "Papier-Originale", view_trash: "Papierkorb", scanDropTitle: "Fotos hierher ziehen oder aufnehmen", uploadHint: "Oder Dateien irgendwo ins Fenster ziehen", boxMode: "Kartons", box_single: "Ein Karton", box_year: "Nach Jahren", box_type: "Nach Art", box_rules: "Eigene Regeln", box_single_hint: "Wie fileee: alles in einen Karton nach ASN; nach „Blätter je Ordner“ beginnt ein neuer Ordner.", box_year_hint: "Ein Karton je Jahr des Dokumentdatums; darin nach ASN.", box_type_hint: "Ein Karton je Dokumentart (Rechnung, Vertrag, Versicherung …); darin nach ASN.", box_rules_hint: "Eigene Regeln, die erste passende gewinnt; sonst der Sammelkarton. In jedem Karton nach ASN.", boxName: "Kartonname ({year} bzw. {type} wird eingesetzt)", boxRule: "Regel", boxFallback: "Sammelkarton", paperOriginal: "Papier-Original", paperKeep: "Papier aufheben: ASN vergeben", paperLabel: "Etikett drucken", paperPlace: "Ablageort", paperDestroy: "Darf vernichtet werden ab", paper: "Papier (ASN)", paperHint: "Papier-Originale liegen streng nach ASN (Ordner 1: ASN 1–500, …); die Ordnung nach Thema steckt in Docs. Ein Etikett vor dem Scannen auf die erste Seite: Docs liest die Nummer. Oder „Papier aufheben“ am Dokument vergibt die nächste freie Nummer.", paperPrefix: "Kürzel", paperDigits: "Stellen", paperPerFolder: "Blätter je Ordner", paperPattern: "Ablageort-Muster ({n} = Ordner)", paperKeepYears: "Vernichtungsdatum: Jahresende + Jahre (0 = keins)", paperSheet: "Etikettenbogen", paperFrom: "Ab Nummer", paperCount: "Anzahl", paperSkip: "Belegte Etiketten überspringen", paperPrint: "Etiketten als PDF", paperNext: "Nächste freie Nummer: {0} · {1} Papiere aufbewahrt", accounts: "Konten", contractsNav: "Verträge & Konten", intakeApp: "Einwurf", intakeHint: "Scans landen direkt auf deinem Stapel in Docs. Ansehen kann man hier nichts. Diese Seite „Zum Startbildschirm“ hinzufügen, dann ist sie eine App.", statusLines: "Statuszeilen ein- oder ausblenden", bankSearch: "Buchungen durchsuchen (Name, Zweck, IBAN)…", bankFindDoc: "Dokument suchen (Beleg, Rechnung)…", bankPaidToast: "Bestätigt: Rechnung bezahlt", bankProposals: "Vorschläge", bankUnlinked: "Ohne Beleg", bankOut: "Ausgänge", bankIn: "Eingänge", bankProposal: "Vorschlag:", bankLinkDoc: "Beleg verknüpfen", bankNoDoc: "Braucht keinen Beleg", bankNeedsDoc: "Braucht doch einen Beleg", bankCreateAnyway: "Datei trotzdem erzeugen?", bankTransferHint: "Offene Rechnungen anhaken, Empfänger, IBAN, Betrag und Verwendungszweck prüfen, dann eine SEPA-Datei (pain.001) für dein Online-Banking erzeugen. Docs überweist nichts; den Empfängernamen prüft die Bank bei der Freigabe.", bankNoOpen: "Keine offenen Rechnungen.", bankPrepared: "Überweisung vorbereitet", bankQr: "GiroCode für die Banking-App", bankPayee: "Empfänger", bankPurpose: "Verwendungszweck", bankKnownAs: "bisher bezahlt als", bankNoIban: "Keine IBAN auf der Rechnung gefunden: bitte eintragen.", bankFrom: "Vom Konto", bankExecution: "Ausführung", bankOlder: "ältere Software", bankCreateFile: "Überweisungsdatei erzeugen", bankNeedAccount: "Erst ein Konto anlegen (deine IBAN).", bankFiles: "Überweisungsdateien", bankImported: "{0} neue Buchungen, {1} schon vorhanden, {2} Vorschläge", bankBookings: "Buchungen", bankTransfer: "Überweisen", bankStats: "{0} Buchungen · {1} ohne Beleg · {2} Vorschläge", bankNewAccount: "Neues Konto", bankAccountName: "Name, z. B. Girokonto Sparkasse", bankHolder: "Kontoinhaber", bankImport: "Kontoauszug importieren", bankImportHint: "CAMT.053/052 (XML), MT940 oder CSV aus dem Online-Banking. Die Datei wird als Dokument abgelegt; schon importierte Buchungen werden übersprungen.", bankBlzHint: "Bankleitzahlendatei der Bundesbank (TXT) für Banknamen und BIC", bankNoAccounts: "Noch kein Konto. Konten entstehen aus Kontoauszugsdateien; Docs verbindet sich nie mit einer Bank.", bankQrHint: "Mit der Banking-App scannen (GiroCode). Empfänger und Betrag dort prüfen.", bankPay: "Bezahlen", aiAsk: "Fragen (Seite Fragen)", aiOcrWeak: "Nur Seiten, die Tesseract schlecht liest (schont das Abo)", aiOcrAlways: "Jede Seite ohne Textebene", aiLikeChat: "wie Vorschläge", aiOcr: "KI-Texterkennung (Scans)", aiEmbed: "Semantische Suche (Embeddings)", aiReady: "bereit", aiOff: "aus", aiProvider: "Anbieter", aiAgent: "Agent (Abo)", aiNotInstalled: "nicht installiert", aiInstalled: "installiert", aiModel: "Modell", aiKey: "API-Schlüssel", aiAgentDefault: "Vorgabe des Agenten", aiAgentMcp: "Der Agent darf Docs selbst durchsuchen und lesen (MCP, als fragende Person)", aiExternalOk: "Mir ist klar, dass Dokumentinhalte (auch Namen und Adressen darin) an diesen Dienst außerhalb unseres Netzes gehen.", aiBackToCompose: "Zurück zu Compose", aiAgentHint: "Nutzt das Abo eines Coding-Agenten, bei dem du dich anmeldest (Claude Code, Codex, OpenCode), statt eines API-Schlüssels. Docs hält keinen Schlüssel; der Agent behält seine Anmeldung im Datenordner von Docs und bekommt keine Shell und keine Dateien. Nur für eine Person: ein Abo ist persönlich.", aiNoNode: "Node.js/npm fehlt: die Image-Variante mit Agent nehmen (Compose: DOCS_BUILD_TARGET=agent) oder Node.js installieren.", aiUpdate: "Aktualisieren", aiInstall: "Installieren", aiLogin: "Anmelden", aiStatus: "Status", aiLogout: "Abmelden", aiStop: "Abbrechen", aiTermInput: "Eingabe, z. B. der Code von der Anmeldeseite", aiSend: "Senden", aiHint: "Drei Aufgaben, jede mit eigenem Dienst: lokal (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter, ein eigener oder ein Coding-Agent mit deinem Abo. Einstellungen hier gelten vor Compose; Schlüssel werden verschlüsselt gespeichert.",
-  general: "Allgemein", filing: "Ablage", reminders: "Erinnerungen", workflows: "Abläufe", correspondents: "Kommunikationspartner", docTypes: "Dokumentarten", code: "Kürzel", mergeInto: "Zusammenführen mit…", confirmDelete: "„{0}“ löschen? Die Dokumente bleiben.", confirmMerge: "„{0}“ mit „{1}“ zusammenführen? Die Dokumente wandern dorthin.", filingHint: "Schlagworte, Kommunikationspartner und Dokumentarten. Die Zuordnung bestimmt, was Docs von selbst vorschlägt: gelernt (automatisch), Wörter oder ein regulärer Ausdruck.", editInSettings: "In Einstellungen › Ablage bearbeiten", newCorrespondent: "Neuer Kommunikationspartner (z. B. HDI)", newDocType: "Neue Dokumentart (z. B. Kontoauszug)", channelsHint: "Wo dich Erinnerungen erreichen. Jede Person stellt ihre eigenen Kanäle ein.", ch_mail: "E-Mail", ch_push: "Push auf dieses Gerät", ch_telegram: "Telegram", ch_whatsapp: "WhatsApp", ch_ntfy: "ntfy", ch_webhook: "Webhook", minimal: "Kurz: ohne Titel, Beträge und Namen", externalHint: "Läuft über fremde Server; deshalb ab Werk kurz.", enablePush: "Push auf diesem Gerät einschalten", pushDenied: "Der Browser erlaubt hier keine Benachrichtigungen.", pushNeedsHttps: "Push braucht HTTPS (oder localhost) und die installierte App.", calendar: "Telefon-Kalender", calendarHint: "Diese Adresse im Telefon-Kalender abonnieren (iPhone: Einstellungen › Kalender › Accounts › Kalenderabo; Android: über Google Kalender im Browser oder ICSx⁵). Er zeigt Fälligkeiten offener Dokumente mit Alarm. Nicht weitergeben: die Adresse ist der Schlüssel.", copy: "Kopieren", copied: "Kopiert", notAvailable: "auf dem Server nicht eingerichtet", address: "Adresse", chatId: "Chat-ID", phone: "Telefonnummer", url: "URL", addChannel: "Hinzufügen", workflowsHint: "Ein Ablauf: Wenn etwas passiert und die Bedingungen passen, dann laufen die Aktionen. Knöpfe erscheinen an jedem Dokument, auf das ihre Bedingungen passen.", when: "Wenn", andIf: "und", then: "dann", tr_added: "ein Dokument eingeht", tr_filed: "ein Dokument abgelegt wird", tr_tagged: "ein Schlagwort gesetzt wird", tr_date: "ein Datum näher rückt", tr_schedule: "im Rhythmus", tr_button: "ein Knopf gedrückt wird", every_daily: "täglich", every_weekly: "wöchentlich", every_monthly: "monatlich", daysBefore: "Tage vorher", atHour: "ab", hourSuffix: "Uhr", onDay: "am Tag", op_is: "ist", op_is_not: "ist nicht", op_has: "hat", op_has_not: "hat nicht", op_contains: "enthält", op_gt: "größer als", op_lt: "kleiner als", op_set: "ist gesetzt", op_unset: "ist leer", f_status: "Status", f_source: "Herkunft", f_text: "Text", act_add_tags: "Schlagworte setzen", act_remove_tags: "Schlagworte entfernen", act_set_field: "Feld setzen", act_notify: "erinnern", act_log: "ins Protokoll", addCondition: "+ Bedingung", addAction: "+ Aktion", newWorkflow: "Neuer Ablauf", message: "Nachricht", allChannels: "alle meine Kanäle", value: "Wert", field: "Feld", valueHint: "today, today+14, suggestion oder ein Wert", buttonLabel: "Knopf", everything: "jedes Dokument",
+const loaders = import.meta.glob<Dict>(['./locales/*.json', '!./locales/en.json'], { import: 'default' })
+const codeOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.json'.length)
+
+/** Every language there is a file for, English first. */
+export const LANGUAGES: string[] = ['en', ...Object.keys(loaders).map(codeOf).sort()]
+const RTL = new Set(['ar', 'fa', 'he', 'ur'])
+
+/** The name of a language in that language (Deutsch, Français, 日本語 …). */
+export function languageName(code: string): string {
+  try {
+    const n = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
+    return n.charAt(0).toLocaleUpperCase(code) + n.slice(1)
+  } catch {
+    return code
+  }
 }
 
-const dicts = { en, de }
-type Lang = keyof typeof dicts
-let lang: Lang = (() => {
-  try {
-    const stored = localStorage.getItem('docs.lang')
-    if (stored === 'en' || stored === 'de') return stored
-  } catch { /* storage blocked */ }
-  return navigator.language.startsWith('de') ? 'de' : 'en'
-})()
+let lang = 'en'
+let dict: Dict = en
+let plural = new Intl.PluralRules('en')
 const listeners = new Set<() => void>()
 
-export function setLang(l: Lang) {
-  lang = l
-  try { localStorage.setItem('docs.lang', l) } catch { /* ignore */ }
-  document.documentElement.lang = l
+function pick(wanted: readonly string[]): string {
+  for (const w of wanted) {
+    const l = w.toLowerCase()
+    if (LANGUAGES.includes(l)) return l
+    const base = l.split('-')[0]
+    if (LANGUAGES.includes(base)) return base
+  }
+  return 'en'
+}
+
+async function load(code: string): Promise<Dict> {
+  if (code === 'en') return en
+  const loader = Object.entries(loaders).find(([p]) => codeOf(p) === code)?.[1]
+  return loader ? await loader() : en
+}
+
+function apply(code: string, d: Dict) {
+  lang = code
+  dict = d
+  plural = new Intl.PluralRules(code)
+  document.documentElement.lang = code
+  document.documentElement.dir = RTL.has(code) ? 'rtl' : 'ltr'
   listeners.forEach(f => f())
 }
 
-export function getLang(): Lang { return lang }
+/** Choose the language before the first render: stored choice, else the browser's languages, else English. */
+export async function initI18n(): Promise<void> {
+  let stored: string | null = null
+  try { stored = localStorage.getItem('docs.lang') } catch { /* storage blocked */ }
+  const code = pick([...(stored ? [stored] : []), ...(navigator.languages ?? [navigator.language])])
+  apply(code, await load(code))
+}
 
-export function t(key: Key, ...args: (string | number)[]): string {
-  let s = (dicts[lang] as Record<string, string>)[key] ?? en[key]
-  args.forEach((a, i) => { s = s.replace(`{${i}}`, String(a)) })
+export async function setLang(code: string): Promise<void> {
+  if (!LANGUAGES.includes(code)) return
+  const d = await load(code)
+  try { localStorage.setItem('docs.lang', code) } catch { /* ignore */ }
+  apply(code, d)
+}
+
+export function getLang(): string { return lang }
+
+export function useLang(): string {
+  return useSyncExternalStore(cb => { listeners.add(cb); return () => listeners.delete(cb) }, () => lang)
+}
+
+const PLURAL = /\{(\d+),\s*plural,\s*((?:(?:=\d+|zero|one|two|few|many|other)\s*\{[^{}]*\}\s*)+)\}/g
+const OPTION = /(=\d+|zero|one|two|few|many|other)\s*\{([^{}]*)\}/g
+
+/** Fill a message: plural blocks first, then {0}, {1} … Numbers in plural blocks are formatted for the language. */
+export function format(message: string, args: readonly (string | number)[]): string {
+  let s = message.replace(PLURAL, (_, i: string, body: string) => {
+    const n = Number(args[Number(i)])
+    const options: Record<string, string> = {}
+    for (const m of body.matchAll(OPTION)) options[m[1]] = m[2]
+    const chosen = options[`=${n}`] ?? options[Number.isFinite(n) ? plural.select(n) : 'other'] ?? options.other ?? ''
+    return chosen.replace(/#/g, Number.isFinite(n) ? fmtNumber(n) : String(args[Number(i)] ?? ''))
+  })
+  args.forEach((a, i) => { s = s.split(`{${i}}`).join(String(a)) })
   return s
 }
 
-export function useLang(): Lang {
-  return useSyncExternalStore(cb => { listeners.add(cb); return () => listeners.delete(cb) }, () => lang)
+export function t(key: Key, ...args: (string | number)[]): string {
+  return format(dict[key] ?? en[key] ?? key, args)
+}
+
+/** For keys built at run time (view_…, st_…): the text, or undefined when there is none. */
+export function tMaybe(key: string, ...args: (string | number)[]): string | undefined {
+  const m = (dict as Record<string, string>)[key] ?? (en as Record<string, string>)[key]
+  return m === undefined ? undefined : format(m, args)
+}
+
+// --- numbers, money, dates, sizes: always through Intl, in the chosen language ------------------------------------
+
+export function fmtNumber(n: number, digits?: number): string {
+  return n.toLocaleString(lang, digits === undefined ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
+export function fmtMoney(amount: number, currency = 'EUR'): string {
+  try {
+    return amount.toLocaleString(lang, { style: 'currency', currency })
+  } catch {
+    return `${fmtNumber(amount, 2)} ${currency}`
+  }
+}
+
+/** A date (ISO "2026-12-11" or a full timestamp) in the language's short form. */
+export function fmtDate(value: string | Date | null | undefined, withTime = false): string {
+  if (!value) return ''
+  const d = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : new Date(value)
+  if (Number.isNaN(d.getTime())) return String(value)
+  return withTime ? d.toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }) : d.toLocaleDateString(lang, { dateStyle: 'medium' })
+}
+
+export function fmtBytes(n: number): string {
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte']
+  let i = 0
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++ }
+  try {
+    return n.toLocaleString(lang, { style: 'unit', unit: units[i], unitDisplay: 'short', maximumFractionDigits: i < 2 ? 0 : 1 })
+  } catch {
+    return `${fmtNumber(n)} ${['B', 'KB', 'MB', 'GB', 'TB'][i]}`
+  }
 }

@@ -3,7 +3,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flush, setTarget } from './capture/queue'
-import { t } from './i18n'
+import { initI18n, t } from './i18n'
 import { CapturePage } from './pages/Capture'
 import { Toasts, toast } from './ui'
 import './styles.css'
@@ -29,4 +29,5 @@ function Intake() {
   )
 }
 
+await initI18n()
 createRoot(document.getElementById('root')!).render(<StrictMode><Intake /></StrictMode>)

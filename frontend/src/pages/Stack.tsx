@@ -1,24 +1,31 @@
 // The unsorted stack as a card stack: one document at a time, suggestions as chips, swipe or keys to decide.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, fileUrl, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
+import { api, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
 import { changed } from '../App'
+import { Viewer } from './Viewer'
 import { t, type Key } from '../i18n'
-import { SuggestChip, TagEditor, fmtAmount, fmtDate, toast, useKeys } from '../ui'
+import { SuggestChip, TagEditor, fmtAmount, fmtDate, toast, undoLast, useKeys } from '../ui'
 
 const FACTS: [string, Key][] = [['amount', 'amount'], ['due_date', 'due'], ['doc_date', 'date'], ['doc_type', 'type'], ['correspondent', 'correspondent'], ['invoice_number', 'fields'], ['iban', 'fields']]
 
-/** Pages as pictures rendered by the server (PDF viewers in frames fail on phones); click opens the original. */
+/** Pages as pictures rendered by the server (PDF viewers in frames fail on phones); a click shows the document large
+ *  inside the app (with "open in new tab" there). */
 export function Preview({ doc, all = false }: { doc: DocDetail; all?: boolean }) {
+  const [big, setBig] = useState(false)
   const main = doc.files.find(f => f.role === 'main')
   if (!main) return null
   const pdf = main.content_type === 'application/pdf'
-  if (!pdf && !main.content_type.startsWith('image/')) return <img src={thumbUrl(doc.id)} alt={doc.title} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
   const n = all && pdf ? Math.min(main.pages ?? 1, 30) : 1
   return (
-    <a className="pages-col" href={fileUrl(main.id)} target="_blank" rel="noreferrer" title={t('open')}>
-      {Array.from({ length: n }, (_, i) => <img key={i} src={pageUrl(doc.id, i + 1)} alt={`${doc.title} ${i + 1}`} loading="lazy" />)}
-    </a>
+    <>
+      <button type="button" className="pages-col" onClick={() => setBig(true)} title={t('enlarge')} aria-label={`${t('enlarge')}: ${doc.title}`}>
+        {pdf || main.content_type.startsWith('image/')
+          ? Array.from({ length: n }, (_, i) => <img key={i} src={pageUrl(doc.id, i + 1)} alt={`${doc.title} ${i + 1}`} loading="lazy" />)
+          : <img src={thumbUrl(doc.id)} alt={doc.title} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />}
+      </button>
+      {big && <Viewer doc={doc} onClose={() => setBig(false)} />}
+    </>
   )
 }
 
@@ -29,7 +36,7 @@ function factValue(key: string, s: Suggestion) {
   return String(v)
 }
 
-export function StackCard({ doc, pool, onDone }: { doc: DocDetail; pool: Tag[]; onDone: (how: 'file' | 'later' | 'trash') => void }) {
+export function StackCard({ doc, pool, onDone, onBack }: { doc: DocDetail; pool: Tag[]; onDone: (how: 'file' | 'later' | 'trash') => void; onBack: (id: string) => void }) {
   const [d, setD] = useState(doc)
   const [fly, setFly] = useState('')
   const start = useRef<{ x: number; y: number } | null>(null)
@@ -55,16 +62,16 @@ export function StackCard({ doc, pool, onDone }: { doc: DocDetail; pool: Tag[]; 
         const keys = facts.filter(([k]) => !applied(k)).map(([k]) => k)
         if (keys.length) await api.apply(d.id, keys)
         await api.file(d.id)
-        toast(t('filedToast', d.title), async () => { await api.unfile(d.id); changed() })
+        toast(t('filedToast', d.title), async () => { await api.unfile(d.id); onBack(d.id); changed() })
       } else if (how === 'trash') {
         await api.trash(d.id)
-        toast(t('trashToast', d.title), async () => { await api.restore(d.id); changed() })
-      } else toast(t('laterToast', d.title))
+        toast(t('trashToast', d.title), async () => { await api.restore(d.id); onBack(d.id); changed() })
+      } else toast(t('laterToast', d.title), () => onBack(d.id))
     } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
     setTimeout(() => onDone(how), 220)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d, onDone])
-  const keyMap: Record<string, () => void> = { ArrowRight: () => decide('file'), Enter: () => decide('file'), ArrowLeft: () => decide('later'), ArrowUp: () => decide('trash') }
+  const keyMap: Record<string, () => void> = { ArrowRight: () => decide('file'), Enter: () => decide('file'), ArrowLeft: () => decide('later'), ArrowUp: () => decide('trash'), z: () => { undoLast() } }
   tagSugs.slice(0, 9).forEach((s, i) => { keyMap[String(i + 1)] = () => takeTag(s) })
   useKeys(keyMap, [d, decide])
   return (
@@ -117,9 +124,13 @@ export function StackCard({ doc, pool, onDone }: { doc: DocDetail; pool: Tag[]; 
   )
 }
 
+// The sheets under the top one: offset and slightly turned, like a real pile of paper (nearest first).
+const PILE: [number, number, number][] = [[6, 8, 1.2], [-4, 14, -1.3], [8, 19, 1.8], [-6, 24, -0.9]]
+
 export function StackPage() {
   const [ids, setIds] = useState<string[] | null>(null)
   const [skipped, setSkipped] = useState<string[]>([])
+  const [front, setFront] = useState<string | null>(null)
   const [doc, setDoc] = useState<DocDetail | null>(null)
   const [pool, setPool] = useState<Tag[]>([])
   const load = useCallback(async () => {
@@ -132,7 +143,9 @@ export function StackPage() {
     window.addEventListener('docs:changed', load)
     return () => window.removeEventListener('docs:changed', load)
   }, [load])
-  const order = ids ? [...ids.filter(i => !skipped.includes(i)), ...skipped.filter(i => ids.includes(i))] : []
+  const rest = ids ? [...ids.filter(i => !skipped.includes(i)), ...skipped.filter(i => ids.includes(i))] : []
+  // An undone step brings its document back on top.
+  const order = front && rest.includes(front) ? [front, ...rest.filter(i => i !== front)] : rest
   const current = order[0]
   useEffect(() => { if (current) api.get(current).then(setDoc); else setDoc(null) }, [current])
   if (ids === null) return null
@@ -151,9 +164,11 @@ export function StackPage() {
       )}
       {current && doc && doc.id === current && (
         <div className="stack-wrap">
-          {order.length > 2 && <div className="stack-back" style={{ inset: '18px 26px -10px 26px', opacity: 0.5 }} />}
-          {order.length > 1 && <div className="stack-back" style={{ inset: '9px 13px -5px 13px', opacity: 0.8 }} />}
-          <StackCard key={doc.id} doc={doc} pool={pool} onDone={how => {
+          {PILE.slice(0, Math.min(order.length - 1, PILE.length)).reverse().map(([x, y, r], i, all) => (
+            <div key={all.length - i} className="stack-back" aria-hidden="true" style={{ transform: `translate(${x}px, ${y}px) rotate(${r}deg)` }} />
+          ))}
+          <StackCard key={doc.id} doc={doc} pool={pool} onBack={id => { setSkipped(s => s.filter(x => x !== id)); setFront(id) }} onDone={how => {
+            if (front === doc.id) setFront(null)
             if (how === 'later') setSkipped(s => [...s.filter(x => x !== doc.id), doc.id])
             else setIds(list => (list ?? []).filter(x => x !== doc.id))
             changed()

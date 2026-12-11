@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
 import { changed } from '../App'
 import { t, type Key } from '../i18n'
-import { fmtAmount, fmtDate, toast } from '../ui'
+import { afterUndo, fmtAmount, fmtDate, toast, useHidden } from '../ui'
 import { groupTags, tagLabel } from './Tags'
 
 export function DocTile({ d }: { d: DocSummary }) {
@@ -68,6 +68,7 @@ function Facet({ title, items, open = true }: { title: string; items: FacetItem[
 }
 
 function ViewTiles({ views, onChanged }: { views: View[]; onChanged: () => void }) {
+  const hidden = useHidden()
   const [edit, setEdit] = useState(false)
   const list = edit ? views : views.filter(v => !v.hidden)
   const move = async (i: number, dir: number) => {
@@ -79,7 +80,7 @@ function ViewTiles({ views, onChanged }: { views: View[]; onChanged: () => void 
       <div className="row"><h2 className="grow" style={{ margin: 0 }}>{t('views')}</h2><button className="btn sm ghost" onClick={() => setEdit(!edit)}>{edit ? t('done') : t('editViews')}</button></div>
       <div className="view-grid">
         {!edit && <Link className="card view-tile" to="/documents?all=1"><b>{t('allDocuments')}</b><span className="small muted">→</span></Link>}
-        {list.map(v => {
+        {list.filter(v => !hidden.has(v.id)).map(v => {
           const i = views.indexOf(v)
           const body = <>
             <div className="row" style={{ flexWrap: 'nowrap' }}><b className="grow ellipsis">{viewName(v)}</b><span className="count">{v.count}</span></div>
@@ -92,7 +93,7 @@ function ViewTiles({ views, onChanged }: { views: View[]; onChanged: () => void 
                 <button className="btn sm ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="↑">↑</button>
                 <button className="btn sm ghost" disabled={i === views.length - 1} onClick={() => move(i, 1)} aria-label="↓">↓</button>
                 <button className="btn sm ghost" onClick={async () => { await api.updateView(v.id, { hidden: !v.hidden }); onChanged() }}>{v.hidden ? t('show') : t('hide')}</button>
-                {!v.builtin && <button className="btn sm ghost danger" onClick={async () => { if (confirm(t('confirmDelete', v.name))) { await api.deleteView(v.id); onChanged() } }}>×</button>}
+                {!v.builtin && <button className="btn sm ghost danger" onClick={() => afterUndo(t('removedToast', v.name), v.id, async () => { await api.deleteView(v.id); onChanged() })}>×</button>}
               </div>
             </div>
           ) : <Link key={v.id} className="card view-tile" to={`/documents?view=${v.id}`}>{body}</Link>

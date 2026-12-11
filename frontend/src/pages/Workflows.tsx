@@ -1,8 +1,8 @@
 // Settings › Workflows: the toolbox. When (trigger) and (conditions) then (actions); buttons are workflows too.
 import { useEffect, useState } from 'react'
 import { api, type Action, type Cond, type Workflow } from '../api'
-import { t, type Key } from '../i18n'
-import { toast } from '../ui'
+import { getLang, t, type Key } from '../i18n'
+import { afterUndo, toast, useHidden } from '../ui'
 
 const TRIGGERS = ['added', 'filed', 'tagged', 'date', 'schedule', 'button']
 const OPS = ['is', 'is_not', 'has', 'has_not', 'contains', 'gt', 'lt', 'set', 'unset']
@@ -11,7 +11,7 @@ const FIELDS: [string, Key][] = [['doc_type', 'type'], ['tag', 'tags'], ['corres
 const ACTIONS = ['add_tags', 'remove_tags', 'set_field', 'notify', 'log']
 const CHANNELS = ['mail', 'push', 'telegram', 'whatsapp', 'ntfy', 'webhook']
 const SET_FIELDS = ['due_date', 'doc_date', 'amount', 'title', 'note', 'fields.paid_on']
-const weekday = (n: number) => new Date(2026, 0, 4 + n).toLocaleDateString(undefined, { weekday: 'long' })  // 2026-01-05 is a Monday
+const weekday = (n: number) => new Date(2026, 0, 4 + n).toLocaleDateString(getLang(), { weekday: 'long' })  // 2026-01-05 is a Monday
 
 const sel = (value: string, opts: [string, string][], onChange: (v: string) => void, label: string, width = 170) => (
   <select className="field" style={{ width }} value={value} onChange={e => onChange(e.target.value)} aria-label={label}>
@@ -85,7 +85,7 @@ function WorkflowCard({ wf, onSaved }: { wf: Workflow; onSaved: () => void }) {
         <input className="field grow" style={{ fontWeight: 600 }} value={w.name} onChange={e => setW({ ...w, name: e.target.value })} aria-label={t('name')} />
         {w.trigger.type === 'button' && <span className="chip">{t('buttonLabel')}</span>}
         <button className="btn primary" disabled={!dirty} onClick={() => save(w)}>{t('save')}</button>
-        {w.id && <button className="btn ghost danger" aria-label={t('remove')} onClick={async () => { if (confirm(t('confirmDelete', w.name))) { await api.deleteWorkflow(w.id!); onSaved() } }}>×</button>}
+        {w.id && <button className="btn ghost danger" aria-label={t('remove')} onClick={() => afterUndo(t('removedToast', w.name), w.id!, async () => { await api.deleteWorkflow(w.id!); onSaved() })}>×</button>}
       </div>
       <TriggerEditor tr={w.trigger} set={x => setW({ ...w, trigger: x })} />
       {w.conditions.map((c, i) => (
@@ -108,6 +108,7 @@ function WorkflowCard({ wf, onSaved }: { wf: Workflow; onSaved: () => void }) {
 }
 
 export function WorkflowsPage() {
+  const hidden = useHidden()
   const [items, setItems] = useState<Workflow[]>([])
   const load = async () => setItems((await api.workflows()).items)
   useEffect(() => { load().catch(e => toast(String(e))) }, [])
@@ -115,7 +116,7 @@ export function WorkflowsPage() {
     <div className="col" style={{ gap: 14 }}>
       <p className="small muted" style={{ margin: 0 }}>{t('workflowsHint')}</p>
       <datalist id="wf-fields">{SET_FIELDS.map(f => <option key={f} value={f} />)}</datalist>
-      {items.map(w => <WorkflowCard key={w.id + JSON.stringify(w)} wf={w} onSaved={load} />)}
+      {items.filter(w => !w.id || !hidden.has(w.id)).map(w => <WorkflowCard key={w.id + JSON.stringify(w)} wf={w} onSaved={load} />)}
       <div className="row">
         <button className="btn" onClick={() => setItems([...items, { name: t('newWorkflow'), enabled: true, position: items.length, trigger: { type: 'filed' }, conditions: [], actions: [] }])}>+ {t('newWorkflow')}</button>
       </div>

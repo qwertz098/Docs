@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fileUrl, type DocDetail, type Tag, type TagSug } from '../api'
 import { changed } from '../App'
-import { t } from '../i18n'
+import { fmtBytes, t } from '../i18n'
 import { SuggestChip, TagEditor, WorkflowButtons, fmtDate, toast } from '../ui'
 import { PaymentBox } from './Payment'
 import { Preview } from './Stack'
@@ -92,7 +92,7 @@ export function DocumentPage() {
             <div className="small muted">{t('files')}</div>
             <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
               {d.files.map(f => (
-                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : t('original')} · {(f.size_bytes / 1024).toFixed(0)} KB · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
+                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : t('original')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
               ))}
             </ul>
           </div>

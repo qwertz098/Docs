@@ -1,18 +1,80 @@
 // Small shared UI pieces: toast with undo, tag chips, suggestion chips, tag editor with autocomplete.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, type DocDetail, type Tag } from './api'
-import { t, type Key } from './i18n'
+import { fmtDate as i18nDate, fmtNumber, t, tMaybe, type Key } from './i18n'
 
 type Toast = { id: number; text: string; undo?: () => void }
 let toasts: Toast[] = []
 const subs = new Set<() => void>()
 const emit = () => subs.forEach(f => f())
+const UNDO_MS = 10000
+let lastUndo: Toast | null = null
 
+/** A message; with `undo` it carries a "Undo" button for 10 seconds (also Ctrl/⌘+Z, and Z on the stack). */
 export function toast(text: string, undo?: () => void) {
-  const item = { id: Date.now() + Math.random(), text, undo }
+  const item: Toast = { id: Date.now() + Math.random(), text, undo }
   toasts = [...toasts, item]
+  if (undo) lastUndo = item
   emit()
-  setTimeout(() => { toasts = toasts.filter(x => x.id !== item.id); emit() }, undo ? 6000 : 3500)
+  setTimeout(() => { dismiss(item) }, undo ? UNDO_MS : 3500)
+}
+
+function dismiss(item: Toast) {
+  toasts = toasts.filter(x => x.id !== item.id)
+  if (lastUndo?.id === item.id) lastUndo = null
+  emit()
+}
+
+function runUndo(item: Toast) {
+  dismiss(item)
+  item.undo?.()
+}
+
+/** Undo the latest step that can still be undone; false when there is none. */
+export function undoLast(): boolean {
+  if (!lastUndo) return false
+  runUndo(lastUndo)
+  return true
+}
+
+// Steps without a way back on the server (delete, merge, new link) are not asked about: the item disappears at once
+// and the step runs when the undo time is over. Lists filter with useHidden(), so the item is gone meanwhile.
+let hidden = new Set<string>()
+const hiddenSubs = new Set<() => void>()
+const pendingSteps = new Set<() => void>()
+
+export function useHidden(): Set<string> {
+  return useSyncExternalStore(cb => { hiddenSubs.add(cb); return () => hiddenSubs.delete(cb) }, () => hidden)
+}
+
+function setHidden(id: string, on: boolean) {
+  hidden = new Set(hidden)
+  if (on) hidden.add(id); else hidden.delete(id)
+  hiddenSubs.forEach(f => f())
+}
+
+export function afterUndo(text: string, id: string, run: () => Promise<unknown>) {
+  setHidden(id, true)
+  let cancelled = false
+  const go = () => {
+    clearTimeout(timer)
+    if (!pendingSteps.delete(go) || cancelled) return
+    run().catch(e => toast(`${t('error')}: ${(e as Error).message}`)).finally(() => setHidden(id, false))
+  }
+  const timer = setTimeout(go, UNDO_MS)
+  pendingSteps.add(go)
+  toast(text, () => { cancelled = true; clearTimeout(timer); pendingSteps.delete(go); setHidden(id, false) })
+}
+
+if (typeof window !== 'undefined') {
+  // Leaving the page carries out what is still waiting (the user did not undo it).
+  window.addEventListener('pagehide', () => [...pendingSteps].forEach(f => f()))
+  window.addEventListener('keydown', e => {
+    const el = e.target as HTMLElement | null
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !el?.closest('input, textarea, select, [contenteditable]')) {
+      if (undoLast()) e.preventDefault()
+    }
+  })
 }
 
 export function Toasts() {
@@ -22,7 +84,7 @@ export function Toasts() {
       {list.map(x => (
         <div key={x.id} className="toast">
           <span>{x.text}</span>
-          {x.undo && <button className="link" onClick={() => { x.undo!(); toasts = toasts.filter(y => y.id !== x.id); emit() }}>{t('undo' as Key)}</button>}
+          {x.undo && <button className="link" onClick={() => runUndo(x)}>{t('undo')}</button>}
         </div>
       ))}
     </div>
@@ -41,7 +103,7 @@ export function TagChip({ tag, onRemove }: { tag: Tag & { source?: string | null
   return (
     <span className={`chip ${tag.kind === 'status' ? 'status' : ''}`} style={{ ['--c' as string]: tag.color }}>
       <i className="dot" />
-      {tag.kind === 'status' ? t(`st_${tag.name}` as Key) || tag.name : tag.name}
+      {tag.kind === 'status' ? tMaybe(`st_${tag.name}`) ?? tag.name : tag.name}
       <SourceMark source={tag.source} />
       {onRemove && <button className="x" aria-label={t('remove')} onClick={onRemove}>×</button>}
     </span>
@@ -113,6 +175,7 @@ export function useKeys(map: Record<string, () => void>, deps: unknown[]) {
     const on = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
       if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return  // Ctrl/⌘+Z and other shortcuts are handled elsewhere
       const f = map[e.key]
       if (f) { e.preventDefault(); f() }
     }
@@ -122,8 +185,8 @@ export function useKeys(map: Record<string, () => void>, deps: unknown[]) {
   }, deps)
 }
 
-export const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString() : '')
-export const fmtAmount = (a?: number | null, c?: string | null) => (a == null ? '' : `${a.toLocaleString(undefined, { minimumFractionDigits: 2 })} ${c ?? ''}`.trim())
+export const fmtDate = (d?: string | null) => i18nDate(d)
+export const fmtAmount = (a?: number | null, c?: string | null) => (a == null ? '' : `${fmtNumber(a, 2)} ${c ?? ''}`.trim())
 
 /** Button workflows that fit this document (e.g. “Paid”), from the workflow toolbox. */
 export function WorkflowButtons({ id, version, onDone }: { id: string; version?: string; onDone: (d: DocDetail) => void }) {

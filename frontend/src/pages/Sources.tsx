@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, type Mailbox, type Source } from '../api'
 import { changed } from '../App'
 import { t } from '../i18n'
-import { fmtDate, toast } from '../ui'
+import { afterUndo, fmtDate, toast } from '../ui'
 
 const emptyBox = { name: '', host: '', port: '', security: 'ssl', username: '', password: '', folder: 'INBOX', only_keyword: '', interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false }
 const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', password: '', recursive: true, subfolder_tags: true, tags: '', after: 'move', interval_min: 5, enabled: false }
@@ -97,7 +97,7 @@ function MailIn() {
         {link.link ? (
           <div className="row"><input className="field grow mono" readOnly value={link.link} onFocus={e => e.target.select()} aria-label={t('intakeLink')} />
             <button className="btn sm" onClick={async () => { try { await navigator.clipboard.writeText(link.link!); toast(t('copied')) } catch { /* select instead */ } }}>{t('copy')}</button>
-            <button className="btn sm ghost" onClick={async () => { if (confirm(t('intakeRotateQ'))) { await call('POST', '/intake-link'); load() } }}>{t('intakeRotate')}</button></div>
+            <button className="btn sm ghost" onClick={() => afterUndo(t('intakeRotateToast'), 'intake-link', async () => { await call('POST', '/intake-link'); load() })}>{t('intakeRotate')}</button></div>
         ) : <div className="small muted">{t('intakeNoUrl')}</div>}
       </div>
       <div className="card col" style={{ gap: 8 }}>

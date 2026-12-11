@@ -3,8 +3,8 @@
 // the documents of the contract and, for accounts, the payment matching. A second tab makes SEPA transfer files.
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { t, type Key } from '../i18n'
-import { fmtDate, toast } from '../ui'
+import { fmtNumber, t, type Key } from '../i18n'
+import { afterUndo, fmtDate, toast, useHidden } from '../ui'
 import { Bookings, Transfers, type Account } from './Accounts'
 import { DocTile } from './Documents'
 import { HelpLink } from './Help'
@@ -24,7 +24,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return r.json()
 }
 const err = (e: unknown) => toast(`${t('error')}: ${(e as Error).message}`)
-const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = (n: number) => fmtNumber(n, 2)
 
 /** History as a line per label; points that are only proposed are drawn hollow. */
 function Chart({ values, height = 140, mini = false }: { values: Value[]; height?: number; mini?: boolean }) {
@@ -139,6 +139,7 @@ function Detail({ id, accounts, onChanged }: { id: string; accounts: Account[]; 
 }
 
 export function ContractsPage() {
+  const hidden = useHidden()
   const [params, setParams] = useSearchParams()
   const [items, setItems] = useState<Contract[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
@@ -175,7 +176,7 @@ export function ContractsPage() {
             <button className="btn sm ghost" onClick={() => open(null)}>← {t('contractsNav')}</button>
             <div className="grow" />
             {acc && <label className="btn sm primary">⬆ {t('bankImport')}<input type="file" hidden accept=".xml,.sta,.mt940,.940,.csv,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) importInto(acc, f); e.target.value = '' }} /></label>}
-            <button className="btn sm ghost danger" onClick={async () => { if (confirm(t('confirmDelete', current.name))) { await call('DELETE', `/contracts/${current.id}`); open(null); load() } }}>{t('remove')}</button>
+            <button className="btn sm ghost danger" onClick={() => { const c = current; open(null); afterUndo(t('removedToast', c.name), c.id, async () => { await call('DELETE', `/contracts/${c.id}`); load() }) }}>{t('remove')}</button>
           </div>
           <Detail id={current.id} accounts={accounts} onChanged={load} />
         </>
@@ -185,7 +186,7 @@ export function ContractsPage() {
             <div key={k} className="col" style={{ gap: 8 }}>
               <div className="small muted">{ICON[k]} {t(`ck_${k}s` as Key)}</div>
               <div className="acc-grid">
-                {items.filter(c => c.kind === k).map(c => (
+                {items.filter(c => c.kind === k && !hidden.has(c.id)).map(c => (
                   <button key={c.id} className="card acc" onClick={() => open(c.id)}>
                     <div className="row" style={{ flexWrap: 'nowrap' }}><b className="grow ellipsis">{c.name}</b>{c.proposals > 0 && <span className="chip small warn">{c.proposals}</span>}</div>
                     <span className="small muted ellipsis">{[c.provider, c.number || c.iban].filter(Boolean).join(' · ') || ' '}</span>

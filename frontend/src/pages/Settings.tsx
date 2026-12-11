@@ -1,7 +1,7 @@
 // People, spaces (personal and entities, shared read or write) and backups.
 import { useEffect, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
-import { getLang, setLang, t, type Key } from '../i18n'
+import { fmtBytes, getLang, LANGUAGES, languageName, setLang, t, type Key } from '../i18n'
 import { HelpLink } from './Help'
 import { toast } from '../ui'
 import { AiPage } from './Ai'
@@ -55,8 +55,8 @@ function GeneralSettings() {
       <div className="row">
         <span className="muted small grow">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</span>
         <label className="row small">{t('language')}
-          <select className="field" style={{ width: 140 }} value={getLang()} onChange={e => setLang(e.target.value as 'de' | 'en')} aria-label={t('language')}>
-            <option value="de">Deutsch</option><option value="en">English</option>
+          <select className="field" style={{ width: 160 }} value={getLang()} onChange={e => void setLang(e.target.value)} aria-label={t('language')}>
+            {LANGUAGES.map(code => <option key={code} value={code}>{languageName(code)}</option>)}
           </select>
         </label>
       </div>
@@ -103,7 +103,7 @@ function GeneralSettings() {
           <div className="small muted">{t('backupHint')}</div>
           {backups.map(b => (
             <div key={b.name} className="card row">
-              <span className="mono grow">{b.name}</span><span className="muted small">{t('count', b.documents)} · {(b.size_bytes / 1048576).toFixed(1)} MB</span>
+              <span className="mono grow">{b.name}</span><span className="muted small">{t('count', b.documents)} · {fmtBytes(b.size_bytes)}</span>
               <button className="btn" onClick={async () => { const r = await call<{ ok: boolean; problems: string[] }>('POST', `/backups/${encodeURIComponent(b.name)}/verify`); toast(r.ok ? t('backupOk') : r.problems.slice(0, 3).join('; ')) }}>{t('verify')}</button>
             </div>
           ))}
