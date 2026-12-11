@@ -7,7 +7,7 @@ import { changed } from '../App'
 import { t, type Key } from '../i18n'
 import { toast } from '../ui'
 
-const MATCHING: [string, Key][] = [['auto', 'mAuto'], ['any', 'mAny'], ['all', 'mAll'], ['exact', 'mExact'], ['regex', 'mRegex'], ['none', 'mNone']]
+export const MATCHING: [string, Key][] = [['auto', 'mAuto'], ['any', 'mAny'], ['all', 'mAll'], ['exact', 'mExact'], ['regex', 'mRegex'], ['none', 'mNone']]
 
 export const tagLabel = (x: Tag) => (x.kind === 'status' ? t(`st_${x.name}` as Key) : x.name)
 
@@ -20,7 +20,7 @@ export function groupTags(tags: Tag[]): [string, Tag[]][] {
   return [...g.entries()]
 }
 
-function TagRow({ tag, onSaved }: { tag: Tag; onSaved: () => void }) {
+export function TagRow({ tag, onSaved, all }: { tag: Tag; onSaved: () => void; all?: Tag[] }) {
   const [x, setX] = useState(tag)
   const dirty = JSON.stringify(x) !== JSON.stringify(tag)
   return (
@@ -33,7 +33,26 @@ function TagRow({ tag, onSaved }: { tag: Tag; onSaved: () => void }) {
       </select>
       <input className="field grow" style={{ minWidth: 140 }} value={x.match ?? ''} placeholder={x.matching === 'regex' ? '^HDI.*' : 'kfz fahrzeug'} onChange={e => setX({ ...x, match: e.target.value })} aria-label={t('matching')} disabled={x.matching === 'auto' || x.matching === 'none'} />
       <button className="btn" disabled={!dirty} onClick={async () => { await api.updateTag(x.id, { name: x.name, color: x.color, group: x.group ?? '', matching: x.matching, match: x.match ?? '' }); toast(t('saved')); onSaved() }}>{t('save')}</button>
+      {all && tag.kind !== 'status' && <MergeDelete kind="tags" item={tag} label={tag.name} others={all.filter(o => o.id !== tag.id && o.kind !== 'status')} onDone={onSaved} />}
     </div>
+  )
+}
+
+/** Merge into another entry or delete; documents stay. Used for tags, correspondents and document types. */
+export function MergeDelete({ kind, item, label, others, onDone }: { kind: string; item: { id: string; count?: number | null }; label: string; others: { id: string; name: string }[]; onDone: () => void }) {
+  const run = async (fn: () => Promise<unknown>) => { try { await fn(); toast(t('saved')); onDone(); changed() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) } }
+  return (
+    <>
+      <span className="muted small" style={{ width: 70, textAlign: 'right' }}>{t('count', item.count ?? 0)}</span>
+      <select className="field" style={{ width: 170 }} value="" aria-label={t('mergeInto')} onChange={e => {
+        const into = others.find(o => o.id === e.target.value)
+        if (into && confirm(t('confirmMerge', label, into.name))) run(() => api.mergeNamed(kind, item.id, into.id))
+      }}>
+        <option value="">{t('mergeInto')}</option>
+        {others.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+      </select>
+      <button className="btn ghost danger" aria-label={t('remove')} onClick={() => { if (confirm(t('confirmDelete', label))) run(() => api.deleteNamed(kind, item.id)) }}>×</button>
+    </>
   )
 }
 
@@ -41,17 +60,15 @@ export function TagsPage() {
   const [tags, setTags] = useState<Tag[]>([])
   const [views, setViews] = useState<View[]>([])
   const [corrs, setCorrs] = useState<{ id: string; name: string }[]>([])
-  const [edit, setEdit] = useState(false)
-  const [newTag, setNewTag] = useState({ name: '', group: '' })
   const load = async () => { setTags((await api.tags()).items); setViews((await api.views()).items); setCorrs((await api.correspondents()).items) }
   useEffect(() => { load() }, [])
   return (
     <section className="col" style={{ gap: 22 }}>
       <div className="page-head">
         <h1>{t('manageTags')}</h1>
-        <button className="btn" onClick={() => setEdit(!edit)}>{edit ? t('back') : t('editTags')}</button>
+        <Link className="btn" to="/settings/filing">{t('editInSettings')}</Link>
       </div>
-      {!edit && groupTags(tags).map(([g, list]) => (
+      {groupTags(tags).map(([g, list]) => (
         <div key={g} className="col" style={{ gap: 8 }}>
           <div className="small muted">{g}</div>
           <div className="row">
@@ -63,7 +80,7 @@ export function TagsPage() {
           </div>
         </div>
       ))}
-      {!edit && corrs.length > 0 && (
+      {corrs.length > 0 && (
         <div className="col" style={{ gap: 8 }}>
           <div className="small muted">{t('correspondent')}</div>
           <div className="row">
@@ -71,7 +88,7 @@ export function TagsPage() {
           </div>
         </div>
       )}
-      {!edit && (
+      {(
         <div className="col">
           <h2>{t('views')}</h2>
           <p className="small muted" style={{ margin: 0 }}>{t('viewsHint')}</p>
@@ -87,17 +104,6 @@ export function TagsPage() {
               </div>
             ))}
           </div>
-        </div>
-      )}
-      {edit && (
-        <div className="card col">
-          <p className="small muted" style={{ margin: 0 }}>{t('tagsHint')}</p>
-          {tags.map(x => <TagRow key={x.id + x.name + x.group + x.matching + x.match + x.color} tag={x} onSaved={load} />)}
-          <form className="row" onSubmit={async e => { e.preventDefault(); if (!newTag.name.trim()) return; await api.createTag({ name: newTag.name.trim(), group: newTag.group || null }); setNewTag({ name: '', group: '' }); load() }}>
-            <input className="field" style={{ width: 200 }} value={newTag.name} placeholder={t('addTag')} onChange={e => setNewTag({ ...newTag, name: e.target.value })} aria-label={t('addTag')} />
-            <input className="field" style={{ width: 160 }} value={newTag.group} placeholder={t('group')} onChange={e => setNewTag({ ...newTag, group: e.target.value })} aria-label={t('group')} />
-            <button className="btn">{t('create')}</button>
-          </form>
         </div>
       )}
     </section>

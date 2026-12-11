@@ -1,4 +1,4 @@
-# Lower bounds only (conventions); licences MIT, Apache-2.0, BSD (Pillow: MIT-CMU, accepted 2026-12-02)
+# Lower bounds only (conventions); licences MIT, Apache-2.0, BSD (Pillow: MIT-CMU, accepted 2026-12-02; anthropic: Apache-2.0)
 fastapi>=0.167
 uvicorn[standard]>=0.56
 sqlalchemy>=2.1
@@ -13,3 +13,4 @@ cryptography>=51
 numpy>=2.5
 mcp>=2.3
 pg8000>=1.31
+anthropic>=2.20

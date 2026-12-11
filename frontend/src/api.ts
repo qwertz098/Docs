@@ -27,6 +27,12 @@ export class ApiError extends Error {
   constructor(message: string, status: number) { super(message); this.status = status }
 }
 
+export type Named = { id: string; name: string; code?: string | null; match?: string | null; matching: string; count?: number | null }
+export type Cond = { field: string; op: string; value?: unknown }
+export type Action = { type: string; [k: string]: unknown }
+export type Workflow = { id?: string; name: string; enabled: boolean; position: number; trigger: Record<string, unknown>; conditions: Cond[]; actions: Action[]; space_id?: string | null }
+export type Channel = { id: string; kind: string; name: string; config: Record<string, unknown>; minimal: boolean; enabled: boolean; external: boolean }
+
 async function call<T>(method: string, path: string, body?: unknown, query?: Record<string, unknown>): Promise<T> {
   const url = new URL(`/api/v1${path}`, location.origin)
   for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
@@ -50,10 +56,23 @@ export const api = {
   tag: (id: string, add: string[], remove: string[] = [], group?: string | null) => call<DocDetail>('POST', `/documents/${id}/tags`, { add, remove, group }),
   createTag: (b: Record<string, unknown>) => call<Tag>('POST', '/tags', b),
   updateTag: (id: string, b: Record<string, unknown>) => call<Tag>('PATCH', `/tags/${id}`, b),
-  correspondents: () => call<{ items: { id: string; name: string; match?: string | null; matching: string }[] }>('GET', '/correspondents'),
-  updateCorrespondent: (id: string, b: Record<string, unknown>) => call('PATCH', `/correspondents/${id}`, b),
+  correspondents: () => call<{ items: Named[] }>('GET', '/correspondents'),
+  docTypes: () => call<{ items: Named[] }>('GET', '/doc-types'),
+  /** kind: correspondents | doc-types | tags */
+  createNamed: (kind: string, b: Record<string, unknown>) => call<Named>('POST', `/${kind}`, b),
+  updateNamed: (kind: string, id: string, b: Record<string, unknown>) => call<Named>('PATCH', `/${kind}/${id}`, { id, ...b }),
+  deleteNamed: (kind: string, id: string) => call<unknown>('DELETE', `/${kind}/${id}`),
+  mergeNamed: (kind: string, id: string, into: string) => call<unknown>('POST', `/${kind}/${id}/merge`, { id, into }),
+  buttons: (id: string) => call<{ items: { id: string; name: string }[] }>('GET', `/documents/${id}/buttons`),
+  press: (id: string, workflow_id: string) => call<DocDetail>('POST', `/documents/${id}/press`, { workflow_id }),
+  workflows: () => call<{ items: Workflow[] }>('GET', '/workflows'),
+  saveWorkflow: (w: Workflow) => call<Workflow>('POST', '/workflows', w),
+  deleteWorkflow: (id: string) => call<unknown>('DELETE', `/workflows/${id}`),
+  channels: () => call<{ items: Channel[]; calendar_url: string; vapid_public_key: string; available: string[] }>('GET', '/notify/channels'),
+  saveChannel: (c: Partial<Channel>) => call<Channel>('POST', '/notify/channels', c),
+  deleteChannel: (id: string) => call<unknown>('DELETE', `/notify/channels/${id}`),
+  testChannel: (id: string) => call<{ notes: string[] }>('POST', `/notify/channels/${id}/test`),
   trash: (id: string) => call('DELETE', `/documents/${id}`),
-  markPaid: (id: string) => call<DocDetail>('POST', `/documents/${id}/paid`, {}),
   restore: (id: string) => call<DocDetail>('POST', `/documents/${id}/restore`),
   reread: (id: string) => call<DocDetail>('POST', `/documents/${id}/reread`),
   tags: () => call<{ items: Tag[] }>('GET', '/tags'),

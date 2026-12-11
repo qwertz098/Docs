@@ -22,7 +22,7 @@ export default defineConfig({
         ],
         share_target: { action: '/share', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', files: [{ name: 'files', accept: ['application/pdf', 'image/*'] }] } },
       },
-      workbox: { navigateFallbackDenylist: [/^\/api/, /^\/mcp/, /^\/docs/, /^\/openapi/, /^\/health/, /^\/share/] },
+      workbox: { importScripts: ['push-sw.js'], navigateFallbackDenylist: [/^\/api/, /^\/mcp/, /^\/docs/, /^\/openapi/, /^\/health/, /^\/share/, /^\/act/, /^\/calendar/] },
     }),
   ],
   server: { proxy: { '/api': 'http://127.0.0.1:8765', '/mcp': 'http://127.0.0.1:8765', '/docs': 'http://127.0.0.1:8765', '/openapi.json': 'http://127.0.0.1:8765' } },

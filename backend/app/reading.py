@@ -17,7 +17,6 @@ import subprocess
 import zipfile
 from xml.etree import ElementTree
 
-import httpx
 
 from .config import settings
 
@@ -32,11 +31,12 @@ class OcrError(Exception):
 
 def engine() -> str:
     mode = (settings.ocr or "auto").lower()
+    from . import ai
     if mode == "auto":
-        if settings.ocr_url:
+        if ai.ready("ocr"):
             return "ai"
         return "tesseract" if shutil.which("tesseract") else "off"
-    if mode == "ai" and not settings.ocr_url:
+    if mode == "ai" and not ai.ready("ocr"):
         return "off"
     if mode == "tesseract" and not shutil.which("tesseract"):
         return "off"
@@ -44,9 +44,10 @@ def engine() -> str:
 
 
 def status() -> dict:
-    return {"engine": engine(), "mode": settings.ocr, "ai_url": bool(settings.ocr_url),
-            "tesseract": bool(shutil.which("tesseract")), "llm": bool(settings.llm_url),
-            "embeddings": bool(settings.embed_url), "mail": not settings.erp_url}
+    from . import ai
+    return {"engine": engine(), "mode": settings.ocr, "ai_url": ai.ready("ocr"),
+            "tesseract": bool(shutil.which("tesseract")), "llm": ai.ready("chat"),
+            "embeddings": ai.ready("embed"), "mail": not settings.erp_url}
 
 
 # --- page images ---------------------------------------------------------------------------------
@@ -95,19 +96,11 @@ def _degenerate(text: str) -> bool:
 
 
 def recognize_ai(png: bytes) -> str:
-    body = {"model": settings.ocr_model, "temperature": 0, "max_tokens": 3000, "repeat_penalty": 1.1, "messages": [{"role": "user", "content": [
-        {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode()}},
-        {"type": "text", "text": settings.ocr_prompt}]}]}
+    from . import ai
     try:
-        r = httpx.post(settings.ocr_url.rstrip("/") + "/v1/chat/completions", json=body, timeout=600)
-    except httpx.HTTPError as exc:
-        raise OcrError(f"The text recognition service is not reachable: {exc}")
-    if r.status_code != 200:
-        raise OcrError(f"The text recognition service reports an error ({r.status_code}).")
-    try:
-        text = (r.json()["choices"][0]["message"]["content"] or "").strip()
-    except (KeyError, IndexError, ValueError):
-        raise OcrError("The response of the text recognition service is unusable.")
+        text = ai.chat("ocr", "", settings.ocr_prompt, image_png=png, max_tokens=3000)
+    except ai.AiError as exc:
+        raise OcrError(f"Text recognition: {exc}") from exc
     if _degenerate(text):
         raise OcrError("The page could not be read (the model repeats itself); please check by hand.")
     return text

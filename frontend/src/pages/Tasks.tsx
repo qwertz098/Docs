@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type DocSummary, type Proposal } from '../api'
 import { changed } from '../App'
 import { t } from '../i18n'
-import { fmtAmount, fmtDate, toast } from '../ui'
+import { fmtAmount, fmtDate, toast, WorkflowButtons } from '../ui'
 import { Link } from 'react-router-dom'
 
 export function TasksPage() {
@@ -20,7 +20,7 @@ export function TasksPage() {
           <span className={`mono ${d.due_date && d.due_date <= today ? 'warn' : 'muted'}`} style={{ width: 96 }}>{fmtDate(d.due_date) || '—'}</span>
           <Link to={`/documents/${d.id}`} className="grow" style={{ color: 'inherit', fontWeight: 600 }}>{d.title}</Link>
           <span className="muted small">{[d.correspondent, fmtAmount(d.amount, d.currency)].filter(Boolean).join(' · ')}</span>
-          {d.tags.some(x => x.name === 'unpaid') && <button className="btn primary" onClick={async () => { await api.markPaid(d.id); toast(`${t('paidToast')}: ${d.title}`); load(); changed() }}>✓ {t('markPaid')}</button>}
+          <WorkflowButtons id={d.id} onDone={() => { load(); changed() }} />
           <button className="btn" onClick={async () => { await api.tag(d.id, ['done']); toast(`${t('done')}: ${d.title}`, async () => { await api.tag(d.id, ['todo'], ['done']); load(); changed() }); load(); changed() }}>✓ {t('done')}</button>
         </div>
       ))}

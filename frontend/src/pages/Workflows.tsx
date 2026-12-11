@@ -1,0 +1,124 @@
+// Settings › Workflows: the toolbox. When (trigger) and (conditions) then (actions); buttons are workflows too.
+import { useEffect, useState } from 'react'
+import { api, type Action, type Cond, type Workflow } from '../api'
+import { t, type Key } from '../i18n'
+import { toast } from '../ui'
+
+const TRIGGERS = ['added', 'filed', 'tagged', 'date', 'schedule', 'button']
+const OPS = ['is', 'is_not', 'has', 'has_not', 'contains', 'gt', 'lt', 'set', 'unset']
+const FIELDS: [string, Key][] = [['doc_type', 'type'], ['tag', 'tags'], ['correspondent', 'correspondent'], ['amount', 'amount'], ['due_date', 'due'],
+  ['status', 'f_status'], ['source', 'f_source'], ['text', 'f_text']]
+const ACTIONS = ['add_tags', 'remove_tags', 'set_field', 'notify', 'log']
+const CHANNELS = ['mail', 'push', 'telegram', 'whatsapp', 'ntfy', 'webhook']
+const SET_FIELDS = ['due_date', 'doc_date', 'amount', 'title', 'note', 'fields.paid_on']
+const weekday = (n: number) => new Date(2026, 0, 4 + n).toLocaleDateString(undefined, { weekday: 'long' })  // 2026-01-05 is a Monday
+
+const sel = (value: string, opts: [string, string][], onChange: (v: string) => void, label: string, width = 170) => (
+  <select className="field" style={{ width }} value={value} onChange={e => onChange(e.target.value)} aria-label={label}>
+    {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+  </select>
+)
+const num = (value: unknown, onChange: (v: number) => void, label: string, min = 0, max = 99) => (
+  <input className="field" type="number" min={min} max={max} style={{ width: 72 }} value={Number(value ?? 0)} onChange={e => onChange(Number(e.target.value))} aria-label={label} />
+)
+
+function TriggerEditor({ tr, set }: { tr: Record<string, unknown>; set: (x: Record<string, unknown>) => void }) {
+  const type = String(tr.type ?? 'filed')
+  return (
+    <div className="row">
+      <b style={{ width: 60 }}>{t('when')}</b>
+      {sel(type, TRIGGERS.map(x => [x, t(`tr_${x}` as Key)]), v => set({ type: v, ...(v === 'date' ? { field: 'due_date', days: 3, hour: 8 } : v === 'schedule' ? { every: 'weekly', weekday: 1, hour: 8 } : {}) }), t('when'), 220)}
+      {type === 'tagged' && <input className="field" style={{ width: 160 }} value={String(tr.tag ?? '')} placeholder={t('tags')} onChange={e => set({ ...tr, tag: e.target.value })} aria-label={t('tags')} />}
+      {type === 'date' && <>
+        {sel(String(tr.field ?? 'due_date'), [['due_date', t('due')], ['doc_date', t('date')]], v => set({ ...tr, field: v }), t('field'), 130)}
+        {num(tr.days, v => set({ ...tr, days: v }), t('daysBefore'))}<span className="small">{t('daysBefore')}, {t('atHour')}</span>
+        {num(tr.hour ?? 8, v => set({ ...tr, hour: v }), t('hourSuffix'), 0, 23)}<span className="small">{t('hourSuffix')}</span>
+      </>}
+      {type === 'schedule' && <>
+        {sel(String(tr.every ?? 'daily'), ['daily', 'weekly', 'monthly'].map(x => [x, t(`every_${x}` as Key)]), v => set({ ...tr, every: v }), t('tr_schedule'), 140)}
+        {tr.every === 'weekly' && sel(String(tr.weekday ?? 1), [1, 2, 3, 4, 5, 6, 7].map(n => [String(n), weekday(n)]), v => set({ ...tr, weekday: Number(v) }), 'weekday', 140)}
+        {tr.every === 'monthly' && <><span className="small">{t('onDay')}</span>{num(tr.day ?? 1, v => set({ ...tr, day: v }), t('onDay'), 1, 28)}</>}
+        <span className="small">{t('atHour')}</span>{num(tr.hour ?? 8, v => set({ ...tr, hour: v }), t('hourSuffix'), 0, 23)}<span className="small">{t('hourSuffix')}</span>
+      </>}
+    </div>
+  )
+}
+
+function ActionEditor({ a, set, remove }: { a: Action; set: (x: Action) => void; remove: () => void }) {
+  const list = (k: string) => (Array.isArray(a[k]) ? (a[k] as string[]) : [])
+  return (
+    <div className="row" style={{ paddingLeft: 68 }}>
+      {sel(a.type, ACTIONS.map(x => [x, t(`act_${x}` as Key)]), v => set({ type: v }), t('then'), 190)}
+      {(a.type === 'add_tags' || a.type === 'remove_tags') && <input className="field grow" style={{ minWidth: 160 }} value={list('tags').join(', ')} placeholder="unpaid, todo"
+        onChange={e => set({ ...a, tags: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} aria-label={t('tags')} />}
+      {a.type === 'set_field' && <>
+        <input className="field" list="wf-fields" style={{ width: 150 }} value={String(a.field ?? '')} onChange={e => set({ ...a, field: e.target.value })} aria-label={t('field')} placeholder={t('field')} />
+        <input className="field grow" style={{ minWidth: 140 }} value={String(a.value ?? '')} placeholder={t('valueHint')} onChange={e => set({ ...a, value: e.target.value })} aria-label={t('value')} />
+      </>}
+      {a.type === 'notify' && <>
+        <input className="field grow" style={{ minWidth: 160 }} value={String(a.message ?? '')} placeholder={t('message')} onChange={e => set({ ...a, message: e.target.value })} aria-label={t('message')} />
+        <span className="row small" style={{ gap: 4 }}>
+          {CHANNELS.map(c => (
+            <label key={c} className="chip" style={{ cursor: 'pointer' }}>
+              <input type="checkbox" checked={list('channels').includes(c)} onChange={e => set({ ...a, channels: e.target.checked ? [...list('channels'), c] : list('channels').filter(x => x !== c) })} />{t(`ch_${c}` as Key)}
+            </label>
+          ))}
+          {list('channels').length === 0 && <span className="muted">({t('allChannels')})</span>}
+        </span>
+      </>}
+      {a.type === 'log' && <input className="field grow" value={String(a.text ?? '')} onChange={e => set({ ...a, text: e.target.value })} aria-label={t('note')} />}
+      <button className="btn ghost" aria-label={t('remove')} onClick={remove}>×</button>
+    </div>
+  )
+}
+
+function WorkflowCard({ wf, onSaved }: { wf: Workflow; onSaved: () => void }) {
+  const [w, setW] = useState(wf)
+  const dirty = JSON.stringify(w) !== JSON.stringify(wf)
+  const setCond = (i: number, c: Cond | null) => setW({ ...w, conditions: c ? w.conditions.map((x, j) => (j === i ? c : x)) : w.conditions.filter((_, j) => j !== i) })
+  const setAct = (i: number, a: Action | null) => setW({ ...w, actions: a ? w.actions.map((x, j) => (j === i ? a : x)) : w.actions.filter((_, j) => j !== i) })
+  const save = async (x: Workflow) => { try { await api.saveWorkflow(x); toast(t('saved')); onSaved() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) } }
+  return (
+    <div className="card col" style={{ gap: 8, opacity: w.enabled ? 1 : 0.7 }}>
+      <div className="row">
+        <label className="row small"><input type="checkbox" checked={w.enabled} onChange={() => { const x = { ...w, enabled: !w.enabled }; setW(x); if (w.id) save(x) }} />{w.enabled ? t('on') : t('off')}</label>
+        <input className="field grow" style={{ fontWeight: 600 }} value={w.name} onChange={e => setW({ ...w, name: e.target.value })} aria-label={t('name')} />
+        {w.trigger.type === 'button' && <span className="chip">{t('buttonLabel')}</span>}
+        <button className="btn primary" disabled={!dirty} onClick={() => save(w)}>{t('save')}</button>
+        {w.id && <button className="btn ghost danger" aria-label={t('remove')} onClick={async () => { if (confirm(t('confirmDelete', w.name))) { await api.deleteWorkflow(w.id!); onSaved() } }}>×</button>}
+      </div>
+      <TriggerEditor tr={w.trigger} set={x => setW({ ...w, trigger: x })} />
+      {w.conditions.map((c, i) => (
+        <div key={i} className="row" style={{ paddingLeft: 68 }}>
+          <span className="small muted" style={{ width: 30 }}>{t('andIf')}</span>
+          {sel(c.field, FIELDS.map(([v, k]) => [v, t(k)]), v => setCond(i, { ...c, field: v }), t('field'), 150)}
+          {sel(c.op, OPS.map(o => [o, t(`op_${o}` as Key)]), v => setCond(i, { ...c, op: v }), 'op', 140)}
+          {c.op !== 'set' && c.op !== 'unset' && <input className="field grow" style={{ minWidth: 120 }} value={String(c.value ?? '')} onChange={e => setCond(i, { ...c, value: e.target.value })} aria-label={t('value')}
+            placeholder={c.field === 'doc_type' ? 'invoice' : c.field === 'status' ? 'inbox' : ''} />}
+          <button className="btn ghost" aria-label={t('remove')} onClick={() => setCond(i, null)}>×</button>
+        </div>
+      ))}
+      {w.actions.map((a, i) => <ActionEditor key={i} a={a} set={x => setAct(i, x)} remove={() => setAct(i, null)} />)}
+      <div className="row" style={{ paddingLeft: 68 }}>
+        <button className="btn ghost" onClick={() => setW({ ...w, conditions: [...w.conditions, { field: 'tag', op: 'has', value: '' }] })}>{t('addCondition')}</button>
+        <button className="btn ghost" onClick={() => setW({ ...w, actions: [...w.actions, { type: 'add_tags', tags: [] }] })}>{t('addAction')}</button>
+      </div>
+    </div>
+  )
+}
+
+export function WorkflowsPage() {
+  const [items, setItems] = useState<Workflow[]>([])
+  const load = async () => setItems((await api.workflows()).items)
+  useEffect(() => { load().catch(e => toast(String(e))) }, [])
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      <p className="small muted" style={{ margin: 0 }}>{t('workflowsHint')}</p>
+      <datalist id="wf-fields">{SET_FIELDS.map(f => <option key={f} value={f} />)}</datalist>
+      {items.map(w => <WorkflowCard key={w.id + JSON.stringify(w)} wf={w} onSaved={load} />)}
+      <div className="row">
+        <button className="btn" onClick={() => setItems([...items, { name: t('newWorkflow'), enabled: true, position: items.length, trigger: { type: 'filed' }, conditions: [], actions: [] }])}>+ {t('newWorkflow')}</button>
+      </div>
+    </div>
+  )
+}

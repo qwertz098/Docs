@@ -20,6 +20,17 @@ const tag = (n: string) => tags.find(t => t.name === n)!
 const views: Doc[] = []
 const proposals: Doc[] = []
 const corrs = new Set<string>()
+const workflows: Doc[] = [
+  { id: 'wf-1', name: 'Rechnung erkennen', enabled: true, position: 0, trigger: { type: 'filed' }, conditions: [{ field: 'doc_type', op: 'is', value: 'invoice' }, { field: 'amount', op: 'set' }, { field: 'tag', op: 'has_not', value: 'paid' }], actions: [{ type: 'add_tags', tags: ['unpaid', 'todo'] }, { type: 'set_field', field: 'due_date', value: 'suggestion' }] },
+  { id: 'wf-2', name: 'Erinnern vor Fälligkeit', enabled: true, position: 1, trigger: { type: 'date', field: 'due_date', days: 3, hour: 8 }, conditions: [{ field: 'tag', op: 'has', value: 'unpaid' }], actions: [{ type: 'notify', message: 'Diese Rechnung ist bald fällig oder überfällig.', channels: [] }] },
+  { id: 'wf-3', name: 'Unbearbeitete Dokumente', enabled: false, position: 2, trigger: { type: 'schedule', every: 'weekly', weekday: 1, hour: 8 }, conditions: [{ field: 'status', op: 'is', value: 'inbox' }], actions: [{ type: 'notify', message: 'Diese Dokumente liegen noch auf dem Stapel.', channels: ['push'] }] },
+  { id: 'wf-paid', name: 'Bezahlt', enabled: true, position: 3, trigger: { type: 'button' }, conditions: [{ field: 'tag', op: 'has', value: 'unpaid' }], actions: [{ type: 'remove_tags', tags: ['unpaid', 'todo'] }, { type: 'add_tags', tags: ['paid'] }, { type: 'set_field', field: 'fields.paid_on', value: 'today' }] },
+]
+const channels: Doc[] = [
+  { id: 'c-1', kind: 'mail', name: 'kristian@example.org', config: { address: 'kristian@example.org' }, minimal: false, enabled: true, external: false },
+  { id: 'c-2', kind: 'push', name: 'Telefon', config: { endpoint_host: 'fcm.googleapis.com' }, minimal: false, enabled: true, external: false },
+  { id: 'c-3', kind: 'ntfy', name: 'ntfy (NAS)', config: { url: 'https://ntfy.nas.local/docs' }, minimal: true, enabled: true, external: true },
+]
 const pictures = new Map<string, string>()
 const blobs = new Map<string, Blob>()
 
@@ -135,7 +146,8 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/documents\/([^/]+)\/(\w[\w-]*)$/))) {
     const d = docs.find(x => x.id === m![1])!
     const act = m[2]
-    if (act === 'paid') { d.tags = d.tags.filter((x: Tag) => !['unpaid', 'todo'].includes(x.name)); addTags(d, ['paid'], null); d.fields = { ...d.fields, paid_on: new Date().toISOString().slice(0, 10) } }
+    if (act === 'buttons') return json({ items: d.tags.some((x: Tag) => x.name === 'unpaid') && workflows[3].enabled ? [{ id: 'wf-paid', name: 'Bezahlt' }] : [] })
+    if (act === 'press') { d.tags = d.tags.filter((x: Tag) => !['unpaid', 'todo'].includes(x.name)); addTags(d, ['paid'], null); d.fields = { ...d.fields, paid_on: new Date().toISOString().slice(0, 10) } }
     if (act === 'file') { d.status = 'filed'; if (d.doc_type === 'invoice' && d.amount && !d.tags.some((x: Tag) => ['paid', 'unpaid'].includes(x.name))) addTags(d, ['unpaid', 'todo'], null, 'rule') }
     if (act === 'unfile') d.status = 'inbox'
     if (act === 'restore') d.deleted_at = null
@@ -152,7 +164,27 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/tags' && method === 'GET') return json({ items: tags.map(t => ({ ...t, count: docs.filter(d => visible(d) && !d.deleted_at && d.tags.some((x: Tag) => x.id === t.id)).length })) })
   if (path === '/tags' && method === 'POST') { const t = { id: uid(), kind: 'label', color: '#5D6878', matching: 'auto', match: null, ...b } as Tag; tags.push(t); return json(t) }
   if ((m = path.match(/^\/tags\/([^/]+)$/))) { const t = tags.find(x => x.id === m![1])!; Object.assign(t, b); return json(t) }
-  if (path === '/correspondents') return json({ items: [...corrs].sort().map(n => ({ id: n, name: n, matching: 'auto' })) })
+  if (path === '/correspondents' && method === 'GET') return json({ items: [...corrs].sort().map(n => ({ id: n, name: n, matching: 'auto', count: docs.filter(d => d.correspondent === n && !d.deleted_at).length })) })
+  if (path === '/correspondents' && method === 'POST') { corrs.add(b.name); return json({ id: b.name, name: b.name, matching: 'auto', count: 0 }) }
+  if ((m = path.match(/^\/correspondents\/([^/]+)(\/merge)?$/))) {
+    const old = decodeURIComponent(m[1]), into = m[2] ? b.into : method === 'PATCH' ? b.name : null
+    corrs.delete(old); if (into) corrs.add(into)
+    docs.forEach(d => { if (d.correspondent === old) d.correspondent = into })
+    return json({ ok: true })
+  }
+  if (path === '/doc-types' && method === 'GET') return json({ items: [['invoice', 'Rechnung'], ['contract', 'Vertrag'], ['letter', 'Brief'], ['delivery_note', 'Lieferschein'], ['statement', 'Kontoauszug']].map(([code, name]) => ({ id: code, code, name, matching: 'auto', count: docs.filter(d => d.doc_type === code && !d.deleted_at).length })) })
+  if (path.startsWith('/doc-types') || (path.startsWith('/tags/') && (method === 'DELETE' || path.endsWith('/merge')))) return json({ detail: 'In der Demo nicht verfügbar.' }, 400)
+  if (path === '/workflows' && method === 'GET') return json({ items: workflows })
+  if (path === '/workflows' && method === 'POST') { const i = workflows.findIndex(w => w.id === b.id); const w = { ...b, id: b.id ?? uid() }; if (i >= 0) workflows[i] = w; else workflows.push(w); return json(w) }
+  if ((m = path.match(/^\/workflows\/([^/]+)$/))) { workflows.splice(workflows.findIndex(w => w.id === m![1]), 1); return json({ ok: true }) }
+  if (path === '/notify/channels' && method === 'GET') return json({ items: channels, calendar_url: `${location.origin}/calendar/demo.ics`, vapid_public_key: '', available: ['mail', 'push', 'ntfy', 'webhook'] })
+  if (path === '/notify/channels' && method === 'POST') {
+    const c = channels.find(x => x.id === b.id)
+    if (c) Object.assign(c, { ...b, config: c.config }); else channels.push({ id: uid(), name: b.name ?? b.kind, minimal: ['telegram', 'whatsapp', 'ntfy', 'webhook'].includes(b.kind), enabled: true, external: ['telegram', 'whatsapp', 'ntfy', 'webhook'].includes(b.kind), ...b })
+    return json({ ok: true })
+  }
+  if ((m = path.match(/^\/notify\/channels\/([^/]+)\/test$/))) return json({ notes: ['Demo: nichts gesendet'] })
+  if ((m = path.match(/^\/notify\/channels\/([^/]+)$/))) { channels.splice(channels.findIndex(c => c.id === m![1]), 1); return json({ ok: true }) }
   if (path === '/views' && method === 'GET') return json({ items: views.map(v => ({ ...v, count: list(new URLSearchParams(Object.entries(v.query).flatMap(([k, val]) => Array.isArray(val) ? val.map(x => [k, String(x)]) : [[k, String(val)]]))).total })) })
   if (path === '/views' && method === 'POST') { const v = { id: uid(), name: b.name, query: b.query }; views.push(v); return json({ ...v, count: 0 }) }
   if ((m = path.match(/^\/views\/([^/]+)$/))) { views.splice(views.findIndex(v => v.id === m![1]), 1); return json({ ok: true }) }

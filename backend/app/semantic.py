@@ -2,7 +2,6 @@
 llama.cpp with Qwen3-Embedding-0.6B, Apache-2.0), cosine similarity. Vectors are float32 bytes in the database, compared in
 memory with numpy; enough for small and mid-size archives. PostgreSQL with pgvector can replace the comparison later.
 Hybrid search fuses word and meaning hits by reciprocal rank."""
-import httpx
 import numpy as np
 from sqlalchemy import delete, select
 
@@ -15,7 +14,8 @@ _cache: dict = {"key": None, "ids": None, "matrix": None}
 
 
 def available() -> bool:
-    return bool(settings.embed_url)
+    from . import ai
+    return ai.ready("embed")
 
 
 def chunks(text: str) -> list[str]:
@@ -35,10 +35,9 @@ def chunks(text: str) -> list[str]:
 
 
 def embed(texts: list[str]) -> np.ndarray:
-    r = httpx.post(settings.embed_url.rstrip("/") + "/v1/embeddings", json={"model": settings.embed_model, "input": texts}, timeout=300)
-    r.raise_for_status()
-    data = sorted(r.json()["data"], key=lambda x: x["index"])
-    vecs = np.array([d["embedding"] for d in data], dtype=np.float32)
+    from . import ai
+    data, _model = ai.embed(texts)
+    vecs = np.array(data, dtype=np.float32)
     norms = np.linalg.norm(vecs, axis=1, keepdims=True)
     return vecs / np.where(norms == 0, 1, norms)
 
@@ -55,10 +54,10 @@ def index_document(session, doc: m.Document) -> str | None:
         vecs = []
         for i in range(0, len(parts), 32):
             vecs.extend(embed(parts[i:i + 32]))
-    except (httpx.HTTPError, KeyError, ValueError) as exc:
+    except Exception as exc:  # noqa: BLE001  model service down or not set up: word search still works
         return f"Embeddings not available: {exc}"
     for n, (t, v) in enumerate(zip(parts, vecs)):
-        session.add(m.Chunk(document_id=doc.id, n=n, text=t, vector=v.astype(np.float32).tobytes(), model=settings.embed_model))
+        session.add(m.Chunk(document_id=doc.id, n=n, text=t, vector=v.astype(np.float32).tobytes(), model=_embed_model()))
     _cache["key"] = None
     return None
 
@@ -81,7 +80,7 @@ def search(session, q: str, limit: int = 50) -> list[tuple[str, str]]:
         return []
     try:
         qv = embed([q])[0]
-    except (httpx.HTTPError, KeyError, ValueError):
+    except Exception:  # noqa: BLE001  model service down: word search only
         return []
     scores = mat @ qv
     best: dict[str, tuple[float, str]] = {}
@@ -102,3 +101,8 @@ def fuse(word_hits: list[tuple[str, str]], meaning_hits: list[tuple[str, str]], 
             score[doc_id] = score.get(doc_id, 0.0) + 1.0 / (k + rank + 1)
             snippet.setdefault(doc_id, snip)
     return [(d, snippet[d]) for d in sorted(score, key=lambda d: -score[d])]
+
+
+def _embed_model() -> str:
+    from . import ai
+    return ai.config("embed")["model"]

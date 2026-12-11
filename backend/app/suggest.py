@@ -176,12 +176,8 @@ def _pool_text(pool: dict) -> str:
 
 def llm(text: str, pool: dict | None = None) -> dict:
     system = SYSTEM.replace('"tags":[""]', '"tags":[{"name":"","group":"","new":false}]') + (TAG_RULES + "\n" + _pool_text(pool) if pool else "")
-    body = {"model": settings.llm_model, "temperature": 0, "max_tokens": 900, "chat_template_kwargs": {"enable_thinking": False},
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": text[:12000]}]}
-    headers = {"Authorization": f"Bearer {settings.llm_api_key}"} if settings.llm_api_key else {}
-    r = httpx.post(settings.llm_url.rstrip("/") + "/v1/chat/completions", json=body, headers=headers, timeout=300)
-    r.raise_for_status()
-    raw = re.sub(r"```(?:json)?", "", r.json()["choices"][0]["message"]["content"] or "")
+    from . import ai
+    raw = re.sub(r"```(?:json)?", "", ai.chat("chat", system, text[:12000], max_tokens=900))
     start, end = raw.find("{"), raw.rfind("}")
     return json.loads(raw[start:end + 1]) if start >= 0 < end else {}
 
@@ -201,7 +197,8 @@ def suggest(text: str, pool: dict | None = None) -> dict:
     tags: list[dict] = picked.get("tags", [])
     existing = {_fold(t["name"]): t for t in pool.get("tags", [])}
     notes = []
-    if settings.llm_url and len((text or "").strip()) >= 20:
+    from . import ai
+    if ai.ready("chat") and len((text or "").strip()) >= 20:
         try:
             for k, v in llm(text, pool).items():
                 if v in (None, "", [], 0):
@@ -220,7 +217,7 @@ def suggest(text: str, pool: dict | None = None) -> dict:
                     out[k] = {"value": known or v, "source": "llm", "check": "found" if _found(folded, k, v) else "check", "existing": bool(known)}
                     continue
                 out[k] = {"value": v, "source": "llm", "check": "found" if _found(folded, k, v) else "check"}
-        except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
+        except (ai.AiError, httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
             notes.append(f"Language model not usable: {exc}")
     if tags:
         out["tags"] = tags[:8]

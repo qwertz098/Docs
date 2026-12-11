@@ -1,6 +1,6 @@
 // Small shared UI pieces: toast with undo, tag chips, suggestion chips, tag editor with autocomplete.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { Tag } from './api'
+import { api, type DocDetail, type Tag } from './api'
 import { t, type Key } from './i18n'
 
 type Toast = { id: number; text: string; undo?: () => void }
@@ -124,3 +124,14 @@ export function useKeys(map: Record<string, () => void>, deps: unknown[]) {
 
 export const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString() : '')
 export const fmtAmount = (a?: number | null, c?: string | null) => (a == null ? '' : `${a.toLocaleString(undefined, { minimumFractionDigits: 2 })} ${c ?? ''}`.trim())
+
+/** Button workflows that fit this document (e.g. “Paid”), from the workflow toolbox. */
+export function WorkflowButtons({ id, version, onDone }: { id: string; version?: string; onDone: (d: DocDetail) => void }) {
+  const [items, setItems] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => { api.buttons(id).then(r => setItems(r.items)).catch(() => setItems([])) }, [id, version])
+  return <>{items.map(b => (
+    <button key={b.id} className="btn primary" onClick={async () => {
+      try { const d = await api.press(id, b.id); toast(`${b.name}: ${d.title}`); onDone(d) } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
+    }}>✓ {b.name}</button>
+  ))}</>
+}

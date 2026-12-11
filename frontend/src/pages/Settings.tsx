@@ -1,7 +1,26 @@
 // People, spaces (personal and entities, shared read or write) and backups.
 import { useEffect, useState } from 'react'
-import { t } from '../i18n'
+import { NavLink, useParams } from 'react-router-dom'
+import { t, type Key } from '../i18n'
 import { toast } from '../ui'
+import { FilingPage } from './Filing'
+import { RemindersPage } from './Reminders'
+import { WorkflowsPage } from './Workflows'
+
+const TABS: [string, Key][] = [['', 'general'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders']]
+
+export function SettingsPage() {
+  const { tab = '' } = useParams()
+  return (
+    <section className="col" style={{ gap: 18, maxWidth: 1100 }}>
+      <div className="page-head"><h1>{t('settings')}</h1></div>
+      <nav className="row" aria-label={t('settings')}>
+        {TABS.map(([k, label]) => <NavLink key={k} end to={`/settings${k ? '/' + k : ''}`} className={({ isActive }) => `btn ${isActive ? 'primary' : 'ghost'}`}>{t(label)}</NavLink>)}
+      </nav>
+      {tab === 'filing' ? <FilingPage /> : tab === 'workflows' ? <WorkflowsPage /> : tab === 'reminders' ? <RemindersPage /> : <GeneralSettings />}
+    </section>
+  )
+}
 
 type Space = { id: string; name: string; kind: string; access: string; members: { user_id: string; name: string; access: string }[] }
 type Me = { id: string; name: string; login: string; is_admin: boolean; auth: string; spaces: Space[] }
@@ -14,7 +33,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return r.json()
 }
 
-export function SettingsPage() {
+function GeneralSettings() {
   const [me, setMe] = useState<Me | null>(null)
   const [users, setUsers] = useState<User[]>([])
   const [backups, setBackups] = useState<Backup[]>([])
@@ -30,7 +49,7 @@ export function SettingsPage() {
   if (!me) return null
   return (
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
-      <div className="page-head"><h1>{t('settings')}</h1><span className="muted small">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</span></div>
+      <div className="muted small">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</div>
       <div className="col">
         <h2>{t('spaces')}</h2>
         <div className="small muted">{t('spacesHint')}</div>

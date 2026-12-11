@@ -975,20 +975,14 @@ def ask(ctx: Context, p: s.AskIn) -> s.AskOut:
         blocks.append(f"[{n}] {d.title} ({meta})\n{(d.text or '')[:2500]}")
         if len(sources) >= p.limit:
             break
-    if not settings.llm_url:
+    from . import ai
+    if not ai.ready("chat", ctx.session):
         return s.AskOut(answer=None, sources=sources, model=False)
     if not sources:
         return s.AskOut(answer="No matching documents found.", sources=[], model=True)
-    body = {"model": settings.llm_model, "temperature": 0.2, "max_tokens": 600, "chat_template_kwargs": {"enable_thinking": False},
-            "messages": [{"role": "system", "content": ASK_SYSTEM},
-                         {"role": "user", "content": "Documents:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {p.question}"}]}
-    headers = {"Authorization": f"Bearer {settings.llm_api_key}"} if settings.llm_api_key else {}
-    import httpx
     try:
-        r = httpx.post(settings.llm_url.rstrip("/") + "/v1/chat/completions", json=body, headers=headers, timeout=300)
-        r.raise_for_status()
-        answer = (r.json()["choices"][0]["message"]["content"] or "").strip()
-    except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
+        answer = ai.chat("chat", ASK_SYSTEM, "Documents:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {p.question}", max_tokens=600, temperature=0.2)
+    except ai.AiError as exc:
         answer = f"The language model is not reachable: {exc}"
     audit(ctx.session, ctx.actor, "ask", None, {"question": p.question[:300], "sources": [x.id for x in sources], "via": ctx.via})
     return s.AskOut(answer=answer, sources=sources, model=True)

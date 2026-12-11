@@ -1,0 +1,304 @@
+"""Language models for three jobs, each set up on its own (like SolveCraft's SOLVECRAFT_AI_*):
+
+- chat: tagging suggestions and answers to questions
+- ocr:  reading scanned pages (a model that takes pictures)
+- embed: vectors for the semantic search
+
+Each job has a protocol (`anthropic` for Claude, `openai` for every OpenAI-compatible service: OpenAI, Mistral,
+Gemini, OpenRouter, Ollama, vLLM, LM Studio, llama.cpp), a base address, a model and a key. Compose sets them with
+DOCS_<JOB>_PROTOCOL / _URL / _MODEL / _API_KEY; Settings › AI overrides them (keys stored encrypted).
+
+Kristian's rule: contact data and conversation contents go to no external service. Documents carry both, so a job
+that points at a service outside the own network only runs after a person confirmed it (`external_ok`) in Settings, or
+when the admin set it in Compose (DOCS_<JOB>_EXTERNAL_OK=1). Without that the job is treated as not set up.
+"""
+import base64
+import ipaddress
+import logging
+import os
+import re
+from urllib.parse import urlparse
+
+import httpx
+from sqlalchemy import select
+
+from . import models as m
+from . import schemas as s
+from .commands import CommandError, Context, command
+
+log = logging.getLogger("docs.ai")
+JOBS = ("chat", "ocr", "embed")
+ENV = {"chat": "LLM", "ocr": "OCR", "embed": "EMBED"}
+FALLBACK_MODELS = ("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
+
+# Presets for the settings page; the person can change every field.
+PRESETS = {
+    "local": {"label": "Lokal (Compose: llama.cpp)", "protocol": "openai", "url": {"chat": "http://llm:8080/v1", "ocr": "http://ocr:8080/v1", "embed": "http://embed:8080/v1"},
+              "model": {"chat": "local", "ocr": "ocr", "embed": "embed"}},
+    "ollama": {"label": "Ollama", "protocol": "openai", "url": "http://ollama:11434/v1", "model": {"chat": "qwen3.5:4b", "ocr": "qwen2.5vl:7b", "embed": "qwen3-embedding:0.6b"}},
+    "anthropic": {"label": "Claude (Anthropic)", "protocol": "anthropic", "url": "https://api.anthropic.com",
+                  "model": {"chat": "claude-opus-5-5", "ocr": "claude-opus-5-5"}, "models": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]},
+    "openai": {"label": "OpenAI", "protocol": "openai", "url": "https://api.openai.com/v1", "model": {"chat": "", "ocr": "", "embed": "text-embedding-3-small"}},
+    "mistral": {"label": "Mistral", "protocol": "openai", "url": "https://api.mistral.ai/v1", "model": {"chat": "mistral-small-latest", "ocr": "", "embed": "mistral-embed"}},
+    "gemini": {"label": "Google Gemini", "protocol": "openai", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": {"chat": "", "ocr": "", "embed": ""}},
+    "openrouter": {"label": "OpenRouter", "protocol": "openai", "url": "https://openrouter.ai/api/v1", "model": {"chat": "", "ocr": ""}},
+    "custom": {"label": "Eigener Dienst (OpenAI-kompatibel)", "protocol": "openai", "url": "", "model": {}},
+}
+
+
+class AiError(Exception):
+    pass
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+def _with_version(url: str) -> str:
+    """OpenAI-compatible base address up to the version (…/v1). Old settings (http://llm:8080) get /v1 appended."""
+    url = url.rstrip("/")
+    return url if not url or re.search(r"/v\d[\w.]*(/|$)", url) else url + "/v1"
+
+
+def is_external(url: str) -> bool:
+    """True for services outside the own network: public host names and public IP addresses."""
+    host = (urlparse(url).hostname or "").lower()
+    if not host or host == "localhost" or "." not in host or host.endswith((".local", ".lan", ".home.arpa", ".internal")):
+        return False  # compose service names (llm, ollama), mDNS and home networks
+    try:
+        ip = ipaddress.ip_address(host)
+        return not (ip.is_private or ip.is_loopback or ip.is_link_local)
+    except ValueError:
+        return True
+
+
+def _stored(session) -> dict:
+    if session is None:
+        from . import db
+        try:
+            with db.SessionLocal() as own:
+                row = own.get(m.Setting, "ai")
+                return dict(row.value) if row is not None and row.value else {}
+        except Exception:  # noqa: BLE001  no database yet (CLI tools): Compose settings only
+            return {}
+    row = session.get(m.Setting, "ai")
+    return dict(row.value) if row is not None and row.value else {}
+
+
+def config(job: str, session=None) -> dict:
+    """Effective settings of one job: Settings › AI over Compose (environment) over the defaults."""
+    from .config import settings
+    e = ENV[job]
+    env_url = {"chat": settings.llm_url, "ocr": settings.ocr_url, "embed": settings.embed_url}[job]
+    env_model = {"chat": settings.llm_model, "ocr": settings.ocr_model, "embed": settings.embed_model}[job]
+    env_key = _env(f"DOCS_{e}_API_KEY") or (settings.llm_api_key if job == "chat" else "")
+    proto = _env(f"DOCS_{e}_PROTOCOL") or ("anthropic" if "anthropic.com" in env_url else "openai")
+    cfg = {"protocol": proto, "url": env_url, "model": env_model, "key": env_key, "external_ok": _env(f"DOCS_{e}_EXTERNAL_OK") == "1",
+           "preset": "", "source": "compose" if env_url else "off"}
+    stored = _stored(session).get(job)
+    if stored and stored.get("url") is not None:
+        from .mail import _fernet
+        key = ""
+        if stored.get("key_enc"):
+            try:
+                key = _fernet().decrypt(stored["key_enc"].encode()).decode()
+            except Exception:  # noqa: BLE001  secret key changed: the key has to be entered again
+                key = ""
+        cfg = {"protocol": stored.get("protocol", "openai"), "url": stored.get("url", ""), "model": stored.get("model", ""),
+               "key": key or (env_key if stored.get("url") == env_url else ""), "external_ok": bool(stored.get("external_ok")),
+               "preset": stored.get("preset", ""), "source": "settings" if stored.get("url") else "off"}
+    if cfg["protocol"] == "openai":
+        cfg["url"] = _with_version(cfg["url"])
+    cfg["external"] = is_external(cfg["url"]) if cfg["url"] else False
+    return cfg
+
+
+def ready(job: str, session=None) -> bool:
+    c = config(job, session)
+    if not c["url"] or (job == "embed" and c["protocol"] == "anthropic"):
+        return False
+    return not c["external"] or c["external_ok"]
+
+
+def _cfg(job: str) -> dict:
+    c = config(job)
+    if not c["url"]:
+        raise AiError(f"No model is set up for {job}.")
+    if c["external"] and not c["external_ok"]:
+        raise AiError(f"The {job} service is outside the own network and not confirmed in Settings › AI.")
+    return c
+
+
+def chat(job: str, system: str, text: str, image_png: bytes | None = None, max_tokens: int = 900, temperature: float = 0.0) -> str:
+    """One request, one answer (text). job: chat or ocr."""
+    c = _cfg(job)
+    if c["protocol"] == "anthropic":
+        return _anthropic(c, system, text, image_png)
+    content: list | str = text
+    if image_png is not None:
+        content = [{"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(image_png).decode()}},
+                   {"type": "text", "text": text}]
+    body = {"model": c["model"], "max_tokens": max_tokens, "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]}
+    if not c["external"]:  # llama.cpp knobs; public services reject unknown fields or sampling on reasoning models
+        body.update(temperature=temperature, chat_template_kwargs={"enable_thinking": False})
+        if job == "ocr":
+            body["repeat_penalty"] = 1.1
+    headers = {"Authorization": f"Bearer {c['key']}"} if c["key"] else {}
+    try:
+        r = httpx.post(c["url"] + "/chat/completions", json=body, headers=headers, timeout=600)
+    except httpx.HTTPError as exc:
+        raise AiError(f"The model service is not reachable: {exc}") from exc
+    if r.status_code != 200:
+        raise AiError(f"The model service reports an error ({r.status_code}): {r.text[:200]}")
+    try:
+        return (r.json()["choices"][0]["message"]["content"] or "").strip()
+    except (KeyError, IndexError, ValueError) as exc:
+        raise AiError("The answer of the model service is unusable.") from exc
+
+
+def _anthropic(c: dict, system: str, text: str, image_png: bytes | None) -> str:
+    """Claude over the official SDK. Current models think on their own; max_tokens leaves room for that."""
+    import anthropic
+    if not c["key"]:
+        raise AiError("No API key for Claude (console.anthropic.com › API keys).")
+    client = anthropic.Anthropic(api_key=c["key"], base_url=c["url"] or None, timeout=600, max_retries=2)
+    content: list = [{"type": "text", "text": text}]
+    if image_png is not None:
+        content.insert(0, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.standard_b64encode(image_png).decode()}})
+    args = {"model": c["model"], "max_tokens": 16000, "messages": [{"role": "user", "content": content}]}
+    if system:
+        args["system"] = system
+    try:
+        if c["model"] in FALLBACK_MODELS:  # a declined request is run again on a fallback model inside the same call
+            resp = client.beta.messages.create(**args, betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+        else:
+            resp = client.messages.create(**args)
+    except anthropic.AuthenticationError as exc:
+        raise AiError("Claude rejects the API key.") from exc
+    except anthropic.RateLimitError as exc:
+        raise AiError("Claude: rate limit reached, try again later.") from exc
+    except anthropic.APIStatusError as exc:
+        raise AiError(f"Claude reports an error ({exc.status_code}).") from exc
+    except anthropic.APIConnectionError as exc:
+        raise AiError(f"Claude is not reachable: {exc}") from exc
+    if resp.stop_reason == "refusal":
+        raise AiError("Claude declined the request.")
+    return "".join(b.text for b in resp.content if b.type == "text").strip()
+
+
+def embed(texts: list[str]) -> tuple[list[list[float]], str]:
+    c = _cfg("embed")
+    if c["protocol"] != "openai":
+        raise AiError("Embeddings need an OpenAI-compatible service (Claude has none).")
+    headers = {"Authorization": f"Bearer {c['key']}"} if c["key"] else {}
+    r = httpx.post(c["url"] + "/embeddings", json={"model": c["model"], "input": texts}, headers=headers, timeout=300)
+    r.raise_for_status()
+    data = sorted(r.json()["data"], key=lambda x: x["index"])
+    return [d["embedding"] for d in data], c["model"]
+
+
+# --- commands (Settings › AI) ---------------------------------------------------------------------------------
+
+class JobOut(s.BaseModel):
+    job: str
+    protocol: str
+    url: str
+    model: str
+    has_key: bool
+    external: bool
+    external_ok: bool
+    ready: bool
+    source: str = s.Field(description="compose (environment), settings (this page) or off")
+    preset: str = ""
+
+
+class AiOut(s.BaseModel):
+    jobs: list[JobOut]
+    presets: dict
+
+
+class JobIn(s.BaseModel):
+    job: str = s.Field(description="chat | ocr | embed")
+    preset: str = ""
+    protocol: str = s.Field("openai", description="anthropic | openai")
+    url: str = s.Field("", description="Empty: switch the job off (or back to Compose with reset)")
+    model: str = ""
+    api_key: str | None = s.Field(None, description="None keeps the stored key, empty removes it")
+    external_ok: bool = s.Field(False, description="Confirmed: documents may go to this service outside the own network")
+    reset: bool = s.Field(False, description="Forget this page's settings and use Compose again")
+
+
+def _out(session, job: str) -> JobOut:
+    c = config(job, session)
+    return JobOut(job=job, protocol=c["protocol"], url=c["url"], model=c["model"], has_key=bool(c["key"]), external=c["external"],
+                  external_ok=c["external_ok"], ready=ready(job, session), source=c["source"], preset=c["preset"])
+
+
+def _admin(ctx: Context) -> None:
+    from .auth import User
+    from .config import settings
+    if settings.auth != "none" and ctx.user_id:
+        u = ctx.session.get(User, ctx.user_id)
+        if u is None or not u.is_admin:
+            raise CommandError("Only the administration may change the AI settings.", 403)
+
+
+@command("ai.settings", "Language models for tagging/questions, AI text recognition and semantic search", input=s.Empty,
+         output=AiOut, method="GET", path="/ai")
+def ai_settings(ctx: Context, p: s.Empty) -> AiOut:
+    return AiOut(jobs=[_out(ctx.session, j) for j in JOBS], presets=PRESETS)
+
+
+@command("ai.save", "Set the model service of one job (admin; not for agents)", input=JobIn, output=JobOut, method="POST",
+         path="/ai", kind="write")
+def ai_save(ctx: Context, p: JobIn) -> JobOut:
+    from .mail import _fernet
+    from .service import audit
+    if ctx.via == "mcp":
+        raise CommandError("AI settings are changed by people only.", 403)
+    _admin(ctx)
+    if p.job not in JOBS or p.protocol not in ("anthropic", "openai"):
+        raise CommandError("job: chat, ocr, embed; protocol: anthropic, openai")
+    if p.job == "embed" and p.protocol == "anthropic":
+        raise CommandError("Claude offers no embeddings; choose an OpenAI-compatible service for the search.")
+    if p.url and not p.url.startswith(("http://", "https://")):
+        raise CommandError("The address starts with http:// or https://")
+    row = ctx.session.get(m.Setting, "ai")
+    data = dict(row.value) if row is not None and row.value else {}
+    if p.reset:
+        data.pop(p.job, None)
+    else:
+        old = data.get(p.job, {})
+        key_enc = old.get("key_enc", "")
+        if p.api_key is not None:
+            key_enc = _fernet().encrypt(p.api_key.encode()).decode() if p.api_key else ""
+        external = is_external(p.url) if p.url else False
+        data[p.job] = {"preset": p.preset, "protocol": p.protocol, "url": p.url.strip(), "model": p.model.strip(), "key_enc": key_enc,
+                       "external_ok": bool(p.external_ok and external)}
+    if row is None:
+        ctx.session.add(m.Setting(key="ai", value=data))
+    else:
+        row.value = data
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "ai_settings", None, {"job": p.job, "url": p.url, "model": p.model, "external_ok": p.external_ok, "reset": p.reset})
+    return _out(ctx.session, p.job)
+
+
+class TestOut(s.BaseModel):
+    ok: bool
+    message: str
+
+
+@command("ai.test", "Try the model service of one job with a tiny request", input=JobIn, output=TestOut,
+         method="POST", path="/ai/test", kind="write")
+def ai_test(ctx: Context, p: JobIn) -> TestOut:
+    if ctx.via == "mcp":
+        raise CommandError("AI settings are changed by people only.", 403)
+    try:
+        if p.job == "embed":
+            vecs, model = embed(["Probe"])
+            return TestOut(ok=True, message=f"{model}: {len(vecs[0])} dimensions")
+        answer = chat(p.job, "", "Antworte nur mit: OK", max_tokens=50)
+        return TestOut(ok=True, message=answer[:200] or "(empty answer)")
+    except (AiError, httpx.HTTPError) as exc:
+        return TestOut(ok=False, message=str(exc))

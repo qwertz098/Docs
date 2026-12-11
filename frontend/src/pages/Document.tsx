@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fileUrl, type DocDetail, type Tag, type TagSug } from '../api'
 import { changed } from '../App'
 import { t } from '../i18n'
-import { SuggestChip, TagEditor, fmtDate, toast } from '../ui'
+import { SuggestChip, TagEditor, WorkflowButtons, fmtDate, toast } from '../ui'
 import { Preview } from './Stack'
 
 export function DocumentPage() {
@@ -41,7 +41,7 @@ export function DocumentPage() {
         <h1>{d.title}</h1>
         <div className="row">
           {d.status === 'inbox' ? <button className="btn primary" onClick={async () => { setD(await api.file(d.id)); changed() }}>{t('fileIt')}</button> : <span className="chip">{t('filed')}</span>}
-          {d.tags.some(x => x.name === 'unpaid') && <button className="btn primary" onClick={async () => { setD(await api.markPaid(d.id)); toast(t('paidToast')); changed() }}>✓ {t('markPaid')}</button>}
+          <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { setD(x); changed() }} />
           {main && <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>}
           <button className="btn" onClick={async () => { setD(await api.reread(d.id)); toast(t('saved')) }}>{t('reread')}</button>
           {d.deleted_at

@@ -147,6 +147,7 @@ function Shell() {
           <Route path="/documents/:id" element={<DocumentPage />} />
           <Route path="/tags" element={<TagsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/:tab" element={<SettingsPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/ask" element={<AskPage />} />
           <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
