@@ -487,5 +487,14 @@
   "close": "Schließen",
   "status": "Status",
   "showDetails": "Angaben einblenden",
-  "hideDetails": "Angaben wegklappen"
+  "hideDetails": "Angaben wegklappen",
+  "dt_invoice": "Rechnung",
+  "dt_contract": "Vertrag",
+  "dt_letter": "Brief",
+  "dt_receipt": "Beleg",
+  "dt_insurance": "Versicherung",
+  "dt_tax": "Steuer",
+  "dt_payslip": "Gehaltsabrechnung",
+  "dt_statement": "Kontoauszug",
+  "dt_other": "Sonstiges"
 }

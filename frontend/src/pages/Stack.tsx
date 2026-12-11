@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 import { api, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
 import { changed } from '../App'
 import { Viewer } from './Viewer'
-import { t, type Key } from '../i18n'
-import { SuggestChip, TagEditor, fmtAmount, fmtDate, toast, undoLast, useKeys } from '../ui'
+import { fmtNumber, t, type Key } from '../i18n'
+import { SuggestChip, TagEditor, fmtAmount, fmtDate, toast, typeName, undoLast, useKeys } from '../ui'
 
 const Svg = ({ d }: { d: string }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 const ICON_FILE = 'M5 12.5l4.5 4.5L19 7.5', ICON_LATER = 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', ICON_TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
@@ -33,11 +33,49 @@ export function Preview({ doc, all = false }: { doc: DocDetail; all?: boolean })
   )
 }
 
+/** The value as it is typed: amounts in the language's form (486,20), dates as ISO for the date field. */
+function editValue(key: string, v: unknown): string {
+  if (v == null) return ''
+  if (key === 'amount' && !Number.isNaN(Number(v))) return fmtNumber(Number(v), 2).replace(/\s|\u202f|\u00a0/g, '')
+  return String(v)
+}
+
 function factValue(key: string, s: Suggestion) {
   const v = s.value as string | number
   if (key === 'amount') return fmtAmount(Number(v), 'EUR')
   if (key.endsWith('date')) return fmtDate(String(v))
+  if (key === 'doc_type') return typeName(String(v))
   return String(v)
+}
+
+type Named = { id: string; name: string; code?: string | null }
+let namesCache: Promise<{ types: Named[]; corrs: Named[] }> | null = null
+const names = () => (namesCache ??= Promise.all([api.docTypes(), api.correspondents()]).then(([a, b]) => ({ types: a.items, corrs: b.items })))
+const DATE_KEYS = ['doc_date', 'due_date']
+
+/** Edit one value right on the card: ↵ or leaving the field saves, Esc cancels. */
+function FactEdit({ k, value, onSave, onCancel }: { k: string; value: string; onSave: (v: string) => void; onCancel: () => void }) {
+  const [v, setV] = useState(value)
+  const [opts, setOpts] = useState<{ types: Named[]; corrs: Named[] }>({ types: [], corrs: [] })
+  const done = useRef(false)
+  useEffect(() => { names().then(setOpts).catch(() => {}) }, [])
+  const finish = (save: boolean) => { if (done.current) return; done.current = true; if (save && v !== value) onSave(v); else onCancel() }
+  const common = {
+    autoFocus: true, className: 'field', value: v, 'aria-label': k,
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); finish(true) } else if (e.key === 'Escape') { e.preventDefault(); finish(false) } },
+    onBlur: () => finish(true),
+  }
+  if (k === 'doc_type') return (
+    <select {...common} onChange={e => setV(e.target.value)}>
+      <option value="">–</option>
+      {opts.types.map(x => <option key={x.id} value={x.code ?? x.name}>{typeName(x.code, x.name)}</option>)}
+    </select>
+  )
+  return <>
+    <input {...common} type={DATE_KEYS.includes(k) ? 'date' : 'text'} inputMode={k === 'amount' ? 'decimal' : undefined}
+      list={k === 'correspondent' ? 'corr-names' : undefined} onChange={e => setV(e.target.value)} />
+    {k === 'correspondent' && <datalist id="corr-names">{opts.corrs.map(x => <option key={x.id} value={x.name} />)}</datalist>}
+  </>
 }
 
 export function StackCard({ doc, pool, onDone, onBack }: { doc: DocDetail; pool: Tag[]; onDone: (how: 'file' | 'later' | 'trash') => void; onBack: (id: string) => void }) {
@@ -61,6 +99,18 @@ export function StackCard({ doc, pool, onDone, onBack }: { doc: DocDetail; pool:
     return (d as unknown as Record<string, unknown>)[k] === s.value
   }
   const applyKeys = async (keys: string[]) => setD(await api.apply(d.id, keys))
+  const [editing, setEditing] = useState<string | null>(null)
+  const current = (k: string): unknown => k === 'invoice_number' || k === 'iban' ? d.fields?.[k] : (d as unknown as Record<string, unknown>)[k]
+  const saveFact = async (k: string, v: string) => {
+    setEditing(null)
+    const val = v.trim()
+    const body: Record<string, unknown> = {}
+    if (k === 'invoice_number' || k === 'iban') body.fields = { ...(d.fields ?? {}), [k]: val }
+    else if (k === 'amount') { const n = Number(val.replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); if (val) body.amount = n; else body.clear = ['amount'] }
+    else if (DATE_KEYS.includes(k)) { if (val) body[k] = val; else body.clear = [k] }
+    else body[k] = val
+    try { setD(await api.update(d.id, body)) } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
+  }
   const takeTag = async (s: TagSug) => setD(await api.tag(d.id, [s.name], [], s.group))
   const decide = useCallback(async (how: 'file' | 'later' | 'trash') => {
     setFly(how === 'file' ? 'fly-right' : how === 'later' ? 'fly-left' : 'fly-up')
@@ -101,12 +151,26 @@ export function StackCard({ doc, pool, onDone, onBack }: { doc: DocDetail; pool:
         {facts.length > 0 && (
           <div className="facts">
             {facts.slice(0, 6).map(([k, label]) => {
-              const s = sug[k] as Suggestion
+              const sg = sug[k] as Suggestion
+              const own = current(k)
+              const shown = own != null && own !== '' ? factValue(k, { ...sg, value: own } as Suggestion) : factValue(k, sg)
+              const title = k === 'iban' ? 'IBAN' : k === 'invoice_number' ? t('invoiceNo' as Key) : t(label)
+              const cls = `fact ${applied(k) || (own != null && own !== '') ? 'applied' : ''} ${sg.check === 'found' ? 'found' : 'tocheck'}`
+              if (editing === k) return (
+                <div key={k} className={`${cls} editing`}>
+                  <div className="small muted">{title}</div>
+                  <FactEdit k={k} value={editValue(k, own != null && own !== '' ? own : sg.value)} onSave={v => saveFact(k, v)} onCancel={() => setEditing(null)} />
+                </div>
+              )
               return (
-                <button key={k} className={`fact ${applied(k) ? 'applied' : ''} ${s.check === 'found' ? 'found' : 'tocheck'}`} onClick={() => applyKeys([k])} title={t('apply')}>
-                  <div className="small muted">{k === 'iban' ? 'IBAN' : k === 'invoice_number' ? t('invoiceNo' as Key) : t(label)}</div>
-                  <div className="v">{factValue(k, s)}</div>
-                  <div className={s.check === 'found' ? 'ok' : 'chk'}>{s.check === 'found' ? `✓ ${t('found')}` : `? ${t('check')}`}{s.source === 'llm' ? ' · ✦' : ''}</div>
+                <button key={k} className={cls} title={applied(k) ? t('edit') : t('apply')}
+                  onClick={() => (applied(k) || (own != null && own !== '') ? setEditing(k) : applyKeys([k]))}>
+                  <div className="small muted row" style={{ gap: 6 }}><span className="grow">{title}</span>
+                    <span className="fact-edit" role="button" tabIndex={-1} aria-label={t('edit')} onClick={e => { e.stopPropagation(); setEditing(k) }}>✎</span></div>
+                  <div className="v">{shown}</div>
+                  {own != null && own !== '' && String(own) !== String(sg.value)
+                    ? <div className="ok">✎ {t('src_user')}</div>
+                    : <div className={sg.check === 'found' ? 'ok' : 'chk'}>{sg.check === 'found' ? `✓ ${t('found')}` : `? ${t('check')}`}{sg.source === 'llm' ? ' · ✦' : ''}</div>}
                 </button>
               )
             })}

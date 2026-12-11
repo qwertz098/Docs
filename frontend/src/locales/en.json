@@ -487,5 +487,14 @@
   "close": "Close",
   "status": "Status",
   "showDetails": "Show details",
-  "hideDetails": "Fold details away"
+  "hideDetails": "Fold details away",
+  "dt_invoice": "Invoice",
+  "dt_contract": "Contract",
+  "dt_letter": "Letter",
+  "dt_receipt": "Receipt",
+  "dt_insurance": "Insurance",
+  "dt_tax": "Tax",
+  "dt_payslip": "Payslip",
+  "dt_statement": "Statement",
+  "dt_other": "Other"
 }

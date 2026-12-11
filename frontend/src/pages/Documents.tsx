@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
 import { changed } from '../App'
 import { t, type Key } from '../i18n'
-import { afterUndo, fmtAmount, fmtDate, toast, useHidden } from '../ui'
+import { afterUndo, fmtAmount, fmtDate, toast, typeName, useHidden } from '../ui'
 import { groupTags, tagLabel } from './Tags'
 
 export function DocTile({ d }: { d: DocSummary }) {
@@ -165,7 +165,7 @@ export function DocumentsPage() {
     ...(status ? [[status === 'inbox' ? t('inbox') : t('filed'), () => setOne('status', '')] as [string, () => void]] : []),
     ...chosen.map(n => [tagLabel(tags.find(x => x.name === n) ?? ({ name: n, kind: 'label' } as Tag)), () => toggleTag(n)] as [string, () => void]),
     ...(corr ? [[corr, () => setOne('correspondent', '')] as [string, () => void]] : []),
-    ...(type ? [[types.find(x => x.code === type)?.name ?? type, () => setOne('doc_type', '')] as [string, () => void]] : []),
+    ...(type ? [[typeName(type, types.find(x => x.code === type)?.name), () => setOne('doc_type', '')] as [string, () => void]] : []),
     ...(place ? [[`📦 ${place}`, () => setOne('place', '')] as [string, () => void]] : []),
     ...(trash ? [[t('trash'), () => setOne('trash', '')] as [string, () => void]] : []),
   ]
@@ -182,7 +182,7 @@ export function DocumentsPage() {
         <Facet key={g} title={g} items={list.map(x => ({ key: x.id, label: tagLabel(x), count: x.count, color: x.color, on: chosen.includes(x.name), toggle: () => toggleTag(x.name) }))} />
       ))}
       <Facet title={t('correspondent')} open={false} items={corrs.map(c => ({ key: c.id, label: c.name, count: c.count, on: corr === c.name, toggle: () => setOne('correspondent', c.name) }))} />
-      <Facet title={t('type')} open={false} items={types.map(c => ({ key: c.id, label: c.name, count: c.count, on: type === c.code, toggle: () => setOne('doc_type', c.code ?? '') }))} />
+      <Facet title={t('type')} open={false} items={types.map(c => ({ key: c.id, label: typeName(c.code, c.name), count: c.count, on: type === c.code, toggle: () => setOne('doc_type', c.code ?? '') }))} />
       {boxes.length > 0 && <Facet title={t('boxMode')} open={false} items={boxes.map(b => ({ key: b.place, label: `📦 ${b.place}`, count: b.papers, on: place === b.place, toggle: () => setOne('place', b.place) }))} />}
       <Link className="small" to="/settings/filing">{t('editInSettings')}</Link>
     </>

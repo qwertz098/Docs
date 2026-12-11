@@ -124,6 +124,10 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .fact .ok { font-size: 11px; color: var(--ok); }
 .fact .chk { font-size: 11px; color: var(--warn); }
 .fact.applied { background: var(--accent-soft); border-color: var(--accent); }
+.fact-edit { opacity: .45; padding: 0 2px; cursor: pointer; }
+.fact:hover .fact-edit { opacity: 1; color: var(--accent); }
+.fact.editing { cursor: default; }
+.fact.editing .field { width: 100%; height: 32px; margin-top: 2px; font-family: var(--mono); }
 .done-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 60vh; color: var(--muted); }
 .done-state .big { font-size: 28px; color: var(--fg); font-weight: 600; }
 

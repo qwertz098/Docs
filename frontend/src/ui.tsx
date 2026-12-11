@@ -186,6 +186,8 @@ export function useKeys(map: Record<string, () => void>, deps: unknown[]) {
 }
 
 export const fmtDate = (d?: string | null) => i18nDate(d)
+/** Name of a document type: built-in types in the chosen language, own types as named. */
+export const typeName = (code?: string | null, name?: string | null) => (code ? tMaybe(`dt_${code}`) ?? name ?? code : '')
 export const fmtAmount = (a?: number | null, c?: string | null) => (a == null ? '' : `${fmtNumber(a, 2)} ${c ?? ''}`.trim())
 
 /** Button workflows that fit this document (e.g. “Paid”), from the workflow toolbox. */
