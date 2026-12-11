@@ -1,64 +1,129 @@
-// Offline queue: captures wait in IndexedDB until the network is back.
-export type Pending = { id: string; title: string; tags: string; keepMetadata: boolean; pdf: Blob; images: { name: string; blob: Blob }[]; created: number }
+// Waiting scans: captures wait in IndexedDB until they reached Docs. A scan leaves the queue only when the server
+// took it (2xx) or already has it (409); otherwise it stays with the reason, and the list "Waiting scans" offers
+// retry, delete and export. Errors that will not go away by themselves (e.g. 413 too large, 422 not accepted, 404 old
+// intake link) are not sent again automatically. The scan being worked on (pages, title) is kept here too, so a
+// reload or a network change does not lose it.
+import { useEffect, useState } from 'react'
+import { ApiError, NetworkError, send as httpSend } from '../lib/http'
 
-const DB = 'docs-capture', STORE = 'queue'
+export type Pending = {
+  id: string; title: string; tags: string; keepMetadata: boolean; pdf: Blob; images: { name: string; blob: Blob }[]; created: number
+  /** Why the last attempt failed (server detail), its status (0 = no answer), number of attempts. */
+  error?: string; status?: number; tries?: number; lastTry?: number
+}
+export type DraftPage = { id: string; file: Blob; name: string; type: string; quad: { x: number; y: number }[]; turns: number; filter: string }
+export type Draft = { title: string; tags: string; keep: boolean; filter: string; pages: DraftPage[] }
+
+const DB = 'docs-capture', STORE = 'queue', DRAFT = 'draft'
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' })
+    const req = indexedDB.open(DB, 2)
+    req.onupgradeneeded = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' })
+      if (!db.objectStoreNames.contains(DRAFT)) db.createObjectStore(DRAFT)
+    }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
   })
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open()
   return new Promise((resolve, reject) => {
-    const r = fn(db.transaction(STORE, mode).objectStore(STORE))
+    const r = fn(db.transaction(store, mode).objectStore(store))
     r.onsuccess = () => resolve(r.result)
     r.onerror = () => reject(r.error)
   })
 }
 
-export const enqueue = (p: Pending) => tx('readwrite', s => s.put(p))
-export const pending = () => tx<Pending[]>('readonly', s => s.getAll() as IDBRequest<Pending[]>)
-export const remove = (id: string) => tx('readwrite', s => s.delete(id))
+const notify = () => window.dispatchEvent(new Event('docs:queue'))
+export const pending = () => tx<Pending[]>(STORE, 'readonly', s => s.getAll() as IDBRequest<Pending[]>).then(l => l.sort((a, b) => a.created - b.created))
+export async function enqueue(p: Pending) { await tx(STORE, 'readwrite', s => s.put(p)); notify() }
+export async function remove(id: string) { await tx(STORE, 'readwrite', s => s.delete(id)); notify() }
+const put = (p: Pending) => tx(STORE, 'readwrite', s => s.put(p))
+
+export const loadDraft = () => tx<Draft | undefined>(DRAFT, 'readonly', s => s.get('current') as IDBRequest<Draft | undefined>).catch(() => undefined)
+export const saveDraft = (d: Draft) => tx(DRAFT, 'readwrite', s => s.put(d, 'current')).catch(() => undefined)
+export const clearDraft = () => tx(DRAFT, 'readwrite', s => s.delete('current')).catch(() => undefined)
 
 /** Where scans go: the app's own API, or the intake port (intake app sets it to /i/<code>/capture). */
-let target = '/api/v1/capture'
+const OWN = '/api/v1/capture'
+let target = OWN
 export const setTarget = (url: string) => { target = url }
+/** True in the intake app (no documents API, scans and PDFs only). */
+export const isIntake = () => target !== OWN
 /** When Docs cannot be reached (VPN off, no network to home), scans go to the personal intake link instead. */
 let fallback: string | null = null
 export const setFallback = (url: string | null) => { fallback = url }
 
-export async function send(p: Pending): Promise<Response> {
+function form(p: Pending): FormData {
+  const f = new FormData()
+  f.append('pdf', p.pdf, `${p.title || 'scan'}.pdf`)
+  p.images.forEach(i => f.append('images', i.blob, i.name))
+  if (p.title) f.append('title', p.title)
+  if (p.tags) f.append('tags', p.tags)
+  f.append('keep_metadata', String(p.keepMetadata))
+  return f
+}
+
+/** Send one scan. Resolves when the server took it (or already has it, 409): 'quarantined' when it was held back
+ *  for a check (202); throws ApiError or NetworkError. */
+export async function send(p: Pending): Promise<'stored' | 'quarantined'> {
+  const go = async (url: string, own: boolean) => {
+    const r = await httpSend('POST', url, { form: form(p), auth: own })
+    return r.status === 202 ? 'quarantined' as const : 'stored' as const
+  }
   try {
-    return await post(target, p)
+    return await go(target, !isIntake())
   } catch (e) {
-    if (!fallback) throw e
-    return post(fallback, p)
+    if (e instanceof ApiError && e.status === 409) return e.code === 'quarantined' ? 'quarantined' : 'stored'
+    if (e instanceof NetworkError && fallback) {
+      try { return await go(fallback, false) } catch (e2) { if (e2 instanceof ApiError && e2.status === 409) return 'stored'; throw e2 }
+    }
+    throw e
   }
 }
 
-async function post(url: string, p: Pending): Promise<Response> {
-  const form = new FormData()
-  form.append('pdf', p.pdf, `${p.title || 'scan'}.pdf`)
-  p.images.forEach(i => form.append('images', i.blob, i.name))
-  if (p.title) form.append('title', p.title)
-  if (p.tags) form.append('tags', p.tags)
-  form.append('keep_metadata', String(p.keepMetadata))
-  return fetch(url, { method: 'POST', body: form })
-}
+/** Errors that a new attempt will not fix by itself (the person decides in the list). */
+const permanent = (status?: number) => !!status && status >= 400 && status < 500 && ![401, 403, 408, 425, 429].includes(status)
 
-/** Try to send everything waiting; returns how many went up. */
-export async function flush(): Promise<number> {
-  let n = 0
+/** Try what is waiting; `all` also retries scans that failed for good. Returns how many went up and failed. */
+export async function flush(all = false): Promise<{ sent: number; failed: number }> {
+  let sent = 0, failed = 0
   for (const p of await pending()) {
-    try {
-      const r = await send(p)
-      if (r.ok || r.status === 409 || r.status === 422) { await remove(p.id); n++ }
-    } catch { break }
+    if (!all && permanent(p.status)) continue
+    const r = await retry(p)
+    if (r === 'sent') sent++
+    else if (r === 'offline') break
+    else failed++
   }
-  return n
+  return { sent, failed }
+}
+
+/** One attempt for one waiting scan; the reason of a failure is stored with it. */
+export async function retry(p: Pending): Promise<'sent' | 'failed' | 'offline'> {
+  try {
+    await send(p)
+    await remove(p.id)
+    return 'sent'
+  } catch (e) {
+    const offline = e instanceof NetworkError
+    await put({ ...p, error: (e as Error).message, status: e instanceof ApiError ? e.status : 0, tries: (p.tries ?? 0) + 1, lastTry: Date.now() })
+    notify()
+    return offline ? 'offline' : 'failed'
+  }
+}
+
+/** The waiting scans, kept up to date. */
+export function usePending(): Pending[] {
+  const [list, setList] = useState<Pending[]>([])
+  useEffect(() => {
+    const load = () => { pending().then(setList).catch(() => setList([])) }
+    load()
+    window.addEventListener('docs:queue', load)
+    return () => window.removeEventListener('docs:queue', load)
+  }, [])
+  return list
 }

@@ -5,7 +5,8 @@ type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-expl
 
 const uid = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
-const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', has_2fa: true, require_2fa: false }
+// Signed in with the app's own login; Authelia (managed by Docs) is on for access from outside.
+const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_provider: 'authelia', auth_portal_url: 'https://auth.example.com', must_change_password: false, several_people: true }
 const SPACES = [
   { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
   { id: 's-home', name: 'Haushalt', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }, { user_id: 'u-anna', name: 'Anna', access: 'write' }] },
@@ -27,6 +28,9 @@ const views: Doc[] = [
   { id: 'v-trash', builtin: 'trash', name: 'Trash', query: { trash: true }, position: 5 },
 ]
 const proposals: Doc[] = []
+const USERS: Doc[] = [{ id: 'u-me', name: 'Kristian', login: 'kristian', email: 'kristian@example.org', is_admin: true, active: true, has_password: true, must_change_password: false }, { id: 'u-anna', name: 'Anna', login: 'anna', email: 'anna@example.org', is_admin: false, active: true, has_password: true, must_change_password: false }]
+const network = { allow_internal: true }
+let calendarCode = 'demo'
 const corrs = new Set<string>()
 const workflows: Doc[] = [
   { id: 'wf-1', name: 'Rechnung erkennen', enabled: true, position: 0, trigger: { type: 'filed' }, conditions: [{ field: 'doc_type', op: 'is', value: 'invoice' }, { field: 'amount', op: 'set' }, { field: 'tag', op: 'has_not', value: 'paid' }], actions: [{ type: 'add_tags', tags: ['unpaid', 'todo'] }, { type: 'set_field', field: 'due_date', value: 'suggestion' }] },
@@ -49,6 +53,11 @@ const channels: Doc[] = [
   { id: 'c-2', kind: 'push', name: 'Telefon', config: { endpoint_host: 'fcm.googleapis.com' }, minimal: false, enabled: true, external: false },
   { id: 'c-3', kind: 'ntfy', name: 'ntfy (NAS)', config: { url: 'https://ntfy.nas.local/docs' }, minimal: true, enabled: true, external: true },
 ]
+const held: Doc[] = [
+  { id: 'q1', filename: 'Rechnung_Dezember.pdf.exe', size: 184_320, reason: 'Virus scan: Win.Trojan.Agent', source: 'mail', created_at: '2026-12-10T21:14:00', user: 'Kristian' },
+  { id: 'q2', filename: 'Scan_0042.pdf', size: 2_310_400, reason: 'Sandbox did not answer in time', source: 'intake', created_at: '2026-12-11T07:51:00', user: 'Anna' },
+]
+const notifications: Doc[] = [{ time: '2026-12-11T08:02:00', recipient: 'anna@example.org', subject: 'Confirm your identity', body: 'Hi Anna,\n\nthe code to register your new authenticator is: 492 118\n\nIt is valid for 5 minutes.' }]
 const pictures = new Map<string, string>()
 const blobs = new Map<string, Blob>()
 
@@ -79,6 +88,12 @@ const docs: Doc[] = [
   sample('Mietvertrag Garage', 'Garagen Krause GbR', 'Mietvertrag Garage Musterstraße 4\nMiete 60,00 EUR monatlich\nKündigung drei Monate zum Monatsende', { amount: 60, tags: ['Haus', 'Auto'], type: 'contract', space: 's-home', date: '2025-04-01' }),
   sample('Rechnung Schrauben M6', 'Würth', 'Rechnung RE-77821\nSchrauben M6 x 30, 500 Stück\nGesamtbetrag 89,40 EUR', { amount: 89.4, tags: ['paid'], space: 's-firm', date: '2026-12-05', src: 'erp' }),
 ]
+
+{
+  const tuv = docs.find(d => d.title === 'TÜV Bericht')!, hdi = docs[0]
+  proposals.push({ id: 'p1', command: 'document.delete', payload: { id: tuv.id }, actor: 'agent (claude)', created_at: '2026-12-11T09:30:00', status: 'open', document_id: tuv.id, document_title: tuv.title })
+  proposals.push({ id: 'p2', command: 'document.tag', payload: { id: hdi.id, add: ['Versicherung', 'tax'] }, actor: 'agent (claude)', created_at: '2026-12-11T09:31:00', status: 'open', document_id: hdi.id, document_title: hdi.title })
+}
 
 function pagePicture(d: Doc): string {
   const key = d.id
@@ -120,17 +135,21 @@ function list(q: URLSearchParams) {
   let out = docs.filter(d => visible(d) && (q.get('trash') === 'true' || q.get('trash') === '1' ? d.deleted_at : !d.deleted_at))
   if (q.get('status')) out = out.filter(d => d.status === q.get('status'))
   if (q.get('correspondent')) out = out.filter(d => d.correspondent === q.get('correspondent'))
+  if (q.get('doc_type')) out = out.filter(d => d.doc_type === q.get('doc_type'))
   if (q.get('todo') === 'true') out = out.filter(d => d.tags.some((t: Tag) => t.name === 'todo'))
   out = out.filter(d => want.every(w => d.tags.some((t: Tag) => t.name.toLowerCase() === w.toLowerCase())))
   out = out.filter(d => words.every(w => `${d.title} ${d.text} ${d.correspondent} ${d.tags.map((t: Tag) => t.name).join(' ')}`.toLowerCase().includes(w)))
-  return { total: out.length, items: out.map(d => ({ ...summary(d), snippet: words.length ? String(d.text).split('\n').find((l: string) => words.some(w => l.toLowerCase().includes(w))) ?? null : null })) }
+  const offset = Number(q.get('offset') ?? 0), limit = Number(q.get('limit') ?? 200)
+  const total = out.length
+  out = out.slice(offset, offset + limit)
+  return { total, items: out.map(d => ({ ...summary(d), snippet: words.length ? String(d.text).split('\n').find((l: string) => words.some(w => l.toLowerCase().includes(w))) ?? null : null })) }
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const counts = () => {
   const live = docs.filter(d => visible(d) && !d.deleted_at)
   return { documents: live.length, stack: live.filter(d => d.status === 'inbox').length, tasks: live.filter(d => d.tags.some((t: Tag) => t.name === 'todo')).length,
-    trash: docs.filter(d => d.deleted_at).length, proposals: proposals.length, quarantine: 0,
+    trash: docs.filter(d => d.deleted_at).length, proposals: proposals.length, quarantine: held.length,
     bytes: 1_840_000 + live.length * 312_000, disk_free: 118_400_000_000 }
 }
 
@@ -147,6 +166,54 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   const b = (body ?? {}) as Doc
   let m: RegExpMatchArray | null
   if (path === '/me') return json({ ...ME, spaces: SPACES })
+  // --- sign-in, passwords, people, quarantine, sign-in messages (contract B, H, W5) ---
+  if (path === '/auth/login') return new Response(null, { status: 204 })
+  if (path === '/auth/logout') return json({ ok: true, redirect: location.href.split('#')[0] })
+  if (path === '/network') { if (method === 'POST') network.allow_internal = !!b.allow_internal; return json(network) }
+  if (path === '/notify/calendar/renew') { calendarCode = uid().slice(0, 8); return json({ calendar_url: `${location.origin}/calendar/${calendarCode}.ics` }) }
+  if (path === '/account/password') {
+    if (String(b.new ?? '').length < 10) return json({ detail: 'The new password needs at least 10 characters.', code: 'weak_password' }, 400)
+    ME.must_change_password = false
+    return new Response(null, { status: 204 })
+  }
+  if ((m = path.match(/^\/users\/([^/]+)\/password-reset$/))) {
+    if (b.admin_password === 'wrong') return json({ detail: 'The password is not right.', code: 'bad_password' }, 403)
+    const u = USERS.find(x => x.id === m![1]); if (u) u.must_change_password = true
+    return json({ one_time_password: `demo-${Math.random().toString(36).slice(2, 8)}-${Math.random().toString(36).slice(2, 6)}` })
+  }
+  if (path === '/users' && method === 'GET') return json({ items: USERS })
+  if (path === '/users' && method === 'POST') {
+    const u = USERS.find(x => x.id === b.id)
+    if (u) Object.assign(u, { name: b.name, login: b.login, is_admin: b.is_admin, active: b.active })
+    else USERS.push({ id: uid(), name: b.name, login: b.login, email: b.email ?? null, is_admin: false, active: true, has_password: !!b.password, must_change_password: !!b.password })
+    return json(u ?? USERS[USERS.length - 1])
+  }
+  if ((m = path.match(/^\/spaces\/([^/]+)\/members$/))) {
+    const sp = SPACES.find(x => x.id === m![1])
+    if (sp && b.access === 'none') sp.members = sp.members.filter(x => x.user_id !== b.user_id)
+    else if (sp) sp.members.push({ user_id: b.user_id, name: USERS.find(u => u.id === b.user_id)?.name ?? b.user_id, access: b.access })
+    return json({ ok: true })
+  }
+  if (path === '/quarantine') return json({ items: held })
+  if ((m = path.match(/^\/quarantine\/([^/]+)\/(release|discard)$/))) {
+    const i = held.findIndex(x => x.id === m![1])
+    if (i < 0) return json({ detail: 'Not found' }, 404)
+    const [h] = held.splice(i, 1)
+    if (m[2] === 'discard') return new Response(null, { status: 204 })
+    const d = sample(h.filename, '', '(Demo: released from quarantine)', { status: 'inbox', source: h.source, type: null, created: now() })
+    docs.unshift(d)
+    return json({ document_id: d.id })
+  }
+  if (path === '/auth/notifications') return json(notifications)
+  if ((m = path.match(/^\/proposals\/([^/]+)\/decide$/))) {
+    const i = proposals.findIndex(x => x.id === m![1])
+    if (i < 0) return json({ detail: 'Not found' }, 404)
+    const [p] = proposals.splice(i, 1)
+    const d = docs.find(x => x.id === p.document_id)
+    if (b.accept && d && p.command === 'document.delete') d.deleted_at = now()
+    if (b.accept && d && p.command === 'document.tag') addTags(d, p.payload.add ?? [], null, 'ai')
+    return json({ ok: true })
+  }
   const notHere = () => json({ detail: 'Not available in the demo.' }, 400)
   // --- newer pages: AI, agent, accounts, paper (read-only sample data) ---
   if (path === '/ai' && method === 'GET') {
@@ -239,7 +306,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/workflows' && method === 'GET') return json({ items: workflows })
   if (path === '/workflows' && method === 'POST') { const i = workflows.findIndex(w => w.id === b.id); const w = { ...b, id: b.id ?? uid() }; if (i >= 0) workflows[i] = w; else workflows.push(w); return json(w) }
   if ((m = path.match(/^\/workflows\/([^/]+)$/))) { workflows.splice(workflows.findIndex(w => w.id === m![1]), 1); return json({ ok: true }) }
-  if (path === '/notify/channels' && method === 'GET') return json({ items: channels, calendar_url: `${location.origin}/calendar/demo.ics`, vapid_public_key: '', available: ['mail', 'push', 'ntfy', 'webhook'] })
+  if (path === '/notify/channels' && method === 'GET') return json({ items: channels, calendar_url: `${location.origin}/calendar/${calendarCode}.ics`, calendar_expires: '2027-12-11', vapid_public_key: '', available: ['mail', 'push', 'ntfy', 'webhook'] })
   if (path === '/notify/channels' && method === 'POST') {
     const c = channels.find(x => x.id === b.id)
     if (c) Object.assign(c, { ...b, config: c.config }); else channels.push({ id: uid(), name: b.name ?? b.kind, minimal: ['telegram', 'whatsapp', 'ntfy', 'webhook'].includes(b.kind), enabled: true, external: ['telegram', 'whatsapp', 'ntfy', 'webhook'].includes(b.kind), ...b })
@@ -259,10 +326,9 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     const answer = hits.length ? `Demo without a language model. Matching: ${hits.map((d, i) => `${d.title}${d.due_date ? `, due ${d.due_date}` : ''}${d.amount ? `, ${d.amount} EUR` : ''} [${i + 1}]`).join('; ')}.` : 'Nothing matching found.'
     return json({ answer, model: true, sources: hits.map((d, i) => ({ n: i + 1, id: d.id, title: d.title, snippet: String(d.text).split('\n')[1] })) })
   }
-  if (path === '/mailboxes') return json(method === 'GET' ? { items: [] } : { detail: 'The demo connects no mailboxes.' }, method === 'GET' ? 200 : 400)
+  if (path === '/mailboxes') return json(method === 'GET' ? { items: [{ id: 'mb1', name: 'Belege', host: 'imap.example.org', port: 143, security: 'starttls', username: 'kristian', has_password: true, folder: 'INBOX/Belege', only_keyword: null, interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false, last_run_at: null, last_error: null }] } : { detail: 'The demo connects no mailboxes.' }, method === 'GET' ? 200 : 400)
   if (path === '/sources') return json(method === 'GET' ? { items: [] } : { detail: 'The demo connects no folders.' }, method === 'GET' ? 200 : 400)
   if (path === '/audit') return json({ items: [{ id: 2, at: '2026-12-11T09:12:00', actor: 'kristian', action: 'update', document_id: null, detail: {} }, { id: 1, at: '2026-12-11T08:40:00', actor: 'mail', action: 'create', document_id: null, detail: {} }], chain_ok: true })
-  if (path === '/users') return json({ items: [{ id: 'u-me', name: 'Kristian', login: 'me', is_admin: true, active: true, has_password: false }, { id: 'u-anna', name: 'Anna', login: 'anna', is_admin: false, active: true, has_password: true }] })
   if (path === '/backups') return json(method === 'GET' ? { items: [
     { name: '2026-12-11_023000_diff', documents: docs.length, size_bytes: 410_000, kind: 'differential', base: '2026-12-07_023000_full', scheduled: true, problems: [] },
     { name: '2026-12-10_184212_vor Update', documents: docs.length, size_bytes: 2_380_000, kind: 'full', scheduled: false, problems: [] },
@@ -277,11 +343,8 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/import/found') return json({ import_dir: '/import', items: [{ path: '/import/paperless', kind: 'paperless_export', label: 'Paperless-ngx export: paperless' }, { path: '/import/papra', kind: 'papra_data', label: 'Papra data folder: papra' }] })
   if (path === '/import/check') return json({ ok: true, label: 'Paperless-ngx export', summary: { documents: 1284, tags: 37, correspondents: 112, types: 9 } })
   if (path === '/import') return json(method === 'GET' ? { state: 'idle', label: '', total: 0, new: 0, skipped: 0, errors: [], message: '' } : { detail: 'Not available in the demo.' }, method === 'GET' ? 200 : 400)
-  if (path === '/account/2fa') return json({ required: false, auth: 'local', recovery_left: 9, items: [
-    { id: 'f1', kind: 'passkey', name: 'iPhone', created_at: '2026-12-08T19:02:00', last_used_at: '2026-12-11T08:14:00' },
-    { id: 'f2', kind: 'totp', name: 'Authenticator', created_at: '2026-12-08T19:05:00', last_used_at: null }] })
   if (path.endsWith('/verify')) return json({ ok: true, problems: [] })
-  if (path === '/entities' || path.includes('/members')) return json({ detail: 'Not available in the demo.' }, 400)
+  if (path === '/entities') return json({ detail: 'Not available in the demo.' }, 400)
   return json({ detail: `Demo: ${method} ${path} not mocked` }, 404)
 }
 
@@ -313,6 +376,7 @@ export function install() {
     const path = url.pathname.slice(i + 7)
     const method = (init?.method ?? 'GET').toUpperCase()
     await new Promise(r => setTimeout(r, 120))
+    if (!navigator.onLine) throw new TypeError('Failed to fetch')  // like a real request without network
     if (init?.body instanceof FormData) {
       if (path === '/capture' || path === '/documents/upload') return store(init.body, path === '/capture')
       return json({ detail: 'Not available in the demo (statements and lists are imported by the server).' }, 400)

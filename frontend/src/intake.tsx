@@ -1,11 +1,15 @@
 // The intake app: the scanner of Docs on the intake port, for one person (the code in the address). It can only send:
-// no documents, no search, no settings. Scans made offline wait in the queue and go up when the phone is online.
+// no documents, no search, no settings. Scans made while the network is gone wait on the phone (as long as the page
+// is open) and go up when it is back; the list of waiting scans shows what has not arrived and why.
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flush, setTarget } from './capture/queue'
+import { http } from './lib/http'
 import { initI18n, t } from './i18n'
 import { CapturePage } from './pages/Capture'
-import { Toasts, toast } from './ui'
+import { DialogHost } from './components/Dialog'
+import { Toasts } from './components/Toasts'
+import { toast } from './lib/toast'
 import './styles.css'
 
 const base = location.pathname.replace(/\/+$/, '')
@@ -14,8 +18,9 @@ setTarget(`${base}/capture`)
 function Intake() {
   const [who, setWho] = useState('')
   useEffect(() => {
-    fetch(`${base}/who`).then(r => r.json()).then(j => setWho(j.name ?? '')).catch(() => undefined)
-    const up = () => flush().then(n => { if (n) toast(t('uploaded', n)) }).catch(() => undefined)
+    document.title = `${t('intakeApp')} · Docs`
+    http.get<{ name?: string }>(`${base}/who`, undefined, { auth: false }).then(j => setWho(j.name ?? '')).catch(() => undefined)
+    const up = () => flush().then(r => { if (r.sent) toast(t('uploaded', r.sent)) }).catch(() => undefined)
     up()
     window.addEventListener('online', up)
     return () => window.removeEventListener('online', up)
@@ -23,7 +28,8 @@ function Intake() {
   return (
     <div className="intake">
       <header className="top"><span className="brand">Docs · {t('intakeApp')}</span><span className="muted small">{who}</span></header>
-      <main className="main"><CapturePage keepDefault={true} /><p className="small muted">{t('intakeHint')}</p></main>
+      <main className="main" id="main"><CapturePage keepDefault={true} /><p className="small muted">{t('intakeHint')}</p></main>
+      <DialogHost />
       <Toasts />
     </div>
   )

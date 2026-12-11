@@ -1,53 +1,62 @@
-import { useCallback, useEffect, useState } from 'react'
-import { NavLink, Route, Routes, useNavigate, useSearchParams, useLocation, Navigate } from 'react-router-dom'
+// The shell: top bar (search, upload), sidebar (desktop) or bottom bar with "More" (phone), the routes, messages.
+// A lost connection shows a banner above the page instead of replacing it, so open forms and a scan in progress stay;
+// an expired session shows the sign-in over the page and the requests that failed are repeated afterwards.
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { NavLink, Route, Routes, useLocation, useNavigate, useSearchParams, Navigate } from 'react-router-dom'
 import { api, type Info } from './api'
 import { fmtBytes, t, useLang, type Key } from './i18n'
-import { flush, pending, setFallback } from './capture/queue'
-import { Toasts, toast } from './ui'
+import { flush, setFallback, usePending } from './capture/queue'
+import { ApiError, http } from './lib/http'
+import { changed, useChanged } from './lib/events'
+import { useStored } from './lib/hooks'
+import { gatePassed, loadMe, useGate, useReachable } from './lib/session'
+import { toast, toastError } from './lib/toast'
+import { Dialog, DialogHost } from './components/Dialog'
+import { ErrorBoundary, NotFound } from './components/Load'
+import { ForcedPassword, Login } from './components/Auth'
+import { Toasts } from './components/Toasts'
 import { StackPage } from './pages/Stack'
 import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
-import { SettingsPage } from './pages/Settings'
-import { ContractsPage } from './pages/Contracts'
 import { TasksPage } from './pages/Tasks'
-import { HelpPage } from './pages/Help'
-import { CapturePage } from './pages/Capture'
-import { SecondStep } from './pages/SecondFactor'
 
-export { changed } from './ui'
-import { changed } from './ui'
+// Loaded when first opened: the scanner (with the PDF library), settings, contracts & accounts, help.
+const CapturePage = lazy(() => import('./pages/Capture').then(m => ({ default: m.CapturePage })))
+const SettingsPage = lazy(() => import('./pages/Settings').then(m => ({ default: m.SettingsPage })))
+const ContractsPage = lazy(() => import('./pages/Contracts').then(m => ({ default: m.ContractsPage })))
+const HelpPage = lazy(() => import('./pages/Help').then(m => ({ default: m.HelpPage })))
 
-export function useInfo() {
+function useInfo() {
   const [info, setInfo] = useState<Info | null>(null)
-  const reload = useCallback(() => { api.info().then(setInfo).catch(() => setInfo(null)) }, [])
-  useEffect(() => {
-    reload()
-    window.addEventListener('docs:changed', reload)
-    return () => window.removeEventListener('docs:changed', reload)
-  }, [reload])
+  const reload = useCallback(() => { api.info().then(setInfo).catch(() => undefined) }, [])
+  useEffect(reload, [reload])
+  useChanged(reload, ['counts', 'docs'])
   return info
 }
 
 const onScan = () => location.pathname.startsWith('/scan') || location.hash.startsWith('#/scan')
 
+/** Files onto the stack (button, drag and drop, "Open with", the phone's "More"). */
+async function uploadFiles(files: File[]) {
+  if (!files.length) return
+  toast(t('uploading'))
+  try {
+    const r = await api.upload(files)
+    if (r.added.length) toast(t('uploaded', r.added.length))
+    if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? `${t('quarantinedFile')} – ` : ''}${e.message}`).join('; ')}`)
+    changed('docs', 'counts')
+  } catch (e) { toastError(e) }
+}
+
 function UploadButton() {
   const [over, setOver] = useState(false)
-  const send = async (files: File[]) => {
-    if (!files.length) return
-    toast(t('uploading'))
-    try {
-      const r = await api.upload(files)
-      toast(t('uploaded', r.added.length) + (r.errors.length ? ` · ${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.message}`).join('; ')}` : ''))
-      changed()
-    } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
-  }
   useEffect(() => {
     const onDrag = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files') && !onScan()) { e.preventDefault(); setOver(true) } }
     const onLeave = (e: DragEvent) => { if (!e.relatedTarget) setOver(false) }
     const onDrop = (e: DragEvent) => {
       setOver(false)
       if (onScan()) return
-      if (e.dataTransfer?.files.length) { e.preventDefault(); send([...e.dataTransfer.files]) }
+      if (e.dataTransfer?.files.length) { e.preventDefault(); uploadFiles([...e.dataTransfer.files]) }
     }
     window.addEventListener('dragover', onDrag); window.addEventListener('dragleave', onLeave); window.addEventListener('drop', onDrop)
     return () => { window.removeEventListener('dragover', onDrag); window.removeEventListener('dragleave', onLeave); window.removeEventListener('drop', onDrop) }
@@ -56,7 +65,7 @@ function UploadButton() {
     <>
       <label className="btn primary upload" title={t('uploadHint')}>
         {t('upload')}
-        <input type="file" multiple hidden onChange={e => { send([...(e.target.files ?? [])]); e.target.value = '' }} />
+        <input type="file" multiple className="sr-only" onChange={e => { uploadFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
       </label>
       {over && <div className="dropzone">{t('dropHere')}</div>}
     </>
@@ -74,52 +83,21 @@ function SearchBox() {
   )
 }
 
-const MORE: [string, Key, string][] = [
-  ['/accounts', 'contractsNav', 'M3 10h18M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18M12 3l9 5H3z'],
-  ['/settings', 'settings', 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z'],
-  ['/help', 'help', 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01']]
-
 const Icon = ({ d, size = 22 }: { d: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 
 // Symbols of the main menu (sidebar and phone bar share them).
 const ICON = {
   stack: 'M4 7h16v13H4zM7 3h10', documents: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4', tasks: 'M4 7h16M4 12h16M4 17h10',
-  contracts: MORE[0][2], scan: 'M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0', settings: MORE[1][2], help: MORE[2][2],
+  contracts: 'M3 10h18M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18M12 3l9 5H3z', scan: 'M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0',
+  settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z',
+  help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01',
   info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01', collapse: 'M15 6l-6 6 6 6', expand: 'M9 6l6 6-6 6',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', waiting: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
 }
+const MORE: [string, Key, string][] = [['/accounts', 'contractsNav', ICON.contracts], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
 
-function Login({ onDone }: { onDone: () => void }) {
-  const [login, setLogin] = useState('')
-  const [password, setPassword] = useState('')
-  const [err, setErr] = useState('')
-  const [second, setSecond] = useState<{ passkey: boolean; code: boolean; setup: boolean } | null>(null)
-  if (second) return (
-    <div className="card col" style={{ maxWidth: 420, margin: '12vh auto' }}>
-      <h1>Docs</h1>
-      <SecondStep {...second} onDone={onDone} />
-    </div>
-  )
-  return (
-    <form className="card col" style={{ maxWidth: 360, margin: '15vh auto' }} onSubmit={async e => {
-      e.preventDefault()
-      const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login, password }) })
-      const j = await r.json().catch(() => ({}))
-      if (!r.ok) setErr(j.detail ?? r.statusText)
-      else if (j.second_factor) setSecond({ ...j.second_factor, setup: !!j.setup_required })
-      else onDone()
-    }}>
-      <h1>Docs</h1>
-      <label className="f">{t('user')}<input className="field" autoComplete="username" value={login} onChange={e => setLogin(e.target.value)} /></label>
-      <label className="f">{t('password')}<input className="field" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
-      {err && <div className="warn">{err}</div>}
-      <button className="btn primary">{t('signIn')}</button>
-    </form>
-  )
-}
-
-
-// Docs at home is reached over the VPN; on the road without it the installed app still opens. Then it says so and
-// offers scanning: scans go over the personal intake link (remembered on the device), else they wait in the queue.
+// Docs at home is reached over the VPN; on the road without it the installed app still opens. Then a banner says so,
+// scans go over the personal intake link (remembered on the device), else they wait in the queue.
 const INTAKE_KEY = 'docs.intakeLink'
 const rememberedIntake = (): string | null => { try { return localStorage.getItem(INTAKE_KEY) } catch { return null } }
 function remember(link: string | null) {
@@ -127,97 +105,128 @@ function remember(link: string | null) {
   setFallback(link ? `${link}/capture` : null)
 }
 
-async function probe(): Promise<'ok' | 'login' | 'offline'> {
-  try {
-    const r = await fetch('/api/v1/me', { cache: 'no-store', signal: AbortSignal.timeout(6000) })
-    return r.status === 401 ? 'login' : 'ok'
-  } catch {
-    return 'offline'
-  }
-}
+type Boot = 'ok' | 'login' | 'password' | null
 
 export default function App() {
-  const [state, setState] = useState<'ok' | 'login' | 'offline' | null>(null)
-  const check = useCallback(() => { probe().then(setState) }, [])
-  useEffect(() => {
-    remember(rememberedIntake())
-    check()
-    const gone = () => setState('offline')
-    const back = () => { if (document.visibilityState === 'visible') check() }
-    window.addEventListener('online', check)
-    window.addEventListener('offline', gone)
-    document.addEventListener('visibilitychange', back)
-    return () => { window.removeEventListener('online', check); window.removeEventListener('offline', gone); document.removeEventListener('visibilitychange', back) }
-  }, [check])
-  if (state === null) return null
-  if (state === 'offline') return <Unreachable onRetry={check} />
-  if (state === 'login') return <><Login onDone={() => setState('ok')} /><Toasts /></>
+  const [boot, setBoot] = useState<Boot>(null)
+  const share = new URLSearchParams(location.search).get('share') === 'login'
+  const start = useCallback(() => {
+    loadMe().then(m => setBoot(m.must_change_password ? 'password' : 'ok'))
+      .catch(e => setBoot(e instanceof ApiError && e.status === 401 ? 'login' : 'ok'))  // no answer: the app opens with the banner
+  }, [])
+  useEffect(() => { remember(rememberedIntake()); start() }, [start])
+  if (boot === null) return null
+  if (boot === 'login') return (
+    <main className="auth-page" id="main">
+      <Login share={share} onDone={() => {
+        if (share) { history.replaceState(null, '', location.pathname); toast(t('shareAgain')) }
+        start()
+      }} />
+      <Toasts />
+    </main>
+  )
+  if (boot === 'password') return <main className="auth-page" id="main"><ForcedPassword onDone={() => { toast(t('saved')); start() }} /><Toasts /></main>
   return <Shell />
 }
 
-function Unreachable({ onRetry }: { onRetry: () => void }) {
-  const link = rememberedIntake()
-  const host = link ? new URL(link).host : ''
-  useEffect(() => { flush().then(n => { if (n) toast(t('sent')) }).catch(() => {}) }, [])  // waiting scans: over the intake now
+/** Sign-in or new password over the current page; the requests that waited run again afterwards. */
+function Gate() {
+  const gate = useGate()
+  if (!gate) return null
+  const done = () => { loadMe().catch(() => undefined).finally(gatePassed) }
   return (
-    <div className="unreachable">
-      <header className="top"><span className="brand">Docs</span></header>
-      <div className="card unreachable-note" role="status">
-        <b>{t('offlineTitle')}</b>
-        <span>{t('offlineVpn')}</span>
-        <span className="small muted">{link ? t('offlineIntake', host) : t('offlineQueue')}</span>
-        <button className="btn" onClick={onRetry}>{t('retry')}</button>
-      </div>
-      <main className="main"><CapturePage keepDefault={true} /></main>
-      <Toasts />
+    <Dialog label={gate === 'login' ? t('signIn') : t('passwordForcedTitle')} onClose={() => undefined} closable={false} className="gate">
+      <p className="small muted" style={{ margin: '0 0 8px' }}>{gate === 'login' ? t('sessionExpired') : ''}</p>
+      {gate === 'login' ? <Login onDone={done} /> : <ForcedPassword onDone={done} />}
+    </Dialog>
+  )
+}
+
+function OfflineBanner() {
+  const reachable = useReachable()
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const on = () => { setOnline(true); loadMe().catch(() => undefined) }
+    const off = () => setOnline(false)
+    window.addEventListener('online', on); window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+  const was = useRef(true)
+  useEffect(() => {
+    // Back again: waiting scans go up, and the open page reloads what it shows.
+    if (reachable && online && !was.current) { flush().then(r => { if (r.sent) toast(t('sent')) }).catch(() => undefined); changed() }
+    was.current = reachable && online
+  }, [reachable, online])
+  if (reachable && online) return null
+  const link = rememberedIntake()
+  let host = ''
+  try { host = link ? new URL(link).host : '' } catch { /* not a URL */ }
+  return (
+    <div className="offline-banner" role="status">
+      <b>{t('offlineTitle')}</b>
+      <span>{t('offlineVpn')} {link ? t('offlineIntake', host) : t('offlineQueue')}</span>
+      <button className="btn sm" onClick={() => { loadMe().catch(() => undefined) }}>{t('retry')}</button>
     </div>
   )
 }
 
+const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/accounts/, 'contractsNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/help/, 'help']]
+
 function Shell() {
-  const lang = useLang()
+  useLang()  // a new language re-renders everything; nothing is remounted, so open input stays
   const info = useInfo()
-  const [waiting, setWaiting] = useState(0)
+  const waiting = usePending()
+  const nav = useNavigate()
+  const here = useLocation().pathname
+  const [more, setMore] = useState(false)
+  const moreActive = MORE.some(([to]) => here.startsWith(to))
+  const [showInfo, setShowInfo] = useStored('docs.statusLines')
+  const [narrow, setNarrow] = useStored('docs.sideCollapsed')
+  const mainRef = useRef<HTMLElement>(null)
+  const first = useRef(true)
   useEffect(() => {
-    const sync = () => flush().then(n => { if (n) { toast(t('sent')); changed() } }).catch(() => {}).finally(() => pending().then(p => setWaiting(p.length)).catch(() => {}))
+    const sync = () => { flush().then(r => { if (r.sent) { toast(t('sent')); changed('docs', 'counts') } }).catch(() => undefined) }
     sync()
     window.addEventListener('online', sync)
-    window.addEventListener('docs:queued', sync)
-    return () => { window.removeEventListener('online', sync); window.removeEventListener('docs:queued', sync) }
+    return () => window.removeEventListener('online', sync)
   }, [])
   useEffect(() => {
     // Files opened with Docs from the file explorer ("Open with", installed app): onto the stack.
     const lq = (window as unknown as { launchQueue?: { setConsumer: (f: (p: { files?: { getFile: () => Promise<File> }[] }) => void) => void } }).launchQueue
-    lq?.setConsumer(async params => {
-      const files = await Promise.all((params.files ?? []).map(h => h.getFile()))
-      if (!files.length) return
-      try { const r = await api.upload(files); toast(t('uploaded', r.added.length)); changed() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
-    })
+    lq?.setConsumer(async params => { uploadFiles(await Promise.all((params.files ?? []).map(h => h.getFile()))) })
   }, [])
-  useEffect(() => { fetch('/api/v1/intake-link').then(r => (r.ok ? r.json() : null)).then(j => { if (j) remember(j.link ?? null) }).catch(() => {}) }, [])
+  useEffect(() => { http.get<{ link?: string | null }>('/intake-link').then(j => remember(j?.link ?? null)).catch(() => undefined) }, [])
+  useEffect(() => {
+    // A new page: the tab title says where one is, and the focus moves to its heading (screen readers announce it).
+    const k = TITLE.find(([re]) => re.test(here))?.[1]
+    if (k) document.title = `${t(k)} · Docs`
+    if (first.current) { first.current = false; return }
+    setMore(false)
+    const id = setTimeout(() => {
+      const main = mainRef.current
+      if (!main || main.contains(document.activeElement) && document.activeElement !== main) return
+      const h = main.querySelector<HTMLElement>('h1')
+      if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) } else main.focus({ preventScroll: true })
+    }, 60)
+    return () => clearTimeout(id)
+  }, [here])
   const c = info?.counts ?? {}
-  const [more, setMore] = useState(false)
-  const here = useLocation().pathname
-  const moreActive = MORE.some(([to]) => here.startsWith(to))
-  const [showInfo, setShowInfoState] = useState(() => { try { return localStorage.getItem('docs.statusLines') === '1' } catch { return false } })
-  const setShowInfo = (v: boolean) => { setShowInfoState(v); try { localStorage.setItem('docs.statusLines', v ? '1' : '0') } catch { /* private mode */ } }
-  const [narrow, setNarrowState] = useState(() => { try { return localStorage.getItem('docs.sideCollapsed') === '1' } catch { return false } })
-  const setNarrow = (v: boolean) => { setNarrowState(v); try { localStorage.setItem('docs.sideCollapsed', v ? '1' : '0') } catch { /* private mode */ } }
-  const nav: [string, string, string, number?][] = [
+  const items: [string, string, string, number?][] = [
     ['/', t('stack'), ICON.stack, c.stack], ['/documents', t('documents'), ICON.documents], ['/tasks', t('tasks'), ICON.tasks, (c.tasks ?? 0) + (c.proposals ?? 0)],
-    ['/accounts', t('contractsNav'), ICON.contracts], ['/scan', t('scan'), ICON.scan],
+    ['/accounts', t('contractsNav'), ICON.contracts], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
   ]
   return (
-    <div className={`app ${narrow ? 'narrow' : ''}`} key={lang}>
+    <div className={`app ${narrow ? 'narrow' : ''}`}>
+      <a className="skip" href="#main" onClick={e => { e.preventDefault(); mainRef.current?.focus() }}>{t('skipToContent')}</a>
       <header className="top">
         <NavLink to="/" className="brand">Docs</NavLink>
         <SearchBox />
         <UploadButton />
       </header>
-      <nav className="side" aria-label="main">
-        {nav.map(([to, label, icon, n]) => (
+      <nav className="side" aria-label={t('mainMenu')}>
+        {items.map(([to, label, icon, n]) => (
           <NavLink key={to} to={to} end={to === '/'} title={narrow ? label : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
-            <Icon d={icon} size={21} /><span className="label">{label}</span>{n ? <b className="badge">{n}</b> : null}
+            <Icon d={icon} size={21} /><span className="label">{label}</span>{n ? <b className="badge" aria-label={String(n)}>{n}</b> : null}
           </NavLink>
         ))}
         <div className="side-bottom">
@@ -238,48 +247,67 @@ function Shell() {
             <div>{t('embeddings')}: {info.ocr.embeddings ? info.ocr.embed_name || t('on') : t('off')}</div>
             <div>{t('count', c.documents ?? 0)} · {fmtBytes(c.bytes ?? 0)}</div>
             {c.disk_free != null && <div>{t('diskFree', fmtBytes(c.disk_free))}</div>}
+            {!!c.quarantine && <div className="warn">{t('quarantineCount', c.quarantine)}</div>}
             <div><a href="/docs" target="_blank" rel="noreferrer">{t('api')}</a> · v{info.version}</div>
           </>}
-          {waiting > 0 && <div className="warn">{t('queueWaiting', waiting)}</div>}
+          {waiting.length > 0 && !narrow && <NavLink to="/scan" className="warn">{t('queueWaiting', waiting.length)}</NavLink>}
         </div>
         <button type="button" className="side-toggle" aria-label={narrow ? t('sideExpand') : t('sideCollapse')} title={narrow ? t('sideExpand') : t('sideCollapse')} onClick={() => setNarrow(!narrow)}>
           <Icon d={narrow ? ICON.expand : ICON.collapse} size={21} /><span className="label">{t('sideCollapse')}</span>
         </button>
       </nav>
-      <main className="main">
-        <Routes>
-          <Route path="/" element={<StackPage />} />
-          <Route path="/documents" element={<DocumentsPage />} />
-          <Route path="/documents/:id" element={<DocumentPage />} />
-          <Route path="/tags" element={<Navigate to="/documents" replace />} />
-          <Route path="/help" element={<HelpPage />} />
-          <Route path="/help/:topic" element={<HelpPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/settings/:tab" element={<SettingsPage />} />
-          <Route path="/tasks" element={<TasksPage />} />
-          <Route path="/ask" element={<Navigate to="/documents" replace />} />
-          <Route path="/accounts" element={<ContractsPage />} />
-          <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
-          <Route path="/sources" element={<Navigate to="/settings/sources" replace />} />
-        </Routes>
+      <main className="main" id="main" ref={mainRef} tabIndex={-1}>
+        <OfflineBanner />
+        <ErrorBoundary key={here}>
+          <Suspense fallback={<p className="muted loading" role="status">{t('loading')}</p>}>
+            <Routes>
+              <Route path="/" element={<StackPage />} />
+              <Route path="/documents" element={<DocumentsPage />} />
+              <Route path="/documents/:id" element={<DocumentPage />} />
+              <Route path="/tags" element={<Navigate to="/documents" replace />} />
+              <Route path="/help" element={<HelpPage />} />
+              <Route path="/help/:topic" element={<HelpPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/settings/:tab" element={<SettingsPage />} />
+              <Route path="/tasks" element={<TasksPage />} />
+              <Route path="/ask" element={<Navigate to="/documents" replace />} />
+              <Route path="/accounts" element={<ContractsPage />} />
+              <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
+              <Route path="/sources" element={<Navigate to="/settings/sources" replace />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
       </main>
-      <nav className="bottom" aria-label="mobile">
+      <nav className="bottom" aria-label={t('phoneMenu')}>
         <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.stack} />{t('stack')}</NavLink>
         <NavLink to="/documents" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.documents} />{t('documents')}</NavLink>
-        <NavLink to="/scan" className="scan" aria-label={t('scan')}><Icon d={ICON.scan} /></NavLink>
+        <NavLink to="/scan" className="scan" aria-label={waiting.length ? `${t('scan')} · ${t('queueWaiting', waiting.length)}` : t('scan')}>
+          <Icon d={ICON.scan} />{waiting.length > 0 && <b className="badge scan-badge" aria-hidden="true">{waiting.length}</b>}
+        </NavLink>
         <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.tasks} />{t('tasks')}</NavLink>
-        <button className={`more-btn ${moreActive ? 'active' : ''}`} aria-expanded={more} onClick={() => setMore(!more)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" />{t('more')}</button>
+        <button className={`more-btn ${moreActive ? 'active' : ''}`} aria-expanded={more} aria-haspopup="dialog" onClick={() => setMore(!more)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" />{t('more')}</button>
       </nav>
       {more && (
-        <div className="sheet-bg more" onClick={() => setMore(false)}>
-          <nav className="sheet" aria-label={t('more')} onClick={e => e.stopPropagation()}>
+        <Dialog label={t('more')} onClose={() => setMore(false)} className="sheet-dlg">
+          <nav className="sheet" aria-label={t('more')}>
             {MORE.map(([to, label, d]) => (
               <NavLink key={to} to={to} onClick={() => setMore(false)} className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={d} /><span>{t(label)}</span></NavLink>
             ))}
+            <label className="sheet-item">
+              <Icon d={ICON.upload} /><span>{t('uploadFiles')}</span>
+              <input type="file" multiple className="sr-only" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; setMore(false); uploadFiles(f) }} />
+            </label>
+            {waiting.length > 0 && (
+              <button type="button" className="sheet-item warn" onClick={() => { setMore(false); nav('/scan') }}><Icon d={ICON.waiting} /><span>{t('queueWaiting', waiting.length)}</span></button>
+            )}
           </nav>
-        </div>
+        </Dialog>
       )}
+      <Gate />
+      <DialogHost />
       <Toasts />
     </div>
   )
 }
+

@@ -1,0 +1,47 @@
+// Names and small helpers around documents that several pages need.
+import type { Tag } from '../api'
+import { fmtDate as i18nDate, t, tMaybe, type Key } from '../i18n'
+
+export const fmtDate = (d?: string | null) => i18nDate(d)
+
+/** Status tags in the chosen language, own tags as named. */
+export const tagLabel = (x: Pick<Tag, 'kind' | 'name'>) => (x.kind === 'status' ? tMaybe(`st_${x.name}`) ?? x.name : x.name)
+
+/** Tags by group: status first, then the own groups, "Tags" for those without a group. */
+export function groupTags<T extends Pick<Tag, 'kind'> & { group?: string | null }>(tags: T[]): [string, T[]][] {
+  const g = new Map<string, T[]>()
+  for (const x of tags) {
+    const k = x.kind === 'status' ? t('statusGroup') : x.group || t('labels')
+    g.set(k, [...(g.get(k) ?? []), x])
+  }
+  return [...g.entries()]
+}
+
+/** Names of the workflows Docs ships, in the chosen language while nobody renamed them. */
+const WF_TEMPLATES: Record<string, Key> = { 'Rechnung erkennen': 'wf_invoice', 'Erinnern vor Fälligkeit': 'wf_remind', 'Unbearbeitete Dokumente': 'wf_unprocessed', 'Papier vernichten': 'wf_destroy', 'Bezahlt': 'wf_paid' }
+export const wfName = (name: string) => (WF_TEMPLATES[name] ? t(WF_TEMPLATES[name]) : name)
+
+/** Name of a document type: built-in types in the chosen language, own types as named. */
+export const typeName = (code?: string | null, name?: string | null) => (code ? tMaybe(`dt_${code}`) ?? name ?? code : '')
+
+/** Drag a document out to the desktop or the file explorer (Chrome and Edge store the original there).
+ *  Elsewhere dragging simply does nothing; the download button stays. */
+export function dragOut(e: React.DragEvent, url: string, filename: string, contentType = 'application/octet-stream') {
+  const abs = new URL(url, location.href).href
+  const name = filename.replace(/[:\\/]/g, '_')
+  e.dataTransfer.setData('DownloadURL', `${contentType}:${name}:${abs}`)
+  e.dataTransfer.setData('text/uri-list', abs)
+  e.dataTransfer.effectAllowed = 'copy'
+}
+
+/** Keyboard shortcuts only when nothing else wants the key: focus on the page itself or on `zone` (the stack card),
+ *  never on links, buttons or fields, and never while a dialog is open. */
+export function shortcutAllowed(e: KeyboardEvent, zone?: HTMLElement | null): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false
+  if (document.querySelector('dialog[open]')) return false
+  const el = e.target as HTMLElement | null
+  if (!el || el === document.body || el === document.documentElement) return true
+  if (zone && el === zone) return true
+  // After a page change the focus sits on the page heading or the main area: that counts as "the page itself".
+  return el.matches('main#main, main#main h1')
+}

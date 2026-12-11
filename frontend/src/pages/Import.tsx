@@ -1,10 +1,12 @@
 // Settings › Sources › Import: from Paperless-ngx (export folder or API), Papra (data folder or API) or a Docs backup
 // set. First "Check" counts what is there, then the import runs in the background; a second run only adds what is new.
 import { useEffect, useState } from 'react'
+import { HelpLink } from '../components/HelpLink'
+import { http } from '../lib/http'
+import { useBusy, usePoll } from '../lib/hooks'
 import { t, type Key } from '../i18n'
-import { call } from './Backup'
-import { HelpLink } from './Help'
-import { toast } from '../ui'
+
+const call = <T,>(method: string, path: string, body?: unknown): Promise<T> => (method === 'GET' ? http.get<T>(path) : http.post<T>(path, body))
 
 type Found = { path: string; kind: string; label: string }
 type Job = { state: string; label: string; total: number; new: number; skipped: number; errors: string[]; message: string }
@@ -25,11 +27,8 @@ export function ImportSection() {
   const folder = KINDS.find(k => k[0] === kind)![2]
   useEffect(() => { call<typeof found>('GET', '/import/found').then(setFound).catch(() => {}); call<Job>('GET', '/import').then(j => setJob(j.state === 'idle' ? null : j)).catch(() => {}) }, [])
   useEffect(() => { setCheck(null); const f = found?.items.find(x => x.kind === kind); setPath(f?.path ?? '') }, [kind, found])
-  useEffect(() => {
-    if (job?.state !== 'running') return
-    const timer = setInterval(async () => { const j = await call<Job>('GET', '/import').catch(() => null); if (j) setJob(j) }, 1500)
-    return () => clearInterval(timer)
-  }, [job?.state])
+  usePoll(job?.state === 'running', async () => { const j = await call<Job>('GET', '/import'); setJob(j); if (j.state !== 'running') return false })
+  const [busy, run] = useBusy()
   const body = { kind, path, url, token, include_trash: trash }
   const summary = check?.summary ?? {}
   return (
@@ -37,7 +36,7 @@ export function ImportSection() {
       <div className="row"><b className="grow">{t('impTitle')}</b><HelpLink topic="import" /></div>
       <div className="small muted">{t('impHint')}</div>
       <div className="row">
-        {KINDS.map(([k, label]) => <button key={k} className={`btn sm ${kind === k ? 'primary' : ''}`} onClick={() => setKind(k)}>{t(label)}</button>)}
+        {KINDS.map(([k, label]) => <button key={k} aria-pressed={kind === k} className={`btn sm ${kind === k ? 'primary' : ''}`} onClick={() => setKind(k)}>{t(label)}</button>)}
       </div>
       <div className="small muted">{t(`${kind}Hint` as Key, found?.import_dir ?? '/import')}</div>
       {folder ? (
@@ -51,14 +50,14 @@ export function ImportSection() {
         </div>
       ) : (
         <div className="row wrap">
-          <input className="field grow" style={{ minWidth: 260 }} value={url} onChange={e => setUrl(e.target.value)} placeholder={kind === 'papra_api' ? 'https://papra.example.org' : 'https://paperless.example.org'} aria-label="URL" />
+          <input className="field grow" style={{ minWidth: 260 }} value={url} onChange={e => setUrl(e.target.value)} placeholder={kind === 'papra_api' ? 'https://papra.example.org' : 'https://paperless.example.org'} aria-label={t('url')} />
           <input className="field" style={{ width: 260 }} type="password" value={token} onChange={e => setToken(e.target.value)} placeholder={kind === 'papra_api' ? t('impKey') : t('impToken')} aria-label={t('impToken')} />
         </div>
       )}
       {kind !== 'docs_backup' && <label className="check"><input type="checkbox" checked={trash} onChange={e => setTrash(e.target.checked)} />{t('impTrash')}</label>}
       <div className="row wrap">
-        <button className="btn" onClick={async () => { try { setCheck(await call('POST', '/import/check', body)) } catch (e) { toast(String(e)) } }}>{t('impCheck')}</button>
-        <button className="btn primary" disabled={!check?.ok || job?.state === 'running'} onClick={async () => { try { setJob(await call<Job>('POST', '/import', body)) } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) } }}>{t('impStart')}</button>
+        <button className="btn" disabled={busy} onClick={() => run(async () => setCheck(await call('POST', '/import/check', body)))}>{t('impCheck')}</button>
+        <button className="btn primary" disabled={busy || !check?.ok || job?.state === 'running'} onClick={() => run(async () => setJob(await call<Job>('POST', '/import', body)))}>{t('impStart')}</button>
         {check && (check.ok
           ? <span className="small ok-text">✓ {check.label}: {t('count', Number(summary.documents ?? 0))}{summary.tags != null ? ` · ${t('impTags', Number(summary.tags))}` : ''}{Array.isArray(summary.organizations) && summary.organizations.length ? ` · ${(summary.organizations as string[]).join(', ')}` : ''}</span>
           : <span className="small warn-text">✗ {check.message}</span>)}
@@ -69,7 +68,7 @@ export function ImportSection() {
             <span className={job.state === 'failed' ? 'warn-text' : job.state === 'running' ? '' : 'ok-text'}>
               {t(`imp_${job.state}` as Key)} · {job.label}: {t('impProgress', job.total, job.new, job.skipped, job.errors.length)}
             </span>
-            {job.state === 'running' && <button className="btn sm" onClick={async () => setJob(await call<Job>('POST', '/import/stop'))}>{t('aiStop')}</button>}
+            {job.state === 'running' && <button className="btn sm" disabled={busy} onClick={() => run(async () => setJob(await call<Job>('POST', '/import/stop')))}>{t('aiStop')}</button>}
           </div>
           {job.message && <div className="warn-text">{job.message}</div>}
           {job.errors.length > 0 && <details><summary>{t('impErrors')}</summary><ul className="problems">{job.errors.map(e => <li key={e}>{e}</li>)}</ul></details>}

@@ -2,8 +2,9 @@
 // with every sub-section; every topic has its own address (/help/<id>, sections /help/<id>#<section>), so pages can
 // link to the right place with a "?".
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { Link, NavLink, useInRouterContext, useLocation, useParams } from 'react-router-dom'
+import { Link, NavLink, useLocation, useParams } from 'react-router-dom'
 import { slug, topics as loadTopics, type Topic } from '../help'
+import { usePageTitle } from '../lib/hooks'
 import { t, useLang } from '../i18n'
 
 function inline(text: string): ReactNode[] {
@@ -95,8 +96,9 @@ export function HelpPage() {
     if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: 'start' })
     else window.scrollTo(0, 0)
   }, [hash, topic, list])
-  if (!list) return null
-  const cur = topic ? list.find(x => x.id === topic) : undefined
+  const cur = topic ? list?.find(x => x.id === topic) : undefined
+  usePageTitle(cur ? `${cur.title} · ${t('help')}` : t('help'))
+  if (!list) return <p className="muted loading" role="status">{t('loading')}</p>
   return (
     <section className="help">
       <nav className="help-toc" aria-label={t('help')}>
@@ -117,10 +119,4 @@ export function HelpPage() {
       ) : <Contents topics={list} />}
     </section>
   )
-}
-
-/** A small "?" that leads to the matching help topic. */
-export function HelpLink({ topic }: { topic: string }) {
-  if (!useInRouterContext()) return null  // the intake app has no help pages
-  return <Link to={`/help/${topic}`} className="help-link" title={t('help')} aria-label={t('help')}>?</Link>
 }

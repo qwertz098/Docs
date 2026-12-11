@@ -1,0 +1,44 @@
+// "Waiting scans": what has not reached Docs yet, with the reason, and retry / delete / save as a file.
+import { useState } from 'react'
+import { remove, retry, usePending, type Pending } from '../capture/queue'
+import { changed } from '../lib/events'
+import { saveBlob } from '../lib/http'
+import { toast } from '../lib/toast'
+import { confirmDialog } from './Dialog'
+import { fmtBytes, fmtDate, t } from '../i18n'
+
+export function WaitingScans() {
+  const list = usePending()
+  const [busy, setBusy] = useState<string | null>(null)
+  if (!list.length) return null
+  const again = async (p: Pending) => {
+    setBusy(p.id)
+    const r = await retry(p)
+    setBusy(null)
+    if (r === 'sent') { toast(t('sent')); changed('docs', 'counts') }
+  }
+  return (
+    <section className="card col waiting" id="waiting" aria-labelledby="waiting-title">
+      <h2 id="waiting-title">{t('waitingTitle', list.length)}</h2>
+      <p className="small muted" style={{ margin: 0 }}>{t('waitingHint')}</p>
+      <ul className="waiting-list">
+        {list.map(p => (
+          <li key={p.id} className="col" style={{ gap: 4 }}>
+            <div className="row" style={{ gap: 8 }}>
+              <b className="grow ellipsis">{p.title || t('scanTitle')}</b>
+              <span className="small muted">{fmtDate(new Date(p.created), true)} · {t('pagesCount', Math.max(1, p.images.length))} · {fmtBytes(p.pdf.size)}</span>
+            </div>
+            <div className={`small ${p.error ? 'warn-text' : 'muted'}`} role={p.error ? 'note' : undefined}>
+              {p.error ? `${p.status ? `${p.status} · ` : ''}${p.error}` : t('waitingNetwork')}
+            </div>
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn sm" disabled={busy === p.id} onClick={() => again(p)}>{busy === p.id ? t('processing') : t('retrySend')}</button>
+              <button className="btn sm ghost" onClick={() => saveBlob(p.pdf, `${p.title || 'scan'}.pdf`)}>{t('exportPdf')}</button>
+              <button className="btn sm ghost danger" onClick={async () => { if (await confirmDialog(t('waitingDelete'), { text: p.title || t('scanTitle'), ok: t('delete'), danger: true })) await remove(p.id) }}>{t('delete')}</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

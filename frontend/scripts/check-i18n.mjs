@@ -1,5 +1,6 @@
 // Checks every language against English: missing and extra keys, placeholders ({0}, plural blocks), plural options,
-// and help topics. `--strict` makes missing translations an error (default: they fall back to English and are listed).
+// help topics, and keys that no code uses any more. `--strict` makes missing translations an error (default: they fall
+// back to English and are listed).
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -32,5 +33,22 @@ for (const file of fs.readdirSync(path.join(root, 'locales')).filter(f => f.ends
     if (help.length) (strict ? err : warn)(`${code}: help ${help.join(', ')}`)
   }
 }
+// Keys the code never asks for: a key counts as used when it appears as a quoted literal ('key', "key", `key`), or fits
+// a key built at run time: `st_${x}` (prefix), `box_${m}_hint` (prefix and suffix), `${kind}Hint` (suffix, with the
+// middle part quoted somewhere in the code).
+const code = []
+const walk = d => { for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+  const p = path.join(d, f.name)
+  if (f.isDirectory()) { if (!['locales', 'help'].includes(f.name)) walk(p) } else if (/\.(tsx?|mjs|js)$/.test(f.name)) code.push(fs.readFileSync(p, 'utf8'))
+} }
+walk(root)
+const all = code.join('\n')
+const literals = new Set([...all.matchAll(/['"`]([A-Za-z][\w-]*)['"`]/g)].map(m => m[1]))
+const templates = [...all.matchAll(/`([A-Za-z_]*)\$\{[^}`]*\}([A-Za-z_]*)`/g)].map(m => [m[1], m[2]]).filter(([a, b]) => a || b)
+const used = k => literals.has(k) || templates.some(([pre, suf]) => k.length > pre.length + suf.length && k.startsWith(pre) && k.endsWith(suf)
+  && (pre || literals.has(k.slice(0, k.length - suf.length))))
+const unused = Object.keys(en).filter(k => !used(k))
+if (unused.length) err(`${unused.length} key(s) not used in the code: ${unused.join(', ')}`)
+
 console.log(errors ? `${errors} error(s)` : `ok${warnings ? ` (${warnings} language(s) incomplete, English is shown there)` : ''}`)
 process.exit(errors ? 1 : 0)
