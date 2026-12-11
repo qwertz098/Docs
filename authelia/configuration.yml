@@ -37,6 +37,8 @@ authentication_backend:
   file:
     path: '/users/users_database.yml'
     watch: true
+  # Every minute Authelia reads the person again: someone switched off in Docs is signed out here as well.
+  refresh_interval: '1m'
 
 access_control:
   default_policy: 'deny'
@@ -47,11 +49,24 @@ access_control:
         - '^/manifest\.webmanifest$'
         - '^/icon(-192|-512)?\.(png|svg)$'
       policy: 'bypass'
+    # Links that carry their own key (M9): the calendar subscription (a phone's calendar cannot sign in here) and the
+    # buttons in reminders. Both are signed by Docs (HMAC per purpose) and expire; a wrong or old link gets nothing.
+    - domain: {{ env "DOCS_APP_HOST" | squote }}
+      resources:
+        - '^/calendar/[A-Za-z0-9_.-]+\.ics$'
+        - '^/act/[A-Za-z0-9_.-]+$'
+      policy: 'bypass'
     # Everything else of Docs: password and second factor.
     - domain: {{ env "DOCS_APP_HOST" | squote }}
       policy: 'two_factor'
 
+# How long a sign-in lasts (M3, M6), from .env with these defaults: DOCS_AUTH_INACTIVITY 1h without any request,
+# DOCS_AUTH_EXPIRATION 12h at most, DOCS_AUTH_REMEMBER_ME 3d with "remember me" ('-1' switches it off). Docs ends
+# the sessions it saw before a password reset or "sign out everywhere"; a short remember_me keeps the rest short.
 session:
+  inactivity: {{ env "DOCS_AUTH_INACTIVITY" | squote }}
+  expiration: {{ env "DOCS_AUTH_EXPIRATION" | squote }}
+  remember_me: {{ if eq (env "DOCS_AUTH_REMEMBER_ME") "-1" }}-1{{ else }}{{ env "DOCS_AUTH_REMEMBER_ME" | squote }}{{ end }}
   cookies:
     - domain: {{ env "DOCS_AUTH_DOMAIN" | squote }}
       authelia_url: {{ printf "https://%s" (env "DOCS_AUTH_HOST") | squote }}

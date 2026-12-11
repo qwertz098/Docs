@@ -194,7 +194,12 @@ def check_file(session, data: bytes, filename: str, ctype: str, actor: str, sour
         audit_now(session, actor, "reject", None, {"file": filename, "check": res.as_dict()})
         raise CommandError(f"„{filename}“ was not accepted: {' '.join(res.reasons)}", 422, code="rejected")
     if res.status == filecheck.SUSPICIOUS:
-        q = m.Quarantine(id=str(uuid.uuid4()), filename=filename, content_type=ctype, sha256=hashlib.sha256(data).hexdigest(),
+        sha = hashlib.sha256(data).hexdigest()
+        held = session.scalars(select(m.Quarantine).where(m.Quarantine.sha256 == sha, m.Quarantine.status == "held",
+                                                          m.Quarantine.space_id.is_(None) if space_id is None else m.Quarantine.space_id == space_id)).first()
+        if held is not None:  # the same file for the same space is held already: no second copy, no second entry (M1)
+            raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=held.id)
+        q = m.Quarantine(id=str(uuid.uuid4()), filename=filename, content_type=ctype, sha256=sha,
                          storage_key="", findings=res.as_dict(), size_bytes=len(data), source=source, actor=actor[:160], space_id=space_id)
         q.storage_key = f"q/{q.id}"
         storage.put(q.storage_key, data)
@@ -466,11 +471,11 @@ def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
         total = len(docs)
         docs = docs[p.offset:p.offset + p.limit]
     else:
-        total = ctx.session.scalar(select(func.count()).select_from(q.subquery()))
-        order = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
-                 "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
-                 "asn": (m.Document.asn,)}.get(p.sort, (m.Document.created_at.desc(),))
-        docs = list(ctx.session.scalars(q.order_by(*order).offset(p.offset).limit(p.limit)).unique())
+        total = ctx.session.scalar(select(func.count()).select_from(q.subquery())) or 0
+        sort: tuple = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
+                       "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
+                       "asn": (m.Document.asn,)}.get(p.sort, (m.Document.created_at.desc(),))
+        docs = list(ctx.session.scalars(q.order_by(*sort).offset(p.offset).limit(p.limit)).unique())
     return s.DocumentList(total=total, items=[summary(d, snippets.get(d.id)) for d in docs])
 
 
@@ -582,6 +587,8 @@ def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
     have = {t.id for t in d.tags}
     for name in p.add:
         t = _tag_by_name(ctx.session, name, group=p.group)
+        if t is None:
+            continue
         if t.id not in have:
             ctx.session.add(m.DocumentTag(document_id=d.id, tag_id=t.id, source=source))
             ctx.session.flush()
@@ -880,7 +887,7 @@ def export_query(ctx: Context, query: dict, name: str) -> tuple[bytes, str, bool
             break
     truncated = total > cap or len(ids) > cap
     ids = ids[:cap]
-    docs = [ctx.session.get(m.Document, i) for i in ids]
+    docs = [d for d in (ctx.session.get(m.Document, i) for i in ids) if d is not None]
     buf = io.BytesIO()
     rows = io.StringIO()
     w = csv.writer(rows, delimiter=";")
@@ -1127,7 +1134,10 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
 
 
 def make_proposal(ctx: Context, cmd: Command, data) -> s.ProposalOut:
-    """An agent asks for a change: its person's rights are checked now (S2); a person who may decide confirms it later."""
+    """An agent asks for a change: its person's rights are checked now (S2); a person who may decide confirms it later.
+    Passwords are never part of a proposal (they would be stored and shown): setting one is for people only."""
+    if any(getattr(data, k, None) for k in ("password", "admin_password")):
+        raise CommandError("Only a person can set a password, not an agent.", 403, code="people_only")
     space_id, doc_id = _target(ctx, cmd, data)
     p = m.Proposal(command=cmd.name, payload=data.model_dump(mode="json"), actor=f"{ctx.actor} (agent)", user_id=ctx.user_id,
                    space_id=space_id, document_id=doc_id)
@@ -1209,7 +1219,7 @@ def list_audit(ctx: Context, p: s.AuditIn) -> s.AuditList:
     if ctx.user_id is not None:
         readable_docs = select(m.Document.id).where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
         user = ctx.session.get(auth.User, ctx.user_id)
-        mine = and_(m.AuditLog.document_id.is_(None), m.AuditLog.actor.in_(_actor_names(user.login)))
+        mine = and_(m.AuditLog.document_id.is_(None), m.AuditLog.actor.in_(_actor_names(user.login) if user else []))
         if auth.is_admin(ctx.session, ctx.user_id):
             gone = ~exists().where(m.Document.id == m.AuditLog.document_id)
             q = q.where(or_(m.AuditLog.document_id.is_(None), m.AuditLog.document_id.in_(readable_docs), gone))
@@ -1256,7 +1266,8 @@ def ask(ctx: Context, p: s.AskIn) -> s.AskOut:
     hits = semantic.fuse(word_hits, semantic.search(ctx.session, p.question, limit=p.limit * 3))
     from . import auth
     readable_ids = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id else set()
-    sources, blocks = [], []
+    sources: list = []
+    blocks: list[str] = []
     for doc_id, snip in hits:
         d = ctx.session.get(m.Document, doc_id)
         if d is None or d.deleted_at is not None or (ctx.user_id and d.space_id not in readable_ids):

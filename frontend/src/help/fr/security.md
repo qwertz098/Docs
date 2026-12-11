@@ -12,6 +12,8 @@
 
 - Les mots de passe sont stockés sous forme de hachage scrypt ; la connexion ne fonctionne qu’en https ; le cookie de session est HttpOnly et SameSite=Strict.
 - Du service de connexion placé devant (Authelia, Authentik), Docs ne reprend la personne que pour les requêtes qui passent par Caddy ou Nginx Proxy Manager de cette pile (ou par une adresse de `DOCS_TRUSTED_PROXIES`) ; les mêmes en-têtes venant d’ailleurs sont ignorés.
+- Docs n’accepte cette personne qu’avec le secret partagé `DOCS_PROXY_SECRET`, que seule l’étape de connexion de Caddy ou de NPM envoie ; un hôte proxy sans lui obtient la carte de connexion. Après une réinitialisation du mot de passe, une désactivation ou « Se déconnecter partout », Docs refuse aussi les sessions du service de connexion qu’il a vues auparavant.
+- Les mauvais mots de passe sont comptés par identifiant **et** adresse, si bien que personne d’autre ne peut bloquer un compte ; au plus deux vérifications de mot de passe tournent en même temps.
 - Les sessions sont gardées sur le serveur : se déconnecter (ou se déconnecter partout) les termine aussitôt, un changement de mot de passe termine toutes les autres sessions, désactiver une personne termine les siennes.
 - Les mauvais mots de passe ralentissent : après quelques-uns, chaque nouvel essai attend plus longtemps, jusqu’à 15 minutes.
 - Partager vers Docs (`/share`) et la documentation de l’API (`/docs`) exigent une personne connectée.

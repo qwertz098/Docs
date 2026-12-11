@@ -14,6 +14,20 @@ COPY backend/requirements.txt ./
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
+# Licences (Konventionen): every Python package the server needs has an allowed licence, and THIRD_PARTY_NOTICES
+# matches the packages this image ships (Python from the build venv, web packages from the web stage). A failure here
+# stops the build; run scripts/third_party_notices.py and commit the file.
+FROM python:3-slim AS licences
+WORKDIR /src
+COPY --from=build /opt/venv /opt/venv
+COPY --from=web /web /src/frontend
+COPY scripts ./scripts
+COPY backend/requirements.txt ./backend/requirements.txt
+COPY THIRD_PARTY_NOTICES ./
+RUN /opt/venv/bin/python scripts/check_licenses.py /opt/venv/bin/python \
+ && /opt/venv/bin/python scripts/third_party_notices.py --check --python /opt/venv/bin/python \
+ && touch /licences-checked
+
 FROM python:3-slim AS runtime
 # Tesseract (Apache-2.0) for light OCR on small machines; German and English data. rclone (MIT) for backups to
 # WebDAV, OneDrive/SharePoint, S3, SFTP and encrypted remotes.
@@ -25,6 +39,8 @@ RUN apt-get update \
 COPY --from=build /opt/venv /opt/venv
 # Licence of Docs and the notices of every third-party component (scripts/third_party_notices.py)
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/docs/
+# (also makes the build wait for the licence check above)
+COPY --from=licences /licences-checked /usr/share/doc/docs/
 COPY backend/app /app/app
 COPY --from=web /web/dist /app/web
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 DOCS_DATA_DIR=/data DOCS_WEB_DIR=/app/web

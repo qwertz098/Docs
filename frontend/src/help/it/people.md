@@ -7,13 +7,15 @@ Ogni persona ha uno **spazio personale**; le **entità** (famiglia, azienda) han
 - **Senza accesso** (`DOCS_AUTH=none`, configurazione `examples/single.env`): Docs funziona per una sola persona, solo su questa macchina.
 - **Con accesso** (`DOCS_AUTH=local`): ogni persona ha un nome utente e una password (almeno 10 caratteri) e accede dalla scheda di accesso di Docs. `DOCS_ADMIN_LOGIN` e `DOCS_ADMIN_PASSWORD` nel `.env` creano il primo amministratore (una volta sola; poi cambia la password in Docs). L'accesso funziona solo via **https** ([Raggiungibile da fuori](/help/reach)).
 - **Da internet** (`DOCS_AUTH_PROXY=authelia`): gli stessi account accedono sulla pagina di Authelia, con un secondo fattore. Con `external` (ad esempio Authentik) le persone vengono da quel servizio.
-- Dopo alcune password sbagliate per un nome utente (o da un indirizzo) ogni nuovo tentativo attende di più, fino a 15 minuti; questo resiste a un riavvio.
+- Dopo alcune password sbagliate per un nome utente da un indirizzo (o molte da un indirizzo) ogni nuovo tentativo da lì attende di più, fino a 15 minuti; da un altro indirizzo l’account funziona ancora, quindi nessuno può bloccarlo. Questo resiste a un riavvio.
 
 ## Password e sessioni
 
 - **Nuova persona:** un amministratore la crea in [Impostazioni › Persone](/settings/people) con nome, nome utente ed e-mail. Una password data lì è monouso: la persona sceglie la propria al primo accesso. Senza password, scegli **Reimposta password** per ottenerne una monouso.
+- **Impostare una password** per un’altra persona richiede la tua password. Con Authelia ogni persona ha bisogno di un indirizzo e-mail.
 - **Cambiare la propria password:** [Impostazioni › Generale](/settings) › Cambia password. Gli altri tuoi dispositivi vengono disconnessi.
 - **Esci** chiude questa sessione; **Esci ovunque** chiude le sessioni su tutti i tuoi dispositivi (ad esempio dopo aver perso un telefono). Se hai effettuato l'accesso tramite Authelia, esci anche da lì.
+- **Uscire con scansioni in attesa:** Docs chiede prima: inviarle ora, tenerle per te (partono solo al tuo prossimo accesso, mai con un altro account) o eliminarle. Il dispositivo dimentica anche il tuo link di invio e la scansione iniziata.
 - **Dimenticata:** un amministratore sceglie **Reimposta password** presso la persona in [Impostazioni › Persone](/settings/people) e conferma con la propria password. Docs mostra una sola volta una **password monouso** – da consegnare di persona. Le sessioni della persona terminano; al prossimo accesso imposta prima una nuova password.
 - **Nessun amministratore riesce più ad accedere:** sul server `docker compose exec docs python -m app.auth set-password <login>`.
 - Non esiste un reset via mail.

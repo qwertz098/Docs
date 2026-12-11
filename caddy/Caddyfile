@@ -11,7 +11,8 @@
 # --- Forward auth: who may reach the app when it is public (DOCS_FORWARD_AUTH) -----------------------------------
 # The headers Remote-User, Remote-Name, Remote-Email and Remote-Groups are always taken from the sign-in service's
 # answer; whatever a client sends under these names is removed first (the other sites remove them too). Docs
-# (DOCS_AUTH_PROXY) trusts them only from this proxy's fixed address.
+# (DOCS_AUTH_PROXY) trusts them only from this proxy's fixed address AND with the shared secret DOCS_PROXY_SECRET in
+# X-Docs-Proxy-Secret, which only these snippets send, after the sign-in service said yes.
 
 # No sign-in service: the public app is refused instead of being published with the local login only.
 (forward_auth_off) {
@@ -24,6 +25,7 @@
 		uri /api/authz/forward-auth
 		copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
 	}
+	request_header X-Docs-Proxy-Secret "{$DOCS_PROXY_SECRET}"
 }
 
 # Authentik (as in the Werkbank): its outpost at DOCS_AUTHENTIK_URL. Authentik's header names are mapped to the ones
@@ -36,6 +38,7 @@
 		trusted_proxies private_ranges
 	}
 	request_header Remote-Groups "|" ","
+	request_header X-Docs-Proxy-Secret "{$DOCS_PROXY_SECRET}"
 }
 
 # Public sites only: browsers remember to use https for a year.

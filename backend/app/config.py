@@ -12,7 +12,7 @@ def _env(name: str, default: str = "") -> str:
 class Settings:
     data_dir: Path = field(default_factory=lambda: Path(_env("DOCS_DATA_DIR", "data")).resolve())
     database_url: str = field(default_factory=lambda: _env("DOCS_DATABASE_URL"))
-    storage_dir: Path | None = None
+    storage_dir: Path = None  # type: ignore[assignment]  # set in __post_init__ (DOCS_STORAGE_DIR or data/files)
     max_upload_mb: int = field(default_factory=lambda: int(_env("DOCS_MAX_UPLOAD_MB", "100")))
     # Virus scanner (clamd); empty = no scan, the other checks still run
     clamav_host: str = field(default_factory=lambda: _env("DOCS_CLAMAV_HOST"))

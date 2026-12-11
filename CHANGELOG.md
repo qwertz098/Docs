@@ -71,6 +71,30 @@ First release.
 - Containers read-only as uid 10001 without capabilities, with memory, process and `/tmp` limits; AI reader and virus
   scanner without internet.
 
+### Second review (fable-review2)
+
+- **Sign-in service:** `Remote-*` headers count only with the shared secret `DOCS_PROXY_SECRET` (`X-Docs-Proxy-Secret`,
+  sent only by the forward-auth snippets of Caddy and NPM; Docs does not start without it when `DOCS_AUTH_PROXY` is
+  set); the public Caddy site strips `Remote-*` before forward auth; Authelia's session times come from env (1h / 12h
+  / 3d); a password reset, switching off and "sign out everywhere" end the Authelia sessions Docs has seen; the
+  calendar subscription and reminder buttons (signed links) pass Authelia; examples use a cookie domain of its own;
+  the installed app finds its way to Authelia's portal when the sign-in ended.
+- **Sign-in:** at most two password hashes at a time, attempts counted before the hash, slow-down per login and
+  address (nobody can lock someone else out), forced password change for every way in including MCP, setting a
+  password for someone needs the administrator's own, mail address required with Authelia, Authelia's file written
+  after the commit and retried instead of an error.
+- **Devices:** waiting scans belong to their person and are sent only under that account; signing out asks about
+  them and forgets the intake link and the scan in progress; after a sign-in as someone else nothing is repeated.
+- **Intake:** the app's CSP allows the intake link, and the offline note says "over the intake" only after a scan
+  arrived there; quarantined scans answer 202 everywhere; the intake page has a CSP and a page for invalid links that
+  removes its offline copy.
+- **Sources:** refused and quarantined files are remembered (path, size, time, checksum), never checked again, moved to
+  `Docs-abgelehnt` with move/delete, and held in the quarantine once per space.
+- **More:** MCP under the configured host names; quarantine release opens the document only when readable; calendar
+  link announced weeks before it ends; outgoing requests connect to the checked address; the internal listener stops
+  the start when it fails; unsaved changes ask before leaving; type check (mypy) and web unit tests (vitest); Python
+  licence and notices checks in the image build and the publish workflow.
+
 ### Operation
 
 - One `compose.yaml`, controlled by the env file: profiles `postgres`, `ai`, `ocr-ai`, `sandbox`, `clamav`,

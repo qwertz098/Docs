@@ -5,13 +5,14 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate, useSearchParams, Navigate } from 'react-router-dom'
 import { api, type Info } from './api'
 import { fmtBytes, t, useLang, type Key } from './i18n'
-import { flush, setFallback, usePending } from './capture/queue'
+import { flush, rememberedIntake, rememberIntake, useFallbackState, usePending } from './capture/queue'
 import { ApiError, http } from './lib/http'
 import { changed, useChanged } from './lib/events'
 import { useStored } from './lib/hooks'
-import { gatePassed, loadMe, useGate, useReachable } from './lib/session'
+import { gateDone, loadMe, reauth, useGate, useMe, useReachable, viaService } from './lib/session'
 import { toast, toastError } from './lib/toast'
-import { Dialog, DialogHost } from './components/Dialog'
+import { useLeaveGuard } from './lib/unsaved'
+import { confirmDialog, Dialog, DialogHost } from './components/Dialog'
 import { ErrorBoundary, NotFound } from './components/Load'
 import { ForcedPassword, Login } from './components/Auth'
 import { Toasts } from './components/Toasts'
@@ -97,13 +98,7 @@ const ICON = {
 const MORE: [string, Key, string][] = [['/accounts', 'contractsNav', ICON.contracts], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
 
 // Docs at home is reached over the VPN; on the road without it the installed app still opens. Then a banner says so,
-// scans go over the personal intake link (remembered on the device), else they wait in the queue.
-const INTAKE_KEY = 'docs.intakeLink'
-const rememberedIntake = (): string | null => { try { return localStorage.getItem(INTAKE_KEY) } catch { return null } }
-function remember(link: string | null) {
-  try { if (link) localStorage.setItem(INTAKE_KEY, link); else localStorage.removeItem(INTAKE_KEY) } catch { /* private mode */ }
-  setFallback(link ? `${link}/capture` : null)
-}
+// scans go over the personal intake link (remembered on the device, capture/queue.ts), else they wait in the queue.
 
 type Boot = 'ok' | 'login' | 'password' | null
 
@@ -112,9 +107,13 @@ export default function App() {
   const share = new URLSearchParams(location.search).get('share') === 'login'
   const start = useCallback(() => {
     loadMe().then(m => setBoot(m.must_change_password ? 'password' : 'ok'))
-      .catch(e => setBoot(e instanceof ApiError && e.status === 401 ? 'login' : 'ok'))  // no answer: the app opens with the banner
+      .catch(e => {
+        if (!(e instanceof ApiError && e.status === 401)) { setBoot('ok'); return }  // no answer: the app opens with the banner
+        if (viaService(e.status, e.code) && reauth(e)) return  // the sign-in service in front shows its portal (M3)
+        setBoot('login')
+      })
   }, [])
-  useEffect(() => { remember(rememberedIntake()); start() }, [start])
+  useEffect(() => { rememberIntake(rememberedIntake()); start() }, [start])
   if (boot === null) return null
   if (boot === 'login') return (
     <main className="auth-page" id="main">
@@ -122,10 +121,11 @@ export default function App() {
         if (share) { history.replaceState(null, '', location.pathname); toast(t('shareAgain')) }
         start()
       }} />
+      <DialogHost />
       <Toasts />
     </main>
   )
-  if (boot === 'password') return <main className="auth-page" id="main"><ForcedPassword onDone={() => { toast(t('saved')); start() }} /><Toasts /></main>
+  if (boot === 'password') return <main className="auth-page" id="main"><ForcedPassword onDone={() => { toast(t('saved')); start() }} /><DialogHost /><Toasts /></main>
   return <Shell />
 }
 
@@ -133,7 +133,7 @@ export default function App() {
 function Gate() {
   const gate = useGate()
   if (!gate) return null
-  const done = () => { loadMe().catch(() => undefined).finally(gatePassed) }
+  const done = () => { gateDone().catch(() => undefined) }  // another person: nothing that waited is repeated
   return (
     <Dialog label={gate === 'login' ? t('signIn') : t('passwordForcedTitle')} onClose={() => undefined} closable={false} className="gate">
       <p className="small muted" style={{ margin: '0 0 8px' }}>{gate === 'login' ? t('sessionExpired') : ''}</p>
@@ -157,14 +157,17 @@ function OfflineBanner() {
     if (reachable && online && !was.current) { flush().then(r => { if (r.sent) toast(t('sent')) }).catch(() => undefined); changed() }
     was.current = reachable && online
   }, [reachable, online])
+  const fallback = useFallbackState()
   if (reachable && online) return null
   const link = rememberedIntake()
   let host = ''
   try { host = link ? new URL(link).host : '' } catch { /* not a URL */ }
+  // "over the intake" only once a scan actually went there (H1); before that the link is only a hope
+  const how = !link ? t('offlineQueue') : fallback === 'ok' ? t('offlineIntake', host) : fallback === 'failed' ? t('rvOfflineIntakeFailed', host) : t('rvOfflineIntakeTry', host)
   return (
     <div className="offline-banner" role="status">
       <b>{t('offlineTitle')}</b>
-      <span>{t('offlineVpn')} {link ? t('offlineIntake', host) : t('offlineQueue')}</span>
+      <span>{t('offlineVpn')} {how}</span>
       <button className="btn sm" onClick={() => { loadMe().catch(() => undefined) }}>{t('retry')}</button>
     </div>
   )
@@ -195,7 +198,10 @@ function Shell() {
     const lq = (window as unknown as { launchQueue?: { setConsumer: (f: (p: { files?: { getFile: () => Promise<File> }[] }) => void) => void } }).launchQueue
     lq?.setConsumer(async params => { uploadFiles(await Promise.all((params.files ?? []).map(h => h.getFile()))) })
   }, [])
-  useEffect(() => { http.get<{ link?: string | null }>('/intake-link').then(j => remember(j?.link ?? null)).catch(() => undefined) }, [])
+  useEffect(() => { http.get<{ link?: string | null }>('/intake-link').then(j => rememberIntake(j?.link ?? null)).catch(() => undefined) }, [])
+  // Unsaved changes in a form: links inside the app ask first (W12)
+  useLeaveGuard(() => confirmDialog(t('rvUnsavedTitle'), { text: t('rvUnsavedHint'), ok: t('rvLeave'), danger: true }),
+    to => { const u = new URL(to); if (u.hash.startsWith('#/')) location.hash = u.hash; else nav(u.pathname + u.search + u.hash) })
   useEffect(() => {
     // A new page: the tab title says where one is, and the focus moves to its heading (screen readers announce it).
     const k = TITLE.find(([re]) => re.test(here))?.[1]
@@ -211,6 +217,7 @@ function Shell() {
     return () => clearTimeout(id)
   }, [here])
   const c = info?.counts ?? {}
+  const me = useMe()
   const items: [string, string, string, number?][] = [
     ['/', t('stack'), ICON.stack, c.stack], ['/documents', t('documents'), ICON.documents], ['/tasks', t('tasks'), ICON.tasks, (c.tasks ?? 0) + (c.proposals ?? 0)],
     ['/accounts', t('contractsNav'), ICON.contracts], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
@@ -230,8 +237,9 @@ function Shell() {
           </NavLink>
         ))}
         <div className="side-bottom">
-          <NavLink to="/settings" title={narrow ? t('settings') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink to={me?.is_admin && c.quarantine ? '/settings/quarantine' : '/settings'} title={narrow ? t('settings') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon d={ICON.settings} size={21} /><span className="label">{t('settings')}</span>
+            {me?.is_admin && c.quarantine ? <b className="badge warn-badge" title={t('quarantineCount', c.quarantine)} aria-label={t('quarantineCount', c.quarantine)}>{c.quarantine}</b> : null}
           </NavLink>
           <NavLink to="/help" title={narrow ? t('help') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon d={ICON.help} size={21} /><span className="label">{t('help')}</span>

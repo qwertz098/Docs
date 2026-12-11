@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Load } from '../components/Load'
 import { http } from '../lib/http'
+import { isExternal } from '../lib/net'
 import { useBusy, useLoad, usePoll } from '../lib/hooks'
 import { toast } from '../lib/toast'
 import { t, type Key } from '../i18n'
+import { differs, useUnsaved } from '../lib/unsaved'
 
 type Job = { job: string; protocol: string; url: string; model: string; has_key: boolean; external: boolean; external_ok: boolean; ready: boolean; source: string; preset: string; agent: string; agent_mcp: boolean; agent_ocr: string }
 type Preset = { label: string; protocol: string; url: string | Record<string, string>; model: Record<string, string>; models?: string[]; jobs?: string[] }
@@ -32,6 +34,8 @@ function TermText({ text }: { text: string }) {
 
 function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<string, Preset>; agents: AgentInfo | null; onSaved: () => void }) {
   const [x, setX] = useState({ ...job, api_key: '' as string | null })
+  const editable = (v: Record<string, unknown>) => ({ preset: v.preset, protocol: v.protocol, url: v.url, model: v.model, external_ok: v.external_ok, agent: v.agent, agent_mcp: v.agent_mcp, agent_ocr: v.agent_ocr })
+  useUnsaved(!!x.api_key || differs(editable(x), editable(job)))
   const usable = Object.entries(presets).filter(([, p]) => !p.jobs || p.jobs.includes(job.job)).filter(([k, p]) => !(job.job === 'embed' && p.protocol === 'anthropic') || k === 'custom')
   const pick = (k: string) => {
     const p = presets[k]
@@ -43,7 +47,7 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
     onSaved()
   }, t('saved'))
   const test = () => run(async () => { const r = await call<{ ok: boolean; message: string }>('POST', '/ai/test', { job: job.job }); toast(`${r.ok ? '✓' : '✗'} ${r.message}`) })
-  const ext = x.protocol === 'agent' || (x.url && !/^https?:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[^./:]+(:|\/|$)|[^/]+\.(local|lan|internal)(:|\/|$))/.test(x.url))
+  const ext = x.protocol === 'agent' || (!!x.url && isExternal(x.url))  // the server's rule (ai.is_external)
   const models = presets[x.preset]?.models ?? (x.protocol === 'agent' ? agents?.agents[x.agent || 'claude']?.models : undefined)
   return (
     <div className="card col" style={{ gap: 10 }}>

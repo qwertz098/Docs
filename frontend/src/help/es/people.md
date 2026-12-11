@@ -7,13 +7,15 @@ Cada persona tiene un **espacio personal**; las **entidades** (hogar, empresa) t
 - **Sin inicio de sesión** (`DOCS_AUTH=none`, configuración `examples/single.env`): Docs funciona para una sola persona, solo en esta máquina.
 - **Con inicio de sesión** (`DOCS_AUTH=local`): cada persona tiene un usuario y una contraseña (al menos 10 caracteres) e inicia sesión en la tarjeta de inicio de sesión de Docs. `DOCS_ADMIN_LOGIN` y `DOCS_ADMIN_PASSWORD` en `.env` crean el primer administrador (una sola vez; después cambia la contraseña en Docs). El inicio de sesión solo funciona por **https** ([Accesible desde fuera](/help/reach)).
 - **Desde internet** (`DOCS_AUTH_PROXY=authelia`): las mismas cuentas inician sesión en la página de Authelia, con un segundo factor. Con `external` (por ejemplo Authentik), las personas vienen de ese servicio.
-- Tras unas cuantas contraseñas erróneas para un usuario (o desde una dirección), cada nuevo intento espera más, hasta 15 minutos; esto sobrevive a un reinicio.
+- Tras unas cuantas contraseñas erróneas para un usuario desde una dirección (o muchas desde una dirección), cada nuevo intento desde allí espera más, hasta 15 minutos; desde otra dirección la cuenta sigue funcionando, así que nadie puede bloquearla. Esto sobrevive a un reinicio.
 
 ## Contraseña y sesiones
 
 - **Persona nueva:** un administrador la crea en [Ajustes › Personas](/settings/people) con nombre, usuario y correo. Una contraseña puesta allí es de un solo uso: la persona elige la suya al iniciar sesión por primera vez. Sin contraseña, elige **Restablecer contraseña** para obtener una de un solo uso.
+- **Fijar una contraseña** a otra persona requiere tu propia contraseña. Con Authelia cada persona necesita una dirección de correo.
 - **Cambiar tu contraseña:** [Ajustes › General](/settings) › Cambiar contraseña. Tus otros dispositivos cierran sesión.
 - **Cerrar sesión** termina esta sesión; **Cerrar sesión en todas partes** termina las sesiones en todos tus dispositivos (por ejemplo, tras perder un móvil). Si iniciaste sesión a través de Authelia, también cierra la sesión allí.
+- **Cerrar sesión con escaneos en espera:** Docs pregunta antes: enviarlos ahora, guardarlos para ti (solo se envían cuando vuelvas a iniciar sesión, nunca con otra cuenta) o eliminarlos. Además, el dispositivo olvida tu enlace de entrada y el escaneo empezado.
 - **Olvidada:** un administrador elige **Restablecer contraseña** en la persona, en [Ajustes › Personas](/settings/people), y confirma con su propia contraseña. Docs muestra una sola vez una **contraseña de un solo uso**: entrégala en persona. Las sesiones de esa persona terminan; en el siguiente inicio de sesión primero define una contraseña nueva.
 - **Ningún administrador puede entrar:** en el servidor `docker compose exec docs python -m app.auth set-password <login>`.
 - No hay restablecimiento por correo.

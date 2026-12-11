@@ -17,6 +17,7 @@ import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -81,9 +82,9 @@ class Local(Target):
 
 
 class WebDav(Target):
-    def __init__(self, url: str, user: str, password: str):
+    def __init__(self, url: str, user: str, password: str, session=None):
         from .webdav import Client
-        self.client = Client(url, (user, password) if user else None)
+        self.client = Client(url, (user, password) if user else None, session=session)
         self.url = self.client.base
 
     def upload(self, root: Path) -> None:
@@ -144,7 +145,7 @@ def target_of(cfg: dict, session=None) -> Target:
             raise CommandError("WebDAV needs the URL of the folder.")
         from .net import check_url
         check_url(cfg["webdav_url"], session)
-        return WebDav(cfg["webdav_url"], cfg["webdav_user"], decrypt(cfg["webdav_password"]) if cfg["webdav_password"] else "")
+        return WebDav(cfg["webdav_url"], cfg["webdav_user"], decrypt(cfg["webdav_password"]) if cfg["webdav_password"] else "", session)
     if cfg["target"] == "rclone":
         return Rclone(cfg["rclone_remote"])
     return Local()
@@ -176,7 +177,7 @@ def run(session, now: datetime | None = None) -> dict:
     """Integrity check, then a set, upload, retention. Records the result; raises nothing (errors are reported)."""
     now = now or datetime.now()
     cfg = settings_of(session)
-    result = {"last_run": now.isoformat(timespec="seconds")}
+    result: dict[str, Any] = {"last_run": now.isoformat(timespec="seconds")}
     try:
         check = integrity.check(session) if integrity.settings_of(session)["before_backup"] else {"problems": []}
         healthy = not check["problems"]

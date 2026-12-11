@@ -201,7 +201,8 @@ the bind address is the real limit; never `0.0.0.0` for the app.
   have fixed addresses in the Compose networks `proxy` (172.30.249.0/24: Caddy .2, NPM .3) and `edge`
   (172.30.250.0/24); Docs and the intake port trust forwarded headers only from those two addresses, nothing else is
   needed (`DOCS_TRUSTED_PROXIES` only for a proxy outside the stack). Every site without forward auth strips
-  `Remote-*` headers.
+  `Remote-*` headers, and Docs takes a person from them only together with `DOCS_PROXY_SECRET`, which only the
+  forward-auth step sends (header `X-Docs-Proxy-Secret`): a proxy host that lacks the snippet cannot name a person.
 
 Step by step: in the app under Help › "Reachable from outside" (with this picture), and in
 [`examples/README.md`](examples/README.md).
@@ -215,7 +216,8 @@ Step by step: in the app under Help › "Reachable from outside" (with this pict
   `authelia`, Apache-2.0) asks for password and second factor (TOTP or passkey). People, passwords and administrators
   are managed in Docs, which writes Authelia's user file into a shared volume – one account and one password work both
   ways: inside on the login card, from the internet through Authelia. Docs takes the person from the `Remote-*`
-  headers only when they come from Caddy or NPM of this stack.
+  headers only when they come from Caddy or NPM of this stack and carry the shared secret `DOCS_PROXY_SECRET`
+  (required with `DOCS_AUTH_PROXY`; `openssl rand -hex 32`).
 - `DOCS_AUTH_PROXY=external` – another service manages the people, e.g. **Authentik** as in 2K Werkbank
   (`DOCS_FORWARD_AUTH=authentik`, `DOCS_AUTHENTIK_URL`); unknown people are created at their first visit, members of
   `DOCS_AUTH_ADMIN_GROUP` (`docs-admins`) are administrators.
@@ -228,8 +230,12 @@ Docs itself has no second factor any more; for the internet that is Authelia's (
 sessions), sign out, sign out everywhere. Forgotten: an administrator resets it under Settings › People (confirmed with
 their own password) and passes on the one-time password shown once; the person must set a new one at the next
 sign-in, and their sessions end. Nobody can sign in as administrator any more:
-`docker compose exec docs python -m app.auth set-password <login>`. No reset by mail. After a few wrong passwords per
-login or address each attempt waits longer, up to 15 minutes, also across restarts.
+`docker compose exec docs python -m app.auth set-password <login>`. No reset by mail. After a few wrong passwords for
+a login from one address (or many from one address) each attempt from there waits longer, up to 15 minutes, also
+across restarts; from another address the account keeps working, so nobody can lock it. At most two password checks
+run at a time (`DOCS_HASH_CONCURRENCY`). Setting someone else's password needs the administrator's own password.
+Signing out with waiting scans asks first (send, keep for me, delete); the device then forgets the intake link and
+the scan in progress, and scans are only ever sent under the account that made them.
 
 **Users and admins with the sign-in proxy (Authelia).**
 
@@ -242,7 +248,13 @@ login or address each attempt waits longer, up to 15 minutes, also across restar
    Authelia sends a confirmation code by mail (`DOCS_AUTH_SMTP_*`) or, without mail, into a file that administrators
    see in Docs under Settings › People › Sign-in messages. The very first one (the administrator's own):
    `docker compose exec docs cat /authelia/notify/notification.txt`.
-4. Managed in Docs: people, passwords, administrators, spaces, entities, memberships. Managed at Authelia: the second
+4. Sessions: `DOCS_AUTH_INACTIVITY` (1h), `DOCS_AUTH_EXPIRATION` (12h), `DOCS_AUTH_REMEMBER_ME` (3d, `-1` off). A
+   password reset, switching off and "sign out everywhere" also end, for Docs, the Authelia sessions Docs has seen
+   (Authelia does not pass the sign-in time, so Docs goes by the first sight of its session cookie); Authelia itself
+   signs switched-off people out within a minute. Every person needs a mail address. The cookie domain should be
+   Authelia's own (`docs.example.com` with the portal at `auth.docs.example.com`). The calendar subscription and the
+   reminder buttons are signed links and pass Authelia.
+5. Managed in Docs: people, passwords, administrators, spaces, entities, memberships. Managed at Authelia: the second
    factor and the sign-in from outside. If even more is wanted (groups for other apps, a full admin UI): LLDAP (a user
    directory with a web UI, GPL-3.0, own container) behind Authelia, or Authentik as in 2K Werkbank.
 
@@ -323,7 +335,9 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 | `DOCS_INSECURE_COOKIE` | – | `1`: sign-in over plain http (exception for a fully trusted network) |
 | `DOCS_AUTH_PROXY` | `off` | `authelia` (people managed in Docs) or `external` (Authentik …) |
 | `DOCS_AUTH_PORTAL_URL` / `DOCS_AUTH_LOGOUT_URL` | – | Authelia's page; where sign-out leads |
-| `DOCS_AUTH_HOST` / `DOCS_AUTH_DOMAIN` | – | Authelia's host and cookie domain |
+| `DOCS_AUTH_HOST` / `DOCS_AUTH_DOMAIN` | `auth.docs.example.com` / `docs.example.com` | Authelia's host and cookie domain (a domain of its own) |
+| `DOCS_PROXY_SECRET` | – | shared secret of the forward-auth step and Docs; required with `DOCS_AUTH_PROXY` (or `DOCS_PROXY_SECRET_FILE`) |
+| `DOCS_AUTH_INACTIVITY` / `DOCS_AUTH_EXPIRATION` / `DOCS_AUTH_REMEMBER_ME` | `1h` / `12h` / `3d` | how long an Authelia sign-in lasts (`-1`: no "remember me") |
 | `DOCS_AUTH_SMTP_ADDRESS` / `_USER` / `_PASSWORD` / `_SENDER` | – | mail for Authelia's codes (else shown to admins in Docs) |
 | `DOCS_AUTH_ADMIN_GROUP` | `docs-admins` | group that makes a person administrator |
 | `DOCS_LAN_SITE` / `DOCS_LAN_HOST` / `DOCS_LAN_BIND` / `DOCS_LAN_PORT` | `on` / `docs.home.arpa` / `127.0.0.1` / `8443` | Caddy's home-network site; `DOCS_LAN_BIND` = this machine's LAN address |
@@ -347,16 +361,18 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 ```sh
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # 107 tests
+.venv/bin/python -m pytest -q                      # 131 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL)
+ruff check app tests && .venv/bin/python -m mypy   # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
 cd frontend && npm ci && npm run dev               # http://localhost:5173, proxies /api to :8765
 npm run check-i18n                                 # every language against English
+npm test && npm run lint                           # unit tests (vitest) and lint
 VITE_DEMO=1 npx vite build --outDir dist-demo      # demo without a server, data in the browser
 ```
 
 Licences: `npm run licenses` (also part of `npm run build`) checks the web app's production packages,
 `backend/.venv/bin/python scripts/check_licenses.py` the server's Python packages – both fail on anything outside the
-allowed list. After a dependency changes, `backend/.venv/bin/python scripts/third_party_notices.py` writes
+allowed list; the image build and the publish workflow run both. After a dependency changes, `backend/.venv/bin/python scripts/third_party_notices.py` writes
 [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) anew (`--check` tells whether it is up to date).
 
 Backend: Python 3.13, FastAPI, SQLAlchemy (SQLite or PostgreSQL). Frontend: React, Vite, TypeScript, PWA. Every

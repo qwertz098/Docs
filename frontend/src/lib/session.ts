@@ -1,7 +1,8 @@
 // Who is signed in (GET /me), whether Docs answers at all, and the gate in front of the app: the sign-in after an
 // expired session, the forced new password. The HTTP client calls into here; the shell shows what is needed.
 import { useSyncExternalStore } from 'react'
-import { http, setHttpHandlers } from './http'
+import { setOwner } from '../capture/queue'
+import { type ApiError, http, setHttpHandlers } from './http'
 
 export type Space = { id: string; name: string; kind: string; access: string; members: { user_id: string; name: string; access: string }[] }
 export type Me = {
@@ -45,7 +46,36 @@ export const canEditShared = (m: Me | null) => !!m && (m.auth === 'none' || m.is
 export async function loadMe(): Promise<Me> {
   const m = await http.get<Me>('/me', undefined, { auth: false })
   me.set(m)
+  setOwner(m.id)
+  try { localStorage.setItem(VIA_KEY, m.via ?? '') } catch { /* private mode */ }
   return m
+}
+
+// --- an ended sign-in at the service in front (M3, M6) ----------------------------------------------------------
+// The installed app starts from the service worker's cache, so the sign-in service cannot redirect it. A 401 that
+// does not come from Docs (no code: the service answered), or any 401 after a sign-in through the service, therefore
+// leaves the app by a plain navigation (/api/v1/auth/return is never served by the service worker): the service shows
+// its portal, and afterwards the person is back on the same page. A session Docs ended (session_revoked) goes to
+// the service's logout first. At most once a minute, so a broken setup ends on the login card instead of a loop.
+const VIA_KEY = 'docs.via', REAUTH_KEY = 'docs.reauthAt'
+const lastVia = (): string | null => { try { return localStorage.getItem(VIA_KEY) } catch { return null } }
+
+/** Whether this 401 is the sign-in service's business rather than Docs' login card. */
+export function viaService(status: number, code: string | undefined, via: string | null = lastVia()): boolean {
+  return status === 401 && (code === undefined || code === 'session_revoked' || via === 'proxy')
+}
+
+/** Leave for the sign-in service; false when that was tried less than a minute ago. */
+export function reauth(err?: Pick<ApiError, 'code' | 'body'>, now = Date.now()): boolean {
+  try {
+    const last = Number(sessionStorage.getItem(REAUTH_KEY) || 0)
+    if (now - last < 60_000) return false
+    sessionStorage.setItem(REAUTH_KEY, String(now))
+  } catch { /* storage blocked: go anyway */ }
+  const back = `/api/v1/auth/return?to=${encodeURIComponent(location.pathname + location.search)}`
+  const logout = err?.code === 'session_revoked' && typeof err.body?.redirect === 'string' ? err.body.redirect : null
+  location.assign(logout ?? back)
+  return true
 }
 
 // --- reachability: false after a request got no answer, true again with the next answer --------------------------
@@ -72,15 +102,37 @@ export function gatePassed() {
   w.forEach(f => f(true))
 }
 
+/** The waiting requests are dropped (they fail with their 401). */
+export function gateFailed() {
+  gate.set(null)
+  const w = waiting
+  waiting = []
+  w.forEach(f => f(false))
+}
+
+/** A request that waited for the sign-in is repeated only for the same person: never under another account (M5). */
+export const samePerson = (before: string | undefined, after: string | undefined) => !before || before === after
+
+/** After the sign-in over the page: the same person carries on; another person starts on a fresh page. */
+export async function gateDone() {
+  const before = me.get()?.id
+  let after: Me | null = null
+  try { after = await loadMe() } catch { /* the next request will tell */ }
+  if (samePerson(before, after?.id ?? before)) { gatePassed(); return }
+  gateFailed()
+  location.assign('/')
+}
+
 export function openGate(kind: Exclude<Gate, null>) { gate.set(kind) }
 
 setHttpHandlers({
-  unauthorized: () => ask('login'),
+  unauthorized: err => (viaService(err.status, err.code) && reauth(err) ? new Promise<boolean>(() => undefined) : ask('login')),
   passwordChange: () => ask('password'),
   reachable: ok => reachable.set(ok),
 })
 
-/** Sign out; with the proxy sign-in the server names the page that ends the session there. */
+/** Sign out; with the proxy sign-in the server names the page that ends the session there. Use `signOut` from
+ *  lib/signout.ts in the app: it asks about waiting scans and clears the device first. */
 export async function logout(all = false) {
   const r = await http.post<{ redirect?: string | null } | undefined>(`/auth/logout${all ? '?all=1' : ''}`, undefined, { auth: false })
   location.assign(r?.redirect || '/')

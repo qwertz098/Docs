@@ -86,7 +86,7 @@ export const api = {
   testMailbox: (id: string) => http.post<{ messages: number; matching: number; keywords_allowed: boolean }>(`/mailboxes/${id}/test`),
   fetchMailbox: (id: string) => http.post<{ new: number; documents: number; failed: number; errors: string[] }>(`/mailboxes/${id}/fetch`),
   quarantine: async () => { const r = await http.get<Held[] | { items: Held[] }>('/quarantine'); return Array.isArray(r) ? r : r.items },
-  release: (id: string) => http.post<{ document_id: string }>(`/quarantine/${id}/release`),
+  release: (id: string) => http.post<{ document_id: string; readable?: boolean; space_name?: string | null }>(`/quarantine/${id}/release`),
   discard: (id: string) => http.post(`/quarantine/${id}/discard`),
   users: () => http.get<{ items: User[] }>('/users'),
   saveUser: (b: Record<string, unknown>) => http.post<User>('/users', b),

@@ -169,7 +169,8 @@ services:
   #   DOCS_FORWARD_AUTH  off (default: the public site refuses every request) | authelia (profile "authelia", in this
   #                      stack) | authentik (Werkbank: its outpost at DOCS_AUTHENTIK_URL, Docs with DOCS_AUTH_PROXY=external)
   # Both app sites can run side by side: one account and password, inside with the login card, from the internet
-  # through Authelia. Only the public site passes on the Remote-* headers; the others remove them.
+  # through Authelia. Only the public site passes on the Remote-* headers, together with DOCS_PROXY_SECRET (the
+  # header X-Docs-Proxy-Secret) after the sign-in service said yes; the others remove both.
   caddy:
     image: caddy:2
     profiles: ["caddy"]
@@ -186,9 +187,10 @@ services:
       DOCS_FORWARD_AUTH: ${DOCS_FORWARD_AUTH:-off}
       DOCS_LAN_HOST: ${DOCS_LAN_HOST:-docs.home.arpa}
       DOCS_APP_HOST: ${DOCS_APP_HOST:-docs.example.com}
-      DOCS_AUTH_HOST: ${DOCS_AUTH_HOST:-auth.example.com}
+      DOCS_AUTH_HOST: ${DOCS_AUTH_HOST:-auth.docs.example.com}
       DOCS_INTAKE_HOST: ${DOCS_INTAKE_HOST:-in.docs.example.com}
       DOCS_AUTHENTIK_URL: ${DOCS_AUTHENTIK_URL:-http://authentik-server:9000}
+      DOCS_PROXY_SECRET: ${DOCS_PROXY_SECRET:-}
     volumes:
       - ./caddy:/etc/caddy:ro
       - caddy-data:/data
@@ -202,7 +204,8 @@ services:
   # Nginx Proxy Manager (profile "npm"): set up in the browser on port 81 (127.0.0.1 only). Its first sign-in is the
   # publicly known admin@example.com / changeme – change e-mail and password at the first sign-in, before anything
   # else. Proxy hosts: the app → docs:8080 with the Authelia snippets from npm/ (mounted at /snippets), the sign-in
-  # portal → authelia:9091, the intake address → intake:8091. NPM needs root and writes its configuration inside the
+  # portal → authelia:9091, the intake address → intake:8091. The Authelia snippet also sends DOCS_PROXY_SECRET, from
+  # /docs-proxy/secret.conf that authelia-init writes. NPM needs root and writes its configuration inside the
   # image, so it keeps Docker's default capabilities and a writable root; no-new-privileges still applies.
   npm:
     image: jc21/nginx-proxy-manager:latest
@@ -216,6 +219,7 @@ services:
       - npm-data:/data
       - npm-letsencrypt:/etc/letsencrypt
       - ./npm:/snippets:ro
+      - proxy-secret:/docs-proxy:ro
     security_opt: ["no-new-privileges:true"]
     networks:
       proxy: { ipv4_address: "${DOCS_PROXY_NET:-172.30.249}.3" }
@@ -228,8 +232,9 @@ services:
   # authelia/configuration.yml, filled from .env. Codes for setting up a second factor go by mail
   # (DOCS_AUTH_SMTP_*) or, without mail, into a file that Docs shows to administrators. Help › "Reachable from outside".
   #
-  # authelia-init (once per start, our image): creates the secrets in the volume authelia-secrets if they are missing
-  # and hands the shared volumes to uid 10001, which Docs and Authelia both run as.
+  # authelia-init (once per start, our image): creates the secrets in the volume authelia-secrets if they are missing,
+  # hands the shared volumes to uid 10001, which Docs and Authelia both run as, and writes DOCS_PROXY_SECRET as the
+  # header line for Nginx Proxy Manager (volume proxy-secret). Without DOCS_PROXY_SECRET it stops with a message.
   authelia-init:
     image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
     profiles: ["authelia"]
@@ -252,8 +257,17 @@ services:
                 print("created", n)
             os.chown(f, 10001, 10001)
             os.chmod(f, 0o400)
+        s = os.environ.get("DOCS_PROXY_SECRET", "").strip()
+        if len(s) < 32 or not s.isascii() or not all(c.isalnum() or c in "_-+/=." for c in s):
+            raise SystemExit("Set DOCS_PROXY_SECRET in .env: at least 32 letters and digits (openssl rand -hex 32).")
+        f = pathlib.Path("/docs-proxy/secret.conf")
+        f.write_text('proxy_set_header X-Docs-Proxy-Secret "' + s + '";' + chr(10))
+        os.chmod(f, 0o400)
+    environment:
+      DOCS_PROXY_SECRET: ${DOCS_PROXY_SECRET:-}
     volumes:
       - authelia-secrets:/authelia/secrets
+      - proxy-secret:/docs-proxy
       - authelia-users:/authelia/users
       - authelia-notify:/authelia/notify
       - authelia-data:/authelia/data
@@ -269,12 +283,16 @@ services:
     environment:
       X_AUTHELIA_CONFIG_FILTERS: template
       DOCS_APP_HOST: ${DOCS_APP_HOST:-docs.example.com}
-      DOCS_AUTH_HOST: ${DOCS_AUTH_HOST:-auth.example.com}
-      DOCS_AUTH_DOMAIN: ${DOCS_AUTH_DOMAIN:-example.com}
+      DOCS_AUTH_HOST: ${DOCS_AUTH_HOST:-auth.docs.example.com}
+      DOCS_AUTH_DOMAIN: ${DOCS_AUTH_DOMAIN:-docs.example.com}
       DOCS_AUTH_SMTP_ADDRESS: ${DOCS_AUTH_SMTP_ADDRESS:-}
       DOCS_AUTH_SMTP_USER: ${DOCS_AUTH_SMTP_USER:-}
       DOCS_AUTH_SMTP_PASSWORD: ${DOCS_AUTH_SMTP_PASSWORD:-}
       DOCS_AUTH_SMTP_SENDER: ${DOCS_AUTH_SMTP_SENDER:-}
+      # How long a sign-in lasts: without any request, at most, and with "remember me" ('-1' = off)
+      DOCS_AUTH_INACTIVITY: ${DOCS_AUTH_INACTIVITY:-1h}
+      DOCS_AUTH_EXPIRATION: ${DOCS_AUTH_EXPIRATION:-12h}
+      DOCS_AUTH_REMEMBER_ME: ${DOCS_AUTH_REMEMBER_ME:-3d}
       AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE: /secrets/jwt_secret
       AUTHELIA_SESSION_SECRET_FILE: /secrets/session_secret
       AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE: /secrets/storage_encryption_key
@@ -417,5 +435,7 @@ volumes:
   authelia-users:
   authelia-notify:
   authelia-data:
+  # DOCS_PROXY_SECRET as an nginx line for Nginx Proxy Manager (written by authelia-init)
+  proxy-secret:
   models:
   clamavdb:

@@ -140,7 +140,8 @@ def test_webdav_target_upload_list_remove(monkeypatch, tmp_path):
             body = "".join(f"<d:response><d:href>/dav/docs/{n}/</d:href></d:response>" for n in names)
             return httpx.Response(207, content=f'<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/docs/</d:href></d:response>{body}</d:multistatus>'.encode())
         return httpx.Response(400)
-    monkeypatch.setattr(httpx, "request", fake)
+    from app import net
+    monkeypatch.setattr(net, "request", lambda method, url, session=None, **kw: fake(method, url, **kw))
     root = tmp_path / "2026-12-07_023000_full"
     (root / "files" / "Me").mkdir(parents=True)
     (root / "docs.json").write_text("{}")

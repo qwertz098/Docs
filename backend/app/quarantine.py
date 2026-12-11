@@ -27,6 +27,8 @@ class QuarantineList(s.BaseModel):
 
 class ReleaseOut(s.BaseModel):
     document_id: str
+    readable: bool = s.Field(True, description="The releasing person may open the document (else it went to another person's space)")
+    space_name: str | None = s.Field(None, description="Where the document went (the person's or entity's name)")
 
 
 def _out(q: m.Quarantine) -> QuarantineOut:
@@ -61,7 +63,9 @@ def release(ctx: Context, p: s.IdIn) -> ReleaseOut:
     q.status = "released"
     storage.remove(q.storage_key)
     audit(ctx.session, ctx.actor, "quarantine_release", d.id, {"file": q.filename, "quarantine": q.id})
-    return ReleaseOut(document_id=d.id)
+    sp = ctx.session.get(auth.Space, space)
+    readable = ctx.user_id is None or space in auth.readable(ctx.session, ctx.user_id)
+    return ReleaseOut(document_id=d.id, readable=readable, space_name=sp.name if sp is not None else None)
 
 
 @command("quarantine.discard", "Delete a file from the quarantine for good (people only)", input=s.IdIn, output=s.NoContent, method="POST",

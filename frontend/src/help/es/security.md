@@ -12,6 +12,8 @@
 
 - Las contraseñas se guardan como hash scrypt; el inicio de sesión solo funciona por https; la cookie de sesión es HttpOnly y SameSite=Strict.
 - Del servicio de inicio de sesión que va delante (Authelia, Authentik), Docs toma a la persona solo en las peticiones que llegan a través de Caddy o Nginx Proxy Manager de este stack (o de una dirección de `DOCS_TRUSTED_PROXIES`); las mismas cabeceras desde cualquier otro sitio se ignoran.
+- Docs solo acepta a esa persona junto con el secreto compartido `DOCS_PROXY_SECRET`, que solo envía el paso de inicio de sesión de Caddy o NPM; un host de proxy sin él recibe la tarjeta de inicio de sesión. Tras restablecer una contraseña, desactivar a alguien o «Cerrar sesión en todas partes», Docs también rechaza las sesiones del servicio de inicio de sesión que vio antes.
+- Las contraseñas incorrectas se cuentan por usuario **y** dirección, así que nadie más puede bloquear una cuenta; como mucho se comprueban dos contraseñas a la vez.
 - Las sesiones se guardan en el servidor: cerrar sesión (o cerrar sesión en todas partes) las termina al instante, un cambio de contraseña termina todas las demás sesiones y desactivar a una persona termina las suyas.
 - Las contraseñas erróneas frenan: tras unas cuantas, cada nuevo intento espera más, hasta 15 minutos.
 - Compartir con Docs (`/share`) y la documentación de la API (`/docs`) requieren una persona con sesión iniciada.

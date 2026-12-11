@@ -10,6 +10,7 @@ import { useBusy, useLoad } from '../lib/hooks'
 import { useMe } from '../lib/session'
 import { afterUndo, toast } from '../lib/toast'
 import { t } from '../i18n'
+import { differs, useUnsaved } from '../lib/unsaved'
 
 /** Changing the address or the user of a source needs the password again (so it never goes to a new server unasked). */
 const pwRequired = (e: unknown) => e instanceof ApiError && e.code === 'password_required'
@@ -20,6 +21,8 @@ const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', pas
 
 function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => void; onCancel: () => void }) {
   const [b, setB] = useState<Record<string, unknown>>(init ? { ...init, password: '', only_keyword: init.only_keyword ?? '', port: init.port ?? '', security: init.security || 'ssl' } : { ...emptyBox })
+  const [start] = useState(b)
+  useUnsaved(differs(b, start))
   const [busy, run] = useBusy()
   const [needPw, setNeedPw] = useState(false)
   const security = String(b.security || 'ssl')
@@ -56,6 +59,8 @@ function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => v
 
 function SourceForm({ init, onSaved, onCancel }: { init?: Source; onSaved: () => void; onCancel: () => void }) {
   const [x, setX] = useState<Record<string, unknown>>(init ? { ...init, password: '', tags: init.tags.join(', ') } : { ...emptySrc })
+  const [start] = useState(x)
+  useUnsaved(differs(x, start))
   const [busy, run] = useBusy()
   const [needPw, setNeedPw] = useState(false)
   const f = (k: string, label: string, type = 'text', hint?: string) => (

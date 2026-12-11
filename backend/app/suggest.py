@@ -223,7 +223,7 @@ def suggest(text: str, pool: dict | None = None) -> dict:
                     continue
                 if k == "tags":
                     for t in v if isinstance(v, list) else []:
-                        name = (t.get("name") if isinstance(t, dict) else str(t) or "").strip()
+                        name = str((t.get("name") if isinstance(t, dict) else t) or "").strip()  # {"name": null} from a model
                         if not name or any(_fold(x["name"]) == _fold(name) for x in tags):
                             continue
                         known = existing.get(_fold(name))

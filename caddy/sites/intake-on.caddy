@@ -4,6 +4,7 @@
 {$DOCS_INTAKE_HOST:in.docs.example.com} {
 	import public
 	request_header -Remote-*
+	request_header -X-Docs-Proxy-Secret
 	encode zstd gzip
 	request_body {
 		max_size 120MB

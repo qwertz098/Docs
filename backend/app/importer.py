@@ -23,8 +23,9 @@ import threading
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
+from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import Callable, Iterator
+from typing import Any, Callable, Iterator
 
 import httpx
 from sqlalchemy import func, select
@@ -35,6 +36,16 @@ from .commands import CommandError, Context, command
 
 log = logging.getLogger("docs.import")
 PAPERLESS_MATCHING = {0: "none", 1: "any", 2: "all", 3: "exact", 4: "regex", 5: "any", 6: "auto"}
+
+
+def _read_file(path: Path | None) -> bytes:
+    if path is None:
+        raise FileNotFoundError("file outside the set")
+    return path.read_bytes()
+
+
+def _matching(algorithm) -> str | None:
+    return PAPERLESS_MATCHING.get(algorithm) if isinstance(algorithm, int) else None
 
 
 def import_dir() -> Path:
@@ -87,9 +98,11 @@ class Source:
     """A source yields records; `summary` counts without importing (for the check before a run)."""
     label = ""
 
-    def records(self) -> Iterator[Rec]: ...
+    def records(self) -> Iterator[Rec]:
+        raise NotImplementedError
 
-    def summary(self) -> dict: ...
+    def summary(self) -> dict:
+        raise NotImplementedError
 
 
 def _date(v) -> date | None:
@@ -138,7 +151,7 @@ class DocsBackup(Source):
                 continue
             path = file_path(self.root, main)
             sources = [f for f in d["files"] if f["role"] == "source" and f.get("backup_path")]
-            yield Rec(load=(lambda p=path: p.read_bytes()), filename=main["filename"], content_type=main["content_type"],
+            yield Rec(load=partial(_read_file, path), filename=main["filename"], content_type=main["content_type"],
                       title=d["title"], text=d["text"] or "", doc_date=_date(d["doc_date"]), correspondent=d["correspondent"],
                       doc_type=d["doc_type"], asn=d.get("asn"), note=d.get("note"), fields=d.get("fields") or {},
                       tags=[TagRec(t["name"], tags.get(t["name"].lower(), {}).get("color"), tags.get(t["name"].lower(), {}).get("match"),
@@ -248,10 +261,10 @@ class PaperlessExport(Source):
                 if t.get("is_inbox_tag"):
                     inbox = True
                     continue
-                tag_recs.append(TagRec(t["name"], t.get("color"), t.get("match") or None, PAPERLESS_MATCHING.get(t.get("matching_algorithm"))))
+                tag_recs.append(TagRec(t["name"], t.get("color"), t.get("match") or None, _matching(t.get("matching_algorithm"))))
             ctype = f.get("mime_type") or mimetypes.guess_type(f.get("original_filename") or name)[0]
             note = "\n\n".join(n for n in notes.get(x["pk"], []) if n) or None
-            yield Rec(load=(lambda n=self.prefix + name: self.folder.read(n)), filename=f.get("original_filename") or PurePosixPath(name).name,
+            yield Rec(load=partial(self.folder.read, self.prefix + name), filename=f.get("original_filename") or PurePosixPath(name).name,
                       content_type=ctype, title=f.get("title") or None, text=f.get("content") or None, doc_date=_date(f.get("created")),
                       correspondent=corr.get(f.get("correspondent"), {}).get("fields", {}).get("name"),
                       doc_type=types.get(f.get("document_type"), {}).get("fields", {}).get("name"), tags=tag_recs,
@@ -264,12 +277,13 @@ class PaperlessExport(Source):
 class PaperlessApi(Source):
     label = "Paperless-ngx API"
 
-    def __init__(self, url: str, token: str):
+    def __init__(self, url: str, token: str, session=None):
         if not url.startswith(("http://", "https://")) or not token:
             raise CommandError("Paperless-ngx: the address (https://…) and an API token are needed (Profile › API token).")
+        from .net import client
         self.base = url.rstrip("/").removesuffix("/api")
-        self.client = httpx.Client(headers={"Authorization": f"Token {token}", "Accept": "application/json; version=9"}, timeout=120,
-                                   follow_redirects=False)
+        self.client = client(session, headers={"Authorization": f"Token {token}", "Accept": "application/json; version=9"}, timeout=120,
+                             follow_redirects=False)
 
     def _get(self, path: str, **params) -> dict:
         r = self.client.get(path if path.startswith("http") else f"{self.base}/api/{path}", params=params or None)
@@ -312,8 +326,8 @@ class PaperlessApi(Source):
                 if t.get("is_inbox_tag"):
                     inbox = True
                     continue
-                tag_recs.append(TagRec(t["name"], t.get("color"), t.get("match") or None, PAPERLESS_MATCHING.get(t.get("matching_algorithm"))))
-            notes = d.get("notes") if isinstance(d.get("notes"), list) else []
+                tag_recs.append(TagRec(t["name"], t.get("color"), t.get("match") or None, _matching(t.get("matching_algorithm"))))
+            notes: list = d["notes"] if isinstance(d.get("notes"), list) else []
             fields = {"paperless_id": d["id"]}
             for cf in d.get("custom_fields") or []:
                 definition = custom.get(cf.get("field"), {})
@@ -323,7 +337,7 @@ class PaperlessApi(Source):
                     value = opts.get(value, value)
                 if value not in (None, "", []):
                     fields[definition.get("name", f"field {cf.get('field')}")] = value
-            yield Rec(load=(lambda i=d["id"]: self._file(i)), filename=d.get("original_file_name") or f"{d['id']}.pdf", content_type=None,
+            yield Rec(load=partial(self._file, d["id"]), filename=d.get("original_file_name") or f"{d['id']}.pdf", content_type=None,
                       title=d.get("title") or None, text=d.get("content") or None, doc_date=_date(d.get("created_date") or d.get("created")),
                       correspondent=corr.get(d.get("correspondent")), doc_type=types.get(d.get("document_type")), tags=tag_recs,
                       asn=d.get("archive_serial_number"), note="\n\n".join(n.get("note", "") for n in notes if isinstance(n, dict)) or None,
@@ -397,7 +411,7 @@ class PapraData(Source):
             path = (self.files_root / key).resolve()
             if not path.is_relative_to(self.files_root.resolve()):
                 continue
-            yield Rec(load=(lambda p=path: p.read_bytes()), filename=r.get(k["original"]) or r.get(k["name"]) or r["id"],
+            yield Rec(load=partial(_read_file, path), filename=r.get(k["original"]) or r.get(k["name"]) or r["id"],
                       content_type=r.get(k["mime"]), title=Path(r.get(k["name"]) or "").stem or None, text=r.get(k["content"]) or None,
                       doc_date=_date(r.get(k["date"])), note=r.get(k["notes"]) or None, fields={"papra_id": r["id"]},
                       tags=[TagRec(tag_rows[t]["name"], tag_rows[t].get("color")) for t in links.get(r["id"], []) if t in tag_rows],
@@ -409,11 +423,12 @@ class PapraData(Source):
 class PapraApi(Source):
     label = "Papra API"
 
-    def __init__(self, url: str, token: str, include_trash: bool = False):
+    def __init__(self, url: str, token: str, include_trash: bool = False, session=None):
         if not url.startswith(("http://", "https://")) or not token:
             raise CommandError("Papra: the address (https://…) and an API key are needed (permissions organizations:read, documents:read, tags:read).")
+        from .net import client
         self.base = url.rstrip("/").removesuffix("/api") + "/api"
-        self.client = httpx.Client(headers={"Authorization": f"Bearer {token}"}, timeout=120, follow_redirects=False)
+        self.client = client(session, headers={"Authorization": f"Bearer {token}"}, timeout=120, follow_redirects=False)
         self.include_trash = include_trash
 
     def _get(self, path: str, **params) -> dict:
@@ -438,7 +453,7 @@ class PapraApi(Source):
             page += 1
 
     def summary(self) -> dict:
-        out = {"documents": 0, "organizations": []}
+        out: dict[str, Any] = {"documents": 0, "organizations": []}
         for o in self._orgs():
             out["organizations"].append(o.get("name"))
             out["documents"] += self._get(f"organizations/{o['id']}/documents", pageIndex=0, pageSize=1).get("documentsCount", 0)
@@ -449,7 +464,7 @@ class PapraApi(Source):
             batches = [self._docs(o["id"])] + ([self._docs(o["id"], deleted=True)] if self.include_trash else [])
             for batch in batches:
                 for d in batch:
-                    yield Rec(load=(lambda org=o["id"], i=d["id"]: self._file(org, i)), filename=d.get("originalName") or d.get("name") or d["id"],
+                    yield Rec(load=partial(self._file, o["id"], d["id"]), filename=d.get("originalName") or d.get("name") or d["id"],
                               content_type=d.get("mimeType"), title=Path(d.get("name") or "").stem or None, text=d.get("content") or None,
                               doc_date=_date(d.get("documentDate")), note=d.get("notes") or None, fields={"papra_id": d["id"]},
                               tags=[TagRec(t["name"], t.get("color")) for t in d.get("tags") or [] if isinstance(t, dict) and t.get("name")],
@@ -665,11 +680,11 @@ def source_of(p: ImportIn, session=None) -> Source:
     if p.kind == "paperless_export":
         return PaperlessExport(inside(p.path), p.include_trash)
     if p.kind == "paperless_api":
-        return PaperlessApi(p.url, p.token)
+        return PaperlessApi(p.url, p.token, session)
     if p.kind == "papra_data":
         return PapraData(inside(p.path), p.include_trash)
     if p.kind == "papra_api":
-        return PapraApi(p.url, p.token, p.include_trash)
+        return PapraApi(p.url, p.token, p.include_trash, session)
     raise CommandError("kind: docs_backup, paperless_export, paperless_api, papra_data or papra_api.")
 
 

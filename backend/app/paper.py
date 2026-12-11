@@ -7,6 +7,7 @@ page text and files it. Without a label, "ASN vergeben" gives the next free numb
 """
 import io
 import re
+from typing import Any
 from datetime import date
 
 from sqlalchemy import func, select
@@ -21,7 +22,7 @@ DEFAULTS = {"prefix": "ASN", "digits": 5, "per_folder": 500, "location": "Ordner
 MODES = ("single", "year", "type", "rules")
 
 # Label sheets (A4, mm): label width/height, columns, rows, left/top margin, horizontal/vertical pitch.
-LAYOUTS = {
+LAYOUTS: dict[str, dict[str, Any]] = {
     "avery-l4731": {"label": "Avery L4731REV, 25,4 × 10 mm, 189 je Bogen", "w": 25.4, "h": 10.0, "cols": 7, "rows": 27, "left": 8.6, "top": 13.5, "dx": 27.9, "dy": 10.0},
     "avery-l7651": {"label": "Avery L7651, 38,1 × 21,2 mm, 65 je Bogen", "w": 38.1, "h": 21.2, "cols": 5, "rows": 13, "left": 4.75, "top": 10.7, "dx": 40.6, "dy": 21.2},
     "a4-70x37": {"label": "70 × 37 mm, 24 je Bogen (randlos)", "w": 70.0, "h": 37.125, "cols": 3, "rows": 8, "left": 0.0, "top": 0.0, "dx": 70.0, "dy": 37.125},

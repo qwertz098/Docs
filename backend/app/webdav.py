@@ -25,10 +25,11 @@ class Entry:
 
 
 class Client:
-    def __init__(self, base: str, auth: tuple[str, str] | None = None, timeout: float = 120):
+    def __init__(self, base: str, auth: tuple[str, str] | None = None, timeout: float = 120, session=None):
         self.base = base.rstrip("/") + "/"
         self.auth = auth
         self.timeout = timeout
+        self.session = session  # for the allowlist of internal hosts (S14)
 
     def inside(self, url: str) -> bool:
         if not same_origin(self.base, url):
@@ -40,7 +41,8 @@ class Client:
     def request(self, method: str, url: str, ok_extra: tuple[int, ...] = (), **kw) -> httpx.Response:
         if not self.inside(url):
             raise CommandError(f"WebDAV: {url} is outside the configured folder.", 502, code="webdav_outside")
-        r = httpx.request(method, url, auth=self.auth, timeout=self.timeout, follow_redirects=False, **kw)
+        from .net import request
+        r = request(method, url, self.session, auth=self.auth, timeout=self.timeout, follow_redirects=False, **kw)
         if r.status_code >= 400 and r.status_code not in ok_extra:
             raise CommandError(f"WebDAV answers {r.status_code} for {method} {url}.", 502, code="webdav_error")
         return r

@@ -31,7 +31,7 @@ VPN 由你自己设置，Docs 不需要为此做任何事：
 - **Fritzbox / 带 WireGuard 的路由器：** 在 Fritzbox 中打开“VPN (WireGuard)”，用二维码连接手机。手机不在家庭 Wi-Fi 时可以自动开启 VPN。
 - **Tailscale 或 Headscale：** 安装在手机和 Docker 主机上。家庭网络站点只监听局域网地址：让主机把家庭网络作为子网路由发布，或把 `DOCS_LAN_BIND` 设为它的 Tailscale 地址。
 
-如果无法访问 Docs（VPN 关闭、没有网络），应用仍会打开，询问 VPN，并通过投递功能扫描。
+如果无法访问 Docs（VPN 关闭、没有网络），应用仍会打开并询问 VPN。扫描件在设备上等待；如果投递地址是公开的（`DOCS_INTAKE_URL`），应用还会尝试通过你的个人投递链接发送，只有确实有一份送达后，提示才会说扫描件经由那里送达。
 
 ## 只公开投递功能
 
@@ -53,6 +53,15 @@ VPN 由你自己设置，Docs 不需要为此做任何事：
 
 没有登录服务时（`DOCS_FORWARD_AUTH=off`），公开站点会拒绝所有请求。不打算使用经由第三方服务的隧道（例如 Cloudflare）：它们会破坏加密。
 
+**两项措施保护访问入口：**
+
+- `DOCS_PROXY_SECRET`（用 `openssl rand -hex 32` 生成）：只有 Caddy 或 NPM 的登录步骤会把它发给 Docs，Docs 只在带有它时才接受来自代理的人员。缺少 Authelia 片段的代理主机因此只会显示登录卡片，而不会交出别人的账户。在这种部署中，没有该密钥 Docs 不会启动。
+- 为 Authelia 使用独立域名：`DOCS_AUTH_DOMAIN=docs.example.com`，门户位于 `auth.docs.example.com`。Cookie 域名下的每个网站都会收到 Authelia 的登录 Cookie——如果 `example.com` 下还运行着别的服务，就不要用它。
+
+**登录有效多久：** `DOCS_AUTH_INACTIVITY`（默认无请求 1h）、`DOCS_AUTH_EXPIRATION`（最长 12h）、`DOCS_AUTH_REMEMBER_ME`（勾选“记住我”时 3d；`-1` 关闭）。登录失效后，已安装的应用会自动转到 Authelia 的页面，之后回到原来的页面。
+
+**自带密钥的链接：** 日历订阅（`/calendar/…`）和提醒中的按钮（`/act/…`）会绕过 Authelia，这样手机日历在外面也能获取到期日。Docs 会对这些链接签名，并且它们会过期；拿到链接的人都能使用——如果日历链接外泄，请在 [设置 › 提醒](/settings/reminders) 中更新。日历链接到期前几周，Docs 会提醒你。
+
 ## 使用 Authelia 时的人员
 
 无需任何人编辑文件：Docs 管理人员，并自行写入 Authelia 的用户列表。
@@ -62,6 +71,8 @@ VPN 由你自己设置，Docs 不需要为此做任何事：
 - **密码：** 两种方式共用一个密码。修改密码，或由管理员重置（一次性密码），会同时对两者生效。
 - **第二验证因素：** 每个人在 Authelia 页面上自行设置（链接在 [设置 › 常规](/settings) 中）。没有邮件时，管理员可在 设置 › 人员 › **登录消息** 中找到确认码，并当面转交。
 - **在 Docs 中：** 空间、团体、成员关系、管理员。**在 Authelia 中：** 第二验证因素和从外部登录。
+- **邮箱地址：** 每个人都需要，因为 Authelia 会把第二因素的验证码发到那里。
+- **重置、停用、“在所有设备上退出”：** Docs 也会结束它见过的 Authelia 会话。限制：Authelia 不会告诉 Docs 会话何时登录，Docs 以首次见到它的时间为准。此前从未到达 Docs 的会话，以及它在同一 Cookie 域名下其他网站的使用，会一直有效直到 Authelia 结束它们——所以请把“记住我”设得短一些。
 - **其他服务：** Authentik（与 Werkbank 中相同），使用 `DOCS_AUTH_PROXY=external` 和 `DOCS_FORWARD_AUTH=authentik`——此时人员在 Authentik 中管理，Docs 会在每个人第一次访问时接管。像 LLDAP 这样带网页界面的用户目录（独立容器）可以放在 Authelia 或 Authentik 后面。
 
 ## Nginx Proxy Manager
@@ -73,6 +84,8 @@ VPN 由你自己设置，Docs 不需要为此做任何事：
 | 应用 | `docs`，8080 | `docs-advanced.conf` |
 | Authelia | `authelia`，9091 | `auth-advanced.conf` |
 | 投递 | `intake`，8091 | `intake-advanced.conf` |
+
+`docs-advanced.conf` 也会发送 `DOCS_PROXY_SECRET`（`authelia-init` 会根据 `.env` 为 NPM 写入它）。在每个经由 Authelia 转发到 `docs` 的代理主机上使用它；没有它的主机无法指明任何人员。
 
 NPM 在其公开的 443 端口上提供所有主机，因此在那里为家庭网络设置的主机也能从互联网访问。在家里请使用 Authelia 地址，或者使用 Caddy，它在独立端口上为家庭网络提供服务。
 

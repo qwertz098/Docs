@@ -61,6 +61,10 @@ BY_CODE = {
     "proxy_auth": "Die Anmeldung läuft über den vorgeschalteten Anmeldedienst.",
     "needs_review": "Bitte prüfen.",
     "foreign_origin": "Anfrage von einer fremden Webseite abgelehnt.",
+    "same_password": "Das neue Passwort ist das alte.",
+    "session_revoked": "Diese Anmeldung ist beendet; bitte neu anmelden.",
+    "email_required": "Eine Mail-Adresse ist nötig: Der Anmeldedienst schickt die Codes für den zweiten Faktor dorthin.",
+    "bad_host": "Dieser Hostname steht nicht in DOCS_ALLOWED_HOSTS.",
 }
 BY_TEXT = [
     (r"Please sign in\.", "Bitte anmelden."),
@@ -71,6 +75,7 @@ BY_TEXT = [
     (r"„(.+)“ is already stored \(document (.+)\)\.", r"„\1“ ist schon abgelegt (Dokument \2)."),
     (r"„(.+)“ was not accepted: (.*)", r"„\1“ wurde nicht angenommen: \2"),
     (r"„(.+)“ was put into quarantine: (.*)", r"„\1“ wurde in die Quarantäne gelegt: \2"),
+    (r"Too many failed sign-ins; try again in 1 second\.", "Zu viele fehlgeschlagene Anmeldungen; bitte in 1 Sekunde erneut versuchen."),
     (r"Too many failed sign-ins; try again in (\d+) seconds\.", r"Zu viele fehlgeschlagene Anmeldungen; bitte in \1 Sekunden erneut versuchen."),
     (r"Too many requests, try again in a minute\.", "Zu viele Anfragen, bitte in einer Minute erneut versuchen."),
     (r"Too large\.", "Zu groß."),

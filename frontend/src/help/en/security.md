@@ -12,6 +12,8 @@
 
 - Passwords are stored as scrypt hashes; sign-in works only over https; the session cookie is HttpOnly and SameSite=Strict.
 - From the sign-in service in front (Authelia, Authentik), Docs takes the person only from requests that come through Caddy or Nginx Proxy Manager of this stack (or an address in `DOCS_TRUSTED_PROXIES`); the same headers from anywhere else are ignored.
+- Docs takes that person only together with the shared secret `DOCS_PROXY_SECRET`, which only the sign-in step of Caddy or NPM sends; a proxy host without it gets the login card. After a password reset, switching off or "Sign out everywhere" Docs also refuses the sign-in service's sessions it saw before.
+- Wrong passwords are counted per login **and** address, so nobody else can lock an account; at most two password checks run at the same time.
 - Sessions are kept on the server: signing out (or signing out everywhere) ends them at once, a password change ends all other sessions, switching a person off ends theirs.
 - Wrong passwords slow down: after a few, each further attempt waits longer, up to 15 minutes.
 - Sharing to Docs (`/share`) and the API documentation (`/docs`) need a signed-in person.

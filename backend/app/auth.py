@@ -20,7 +20,9 @@ import os
 import re
 import logging
 import secrets
+import threading
 from datetime import datetime, timedelta, timezone
+from typing import overload
 
 from fastapi import Request
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, delete, func, select
@@ -53,6 +55,9 @@ class User(Base):
     must_change_password: Mapped[bool | None] = mapped_column(Boolean)
     email: Mapped[str | None] = mapped_column(String(200))
     authelia_digest: Mapped[str | None] = mapped_column(String(300))  # DOCS_AUTH_PROVIDER=authelia: the password for Authelia
+    # Sign-ins from before this moment no longer count (M6): set by a password reset, a new password, switching the
+    # person off and "sign out everywhere"; checked against the first sight of a sign-in service session (ProxySeen).
+    sessions_valid_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Space(Base):
@@ -90,10 +95,33 @@ class LoginThrottle(Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ProxySeen(Base):
+    """When Docs first saw a session of the sign-in service in front (Authelia's session cookie, only its SHA-256).
+    Authelia does not tell its sign-in time; the first sight stands in for it, so sessions that existed before a
+    person's `sessions_valid_since` are refused by Docs (M6)."""
+    __tablename__ = "proxy_seen"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 # --- passwords ---------------------------------------------------------------------------------------------------
 
+def _hash_slots() -> int:
+    try:
+        return max(1, min(int(os.environ.get("DOCS_HASH_CONCURRENCY", "2")), 8))
+    except ValueError:
+        return 2
+
+
+# One scrypt check with N=2^17 needs 128 MB; at most DOCS_HASH_CONCURRENCY (default 2) run at the same time, the others
+# wait, so parallel sign-ins cannot exhaust the container's memory (M4).
+_HASHING = threading.BoundedSemaphore(_hash_slots())
+
+
 def _scrypt(pw: str, salt: bytes, n: int, r: int, p: int) -> bytes:
-    return hashlib.scrypt(pw.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=64 * 1024 * 1024 + 128 * r * n * p)
+    with _HASHING:
+        return hashlib.scrypt(pw.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=64 * 1024 * 1024 + 128 * r * n * p)
 
 
 def hash_password(pw: str) -> str:
@@ -159,6 +187,12 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+@overload
+def _aware(t: datetime) -> datetime: ...
+@overload
+def _aware(t: None) -> None: ...
+@overload
+def _aware(t: datetime | None) -> datetime | None: ...
 def _aware(t: datetime | None) -> datetime | None:
     return t.replace(tzinfo=timezone.utc) if t is not None and t.tzinfo is None else t
 
@@ -179,12 +213,19 @@ def find_session(session, token: str | None) -> AuthSession | None:
     return row
 
 
-def revoke(session, user_id: str, keep: str | None = None) -> int:
-    """End every session of a person (except `keep`, the token of the current one)."""
+def revoke(session, user_id: str, keep: str | None = None, keep_proxy: str | None = None) -> int:
+    """End every session of a person (except `keep`, the token of the current one). Sessions at the sign-in service in
+    front end for Docs too: from now on Docs refuses the ones it saw before (`keep_proxy`: the current one stays)."""
     q = delete(AuthSession).where(AuthSession.user_id == user_id)
     if keep:
         q = q.where(AuthSession.id != _digest(keep))
     n = session.execute(q).rowcount or 0
+    u = session.get(User, user_id)
+    if u is not None:
+        u.sessions_valid_since = now()  # the sessions Docs saw so far stay recorded: their first sight is older now
+        kept = session.get(ProxySeen, keep_proxy) if keep_proxy else None
+        if kept is not None:
+            kept.first_at = u.sessions_valid_since
     session.flush()
     return n
 
@@ -197,13 +238,18 @@ def end_session(session, token: str | None) -> None:
 def purge_sessions(session) -> None:
     session.execute(delete(AuthSession).where(AuthSession.expires_at < now()))
     session.execute(delete(LoginThrottle).where(LoginThrottle.last_at < now() - timedelta(days=1)))
+    session.execute(delete(ProxySeen).where(ProxySeen.first_at < now() - timedelta(days=PROXY_SEEN_DAYS)))
     session.commit()
+    from . import authelia
+    authelia.retry_pending()
 
 
 # --- throttling ---------------------------------------------------------------------------------------------------
 
 def _throttle_keys(login: str, ip: str | None) -> list[str]:
-    return [f"login:{login[:120]}"] + ([f"ip:{ip[:60]}"] if ip else [])
+    """A login is slowed down per login AND address (`pair:`), so nobody else can lock a known account out by guessing
+    (Niedrig: lockout); an address that tries many logins is slowed down on its own (`ip:`)."""
+    return [f"pair:{login[:100]}|{(ip or '-')[:60]}"] + ([f"ip:{ip[:60]}"] if ip else [])
 
 
 def throttle_check(session, keys: list[str]) -> None:
@@ -213,7 +259,7 @@ def throttle_check(session, keys: list[str]) -> None:
         until = _aware(row.locked_until) if row else None
         if until and until > t:
             wait = int((until - t).total_seconds()) + 1
-            raise CommandError(f"Too many failed sign-ins; try again in {wait} seconds.", 429, code="too_many_attempts", retry_after=wait)
+            raise CommandError(f"Too many failed sign-ins; try again in {wait} second{'' if wait == 1 else 's'}.", 429, code="too_many_attempts", retry_after=wait)
 
 
 def throttle_fail(session, keys: list[str]) -> None:
@@ -227,16 +273,32 @@ def throttle_fail(session, keys: list[str]) -> None:
             row.failures = 0
         row.failures = (row.failures or 0) + 1
         row.last_at = t
-        free = 3 if k.startswith("login:") else 10  # an address may hold several people behind one router
+        free = 3 if k.startswith("pair:") else 10  # an address may hold several people behind one router
         if row.failures >= free:
             row.locked_until = t + timedelta(seconds=min(2 ** (row.failures - free), 900))
     session.flush()
 
 
 def throttle_ok(session, keys: list[str]) -> None:
+    """A successful attempt: the attempt counted beforehand is taken back (the login-and-address counter starts over)."""
     for k in keys:
-        if k.startswith("login:"):
+        if k.startswith("pair:"):
             session.execute(delete(LoginThrottle).where(LoginThrottle.key == k))
+            continue
+        row = session.get(LoginThrottle, k)
+        if row is not None and row.failures:
+            row.failures -= 1
+            if row.failures < 10:
+                row.locked_until = None
+    session.flush()
+
+
+def throttle_count(session, keys: list[str]) -> None:
+    """Check, then count the attempt BEFORE the expensive password check and commit it (M4): parallel attempts are
+    counted at once instead of after their hashes; a correct password takes it back (throttle_ok)."""
+    throttle_check(session, keys)
+    throttle_fail(session, keys)
+    session.commit()
 
 
 # --- setup and lookup ---------------------------------------------------------------------------------------
@@ -336,8 +398,23 @@ def seed(session) -> User:
         d.space_id = sp.id
     session.commit()
     from . import authelia
-    authelia.write_users(session)
+    authelia.sync(session)
     return admin
+
+
+def _first_admin(session) -> User:
+    u = first_admin(session)
+    if u is None:  # seed() makes one at the first start
+        raise CommandError("Docs has no administrator yet.", 503)
+    return u
+
+
+def user_of(session, user_id: str | None) -> User:
+    """The person of an id that must exist (the asking person)."""
+    u = session.get(User, user_id) if user_id else None
+    if u is None:
+        raise CommandError("Person not found.", 404, code="not_found")
+    return u
 
 
 def is_admin(session, user_id: str | None) -> bool:
@@ -446,6 +523,80 @@ def _proxy_user(session, request: Request) -> User:
     return u
 
 
+PROXY_SECRET_HEADER = "X-Docs-Proxy-Secret"
+PROXY_SEEN_DAYS = 60
+_warned: set[str] = set()
+
+
+def proxy_secret() -> str:
+    """The secret only the forward-auth step of the proxy sends (H2): DOCS_PROXY_SECRET, or the file DOCS_PROXY_SECRET_FILE."""
+    value = os.environ.get("DOCS_PROXY_SECRET", "").strip()
+    path = os.environ.get("DOCS_PROXY_SECRET_FILE", "").strip()
+    if not value and path:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                value = fh.read().strip()
+        except OSError:
+            value = ""
+    return value if len(value) >= 32 else ""
+
+
+def check_proxy_setup() -> None:
+    """At start: a sign-in service in front (DOCS_AUTH_PROXY) needs the shared secret, else Docs would trust the
+    Remote-* headers of every proxy host that lacks the forward-auth snippet."""
+    from . import authelia
+    if authelia.proxy_mode() != "off" and not proxy_secret():
+        raise SystemExit("DOCS_AUTH_PROXY needs DOCS_PROXY_SECRET (at least 32 characters, e.g. `openssl rand -hex 32`) in .env: "
+                         "only the sign-in step of Caddy or NPM sends it, so a proxy host without it cannot name a person.")
+
+
+def _proxy_secret_ok(request: Request) -> bool:
+    from .tokens import ascii_equal
+    want = proxy_secret()
+    ok = bool(want) and ascii_equal((request.headers.get(PROXY_SECRET_HEADER) or "").strip(), want)
+    if not ok and "secret" not in _warned:
+        _warned.add("secret")
+        log.warning("A trusted proxy sent %s without the right %s: ignored. Does this proxy host include the forward-auth "
+                    "snippet (Help › Reachable from outside)?", os.environ.get("DOCS_AUTH_HEADER_USER", "Remote-User"), PROXY_SECRET_HEADER)
+    return ok
+
+
+def proxy_cookie_digest(request: Request) -> str | None:
+    """SHA-256 of the sign-in service's session cookie (DOCS_AUTH_SESSION_COOKIE, default authelia_session)."""
+    name = os.environ.get("DOCS_AUTH_SESSION_COOKIE", "authelia_session").strip() or "authelia_session"
+    value = request.cookies.get(name)
+    return hashlib.sha256(("proxy:" + value).encode()).hexdigest() if value and value.isascii() else None
+
+
+def _proxy_session_ok(session, request: Request, u: User) -> None:
+    """Refuse a sign-in service session that existed before the person's sessions were ended (M6). Its first sight
+    stands for its sign-in time; without the cookie (another cookie name, another service) there is nothing to check."""
+    digest = proxy_cookie_digest(request)
+    if digest is None:
+        return
+    row = session.get(ProxySeen, digest)
+    if row is None:
+        row = ProxySeen(id=digest, user_id=u.id, first_at=now())
+        try:
+            with session.begin_nested():
+                session.add(row)
+            session.commit()
+        except Exception:  # noqa: BLE001  the same session seen by a parallel request
+            session.rollback()
+            row = session.get(ProxySeen, digest)
+            if row is None:
+                return
+    if row.user_id != u.id:  # the service handed the same session to another person: a new sign-in
+        row.user_id, row.first_at = u.id, now()
+        session.commit()
+    since = _aware(u.sessions_valid_since)
+    if since is not None and _aware(row.first_at) < since:
+        from . import authelia
+        portal = authelia.portal_url()
+        out = os.environ.get("DOCS_AUTH_LOGOUT_URL", "").strip() or (f"{portal.rstrip('/')}/logout" if portal else None)
+        raise CommandError("This sign-in has ended; please sign in again.", 401, code="session_revoked", redirect=out)
+
+
 def _proxy_header(request: Request) -> bool:
     return bool((request.headers.get(os.environ.get("DOCS_AUTH_HEADER_USER", "Remote-User")) or "").strip())
 
@@ -465,28 +616,43 @@ def who(session, request: Request | None) -> Who:
     4. the session cookie of the login card
     Without sign-in (DOCS_AUTH=none) always the first admin."""
     if request is None:
-        return Who(first_admin(session), "none")
+        return Who(_first_admin(session), "none")
     from . import authelia
     tok = bearer(request)
     if tok and service_token_ok(tok):
-        return Who(first_admin(session), "service")
+        return Who(_first_admin(session), "service")
     if tok:
         row = find_session(session, tok)
         user = session.get(User, row.user_id) if row is not None else None
-        if user is None or not user.active:
+        if row is None or user is None or not user.active:
             raise CommandError("Please sign in.", 401, code="unauthenticated")
         return Who(user, "agent" if row.kind == "agent" else "session", tok, row)
-    if authelia.proxy_mode() != "off" and _proxy_header(request) and peer_trusted(request):
-        return Who(_proxy_user(session, request), "proxy")
+    if authelia.proxy_mode() != "off" and _proxy_header(request) and peer_trusted(request) and _proxy_secret_ok(request):
+        u = _proxy_user(session, request)
+        _proxy_session_ok(session, request, u)
+        return Who(u, "proxy")
     cookie = request.cookies.get(COOKIE) if cookies_here() else None
     if cookie:
         row = find_session(session, cookie)
         user = session.get(User, row.user_id) if row is not None else None
-        if user is not None and user.active:
+        if row is not None and user is not None and user.active:
             return Who(user, "agent" if row.kind == "agent" else "session", cookie, row)
     if settings.auth == "none":
-        return Who(first_admin(session), "none")
+        return Who(_first_admin(session), "none")
     raise CommandError("Please sign in.", 401, code="unauthenticated")
+
+
+# Commands a person who has to choose a new password may still run (REST: api._PASSWORD_FREE).
+PASSWORD_FREE_COMMANDS = {"me"}
+
+
+def require_password_ok(session, user_id: str | None, command: str | None = None) -> None:
+    """The forced password change, for every way in (REST, agent token, MCP): nothing but `me` until it is done."""
+    if not user_id or command in PASSWORD_FREE_COMMANDS or not passwords_here():
+        return
+    u = session.get(User, user_id)
+    if u is not None and u.must_change_password:
+        raise CommandError("Please choose a new password first.", 403, code="password_change_required")
 
 
 def current_user(session, request: Request | None) -> User:
@@ -522,7 +688,7 @@ def default_space(ctx: Context, wanted: str | None = None) -> str:
         return wanted
     if ctx.user_id is None:
         return personal_space(ctx.session, seed(ctx.session)).id
-    return personal_space(ctx.session, ctx.session.get(User, ctx.user_id)).id
+    return personal_space(ctx.session, user_of(ctx.session, ctx.user_id)).id
 
 
 # --- schemas -------------------------------------------------------------------------------------------------------
@@ -555,6 +721,7 @@ class UserIn(s.BaseModel):
     login: str
     email: str | None = s.Field(None, description="Mail address (DOCS_AUTH_PROVIDER=authelia: for its confirmation codes)")
     password: str | None = s.Field(None, description="Write only")
+    admin_password: str | None = s.Field(None, description="Write only: the asking administrator's own password, needed to set a password")
     is_admin: bool = False
     active: bool = True
 
@@ -631,7 +798,7 @@ def _user_out(u: User) -> UserOut:
 
 @command("me", "The asking person and the spaces they may read or write", input=s.Empty, output=MeOut, method="GET", path="/me")
 def me(ctx: Context, p: s.Empty) -> MeOut:
-    user = ctx.session.get(User, ctx.user_id) if ctx.user_id else seed(ctx.session)
+    user = user_of(ctx.session, ctx.user_id) if ctx.user_id else seed(ctx.session)
     return me_out(ctx.session, user, via_of(ctx.how))
 
 
@@ -650,16 +817,26 @@ def save_user(ctx: Context, p: UserIn) -> UserOut:
     if external and (not p.id or p.password):
         raise CommandError("People and their passwords come from the sign-in service in front of Docs (DOCS_AUTH=proxy).", 409,
                            code="proxy_auth")
-    u = ctx.session.get(User, p.id) if p.id else User()
-    if p.id and u is None:
+    found = ctx.session.get(User, p.id) if p.id else User()
+    if found is None:
         raise CommandError("Person not found.", 404)
+    u = found
     other = ctx.session.scalars(select(User).where(User.login == p.login.strip().lower(), User.id != (p.id or ""))).first()
     if other:
         raise CommandError("This login is taken.", 409)
+    if p.password and passwords_here() and ctx.user_id is not None:
+        # like password-reset: setting someone's password needs the administrator's own password (agents never can)
+        if ctx.via == "mcp" or ctx.how not in ("session", "proxy"):
+            raise CommandError("Only a signed-in person can set a password.", 403, code="people_only")
+        verify_own_password(ctx.session, user_of(ctx.session, ctx.user_id), p.admin_password or "", ctx.ip)
     was_active = bool(p.id) and u.active
     u.name, u.is_admin, u.active = p.name.strip()[:120], p.is_admin, p.active
     if p.email is not None:
         u.email = p.email.strip()[:200] or None
+    if authelia.managed() and not u.email and (not p.id or p.email is not None):
+        # Authelia sends the codes for the second factor by mail; without an address they would go nowhere
+        raise CommandError("A mail address is needed: the sign-in service sends the codes for the second factor there.", 400,
+                           code="email_required")
     if not external:  # with an external sign-in service the login is the name there
         u.login = p.login.strip().lower()[:120]
     if p.password:
@@ -673,7 +850,7 @@ def save_user(ctx: Context, p: UserIn) -> UserOut:
         revoke(ctx.session, u.id)  # also when switched off: the Docs sessions end at once (Authelia: disabled in its file)
     personal_space(ctx.session, u).name = u.name
     audit(ctx.session, ctx.actor, "user_save", None, {"login": u.login, "admin": u.is_admin, "password_changed": bool(p.password)})
-    authelia.write_users(ctx.session)
+    authelia.sync(ctx.session)  # after the commit
     return _user_out(u)
 
 
@@ -739,7 +916,7 @@ def login(session, p: LoginIn, ip: str | None = None) -> User:
     A failure is committed before the error is raised (so it counts even though the request fails)."""
     name = p.login.strip().lower()[:120]
     keys = _throttle_keys(name, ip)
-    throttle_check(session, keys)
+    throttle_count(session, keys)
     u = session.scalars(select(User).where(User.login == name, User.active.is_(True))).first()
     if u is None or not u.password_hash:
         _burn(p.password)
@@ -747,8 +924,6 @@ def login(session, p: LoginIn, ip: str | None = None) -> User:
     else:
         ok = check_password(p.password, u.password_hash)
     if not ok:
-        throttle_fail(session, keys)
-        session.commit()
         raise CommandError("Login or password wrong.", 401, code="bad_login")
     throttle_ok(session, keys)
     if needs_rehash(u.password_hash):
@@ -757,7 +932,7 @@ def login(session, p: LoginIn, ip: str | None = None) -> User:
     if authelia.managed() and not u.authelia_digest:  # people from before Authelia: their password goes there at sign-in
         u.authelia_digest = authelia.digest(p.password)
         session.flush()
-        authelia.write_users(session)
+        authelia.sync(session)
     session.flush()
     return u
 
@@ -765,12 +940,11 @@ def login(session, p: LoginIn, ip: str | None = None) -> User:
 def verify_own_password(session, user: User, password: str, ip: str | None = None) -> None:
     """For changes that need the password again (own password change, resetting someone else's): throttled like sign-in."""
     keys = _throttle_keys(user.login, ip)
-    throttle_check(session, keys)
+    throttle_count(session, keys)
     if not check_password(password or "", user.password_hash):
-        throttle_fail(session, keys)
-        session.commit()
         raise CommandError("The password is wrong.", 403, code="bad_password")
     throttle_ok(session, keys)
+    session.flush()
 
 
 def new_token() -> str:
