@@ -21,7 +21,8 @@ function problem(e: unknown): string {
   return (e as Error).message
 }
 
-export function Login({ onDone, share }: { onDone: () => void; share?: boolean }) {
+/** `note`: why the sign-in is asked for (e.g. a share from the phone waits for it). */
+export function Login({ onDone, note }: { onDone: () => void; note?: string }) {
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
@@ -33,7 +34,7 @@ export function Login({ onDone, share }: { onDone: () => void; share?: boolean }
       try { await http.post('/auth/login', { login, password }, { auth: false }); onDone() } catch (x) { setErr(problem(x)) } finally { setBusy(false) }
     }}>
       <h1 id="login-title">Docs</h1>
-      {share && <div className="note" role="status">{t('shareLogin')}</div>}
+      {note && <div className="note" role="status">{note}</div>}
       <label className="f">{t('user')}<input className="field" autoComplete="username" autoFocus value={login} onChange={e => setLogin(e.target.value)} /></label>
       <label className="f">{t('password')}<input className="field" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
       {err && <div className="warn" role="alert">{err}</div>}

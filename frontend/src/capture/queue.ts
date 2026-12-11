@@ -5,11 +5,22 @@
 // reload or a network change does not lose it.
 // Every waiting scan belongs to the person who made it (M5): it is sent only while that person is signed in, never
 // under someone else's account; signing out asks what to do with one's own waiting scans.
+// Shares from the phone's share menu wait here too (written by the service worker, public/share-sw.js): one entry per
+// file, with `share` set. In the app they first wait for the short share dialog (`ask`) and then go up the normal
+// upload path; a share made while nobody was known on this device has no owner and is offered to the next person who
+// signs in (`claimable`).
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ApiError, NetworkError, send as httpSend } from '../lib/http'
 
 export type Pending = {
-  id: string; title: string; tags: string; keepMetadata: boolean; pdf: Blob; images: { name: string; blob: Blob }[]; created: number
+  id: string; title: string; tags: string; keepMetadata: boolean; images: { name: string; blob: Blob }[]; created: number
+  /** The scan as a PDF (not for shares). */
+  pdf?: Blob
+  /** A shared file (or shared text/link as a note); `group`: the files of one share; `ask`: the share dialog has not
+   *  been answered yet; `declined`: people who said it is not theirs. */
+  share?: { name: string; type: string; blob: Blob; group: string; ask?: boolean; note?: boolean; declined?: string[] }
+  /** Space chosen in the share dialog (none: the stack of one's personal space). */
+  space?: string
   /** Why the last attempt failed (server detail), its status (0 = no answer), number of attempts. */
   error?: string; status?: number; tries?: number; lastTry?: number
   /** The signed-in person who made it (id); none in the intake app. */
@@ -18,17 +29,19 @@ export type Pending = {
 export type DraftPage = { id: string; file: Blob; name: string; type: string; quad: { x: number; y: number }[]; turns: number; filter: string }
 export type Draft = { title: string; tags: string; keep: boolean; filter: string; pages: DraftPage[] }
 
-const DB = 'docs-capture', STORE = 'queue', DRAFT = 'draft'
+// Version 3 adds `meta` (the owner, for the service worker); public/share-sw.js opens the same version.
+const DB = 'docs-capture', STORE = 'queue', DRAFT = 'draft', META = 'meta'
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 2)
+    const req = indexedDB.open(DB, 3)
     req.onupgradeneeded = () => {
       const db = req.result
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' })
       if (!db.objectStoreNames.contains(DRAFT)) db.createObjectStore(DRAFT)
+      if (!db.objectStoreNames.contains(META)) db.createObjectStore(META)
     }
-    req.onsuccess = () => resolve(req.result)
+    req.onsuccess = () => { req.result.onversionchange = () => req.result.close(); resolve(req.result) }
     req.onerror = () => reject(req.error)
   })
 }
@@ -47,6 +60,8 @@ export const pending = () => tx<Pending[]>(STORE, 'readonly', s => s.getAll() as
 export async function enqueue(p: Pending) { await tx(STORE, 'readwrite', s => s.put({ ...p, owner: p.owner ?? owner ?? undefined })); notify() }
 export async function remove(id: string) { await tx(STORE, 'readwrite', s => s.delete(id)); notify() }
 const put = (p: Pending) => tx(STORE, 'readwrite', s => s.put(p))
+/** Change a waiting entry (the share dialog, claiming a share). */
+export async function update(p: Pending) { await put(p); notify() }
 
 export const loadDraft = () => tx<Draft | undefined>(DRAFT, 'readonly', s => s.get('current') as IDBRequest<Draft | undefined>).catch(() => undefined)
 export const saveDraft = (d: Draft) => tx(DRAFT, 'readwrite', s => s.put(d, 'current')).catch(() => undefined)
@@ -60,9 +75,15 @@ const store = (k: string, v: string | null) => { try { if (v) localStorage.setIt
 
 /** The signed-in person (session.ts keeps it up to date); without network the last one on this device. */
 let owner: string | null = stored(OWNER_KEY)
+/** The owner for the service worker, which cannot read localStorage (shares made while the app is closed). */
+const storeMetaOwner = (id: string | null) => {
+  if (typeof indexedDB === 'undefined') return
+  (id ? tx<IDBValidKey>(META, 'readwrite', s => s.put(id, 'owner')) : tx<undefined>(META, 'readwrite', s => s.delete('owner'))).catch(() => undefined)
+}
 export const setOwner = (id: string | null) => {
   if (id && owner && id !== owner) rememberIntake(null)  // another person: the previous person's link is not theirs
   store(OWNER_KEY, id)
+  storeMetaOwner(id)
   if (id !== owner) { owner = id; notify() }
 }
 
@@ -77,6 +98,7 @@ export function rememberIntake(link: string | null) {
 export async function forgetDevice() {
   rememberIntake(null)
   store(OWNER_KEY, null)
+  storeMetaOwner(null)
   owner = null
   await clearDraft()
   notify()
@@ -85,7 +107,11 @@ export const currentOwner = () => owner
 
 /** Waiting scans this device may send now: in the intake app all (one link, one person), in the app only the
  *  signed-in person's own. Scans without an owner (made before owners were recorded) are shown, not sent by themselves. */
-export const sendable = (p: Pending, who: string | null, intake = isIntake()) => intake || (!!who && p.owner === who)
+export const sendable = (p: Pending, who: string | null, intake = isIntake()) => intake || (!!who && p.owner === who && !p.share?.ask)
+/** A share made while nobody was known on this device, that this person has not said is not theirs. */
+export const claimable = (p: Pending, who: string | null) => !!who && !!p.share && !p.owner && !p.share.declined?.includes(who)
+/** Own shares waiting for the share dialog. */
+export const asking = (p: Pending, who: string | null) => !!who && !!p.share?.ask && p.owner === who
 /** Shown in "Waiting scans": the person's own and those without an owner. */
 export const visible = (p: Pending, who: string | null, intake = isIntake()) => intake || !p.owner || p.owner === who
 
@@ -109,7 +135,14 @@ export const useFallbackState = () => useSyncExternalStore(cb => { fbSubs.add(cb
 
 function form(p: Pending): FormData {
   const f = new FormData()
-  f.append('pdf', p.pdf, `${p.title || 'scan'}.pdf`)
+  if (p.share) {
+    f.append('files', p.share.blob, p.share.name)
+    if (p.title) f.append('title', p.title)
+    if (p.tags && !isIntake()) f.append('tags', p.tags)
+    if (p.space && !isIntake()) f.append('space_id', p.space)
+    return f
+  }
+  if (p.pdf) f.append('pdf', p.pdf, `${p.title || 'scan'}.pdf`)
   p.images.forEach(i => f.append('images', i.blob, i.name))
   if (p.title) f.append('title', p.title)
   if (p.tags) f.append('tags', p.tags)
@@ -120,6 +153,7 @@ function form(p: Pending): FormData {
 /** Send one scan. Resolves when the server took it (or already has it, 409): 'quarantined' when it was held back
  *  for a check (202); throws ApiError or NetworkError. */
 export async function send(p: Pending): Promise<'stored' | 'quarantined'> {
+  if (p.share) return sendShare(p)
   const go = async (url: string, own: boolean) => {
     const r = await httpSend('POST', url, { form: form(p), auth: own })
     return r.status === 202 ? 'quarantined' as const : 'stored' as const
@@ -141,6 +175,24 @@ export async function send(p: Pending): Promise<'stored' | 'quarantined'> {
     }
     throw e
   }
+}
+
+type UploadAnswer = { added?: unknown[]; accepted?: number; errors?: { filename?: string; message?: string; status?: number; code?: string }[] }
+
+/** A shared file goes the normal upload path: in the app /documents/upload (title, tags, space from the dialog), in
+ *  the intake app the intake link's upload. Not over the intake link from the app: the share carries a space and tags
+ *  only Docs itself can honour, so it waits for Docs. The upload answers 200 with per-file errors: quarantine (202)
+ *  and "already there" (409) mean taken, anything else is the refusal of this file. */
+async function sendShare(p: Pending): Promise<'stored' | 'quarantined'> {
+  const url = isIntake() ? target.replace(/\/capture$/, '') : '/api/v1/documents/upload'
+  const r = await httpSend('POST', url, { form: form(p), auth: !isIntake() })
+  let j: UploadAnswer = {}
+  try { j = await r.json() } catch { /* empty answer */ }
+  if (j.added?.length || j.accepted) return 'stored'
+  const e = j.errors?.[0]
+  if (e?.status === 202 || e?.code === 'quarantined') return 'quarantined'
+  if (e?.status === 409) return 'stored'
+  throw new ApiError(e?.status ?? 422, e?.message || p.share?.name || '', e?.code ? { code: e.code } : {})
 }
 
 /** Errors that a new attempt will not fix by itself (the person decides in the list). */

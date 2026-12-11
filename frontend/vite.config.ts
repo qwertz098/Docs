@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const demo = process.env.VITE_DEMO === '1'
+// What the phone's share menu offers to Docs: the file types the server stores (backend filecheck.share_accept(),
+// a backend test keeps this file equal to it).
+const shareAccept: string[] = JSON.parse(readFileSync(new URL('./share-accept.json', import.meta.url), 'utf8'))
 
 export default defineConfig({
   base: demo ? './' : '/',
@@ -23,11 +27,13 @@ export default defineConfig({
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
         ],
-        share_target: { action: '/share', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', files: [{ name: 'files', accept: ['application/pdf', 'image/*'] }] } },
+        // Android's share menu (Chrome, Edge, Samsung Internet): the service worker (public/share-sw.js) takes the share
+        // into the waiting queue on the phone; the server's /share is the fallback without it.
+        share_target: { action: '/share', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'files', accept: shareAccept }] } },
         // "Open with › Docs" in the file explorer (installed app in Chrome/Edge): the files land on the stack.
         file_handlers: [{ action: '/', accept: { 'application/pdf': ['.pdf'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'], 'image/tiff': ['.tif', '.tiff'], 'image/webp': ['.webp'] } }],
       },
-      workbox: { importScripts: ['push-sw.js'], navigateFallbackDenylist: [/^\/api/, /^\/mcp/, /^\/docs/, /^\/openapi/, /^\/health/, /^\/share/, /^\/act/, /^\/calendar/] },
+      workbox: { importScripts: ['push-sw.js', 'share-sw.js'], navigateFallbackDenylist: [/^\/api/, /^\/mcp/, /^\/docs/, /^\/openapi/, /^\/health/, /^\/share/, /^\/act/, /^\/calendar/] },
     }),
   ],
   server: { proxy: { '/api': 'http://127.0.0.1:8765', '/mcp': 'http://127.0.0.1:8765', '/docs': 'http://127.0.0.1:8765', '/openapi.json': 'http://127.0.0.1:8765' } },
