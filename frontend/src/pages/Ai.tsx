@@ -11,7 +11,19 @@ import { differs, useUnsaved } from '../lib/unsaved'
 
 type Job = { job: string; protocol: string; url: string; model: string; has_key: boolean; external: boolean; external_ok: boolean; ready: boolean; source: string; preset: string; agent: string; agent_mcp: boolean; agent_ocr: string }
 type Preset = { label: string; protocol: string; url: string | Record<string, string>; model: Record<string, string>; models?: string[]; jobs?: string[] }
-type AgentInfo = { agent: string; agents: Record<string, { label: string; models: string[]; installed: boolean }>; node: boolean; installed: boolean; version?: string | null; terminal: Term; isolated?: boolean; reachable?: boolean }
+type AgentInfo = { agent: string; agents: Record<string, { label: string; models: string[]; installed: boolean }>; node: boolean; installed: boolean; version?: string | null; terminal: Term; isolated?: boolean; reachable?: boolean
+  restricted?: boolean; restriction_note?: string; restriction_detail?: string }
+
+/** Why Docs cannot confirm that the agent in use has only Docs' tools (agent_proc.check), in words. */
+function restrictionReason(note: string, detail: string): string {
+  switch (note) {
+    case 'version': return t('agentRestrictionVersion', detail || '?')
+    case 'tools': return t('agentRestrictionTools', detail)
+    case 'mode': return t('agentRestrictionMode', detail)
+    case 'custom': return t('agentRestrictionCustom', detail)
+    default: return t('agentRestrictionCheckFailed')
+  }
+}
 type Term = { action: string; running: boolean; output: string }
 
 const call = <T,>(method: string, path: string, body?: unknown): Promise<T> => (method === 'GET' ? http.get<T>(path) : http.post<T>(path, body))
@@ -131,7 +143,12 @@ function AgentCard({ info, reload }: { info: AgentInfo; reload: () => void }) {
       {info.reachable === false
         ? <p className="small warn" role="alert" style={{ margin: 0 }}>{t('agentContainerDown')}</p>
         : !info.node && <p className="small warn" style={{ margin: 0 }}>{t('aiNoNode')}</p>}
-      {info.isolated === false && <p className="small muted" style={{ margin: 0 }}>{t('agentInProcess')}</p>}
+      {info.isolated === false
+        ? <div className="small warnbox" role="alert">⚠ {t('agentInProcess')}</div>
+        : <p className="small muted" style={{ margin: 0 }}>{t('agentIsolatedHint')}</p>}
+      {info.installed && info.reachable !== false && info.restricted !== undefined && (info.restricted
+        ? <p className="small muted" style={{ margin: 0 }}>{t('agentRestricted')}</p>
+        : <div className="small warnbox" role="alert">⚠ {t('agentRestrictionWarn', restrictionReason(info.restriction_note ?? '', info.restriction_detail ?? ''))}</div>)}
       <div className="row">
         <button className="btn" disabled={!info.node || term.running} onClick={() => run('install')}>⬇ {a?.installed ? t('aiUpdate') : t('aiInstall')}</button>
         <button className="btn primary" disabled={!a?.installed || term.running} onClick={() => run('login')}>🔑 {t('aiLogin')}</button>

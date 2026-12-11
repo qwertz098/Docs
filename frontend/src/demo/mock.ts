@@ -235,7 +235,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
         anthropic: { label: 'Claude (Anthropic)', protocol: 'anthropic', url: 'https://api.anthropic.com', model: { chat: 'claude-opus-5-5', ocr: 'claude-opus-5-5' } },
         agent: { label: 'Agent (Abo): Claude Code, Codex, OpenCode', protocol: 'agent', url: '', model: {}, jobs: ['chat', 'ask', 'ocr'] }, off: { label: 'Aus', protocol: 'openai', url: '', model: {} } } })
   }
-  if (path === '/agent' && method === 'GET') return json({ agent: 'claude', node: true, installed: false, version: null, isolated: true, reachable: true, terminal: { action: '', running: false, output: '' },
+  if (path === '/agent' && method === 'GET') return json({ agent: 'claude', node: true, installed: false, version: null, isolated: true, reachable: true, restricted: true, restriction_note: '', restriction_detail: '', terminal: { action: '', running: false, output: '' },
     agents: { claude: { label: 'Claude Code (Claude-Abo)', models: ['', 'haiku', 'sonnet', 'opus'], installed: false }, codex: { label: 'Codex (ChatGPT-Abo)', models: [''], installed: false } } })
   if (path === '/contracts' && method === 'GET') return json({ labels: {}, items: CONTRACTS.map(c => ({ ...c, proposals: c.history.filter((v: Doc) => v.state === 'proposed').length, latest: [...c.history].reverse().find((v: Doc) => v.state === 'confirmed') ?? null })) })
   if ((m = path.match(/^\/contracts\/([^/]+)$/)) && method === 'GET') {
