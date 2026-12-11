@@ -1,13 +1,19 @@
-// Accounts: virtual accounts from statement files, bookings with payment proposals (confirm or reject), linking a
-// booking to a document by hand, and SEPA transfer files for open invoices. Docs never talks to a bank.
+// Accounts: bookings with payment proposals (confirm or reject), linking a booking to a document by hand, SEPA
+// transfer files for open invoices, the account form, the statement import and the bank code list. Docs never talks
+// to a bank. The page around them is Contracts & accounts (Contracts.tsx); bank codes live in Settings.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type DocSummary } from '../api'
-import { changed } from '../App'
-import { fmtNumber, t, type Key } from '../i18n'
-import { fmtAmount, fmtDate, toast } from '../ui'
-import { HelpLink } from './Help'
+import { api, ApiError, type DocSummary } from '../api'
 import { GiroCode } from './Payment'
+import { confirmDialog } from '../components/Dialog'
+import { Load } from '../components/Load'
+import { changed } from '../lib/events'
+import { http, saveBlob, filenameOf, send } from '../lib/http'
+import { fmtDate } from '../lib/docs'
+import { editAmount, fmtAmount, parseAmount } from '../lib/format'
+import { useBusy, useLoad } from '../lib/hooks'
+import { toast, toastError } from '../lib/toast'
+import { t, type Key } from '../i18n'
 
 export type Account = { id: string; name: string; iban: string; bic?: string | null; holder?: string | null; balance?: number | null; balance_date?: string | null; bookings: number; unlinked: number; proposals: number; bank?: { name: string; place: string; bic?: string } | null }
 type LinkRow = { id: string; state: string; score: number; reasons: string[]; document_id: string; title: string; amount?: number | null }
@@ -16,23 +22,16 @@ type Candidate = { document_id: string; title: string; name: string; iban?: stri
   report?: { ok: boolean; problem?: string | null; bank?: { name: string } | null; known_names: string[]; warnings: string[] } | null }
 type Batch = { id: string; filename: string; total: number; count: number; execution_date: string; created_at: string }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const r = await fetch(`/api/v1${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText)
-  return r.json()
-}
-const err = (e: unknown) => toast(`${t('error')}: ${(e as Error).message}`)
-const money = (n: number) => fmtNumber(n, 2)
-
 function LinkPicker({ booking, onDone }: { booking: Booking; onDone: () => void }) {
   const [q, setQ] = useState(booking.name ?? '')
   const [hits, setHits] = useState<DocSummary[]>([])
-  useEffect(() => { const id = setTimeout(async () => setHits(q.trim() ? (await api.list({ q, limit: 8 })).items : []), 250); return () => clearTimeout(id) }, [q])
+  const [busy, run] = useBusy()
+  useEffect(() => { const id = setTimeout(() => { if (q.trim()) api.list({ q, limit: 8 }).then(r => setHits(r.items)).catch(toastError); else setHits([]) }, 250); return () => clearTimeout(id) }, [q])
   return (
     <div className="col" style={{ gap: 6 }}>
       <input className="field" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={t('bankFindDoc')} aria-label={t('bankFindDoc')} />
       {hits.map(d => (
-        <button key={d.id} className="btn ghost" style={{ justifyContent: 'space-between' }} onClick={async () => { try { await call('POST', `/bookings/${booking.id}/link`, { document_id: d.id }); toast(t('saved')); onDone(); changed() } catch (e) { err(e) } }}>
+        <button key={d.id} className="btn ghost" disabled={busy} style={{ justifyContent: 'space-between' }} onClick={() => run(async () => { await http.post(`/bookings/${booking.id}/link`, { document_id: d.id }); onDone(); changed('docs') }, t('saved'))}>
           <span>{d.title}</span><span className="muted small">{fmtDate(d.doc_date)} {fmtAmount(d.amount, d.currency)}</span>
         </button>
       ))}
@@ -43,25 +42,23 @@ function LinkPicker({ booking, onDone }: { booking: Booking; onDone: () => void 
 export function Bookings({ acc, reload }: { acc: Account; reload: () => void }) {
   const [filter, setFilter] = useState(acc.proposals ? 'proposed' : 'all')
   const [q, setQ] = useState('')
-  const [rows, setRows] = useState<Booking[]>([])
   const [picking, setPicking] = useState<string | null>(null)
-  const load = async () => setRows((await call<{ items: Booking[] }>('GET', `/accounts/${acc.id}/bookings?filter=${filter}${q ? `&q=${encodeURIComponent(q)}` : ''}`)).items)
-  useEffect(() => { load().catch(err) }, [filter, q, acc.id, acc.bookings])
-  const decide = async (id: string, accept: boolean) => { try { await call('POST', `/payments/${id}/decide`, { accept }); toast(accept ? t('bankPaidToast') : t('reject')); load(); reload(); changed() } catch (e) { err(e) } }
+  const rows = useLoad(async () => (await http.get<{ items: Booking[] }>(`/accounts/${acc.id}/bookings`, { filter, q })).items, [filter, q, acc.id, acc.bookings])
+  const [busy, run] = useBusy()
+  const decide = (id: string, accept: boolean) => run(async () => { await http.post(`/payments/${id}/decide`, { accept }); toast(accept ? t('bankPaidToast') : t('rejected')); rows.reload(); reload(); changed('docs', 'counts') })
   const filters: [string, Key][] = [['proposed', 'bankProposals'], ['unlinked', 'bankUnlinked'], ['out', 'bankOut'], ['in', 'bankIn'], ['all', 'all']]
   return (
     <div className="col" style={{ gap: 10 }}>
       <div className="row">
-        {filters.map(([k, label]) => <button key={k} className={`btn ${filter === k ? 'primary' : 'ghost'}`} onClick={() => setFilter(k)}>{t(label)}{k === 'proposed' && acc.proposals ? ` ${acc.proposals}` : k === 'unlinked' ? ` ${acc.unlinked}` : ''}</button>)}
+        {filters.map(([k, label]) => <button key={k} className={`btn ${filter === k ? 'primary' : 'ghost'}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{t(label)}{k === 'proposed' && acc.proposals ? ` ${acc.proposals}` : k === 'unlinked' ? ` ${acc.unlinked}` : ''}</button>)}
         <input className="field grow" style={{ minWidth: 160 }} type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t('bankSearch')} aria-label={t('bankSearch')} />
       </div>
-      {rows.length === 0 && <p className="muted">{t('empty')}</p>}
-      {rows.map(b => (
+      <Load state={rows} empty={t('empty')}>{list => list.map(b => (
         <div key={b.id} className="card col booking" style={{ opacity: b.status === 'ignored' ? 0.6 : 1 }}>
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             <span className="mono small muted" style={{ width: 86, flex: 'none' }}>{fmtDate(b.booking_date)}</span>
             <b className="grow ellipsis">{b.name || '—'}</b>
-            <span className={`mono ${b.amount < 0 ? '' : 'ok'}`} style={{ fontWeight: 600 }}>{money(b.amount)} {b.currency}</span>
+            <span className={`mono ${b.amount < 0 ? '' : 'ok'}`} style={{ fontWeight: 600 }}>{fmtAmount(b.amount, b.currency)}</span>
           </div>
           {b.purpose && <div className="small muted">{b.purpose}</div>}
           {b.links.map(l => (
@@ -70,8 +67,8 @@ export function Bookings({ acc, reload }: { acc: Account; reload: () => void }) 
                 <span className="small muted">{l.state === 'proposed' ? t('bankProposal') : '✓'}</span>
                 <Link to={`/documents/${l.document_id}`} className="grow" style={{ fontWeight: 600 }}>{l.title}</Link>
                 {l.state === 'proposed' && <>
-                  <button className="btn sm primary" onClick={() => decide(l.id, true)}>{t('accept')}</button>
-                  <button className="btn sm" onClick={() => decide(l.id, false)}>{t('reject')}</button>
+                  <button className="btn sm primary" disabled={busy} onClick={() => decide(l.id, true)}>{t('confirm')}</button>
+                  <button className="btn sm" disabled={busy} onClick={() => decide(l.id, false)}>{t('reject')}</button>
                 </>}
               </div>
               {l.state === 'proposed' && <div className="reasons">{l.reasons.map(r => <span key={r} className="chip small">{r}</span>)}</div>}
@@ -79,154 +76,159 @@ export function Bookings({ acc, reload }: { acc: Account; reload: () => void }) 
           ))}
           {b.status !== 'linked' && (
             <div className="row" style={{ gap: 6 }}>
-              <button className="btn sm ghost" onClick={() => setPicking(picking === b.id ? null : b.id)}>🔗 {t('bankLinkDoc')}</button>
-              <button className="btn sm ghost" onClick={async () => { await call('POST', `/bookings/${b.id}/ignore`); load(); reload() }}>{b.status === 'ignored' ? t('bankNeedsDoc') : t('bankNoDoc')}</button>
+              <button className="btn sm ghost" aria-expanded={picking === b.id} onClick={() => setPicking(picking === b.id ? null : b.id)}>🔗 {t('bankLinkDoc')}</button>
+              <button className="btn sm ghost" disabled={busy} onClick={() => run(async () => { await http.post(`/bookings/${b.id}/ignore`); rows.reload(); reload() })}>{b.status === 'ignored' ? t('bankNeedsDoc') : t('bankNoDoc')}</button>
             </div>
           )}
-          {picking === b.id && <LinkPicker booking={b} onDone={() => { setPicking(null); load(); reload() }} />}
+          {picking === b.id && <LinkPicker booking={b} onDone={() => { setPicking(null); rows.reload(); reload() }} />}
         </div>
-      ))}
+      ))}</Load>
     </div>
   )
 }
 
+/** The server marks transfers that need a second look (needs_review); older servers said so only in German. */
+const needsReview = (e: unknown) => e instanceof ApiError && e.status === 409 && ((e.body.needs_review as boolean | undefined) ?? (e.code === 'needs_review' || e.message.startsWith('Bitte prüfen')))
+
 export function Transfers({ accounts }: { accounts: Account[] }) {
-  const [cands, setCands] = useState<Candidate[]>([])
-  const [pick, setPick] = useState<Record<string, Candidate & { on: boolean }>>({})
+  type Pick = Candidate & { on: boolean; amountText: string }
+  const [pick, setPick] = useState<Record<string, Pick>>({})
   const [acc, setAcc] = useState(accounts[0]?.id ?? '')
   const [date, setDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10))
   const [version, setVersion] = useState('09')
-  const [batches, setBatches] = useState<Batch[]>([])
   const [qr, setQr] = useState<string | null>(null)
-  const load = async () => {
-    const c = (await call<{ items: Candidate[] }>('GET', '/transfers/candidates')).items
-    setCands(c); setPick(Object.fromEntries(c.map(x => [x.document_id, { ...x, on: false }])))
-    setBatches((await call<{ items: Batch[] }>('GET', '/transfers')).items)
-  }
-  useEffect(() => { load().catch(err) }, [])
+  const [busy, run] = useBusy()
+  const data = useLoad(async () => {
+    const [c, b] = await Promise.all([http.get<{ items: Candidate[] }>('/transfers/candidates'), http.get<{ items: Batch[] }>('/transfers')])
+    setPick(Object.fromEntries(c.items.map(x => [x.document_id, { ...x, on: false, amountText: editAmount(x.amount) }])))
+    return { cands: c.items, batches: b.items }
+  }, [])
+  useEffect(() => { if (!acc && accounts[0]) setAcc(accounts[0].id) }, [accounts, acc])
   const chosen = Object.values(pick).filter(x => x.on)
-  const total = chosen.reduce((s, x) => s + (Number(x.amount) || 0), 0)
-  const create = async (accept = false) => {
-    try {
-      const r = await call<{ id: string; filename: string }>('POST', '/transfers', { account_id: acc, execution_date: date, version, accept_warnings: accept,
-        items: chosen.map(x => ({ document_id: x.document_id, name: x.name, iban: x.iban, bic: x.bic || null, amount: Number(x.amount), purpose: x.purpose })) })
-      toast(r.filename); window.location.href = `/api/v1/transfers/${r.id}/file`; load(); changed()
-    } catch (e) {
-      const msg = (e as Error).message
-      if (msg.startsWith('Bitte prüfen') && confirm(`${msg}\n\n${t('bankCreateAnyway')}`)) create(true); else err(e)
-    }
+  const bad = chosen.filter(x => { const n = parseAmount(x.amountText); return n === null || Number.isNaN(n) })
+  const total = chosen.reduce((s, x) => s + (parseAmount(x.amountText) || 0), 0)
+  const create = async (accept = false): Promise<void> => {
+    let again = false
+    await run(async () => {
+      try {
+        const r = await http.post<{ id: string; filename: string }>('/transfers', { account_id: acc, execution_date: date, version, accept_warnings: accept,
+          items: chosen.map(x => ({ document_id: x.document_id, name: x.name, iban: x.iban, bic: x.bic || null, amount: parseAmount(x.amountText), purpose: x.purpose })) })
+        const file = await send('GET', `/transfers/${r.id}/file`)
+        saveBlob(await file.blob(), filenameOf(file, r.filename))
+        toast(r.filename); data.reload(); changed('docs')
+      } catch (e) {
+        if (!accept && needsReview(e) && await confirmDialog(t('bankReviewTitle'), { text: `${(e as Error).message}\n\n${t('bankCreateAnyway')}`, ok: t('bankCreateFile') })) { again = true; return }
+        throw e
+      }
+    })
+    if (again) await create(true)
   }
-  const set = (id: string, patch: Partial<Candidate & { on: boolean }>) => setPick({ ...pick, [id]: { ...pick[id], ...patch } })
+  const set = (id: string, patch: Partial<Pick>) => setPick(p => ({ ...p, [id]: { ...p[id], ...patch } }))
   return (
     <div className="col" style={{ gap: 12 }}>
       <p className="small muted" style={{ margin: 0 }}>{t('bankTransferHint')}</p>
-      {cands.length === 0 && <p className="muted">{t('bankNoOpen')}</p>}
-      {cands.map(c => {
-        const x = pick[c.document_id]; if (!x) return null
-        const rep = c.report
-        return (
-          <div key={c.document_id} className="card col" style={{ gap: 8, padding: 12 }}>
-            <div className="row">
-              <input type="checkbox" checked={x.on} disabled={!rep?.ok} onChange={e => set(c.document_id, { on: e.target.checked })} aria-label={c.title} />
-              <Link to={`/documents/${c.document_id}`} className="grow" style={{ fontWeight: 600 }}>{c.title}</Link>
-              {c.due_date && <span className="small muted">{t('due')} {fmtDate(c.due_date)}</span>}
-              {c.prepared && <span className="chip small">{t('bankPrepared')} {fmtDate(c.prepared)}</span>}
-              <button className="btn ghost" onClick={() => setQr(qr === c.document_id ? null : c.document_id)} title={t('bankQr')}>▦ QR</button>
+      <Load state={data}>{({ cands, batches }) => <>
+        {cands.length === 0 && <p className="muted">{t('bankNoOpen')}</p>}
+        {cands.map(c => {
+          const x = pick[c.document_id]; if (!x) return null
+          const rep = c.report
+          const amountBad = Number.isNaN(parseAmount(x.amountText))
+          return (
+            <div key={c.document_id} className="card col" style={{ gap: 8, padding: 12 }}>
+              <div className="row">
+                <input type="checkbox" checked={x.on} disabled={!rep?.ok} onChange={e => set(c.document_id, { on: e.target.checked })} aria-label={c.title} />
+                <Link to={`/documents/${c.document_id}`} className="grow" style={{ fontWeight: 600 }}>{c.title}</Link>
+                {c.due_date && <span className="small muted">{t('due')} {fmtDate(c.due_date)}</span>}
+                {c.prepared && <span className="chip small">{t('bankPrepared')} {fmtDate(c.prepared)}</span>}
+                <button className="btn ghost" aria-expanded={qr === c.document_id} onClick={() => setQr(qr === c.document_id ? null : c.document_id)} title={t('bankQr')}>▦ QR</button>
+              </div>
+              <div className="row">
+                <input className="field" style={{ width: 220 }} value={x.name} onChange={e => set(c.document_id, { name: e.target.value })} aria-label={t('bankPayee')} placeholder={t('bankPayee')} />
+                <input className="field mono" style={{ width: 250 }} value={x.iban ?? ''} onChange={e => set(c.document_id, { iban: e.target.value })} aria-label={t('iban')} placeholder={t('iban')} />
+                <input className="field mono" style={{ width: 120 }} inputMode="decimal" value={x.amountText} aria-invalid={amountBad} onChange={e => set(c.document_id, { amountText: e.target.value })} aria-label={t('amount')} />
+                <input className="field grow" style={{ minWidth: 160 }} value={x.purpose} onChange={e => set(c.document_id, { purpose: e.target.value })} aria-label={t('bankPurpose')} />
+              </div>
+              {amountBad && <div className="small warn">{t('amountInvalid', x.amountText)}</div>}
+              {rep && <div className="small">{rep.ok ? <span className="ok">✓ {t('iban')} {rep.bank ? `· ${rep.bank.name}` : ''}{rep.known_names.length ? ` · ${t('bankKnownAs')} ${rep.known_names.join(', ')}` : ''}</span> : <span className="warn">✗ {rep.problem}</span>}</div>}
+              {!rep && <div className="small warn">{t('bankNoIban')}</div>}
+              {rep?.warnings.map(w => <div key={w} className="small warnbox">⚠ {w}</div>)}
+              {qr === c.document_id && <GiroCode id={c.document_id} name={x.name} iban={x.iban ?? ''} amount={parseAmount(x.amountText) ?? undefined} purpose={x.purpose} />}
             </div>
-            <div className="row">
-              <input className="field" style={{ width: 220 }} value={x.name} onChange={e => set(c.document_id, { name: e.target.value })} aria-label={t('bankPayee')} placeholder={t('bankPayee')} />
-              <input className="field mono" style={{ width: 250 }} value={x.iban ?? ''} onChange={e => set(c.document_id, { iban: e.target.value })} aria-label="IBAN" placeholder="IBAN" />
-              <input className="field mono" style={{ width: 110 }} value={x.amount ?? ''} onChange={e => set(c.document_id, { amount: Number(e.target.value.replace(',', '.')) })} aria-label={t('amount')} />
-              <input className="field grow" style={{ minWidth: 160 }} value={x.purpose} onChange={e => set(c.document_id, { purpose: e.target.value })} aria-label={t('bankPurpose')} />
-            </div>
-            {rep && <div className="small">{rep.ok ? <span className="ok">✓ IBAN {rep.bank ? `· ${rep.bank.name}` : ''}{rep.known_names.length ? ` · ${t('bankKnownAs')} ${rep.known_names.join(', ')}` : ''}</span> : <span className="warn">✗ {rep.problem}</span>}</div>}
-            {!rep && <div className="small warn">{t('bankNoIban')}</div>}
-            {rep?.warnings.map(w => <div key={w} className="small warnbox">⚠ {w}</div>)}
-            {qr === c.document_id && <GiroCode id={c.document_id} name={x.name} iban={x.iban ?? ''} amount={x.amount ?? undefined} purpose={x.purpose} />}
+          )
+        })}
+        {cands.length > 0 && (
+          <div className="card row" style={{ position: 'sticky', bottom: 0 }}>
+            <select className="field" style={{ width: 230 }} value={acc} onChange={e => setAcc(e.target.value)} aria-label={t('bankFrom')}>
+              {accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.iban.slice(-6)}</option>)}
+            </select>
+            <label className="row small">{t('bankExecution')} <input className="field" type="date" style={{ width: 160 }} value={date} onChange={e => setDate(e.target.value)} /></label>
+            <select className="field" style={{ width: 170 }} value={version} onChange={e => setVersion(e.target.value)} aria-label={t('bankFormat')}>
+              <option value="09">pain.001.001.09</option><option value="03">pain.001.001.03 ({t('bankOlder')})</option>
+            </select>
+            <b className="grow" style={{ textAlign: 'right' }}>{chosen.length} · {fmtAmount(total, 'EUR')}</b>
+            <button className="btn primary" disabled={busy || !chosen.length || !acc || bad.length > 0} onClick={() => create()}>⬇ {busy ? t('processing') : t('bankCreateFile')}</button>
           </div>
-        )
-      })}
-      {cands.length > 0 && (
-        <div className="card row" style={{ position: 'sticky', bottom: 0 }}>
-          <select className="field" style={{ width: 230 }} value={acc} onChange={e => setAcc(e.target.value)} aria-label={t('bankFrom')}>
-            {accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.iban.slice(-6)}</option>)}
-          </select>
-          <label className="row small">{t('bankExecution')} <input className="field" type="date" style={{ width: 160 }} value={date} onChange={e => setDate(e.target.value)} /></label>
-          <select className="field" style={{ width: 170 }} value={version} onChange={e => setVersion(e.target.value)} aria-label="pain.001">
-            <option value="09">pain.001.001.09</option><option value="03">pain.001.001.03 ({t('bankOlder')})</option>
-          </select>
-          <b className="grow" style={{ textAlign: 'right' }}>{chosen.length} · {money(total)} EUR</b>
-          <button className="btn primary" disabled={!chosen.length || !acc} onClick={() => create()}>⬇ {t('bankCreateFile')}</button>
-        </div>
-      )}
-      {!accounts.length && cands.length > 0 && <p className="small warn">{t('bankNeedAccount')}</p>}
-      {batches.length > 0 && (
-        <div className="col">
-          <h2>{t('bankFiles')}</h2>
-          {batches.map(b => <div key={b.id} className="row small"><a href={`/api/v1/transfers/${b.id}/file`} className="mono grow">{b.filename}</a><span>{b.count} · {money(b.total)} EUR · {fmtDate(b.execution_date)}</span></div>)}
-        </div>
-      )}
+        )}
+        {!accounts.length && cands.length > 0 && <p className="small warn">{t('bankNeedAccount')}</p>}
+        {batches.length > 0 && (
+          <div className="col">
+            <h2>{t('bankFiles')}</h2>
+            {batches.map(b => <div key={b.id} className="row small"><a href={`/api/v1/transfers/${b.id}/file`} className="mono grow">{b.filename}</a><span>{b.count} · {fmtAmount(b.total, 'EUR')} · {fmtDate(b.execution_date)}</span></div>)}
+          </div>
+        )}
+      </>}</Load>
     </div>
   )
 }
 
-export function AccountsPage() {
-  const [items, setItems] = useState<Account[]>([])
-  const [blz, setBlz] = useState(false)
-  const [sel, setSel] = useState<string | null>(null)
-  const [tab, setTab] = useState<'bookings' | 'transfer'>('bookings')
+/** A new account (one's own IBAN): statements are imported into it. */
+export function AccountForm({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
   const [nu, setNu] = useState({ name: '', iban: '', holder: '' })
-  const [adding, setAdding] = useState(false)
-  const load = async () => { const r = await call<{ items: Account[]; blz_list: boolean }>('GET', '/accounts'); setItems(r.items); setBlz(r.blz_list); if (!sel && r.items[0]) setSel(r.items[0].id) }
-  useEffect(() => { load().catch(err) }, [])
-  const acc = items.find(a => a.id === sel)
-  const upload = async (file: File) => {
-    if (!acc) return
-    const form = new FormData(); form.append('file', file, file.name)
-    const r = await fetch(`/api/v1/accounts/${acc.id}/import`, { method: 'POST', body: form })
-    const j = await r.json()
-    if (!r.ok) return toast(`${t('error')}: ${j.detail}`)
-    toast(t('bankImported', j.new, j.duplicates, j.proposals)); load(); changed()
-  }
+  const [busy, run] = useBusy()
   return (
-    <section className="col" style={{ gap: 18 }}>
-      <div className="page-head">
-        <h1 className="row" style={{ gap: 8 }}>{t('accounts')} <HelpLink topic="accounts" /></h1>
-        <div className="row">
-          <button className={`btn ${tab === 'bookings' ? 'primary' : 'ghost'}`} onClick={() => setTab('bookings')}>{t('bankBookings')}</button>
-          <button className={`btn ${tab === 'transfer' ? 'primary' : 'ghost'}`} onClick={() => setTab('transfer')}>{t('bankTransfer')}</button>
-        </div>
+    <form className="card col" style={{ gap: 6, maxWidth: 420 }} onSubmit={e => { e.preventDefault(); run(async () => { await http.post('/accounts', nu); setNu({ name: '', iban: '', holder: '' }); onDone() }, t('saved')) }}>
+      <input className="field" autoFocus value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} placeholder={t('bankAccountName')} aria-label={t('name')} />
+      <input className="field mono" value={nu.iban} onChange={e => setNu({ ...nu, iban: e.target.value })} placeholder={t('iban')} aria-label={t('iban')} />
+      <input className="field" value={nu.holder} onChange={e => setNu({ ...nu, holder: e.target.value })} placeholder={t('bankHolder')} aria-label={t('bankHolder')} />
+      <div className="row"><button className="btn sm primary" disabled={busy || !nu.name || !nu.iban}>{t('create')}</button>{onCancel && <button type="button" className="btn sm ghost" onClick={onCancel}>{t('back')}</button>}</div>
+    </form>
+  )
+}
+
+/** Import a statement file (CAMT, MT940, CSV) into an account. */
+export function StatementImport({ acc, onDone }: { acc: Account; onDone: () => void }) {
+  const [busy, run] = useBusy()
+  const upload = (file: File) => run(async () => {
+    const form = new FormData(); form.append('file', file, file.name)
+    const j = await http.form<{ new: number; duplicates: number; proposals: number }>(`/accounts/${acc.id}/import`, form)
+    toast(t('bankImported', j.new, j.duplicates, j.proposals)); onDone(); changed('docs', 'counts')
+  })
+  return (
+    <label className="btn sm primary" title={t('bankImportHint')} aria-disabled={busy}>⬆ {busy ? t('processing') : t('bankImport')}
+      <input type="file" className="sr-only" disabled={busy} accept=".xml,.sta,.mt940,.940,.csv,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} />
+    </label>
+  )
+}
+
+/** Administration › Bank codes: the Bundesbank bank code file gives bank names and BICs for IBANs. */
+export function BankCodes() {
+  const state = useLoad(() => http.get<{ blz_list: boolean }>('/accounts'), [])
+  const [busy, run] = useBusy()
+  const upload = (f: File) => run(async () => {
+    const fd = new FormData(); fd.append('file', f, f.name)
+    const j = await http.form<{ banks: number }>('/banking/blz', fd)
+    toast(t('bankCodesLoaded', j.banks)); state.reload()
+  })
+  return (
+    <section className="col" style={{ gap: 12, maxWidth: 780 }}>
+      <h2>{t('bankCodes')}</h2>
+      <p className="small muted" style={{ margin: 0 }}>{t('bankBlzHint')}</p>
+      <Load state={state}>{s => <div className="small">{s.blz_list ? `✓ ${t('bankCodesPresent')}` : t('bankCodesMissing')}</div>}</Load>
+      <div className="row">
+        <label className="btn primary" aria-disabled={busy}>⬆ {busy ? t('processing') : t('bankCodesUpload')}
+          <input type="file" className="sr-only" accept=".txt" disabled={busy} onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} />
+        </label>
       </div>
-      {tab === 'transfer' ? <Transfers accounts={items} /> : <>
-        <div className="acc-grid">
-          {items.map(a => (
-            <button key={a.id} className={`card acc ${a.id === sel ? 'sel' : ''}`} onClick={() => setSel(a.id)}>
-              <b>{a.name}</b>
-              <span className="mono small muted">{a.iban.replace(/(.{4})/g, '$1 ')}</span>
-              <span className="balance">{a.balance != null ? `${money(a.balance)} EUR` : '—'}</span>
-              <span className="small muted">{t('bankStats', a.bookings, a.unlinked, a.proposals)}</span>
-            </button>
-          ))}
-          {!adding && <button className="card acc add" onClick={() => setAdding(true)}>+ {t('bankNewAccount')}</button>}
-          {adding && (
-            <form className="card acc col" style={{ gap: 6 }} onSubmit={async e => { e.preventDefault(); try { await call('POST', '/accounts', nu); setNu({ name: '', iban: '', holder: '' }); setAdding(false); load() } catch (x) { err(x) } }}>
-              <input className="field" autoFocus value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} placeholder={t('bankAccountName')} aria-label={t('name')} />
-              <input className="field mono" value={nu.iban} onChange={e => setNu({ ...nu, iban: e.target.value })} placeholder="IBAN" aria-label="IBAN" />
-              <input className="field" value={nu.holder} onChange={e => setNu({ ...nu, holder: e.target.value })} placeholder={t('bankHolder')} aria-label={t('bankHolder')} />
-              <div className="row" style={{ gap: 6 }}><button className="btn sm primary">{t('create')}</button><button type="button" className="btn sm ghost" onClick={() => setAdding(false)}>{t('back')}</button></div>
-            </form>
-          )}
-        </div>
-        {acc && (
-          <div className="row" style={{ alignItems: 'center' }}>
-            <label className="btn primary">⬆ {t('bankImport')}<input type="file" hidden accept=".xml,.sta,.mt940,.940,.csv,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} /></label>
-            <span className="small muted grow">CAMT.053 · MT940 · CSV</span>
-            {!blz && <label className="btn sm ghost" title={t('bankBlzHint')}>BLZ-Liste<input type="file" hidden accept=".txt" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const fd = new FormData(); fd.append('file', f); const r = await fetch('/api/v1/banking/blz', { method: 'POST', body: fd }); const j = await r.json(); toast(r.ok ? `${j.banks} Banken` : j.detail); load() }} /></label>}
-          </div>
-        )}
-        {acc && <Bookings acc={acc} reload={load} />}
-        {!items.length && <p className="muted">{t('bankNoAccounts')}</p>}
-      </>}
     </section>
   )
 }
