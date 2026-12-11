@@ -710,6 +710,7 @@
   "calendarExpires": "Cette adresse est valable jusqu’au {0}.",
   "calendarRenew": "Nouvelle adresse du calendrier",
   "calendarRenewHint": "L’ancienne adresse cesse de fonctionner ; abonnez-vous à la nouvelle dans le calendrier du téléphone.",
-  "networkInternal": "Autoriser les adresses du réseau local",
-  "networkInternalHint": "Les boîtes mail, dossiers cloud, webhooks et imports peuvent alors joindre des serveurs du réseau local (NAS, serveur mail local). Désactivé : uniquement des adresses sur Internet."
+  "networkInternal": "Adresses du réseau local",
+  "networkInternalHint": "Hôtes, adresses ou réseaux du réseau local (NAS, serveur mail local) que les boîtes mail, dossiers cloud, webhooks et imports peuvent joindre, séparés par des virgules. Toutes les autres adresses internes restent fermées ; les adresses sur Internet sont toujours autorisées.",
+  "networkInternalEnv": "Autorisé aussi sur le serveur (DOCS_ALLOW_INTERNAL_HOSTS) : {0}"
 }

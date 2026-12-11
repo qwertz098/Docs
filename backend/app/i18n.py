@@ -51,7 +51,7 @@ BY_CODE = {
                       "Nur für einen Test im vertrauenswürdigen Netz: DOCS_INSECURE_COOKIE=1.",
     "too_many_attempts": "Zu viele fehlgeschlagene Anmeldungen; bitte später erneut versuchen.",
     "internal_address": "Diese Adresse liegt im internen Netz. Eine Administratorin oder ein Administrator kann sie freigeben "
-                        "(Einstellungen › Netz oder DOCS_ALLOW_INTERNAL_HOSTS).",
+                        "(Einstellungen › Quellen › Adressen im Heimnetz oder DOCS_ALLOW_INTERNAL_HOSTS).",
     "unknown_link": "Unbekannter Link.",
     "not_found": "Nicht gefunden.",
     "forbidden": "Für diesen Bereich nicht erlaubt.",

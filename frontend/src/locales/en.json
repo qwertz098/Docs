@@ -710,6 +710,7 @@
   "calendarExpires": "This address works until {0}.",
   "calendarRenew": "New calendar address",
   "calendarRenewHint": "The old address stops working; subscribe to the new one in the phone calendar.",
-  "networkInternal": "Allow addresses in the home network",
-  "networkInternalHint": "Mailboxes, cloud folders, webhooks and imports may then reach servers in the home network (NAS, local mail server). Off: only addresses on the internet."
+  "networkInternal": "Addresses in the home network",
+  "networkInternalHint": "Hosts, addresses or networks in the home network (NAS, local mail server) that mailboxes, cloud folders, webhooks and imports may reach, separated by commas. Every other internal address stays closed; addresses on the internet are always allowed.",
+  "networkInternalEnv": "Also allowed on the server (DOCS_ALLOW_INTERNAL_HOSTS): {0}"
 }

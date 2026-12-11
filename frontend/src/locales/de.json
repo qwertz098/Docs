@@ -710,6 +710,7 @@
   "calendarExpires": "Diese Adresse gilt bis {0}.",
   "calendarRenew": "Neue Kalender-Adresse",
   "calendarRenewHint": "Die alte Adresse funktioniert dann nicht mehr; die neue im Telefon-Kalender abonnieren.",
-  "networkInternal": "Adressen im Heimnetz erlauben",
-  "networkInternalHint": "Postfächer, Cloud-Ordner, Webhooks und Importe dürfen dann Server im Heimnetz erreichen (NAS, eigener Mailserver). Aus: nur Adressen im Internet."
+  "networkInternal": "Adressen im Heimnetz",
+  "networkInternalHint": "Hosts, Adressen oder Netze im Heimnetz (NAS, eigener Mailserver), die Postfächer, Cloud-Ordner, Webhooks und Importe erreichen dürfen, durch Kommas getrennt. Alle anderen internen Adressen bleiben gesperrt; Adressen im Internet sind immer erlaubt.",
+  "networkInternalEnv": "Zusätzlich auf dem Server erlaubt (DOCS_ALLOW_INTERNAL_HOSTS): {0}"
 }

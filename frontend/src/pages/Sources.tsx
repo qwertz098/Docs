@@ -145,17 +145,30 @@ function MailIn() {
   )
 }
 
-/** Administrators decide whether sources, mailboxes, webhooks and imports may reach addresses in the home network. */
+/** Administrators name the hosts, addresses or networks in the home network that sources, mailboxes, webhooks and
+ *  imports may reach (everything else internal stays closed, S14); DOCS_ALLOW_INTERNAL_HOSTS adds to it on the server. */
 function NetworkAccess() {
-  const state = useLoad(() => http.get<{ allow_internal: boolean }>('/network'), [])
+  const state = useLoad(() => http.get<{ allow_internal: string[]; from_env?: string[] }>('/network'), [])
+  const [text, setText] = useState<string | null>(null)
   const [busy, run] = useBusy()
   if (!state.data) return null
+  const saved = (state.data.allow_internal ?? []).join(', ')
+  const value = text ?? saved
+  const env = state.data.from_env ?? []
   return (
-    <label className="check card" style={{ alignItems: 'flex-start' }}>
-      <input type="checkbox" checked={state.data.allow_internal} disabled={busy}
-        onChange={e => { const on = e.target.checked; run(async () => { await http.post('/network', { allow_internal: on }); state.reload() }, t('saved')) }} />
-      <span className="col" style={{ gap: 2 }}><b>{t('networkInternal')}</b><span className="small muted">{t('networkInternalHint')}</span></span>
-    </label>
+    <form className="card col" onSubmit={e => {
+      e.preventDefault()
+      const list = value.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean)
+      run(async () => { await http.post('/network', { allow_internal: list }); setText(null); state.reload() }, t('saved'))
+    }}>
+      <b>{t('networkInternal')}</b>
+      <span className="small muted">{t('networkInternalHint')}</span>
+      <div className="row">
+        <input className="field grow" value={value} placeholder="nas.home.arpa, 192.168.178.20, 192.168.178.0/24" aria-label={t('networkInternal')} onChange={e => setText(e.target.value)} />
+        <button className="btn" disabled={busy || value === saved}>{t('save')}</button>
+      </div>
+      {env.length > 0 && <span className="small muted">{t('networkInternalEnv', env.join(', '))}</span>}
+    </form>
   )
 }
 
@@ -175,7 +188,7 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
   return (
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
       <MailIn />
-      {me?.is_admin && me.auth !== 'none' && <NetworkAccess />}
+      {me?.is_admin && <NetworkAccess />}
       <Load state={state}>{({ boxes, srcs }) => <>
         <div className="col">
           <div className="row"><h2 className="grow">{t('folderSources')}</h2><button className="btn" onClick={() => setForm('src-new')}>+ {t('newSource')}</button></div>

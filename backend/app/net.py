@@ -1,7 +1,7 @@
 """Outgoing requests to addresses people type in (webhook, ntfy, IMAP, WebDAV, import APIs): internal addresses
 (loopback, private networks, link-local, the container network) are refused unless an administrator allowed the host
 (S14, SSRF). The allowlist: DOCS_ALLOW_INTERNAL_HOSTS (comma separated host names, addresses or networks) plus
-Settings › Network (`network.save`)."""
+Settings › Sources › Addresses in the home network (`network.save`)."""
 import ipaddress
 import os
 import socket
@@ -75,7 +75,7 @@ def check_host(host: str, session: Session | None = None, resolve: bool = True) 
     if host.lower() == "localhost" or host.lower().endswith(".localhost"):
         ips = ips or [ipaddress.ip_address("127.0.0.1")]
     if any(internal_ip(x) for x in ips) and not _allowed(host, ips, _allowlist(session)):
-        raise CommandError(f"{host} is an internal address; an administrator has to allow it first (Settings › Network or "
+        raise CommandError(f"{host} is an internal address; an administrator has to allow it first (Settings › Sources › Addresses in the home network, or "
                            "DOCS_ALLOW_INTERNAL_HOSTS).", 400, code="internal_address", host=host)
 
 

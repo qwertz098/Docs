@@ -710,6 +710,7 @@
   "calendarExpires": "Esta dirección vale hasta el {0}.",
   "calendarRenew": "Nueva dirección del calendario",
   "calendarRenewHint": "La dirección anterior deja de funcionar; suscríbete a la nueva en el calendario del teléfono.",
-  "networkInternal": "Permitir direcciones de la red de casa",
-  "networkInternalHint": "Los buzones, carpetas en la nube, webhooks e importaciones podrán llegar a servidores de la red de casa (NAS, servidor de correo propio). Desactivado: solo direcciones de internet."
+  "networkInternal": "Direcciones de la red de casa",
+  "networkInternalHint": "Hosts, direcciones o redes de la red de casa (NAS, servidor de correo propio) a los que pueden llegar los buzones, carpetas en la nube, webhooks e importaciones, separados por comas. Las demás direcciones internas siguen cerradas; las direcciones de internet siempre están permitidas.",
+  "networkInternalEnv": "También permitido en el servidor (DOCS_ALLOW_INTERNAL_HOSTS): {0}"
 }

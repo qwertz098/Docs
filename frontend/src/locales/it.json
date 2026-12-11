@@ -710,6 +710,7 @@
   "calendarExpires": "Questo indirizzo vale fino al {0}.",
   "calendarRenew": "Nuovo indirizzo del calendario",
   "calendarRenewHint": "Il vecchio indirizzo smette di funzionare; abbonati al nuovo nel calendario del telefono.",
-  "networkInternal": "Consenti indirizzi della rete di casa",
-  "networkInternalHint": "Caselle di posta, cartelle cloud, webhook e importazioni possono allora raggiungere server nella rete di casa (NAS, server di posta locale). Spento: solo indirizzi su internet."
+  "networkInternal": "Indirizzi della rete di casa",
+  "networkInternalHint": "Host, indirizzi o reti della rete di casa (NAS, server di posta locale) che caselle di posta, cartelle cloud, webhook e importazioni possono raggiungere, separati da virgole. Tutti gli altri indirizzi interni restano chiusi; gli indirizzi su internet sono sempre consentiti.",
+  "networkInternalEnv": "Consentito anche sul server (DOCS_ALLOW_INTERNAL_HOSTS): {0}"
 }

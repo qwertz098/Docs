@@ -29,7 +29,7 @@ const views: Doc[] = [
 ]
 const proposals: Doc[] = []
 const USERS: Doc[] = [{ id: 'u-me', name: 'Kristian', login: 'kristian', email: 'kristian@example.org', is_admin: true, active: true, has_password: true, must_change_password: false }, { id: 'u-anna', name: 'Anna', login: 'anna', email: 'anna@example.org', is_admin: false, active: true, has_password: true, must_change_password: false }]
-const network = { allow_internal: true }
+const network: { allow_internal: string[]; from_env: string[] } = { allow_internal: ['nas.home.arpa'], from_env: [] }
 let calendarCode = 'demo'
 const corrs = new Set<string>()
 const workflows: Doc[] = [
@@ -169,7 +169,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   // --- sign-in, passwords, people, quarantine, sign-in messages (contract B, H, W5) ---
   if (path === '/auth/login') return new Response(null, { status: 204 })
   if (path === '/auth/logout') return json({ ok: true, redirect: location.href.split('#')[0] })
-  if (path === '/network') { if (method === 'POST') network.allow_internal = !!b.allow_internal; return json(network) }
+  if (path === '/network') { if (method === 'POST') network.allow_internal = Array.isArray(b.allow_internal) ? b.allow_internal.map(String) : []; return json(network) }
   if (path === '/notify/calendar/renew') { calendarCode = uid().slice(0, 8); return json({ calendar_url: `${location.origin}/calendar/${calendarCode}.ics` }) }
   if (path === '/account/password') {
     if (String(b.new ?? '').length < 10) return json({ detail: 'The new password needs at least 10 characters.', code: 'weak_password' }, 400)

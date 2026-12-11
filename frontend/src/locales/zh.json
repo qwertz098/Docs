@@ -710,6 +710,7 @@
   "calendarExpires": "此地址有效期至 {0}。",
   "calendarRenew": "新的日历地址",
   "calendarRenewHint": "旧地址将失效；请在手机日历中订阅新地址。",
-  "networkInternal": "允许家庭网络中的地址",
-  "networkInternalHint": "邮箱、云文件夹、Webhook 和导入将可以访问家庭网络中的服务器（NAS、自建邮件服务器）。关闭：仅允许互联网地址。"
+  "networkInternal": "家庭网络中的地址",
+  "networkInternalHint": "邮箱、云文件夹、Webhook 和导入可以访问的家庭网络中的主机、地址或网段（NAS、自建邮件服务器），用逗号分隔。其他内部地址一律禁止；互联网上的地址始终允许。",
+  "networkInternalEnv": "服务器上另外允许（DOCS_ALLOW_INTERNAL_HOSTS）：{0}"
 }
