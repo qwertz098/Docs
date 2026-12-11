@@ -1,0 +1,206 @@
+"""Data model (Docs.md, section 4, prototype subset). Same tables on SQLite and PostgreSQL."""
+import uuid
+from datetime import date, datetime, timezone
+
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+
+def _uuid() -> str:
+    return str(uuid.uuid4())
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Correspondent(Base):
+    __tablename__ = "correspondent"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200), unique=True)
+    match: Mapped[str | None] = mapped_column(Text)  # words or e-mail domains that point to it
+
+
+class DocType(Base):
+    __tablename__ = "doc_type"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    code: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+
+
+class Tag(Base):
+    """Label (colour, nested) or status (todo, done, important, paid, tax)."""
+    __tablename__ = "tag"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(10), default="label")  # label | status
+    color: Mapped[str] = mapped_column(String(9), default="#5D6878")
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey("tag.id", ondelete="SET NULL"))
+    __table_args__ = (UniqueConstraint("name", "kind", "parent_id", name="uq_tag_name"),)
+
+
+class Folder(Base):
+    """Mappe; with `query` it is a smart folder (saved search)."""
+    __tablename__ = "folder"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200))
+    query: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class DocumentTag(Base):
+    __tablename__ = "document_tag"
+    document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
+    tag_id: Mapped[str] = mapped_column(ForeignKey("tag.id", ondelete="CASCADE"), primary_key=True)
+
+
+class DocumentFolder(Base):
+    __tablename__ = "document_folder"
+    document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
+    folder_id: Mapped[str] = mapped_column(ForeignKey("folder.id", ondelete="CASCADE"), primary_key=True)
+
+
+class Document(Base):
+    """Unterlage. Status `inbox` is the unsorted stack, `filed` is sorted; `deleted_at` is the trash."""
+    __tablename__ = "document"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    owner_app: Mapped[str] = mapped_column(String(20), default="docs")
+    title: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(10), default="inbox")
+    doc_type_id: Mapped[str | None] = mapped_column(ForeignKey("doc_type.id", ondelete="SET NULL"))
+    correspondent_id: Mapped[str | None] = mapped_column(ForeignKey("correspondent.id", ondelete="SET NULL"))
+    doc_date: Mapped[date | None] = mapped_column(Date)
+    amount: Mapped[float | None] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str | None] = mapped_column(String(3))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    asn: Mapped[int | None] = mapped_column(Integer, unique=True)
+    fields: Mapped[dict] = mapped_column(JSON, default=dict)  # own fields (IBAN, invoice number, ...)
+    suggestions: Mapped[dict] = mapped_column(JSON, default=dict)  # from rules and language model, never applied silently
+    text: Mapped[str | None] = mapped_column(Text)
+    text_source: Mapped[str | None] = mapped_column(String(20))  # textlayer | ocr | ai_ocr | mixed | external | none
+    note: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(10), default="upload")  # upload | capture | mail | import | api
+    created_by: Mapped[str] = mapped_column(String(120), default="user")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    files: Mapped[list["StoredFile"]] = relationship(back_populates="document", cascade="all, delete-orphan", order_by="StoredFile.created_at")
+    tags: Mapped[list[Tag]] = relationship(secondary="document_tag", lazy="selectin")
+    folders: Mapped[list[Folder]] = relationship(secondary="document_folder", lazy="selectin")
+    doc_type: Mapped[DocType | None] = relationship(lazy="joined")
+    correspondent: Mapped[Correspondent | None] = relationship(lazy="joined")
+
+
+class StoredFile(Base):
+    """A file of a document. role: main (version chain), source (camera image behind a capture), derived (thumbnail).
+    Content, hash and key never change after insert."""
+    __tablename__ = "stored_file"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(10), default="main")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(120))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    storage_key: Mapped[str] = mapped_column(String(300))
+    check_result: Mapped[str | None] = mapped_column(String(10))
+    check_detail: Mapped[dict | None] = mapped_column(JSON)
+    pages: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    document: Mapped[Document] = relationship(back_populates="files")
+
+
+class Quarantine(Base):
+    __tablename__ = "quarantine"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(120))
+    sha256: Mapped[str] = mapped_column(String(64))
+    storage_key: Mapped[str] = mapped_column(String(300))
+    findings: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(10), default="held")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AuditLog(Base):
+    """Append only, hash chain: every entry carries the hash of the one before."""
+    __tablename__ = "audit_log"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    actor: Mapped[str] = mapped_column(String(160))
+    action: Mapped[str] = mapped_column(String(40))
+    document_id: Mapped[str | None] = mapped_column(String(36))
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    prev_hash: Mapped[str] = mapped_column(String(64))
+    hash: Mapped[str] = mapped_column(String(64))
+
+
+class Setting(Base):
+    __tablename__ = "setting"
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Proposal(Base):
+    """A change an AI agent asked for that only a person may confirm (delete, restore, ...)."""
+    __tablename__ = "proposal"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    command: Mapped[str] = mapped_column(String(60))
+    payload: Mapped[dict] = mapped_column(JSON)
+    actor: Mapped[str] = mapped_column(String(160))
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open | done | rejected
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Mailbox(Base):
+    """IMAP mailbox (standalone Docs, as MiniERP's InboxMailbox). Docs opens only `folder`, never lists or touches others.
+    The password is stored encrypted and can be overwritten, never read back."""
+    __tablename__ = "mailbox"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(80))
+    host: Mapped[str] = mapped_column(String(200))
+    port: Mapped[int] = mapped_column(Integer, default=993)
+    security: Mapped[str] = mapped_column(String(10), default="ssl")
+    username: Mapped[str | None] = mapped_column(String(200))
+    password_enc: Mapped[str | None] = mapped_column(Text)
+    folder: Mapped[str] = mapped_column(String(200), default="INBOX")
+    interval_min: Mapped[int] = mapped_column(Integer, default=15)
+    read_only: Mapped[bool] = mapped_column(Boolean, default=True)  # true: never write flags or keywords
+    sync_tags: Mapped[bool] = mapped_column(Boolean, default=True)  # IMAP keywords <-> tags, \\Flagged <-> todo
+    store_mail: Mapped[bool] = mapped_column(Boolean, default=True)  # keep the mail itself (.eml) as a document, else attachments only
+    only_keyword: Mapped[str | None] = mapped_column(String(80))  # optional: only mails carrying this IMAP keyword (tag), e.g. "Docs"
+    mark_filed: Mapped[bool] = mapped_column(Boolean, default=True)  # tag the mail on the server once it is stored in Docs
+    filed_keyword: Mapped[str] = mapped_column(String(80), default="DocsFiled")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    uid_validity: Mapped[int | None] = mapped_column(Integer)
+    last_uid: Mapped[int] = mapped_column(Integer, default=0)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(300))
+
+
+class MailRef(Base):
+    """Where a document came from: mailbox and IMAP UID, so tags can be written back."""
+    __tablename__ = "mail_ref"
+    document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
+    mailbox_id: Mapped[str] = mapped_column(ForeignKey("mailbox.id", ondelete="CASCADE"))
+    uid: Mapped[int] = mapped_column(Integer)
+    uid_validity: Mapped[int | None] = mapped_column(Integer)
+    message_id: Mapped[str | None] = mapped_column(String(300))
+    part: Mapped[str] = mapped_column(String(10), default="mail")  # mail | attachment
+
+
+class Chunk(Base):
+    """A piece of a document's text with its embedding (semantic search). Vector stored as float32 bytes."""
+    __tablename__ = "chunk"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), index=True)
+    n: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    vector: Mapped[bytes] = mapped_column(LargeBinary)
+    model: Mapped[str] = mapped_column(String(120))

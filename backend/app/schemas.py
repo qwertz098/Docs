@@ -1,0 +1,259 @@
+"""Input and output models of the commands (they make the Swagger/OpenAPI description and the MCP tool schemas)."""
+from datetime import date, datetime
+
+from pydantic import BaseModel, Field
+
+
+class Empty(BaseModel):
+    pass
+
+
+class IdIn(BaseModel):
+    id: str = Field(description="Document id")
+
+
+class Ok(BaseModel):
+    ok: bool = True
+    message: str | None = None
+
+
+class TagOut(BaseModel):
+    id: str
+    name: str
+    kind: str
+    color: str
+    parent_id: str | None = None
+
+
+class FolderOut(BaseModel):
+    id: str
+    name: str
+    smart: bool
+    query: dict | None = None
+    count: int = 0
+
+
+class FileOut(BaseModel):
+    id: str
+    role: str = Field(description="main (the document), source (camera image behind a capture)")
+    version: int
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    pages: int | None = None
+    check_result: str | None = None
+    created_at: datetime
+
+
+class DocumentSummary(BaseModel):
+    id: str
+    title: str
+    status: str = Field(description="inbox = unsorted stack, filed = sorted")
+    doc_type: str | None = None
+    correspondent: str | None = None
+    doc_date: date | None = None
+    amount: float | None = None
+    currency: str | None = None
+    due_date: date | None = None
+    asn: int | None = None
+    tags: list[TagOut] = []
+    folders: list[str] = []
+    snippet: str | None = None
+    created_at: datetime
+    deleted_at: datetime | None = None
+
+
+class DocumentDetail(DocumentSummary):
+    text: str | None = None
+    text_source: str | None = None
+    note: str | None = None
+    fields: dict = {}
+    suggestions: dict = {}
+    source: str
+    files: list[FileOut] = []
+    folder_ids: list[str] = []
+
+
+class DocumentList(BaseModel):
+    total: int
+    items: list[DocumentSummary]
+
+
+class ListIn(BaseModel):
+    q: str | None = Field(None, description="Full text search")
+    mode: str = Field("hybrid", description="Search mode: words | meaning | hybrid (words and meaning; meaning needs DOCS_EMBED_URL)")
+    status: str | None = Field(None, description="inbox | filed")
+    tag: str | None = Field(None, description="Tag name")
+    folder_id: str | None = None
+    correspondent: str | None = None
+    doc_type: str | None = None
+    todo: bool | None = Field(None, description="Only documents with the status tag 'todo'")
+    trash: bool = Field(False, description="Show the trash instead")
+    limit: int = Field(50, ge=1, le=500)
+    offset: int = Field(0, ge=0)
+
+
+class UpdateIn(BaseModel):
+    id: str
+    title: str | None = None
+    doc_type: str | None = Field(None, description="Code of the document type, '' to clear")
+    correspondent: str | None = Field(None, description="Name, created if new, '' to clear")
+    doc_date: date | None = None
+    amount: float | None = None
+    currency: str | None = None
+    due_date: date | None = None
+    asn: int | None = None
+    note: str | None = None
+    fields: dict | None = None
+    clear: list[str] = Field([], description="Fields to clear: doc_date, amount, due_date, asn")
+
+
+class ApplyIn(BaseModel):
+    id: str
+    keys: list[str] = Field([], description="Suggestion keys to apply; empty = all")
+
+
+class TagChangeIn(BaseModel):
+    id: str
+    add: list[str] = Field([], description="Tag names to add (created as labels if new)")
+    remove: list[str] = []
+
+
+class FolderChangeIn(BaseModel):
+    id: str
+    add: list[str] = Field([], description="Folder ids")
+    remove: list[str] = []
+
+
+class UploadIn(BaseModel):
+    filename: str
+    content_base64: str = Field(description="File content, base64")
+    content_type: str | None = None
+    title: str | None = None
+
+
+class PageIn(BaseModel):
+    id: str
+    page: int = Field(1, ge=1, description="1-based page")
+
+
+class PageOut(BaseModel):
+    document_id: str
+    page: int
+    pages: int
+    png_base64: str
+
+
+class SetTextIn(BaseModel):
+    id: str
+    text: str
+    source: str = Field("external", description="external (agent or other OCR), ocr, ai_ocr")
+
+
+class TagIn(BaseModel):
+    name: str
+    kind: str = Field("label", description="label | status")
+    color: str = "#5D6878"
+    parent_id: str | None = None
+
+
+class TagUpdateIn(BaseModel):
+    id: str
+    name: str | None = None
+    color: str | None = None
+
+
+class TagList(BaseModel):
+    items: list[TagOut]
+
+
+class FolderIn(BaseModel):
+    name: str
+    query: dict | None = Field(None, description="For a smart folder: the filters of document.list")
+
+
+class FolderIdIn(BaseModel):
+    id: str
+
+
+class FolderList(BaseModel):
+    items: list[FolderOut]
+
+
+class NamedOut(BaseModel):
+    id: str
+    name: str
+    code: str | None = None
+
+
+class NamedList(BaseModel):
+    items: list[NamedOut]
+
+
+class InfoOut(BaseModel):
+    name: str = "Docs"
+    version: str
+    database: str
+    storage: str
+    ocr: dict
+    assistant: bool
+    keep_capture_metadata: bool
+    counts: dict
+
+
+class ProposalOut(BaseModel):
+    id: str
+    command: str
+    payload: dict
+    actor: str
+    status: str
+    created_at: datetime
+    message: str = "Proposal recorded; a person confirms it in Docs."
+
+
+class ProposalList(BaseModel):
+    items: list[ProposalOut]
+
+
+class DecideIn(BaseModel):
+    id: str
+    accept: bool
+
+
+class AuditOut(BaseModel):
+    id: int
+    at: datetime
+    actor: str
+    action: str
+    document_id: str | None
+    detail: dict
+    hash: str
+
+
+class AuditList(BaseModel):
+    items: list[AuditOut]
+    chain_ok: bool
+
+
+class AuditIn(BaseModel):
+    document_id: str | None = None
+    limit: int = Field(100, ge=1, le=1000)
+
+
+class AskIn(BaseModel):
+    question: str = Field(description="Question about the stored documents")
+    limit: int = Field(5, ge=1, le=10, description="How many documents to read for the answer")
+
+
+class AskSource(BaseModel):
+    n: int
+    id: str
+    title: str
+    snippet: str | None = None
+
+
+class AskOut(BaseModel):
+    answer: str | None = Field(None, description="Answer of the language model with [n] references; empty without a model")
+    sources: list[AskSource]
+    model: bool

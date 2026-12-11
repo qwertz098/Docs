@@ -1,0 +1,15 @@
+# Lower bounds only (conventions); licences MIT, Apache-2.0, BSD (Pillow: MIT-CMU, accepted 2026-12-02)
+fastapi>=0.167
+uvicorn[standard]>=0.56
+sqlalchemy>=2.1
+alembic>=1.20
+pydantic>=2.14
+python-multipart>=0.0.20
+httpx>=0.28
+pypdf>=7.3
+pypdfium2>=5.15
+pillow>=13.0
+cryptography>=51
+numpy>=2.5
+mcp>=2.3
+pg8000>=1.31

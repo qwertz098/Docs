@@ -1,0 +1,57 @@
+import io
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    monkeypatch.setattr(settings, "storage_dir", tmp_path / "files")
+    monkeypatch.setattr(settings, "secret_key", "test-secret")
+    for key in ("ocr_url", "llm_url", "embed_url", "erp_url", "clamav_host"):
+        monkeypatch.setattr(settings, key, "")
+    monkeypatch.setattr(settings, "ocr", "off")
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+    app = create_app(f"sqlite:///{tmp_path / 'docs.sqlite3'}", jobs=False)
+    with TestClient(app) as c:
+        yield c
+
+
+def pdf_with_text(text: str) -> bytes:
+    """A minimal one-page PDF with a text layer."""
+    content = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = io.BytesIO(), []
+    out.write(b"%PDF-1.4\n")
+    for i, o in enumerate(objs, 1):
+        offsets.append(out.tell())
+        out.write(b"%d 0 obj\n" % i + o + b"\nendobj\n")
+    xref = out.tell()
+    out.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1))
+    for off in offsets:
+        out.write(b"%010d 00000 n \n" % off)
+    out.write(b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref))
+    return out.getvalue()
+
+
+def jpeg_with_exif() -> bytes:
+    from PIL import Image
+    img = Image.new("RGB", (40, 30), "white")
+    exif = Image.Exif()
+    exif[0x010F] = "PhoneMaker"  # Make
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", exif=exif.tobytes())
+    return buf.getvalue()
+
+
+os.environ.setdefault("DOCS_DATA_DIR", "/tmp/docs-test-default")

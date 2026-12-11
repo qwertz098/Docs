@@ -1,0 +1,381 @@
+"""Mailboxes over IMAP for standalone Docs (not attached to an ERP); modelled on MiniERP `services/inbox.py`.
+
+- Docs opens only the configured folder (SELECT), never lists or touches other folders.
+- Optional filter: only mails carrying a given IMAP keyword (tag), e.g. "Docs".
+- New mails are found by UID (not by \\Seen), so the read state stays as it is.
+- Reading tags: IMAP keywords become tags, \\Flagged becomes the status tag "todo".
+- Writing (only when not read-only): the "filed" keyword after storing (optional), and tag changes in Docs go back as
+  keywords; "todo" sets \\Flagged, "done" removes it. Gmail keeps labels elsewhere (X-GM-LABELS) and is not covered yet.
+"""
+import base64
+import email
+import hashlib
+import imaplib
+import re
+from datetime import datetime, timezone
+from email import policy
+
+from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import select
+
+from . import models as m
+from . import schemas as s
+from .commands import CommandError, Context, command
+from .config import settings
+
+SECURITY = ("ssl", "starttls", "none")
+SYSTEM_FLAGS = {"\\seen", "\\answered", "\\flagged", "\\deleted", "\\draft", "\\recent", "$mdnsent", "$forwarded", "$junk", "$notjunk", "$phishing"}
+MAX_ATTACHMENT = 50 * 1024 * 1024
+
+
+# --- secret for stored passwords ---------------------------------------------------------------------
+
+def _fernet() -> Fernet:
+    key = settings.secret_key
+    if not key:
+        path = settings.data_dir / "secret.key"
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(Fernet.generate_key().decode())
+            path.chmod(0o600)
+        key = path.read_text().strip()
+    raw = hashlib.sha256(key.encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(raw))
+
+
+def encrypt(value: str) -> str:
+    return _fernet().encrypt(value.encode()).decode()
+
+
+def decrypt(value: str) -> str:
+    try:
+        return _fernet().decrypt(value.encode()).decode()
+    except InvalidToken:
+        raise CommandError("The stored mailbox password cannot be decrypted (secret key changed); please enter it again.")
+
+
+def keyword_atom(name: str) -> str:
+    """IMAP keywords are atoms: no spaces, brackets, quotes, percent, star or backslash."""
+    return re.sub(r'[\s(){}\[\]"%*\\\x00-\x1f]', "_", name.strip())[:60] or "Docs"
+
+
+# --- schemas --------------------------------------------------------------------------------------------
+
+class MailboxIn(s.BaseModel):
+    id: str | None = s.Field(None, description="Empty to create")
+    name: str
+    host: str
+    port: int | None = None
+    security: str = "ssl"
+    username: str | None = None
+    password: str | None = s.Field(None, description="Write only; empty keeps the stored password")
+    folder: str = s.Field("INBOX", description="The only folder Docs opens")
+    only_keyword: str | None = s.Field(None, description="Optional: only mails with this IMAP keyword (tag)")
+    interval_min: int = s.Field(15, ge=1)
+    read_only: bool = s.Field(True, description="Never write flags or keywords to the server")
+    sync_tags: bool = s.Field(True, description="IMAP keywords <-> tags, \\Flagged <-> todo")
+    store_mail: bool = s.Field(True, description="Keep the mail itself as a document, else attachments only")
+    mark_filed: bool = s.Field(True, description="Tag the mail on the server once stored (needs read_only false)")
+    filed_keyword: str = "DocsFiled"
+    enabled: bool = False
+
+
+class MailboxOut(s.BaseModel):
+    id: str
+    name: str
+    host: str
+    port: int
+    security: str
+    username: str | None
+    has_password: bool
+    folder: str
+    only_keyword: str | None
+    interval_min: int
+    read_only: bool
+    sync_tags: bool
+    store_mail: bool
+    mark_filed: bool
+    filed_keyword: str
+    enabled: bool
+    last_uid: int
+    last_run_at: datetime | None
+    last_error: str | None
+
+
+class MailboxList(s.BaseModel):
+    items: list[MailboxOut]
+
+
+class MailboxIdIn(s.BaseModel):
+    id: str
+
+
+class TestOut(s.BaseModel):
+    ok: bool
+    folder: str
+    messages: int
+    matching: int
+    keywords_allowed: bool = s.Field(description="The server accepts own keywords in this folder (PERMANENTFLAGS \\*)")
+
+
+class FetchOut(s.BaseModel):
+    new: int = 0
+    documents: int = 0
+    duplicate: int = 0
+    failed: int = 0
+    errors: list[str] = []
+
+
+def _out(b: m.Mailbox) -> MailboxOut:
+    return MailboxOut(id=b.id, name=b.name, host=b.host, port=b.port, security=b.security, username=b.username, has_password=bool(b.password_enc),
+                      folder=b.folder, only_keyword=b.only_keyword, interval_min=b.interval_min, read_only=b.read_only, sync_tags=b.sync_tags,
+                      store_mail=b.store_mail, mark_filed=b.mark_filed, filed_keyword=b.filed_keyword, enabled=b.enabled,
+                      last_uid=b.last_uid, last_run_at=b.last_run_at, last_error=b.last_error)
+
+
+def _box(session, box_id: str) -> m.Mailbox:
+    b = session.get(m.Mailbox, box_id)
+    if b is None:
+        raise CommandError("Mailbox not found.", 404)
+    return b
+
+
+def _guard() -> None:
+    if settings.erp_url:
+        raise CommandError("Docs is attached to an ERP; mail comes through the ERP inbox (Docs.md 5.6).", 409)
+
+
+# --- connection --------------------------------------------------------------------------------------------
+
+def connect(b: m.Mailbox):
+    try:
+        cls = imaplib.IMAP4_SSL if b.security == "ssl" else imaplib.IMAP4
+        conn = cls(b.host, b.port, timeout=30)
+        if b.security == "starttls":
+            conn.starttls()
+        conn.login(b.username or "", decrypt(b.password_enc) if b.password_enc else "")
+        return conn
+    except (imaplib.IMAP4.error, OSError) as exc:
+        raise CommandError(f"Connection to the mailbox failed: {exc}", 502)
+
+
+def _quote(folder: str) -> str:
+    return '"' + folder.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _select(conn, b: m.Mailbox, readonly: bool) -> int:
+    status, data = conn.select(_quote(b.folder), readonly=readonly)
+    if status != "OK":
+        raise CommandError(f"The folder „{b.folder}“ cannot be opened.", 404)
+    return int((data[0] or b"0").decode() or 0) if data else 0
+
+
+def _uidvalidity(conn) -> int | None:
+    typ, data = conn.response("UIDVALIDITY")
+    try:
+        return int(data[0]) if data and data[0] else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _criteria(b: m.Mailbox, since_uid: int | None = None) -> list[str]:
+    crit = []
+    if since_uid is not None:
+        crit += ["UID", f"{since_uid + 1}:*"]
+    if b.only_keyword:
+        crit += ["KEYWORD", keyword_atom(b.only_keyword)]
+    if b.mark_filed and b.filed_keyword:
+        crit += ["UNKEYWORD", keyword_atom(b.filed_keyword)]
+    return crit or ["ALL"]
+
+
+def _close(conn) -> None:
+    try:
+        conn.logout()
+    except Exception:
+        pass
+
+
+# --- commands ------------------------------------------------------------------------------------------------
+
+@command("mailbox.list", "Mailboxes (standalone Docs)", input=s.Empty, output=MailboxList, method="GET", path="/mailboxes")
+def list_boxes(ctx: Context, p: s.Empty) -> MailboxList:
+    return MailboxList(items=[_out(b) for b in ctx.session.scalars(select(m.Mailbox).order_by(m.Mailbox.name))])
+
+
+@command("mailbox.save", "Create or change a mailbox (password write only)", input=MailboxIn, output=MailboxOut,
+         method="POST", path="/mailboxes", kind="propose")
+def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
+    _guard()
+    from .service import audit
+    if p.security not in SECURITY:
+        raise CommandError("Encryption: ssl, starttls or none.")
+    if not p.name.strip() or not p.host.strip() or not p.folder.strip():
+        raise CommandError("Please enter name, server and folder.")
+    b = _box(ctx.session, p.id) if p.id else m.Mailbox()
+    b.name, b.host, b.security = p.name.strip(), p.host.strip(), p.security
+    b.port = p.port or (993 if p.security == "ssl" else 143)
+    b.username, b.folder = (p.username or "").strip() or None, p.folder.strip()
+    b.only_keyword = keyword_atom(p.only_keyword) if (p.only_keyword or "").strip() else None
+    b.interval_min, b.read_only, b.sync_tags, b.store_mail = p.interval_min, p.read_only, p.sync_tags, p.store_mail
+    b.mark_filed, b.filed_keyword, b.enabled = p.mark_filed, keyword_atom(p.filed_keyword), p.enabled
+    if p.password:
+        b.password_enc = encrypt(p.password)
+    ctx.session.add(b)
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "mailbox_save", None, {"name": b.name, "host": b.host, "folder": b.folder,
+                                                        "only_keyword": b.only_keyword, "read_only": b.read_only, "password_changed": bool(p.password)})
+    return _out(b)
+
+
+@command("mailbox.delete", "Delete a mailbox (stored documents stay)", input=MailboxIdIn, output=s.Ok, method="DELETE",
+         path="/mailboxes/{id}", kind="propose")
+def delete_box(ctx: Context, p: MailboxIdIn) -> s.Ok:
+    from .service import audit
+    b = _box(ctx.session, p.id)
+    ctx.session.delete(b)
+    audit(ctx.session, ctx.actor, "mailbox_delete", None, {"name": b.name})
+    return s.Ok()
+
+
+@command("mailbox.test", "Test the connection: open only the configured folder, count matching mails", input=MailboxIdIn,
+         output=TestOut, method="POST", path="/mailboxes/{id}/test")
+def test_box(ctx: Context, p: MailboxIdIn) -> TestOut:
+    b = _box(ctx.session, p.id)
+    conn = connect(b)
+    try:
+        total = _select(conn, b, readonly=True)
+        _, found = conn.uid("SEARCH", None, *_criteria(b))
+        matching = len(found[0].split()) if found and found[0] else 0
+        _, perm = conn.response("PERMANENTFLAGS")
+        allowed = bool(perm and perm[0] and b"\\*" in perm[0])
+        return TestOut(ok=True, folder=b.folder, messages=total, matching=matching, keywords_allowed=allowed)
+    finally:
+        _close(conn)
+
+
+@command("mailbox.fetch", "Fetch new mails of the folder now (by UID; the read state stays)", input=MailboxIdIn,
+         output=FetchOut, method="POST", path="/mailboxes/{id}/fetch", kind="write")
+def fetch_box(ctx: Context, p: MailboxIdIn) -> FetchOut:
+    _guard()
+    return fetch(ctx, _box(ctx.session, p.id))
+
+
+def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
+    from .service import add_document, audit, _tag_by_name
+    stats = FetchOut()
+    conn = connect(b)
+    try:
+        _select(conn, b, readonly=b.read_only)
+        validity = _uidvalidity(conn)
+        if validity is not None and b.uid_validity not in (None, validity):
+            b.last_uid = 0  # the server renumbered the folder; duplicates are caught by Message-ID and hash
+        b.uid_validity = validity
+        _, found = conn.uid("SEARCH", None, *_criteria(b, since_uid=b.last_uid))
+        uids = sorted(int(u) for u in (found[0].split() if found and found[0] else []) if int(u) > b.last_uid)[:limit]
+        for uid in uids:
+            try:
+                _, data = conn.uid("FETCH", str(uid), "(FLAGS BODY.PEEK[])")
+                raw, flags = b"", b""
+                for part in data:
+                    if isinstance(part, tuple):
+                        flags, raw = part[0], part[1]
+                msg = email.message_from_bytes(raw, policy=policy.default)
+                message_id = (msg["Message-ID"] or "").strip()[:300] or None
+                if message_id and ctx.session.scalars(select(m.MailRef).where(m.MailRef.message_id == message_id)).first():
+                    stats.duplicate += 1
+                    b.last_uid = max(b.last_uid, uid)
+                    continue
+                keywords = [k for k in re.findall(rb"FLAGS \(([^)]*)\)", flags)[0].decode(errors="replace").split()
+                            if k.lower() not in SYSTEM_FLAGS and k != b.filed_keyword] if b"FLAGS (" in flags else []
+                flagged = b"\\Flagged" in flags
+                subject = (msg["Subject"] or "(no subject)").strip()[:250]
+                sender = (msg["From"] or "").strip()
+                docs = []
+                if b.store_mail:
+                    docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail", title=subject), "mail"))
+                for i, att in enumerate(msg.iter_attachments(), 1):
+                    data_att = att.get_payload(decode=True) or b""
+                    if not data_att or len(data_att) > MAX_ATTACHMENT:
+                        continue
+                    name = att.get_filename() or f"attachment{i}"
+                    try:
+                        docs.append((add_document(ctx.session, data_att, name, att.get_content_type(), ctx.actor, source="mail"), "attachment"))
+                    except CommandError as exc:
+                        stats.errors.append(f"{subject}: {exc}")
+                for d, part in docs:
+                    ctx.session.add(m.MailRef(document_id=d.id, mailbox_id=b.id, uid=uid, uid_validity=validity, message_id=message_id, part=part))
+                    d.fields = {**(d.fields or {}), "mail_from": sender, "mail_subject": subject}
+                    if b.sync_tags:
+                        for k in keywords:
+                            t = _tag_by_name(ctx.session, k)
+                            if t not in d.tags:
+                                d.tags.append(t)
+                        if flagged:
+                            t = _tag_by_name(ctx.session, "todo", create=False)
+                            if t is not None and t not in d.tags:
+                                d.tags.append(t)
+                stats.documents += len(docs)
+                stats.new += 1
+                if docs and b.mark_filed and not b.read_only:
+                    conn.uid("STORE", str(uid), "+FLAGS", f"({keyword_atom(b.filed_keyword)})")
+                b.last_uid = max(b.last_uid, uid)
+                ctx.session.commit()
+            except Exception as exc:  # one broken mail does not stop the run
+                ctx.session.rollback()
+                b = ctx.session.get(m.Mailbox, b.id)
+                stats.failed += 1
+                stats.errors.append(f"UID {uid}: {exc}"[:300])
+        b.last_error = stats.errors[-1][:300] if stats.failed else None
+    except CommandError as exc:
+        b.last_error = str(exc)[:300]
+        raise
+    finally:
+        b.last_run_at = datetime.now(timezone.utc)
+        audit(ctx.session, ctx.actor, "mail_fetch", None, {"mailbox": b.name, **stats.model_dump(exclude={"errors"})})
+        ctx.session.commit()
+        _close(conn)
+    return stats
+
+
+def push_tags(session, doc: m.Document, added: list[str], removed: list[str]) -> list[str]:
+    """Write tag changes back to the mail on the server (best effort). Returns notes."""
+    notes = []
+    for ref in session.scalars(select(m.MailRef).where(m.MailRef.document_id == doc.id)):
+        b = session.get(m.Mailbox, ref.mailbox_id)
+        if b is None or b.read_only or not b.sync_tags or settings.erp_url:
+            continue
+        plus = [keyword_atom(n) for n in added if n.lower() not in ("todo", "done")]
+        minus = [keyword_atom(n) for n in removed if n.lower() not in ("todo", "done")]
+        if "todo" in [n.lower() for n in added]:
+            plus.append("\\Flagged")
+        if "done" in [n.lower() for n in added] or "todo" in [n.lower() for n in removed]:
+            minus.append("\\Flagged")
+        if not plus and not minus:
+            continue
+        try:
+            conn = connect(b)
+            try:
+                _select(conn, b, readonly=False)
+                if ref.uid_validity is not None and _uidvalidity(conn) not in (None, ref.uid_validity):
+                    notes.append(f"{b.name}: folder was renumbered, tags not written.")
+                    continue
+                if plus:
+                    conn.uid("STORE", str(ref.uid), "+FLAGS", f"({' '.join(plus)})")
+                if minus:
+                    conn.uid("STORE", str(ref.uid), "-FLAGS", f"({' '.join(minus)})")
+            finally:
+                _close(conn)
+        except CommandError as exc:
+            notes.append(f"{b.name}: {exc}")
+    return notes
+
+
+def due_boxes(session) -> list[m.Mailbox]:
+    now = datetime.now(timezone.utc)
+    out = []
+    for b in session.scalars(select(m.Mailbox).where(m.Mailbox.enabled.is_(True))):
+        last = b.last_run_at.replace(tzinfo=timezone.utc) if b.last_run_at and b.last_run_at.tzinfo is None else b.last_run_at
+        if last is None or (now - last).total_seconds() >= b.interval_min * 60:
+            out.append(b)
+    return out
