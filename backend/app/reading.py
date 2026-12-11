@@ -12,6 +12,7 @@ The source is stored with the text, so the UI knows whether it is exact (text la
 """
 import base64
 import io
+import re
 import shutil
 import subprocess
 import zipfile
@@ -117,9 +118,33 @@ def recognize_tesseract(image: bytes) -> str:
     return out.stdout.decode("utf-8", errors="replace").strip()
 
 
+def weak(text: str) -> bool:
+    """Tesseract read the page badly: little text, or mostly fragments instead of words."""
+    tokens = text.split()
+    if len(text.strip()) < 40 or not tokens:
+        return True
+    words = sum(1 for x in tokens if re.fullmatch(r"[\wÄÖÜäöüß.,:;€%()/-]{2,}", x) and re.search(r"[A-Za-zÄÖÜäöüß]{3,}|\d{2,}", x))
+    return words / len(tokens) < 0.55
+
+
+def _agent_ocr_mode() -> str | None:
+    from . import ai
+    c = ai.config("ocr")
+    return c.get("agent_ocr", "weak") if c["protocol"] == "agent" else None
+
+
 def recognize_image(image: bytes) -> str:
     eng = engine()
     if eng == "ai":
+        mode = _agent_ocr_mode()
+        if mode == "weak" and shutil.which("tesseract"):  # agent (subscription): spend it only where Tesseract fails
+            png = image
+            try:
+                first = recognize_tesseract(png)
+            except OcrError:
+                first = ""
+            if not weak(first):
+                return first
         return recognize_ai(image)
     if eng == "tesseract":
         return recognize_tesseract(image)

@@ -8,7 +8,7 @@ for line in sys.stdin:
     msg = json.loads(line)
     method, rid = msg.get("method"), msg.get("id")
     if method == "initialize":
-        out = {"protocolVersion": 1, "agentCapabilities": {"mcpCapabilities": {"http": True}}, "authMethods": []}
+        out = {"protocolVersion": 1, "agentCapabilities": {"mcpCapabilities": {"http": True}, "promptCapabilities": {"image": True}}, "authMethods": []}
     elif method == "session/new":
         if os.environ.get("FAKE_ACP_AUTH") == "missing":
             print(json.dumps({"jsonrpc": "2.0", "id": rid, "error": {"code": -32000, "message": "Authentication required"}}), flush=True)
@@ -19,9 +19,12 @@ for line in sys.stdin:
             json.dump(msg["params"], f)
         out = {"sessionId": sid}
     elif method == "session/prompt":
-        text = msg["params"]["prompt"][0]["text"]
+        blocks = msg["params"]["prompt"]
+        text = next(b["text"] for b in blocks if b["type"] == "text")
+        if any(b["type"] == "image" for b in blocks):
+            text = "IMAGE"
         sid = msg["params"]["sessionId"]
-        answer = '{"title": "Agent title", "tags": [{"name": "Abo", "group": "", "new": true}]}' if "JSON" in text or "json" in text else f"Echo: {text[:40]}"
+        answer = "Text vom Bild" if text == "IMAGE" else '{"title": "Agent title", "tags": [{"name": "Abo", "group": "", "new": true}]}' if "JSON" in text or "json" in text else f"Echo: {text[:40]}"
         for part in (answer[: len(answer) // 2], answer[len(answer) // 2:]):
             print(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
                 "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": part}}}}), flush=True)

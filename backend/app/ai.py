@@ -29,7 +29,8 @@ from .commands import CommandError, Context, command
 log = logging.getLogger("docs.ai")
 JOBS = ("chat", "ask", "ocr", "embed")  # chat = suggestions when filing; ask = answers on the Ask page
 ENV = {"chat": "LLM", "ask": "ASK", "ocr": "OCR", "embed": "EMBED"}
-TEXT_JOBS = ("chat", "ask")  # jobs an agent (subscription) may take
+TEXT_JOBS = ("chat", "ask")
+AGENT_JOBS = ("chat", "ask", "ocr")  # jobs an agent (subscription) may take; ocr sends page pictures
 FALLBACK_MODELS = ("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
 
 # Presets for the settings page; the person can change every field.
@@ -44,7 +45,7 @@ PRESETS = {
     "gemini": {"label": "Google Gemini", "protocol": "openai", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": {"chat": "", "ocr": "", "embed": ""}},
     "openrouter": {"label": "OpenRouter", "protocol": "openai", "url": "https://openrouter.ai/api/v1", "model": {"chat": "", "ocr": ""}},
     "custom": {"label": "Eigener Dienst (OpenAI-kompatibel)", "protocol": "openai", "url": "", "model": {}},
-    "agent": {"label": "Agent (Abo): Claude Code, Codex, OpenCode", "protocol": "agent", "url": "", "model": {"chat": "", "ask": ""}, "jobs": ["chat", "ask"]},
+    "agent": {"label": "Agent (Abo): Claude Code, Codex, OpenCode", "protocol": "agent", "url": "", "model": {"chat": "", "ask": "", "ocr": ""}, "jobs": ["chat", "ask", "ocr"]},
     "off": {"label": "Aus", "protocol": "openai", "url": "", "model": {}},
 }
 
@@ -100,8 +101,9 @@ def config(job: str, session=None) -> dict:
     env_key = _env(f"DOCS_{e}_API_KEY") or (settings.llm_api_key if job in TEXT_JOBS else "")
     proto = _env(f"DOCS_{e}_PROTOCOL") or ("anthropic" if "anthropic.com" in env_url else "openai")
     cfg = {"protocol": proto, "url": env_url, "model": env_model, "key": env_key, "external_ok": _env(f"DOCS_{e}_EXTERNAL_OK") == "1",
-           "preset": "", "source": "compose" if env_url else "off", "agent": _env("DOCS_AGENT", "claude"), "agent_mcp": _env("DOCS_AGENT_MCP") == "1"}
-    if job in TEXT_JOBS and proto == "agent":
+           "preset": "", "source": "compose" if env_url else "off", "agent": _env("DOCS_AGENT", "claude"), "agent_mcp": _env("DOCS_AGENT_MCP") == "1",
+           "agent_ocr": _env("DOCS_OCR_AGENT_MODE", "weak")}
+    if job in AGENT_JOBS and proto == "agent":
         cfg["url"], cfg["source"] = "acp:" + cfg["agent"], "compose"
     if stored and stored.get("url") is not None:
         from .mail import _fernet
@@ -114,7 +116,8 @@ def config(job: str, session=None) -> dict:
         cfg = {"protocol": stored.get("protocol", "openai"), "url": stored.get("url", ""), "model": stored.get("model", ""),
                "key": key or (env_key if stored.get("url") == env_url else ""), "external_ok": bool(stored.get("external_ok")),
                "preset": stored.get("preset", ""), "source": "settings" if stored.get("url") else "off",
-               "agent": stored.get("agent", "claude"), "agent_mcp": bool(stored.get("agent_mcp"))}
+               "agent": stored.get("agent", "claude"), "agent_mcp": bool(stored.get("agent_mcp")),
+               "agent_ocr": stored.get("agent_ocr", "weak")}
     if cfg["protocol"] == "openai":
         cfg["url"] = _with_version(cfg["url"])
     cfg["external"] = cfg["protocol"] == "agent" or (is_external(cfg["url"]) if cfg["url"] else False)  # an agent always talks to its provider
@@ -123,7 +126,7 @@ def config(job: str, session=None) -> dict:
 
 def ready(job: str, session=None) -> bool:
     c = config(job, session)
-    if not c["url"] or (job == "embed" and c["protocol"] in ("anthropic", "agent")) or (job == "ocr" and c["protocol"] == "agent"):
+    if not c["url"] or (job == "embed" and c["protocol"] in ("anthropic", "agent")):
         return False
     return not c["external"] or c["external_ok"]
 
@@ -144,10 +147,8 @@ def chat(job: str, system: str, text: str, image_png: bytes | None = None, max_t
         return _anthropic(c, system, text, image_png)
     if c["protocol"] == "agent":
         from . import agent
-        if image_png is not None:
-            raise AiError("The agent (subscription) does not read pictures here; use a local model or Tesseract for text recognition.")
         try:
-            return agent.ask(system, text, job=job)
+            return agent.ask(system, text, job=job, image_png=image_png)
         except agent.AcpError as exc:
             raise AiError(str(exc)) from exc
     content: list | str = text
@@ -228,6 +229,7 @@ class JobOut(s.BaseModel):
     preset: str = ""
     agent: str = ""
     agent_mcp: bool = False
+    agent_ocr: str = "weak"
 
 
 class AiOut(s.BaseModel):
@@ -241,6 +243,7 @@ class JobIn(s.BaseModel):
     protocol: str = s.Field("openai", description="anthropic | openai | agent (chat only: a signed-in coding agent over ACP)")
     agent: str = s.Field("claude", description="With protocol agent: claude | codex | opencode")
     agent_mcp: bool = s.Field(False, description="With protocol agent: the agent may use Docs' MCP tools as the asking person")
+    agent_ocr: str = s.Field("weak", description="Text recognition by the agent: weak = only pages Tesseract reads badly, always = every page")
     url: str = s.Field("", description="Empty: switch the job off (or back to Compose with reset)")
     model: str = ""
     api_key: str | None = s.Field(None, description="None keeps the stored key, empty removes it")
@@ -252,7 +255,8 @@ def _out(session, job: str) -> JobOut:
     c = config(job, session)
     return JobOut(job=job, protocol=c["protocol"], url=c["url"], model=c["model"], has_key=bool(c["key"]), external=c["external"],
                   external_ok=c["external_ok"], ready=ready(job, session), source=c["source"], preset=c["preset"],
-                  agent=c.get("agent", "") if c["protocol"] == "agent" else "", agent_mcp=bool(c.get("agent_mcp")))
+                  agent=c.get("agent", "") if c["protocol"] == "agent" else "", agent_mcp=bool(c.get("agent_mcp")),
+                  agent_ocr=c.get("agent_ocr", "weak"))
 
 
 def _admin(ctx: Context) -> None:
@@ -282,8 +286,10 @@ def ai_save(ctx: Context, p: JobIn) -> JobOut:
         raise CommandError("job: chat, ocr, embed; protocol: anthropic, openai, agent")
     if p.protocol == "agent":
         from .agent import AGENTS
-        if p.job not in TEXT_JOBS:
-            raise CommandError("The agent (subscription) answers tagging and questions only.")
+        if p.job not in AGENT_JOBS:
+            raise CommandError("The agent (subscription) takes suggestions, questions and text recognition, no embeddings.")
+        if p.agent_ocr not in ("weak", "always"):
+            raise CommandError("agent_ocr: weak | always")
         if p.agent not in AGENTS:
             raise CommandError(f"agent: {', '.join(AGENTS)}")
         p.url = "acp:" + p.agent
@@ -302,7 +308,8 @@ def ai_save(ctx: Context, p: JobIn) -> JobOut:
             key_enc = _fernet().encrypt(p.api_key.encode()).decode() if p.api_key else ""
         external = p.protocol == "agent" or (is_external(p.url) if p.url else False)
         data[p.job] = {"preset": p.preset, "protocol": p.protocol, "url": p.url.strip(), "model": p.model.strip(), "key_enc": key_enc,
-                       "external_ok": bool(p.external_ok and external), "agent": p.agent, "agent_mcp": p.agent_mcp}
+                       "external_ok": bool(p.external_ok and external), "agent": p.agent, "agent_mcp": p.agent_mcp,
+                       "agent_ocr": p.agent_ocr}
     if row is None:
         ctx.session.add(m.Setting(key="ai", value=data))
     else:

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { t, type Key } from '../i18n'
 import { toast } from '../ui'
 
-type Job = { job: string; protocol: string; url: string; model: string; has_key: boolean; external: boolean; external_ok: boolean; ready: boolean; source: string; preset: string; agent: string; agent_mcp: boolean }
+type Job = { job: string; protocol: string; url: string; model: string; has_key: boolean; external: boolean; external_ok: boolean; ready: boolean; source: string; preset: string; agent: string; agent_mcp: boolean; agent_ocr: string }
 type Preset = { label: string; protocol: string; url: string | Record<string, string>; model: Record<string, string>; models?: string[]; jobs?: string[] }
 type AgentInfo = { agent: string; agents: Record<string, { label: string; models: string[]; installed: boolean }>; node: boolean; installed: boolean; version?: string | null; terminal: Term }
 type Term = { action: string; running: boolean; output: string }
@@ -15,8 +15,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return r.json()
 }
 
-const JOB_LABEL: Record<string, Key> = { chat: 'aiChat', ocr: 'aiOcr', embed: 'aiEmbed' }
-const urlOf = (p: Preset, job: string) => (typeof p.url === 'string' ? p.url : p.url[job] ?? '')
+const JOB_LABEL: Record<string, Key> = { chat: 'aiChat', ask: 'aiAsk', ocr: 'aiOcr', embed: 'aiEmbed' }
+const urlOf = (p: Preset, job: string) => (typeof p.url === 'string' ? p.url : p.url[job] ?? p.url[job === 'ask' ? 'chat' : job] ?? '')
 
 /** Terminal text with links made clickable (the login page of the agent). */
 function TermText({ text }: { text: string }) {
@@ -34,11 +34,11 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
   const usable = Object.entries(presets).filter(([, p]) => !p.jobs || p.jobs.includes(job.job)).filter(([k, p]) => !(job.job === 'embed' && p.protocol === 'anthropic') || k === 'custom')
   const pick = (k: string) => {
     const p = presets[k]
-    setX({ ...x, preset: k, protocol: p.protocol, url: p.protocol === 'agent' ? '' : urlOf(p, job.job), model: p.model[job.job] ?? '', external_ok: false })
+    setX({ ...x, preset: k, protocol: p.protocol, url: p.protocol === 'agent' ? '' : urlOf(p, job.job), model: p.model[job.job] ?? p.model[job.job === 'ask' ? 'chat' : job.job] ?? '', external_ok: false })
   }
   const save = async (reset = false) => {
     try {
-      await call('POST', '/ai', { job: job.job, preset: x.preset, protocol: x.protocol, url: x.url, model: x.model, api_key: x.api_key || null, external_ok: x.external_ok, agent: x.agent || 'claude', agent_mcp: x.agent_mcp, reset })
+      await call('POST', '/ai', { job: job.job, preset: x.preset, protocol: x.protocol, url: x.url, model: x.model, api_key: x.api_key || null, external_ok: x.external_ok, agent: x.agent || 'claude', agent_mcp: x.agent_mcp, agent_ocr: x.agent_ocr || 'weak', reset })
       toast(t('saved')); onSaved()
     } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
   }
@@ -50,7 +50,7 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
       <div className="row">
         <b className="grow">{t(JOB_LABEL[job.job])}</b>
         <span className={`chip ${job.ready ? '' : 'warn'}`}>{job.ready ? t('aiReady') : t('aiOff')}</span>
-        {job.source !== 'off' && <span className="chip small">{job.source === 'compose' ? 'Compose' : t('settings')}</span>}
+        {job.source !== 'off' && <span className="chip small">{job.source === 'compose' ? 'Compose' : job.source === 'chat' ? t('aiLikeChat') : t('settings')}</span>}
       </div>
       <div className="row">
         <select className="field" style={{ width: 280 }} value={x.preset} onChange={e => pick(e.target.value)} aria-label={t('aiProvider')}>
@@ -75,7 +75,12 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
       {x.protocol === 'agent' && (
         <div className="row">
           <input className="field" style={{ width: 220 }} list={`models-${job.job}`} value={x.model} placeholder={`${t('aiModel')} (${t('aiAgentDefault')})`} onChange={e => setX({ ...x, model: e.target.value })} aria-label={t('aiModel')} />
-          <label className="row small"><input type="checkbox" checked={x.agent_mcp} onChange={e => setX({ ...x, agent_mcp: e.target.checked })} />{t('aiAgentMcp')}</label>
+          {job.job === 'ocr'
+            ? <select className="field" style={{ width: 360 }} value={x.agent_ocr || 'weak'} onChange={e => setX({ ...x, agent_ocr: e.target.value })} aria-label={t('aiOcr')}>
+                <option value="weak">{t('aiOcrWeak')}</option>
+                <option value="always">{t('aiOcrAlways')}</option>
+              </select>
+            : <label className="row small"><input type="checkbox" checked={x.agent_mcp} onChange={e => setX({ ...x, agent_mcp: e.target.checked })} />{t('aiAgentMcp')}</label>}
         </div>
       )}
       <datalist id={`models-${job.job}`}>{(models ?? []).filter(Boolean).map(m => <option key={m} value={m} />)}</datalist>
@@ -88,7 +93,7 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
       <div className="row">
         <button className="btn primary" onClick={() => save()}>{t('save')}</button>
         <button className="btn" onClick={test}>{t('test')}</button>
-        {job.source === 'settings' && <button className="btn ghost" onClick={() => save(true)}>{t('aiBackToCompose')}</button>}
+        {job.source === 'settings' && <button className="btn ghost" onClick={() => save(true)}>{job.job === 'ask' ? t('aiLikeChat') : t('aiBackToCompose')}</button>}
       </div>
     </div>
   )

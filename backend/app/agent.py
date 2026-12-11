@@ -93,8 +93,8 @@ def selected(job: str = "chat") -> dict:
     """Agent of a job (chat or ask): Settings › AI (protocol agent) over DOCS_AGENT / DOCS_AGENT_COMMAND."""
     from . import ai
     c = ai.config(job)
-    if c["protocol"] != "agent" and job == "chat":
-        c = ai.config("ask")
+    if c["protocol"] != "agent":  # agent status page: whichever job uses the agent
+        c = next((x for x in (ai.config(j) for j in ai.AGENT_JOBS) if x["protocol"] == "agent"), c)
     name = c.get("agent") or os.environ.get("DOCS_AGENT", "claude")
     custom = os.environ.get("DOCS_AGENT_COMMAND", "").strip()  # only from Compose, never from the web page
     a = dict(AGENTS.get(name, AGENTS["claude"]))
@@ -194,7 +194,7 @@ class Acp:
             raise AcpError(f"Agent: {err.get('message', err)}")
         return msg.get("result")
 
-    def prompt(self, system: str, text: str, mcp: list[dict], timeout: float = 600) -> str:
+    def prompt(self, system: str, text: str, mcp: list[dict], timeout: float = 600, image_png: bytes | None = None) -> str:
         with self.lock:
             meta = {"systemPrompt": {"append": system}} if system else {}
             if self.agent["name"] == "claude":
@@ -209,7 +209,13 @@ class Acp:
                 if opt.get("id") == "model" and want and want != opt.get("currentValue") and any(o.get("value") == want for o in opt.get("options", [])):
                     self.call("session/set_config_option", {"sessionId": sid, "configId": "model", "value": want}, timeout=60)
             self.chunks[sid] = []
-            self.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": text}]}, timeout=timeout)
+            blocks: list[dict] = [{"type": "text", "text": text}]
+            if image_png is not None:
+                if not (self.caps.get("promptCapabilities") or {}).get("image"):
+                    raise AcpError("This agent takes no pictures; use Tesseract or a local model for text recognition.")
+                import base64
+                blocks.insert(0, {"type": "image", "mimeType": "image/png", "data": base64.b64encode(image_png).decode()})
+            self.call("session/prompt", {"sessionId": sid, "prompt": blocks}, timeout=timeout)
             return "".join(self.chunks.pop(sid, [])).strip()
 
     def close(self) -> None:
@@ -233,7 +239,7 @@ def _client(agent: dict) -> Acp:
         return c
 
 
-def ask(system: str, text: str, user_id: str | None = None, job: str = "chat") -> str:
+def ask(system: str, text: str, user_id: str | None = None, job: str = "chat", image_png: bytes | None = None) -> str:
     """A text job through the agent. With MCP on, the agent may use Docs' tools as the person who asked."""
     agent = selected(job)
     mcp = []
@@ -246,7 +252,7 @@ def ask(system: str, text: str, user_id: str | None = None, job: str = "chat") -
         url = os.environ.get("DOCS_INTERNAL_URL", f"http://127.0.0.1:{os.environ.get('DOCS_INTERNAL_PORT', '8080')}") + "/mcp/"
         mcp = [{"type": "http", "name": "docs", "url": url, "headers": [{"name": "Authorization", "value": f"Bearer {make_session(user_id)}"}]}]
     try:
-        return _client(agent).prompt(system, text, mcp)
+        return _client(agent).prompt(system, text, [] if image_png is not None else mcp, image_png=image_png)
     except (OSError, BrokenPipeError) as exc:
         raise AcpError(f"The agent could not be started: {exc}") from exc
 
