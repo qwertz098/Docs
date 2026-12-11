@@ -468,6 +468,35 @@ def test_master_data_audit_views_and_asn_between_people(client, two):
     assert client.post(f"{API}/tags", json={"name": "Neu"}).status_code == 200
 
 
+def test_counts_only_cover_what_the_person_may_read(client, two, monkeypatch):
+    """Tag, correspondent and type counts and the quarantine count do not tell about other people's documents."""
+    from app import filecheck, sandbox
+    login(client, "me")
+    d = upload(client, "r.pdf", pdf_with_text("Stadtwerke Musterstadt GmbH\nRechnung Nr. 4711\nBetrag: 123,45 EUR"))
+    tag = client.post(f"{API}/tags", json={"name": "Geheim"}).json()
+    corr = client.post(f"{API}/correspondents", json={"name": "Stadtwerke"}).json()
+    client.patch(f"{API}/documents/{d['id']}", json={"correspondent": "Stadtwerke"})
+    client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["Geheim"]})
+    real = sandbox.check
+
+    def suspicious(data, name, ctype):
+        res = real(data, name, ctype)
+        res.raise_to(filecheck.SUSPICIOUS, "Test finding.")
+        return res
+    monkeypatch.setattr(sandbox, "check", suspicious)
+    client.post(f"{API}/documents/upload", files={"files": ("v.txt", b"held", "text/plain")})
+    monkeypatch.setattr(sandbox, "check", real)
+    count = lambda items, id_: next(x["count"] for x in items if x["id"] == id_)  # noqa: E731
+    assert count(client.get(f"{API}/tags").json()["items"], tag["id"]) == 1
+    assert count(client.get(f"{API}/correspondents").json()["items"], corr["id"]) == 1
+    assert client.get(f"{API}/info").json()["counts"]["quarantine"] == 1
+    login(client, "bob")
+    assert count(client.get(f"{API}/tags").json()["items"], tag["id"]) == 0
+    assert count(client.get(f"{API}/correspondents").json()["items"], corr["id"]) == 0
+    assert all(x["count"] == 0 for x in client.get(f"{API}/doc-types").json()["items"])
+    assert client.get(f"{API}/info").json()["counts"]["quarantine"] == 0
+
+
 def test_actor_header_needs_the_service_token(client):
     d = upload(client, "a.txt", b"Text", "text/plain")
     client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["x"]}, headers={"X-Docs-Actor": "admin-spoof"})
@@ -717,3 +746,4 @@ def test_regex_rules_are_limited(client):
     r = client.post(f"{API}/tags", json={"name": "Böse", "matching": "regex", "match": "(a+)+$"})
     assert r.status_code == 400 and r.json()["code"] == "bad_regex"
     assert client.post(f"{API}/tags", json={"name": "Gut", "matching": "regex", "match": r"rechnung\s+nr"}).status_code == 200
+

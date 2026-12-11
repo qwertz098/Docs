@@ -704,7 +704,8 @@ def upload_base64(ctx: Context, p: s.UploadIn) -> s.DocumentDetail:
 
 @command("tag.list", "All tags (labels and status)", input=s.Empty, output=s.TagList, method="GET", path="/tags")
 def list_tags(ctx: Context, p: s.Empty) -> s.TagList:
-    counts = dict(ctx.session.execute(select(m.DocumentTag.tag_id, func.count()).join(m.Document).where(m.Document.deleted_at.is_(None))
+    counts = dict(ctx.session.execute(select(m.DocumentTag.tag_id, func.count()).join(m.Document)
+                                      .where(m.Document.deleted_at.is_(None), _readable(ctx))
                                       .group_by(m.DocumentTag.tag_id)).all())
     items = []
     for t in ctx.session.scalars(select(m.Tag).order_by(m.Tag.kind.desc(), m.Tag.group, m.Tag.name)):
@@ -905,8 +906,15 @@ def list_tasks(ctx: Context, p: s.Empty) -> s.DocumentList:
     return res
 
 
-def _counts(session, col) -> dict:
-    return dict(session.execute(select(col, func.count()).where(m.Document.deleted_at.is_(None), col.is_not(None)).group_by(col)).all())
+def _readable(ctx: Context):
+    """Only documents the asking person may read count (internal jobs see everything)."""
+    from . import auth
+    return m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]) if ctx.user_id else True
+
+
+def _counts(ctx: Context, col) -> dict:
+    return dict(ctx.session.execute(select(col, func.count()).where(m.Document.deleted_at.is_(None), col.is_not(None), _readable(ctx))
+                                    .group_by(col)).all())
 
 
 MATCHINGS = ("none", "any", "all", "exact", "regex", "auto")
@@ -927,7 +935,7 @@ def _named(x, counts: dict) -> s.NamedOut:
 
 @command("correspondent.list", "All correspondents with document counts", input=s.Empty, output=s.NamedList, method="GET", path="/correspondents")
 def list_correspondents(ctx: Context, p: s.Empty) -> s.NamedList:
-    counts = _counts(ctx.session, m.Document.correspondent_id)
+    counts = _counts(ctx, m.Document.correspondent_id)
     return s.NamedList(items=[_named(c, counts) for c in ctx.session.scalars(select(m.Correspondent).order_by(m.Correspondent.name))])
 
 
@@ -959,7 +967,7 @@ def update_correspondent(ctx: Context, p: s.MatchIn) -> s.NamedOut:
         c.match = p.match or None
     if p.matching:
         c.matching = p.matching
-    return _named(c, _counts(ctx.session, m.Document.correspondent_id))
+    return _named(c, _counts(ctx, m.Document.correspondent_id))
 
 
 def _merge(ctx: Context, model, col, p: s.MergeIn, what: str):
@@ -984,7 +992,7 @@ def _merge(ctx: Context, model, col, p: s.MergeIn, what: str):
          output=s.NamedOut, method="POST", path="/correspondents/{id}/merge", kind="propose", shared=True)
 def merge_correspondent(ctx: Context, p: s.MergeIn) -> s.NamedOut:
     b = _merge(ctx, m.Correspondent, m.Document.correspondent_id, p, "Correspondent")
-    return _named(b, _counts(ctx.session, m.Document.correspondent_id))
+    return _named(b, _counts(ctx, m.Document.correspondent_id))
 
 
 @command("correspondent.delete", "Delete a correspondent (documents stay, without correspondent)", input=s.IdIn, output=s.Ok,
@@ -1003,7 +1011,7 @@ def delete_correspondent(ctx: Context, p: s.IdIn) -> s.Ok:
 
 @command("doc_type.list", "All document types with document counts", input=s.Empty, output=s.NamedList, method="GET", path="/doc-types")
 def list_doc_types(ctx: Context, p: s.Empty) -> s.NamedList:
-    counts = _counts(ctx.session, m.Document.doc_type_id)
+    counts = _counts(ctx, m.Document.doc_type_id)
     return s.NamedList(items=[_named(t, counts) for t in ctx.session.scalars(select(m.DocType).order_by(m.DocType.name))])
 
 
@@ -1036,14 +1044,14 @@ def update_doc_type(ctx: Context, p: s.MatchIn) -> s.NamedOut:
         t.match = p.match or None
     if p.matching:
         t.matching = p.matching
-    return _named(t, _counts(ctx.session, m.Document.doc_type_id))
+    return _named(t, _counts(ctx, m.Document.doc_type_id))
 
 
 @command("doc_type.merge", "Merge two document types", input=s.MergeIn, output=s.NamedOut, method="POST",
          path="/doc-types/{id}/merge", kind="propose", shared=True)
 def merge_doc_type(ctx: Context, p: s.MergeIn) -> s.NamedOut:
     b = _merge(ctx, m.DocType, m.Document.doc_type_id, p, "Document type")
-    return _named(b, _counts(ctx.session, m.Document.doc_type_id))
+    return _named(b, _counts(ctx, m.Document.doc_type_id))
 
 
 @command("doc_type.delete", "Delete a document type (documents stay, without type)", input=s.IdIn, output=s.Ok, method="DELETE",
@@ -1064,13 +1072,15 @@ def delete_doc_type(ctx: Context, p: s.IdIn) -> s.Ok:
          output=s.InfoOut, method="GET", path="/info")
 def info(ctx: Context, p: s.Empty) -> s.InfoOut:
     from . import auth
-    mine = m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]) if ctx.user_id else True
+    mine = _readable(ctx)
     live = select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_(None), mine)
     counts = {"documents": ctx.session.scalar(live), "stack": ctx.session.scalar(live.where(m.Document.status == "inbox")),
               "tasks": list_documents(ctx, s.ListIn(todo=True, limit=1)).total,
               "trash": ctx.session.scalar(select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_not(None), mine)),
               "proposals": len(list_proposals(ctx, s.Empty()).items),
-              "quarantine": ctx.session.scalar(select(func.count()).select_from(m.Quarantine).where(m.Quarantine.status == "held")),
+              # the quarantine is the administrators' business (W5)
+              "quarantine": ctx.session.scalar(select(func.count()).select_from(m.Quarantine).where(m.Quarantine.status == "held"))
+              if ctx.user_id is None or auth.is_admin(ctx.session, ctx.user_id) else 0,
               "bytes": ctx.session.scalar(select(func.coalesce(func.sum(m.StoredFile.size_bytes), 0)).join(m.Document)
                                           .where(m.StoredFile.role != "derived", mine)) or 0}
     try:
