@@ -9,7 +9,7 @@ Originals are never changed or re-encoded; every change is in a hash-chained log
 
 ![The stack on the desktop](docs/screenshots/stack.png)
 
-![On the phone: the stack with the details over the document, the More menu, the intake app, and the view when Docs cannot be reached](docs/screenshots/phones.png)
+![On the phone: the stack with the details over the document, the More menu with upload and a waiting scan, the intake app, and the scan page when Docs cannot be reached](docs/screenshots/phones.png)
 
 **Version 0.1.0** – first prototype. English, German, French, Spanish, Italian, Chinese and Japanese.
 
@@ -39,7 +39,7 @@ the iPhone, "Open with › Docs" on the PC, a personal **intake link** for scann
 Paperless-ngx and Papra.
 
 **File** – suggestions say whether they were found in the text or need a check; tap to take, tap again or ✎ to edit.
-→ file, ← later, ↑ trash, Z undo. On the phone the document fills the card and the details float over it.
+→ file, ← later, Del trash, Z undo; on the phone swipe right to file, left for later. There the document fills the card and the details float over it.
 
 | | |
 |---|---|
@@ -51,6 +51,8 @@ Paperless-ngx and Papra.
 | **Contracts & accounts**: account, loan, pension, insurance, savings, with their documents and deadlines. | **History** from the documents (balance, expected pension, remaining debt) – values from text are proposals. |
 | ![SEPA transfer](docs/screenshots/transfer.png) | ![Workflows](docs/screenshots/workflows.png) |
 | **Transfers**: tick open invoices, check, get a pain.001 file for your online banking. Docs never talks to a bank. | **Workflows** as a toolbox: when – and if – then; buttons like "Paid" on every fitting document. |
+| ![Scan](docs/screenshots/scan.png) | ![Help](docs/screenshots/help.png) |
+| **Scan** with the phone or the webcam; without network scans wait on the device and go up later. | **Help** in the app for every page, in all seven languages. |
 
 Also: reminders by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook; paper originals by archive
 serial number (ASN) with boxes and labels; people and spaces (personal, household, company) shared to read or write;
@@ -219,6 +221,8 @@ Step by step: in the app under Help › "Reachable from outside" (with this pict
   `DOCS_AUTH_ADMIN_GROUP` (`docs-admins`) are administrators.
 
 Docs itself has no second factor any more; for the internet that is Authelia's (or Authentik's) job.
+
+![Settings › General: password, sign-out, second factor at Authelia, spaces](docs/screenshots/settings-signin.png)
 
 **Passwords and sessions.** Sessions are stored on the server. Settings › General: change password (ends your other
 sessions), sign out, sign out everywhere. Forgotten: an administrator resets it under Settings › People (confirmed with
