@@ -205,24 +205,202 @@ def export_search(request: Request, q: Annotated[s.ListIn, Query()], session: Se
 
 # --- sign-in (DOCS_AUTH=local) ----------------------------------------------------------------------------------
 
-@router.post("/auth/login", operation_id="auth.login", tags=["auth"], summary="Sign in with login and password; sets the session cookie")
+@router.post("/auth/login", operation_id="auth.login", tags=["auth"],
+             summary="Sign in with login and password; sets the session cookie, or asks for the second factor")
 def login(body: auth_schemas.LoginIn, session: Session = Depends(get_session)):
-    from . import auth
+    from . import auth, twofactor
     try:
         user = auth.login(session, body)
     except CommandError as exc:
         raise HTTPException(exc.status, str(exc))
-    resp = JSONResponse(auth.me_out(session, user).model_dump(mode="json"))
+    if twofactor.has_second(session, user.id) or twofactor.required():
+        kinds = {f.kind for f in twofactor.factors(session, user.id)}
+        resp = JSONResponse({"second_factor": {"passkey": "passkey" in kinds, "code": bool(kinds & {"totp", "recovery"})},
+                             "setup_required": not twofactor.has_second(session, user.id)})
+        resp.set_cookie(twofactor.PENDING_COOKIE, twofactor.make_pending(user.id), max_age=twofactor.PENDING_SECONDS, httponly=True,
+                        samesite="strict", secure=not settings.auth_insecure_cookie)
+        return resp
+    return _signed_in(session, user)
+
+
+def _signed_in(session, user, body: dict | None = None):
+    from . import auth, twofactor
+    resp = JSONResponse({**auth.me_out(session, user).model_dump(mode="json"), **(body or {})})
     resp.set_cookie(auth.COOKIE, auth.make_session(user.id), max_age=auth.SESSION_SECONDS, httponly=True, samesite="strict",
-                     secure=False if settings.auth_insecure_cookie else True)
+                    secure=False if settings.auth_insecure_cookie else True)
+    resp.delete_cookie(twofactor.PENDING_COOKIE)
+    session.commit()
     return resp
+
+
+def _pending_user(session, request: Request):
+    from . import auth, twofactor
+    uid = twofactor.read_pending(request.cookies.get(twofactor.PENDING_COOKIE))
+    user = session.get(auth.User, uid) if uid else None
+    if user is None or not user.active:
+        raise HTTPException(401, "Please sign in again.")
+    return user
+
+
+def _account_user(session, request: Request):
+    """Signed in, or in the pending step of someone who still has to set up a second factor (DOCS_REQUIRE_2FA)."""
+    from . import auth, twofactor
+    try:
+        return auth.current_user(session, request), False
+    except CommandError:
+        user = _pending_user(session, request)
+        if twofactor.has_second(session, user.id):
+            raise HTTPException(401, "Please confirm with your second factor first.")
+        return user, True
+
+
+class CodeIn(BaseModel):
+    code: str
+
+
+class PasskeyIn(BaseModel):
+    credential: dict
+    name: str = ""
+
+
+@router.post("/auth/2fa/code", operation_id="auth.second_code", tags=["auth"], summary="Second step: a TOTP or recovery code")
+def second_code(body: CodeIn, request: Request, session: Session = Depends(get_session)):
+    from . import twofactor
+    user = _pending_user(session, request)
+    try:
+        ok = twofactor.check_code(session, user.id, body.code)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
+    if not ok:
+        session.commit()
+        raise HTTPException(401, "The code does not fit.")
+    return _signed_in(session, user)
+
+
+@router.post("/auth/2fa/passkey/options", operation_id="auth.second_passkey_options", tags=["auth"], summary="Second step: passkey challenge")
+def second_passkey_options(request: Request, session: Session = Depends(get_session)):
+    from . import twofactor
+    user = _pending_user(session, request)
+    try:
+        return twofactor.passkey_login_options(session, user.id, request)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
+
+
+@router.post("/auth/2fa/passkey", operation_id="auth.second_passkey", tags=["auth"], summary="Second step: the signed passkey answer")
+def second_passkey(body: PasskeyIn, request: Request, session: Session = Depends(get_session)):
+    from . import twofactor
+    user = _pending_user(session, request)
+    try:
+        ok = twofactor.passkey_login(session, user.id, request, body.credential)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
+    if not ok:
+        session.commit()
+        raise HTTPException(401, "The passkey was not accepted.")
+    return _signed_in(session, user)
+
+
+@router.get("/account/2fa", operation_id="account.second_factors", tags=["auth"], summary="My second factors")
+def my_factors(request: Request, session: Session = Depends(get_session)):
+    from . import twofactor
+    user, _ = _account_user(session, request)
+    items = [{"id": f.id, "kind": f.kind, "name": f.name, "created_at": f.created_at.isoformat(),
+              "last_used_at": f.last_used_at.isoformat() if f.last_used_at else None}
+             for f in twofactor.factors(session, user.id) if f.kind != "recovery"]
+    rec = twofactor.factors(session, user.id, "recovery")
+    return {"required": twofactor.required(), "items": items, "recovery_left": len(rec[0].data.get("hashes", [])) if rec else 0,
+            "auth": settings.auth}
+
+
+@router.post("/account/2fa/passkey/options", operation_id="account.passkey_options", tags=["auth"], summary="Start adding a passkey")
+def add_passkey_options(request: Request, session: Session = Depends(get_session)):
+    from . import twofactor
+    user, _ = _account_user(session, request)
+    return twofactor.passkey_register_options(session, user, request)
+
+
+@router.post("/account/2fa/passkey", operation_id="account.passkey_add", tags=["auth"], summary="Add a passkey")
+def add_passkey(body: PasskeyIn, request: Request, session: Session = Depends(get_session)):
+    from . import twofactor
+    from .service import audit
+    user, pending = _account_user(session, request)
+    try:
+        codes = twofactor.passkey_register(session, user, request, body.credential, body.name)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
+    audit(session, user.login, "second_factor_add", None, {"kind": "passkey"})
+    if pending:
+        return _signed_in(session, user, {"recovery_codes": codes})
+    session.commit()
+    return {"recovery_codes": codes}
+
+
+@router.post("/account/2fa/totp/start", operation_id="account.totp_start", tags=["auth"], summary="Start setting up an authenticator app")
+def totp_start(request: Request, session: Session = Depends(get_session)):
+    from . import twofactor
+    user, _ = _account_user(session, request)
+    return twofactor.totp_start(user.id, user.login)
+
+
+@router.post("/account/2fa/totp", operation_id="account.totp_add", tags=["auth"], summary="Confirm the authenticator app with a code")
+def totp_add(body: CodeIn, request: Request, session: Session = Depends(get_session)):
+    from . import twofactor
+    from .service import audit
+    user, pending = _account_user(session, request)
+    try:
+        codes = twofactor.totp_confirm(session, user.id, body.code)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
+    audit(session, user.login, "second_factor_add", None, {"kind": "totp"})
+    if pending:
+        return _signed_in(session, user, {"recovery_codes": codes})
+    session.commit()
+    return {"recovery_codes": codes}
+
+
+@router.post("/account/2fa/recovery", operation_id="account.recovery_new", tags=["auth"], summary="New recovery codes (the old ones stop working)")
+def recovery_new(request: Request, session: Session = Depends(get_session)):
+    from . import auth, twofactor
+    try:
+        user = auth.current_user(session, request)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
+    codes = twofactor.new_recovery(session, user.id)
+    session.commit()
+    return {"recovery_codes": codes}
+
+
+@router.delete("/account/2fa/{factor_id}", operation_id="account.second_factor_remove", tags=["auth"], summary="Remove a passkey or the authenticator app")
+def factor_remove(factor_id: str, request: Request, session: Session = Depends(get_session)):
+    from . import auth, twofactor
+    from .service import audit
+    try:
+        user = auth.current_user(session, request)
+    except CommandError as exc:
+        raise HTTPException(exc.status, str(exc))
+    f = session.get(twofactor.Factor, factor_id)
+    if f is None or f.user_id != user.id:
+        raise HTTPException(404, "Not found.")
+    others = [x for x in twofactor.factors(session, user.id) if x.kind in ("passkey", "totp") and x.id != f.id]
+    if twofactor.required() and not others:
+        raise HTTPException(409, "A second factor is required here; add another one first.")
+    session.delete(f)
+    if not others:
+        for r in twofactor.factors(session, user.id, "recovery"):
+            session.delete(r)
+    audit(session, user.login, "second_factor_remove", None, {"kind": f.kind})
+    session.commit()
+    return {"ok": True}
 
 
 @router.post("/auth/logout", operation_id="auth.logout", tags=["auth"], summary="Sign out")
 def logout():
     from . import auth
+    from . import twofactor
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(auth.COOKIE)
+    resp.delete_cookie(twofactor.PENDING_COOKIE)
     return resp
 
 

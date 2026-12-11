@@ -173,7 +173,8 @@ def main() -> None:
     import uvicorn
     if os.environ.get("DOCS_DATABASE_URL"):
         print("Warning: DOCS_DATABASE_URL is set in the intake; it is not used and should be removed.", flush=True)
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("DOCS_INTAKE_PORT", "8091")), workers=1, access_log=False, proxy_headers=True)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("DOCS_INTAKE_PORT", "8091")), workers=1, access_log=False, proxy_headers=True,
+                forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"))
 
 
 if __name__ == "__main__":

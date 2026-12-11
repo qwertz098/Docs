@@ -234,6 +234,8 @@ class MeOut(s.BaseModel):
     is_admin: bool
     auth: str
     spaces: list[SpaceOut]
+    has_2fa: bool = False
+    require_2fa: bool = False
 
 
 class UserIn(s.BaseModel):
@@ -289,7 +291,9 @@ def me_out(session, user: User) -> MeOut:
     ids = readable(session, user.id)
     spaces = [_space_out(session, session.get(Space, i), user.id) for i in ids]
     spaces.sort(key=lambda x: (x.access != "owner", x.kind != "personal", x.name.lower()))
-    return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces)
+    from . import twofactor
+    return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces,
+                 has_2fa=twofactor.has_second(session, user.id), require_2fa=twofactor.required() and settings.auth == "local")
 
 
 # --- commands ---------------------------------------------------------------------------------------------------------

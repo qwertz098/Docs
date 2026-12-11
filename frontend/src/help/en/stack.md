@@ -2,6 +2,23 @@
 
 The stack is the way in: every new document that is not filed yet. Docs reads the text (text layer, otherwise text recognition) and suggests title, date, amount, due date, correspondent, type and tags. Each suggestion says whether it was **found in the text** or should be **checked**.
 
-- **↵** take the suggestions and file, **→** later, **←** back, the digits **1–9** take single tag suggestions.
-- On the phone swipe right = file, swipe left = later.
-- Unknown words are never created silently; new tags only appear when you take them.
+## Deciding
+
+- **→** or **↵** takes the suggestions and files, **←** puts the document to the back (later), **↑** moves it to the trash.
+- **Z** (or Ctrl/⌘+Z) undoes the last decision; the document is back on top.
+- The digits **1–9** take single tag suggestions.
+- On the phone swipe right = file, left = later, up = trash.
+
+## Changing values
+
+A tap on a value (amount, due date, type, correspondent …) takes the suggestion; a second tap or the pencil ✎ opens it for editing. ↵ or leaving the field saves, Esc cancels. Changed values carry "✎ by you".
+
+## Large view
+
+A click on the preview shows the document large inside the app, with every page and zoom; from there it also opens in a new tab or downloads.
+
+## On the phone and in narrow windows
+
+The document fills the card and the details float over it, translucent. The handle at the top of the panel folds them to title and buttons when you want to see more of the document.
+
+Unknown words are never created silently; new tags only appear when you take them.

@@ -1,3 +1,42 @@
 # Backup
 
-A readable folder: originals by space and year, index.html with search, CSV, JSON, SPEC.md, checksums. [Settings](/settings).
+A backup is a **readable folder** that opens without Docs:
+
+```
+2026-12-11_023000_full/
+├─ index.html          search, tags, years – open it in a browser
+├─ index.csv           one row per document
+├─ docs.json           all metadata (for restoring and importing elsewhere)
+├─ files/<space>/<year>/<date>_<title>.pdf   the originals, bit for bit
+├─ database/           copy of the database (SQLite only)
+├─ checksums.sha256    checksums: sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+```
+
+Everything is under [Settings › Backup](/settings/backup) (administrators).
+
+## Scheduled backups
+
+- **Rhythm:** daily, weekly or monthly at a time. Slots missed while Docs was off run at the next start.
+- **Full or differential:** with full, every backup holds every file. Differential makes a full backup every week or month and in between only what was added (`..._diff`, pointing to the full backup next to it).
+- **Rolling:** the newest N full backups stay with their differential ones; older ones are removed. Backups made by hand are never removed.
+
+## Where to
+
+- **Backup folder:** its own volume in Compose (`DOCS_BACKUP_PATH`), best on another disk or a NAS share.
+- **WebDAV:** Nextcloud, ownCloud, most NAS – the folder's address, user, password.
+- **rclone:** OneDrive, SharePoint (Microsoft 365), S3, SFTP and many more. Set it up with `docker compose exec docs rclone config`, then enter `remote:folder`. For other providers' clouds use a **crypt** remote: files are encrypted before they leave the house.
+- "Check target" tests that the target can be reached and written.
+
+## Data integrity
+
+Before every backup Docs reads every original again and compares it with the checksum kept since it was stored; the audit log's chain and the newest backups are checked too. Optionally this also runs on its own rhythm.
+
+- If the check finds something, the backup still runs (everything intact is saved, damaged files are listed in `docs.json`), but **older backups are not removed** until everything is fine again.
+- Findings and failed backups reach the administrators over their [reminder channels](/settings/reminders).
+
+## Restoring
+
+- **In the app:** "Restore" next to a set brings back every document that is missing here – same ids, tags, text and trash state. Nothing is overwritten or removed.
+- **Back to a state completely** (replace everything): stop Docs, empty the data volume, then `docker compose run --rm docs python -m app.backup restore /backups/<set>`. With SQLite the database copy is used; with PostgreSQL everything is rebuilt from `docs.json`. For a differential set name the differential set; its full set must lie next to it.
+- **Somewhere else:** `docs.json` and `SPEC.md` describe everything another program (or an AI) needs to take the documents over.

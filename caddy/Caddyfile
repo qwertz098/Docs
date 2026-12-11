@@ -1,0 +1,22 @@
+# Caddy in front of Docs (Compose profile "caddy"). Certificates come from Let's Encrypt by themselves.
+
+# Public: only the intake port (scans and files go in, nothing can be seen). DNS: in.docs.example.com → this machine.
+{$DOCS_INTAKE_HOST:in.docs.example.com} {
+	encode zstd gzip
+	request_body {
+		max_size 100MB
+	}
+	reverse_proxy intake:8091
+}
+
+# The app itself, for the home network only (and over the VPN). Caddy's own certificate authority; addresses from
+# outside get 403. Leave this block out if you open Docs by http://<machine>:8090 at home.
+{$DOCS_LAN_HOST:docs.home.arpa} {
+	tls internal
+	@outside not remote_ip private_ranges
+	respond @outside 403
+	request_body {
+		max_size 200MB
+	}
+	reverse_proxy docs:8080
+}

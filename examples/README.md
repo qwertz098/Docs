@@ -12,3 +12,16 @@ in `.env.example`. Backups go to `./backups` (Settings › Backup), imports read
 Changing setup later: from one person to a team, set `DOCS_AUTH=local` with `DOCS_ADMIN_LOGIN`/`DOCS_ADMIN_PASSWORD`.
 From SQLite to PostgreSQL: make a backup set, switch, and restore it (Settings › Backup › Restore) – the documents keep
 their ids.
+
+## Behind a reverse proxy
+
+Only the **intake port** (scans and files in, nothing to see) belongs on the internet; the app stays in the home
+network or behind a VPN. Both proxies are profiles in `compose.yaml`; add one to `COMPOSE_PROFILES`:
+
+- **Caddy** (`caddy`): edit nothing but `.env` – `DOCS_INTAKE_HOST=in.docs.example.com`, optionally
+  `DOCS_LAN_HOST=docs.home.arpa`. Certificates come by themselves; the rules are in `caddy/Caddyfile`.
+- **Nginx Proxy Manager** (`npm`): set up in the browser on port 81 – a proxy host for the intake address → `intake`,
+  port 8091, Let's Encrypt, "Force SSL", and `client_max_body_size 100m;` under Advanced.
+
+With either, set `DOCS_INTAKE_BIND=127.0.0.1` and `DOCS_TRUSTED_PROXIES=172.16.0.0/12`. Help › "Reachable from
+outside" has the steps.

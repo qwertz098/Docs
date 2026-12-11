@@ -21,6 +21,8 @@ services:
       DOCS_LLM_URL: ${DOCS_LLM_URL:-}
       DOCS_EMBED_URL: ${DOCS_EMBED_URL:-}
       DOCS_BACKUP_DIR: /backups
+      # Reverse proxy (Caddy, Nginx Proxy Manager): its address or network, so client addresses are taken from it
+      FORWARDED_ALLOW_IPS: ${DOCS_TRUSTED_PROXIES:-127.0.0.1}
       DOCS_IMPORT_DIR: /import
       # rclone targets (OneDrive/SharePoint, S3, SFTP …): `docker compose exec docs rclone config` writes it here
       RCLONE_CONFIG: /data/rclone.conf
@@ -96,6 +98,7 @@ services:
       DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:-}
       DOCS_INTERNAL_URL: http://docs:8080
       DOCS_MAX_UPLOAD_MB: ${DOCS_MAX_UPLOAD_MB:-100}
+      FORWARDED_ALLOW_IPS: ${DOCS_TRUSTED_PROXIES:-127.0.0.1}
     ports:
       - "${DOCS_INTAKE_BIND:-0.0.0.0}:${DOCS_INTAKE_PORT:-8091}:8091"
     networks: [intake]
@@ -125,6 +128,36 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+
+  # Reverse proxy, pick one (optional). Only the intake belongs on the internet; the app stays in the home network.
+  # Set DOCS_INTAKE_BIND=127.0.0.1 (the intake port is then reached only through the proxy) and
+  # DOCS_TRUSTED_PROXIES=172.16.0.0/12 (client addresses come from the proxy). Help › "Reachable from outside".
+  #
+  # Caddy (profile "caddy"): configured by caddy/Caddyfile; DOCS_INTAKE_HOST, DOCS_LAN_HOST in .env.
+  caddy:
+    image: caddy:2
+    profiles: ["caddy"]
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOCS_INTAKE_HOST: ${DOCS_INTAKE_HOST:-in.docs.example.com}
+      DOCS_LAN_HOST: ${DOCS_LAN_HOST:-docs.home.arpa}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks: [default, intake]
+
+  # Nginx Proxy Manager (profile "npm"): set up in the browser on port 81 (first sign-in: admin@example.com /
+  # changeme). Proxy host for the intake address → intake, port 8091; for the app → docs, port 8080 (home network).
+  npm:
+    image: jc21/nginx-proxy-manager:latest
+    profiles: ["npm"]
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "${DOCS_NPM_ADMIN_BIND:-127.0.0.1}:81:81"]
+    volumes:
+      - npm-data:/data
+      - npm-letsencrypt:/etc/letsencrypt
+    networks: [default, intake]
 
   # Small local language model for tag suggestions and answers (Qwen3.5 4B, about 3 GB, CPU).
   llm:
@@ -178,5 +211,8 @@ networks:
 volumes:
   docs-data:
   pgdata:
+  caddy-data:
+  npm-data:
+  npm-letsencrypt:
   models:
   clamavdb:

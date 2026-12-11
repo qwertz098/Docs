@@ -1,3 +1,42 @@
 # Sicherung
 
-Eine Sicherung ist ein **lesbarer Ordner**: Originale nach Bereich und Jahr, `index.html` mit Suche und Schlagworten, `index.csv`, `docs.json`, `SPEC.md` für Entwickler und KI, Prüfsummen. Anlegen und prüfen unter [Einstellungen](/settings); wiederherstellen per Kommandozeile (`python -m app.backup restore`).
+Eine Sicherung ist ein **lesbarer Ordner**, den man auch ohne Docs öffnen kann:
+
+```
+2026-12-11_023000_full/
+├─ index.html          Suche, Schlagworte, Jahre – im Browser öffnen
+├─ index.csv           eine Zeile je Dokument
+├─ docs.json           alle Angaben (für Wiederherstellen und Import woanders)
+├─ files/<Bereich>/<Jahr>/<Datum>_<Titel>.pdf   die Originale, bitgleich
+├─ database/           Kopie der Datenbank (nur SQLite)
+├─ checksums.sha256    Prüfsummen: sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+```
+
+Alles unter [Einstellungen › Sicherung](/settings/backup) (Administratoren).
+
+## Geplante Sicherungen
+
+- **Rhythmus:** täglich, wöchentlich oder monatlich zu einer Uhrzeit. Verpasste Termine (Docs war aus) werden beim nächsten Start nachgeholt.
+- **Komplett oder differenziell:** Komplett enthält jede Sicherung alle Dateien. Differenziell gibt es jede Woche oder jeden Monat eine Vollsicherung, dazwischen nur, was dazukam (`..._diff`, verweist auf die Vollsicherung daneben).
+- **Rollierend:** die neuesten N Vollsicherungen bleiben mit ihren differenziellen; ältere fallen weg. Sicherungen von Hand werden nie gelöscht.
+
+## Wohin
+
+- **Sicherungsordner:** in Compose ein eigenes Volume (`DOCS_BACKUP_PATH`), am besten auf einer anderen Platte oder einer NAS-Freigabe.
+- **WebDAV:** Nextcloud, ownCloud, die meisten NAS – Adresse des Ordners, Benutzer, Passwort.
+- **rclone:** OneDrive, SharePoint (Microsoft 365), S3, SFTP und viele mehr. Einrichten mit `docker compose exec docs rclone config`, dann `remote:ordner` eintragen. Für fremde Clouds ein **crypt**-Remote nehmen: die Dateien werden verschlüsselt, bevor sie das Haus verlassen.
+- „Ziel prüfen“ testet, ob das Ziel erreichbar und beschreibbar ist.
+
+## Datenintegrität
+
+Vor jeder Sicherung liest Docs jedes Original neu und vergleicht es mit der Prüfsumme, die seit dem Speichern vorliegt; dazu die Kette des Protokolls und die neuesten Sicherungen. Optional läuft das zusätzlich im eigenen Rhythmus.
+
+- Findet die Prüfung etwas, läuft die Sicherung trotzdem (alles Intakte wird gesichert, Beschädigtes ist in `docs.json` vermerkt), aber **ältere Sicherungen werden nicht gelöscht**, bis alles wieder stimmt.
+- Funde und fehlgeschlagene Sicherungen gehen an die Administratoren über ihre [Erinnerungs-Kanäle](/settings/reminders).
+
+## Wiederherstellen
+
+- **In der App:** „Wiederherstellen“ neben einem Satz holt jedes Dokument zurück, das hier fehlt – mit denselben IDs, Schlagworten, Text und Papierkorb-Stand. Nichts wird überschrieben oder gelöscht.
+- **Ganz auf einen Stand zurück** (alles ersetzen): Docs stoppen, Daten-Volume leeren, dann `docker compose run --rm docs python -m app.backup restore /backups/<satz>`. Mit SQLite wird die Datenbankkopie genommen, mit PostgreSQL wird aus `docs.json` neu aufgebaut. Bei einem differenziellen Satz den differenziellen nennen; die Vollsicherung muss daneben liegen.
+- **Woanders hin:** `docs.json` und `SPEC.md` beschreiben alles, was ein anderes Programm (oder eine KI) zum Übernehmen braucht.
