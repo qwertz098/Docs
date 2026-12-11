@@ -17,7 +17,7 @@ stehen in `decisions.md`.
 | Mail an `tag+tag+person@domain`, eigener Mail-Empfänger | gebaut | unbekannte Person: Absender entscheidet |
 | Ordner-Quellen (Scanner-Freigabe, WebDAV) | gebaut | Microsoft 365 (Graph) später |
 | Teilen am Telefon: Android als Teilen-Ziel | gebaut | |
-| Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | fertiger Kurzbefehl zum Laden: später |
+| Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | fertiger Kurzbefehl zum Laden: **offen** – muss einmal auf einem iPhone gebaut und per iCloud-Link geteilt werden; Kristian hat kein iPhone (erinnern) |
 | „Öffnen mit › Docs“ im Explorer (installierte Web-App) | gebaut | Chrome/Edge |
 | Import aus Paperless-ngx (Export, ZIP, API) und Papra (Datenordner, API) | gebaut | |
 | Desktop-App mit Tauri: Scanner (WIA/TWAIN), beobachteter Ordner, „Senden an“, Infobereich | später | erst wenn Scanner oder Kontextmenü gebraucht werden |
