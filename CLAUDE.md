@@ -31,7 +31,8 @@ where it deviates (with the reason).
 - **Containers:** `compose.yaml` runs everything; built images are `${REGISTRY:-local}/docs-<service>:${TAG:-latest}`
   (`docs-api`, `docs-web`), for amd64 and arm64. Runtime images hold no build tools or compilers (multi-stage build).
 - **Architecture:** every feature is a command in the command registry; UI, CLI, HTTP and MCP (`/mcp`, newest
-  revision) only call commands.
+  revision) only call commands. The chat Krischan is optional (`/.well-known/krischan.json`,
+  embedded chat when `ASSISTANT_URL` is set); it reaches Docs only through MCP with the person's token.
 - **Performance:** must stay quick on a small server or NAS while workers (OCR, intake) run; measure before changing,
   see the conventions README, section 6.
 - **Decisions:** `docs/decisions.md` (date, decision, reason; the owner's words quoted). Suite-wide ones go to
