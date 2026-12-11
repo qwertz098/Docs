@@ -199,6 +199,10 @@ packages listed above it holds:
   Its libraries (Leptonica: BSD-2-Clause, and others) are Debian packages as above.
 - rclone: MIT, Copyright (C) 2012 by Nick Craig-Wood https://www.craig-wood.com/nick/. https://rclone.org/ – the Go
   modules compiled into it are listed in /usr/share/doc/rclone/copyright.
+- Bank directory and IBAN formats (app/data/bank_directory.json.gz, made by scripts/bank_directory.py): the data
+  files of the schwifty project, MIT, Copyright (c) 2021 Martin Domke, https://github.com/mdomke/schwifty – bank
+  codes, names and BICs that schwifty collects from the national bank registries, and the IBAN formats of the SWIFT
+  IBAN registry. The national check digit rules in app/iban.py follow schwifty's implementation (same licence).
 - Only in the "-agent" variant: Node.js and npm (MIT and the licences of their bundled dependencies,
   https://github.com/nodejs/node/blob/main/LICENSE). The coding agents themselves are installed by the owner at run
   time and are never part of the image.

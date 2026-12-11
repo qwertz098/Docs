@@ -58,6 +58,7 @@ class Contract(Base):
     iban: Mapped[str | None] = mapped_column(String(34))
     account_id: Mapped[str | None] = mapped_column(ForeignKey("bank_account.id", ondelete="SET NULL"))
     amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))  # premium or rate
+    currency: Mapped[str | None] = mapped_column(String(3))  # ISO 4217 of amount and values; empty: EUR
     interval: Mapped[str | None] = mapped_column(String(10))  # monthly | quarterly | yearly | once
     start: Mapped[date | None] = mapped_column(Date)
     end: Mapped[date | None] = mapped_column(Date)
@@ -181,7 +182,7 @@ def record_balance(session, account_id: str, at: date, value: Decimal, document_
 def ensure_for_account(session, acc) -> "Contract":
     c = session.scalars(select(Contract).where(Contract.account_id == acc.id)).first()
     if c is None:
-        c = Contract(kind="account", name=acc.name, iban=acc.iban, account_id=acc.id, space_id=acc.space_id)
+        c = Contract(kind="account", name=acc.name, iban=acc.iban, account_id=acc.id, space_id=acc.space_id, currency=acc.currency or "EUR")
         session.add(c)
         session.flush()
     return c
@@ -226,6 +227,7 @@ class ContractIn(s.BaseModel):
     number: str | None = s.Field(None, description="Contract, policy or account number: documents mentioning it belong to the contract")
     iban: str | None = None
     amount: float | None = s.Field(None, description="Premium or rate")
+    currency: str = s.Field("EUR", description="ISO 4217 currency of the premium and the values (an account: the account's currency)")
     interval: str | None = s.Field(None, description="monthly | quarterly | yearly | once")
     start: date | None = None
     end: date | None = None
@@ -298,7 +300,7 @@ def _out(session, c: Contract, with_docs: bool = False):
     confirmed = [v for v in vals if v.state == "confirmed"]
     docs = documents_of(session, c)
     base = dict(id=c.id, kind=c.kind, name=c.name, provider=c.provider, number=c.number, iban=c.iban, account_id=c.account_id,
-                amount=float(c.amount) if c.amount is not None else None, interval=c.interval, start=c.start, end=c.end,
+                amount=float(c.amount) if c.amount is not None else None, currency=c.currency or "EUR", interval=c.interval, start=c.start, end=c.end,
                 notice_until=c.notice_until, note=c.note, space_id=c.space_id, latest=_vout(confirmed[-1]) if confirmed else None,
                 history=[_vout(v) for v in vals], proposals=sum(1 for v in vals if v.state == "proposed"), documents=len(docs))
     if with_docs:
@@ -330,17 +332,23 @@ def get_contract(ctx: Context, p: s.IdIn) -> ContractDetail:
          output=ContractOut, method="POST", path="/contracts", kind="write", tag="contracts")
 def save_contract(ctx: Context, p: ContractIn) -> ContractOut:
     from . import auth
+    from . import i18n, money
     from .banking import iban_problem, norm_iban
     if p.kind not in KINDS:
         raise CommandError(f"kind: {', '.join(KINDS)}")
     if p.iban and iban_problem(p.iban):
-        raise CommandError(f"IBAN: {iban_problem(p.iban)}")
+        raise CommandError(i18n.bank("err_iban", ctx.lang, iban_problem(p.iban, ctx.lang)), code="bad_iban")
+    currency = money.code(p.currency)
+    if currency is None:
+        raise CommandError(i18n.bank("err_currency", ctx.lang, p.currency.upper()), code="bad_currency")
     c = _get(ctx, p.id, write=True) if p.id else Contract(space_id=auth.default_space(ctx, p.space_id))
     for k in ("kind", "name", "provider", "number", "interval", "start", "end", "notice_until", "note"):
         setattr(c, k, getattr(p, k) if not isinstance(getattr(p, k), str) else (getattr(p, k).strip() or None))
     c.name = (p.name or "").strip()[:160] or "Vertrag"
     c.iban = norm_iban(p.iban) or None
     c.amount = Decimal(str(p.amount)) if p.amount is not None else None
+    if "currency" in p.model_fields_set or not c.currency:
+        c.currency = currency
     ctx.session.add(c)
     ctx.session.flush()
     for d in documents_of(ctx.session, c)[:300]:  # values in documents that are already there

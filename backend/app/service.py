@@ -439,10 +439,10 @@ def _query_ids(ctx: Context, p: s.ListIn):
     if p.since_days:
         q = q.where(m.Document.created_at >= datetime.now(timezone.utc) - timedelta(days=p.since_days))
     if p.year:
-        y = {"current": datetime.now().year, "last": datetime.now().year - 1}.get(p.year) or (int(p.year) if p.year.isdigit() else None)
-        if y:
-            from datetime import date as _date
-            q = q.where(m.Document.doc_date >= _date(y, 1, 1), m.Document.doc_date <= _date(y, 12, 31))
+        from . import region
+        span = region.year_range(ctx, p.year)  # current/last: the tax year of the country (UK from 6 April, …)
+        if span:
+            q = q.where(m.Document.doc_date >= span[0], m.Document.doc_date <= span[1])
     return q
 
 
