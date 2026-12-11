@@ -34,6 +34,16 @@ const workflows: Doc[] = [
   { id: 'wf-3', name: 'Unbearbeitete Dokumente', enabled: false, position: 2, trigger: { type: 'schedule', every: 'weekly', weekday: 1, hour: 8 }, conditions: [{ field: 'status', op: 'is', value: 'inbox' }], actions: [{ type: 'notify', message: 'Diese Dokumente liegen noch auf dem Stapel.', channels: ['push'] }] },
   { id: 'wf-paid', name: 'Bezahlt', enabled: true, position: 3, trigger: { type: 'button' }, conditions: [{ field: 'tag', op: 'has', value: 'unpaid' }], actions: [{ type: 'remove_tags', tags: ['unpaid', 'todo'] }, { type: 'add_tags', tags: ['paid'] }, { type: 'set_field', field: 'fields.paid_on', value: 'today' }] },
 ]
+const val = (id: string, at: string, label: string, value: number, state = 'confirmed') => ({ id, at, label, value, state })
+const CONTRACTS: Doc[] = [
+  { id: 'k-giro', kind: 'account', name: 'Girokonto Sparkasse', provider: 'Sparkasse Hannover', iban: 'DE89370400440532013000', account_id: 'acc1', documents: 3,
+    history: [val('g1', '2026-09-30', 'Kontostand', 1984.2), val('g2', '2026-10-31', 'Kontostand', 2211.9), val('g3', '2026-11-30', 'Kontostand', 2380.16)] },
+  { id: 'k-bau', kind: 'loan', name: 'Baufinanzierung', provider: 'Sparkasse Hannover', number: 'DA 7788 99', amount: 980, notice_until: '2027-01-15', documents: 3,
+    history: [val('b1', '2023-12-31', 'Restschuld', 212400), val('b2', '2024-12-31', 'Restschuld', 198900), val('b3', '2025-12-31', 'Restschuld', 184950)] },
+  { id: 'k-rente', kind: 'pension', name: 'Riester-Rente', provider: 'Allianz', number: 'RV 12-345 678', amount: 162.5, documents: 5,
+    history: [val('r1', '2022-07-01', 'Voraussichtliche Rente', 355.1), val('r2', '2023-07-01', 'Voraussichtliche Rente', 378.4), val('r3', '2024-07-01', 'Voraussichtliche Rente', 395.7), val('r4', '2025-07-01', 'Voraussichtliche Rente', 412.5), val('r5', '2026-07-01', 'Voraussichtliche Rente', 431.2, 'proposed')] },
+  { id: 'k-kfz', kind: 'insurance', name: 'KFZ-Versicherung', provider: 'HDI', number: 'KR-445566', amount: 45.9, notice_until: '2026-11-30', documents: 1, history: [] },
+]
 const channels: Doc[] = [
   { id: 'c-1', kind: 'mail', name: 'kristian@example.org', config: { address: 'kristian@example.org' }, minimal: false, enabled: true, external: false },
   { id: 'c-2', kind: 'push', name: 'Telefon', config: { endpoint_host: 'fcm.googleapis.com' }, minimal: false, enabled: true, external: false },
@@ -147,6 +157,15 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if (path === '/agent' && method === 'GET') return json({ agent: 'claude', node: true, installed: false, version: null, terminal: { action: '', running: false, output: '' },
     agents: { claude: { label: 'Claude Code (Claude-Abo)', models: ['', 'haiku', 'sonnet', 'opus'], installed: false }, codex: { label: 'Codex (ChatGPT-Abo)', models: [''], installed: false } } })
+  if (path === '/contracts' && method === 'GET') return json({ labels: {}, items: CONTRACTS.map(c => ({ ...c, proposals: c.history.filter((v: Doc) => v.state === 'proposed').length, latest: [...c.history].reverse().find((v: Doc) => v.state === 'confirmed') ?? null })) })
+  if ((m = path.match(/^\/contracts\/([^/]+)$/)) && method === 'GET') {
+    const c = CONTRACTS.find(x => x.id === m![1])
+    return c ? json({ ...c, proposals: c.history.filter((v: Doc) => v.state === 'proposed').length, latest: [...c.history].reverse().find((v: Doc) => v.state === 'confirmed') ?? null, docs: [] }) : json({ detail: 'Not found' }, 404)
+  }
+  if ((m = path.match(/^\/contract-values\/([^/]+)\/decide$/))) { for (const c of CONTRACTS) for (const v of c.history) if (v.id === m![1]) v.state = b.accept ? 'confirmed' : 'rejected'; return json({ ok: true }) }
+  if (path === '/intake-link') return json({ link: `${location.origin}/i/demo-link`, code: 'demo-link', mail_domain: 'docs.example.com' })
+  if (path === '/inbox' && method === 'GET') return json({ domain: 'docs.example.com', senders: { 'u-me': ['kristian@example.org'] }, require_sender: true })
+  if (path === '/inbox/try') { const parts = String(b.address ?? '').split('@')[0].split('+'); const known = tags.map(x => x.name.toLowerCase()); return json({ user: 'me', space: null, tags: parts.filter(x => known.includes(x.toLowerCase())), unknown: parts.filter(x => !known.includes(x.toLowerCase()) && x !== 'me'), corrected: {} }) }
   if (path === '/accounts' && method === 'GET') return json({ blz_list: false, items: [{ id: 'acc1', name: 'Girokonto Sparkasse', iban: 'DE89370400440532013000', holder: 'Kristian', balance: 2380.16, bookings: 3, unlinked: 2, proposals: 1 }] })
   if (path.startsWith('/accounts/acc1/bookings')) {
     const strom = docs.find(d => d.title.startsWith('Stromabrechnung'))

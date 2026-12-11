@@ -43,7 +43,14 @@ export const de: Topic[] = [
 
 - Bei Telegram, WhatsApp, ntfy und Webhook gehen Nachrichten über fremde Server; ab Werk deshalb **kurz** (ohne Titel, Betrag, Namen).
 - Bei Bereichen mit mehreren Personen bekommen alle mit Schreibrecht die Erinnerung, jede über ihre Kanäle.` },
-  { id: 'accounts', title: 'Konten, Überweisen, GiroCode', body: `[Konten](/accounts) entstehen aus **Kontoauszugsdateien** (CAMT.053/052, MT940, CSV aus dem Online-Banking). Docs verbindet sich nie mit einer Bank.
+  { id: 'accounts', title: 'Verträge & Konten', body: `Unter [Verträge & Konten](/accounts) sammelt Docs, was zu einem Vertrag gehört: **Konto, Kredit, Rente, Versicherung, Sparen**.
+
+- **Dokumente:** alles, worin die Vertragsnummer oder IBAN steht, gehört automatisch dazu; anderes lässt sich von Hand verknüpfen.
+- **Verlauf:** Werte aus den Dokumenten – Kontostand je Auszug, voraussichtliche Rente je Standmitteilung, Restschuld je Jahresauszug, Rückkaufswert. Gerechnet wird nichts; Werte aus dem Text sind **Vorschläge** (hohler Punkt im Diagramm), Salden aus Auszugsdateien sind sofort bestätigt.
+- **Fristen:** Kündbar-bis und Vertragsende kommen in den Telefon-Kalender und als Erinnerung.
+
+## Konten
+Konten sind Verträge der Art „Konto“. Ihr Stand ist der **letzte bekannte Kontostand** laut Auszug. Buchungen aus **Kontoauszugsdateien** (CAMT.053/052, MT940, CSV aus dem Online-Banking). Docs verbindet sich nie mit einer Bank.
 
 - Nach dem Import schlägt Docs vor, welche Buchung zu welcher offenen Rechnung gehört (Betrag, Rechnungsnummer, IBAN, Name, Datum). **Nur Vorschläge:** du bestätigst, dann ist die Rechnung bezahlt.
 - „Ohne Beleg“ zeigt Buchungen, zu denen eine Quittung fehlt; verknüpfen oder als „braucht keinen Beleg“ markieren.
@@ -101,7 +108,7 @@ export const en: Topic[] = [
   { id: 'filing', title: 'Tags, correspondents, types', body: `Order comes only from labels; a document shows up under **every** tag. Tags have groups and matching rules (learned, words, exact, regex). Edit, merge, delete under [Settings › Filing](/settings/filing).` },
   { id: 'workflows', title: 'Workflows and tasks', body: `A toolbox: **when** something happens **and** conditions hold, **then** actions run – triggers: added, filed, tagged, date, rhythm, button. Buttons like “Paid” appear on matching documents and as links in reminders. [Settings › Workflows](/settings/workflows).` },
   { id: 'reminders', title: 'Reminders', body: `Mail, push, Telegram, WhatsApp, ntfy, webhook and a calendar feed for the phone: [Settings › Reminders](/settings/reminders). External chat channels send short texts by default.` },
-  { id: 'accounts', title: 'Accounts, transfers, GiroCode', body: `[Accounts](/accounts) are built from statement files (CAMT, MT940, CSV); Docs never connects to a bank. Payments are matched to open invoices as **proposals only**. Create SEPA transfer files (pain.001); a GiroCode sits next to every open invoice. IBANs are checked offline and against your history.` },
+  { id: 'accounts', title: 'Contracts & accounts', body: `[Contracts & accounts](/accounts) gathers what belongs to a contract (account, loan, pension, insurance, savings): documents that mention its number or IBAN, a history of values read from them (proposals to confirm; balances from statement files are exact), and its deadlines. Accounts show the last known balance from a statement. Accounts are built from statement files (CAMT, MT940, CSV); Docs never connects to a bank. Payments are matched to open invoices as **proposals only**. Create SEPA transfer files (pain.001); a GiroCode sits next to every open invoice. IBANs are checked offline and against your history.` },
   { id: 'paper', title: 'Paper originals', body: `Kept paper gets an archive serial number (ASN) and lies in number order, in one box, by year, by type or by own rules. Labels as PDF, destroy date with reminder. [Filing › Paper](/settings/filing).` },
   { id: 'mail', title: 'Mail to Docs, intake link', body: `Send to \`tag1+tag2+name@docs.example.com\`: parts become tags (typos forgiven), unknown words are only suggested, only listed senders are accepted. Your **intake link** opens the intake app: scan and send, nothing else.` },
   { id: 'ai', title: 'AI and agent', body: `Per job a service: suggestions, questions, text recognition, semantic search – local, Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter, own, or a coding agent with your subscription. [Settings › AI](/settings/ai).` },

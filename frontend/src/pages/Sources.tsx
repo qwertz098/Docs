@@ -63,6 +63,66 @@ function SourceForm({ init, onSaved }: { init?: Source; onSaved: () => void }) {
   )
 }
 
+type Inbox = { domain: string; senders: Record<string, string[]>; require_sender: boolean }
+type Tried = { user: string; space?: string | null; tags: string[]; unknown: string[]; corrected: Record<string, string> }
+
+function MailIn() {
+  const [link, setLink] = useState<{ link?: string | null; code: string; mail_domain: string } | null>(null)
+  const [cfg, setCfg] = useState<Inbox | null>(null)
+  const [me, setMe] = useState<{ id: string; login: string } | null>(null)
+  const [senders, setSenders] = useState('')
+  const [addr, setAddr] = useState('')
+  const [tried, setTried] = useState<Tried | null>(null)
+  const call = async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+    const r = await fetch(`/api/v1${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText)
+    return r.json()
+  }
+  const load = async () => {
+    const [l, c, m] = await Promise.all([call<typeof link>('GET', '/intake-link'), call<Inbox>('GET', '/inbox'), call<{ id: string; login: string }>('GET', '/me')])
+    setLink(l); setCfg(c); setMe(m); setSenders((c.senders[m.id] ?? []).join(', '))
+  }
+  useEffect(() => { load().catch(() => undefined) }, [])
+  if (!cfg || !me || !link) return null
+  const save = async () => {
+    try { await call('POST', '/inbox', { ...cfg, senders: { ...cfg.senders, [me.id]: senders.split(/[,\s]+/).filter(Boolean) } }); toast(t('saved')); load() } catch (e) { toast(`${t('error')}: ${(e as Error).message}`) }
+  }
+  const example = `versicherung+auto+${me.login}@${cfg.domain || 'docs.example.com'}`
+  return (
+    <div className="col">
+      <h2>{t('mailInTitle')}</h2>
+      <div className="small muted">{t('mailInHint')}</div>
+      <div className="card col" style={{ gap: 8 }}>
+        <b>{t('intakeLink')}</b>
+        {link.link ? (
+          <div className="row"><input className="field grow mono" readOnly value={link.link} onFocus={e => e.target.select()} aria-label={t('intakeLink')} />
+            <button className="btn sm" onClick={async () => { try { await navigator.clipboard.writeText(link.link!); toast(t('copied')) } catch { /* select instead */ } }}>{t('copy')}</button>
+            <button className="btn sm ghost" onClick={async () => { if (confirm(t('intakeRotateQ'))) { await call('POST', '/intake-link'); load() } }}>{t('intakeRotate')}</button></div>
+        ) : <div className="small muted">{t('intakeNoUrl')}</div>}
+      </div>
+      <div className="card col" style={{ gap: 8 }}>
+        <b>{t('mailInAddress')}</b>
+        <div className="row">
+          <label className="f">{t('mailInDomain')}<input className="field" style={{ width: 240 }} value={cfg.domain} placeholder="docs.example.com" onChange={e => setCfg({ ...cfg, domain: e.target.value })} /></label>
+          <label className="f grow">{t('mailInSenders')}<input className="field" value={senders} placeholder="ich@example.org, @firma.de" onChange={e => setSenders(e.target.value)} /></label>
+          <button className="btn primary" onClick={save}>{t('save')}</button>
+        </div>
+        <div className="small muted">{t('mailInExample')} <code>{example}</code></div>
+        <form className="row" onSubmit={async e => { e.preventDefault(); setTried(await call<Tried>('POST', '/inbox/try', { address: addr || example })) }}>
+          <input className="field grow mono" value={addr} placeholder={example} onChange={e => setAddr(e.target.value)} aria-label={t('mailInTry')} />
+          <button className="btn sm">{t('mailInTry')}</button>
+        </form>
+        {tried && <div className="row small" style={{ gap: 6 }}>
+          <span>→ {tried.user}{tried.space ? ` · ${tried.space}` : ''}</span>
+          {tried.tags.map(x => <span key={x} className="chip small">{x}</span>)}
+          {Object.entries(tried.corrected).map(([a, b]) => <span key={a} className="muted">{a} → {b}</span>)}
+          {tried.unknown.map(x => <span key={x} className="chip small warn">{x}? ({t('mailInSuggested')})</span>)}
+        </div>}
+      </div>
+    </div>
+  )
+}
+
 export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
   const [boxes, setBoxes] = useState<Mailbox[]>([])
   const [srcs, setSrcs] = useState<Source[]>([])
@@ -73,6 +133,7 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
   return (
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
       {/* shown as a tab in Settings */}
+      <MailIn />
       <div className="col">
         <div className="row"><h2 className="grow">{t('folderSources')}</h2><button className="btn" onClick={() => setForm('src-new')}>+ {t('newSource')}</button></div>
         <div className="small muted">{t('folderSourcesHint')}</div>
