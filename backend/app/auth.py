@@ -103,14 +103,64 @@ def personal_space(session, user: User) -> Space:
     return sp
 
 
+def _initial_password(session) -> None:
+    """DOCS_AUTH=local: DOCS_ADMIN_LOGIN / DOCS_ADMIN_PASSWORD give that account its first password (only while it has
+    none, so a password changed in Docs is never overwritten). Without any administrator who can sign in, Docs refuses
+    to start: a sign-in page nobody can pass would only hide an open setup."""
+    from .config import settings
+    if settings.auth != "local":
+        return
+    login = (os.environ.get("DOCS_ADMIN_LOGIN") or "").strip().lower()
+    password = os.environ.get("DOCS_ADMIN_PASSWORD") or ""
+    if login and password:
+        u = session.scalars(select(User).where(User.login == login)).first()
+        if u is None:
+            u = User(name=login, login=login, is_admin=True)
+            session.add(u)
+        if not u.password_hash:
+            if len(password) < 10:
+                raise SystemExit("DOCS_ADMIN_PASSWORD needs at least 10 characters.")
+            u.password_hash, u.is_admin, u.active = hash_password(password), True, True
+        session.flush()
+    if not session.scalars(select(User).where(User.is_admin.is_(True), User.active.is_(True), User.password_hash.is_not(None))).first():
+        raise SystemExit("DOCS_AUTH=local needs an administrator who can sign in: set DOCS_ADMIN_LOGIN and DOCS_ADMIN_PASSWORD "
+                         "in .env (used once, while that account has no password).")
+
+
+def set_password_cli() -> None:
+    """`python -m app.auth set-password <login>`: a new password for a person (forgotten admin password)."""
+    import argparse
+    import getpass
+    from . import db
+    ap = argparse.ArgumentParser(prog="python -m app.auth")
+    ap.add_argument("command", choices=["set-password"])
+    ap.add_argument("login")
+    a = ap.parse_args()
+    pw = getpass.getpass("New password (at least 10 characters): ")
+    if len(pw) < 10 or pw != getpass.getpass("Again: "):
+        raise SystemExit("Too short or not the same.")
+    db.init()
+    with db.SessionLocal() as session:
+        u = session.scalars(select(User).where(User.login == a.login.strip().lower())).first()
+        if u is None:
+            raise SystemExit(f"No person with the login {a.login}.")
+        u.password_hash, u.active = hash_password(pw), True
+        from .service import audit
+        audit(session, "cli", "user_password", None, {"login": u.login})
+        session.commit()
+    print(f"Password set for {u.login}.")
+
+
 def seed(session) -> User:
     """First start: one admin person ('me') with a personal space; documents without a space go there."""
     from . import models as m
     admin = session.scalars(select(User).where(User.is_admin.is_(True)).order_by(User.created_at)).first()
     if admin is None:
-        admin = User(name="Me", login="me", is_admin=True)
+        login = (os.environ.get("DOCS_ADMIN_LOGIN") or "me").strip().lower()
+        admin = User(name="Me" if login == "me" else login, login=login, is_admin=True)
         session.add(admin)
         session.flush()
+    _initial_password(session)
     sp = personal_space(session, admin)
     for d in session.scalars(select(m.Document).where(m.Document.space_id.is_(None))):
         d.space_id = sp.id
@@ -275,6 +325,8 @@ def save_user(ctx: Context, p: UserIn) -> UserOut:
         u.password_hash = hash_password(p.password)
     ctx.session.add(u)
     ctx.session.flush()
+    if not ctx.session.scalars(select(User).where(User.is_admin.is_(True), User.active.is_(True))).first():
+        raise CommandError("At least one active administrator has to stay.", 409)
     personal_space(ctx.session, u).name = u.name
     audit(ctx.session, ctx.actor, "user_save", None, {"login": u.login, "admin": u.is_admin, "password_changed": bool(p.password)})
     return UserOut(id=u.id, name=u.name, login=u.login, is_admin=u.is_admin, active=u.active, has_password=bool(u.password_hash))
@@ -342,3 +394,7 @@ def login(session, p: LoginIn) -> User:
 
 def new_token() -> str:
     return secrets.token_urlsafe(32)
+
+
+if __name__ == "__main__":
+    set_password_cli()

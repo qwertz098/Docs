@@ -50,8 +50,12 @@ def _close(word: str, candidates: dict[str, object]) -> object | None:
     return None
 
 
-def parse_local(session, local: str) -> dict:
-    """Which person, space and tags an address means; unknown words come back as suggestions."""
+def parse_local(session, local: str, sender: str | None = None, cfg: dict | None = None) -> dict:
+    """Which person, space and tags an address means; unknown words come back as suggestions.
+
+    The person is the last part of the address (typos allowed). If none matches: the one person whose allowed senders
+    include the sender, or the only person of a one-person Docs; otherwise nobody (user_id None) and the mail is
+    refused, so a mistyped address never lands with someone else."""
     from .auth import Membership, Space, User, personal_space, seed
     parts = [p for p in re.split(r"[+]", local.strip()) if p]
     users = {}
@@ -62,7 +66,14 @@ def parse_local(session, local: str) -> dict:
     if parts and (hit := _close(parts[-1], users)) is not None:
         user = hit
         parts = parts[:-1]
-    user = user or seed(session)
+    if user is None and sender and cfg is not None:
+        owners = [u for u in set(users.values()) if sender_allowed({**cfg, "require_sender": True}, u.id, sender)]
+        user = owners[0] if len(owners) == 1 else None
+    if user is None:
+        people = set(users.values())
+        user = next(iter(people)) if len(people) == 1 else (seed(session) if not people else None)
+    if user is None:
+        return {"user_id": None, "user": None, "space_id": None, "space": None, "tags": [], "unknown": parts, "corrected": {}}
     writable = {personal_space(session, user).id} | {x.space_id for x in session.scalars(select(Membership).where(
         Membership.user_id == user.id, Membership.access == "write"))}
     spaces = {_fold(sp.name): sp for sp in session.scalars(select(Space).where(Space.id.in_(writable), Space.kind == "entity"))}
@@ -140,8 +151,12 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
     locals_ = [a.rpartition("@")[0] for a in (envelope_to or []) if a.lower().endswith("@" + cfg["domain"].lower())] or addresses_for(cfg, msg)
     if not cfg["domain"] or not locals_:
         raise CommandError("Not for this inbox.", 404)
-    route = parse_local(ctx.session, locals_[0])
     sender = envelope_from or (msg["From"] or "")
+    route = parse_local(ctx.session, locals_[0], sender, cfg)
+    if route["user_id"] is None:
+        audit(ctx.session, "inbox", "inbox_reject", None, {"from": parseaddr(sender)[1], "to": locals_[0], "why": "no person"})
+        ctx.session.commit()
+        raise CommandError("No person found in the address.", 403)
     if not sender_allowed(cfg, route["user_id"], sender):
         audit(ctx.session, "inbox", "inbox_reject", None, {"from": parseaddr(sender)[1], "to": locals_[0]})
         ctx.session.commit()
@@ -181,7 +196,7 @@ class AddressIn(s.BaseModel):
 
 
 class AddressOut(s.BaseModel):
-    user: str
+    user: str | None = s.Field(None, description="None: no person in the address; the sender then decides, or the mail is refused")
     space: str | None = None
     tags: list[str]
     unknown: list[str] = s.Field(description="Words that fit no tag: only suggested on the document")

@@ -318,8 +318,8 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                 from . import inbox
                 icfg = inbox.settings_of(ctx.session)
                 local = (inbox.addresses_for(icfg, msg) or [None])[0]
-                route = inbox.parse_local(ctx.session, local) if local else None
-                if route and not inbox.sender_allowed(icfg, route["user_id"], sender):
+                route = inbox.parse_local(ctx.session, local, sender, icfg) if local else None
+                if route and (route["user_id"] is None or not inbox.sender_allowed(icfg, route["user_id"], sender)):
                     route = None  # catch-all: unknown senders are filed plainly, the address decides nothing
                 for d, part in docs:
                     if route:

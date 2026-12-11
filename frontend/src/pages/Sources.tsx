@@ -64,7 +64,7 @@ function SourceForm({ init, onSaved }: { init?: Source; onSaved: () => void }) {
 }
 
 type Inbox = { domain: string; senders: Record<string, string[]>; require_sender: boolean }
-type Tried = { user: string; space?: string | null; tags: string[]; unknown: string[]; corrected: Record<string, string> }
+type Tried = { user: string | null; space?: string | null; tags: string[]; unknown: string[]; corrected: Record<string, string> }
 
 function MailIn() {
   const [link, setLink] = useState<{ link?: string | null; code: string; mail_domain: string } | null>(null)
@@ -113,7 +113,7 @@ function MailIn() {
           <button className="btn sm">{t('mailInTry')}</button>
         </form>
         {tried && <div className="row small" style={{ gap: 6 }}>
-          <span>→ {tried.user}{tried.space ? ` · ${tried.space}` : ''}</span>
+          <span className={tried.user ? '' : 'warn-text'}>→ {tried.user ?? t('mailNoPerson')}{tried.space ? ` · ${tried.space}` : ''}</span>
           {tried.tags.map(x => <span key={x} className="chip small">{x}</span>)}
           {Object.entries(tried.corrected).map(([a, b]) => <span key={a} className="muted">{a} → {b}</span>)}
           {tried.unknown.map(x => <span key={x} className="chip small warn">{x}? ({t('mailInSuggested')})</span>)}

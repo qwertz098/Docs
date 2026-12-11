@@ -72,3 +72,45 @@ def test_intake_server_forwards(client, monkeypatch):
     assert ic.post(f"/i/{code}", files={"files": ("a.pdf", pdf_with_text("Brief A"), "application/pdf")}).json()["accepted"] == 1
     assert ic.get("/i/wrong").status_code == 404
     assert ic.get("/docs").status_code == 404 and ic.get("/api/v1/documents").status_code == 404
+
+
+def test_unknown_person_goes_by_sender_or_is_refused(client, monkeypatch):
+    """A mistyped or unknown person never lands with someone else: the sender decides, otherwise the mail is refused."""
+    monkeypatch.setenv("DOCS_INBOX_TOKEN", "secret")
+    me = client.get(f"{API}/me").json()
+    anna = client.post(f"{API}/users", json={"name": "Anna", "login": "anna"}).json()
+    client.post(f"{API}/inbox", json={"domain": "docs.example.com", "senders": {me["id"]: ["kristian@example.org"], anna["id"]: ["anna@example.org"]}})
+    h = {"X-Docs-Intake-Token": "secret", "Content-Type": "message/rfc822"}
+    # unknown name, sender belongs to Anna only: Anna gets it
+    r = client.post(f"{API}/inbox/receive", content=_mail("x@docs.example.com", "anna@example.org"),
+                    headers={**h, "X-Envelope-To": "unbekannterusername@docs.example.com", "X-Envelope-From": "anna@example.org"})
+    assert r.status_code == 200, r.text
+    # unknown name, sender of nobody: refused (not with the administrator)
+    r = client.post(f"{API}/inbox/receive", content=_mail("x@docs.example.com", "fremd@example.net"),
+                    headers={**h, "X-Envelope-To": "unbekannterusername@docs.example.com", "X-Envelope-From": "fremd@example.net"})
+    assert r.status_code == 403
+    assert client.post(f"{API}/inbox/try", json={"address": "unbekannterusername@docs.example.com"}).json()["user"] is None
+    # a small typo in a name still finds the person
+    assert client.post(f"{API}/inbox/try", json={"address": "auto+annna@docs.example.com"}).json()["user"] == "anna"
+
+
+def test_initial_admin_password_from_env(tmp_path, monkeypatch):
+    from app import auth, db
+    from app.config import settings
+    monkeypatch.setattr(settings, "auth", "local")
+    db.init(f"sqlite:///{tmp_path / 'a.sqlite3'}")
+    with db.SessionLocal() as s:
+        import pytest
+        monkeypatch.delenv("DOCS_ADMIN_PASSWORD", raising=False)
+        with pytest.raises(SystemExit):
+            auth.seed(s)
+        s.rollback()
+        monkeypatch.setenv("DOCS_ADMIN_LOGIN", "kristian")
+        monkeypatch.setenv("DOCS_ADMIN_PASSWORD", "erstes-passwort-1")
+        auth.seed(s)
+        u = auth.login(s, auth.LoginIn(login="kristian", password="erstes-passwort-1"))
+        assert u.is_admin
+        u.password_hash = auth.hash_password("in-docs-geaendert-2")
+        s.commit()
+        auth.seed(s)  # the env password never overwrites a password set in Docs
+        assert auth.login(s, auth.LoginIn(login="kristian", password="in-docs-geaendert-2"))
