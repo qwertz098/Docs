@@ -15,3 +15,4 @@ mcp>=2.3
 pg8000>=1.31
 anthropic>=2.20
 segno>=1.6
+aiosmtpd>=1.4

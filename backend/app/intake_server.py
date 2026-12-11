@@ -1,0 +1,102 @@
+"""Intake: the only port that has to face the internet (Kristian 2026-12-11: "exposure vermindern: optional nur
+konsumierenden port"). It takes files and nothing else: no reading, no search, no settings, no database.
+
+Start in the same image as Docs:  python -m app.intake_server   (port 8091)
+- GET  /i/<code>   a small upload page for the person with this intake code (phone: camera or files)
+- POST /i/<code>   files; each is passed to Docs over the internal network (POST /api/v1/intake) with the shared
+                   token. Docs checks the code, puts the files on that person's stack and, with the sandbox, checks
+                   and reads them there.
+Limits: size per file, files per request, requests per address and minute. Docs itself stays in the home network.
+"""
+import html
+import os
+import time
+from collections import defaultdict, deque
+
+import httpx
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse
+
+app = FastAPI(title="Docs Intake", docs_url=None, redoc_url=None, openapi_url=None)
+_hits: dict[str, deque] = defaultdict(deque)
+
+
+def _docs() -> str:
+    return os.environ.get("DOCS_INTERNAL_URL", "http://docs:8080").rstrip("/")
+
+
+def _limit(ip: str) -> None:
+    per_min = int(os.environ.get("DOCS_INTAKE_PER_MINUTE", "30"))
+    q, now = _hits[ip], time.monotonic()
+    while q and now - q[0] > 60:
+        q.popleft()
+    if len(q) >= per_min:
+        raise HTTPException(429, "Too many requests, try again in a minute.")
+    q.append(now)
+
+
+PAGE = """<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docs – Einwurf</title><style>
+:root{--bg:#EEF1F5;--fg:#17202a;--panel:#fff;--accent:#1F6FD1;--muted:#5D6878}
+@media (prefers-color-scheme:dark){:root{--bg:#11161d;--fg:#e6ebf1;--panel:#1a222c;--muted:#9aa7b5}}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg);display:grid;place-items:center;min-height:100vh}
+main{background:var(--panel);border-radius:16px;padding:24px;width:min(420px,calc(100vw - 32px));box-sizing:border-box}
+h1{margin:0 0 4px;font-size:22px}p{color:var(--muted);margin:0 0 16px}label{display:block;margin:10px 0;padding:14px;border-radius:12px;
+text-align:center;font-weight:600;background:var(--accent);color:#fff;cursor:pointer}label.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+input{display:none}#out{margin-top:12px;color:var(--muted)}</style></head><body><main>
+<h1>Einwurf in Docs</h1><p>Dateien und Fotos landen auf dem Stapel von <b>{who}</b>. Sonst kann man hier nichts sehen.</p>
+<label>Foto aufnehmen<input type="file" accept="image/*" capture="environment" multiple></label>
+<label class="alt">Dateien wählen<input type="file" multiple></label><div id="out"></div></main>
+<script>for(const i of document.querySelectorAll('input'))i.onchange=async()=>{const f=new FormData();for(const x of i.files)f.append('files',x,x.name);
+const o=document.getElementById('out');o.textContent='Wird gesendet …';try{const r=await fetch(location.pathname,{method:'POST',body:f});const j=await r.json();
+o.textContent=r.ok?`${j.accepted} Datei(en) angenommen.`:(j.detail||'Fehler')}catch(e){o.textContent='Fehler: '+e}i.value=''}</script></body></html>"""
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+def _token() -> str:
+    t = os.environ.get("DOCS_INBOX_TOKEN", "")
+    if not t:
+        raise HTTPException(503, "Intake is not configured (DOCS_INBOX_TOKEN).")
+    return t
+
+
+@app.get("/i/{code}", response_class=HTMLResponse)
+def page(code: str, request: Request):
+    _limit(request.client.host if request.client else "?")
+    r = httpx.get(f"{_docs()}/api/v1/intake/{code}", headers={"X-Docs-Intake-Token": _token()}, timeout=20)
+    if r.status_code != 200:
+        raise HTTPException(404, "Unknown link.")
+    return HTMLResponse(PAGE.replace("{who}", html.escape(r.json().get("name", ""))), headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+
+
+@app.post("/i/{code}")
+async def upload(code: str, request: Request, files: list[UploadFile] = File(...)):
+    _limit(request.client.host if request.client else "?")
+    if len(files) > int(os.environ.get("DOCS_INTAKE_MAX_FILES", "20")):
+        raise HTTPException(413, "Too many files at once.")
+    max_bytes = int(os.environ.get("DOCS_MAX_UPLOAD_MB", "100")) * 1024 * 1024
+    parts = []
+    for f in files:
+        data = await f.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise HTTPException(413, f"{f.filename}: too large.")
+        parts.append(("files", (f.filename or "datei", data, f.content_type or "application/octet-stream")))
+    r = httpx.post(f"{_docs()}/api/v1/intake/{code}", files=parts, headers={"X-Docs-Intake-Token": _token()}, timeout=600)
+    if r.status_code != 200:
+        raise HTTPException(r.status_code if r.status_code in (404, 413, 429) else 502, r.json().get("detail", "Not accepted.") if r.headers.get("content-type", "").startswith("application/json") else "Not accepted.")
+    return r.json()
+
+
+def main() -> None:
+    import uvicorn
+    if os.environ.get("DOCS_DATABASE_URL"):
+        print("Warning: DOCS_DATABASE_URL is set in the intake; it is not used and should be removed.", flush=True)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("DOCS_INTAKE_PORT", "8091")), workers=1, access_log=False, proxy_headers=True)
+
+
+if __name__ == "__main__":
+    main()

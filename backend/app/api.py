@@ -175,29 +175,14 @@ def page_preview(id: str, n: int, request: Request, w: int = 1200, session: Sess
     if d is None or d.space_id not in auth.readable(session, ctx.user_id):
         raise HTTPException(404, "Document not found.")
     f = service.main_file(d)
-    data = storage.get(f.storage_key)
-    import io
-    from PIL import Image, ImageOps
+    from . import sandbox
     try:
-        if f.content_type == "application/pdf":
-            import pypdfium2 as pdfium
-            doc = pdfium.PdfDocument(data)
-            if not 1 <= n <= len(doc):
-                raise HTTPException(404, "No such page.")
-            page = doc[n - 1]
-            img = page.render(scale=min(4.0, max(200, min(w, 2400)) / max(page.get_width(), 1))).to_pil()
-        elif f.content_type in reading.IMAGE_TYPES and n == 1:
-            img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
-            img.thumbnail((min(w, 2400), min(w, 2400) * 2))
-        else:
-            raise HTTPException(404, "No picture for this file type.")
-    except HTTPException:
-        raise
+        webp = sandbox.page(storage.get(f.storage_key), f.content_type, n, w)
+    except ValueError as exc:
+        raise HTTPException(404 if "page" in str(exc) or "type" in str(exc) else 422, "The page cannot be shown.")
     except Exception:
         raise HTTPException(422, "The page cannot be shown.")
-    buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="WEBP", quality=82)
-    return Response(buf.getvalue(), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+    return Response(webp, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.get("/views/{id}/export", operation_id="view.export", tags=["view"],
@@ -339,3 +324,56 @@ async def blz_upload(request: Request, file: UploadFile = File(...), session: Se
         raise HTTPException(400, "This is not the Bundesbank bank code file (fixed-width text, one bank code per line).")
     (cfg.data_dir / "blz.txt").write_bytes(data)
     return {"banks": sum(1 for x in lines if len(x) >= 150 and x[8] == "1")}
+
+
+# --- intake port and own mail receiver (internal network, shared token; no sign-in cookie) ---------------------------
+
+def _intake_guard(request: Request) -> None:
+    from . import inbox
+    if not inbox.token_ok(request.headers.get("X-Docs-Intake-Token")):
+        raise HTTPException(401, "token")
+
+
+@router.get("/intake/{code}", include_in_schema=False)
+def intake_who(code: str, request: Request, session: Session = Depends(get_session)):
+    from . import inbox
+    _intake_guard(request)
+    u = inbox.user_of_code(session, code)
+    if u is None:
+        raise HTTPException(404, "Unknown link.")
+    return {"name": u.name}
+
+
+@router.post("/intake/{code}", include_in_schema=False)
+async def intake_upload(code: str, request: Request, files: list[UploadFile] = File(...), session: Session = Depends(get_session)):
+    from . import auth, inbox
+    _intake_guard(request)
+    u = inbox.user_of_code(session, code)
+    if u is None:
+        raise HTTPException(404, "Unknown link.")
+    space = auth.personal_space(session, u).id
+    accepted, errors = 0, []
+    for f in files:
+        try:
+            service.add_document(session, await f.read(), f.filename or "datei", f.content_type, f"intake:{u.login}", source="intake", space_id=space)
+            session.commit()
+            accepted += 1
+        except CommandError as exc:
+            session.rollback()
+            errors.append({"filename": f.filename, "message": str(exc)})
+    return {"accepted": accepted, "errors": errors}
+
+
+@router.post("/inbox/receive", include_in_schema=False)
+async def inbox_receive(request: Request, session: Session = Depends(get_session)):
+    from . import inbox
+    _intake_guard(request)
+    raw = await request.body()
+    to = [x.strip() for x in request.headers.get("X-Envelope-To", "").split(",") if x.strip()]
+    try:
+        out = inbox.receive(Context(session=session, actor="inbox", via="api", user_id=None), raw, request.headers.get("X-Envelope-From"), to)
+        session.commit()
+    except CommandError as exc:
+        session.rollback()
+        raise HTTPException(exc.status if exc.status >= 400 else 400, str(exc))
+    return {"documents": out["documents"]}

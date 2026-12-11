@@ -88,6 +88,26 @@ def thumbnail(data: bytes, content_type: str, width: int = 360) -> bytes | None:
         return None
 
 
+def page_webp(data: bytes, content_type: str, n: int, w: int = 1200) -> bytes:
+    """One page as a webp picture for display (PDFs and images). ValueError if there is no such page."""
+    from PIL import Image, ImageOps
+    if content_type == "application/pdf":
+        import pypdfium2 as pdfium
+        doc = pdfium.PdfDocument(data)
+        if not 1 <= n <= len(doc):
+            raise ValueError("No such page.")
+        page = doc[n - 1]
+        img = page.render(scale=min(4.0, max(200, min(w, 2400)) / max(page.get_width(), 1))).to_pil()
+    elif content_type in IMAGE_TYPES and n == 1:
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        img.thumbnail((min(w, 2400), min(w, 2400) * 2))
+    else:
+        raise ValueError("No picture for this file type.")
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="WEBP", quality=82)
+    return buf.getvalue()
+
+
 # --- recognition ---------------------------------------------------------------------------------
 
 def _degenerate(text: str) -> bool:

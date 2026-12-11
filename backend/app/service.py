@@ -144,7 +144,8 @@ def _check(data: bytes, filename: str, ctype: str, actor: str, session) -> tuple
         raise CommandError("The file is empty.")
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise CommandError(f"The file is larger than {settings.max_upload_mb} MB.", 413)
-    res = filecheck.check(data, filename, ctype)
+    from . import sandbox
+    res = sandbox.check(data, filename, ctype)
     if res.status == filecheck.REJECTED:
         audit(session, actor, "reject", None, {"file": filename, "check": res.as_dict()})
         session.commit()
@@ -202,7 +203,8 @@ def pool(session) -> dict:
 
 
 def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: str) -> list[str]:
-    r = reading.read(data, filename, ctype)
+    from . import sandbox
+    r = sandbox.read(data, filename, ctype)
     doc.text, doc.text_source = (r["text"] or None), r["source"]
     doc.suggestions = suggest.suggest(doc.text or "", pool(session))
     from . import paper
@@ -240,7 +242,8 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
             sdata = strip_jpeg_metadata(sdata)
         sres, sctype2 = _check(sdata, name, sctype, actor, session)
         _store_file(session, doc, sdata, name, sctype2, "source", 1, sres)
-    thumb = reading.thumbnail(data, ctype)
+    from . import sandbox
+    thumb = sandbox.thumbnail(data, ctype)
     if thumb:
         _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", 1, None)
     session.flush()

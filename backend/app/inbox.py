@@ -236,3 +236,60 @@ def token_ok(value: str | None) -> bool:
     import os
     want = os.environ.get("DOCS_INBOX_TOKEN") or token()
     return bool(value) and hmac.compare_digest(value, want)
+
+
+# --- intake codes: one personal link per person for the intake port -----------------------------------------------
+
+def _codes(session) -> dict:
+    row = session.get(m.Setting, "intake_codes")
+    return dict(row.value) if row is not None and row.value else {}
+
+
+def code_for(session, user_id: str, rotate: bool = False) -> str:
+    import secrets
+    codes = _codes(session)
+    if rotate or user_id not in codes:
+        codes[user_id] = secrets.token_urlsafe(18)
+        row = session.get(m.Setting, "intake_codes")
+        if row is None:
+            session.add(m.Setting(key="intake_codes", value=codes))
+        else:
+            row.value = codes
+        session.flush()
+    return codes[user_id]
+
+
+def user_of_code(session, code: str):
+    from .auth import User
+    for uid, c in _codes(session).items():
+        if hmac.compare_digest(c, code):
+            u = session.get(User, uid)
+            return u if u is not None and u.active else None
+    return None
+
+
+class IntakeOut(s.BaseModel):
+    link: str | None = s.Field(description="Personal intake link (intake port); None when DOCS_INTAKE_URL is not set")
+    code: str
+    mail_domain: str = ""
+
+
+@command("intake.my_link", "My personal intake link (upload only) and mail-in domain", input=s.Empty, output=IntakeOut,
+         method="GET", path="/intake-link")
+def my_link(ctx: Context, p: s.Empty) -> IntakeOut:
+    import os
+    from .auth import seed
+    uid = ctx.user_id or seed(ctx.session).id
+    code = code_for(ctx.session, uid)
+    base = os.environ.get("DOCS_INTAKE_URL", "").rstrip("/")
+    return IntakeOut(link=f"{base}/i/{code}" if base else None, code=code, mail_domain=settings_of(ctx.session)["domain"])
+
+
+@command("intake.rotate", "Make a new intake link (the old one stops working)", input=s.Empty, output=IntakeOut,
+         method="POST", path="/intake-link", kind="write")
+def rotate(ctx: Context, p: s.Empty) -> IntakeOut:
+    from .auth import seed
+    if ctx.via == "mcp":
+        raise CommandError("Intake links are changed by people only.", 403)
+    code_for(ctx.session, ctx.user_id or seed(ctx.session).id, rotate=True)
+    return my_link(ctx, s.Empty())

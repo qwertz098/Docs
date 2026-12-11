@@ -315,7 +315,16 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                                                   space_id=b.space_id), "attachment"))
                     except CommandError as exc:
                         stats.errors.append(f"{subject}: {exc}")
+                from . import inbox
+                icfg = inbox.settings_of(ctx.session)
+                local = (inbox.addresses_for(icfg, msg) or [None])[0]
+                route = inbox.parse_local(ctx.session, local) if local else None
+                if route and not inbox.sender_allowed(icfg, route["user_id"], sender):
+                    route = None  # catch-all: unknown senders are filed plainly, the address decides nothing
                 for d, part in docs:
+                    if route:
+                        inbox.apply(ctx.session, d, route)
+                        d.fields = {**(d.fields or {}), "mail_to": local}
                     ctx.session.add(m.MailRef(document_id=d.id, mailbox_id=b.id, uid=uid, uid_validity=validity, message_id=message_id, part=part))
                     d.fields = {**(d.fields or {}), "mail_from": sender, "mail_subject": subject}
                     if b.sync_tags:
