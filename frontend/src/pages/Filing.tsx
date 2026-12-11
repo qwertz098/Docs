@@ -12,6 +12,7 @@ import { useBusy, useLoad } from '../lib/hooks'
 import { canEditShared, useMe } from '../lib/session'
 import { afterUndo, useHidden } from '../lib/toast'
 import { t, type Key } from '../i18n'
+import { useUnsaved } from '../lib/unsaved'
 
 type Tab = 'tags' | 'correspondents' | 'doc-types' | 'paper'
 const MATCHING: [string, Key][] = [['auto', 'mAuto'], ['any', 'mAny'], ['all', 'mAll'], ['exact', 'mExact'], ['regex', 'mRegex'], ['none', 'mNone']]
@@ -37,6 +38,7 @@ function TagRow({ tag, onSaved, all, edit }: { tag: Tag; onSaved: () => void; al
   const [x, setX] = useState(tag)
   const [busy, run] = useBusy()
   const dirty = JSON.stringify(x) !== JSON.stringify(tag)
+  useUnsaved(dirty)
   const label = tagLabel(tag)
   return (
     <div className="row list-row">
@@ -58,6 +60,7 @@ function NamedRow({ kind, item, all, onSaved, edit }: { kind: Tab; item: Named; 
   const [x, setX] = useState(item)
   const [busy, run] = useBusy()
   const dirty = JSON.stringify(x) !== JSON.stringify(item)
+  useUnsaved(dirty)
   return (
     <div className="row list-row">
       <input className="field" style={{ width: 220 }} value={x.name} disabled={!edit} onChange={e => setX({ ...x, name: e.target.value })} aria-label={t('name')} />

@@ -13,6 +13,7 @@ import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { toast, toastError } from '../lib/toast'
 import { fmtBytes, t } from '../i18n'
 import { PaymentBox } from './Payment'
+import { differs, useUnsaved } from '../lib/unsaved'
 
 const formOf = (doc: DocDetail): Record<string, string> => ({
   title: doc.title, correspondent: doc.correspondent ?? '', doc_type: doc.doc_type ?? '', doc_date: doc.doc_date ?? '', amount: editAmount(doc.amount),
@@ -44,6 +45,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
     api.audit(initial.id).then(r => setHistory(r.items)).catch(() => undefined)
   }, [initial.id])
   const amountBad = Number.isNaN(parseAmount(form.amount ?? ''))
+  useUnsaved(differs(form, formOf(d)))
   const set = (x: DocDetail, refill = false) => { setD(x); if (refill) setForm(formOf(x)) }
   const save = () => run(async () => {
     const body: Record<string, unknown> = { title: form.title, correspondent: form.correspondent, doc_type: form.doc_type, note: form.note }

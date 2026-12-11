@@ -14,6 +14,7 @@ import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { afterUndo, useHidden } from '../lib/toast'
 import { t, type Key } from '../i18n'
 import { AccountForm, Bookings, StatementImport, Transfers, type Account } from './Accounts'
+import { differs, useUnsaved } from '../lib/unsaved'
 
 type Value = { id: string; at: string; label: string; value: number; state: string; document_id?: string | null }
 type Contract = { id: string; kind: string; name: string; provider?: string | null; number?: string | null; iban?: string | null; account_id?: string | null
@@ -53,6 +54,8 @@ function Chart({ values, height = 140, mini = false }: { values: Value[]; height
 
 function ContractForm({ c, onSaved, onCancel }: { c: Partial<Contract>; onSaved: () => void; onCancel: () => void }) {
   const [x, setX] = useState<Partial<Contract> & { amountText?: string }>({ kind: 'insurance', ...c, amountText: c.amount != null ? String(c.amount) : '' })
+  const [start] = useState(x)
+  useUnsaved(differs(x, start))
   const [busy, run] = useBusy()
   const amount = parseAmount(x.amountText ?? '')
   const f = (k: keyof Contract, label: string, type = 'text') => (

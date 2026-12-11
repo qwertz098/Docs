@@ -51,6 +51,8 @@ h2 { font-size: 18px; font-weight: 600; margin: 0; }
 .app.narrow .side-toggle { justify-content: center; padding: 0; }
 .side a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .badge { background: var(--accent); color: var(--on-accent); border-radius: 10px; padding: 0 8px; font-size: 12px; font-weight: 600; }
+.badge.warn-badge { background: #8A5200; color: #fff; }
+@media (prefers-color-scheme: dark) { .badge.warn-badge { background: var(--warn); color: #12161D; } }
 .sysinfo a { display: inline; height: auto; padding: 0; }
 .sysinfo { padding: 12px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
 .warn { color: var(--warn); }
@@ -430,6 +432,10 @@ dialog.gate .auth-card { margin: 0; border: 0; padding: 0; }
   .btn.icon { height: 44px; }
   .fact-edit { padding: 10px 12px; }
   .bottom a, .bottom .more-btn { min-height: 48px; justify-content: center; }
+  .btn.icon { min-width: 44px; }
+  .page-tools { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+  .side-bottom button, .side-toggle, label.check, .sheet-handle, summary { min-height: 44px; }
+  label.check input[type=checkbox], label.row input[type=checkbox] { width: 22px; height: 22px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

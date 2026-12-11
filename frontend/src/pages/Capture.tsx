@@ -285,7 +285,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
                       <figcaption className="page-tools">
                         <button className="btn icon" onClick={() => setEditing(p.id)} title={t('adjustCorners')} aria-label={`${t('adjustCorners')} (${t('page', i + 1)})`}>⌗</button>
                         <button className="btn icon" onClick={() => update(p.id, { turns: p.turns + 1 })} title={t('rotate')} aria-label={`${t('rotate')} (${t('page', i + 1)})`}>⟳</button>
-                        <button className="btn icon" disabled={i === 0} onClick={() => move(i, -1)} title={t('moveUp')} aria-label={`${t('moveUp')} (${t('page', i + 1)})`}>←</button>
+                        <button className="btn icon" disabled={i === 0} onClick={() => move(i, -1)} title={t('rvMoveEarlier')} aria-label={`${t('rvMoveEarlier')} (${t('page', i + 1)})`}>←</button>
                         <button className="btn icon" onClick={() => setPages(l => l.filter(x => x.id !== p.id))} title={t('remove')} aria-label={`${t('remove')} (${t('page', i + 1)})`}>×</button>
                       </figcaption>
                     </figure>

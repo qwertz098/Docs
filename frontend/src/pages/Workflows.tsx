@@ -9,6 +9,7 @@ import { useBusy, useLoad } from '../lib/hooks'
 import { canEditShared, useMe } from '../lib/session'
 import { afterUndo, useHidden } from '../lib/toast'
 import { getLang, t, type Key } from '../i18n'
+import { differs, useUnsaved } from '../lib/unsaved'
 
 const TRIGGERS = ['added', 'filed', 'tagged', 'date', 'schedule', 'button']
 const OPS = ['is', 'is_not', 'has', 'has_not', 'contains', 'gt', 'lt', 'set', 'unset']
@@ -82,6 +83,7 @@ function WorkflowCard({ wf, onSaved, edit, onDiscard }: { wf: Workflow; onSaved:
   const [w, setW] = useState(wf)
   const [busy, run] = useBusy()
   const dirty = JSON.stringify(w) !== JSON.stringify(wf) || !wf.id
+  useUnsaved(differs(w, wf))
   const setCond = (i: number, c: Cond | null) => setW({ ...w, conditions: c ? w.conditions.map((x, j) => (j === i ? c : x)) : w.conditions.filter((_, j) => j !== i) })
   const setAct = (i: number, a: Action | null) => setW({ ...w, actions: a ? w.actions.map((x, j) => (j === i ? a : x)) : w.actions.filter((_, j) => j !== i) })
   const save = (x: Workflow) => run(async () => onSaved(await api.saveWorkflow(x)), t('saved'))
