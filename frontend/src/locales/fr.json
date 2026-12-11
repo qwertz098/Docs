@@ -103,6 +103,7 @@
   "processing": "Traitement…",
   "queued": "Pas de réseau : enregistré sur l’appareil, l’envoi se fera automatiquement.",
   "queueWaiting": "{0, plural, one {# numérisation attend le réseau} other {# numérisations attendent le réseau}}",
+  "queueRefused": "{0, plural, one {# numérisation refusée – à vérifier} other {# numérisations refusées – à vérifier}}",
   "sent": "Enregistré.",
   "info": "Système",
   "ocrEngine": "Reconnaissance de texte",

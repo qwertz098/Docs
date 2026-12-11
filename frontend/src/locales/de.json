@@ -103,6 +103,7 @@
   "processing": "Wird verarbeitet…",
   "queued": "Kein Netz: auf dem Gerät gespeichert, geht automatisch hoch.",
   "queueWaiting": "{0, plural, one {# Scan wartet auf Netz} other {# Scans warten auf Netz}}",
+  "queueRefused": "{0, plural, one {# Scan abgelehnt – bitte prüfen} other {# Scans abgelehnt – bitte prüfen}}",
   "sent": "Auf dem Stapel.",
   "info": "System",
   "ocrEngine": "Texterkennung",

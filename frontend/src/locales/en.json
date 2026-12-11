@@ -103,6 +103,7 @@
   "processing": "Processing…",
   "queued": "No network: saved on the device, it goes up automatically.",
   "queueWaiting": "{0, plural, one {# scan waiting for the network} other {# scans waiting for the network}}",
+  "queueRefused": "{0, plural, one {# scan refused – please check} other {# scans refused – please check}}",
   "sent": "Stored.",
   "info": "System",
   "ocrEngine": "Text recognition",

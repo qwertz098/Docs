@@ -103,6 +103,7 @@
   "processing": "正在处理…",
   "queued": "无网络：已保存在设备上，联网后自动上传。",
   "queueWaiting": "{0, plural, other {# 份扫描等待网络}}",
+  "queueRefused": "{0, plural, other {# 份扫描被拒绝 – 请检查}}",
   "sent": "已保存。",
   "info": "系统",
   "ocrEngine": "文字识别",

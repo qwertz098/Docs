@@ -5,7 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate, useSearchParams, Navigate } from 'react-router-dom'
 import { api, type Info } from './api'
 import { fmtBytes, t, useLang, type Key } from './i18n'
-import { flush, rememberedIntake, rememberIntake, useFallbackState, usePending } from './capture/queue'
+import { flush, rememberedIntake, rememberIntake, useFallbackState, usePending, permanent } from './capture/queue'
 import { ApiError, http } from './lib/http'
 import { changed, useChanged } from './lib/events'
 import { useStored } from './lib/hooks'
@@ -180,6 +180,9 @@ function Shell() {
   useLang()  // a new language re-renders everything; nothing is remounted, so open input stays
   const info = useInfo()
   const waiting = usePending()
+  // Scans the server refused for good wait for the person, not for the network: say so.
+  const refused = waiting.filter(p => permanent(p.status)).length
+  const waitLabel = refused ? t('queueRefused', refused) + (waiting.length > refused ? ' · ' + t('queueWaiting', waiting.length - refused) : '') : t('queueWaiting', waiting.length)
   const nav = useNavigate()
   const here = useLocation().pathname
   const [more, setMore] = useState(false)
@@ -262,7 +265,7 @@ function Shell() {
             {!!c.quarantine && <div className="warn">{t('quarantineCount', c.quarantine)}</div>}
             <div><a href="/docs" target="_blank" rel="noreferrer">{t('api')}</a> · v{info.version}</div>
           </>}
-          {waiting.length > 0 && !narrow && <NavLink to="/scan" className="warn">{t('queueWaiting', waiting.length)}</NavLink>}
+          {waiting.length > 0 && !narrow && <NavLink to="/scan" className="warn">{waitLabel}</NavLink>}
         </div>
         <button type="button" className="side-toggle" aria-label={narrow ? t('sideExpand') : t('sideCollapse')} title={narrow ? t('sideExpand') : t('sideCollapse')} onClick={() => setNarrow(!narrow)}>
           <Icon d={narrow ? ICON.expand : ICON.collapse} size={21} /><span className="label">{t('sideCollapse')}</span>
@@ -295,7 +298,7 @@ function Shell() {
       <nav className="bottom" aria-label={t('phoneMenu')}>
         <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.stack} />{t('stack')}</NavLink>
         <NavLink to="/documents" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.documents} />{t('documents')}</NavLink>
-        <NavLink to="/scan" className="scan" aria-label={waiting.length ? `${t('scan')} · ${t('queueWaiting', waiting.length)}` : t('scan')}>
+        <NavLink to="/scan" className="scan" aria-label={waiting.length ? `${t('scan')} · ${waitLabel}` : t('scan')}>
           <Icon d={ICON.scan} />{waiting.length > 0 && <b className="badge scan-badge" aria-hidden="true">{waiting.length}</b>}
         </NavLink>
         <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.tasks} />{t('tasks')}</NavLink>
@@ -312,7 +315,7 @@ function Shell() {
               <input type="file" multiple className="sr-only" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; setMore(false); uploadFiles(f) }} />
             </label>
             {waiting.length > 0 && (
-              <button type="button" className="sheet-item warn" onClick={() => { setMore(false); nav('/scan') }}><Icon d={ICON.waiting} /><span>{t('queueWaiting', waiting.length)}</span></button>
+              <button type="button" className="sheet-item warn" onClick={() => { setMore(false); nav('/scan') }}><Icon d={ICON.waiting} /><span>{waitLabel}</span></button>
             )}
           </nav>
         </Dialog>

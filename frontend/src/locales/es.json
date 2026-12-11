@@ -103,6 +103,7 @@
   "processing": "Procesando…",
   "queued": "Sin red: guardado en el dispositivo, se subirá automáticamente.",
   "queueWaiting": "{0, plural, one {# escaneo esperando la red} other {# escaneos esperando la red}}",
+  "queueRefused": "{0, plural, one {# escaneo rechazado – revísalo} other {# escaneos rechazados – revísalos}}",
   "sent": "Guardado.",
   "info": "Sistema",
   "ocrEngine": "Reconocimiento de texto",

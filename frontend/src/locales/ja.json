@@ -103,6 +103,7 @@
   "processing": "処理中…",
   "queued": "ネットワークに接続されていません。端末に保存し、接続後に自動でアップロードします。",
   "queueWaiting": "{0, plural, other {# 件のスキャンがネットワーク待ち}}",
+  "queueRefused": "{0, plural, other {# 件のスキャンが拒否されました – 確認してください}}",
   "sent": "保存しました。",
   "info": "システム",
   "ocrEngine": "文字認識",

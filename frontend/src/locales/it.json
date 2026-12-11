@@ -103,6 +103,7 @@
   "processing": "Elaborazione…",
   "queued": "Nessuna rete: salvato sul dispositivo, verrà caricato automaticamente.",
   "queueWaiting": "{0, plural, one {# scansione in attesa della rete} other {# scansioni in attesa della rete}}",
+  "queueRefused": "{0, plural, one {# scansione rifiutata – da controllare} other {# scansioni rifiutate – da controllare}}",
   "sent": "Salvato.",
   "info": "Sistema",
   "ocrEngine": "Riconoscimento del testo",
