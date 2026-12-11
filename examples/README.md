@@ -30,7 +30,9 @@ docker compose up -d
   `DOCS_INSECURE_COOKIE=1` allows sign-in over plain http (password and session readable on the way).
 - **On the internet only behind Authelia.** The public site (`DOCS_PUBLIC_SITE=on`) refuses every request unless
   `DOCS_FORWARD_AUTH` names the sign-in service. People are managed in Docs, which writes Authelia's user file; the
-  first administrator comes from `DOCS_ADMIN_LOGIN`, `DOCS_ADMIN_PASSWORD` and `DOCS_ADMIN_EMAIL`. Authentik (as in
+  first administrator comes from `DOCS_ADMIN_LOGIN`, `DOCS_ADMIN_PASSWORD` and `DOCS_ADMIN_EMAIL`. Set
+  `DOCS_PROXY_SECRET` (`openssl rand -hex 32`): only the sign-in step of Caddy or NPM sends it, and without it Docs
+  does not start. Give Authelia a cookie domain of its own (`docs.example.com`, portal `auth.docs.example.com`). Authentik (as in
   the Werkbank) works the same way with `DOCS_FORWARD_AUTH=authentik` and `DOCS_AUTH_PROXY=external`.
 - **The intake port stays outside the sign-in service**: the personal code in the link is the key.
 - **Nginx Proxy Manager** instead of Caddy: its admin UI is on 127.0.0.1:81, and its first sign-in
