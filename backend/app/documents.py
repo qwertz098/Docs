@@ -2,6 +2,7 @@
 output shapes of a document and the rights check of one (`_doc`)."""
 import base64
 import re
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -29,7 +30,14 @@ def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
                              created_at=d.created_at, deleted_at=d.deleted_at)
 
 
+# False while a batch (batch.py) runs the single-document commands: nobody reads their answers, so the full document
+# (tags, files, text) is not built for each of them.
+ANSWER: ContextVar[bool] = ContextVar("docs_document_answer", default=True)
+
+
 def detail(d: m.Document) -> s.DocumentDetail:
+    if not ANSWER.get():
+        return s.DocumentDetail.model_construct(id=d.id, title=d.title, status=d.status, created_at=d.created_at, source=d.source)
     base = summary(d).model_dump()
     files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at)

@@ -586,7 +586,9 @@ def _run(ctx: Context, b: Batch) -> list[BatchDoc]:
     from . import auditlog, learned, routing, search
     from .auditlog import audit
     prepared = _prepare(ctx, list(b.actions or []), allow_workflow=b.command == "workflow.apply_existing")
+    from .documents import ANSWER
     marks = (auditlog.BATCH.set({"id": b.id}), learned.COUNTED.set(set()), search.DEFER.set({}))
+    mark_answer = ANSWER.set(False)
     steps: dict = {}
     mark_steps = routing.BATCH_STEPS.set(steps)
     ctx.session.info["granted"] = {}
@@ -647,6 +649,7 @@ def _run(ctx: Context, b: Batch) -> list[BatchDoc]:
         auditlog.BATCH.reset(marks[0])
         learned.COUNTED.reset(marks[1])
         search.DEFER.reset(marks[2])
+        ANSWER.reset(mark_answer)
         routing.BATCH_STEPS.reset(mark_steps)
         ctx.session.info.pop("granted", None)
     return items
@@ -676,12 +679,13 @@ def _undo(ctx: Context, b: Batch, dry: bool) -> BatchOut:
     items: list[BatchDoc] = []
     marks = (auditlog.BATCH.set({"id": b.id, "undo": True}), learned.COUNTED.set("off"), search.DEFER.set({}))
     try:
+        loud: dict[tuple[str | None, str], list[str]] = {}
         for start in range(0, len(rows), 200):
             part = rows[start:start + 200]
             docs = _load(ctx.session, [r.document_id for r in part])
             for it in part:
                 d = docs.get(it.document_id)
-                outcome = _undo_one(ctx, b, it, d, rights, dry)
+                outcome = _undo_one(ctx, b, it, d, rights, dry, loud)
                 bucket = "change" if outcome == "undone" else "same" if outcome == "same" else "skip"
                 c[bucket] += 1
                 if bucket == "skip":
@@ -690,6 +694,9 @@ def _undo(ctx: Context, b: Batch, dry: bool) -> BatchOut:
                     items.append(BatchDoc(id=it.document_id, title=d.title if d is not None and rights.reads(d) else None, outcome=outcome,
                                           reason=None if outcome in ("undone", "same") else outcome))
             if not dry:
+                for (space_id, key), doc_ids in loud.items():
+                    learned.unhush(ctx.session, space_id, key, doc_ids, force=True)
+                loud.clear()
                 search.flush(ctx.session)
                 ctx.session.commit()
         if dry:
@@ -710,9 +717,10 @@ def _undo(ctx: Context, b: Batch, dry: bool) -> BatchOut:
     return out
 
 
-def _undo_one(ctx: Context, b: Batch, it: BatchItem, d: m.Document | None, rights: _Rights, dry: bool) -> str:
-    """undone | same (nothing to take back) | changed_since | no_right | not_found"""
-    from . import learned, objects, routing, search
+def _undo_one(ctx: Context, b: Batch, it: BatchItem, d: m.Document | None, rights: _Rights, dry: bool, loud: dict) -> str:
+    """undone | same (nothing to take back) | changed_since | no_right | not_found. `loud` collects the documents that
+    no longer carry an entry the batch had set quietly (learned.quiet), cleared once per chunk."""
+    from . import objects, routing, search
     from .auditlog import audit
     from .masterdata import forget_pool
     if it.outcome != "change" or not it.before or not it.after or it.undo == "undone":
@@ -747,7 +755,7 @@ def _undo_one(ctx: Context, b: Batch, it: BatchItem, d: m.Document | None, right
         ctx.session.flush()
         ctx.session.expire(d, ["tags"])
         for t in gone:
-            learned.unhush(ctx.session, d.space_id, f"tag:{t}", [d.id], force=True)
+            loud.setdefault((d.space_id, f"tag:{t}"), []).append(d.id)
         from . import mail
         mail.push_tags(ctx.session, d, [names[t] for t in back if t in names], [names[t] for t in gone if t in names])
         audit(ctx.session, ctx.actor, "tag", d.id, {"add": [names[t] for t in back if t in names], "remove": [names[t] for t in gone if t in names]})
@@ -756,10 +764,10 @@ def _undo_one(ctx: Context, b: Batch, it: BatchItem, d: m.Document | None, right
         for k in plain:
             v = before.get(k)
             if k == "doc_type":
-                learned.unhush(ctx.session, d.space_id, f"doc_type:{after.get(k)}", [d.id], force=True)
+                loud.setdefault((d.space_id, f"doc_type:{after.get(k)}"), []).append(d.id)
                 d.doc_type_id = v
             elif k == "correspondent":
-                learned.unhush(ctx.session, d.space_id, f"correspondent:{after.get(k)}", [d.id], force=True)
+                loud.setdefault((d.space_id, f"correspondent:{after.get(k)}"), []).append(d.id)
                 d.correspondent_id = v
             elif k in ("due_date", "doc_date"):
                 setattr(d, k, date.fromisoformat(v) if v else None)
