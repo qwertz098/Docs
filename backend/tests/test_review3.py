@@ -141,10 +141,10 @@ def test_m3_someone_elses_address_is_never_taken_over(client, monkeypatch, peopl
     login(client, "me")
     assert client.get(f"{API}/inbox").json()["pending"] == {people["anna"]: ["anna@example.org"], people["bob"]: ["anna@example.org"]}
     assert client.post(f"{API}/inbox/own/approve", json={"user_id": people["anna"], "address": "anna@example.org"}).status_code == 200
-    # the administrator sees the conflict when approving bob's; dropping it works
+    # fourth review: confirmed for anna, the address leaves bob's pending list (nothing left to approve there)
+    assert client.get(f"{API}/inbox").json()["pending"] == {}
     r = client.post(f"{API}/inbox/own/approve", json={"user_id": people["bob"], "address": "anna@example.org"})
-    assert r.status_code == 409 and r.json()["code"] == "own_address_taken"
-    assert client.post(f"{API}/inbox/own/approve", json={"user_id": people["bob"], "address": "anna@example.org", "accept": False}).json()["pending"] == []
+    assert r.status_code == 404
     assert _person_of("anna@example.org") == "anna"
     # approving is for administrators only
     login(client, "anna")

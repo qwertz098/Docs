@@ -67,6 +67,15 @@ def account_mails(session) -> dict[str, str]:
     return {u.email.strip().lower(): u.id for u in session.scalars(select(User).where(User.email.is_not(None))) if (u.email or "").strip()}
 
 
+def _drop_from_others(cfg: dict, addresses, uid: str) -> None:
+    """Addresses that just became `uid`'s own are no longer waiting for anybody else (fourth review): the other people's
+    pending lists forget them at this moment. (An address added later by someone else still waits, never confirmable,
+    so the answer never tells whose an address is – third review M3.)"""
+    gone = {a.strip().lower() for a in addresses}
+    cfg["pending"] = {k: kept for k, lst in (cfg.get("pending") or {}).items()
+                      if (kept := [a for a in lst if k == uid or a.lower() not in gone])}
+
+
 def _store(session, cfg: dict) -> None:
     value = {k: cfg[k] for k in ("domain", "require_sender", "shared_addresses", "own", "allowed", "pending", "secret")}
     row = session.get(m.Setting, "inbox")
@@ -649,6 +658,11 @@ def save_settings(ctx: Context, p: InboxSettings) -> InboxSettings:
                                    "person.", 409, code="own_address_taken")
             seen[a] = uid
     pending = {uid: [a for a in lst if a not in own.get(uid, [])] for uid, lst in (cfg.get("pending") or {}).items()}
+    before = cfg.get("own") or {}
+    for uid, lst in own.items():
+        tmp = {"pending": pending}
+        _drop_from_others(tmp, set(lst) - set(before.get(uid, [])), uid)
+        pending = tmp["pending"]
     cfg.update(domain=dom, require_sender=p.require_sender, shared_addresses=shared, own=own, allowed=allowed,
                pending={k: v for k, v in pending.items() if v})
     _store(ctx.session, cfg)
@@ -684,6 +698,8 @@ def save_senders(ctx: Context, p: SendersIn) -> SendersOut:
                 _send_confirmation(ctx.session, uid, a)
     cfg["own"] = {**(cfg.get("own") or {}), uid: own}
     cfg["pending"] = {k: v for k, v in {**(cfg.get("pending") or {}), uid: pending}.items() if v}
+    if trusted:
+        _drop_from_others(cfg, set(own) - had, uid)
     cfg["allowed"] = {**(cfg.get("allowed") or {}), uid: _clean_allowed(p.allowed)}
     _store(ctx.session, cfg)
     audit(ctx.session, ctx.actor, "inbox_senders", None, {"user": uid, "own": len(own), "pending": len(pending),
@@ -706,6 +722,7 @@ def confirm_own(ctx: Context, p: ConfirmIn) -> SendersOut:
         raise CommandError("This confirmation link is not valid (any more), or it was made for someone else.", 400, code="confirm_invalid")
     cfg["own"] = {**(cfg.get("own") or {}), me: sorted({*(cfg.get("own") or {}).get(me, []), hit})}
     cfg["pending"] = {k: v for k, v in {**(cfg.get("pending") or {}), me: [a for a in pending if a != hit]}.items() if v}
+    _drop_from_others(cfg, [hit], me)
     _store(ctx.session, cfg)
     audit(ctx.session, ctx.actor, "inbox_own_confirmed", None, {"user": me, "by": "mail"})
     return SendersOut(user_id=me, own=cfg["own"][me], allowed=(cfg.get("allowed") or {}).get(me, []), pending=cfg["pending"].get(me, []),
@@ -725,6 +742,8 @@ def approve_own(ctx: Context, p: ApproveIn) -> SendersOut:
         _check_unique(ctx.session, cfg, p.user_id, [a])
         cfg["own"] = {**(cfg.get("own") or {}), p.user_id: sorted({*(cfg.get("own") or {}).get(p.user_id, []), a})}
     cfg["pending"] = {k: v for k, v in {**(cfg.get("pending") or {}), p.user_id: [x for x in pending if x != a]}.items() if v}
+    if p.accept:
+        _drop_from_others(cfg, [a], p.user_id)
     _store(ctx.session, cfg)
     audit(ctx.session, ctx.actor, "inbox_own_approved" if p.accept else "inbox_own_dropped", None, {"user": p.user_id})
     return SendersOut(user_id=p.user_id, own=(cfg.get("own") or {}).get(p.user_id, []), allowed=(cfg.get("allowed") or {}).get(p.user_id, []),
