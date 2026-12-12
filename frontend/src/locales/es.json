@@ -620,6 +620,8 @@
   "prop_member": "Dar a {0} acceso «{1}» al espacio {2}",
   "prop_user": "Cambiar la persona {0}: {1}",
   "prop_release": "Liberar «{0}» de la cuarentena",
+  "prop_retention": "Corregir la fecha de destrucción de {0}: {1} (motivo: {2})",
+  "propNoDestroyDate": "ninguna (conservar el papel)",
   "prop_other": "Ejecutar {0}: {1}",
   "quarantine": "Cuarentena",
   "quarantineCount": "{0, plural, one {# archivo en cuarentena} other {# archivos en cuarentena}}",

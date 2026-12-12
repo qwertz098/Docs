@@ -620,6 +620,8 @@
   "prop_member": "授予 {0} 对空间 {2} 的“{1}”权限",
   "prop_user": "修改人员 {0}：{1}",
   "prop_release": "将“{0}”从隔离区释放",
+  "prop_retention": "更正{0}的销毁日期：{1}（理由：{2}）",
+  "propNoDestroyDate": "无（保留纸质原件）",
   "prop_other": "执行 {0}：{1}",
   "quarantine": "隔离区",
   "quarantineCount": "{0, plural, other {隔离区中有 # 个文件}}",

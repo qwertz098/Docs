@@ -620,6 +620,8 @@
   "prop_member": "{0} にスペース {2} への「{1}」権限を与える",
   "prop_user": "人 {0} を変更: {1}",
   "prop_release": "「{0}」を隔離から解放する",
+  "prop_retention": "{0} の廃棄日を訂正: {1}（理由: {2}）",
+  "propNoDestroyDate": "なし（紙を保管）",
   "prop_other": "{0} を実行: {1}",
   "quarantine": "隔離",
   "quarantineCount": "{0, plural, other {隔離中のファイル # 件}}",

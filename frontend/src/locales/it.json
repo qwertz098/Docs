@@ -620,6 +620,8 @@
   "prop_member": "Dare a {0} accesso «{1}» allo spazio {2}",
   "prop_user": "Modificare la persona {0}: {1}",
   "prop_release": "Rilasciare «{0}» dalla quarantena",
+  "prop_retention": "Correggere la data di distruzione di {0}: {1} (motivo: {2})",
+  "propNoDestroyDate": "nessuna (tenere la carta)",
   "prop_other": "Eseguire {0}: {1}",
   "quarantine": "Quarantena",
   "quarantineCount": "{0, plural, one {# file in quarantena} other {# file in quarantena}}",

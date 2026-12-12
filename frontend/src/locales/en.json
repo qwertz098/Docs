@@ -620,6 +620,8 @@
   "prop_member": "Give {0} access “{1}” to the space {2}",
   "prop_user": "Change the person {0}: {1}",
   "prop_release": "Release “{0}” from quarantine",
+  "prop_retention": "Correct the destroy date of {0}: {1} (reason: {2})",
+  "propNoDestroyDate": "none (keep the paper)",
   "prop_other": "Run {0}: {1}",
   "quarantine": "Quarantine",
   "quarantineCount": "{0, plural, one {# file in quarantine} other {# files in quarantine}}",
