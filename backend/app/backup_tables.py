@@ -8,10 +8,10 @@ installation's key (`DOCS_SECRET_KEY` or `<data>/secret.key`, never in a set); a
 (tokens, push subscriptions, webhook addresses) is encrypted with the same key here. Without that key a restore brings
 back everything else; those secrets have to be entered again.
 
-Left out on purpose (EXCLUDED): sign-in sessions and agent tokens, failed sign-in counters, sessions of the sign-in
-service, the schema version table (a restore makes its own), derived data (stored files other than the originals –
-the originals are in `documents[].files`; text pieces with their embeddings, rebuilt), and settings that are tokens or
-running state (EXCLUDED_SETTINGS)."""
+Left out on purpose (EXCLUDED): sign-in sessions and agent tokens, connected desktop apps (device tokens), failed
+sign-in counters, sessions of the sign-in service, the schema version table (a restore makes its own), derived data
+(stored files other than the originals – the originals are in `documents[].files`; text pieces with their embeddings,
+rebuilt), and settings that are tokens or running state (EXCLUDED_SETTINGS)."""
 import base64
 import json
 import logging
@@ -25,6 +25,7 @@ log = logging.getLogger("docs.backup")
 
 EXCLUDED = {
     "auth_session": "sign-in sessions and agent tokens: never restored as valid",
+    "device": "connected desktop apps (device tokens): never restored as valid, the app is connected anew",
     "login_throttle": "failed sign-in counters",
     "proxy_seen": "sessions of the sign-in service in front",
     "schema_migration": "schema versions: the restoring installation keeps its own",
@@ -39,7 +40,7 @@ ENCRYPTED_JSON = {("notify_channel", "config")}
 
 
 def _models() -> None:
-    from . import auth, banking, contracts, models, notify, routing, sources, workflows  # noqa: F401  (register tables)
+    from . import auth, banking, contracts, devices, models, notify, reminders, reply, routing, sources, workflows  # noqa: F401  (register tables)
 
 
 def tables():

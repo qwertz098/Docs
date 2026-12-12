@@ -155,3 +155,48 @@ def test_names_docs_gives_shared_and_dropped_files_are_in_the_persons_language(c
     login(client, "anna")
     client.post("/share", files={"files": ("c.pdf", pdf_with_text("partagé"), "application/pdf")}, follow_redirects=False)
     assert fallbacks == ["geteilt", "Datei", "partagé"]
+
+
+def test_a_backup_holds_no_device_token_and_the_round_two_tables(client, people, monkeypatch, tmp_path):
+    """Connected desktop apps are never restored as valid (decision „Mit ins backup“: sessions and device tokens are
+    not); reminders, reply links and letterheads are in the readable set."""
+    import json
+    login(client, "anna")
+    doc = _letter(client)
+    assert client.post(f"{API}/reminders", json={"document_id": doc["id"], "day": date.today().isoformat()}).status_code == 200
+    connect(client, "anna")
+    monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))
+    login(client, "me")
+    root = tmp_path / "backups" / client.post(f"{API}/backups", json={"label": ""}).json()["name"]
+    tables = json.loads((root / "docs.json").read_text())["tables"]
+    assert "device" not in tables and not (root / "data" / "device.json").exists()
+    assert tables["reminder"] == 1 and "document_link" in tables
+    assert "dsk_" not in "".join(p.read_text(errors="ignore") for p in root.rglob("*.json"))
+
+
+def test_a_database_of_the_baseline_gets_the_round_two_schema(tmp_path):
+    """A database at schema version 1 made before sharing, replies, Microsoft 365 and the desktop app: the new tables
+    and nullable columns arrive through the migration's additive part, without a numbered step, and data stays."""
+    from sqlalchemy import inspect, text
+    from conftest import database_url
+    from app import db, main  # noqa: F401  (main imports every module: all tables registered)
+    eng = db.make_engine(database_url(tmp_path))
+    assert db.migrate(eng) == [1]
+    new_tables = ("device", "reminder", "document_link")
+    new_columns = (("app_user", "lang"), ("contract", "remind_to"), ("mailbox", "kind"), ("mailbox", "m365"), ("source", "m365"))
+    with eng.begin() as c:
+        for t in new_tables:
+            c.execute(text(f'DROP TABLE "{t}"'))
+        for t, col in new_columns:
+            c.execute(text(f'ALTER TABLE "{t}" DROP COLUMN "{col}"'))
+        c.execute(text("INSERT INTO setting (key, value, active) VALUES ('kept', '{\"a\": 1}', :t)"), {"t": True})
+    insp = inspect(eng)
+    assert not any(insp.has_table(t) for t in new_tables)
+    assert db.migrate(eng) == [] and db.schema_version(eng) == 1
+    insp = inspect(eng)
+    assert all(insp.has_table(t) for t in new_tables)
+    for t, col in new_columns:
+        assert col in {x["name"] for x in insp.get_columns(t)}, (t, col)
+    with eng.connect() as c:
+        assert c.execute(text("SELECT key FROM setting")).scalar() == "kept"
+    eng.dispose()
