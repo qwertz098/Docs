@@ -1064,7 +1064,7 @@
   "obPerM2": "per m²",
   "obPer100km": "per 100 km",
   "obKm": "Chilometri percorsi",
-  "obMixedCurrencies": "I costi in più valute vengono sommati così come sono.",
+  "obMixedCurrencies": "I costi in una valuta diversa da {0} non vengono sommati ai totali: ogni valuta ha il proprio totale.",
   "obAreaMissing": "Inserisci la superficie abitabile per vedere i costi per m².",
   "obKmMissing": "I costi per 100 km richiedono letture del contachilometri: le fatture dell’officina di solito le riportano.",
   "obDocuments": "Documenti",

@@ -1064,7 +1064,7 @@
   "obPerM2": "por m²",
   "obPer100km": "por 100 km",
   "obKm": "Kilómetros recorridos",
-  "obMixedCurrencies": "Los costes en varias monedas se suman tal cual.",
+  "obMixedCurrencies": "Los costes en otra moneda distinta de {0} no se suman a los totales: cada moneda tiene su propio total.",
   "obAreaMissing": "Introduce la superficie para ver los costes por m².",
   "obKmMissing": "Los costes por 100 km necesitan lecturas del cuentakilómetros: las facturas del taller suelen indicarlas.",
   "obDocuments": "Documentos",

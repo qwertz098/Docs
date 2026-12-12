@@ -21,7 +21,7 @@ Ce sont des **propositions** : vérifiez-les sous *Coûts à confirmer*, corrige
 
 ## Coûts par année
 
-La page de l’objet affiche les coûts **par année et par catégorie** sous forme de tableau et de graphique, l’évolution par rapport à l’année précédente et – lorsque la référence est connue – les coûts **par m²** (surface habitable) ou **aux 100 km** (kilomètres parcourus dans l’année d’après les relevés). Un coût dont la période couvre deux années est réparti entre elles au prorata des jours. **CSV (tableau)** et **CSV (tous les coûts)** téléchargent les chiffres pour un tableur.
+La page de l’objet affiche les coûts **par année et par catégorie** sous forme de tableau et de graphique, l’évolution par rapport à l’année précédente et – lorsque la référence est connue – les coûts **par m²** (surface habitable) ou **aux 100 km** (kilomètres parcourus dans l’année d’après les relevés). Un coût dont la période couvre deux années est réparti entre elles au prorata des jours. **CSV (tableau)** et **CSV (tous les coûts)** téléchargent les chiffres pour un tableur. Les montants dans des devises différentes ne sont jamais additionnés : les totaux, par m² et par 100 km sont dans la devise de la plupart des coûts, et les coûts dans une autre devise ont leur propre total (aussi dans la liste des objets et dans le CSV).
 
 ## Apprendre les catégories
 

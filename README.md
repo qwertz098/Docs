@@ -73,7 +73,7 @@ repair/maintenance for a property; fuel/charging, insurance, vehicle tax, worksh
 parking/tolls, financing/leasing for a vehicle) and a vehicle's odometer reading – as proposals you confirm.
 Categories are learned per space like tags (Settings › Learned). The object page shows the costs per year and category
 as a table and a chart, the change to the year before, per m² (living area) or per 100 km (odometer readings), and
-exports them as CSV. Deliberately simple: no renting, no tenants – a landlord app or the ERP reads objects, their
+exports them as CSV; amounts in different currencies are never added up (each currency gets its own total). Deliberately simple: no renting, no tenants – a landlord app or the ERP reads objects, their
 documents and costs through the API and MCP.
 
 **Paying and bank files** – contracts and money belong to the ERP (decision of 2026-12-12); Docs keeps what belongs to

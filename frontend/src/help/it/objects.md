@@ -21,7 +21,7 @@ Sono **proposte**: controllale in *Costi da confermare*, correggi ciò che è sb
 
 ## Costi per anno
 
-La pagina dell’oggetto mostra i costi **per anno e categoria** in tabella e grafico, la variazione rispetto all’anno prima e – dove il riferimento è noto – i costi **per m²** (superficie abitabile) o **per 100 km** (chilometri percorsi nell’anno dalle letture del contachilometri). Un costo il cui periodo copre due anni viene ripartito tra essi in base ai giorni. **CSV (tabella)** e **CSV (tutti i costi)** scaricano le cifre per un foglio di calcolo.
+La pagina dell’oggetto mostra i costi **per anno e categoria** in tabella e grafico, la variazione rispetto all’anno prima e – dove il riferimento è noto – i costi **per m²** (superficie abitabile) o **per 100 km** (chilometri percorsi nell’anno dalle letture del contachilometri). Un costo il cui periodo copre due anni viene ripartito tra essi in base ai giorni. **CSV (tabella)** e **CSV (tutti i costi)** scaricano le cifre per un foglio di calcolo. Importi in valute diverse non vengono mai sommati: i totali, per m² e per 100 km sono nella valuta della maggior parte dei costi, e i costi in un’altra valuta hanno un proprio totale (anche nell’elenco degli oggetti e nel CSV).
 
 ## Imparare le categorie
 

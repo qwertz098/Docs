@@ -21,7 +21,7 @@ Son **propuestas**: revísalas en *Costes por confirmar*, corrige lo que esté m
 
 ## Costes por año
 
-La página del objeto muestra los costes **por año y categoría** como tabla y gráfico, el cambio respecto al año anterior y, cuando se conoce la referencia, los costes **por m²** (superficie) o **por 100 km** (kilómetros recorridos en el año según las lecturas del cuentakilómetros). Un coste cuyo periodo abarca dos años se reparte entre ellos por días. **CSV (tabla)** y **CSV (todos los costes)** descargan las cifras para una hoja de cálculo.
+La página del objeto muestra los costes **por año y categoría** como tabla y gráfico, el cambio respecto al año anterior y, cuando se conoce la referencia, los costes **por m²** (superficie) o **por 100 km** (kilómetros recorridos en el año según las lecturas del cuentakilómetros). Un coste cuyo periodo abarca dos años se reparte entre ellos por días. **CSV (tabla)** y **CSV (todos los costes)** descargan las cifras para una hoja de cálculo. Los importes en monedas distintas nunca se suman: los totales, por m² y por 100 km están en la moneda de la mayoría de los costes, y los costes en otra moneda tienen su propio total (también en la lista de objetos y en el CSV).
 
 ## Aprender las categorías
 

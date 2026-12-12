@@ -1064,7 +1064,7 @@
   "obPerM2": "每平方米",
   "obPer100km": "每 100 公里",
   "obKm": "行驶公里数",
-  "obMixedCurrencies": "多种货币的费用按原样相加。",
+  "obMixedCurrencies": "{0} 以外货币的费用不计入合计：每种货币单独合计。",
   "obAreaMissing": "填写居住面积即可查看每平方米费用。",
   "obKmMissing": "每 100 公里费用需要里程表读数：维修账单通常会写明。",
   "obDocuments": "文档",

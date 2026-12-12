@@ -1064,7 +1064,7 @@
   "obPerM2": "je m²",
   "obPer100km": "je 100 km",
   "obKm": "Gefahrene Kilometer",
-  "obMixedCurrencies": "Kosten in mehreren Währungen werden so addiert, wie sie sind.",
+  "obMixedCurrencies": "Kosten in einer anderen Währung als {0} werden nicht in die Summen addiert: jede Währung hat ihre eigene Summe.",
   "obAreaMissing": "Wohnfläche eintragen, um die Kosten je m² zu sehen.",
   "obKmMissing": "Kosten je 100 km brauchen Kilometerstände: Werkstattrechnungen nennen sie meist.",
   "obDocuments": "Dokumente",

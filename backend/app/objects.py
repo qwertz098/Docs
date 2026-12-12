@@ -338,39 +338,58 @@ def km_per_year(readings: list[tuple[date, int]]) -> dict[int, int]:
     return out
 
 
+def main_currency(rows: list[ObjectCost]) -> str | None:
+    """The currency most confirmed costs are in (ties: alphabetical); costs without a currency count as in it. Amounts
+    in different currencies are never added up (fifth review, 7): totals, per m² / per 100 km and the cards are in this
+    currency, costs in other currencies get totals of their own."""
+    from collections import Counter
+    n = Counter(c.currency for c in rows if c.state == "confirmed" and c.currency)
+    return sorted(n.items(), key=lambda cn: (-cn[1], cn[0]))[0][0] if n else None
+
+
+def _in(c: ObjectCost, currency: str | None) -> bool:
+    return not c.currency or c.currency == currency
+
+
 def table(session, obj: Obj, kind: ObjectKind, rows: list[ObjectCost]) -> dict:
     """{years: [...], categories: [...], values: {year: {category: amount}}, totals: {year: amount}, per_unit:
-    {year: amount per m² or per 100 km}, km: {year: km}, currency}. Only confirmed costs count."""
+    {year: amount per m² or per 100 km}, km: {year: km}, currency, others: {currency: {year: amount}}}. Only confirmed
+    costs count; values, totals and per_unit are in `currency` (main_currency), costs in another currency are not
+    added to them but totalled per currency in `others`."""
+    cur = main_currency(rows)
     values: dict[int, dict[str, Decimal]] = {}
-    currencies: set[str] = set()
+    others: dict[str, dict[int, Decimal]] = {}
     used: set[str] = set()
     for c in rows:
         if c.state != "confirmed":
             continue
+        if not _in(c, cur):
+            for y, v in _split(c).items():
+                others.setdefault(c.currency or "", {})[y] = others.get(c.currency or "", {}).get(y, Decimal(0)) + v
+            continue
         key = c.category or "other"
         used.add(key)
-        if c.currency:
-            currencies.add(c.currency)
         for y, v in _split(c).items():
             values.setdefault(y, {})
             values[y][key] = values[y].get(key, Decimal(0)) + v
     order = [c["key"] for c in _cats(kind)]
     cats = [k for k in order if k in used] + sorted(k for k in used if k not in order)
-    years = sorted(values, reverse=True)
-    totals = {y: sum(values[y].values(), Decimal(0)) for y in years}
+    years = sorted(set(values) | {y for o in others.values() for y in o}, reverse=True)
+    totals = {y: sum(values[y].values(), Decimal(0)) for y in sorted(values, reverse=True)}
     per_unit: dict[int, float] = {}
     km: dict[int, int] = {}
     if kind.reference == "area" and obj.area:
-        per_unit = {y: float((totals[y] / Decimal(obj.area)).quantize(Decimal("0.01"))) for y in years}
+        per_unit = {y: float((t / Decimal(obj.area)).quantize(Decimal("0.01"))) for y, t in totals.items()}
     if kind.reference == "odometer":
         readings = [(c.period_to or c.period_from, c.odometer) for c in rows if c.state == "confirmed" and c.odometer
                     and (c.period_to or c.period_from)]
         km = km_per_year(readings)  # type: ignore[arg-type]
-        per_unit = {y: float((totals[y] / km[y] * 100).quantize(Decimal("0.01"))) for y in years if km.get(y)}
+        per_unit = {y: float((t / km[y] * 100).quantize(Decimal("0.01"))) for y, t in totals.items() if km.get(y)}
     return {"years": years, "categories": cats,
-            "values": {str(y): {k: float(v) for k, v in values[y].items()} for y in years},
-            "totals": {str(y): float(totals[y]) for y in years}, "per_unit": {str(y): v for y, v in per_unit.items()},
-            "km": {str(y): v for y, v in km.items()}, "currency": sorted(currencies)[0] if len(currencies) == 1 else (None if not currencies else "mixed")}
+            "values": {str(y): {k: float(v) for k, v in values[y].items()} for y in totals},
+            "totals": {str(y): float(t) for y, t in totals.items()}, "per_unit": {str(y): v for y, v in per_unit.items()},
+            "km": {str(y): v for y, v in km.items()}, "currency": cur,
+            "others": {c: {str(y): float(v) for y, v in sorted(o.items(), reverse=True)} for c, o in sorted(others.items())}}
 
 
 # --- commands -------------------------------------------------------------------------------------------------------
@@ -449,8 +468,12 @@ class ObjectOut(s.BaseModel):
     tag: str | None = s.Field(None, description="The tag that bundles its documents")
     documents: int = 0
     proposed: int = s.Field(0, description="Costs read from documents, waiting to be confirmed")
+    currency: str | None = s.Field(None, description="The currency of this_year, last_year and the table's totals: the one most "
+                                                     "confirmed costs are in; costs in other currencies are never added to them")
     this_year: float | None = None
     last_year: float | None = None
+    this_year_others: dict[str, float] = s.Field({}, description="Costs of this year in other currencies, per currency")
+    last_year_others: dict[str, float] = s.Field({}, description="Costs of last year in other currencies, per currency")
     writable: bool = False
 
 
@@ -462,7 +485,8 @@ class ObjectDetail(ObjectOut):
     costs: list[CostOut]
     documents_list: list[s.DocumentSummary]
     table: dict = s.Field(description="Costs per year and category (confirmed only): years, categories, values, totals, per_unit "
-                                      "(per m² or per 100 km), km, currency")
+                                      "(per m² or per 100 km), km – all in `currency` –, and others: costs in other currencies, "
+                                      "totalled per currency and year (never added to the totals)")
 
 
 class CostIn(s.BaseModel):
@@ -559,9 +583,19 @@ def _get(ctx: Context, oid: str, write: bool = False) -> Obj:
     return o
 
 
-def _year_total(rows: list[ObjectCost], year: int) -> float | None:
-    vals = [v for c in rows if c.state == "confirmed" for y, v in _split(c).items() if y == year]
+def _year_total(rows: list[ObjectCost], year: int, currency: str | None) -> float | None:
+    vals = [v for c in rows if c.state == "confirmed" and _in(c, currency) for y, v in _split(c).items() if y == year]
     return float(sum(vals, Decimal(0))) if vals else None
+
+
+def _year_others(rows: list[ObjectCost], year: int, currency: str | None) -> dict[str, float]:
+    out: dict[str, Decimal] = {}
+    for c in rows:
+        if c.state == "confirmed" and not _in(c, currency):
+            for y, v in _split(c).items():
+                if y == year:
+                    out[c.currency or ""] = out.get(c.currency or "", Decimal(0)) + v
+    return {k: float(v) for k, v in sorted(out.items())}
 
 
 def _out(ctx: Context, o: Obj, docs: list[m.Document], rows: dict[str, ObjectCost]) -> dict:
@@ -570,11 +604,13 @@ def _out(ctx: Context, o: Obj, docs: list[m.Document], rows: dict[str, ObjectCos
     t = ctx.session.get(m.Tag, o.tag_id) if o.tag_id else None
     live = [rows[d.id] for d in docs if d.id in rows]
     y = date.today().year
+    cur = main_currency(live)
     return {"id": o.id, "name": o.name, "kind_id": o.kind_id, "kind": k.code if k else "", "kind_name": k.name if k else "",
             "reference": k.reference if k else None, "space_id": o.space_id, "address": o.address, "plate": o.plate,
             "area": float(o.area) if o.area is not None else None, "note": o.note, "tag_id": o.tag_id, "tag": t.name if t else None,
             "documents": len(docs), "proposed": sum(1 for c in live if c.state == "proposed"),
-            "this_year": _year_total(live, y), "last_year": _year_total(live, y - 1),
+            "currency": cur, "this_year": _year_total(live, y, cur), "last_year": _year_total(live, y - 1, cur),
+            "this_year_others": _year_others(live, y, cur), "last_year_others": _year_others(live, y - 1, cur),
             "writable": ctx.user_id is None or o.space_id in auth.writable(ctx.session, ctx.user_id)}
 
 
@@ -745,12 +781,15 @@ def export(ctx: Context, p: ExportIn) -> ExportOut:
     else:
         t = det.table
         years = [str(y) for y in t["years"]]
+        mark = f" {t['currency']}" if t["others"] and t["currency"] else ""  # several currencies: every total names its own
         w.writerow(["category", *years])
         for cat in t["categories"]:
-            w.writerow([cell(names.get(cat, cat)), *[t["values"][y].get(cat, "") for y in years]])
-        w.writerow(["total", *[t["totals"][y] for y in years]])
+            w.writerow([cell(names.get(cat, cat)), *[t["values"].get(y, {}).get(cat, "") for y in years]])
+        w.writerow([f"total{mark}", *[t["totals"].get(y, "") for y in years]])
+        for cur, by_year in t["others"].items():
+            w.writerow([cell(f"total {cur or '?'}"), *[by_year.get(y, "") for y in years]])
         if t["per_unit"]:
-            w.writerow(["per m²" if k.reference == "area" else "per 100 km", *[t["per_unit"].get(y, "") for y in years]])
+            w.writerow([("per m²" if k.reference == "area" else "per 100 km") + mark, *[t["per_unit"].get(y, "") for y in years]])
         if t["km"]:
             w.writerow(["km", *[t["km"].get(y, "") for y in years]])
     stamp = date.today().isoformat()

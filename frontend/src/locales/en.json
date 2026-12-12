@@ -1064,7 +1064,7 @@
   "obPerM2": "per m²",
   "obPer100km": "per 100 km",
   "obKm": "Kilometres driven",
-  "obMixedCurrencies": "Costs in several currencies are added up as they are.",
+  "obMixedCurrencies": "Costs in another currency than {0} are not added to the totals: each currency has its own total.",
   "obAreaMissing": "Enter the living area to see the costs per m².",
   "obKmMissing": "Costs per 100 km need odometer readings: workshop bills usually show them.",
   "obDocuments": "Documents",

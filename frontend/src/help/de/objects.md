@@ -21,7 +21,7 @@ Das sind **Vorschläge**: unter *Kostenpositionen zu bestätigen* prüfen, Falsc
 
 ## Kosten je Jahr
 
-Die Seite des Objekts zeigt die Kosten **je Jahr und Kostenart** als Tabelle und Diagramm, die Veränderung zum Vorjahr und – wo die Bezugsgröße bekannt ist – die Kosten **je m²** (Wohnfläche) oder **je 100 km** (im Jahr gefahrene Kilometer aus den Kilometerständen). Kosten, deren Zeitraum über zwei Jahre reicht, werden nach Tagen auf beide verteilt. **CSV (Tabelle)** und **CSV (alle Kosten)** laden die Zahlen für eine Tabellenkalkulation herunter.
+Die Seite des Objekts zeigt die Kosten **je Jahr und Kostenart** als Tabelle und Diagramm, die Veränderung zum Vorjahr und – wo die Bezugsgröße bekannt ist – die Kosten **je m²** (Wohnfläche) oder **je 100 km** (im Jahr gefahrene Kilometer aus den Kilometerständen). Kosten, deren Zeitraum über zwei Jahre reicht, werden nach Tagen auf beide verteilt. **CSV (Tabelle)** und **CSV (alle Kosten)** laden die Zahlen für eine Tabellenkalkulation herunter. Beträge in verschiedenen Währungen werden nie zusammengezählt: Summen, je m² und je 100 km stehen in der Währung, in der die meisten Kosten sind; Kosten in einer anderen Währung bekommen eine eigene Summe (auch in der Objektliste und im CSV).
 
 ## Kostenarten lernen
 

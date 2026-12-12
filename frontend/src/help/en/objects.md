@@ -21,7 +21,7 @@ These are **proposals**: check them under *Costs to confirm*, correct what is wr
 
 ## Costs per year
 
-The object page shows the costs **per year and category** as a table and a chart, the change to the year before, and – where the reference is known – the costs **per m²** (living area) or **per 100 km** (kilometres driven in the year, from the odometer readings). A cost whose period spans two years is split between them by days. **CSV (table)** and **CSV (all costs)** download the figures for a spreadsheet.
+The object page shows the costs **per year and category** as a table and a chart, the change to the year before, and – where the reference is known – the costs **per m²** (living area) or **per 100 km** (kilometres driven in the year, from the odometer readings). A cost whose period spans two years is split between them by days. **CSV (table)** and **CSV (all costs)** download the figures for a spreadsheet. Amounts in different currencies are never added up: the totals, per m² and per 100 km are in the currency most costs are in, and costs in another currency get a total of their own (also on the objects list and in the CSV).
 
 ## Learning the categories
 

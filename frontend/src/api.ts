@@ -77,13 +77,18 @@ export type ObjCategory = { key: string; name: string; match?: string | null; bu
 export type ObjKind = { id: string; code: string; name: string; reference?: 'area' | 'odometer' | null; builtin: boolean; categories: ObjCategory[] }
 export type Obj = { id: string; name: string; kind_id: string; kind: string; kind_name: string; reference?: 'area' | 'odometer' | null; space_id: string
   address?: string | null; plate?: string | null; area?: number | null; note?: string | null; tag_id?: string | null; tag?: string | null
-  documents: number; proposed: number; this_year?: number | null; last_year?: number | null; writable: boolean }
+  documents: number; proposed: number; writable: boolean
+  /** this_year, last_year and the table's totals are in `currency`; costs in other currencies are never added to them. */
+  currency?: string | null; this_year?: number | null; last_year?: number | null
+  this_year_others?: Record<string, number>; last_year_others?: Record<string, number> }
 export type CostWhy = { key: string; by: 'learned' | 'rule' | 'name'; words: string[] }
 export type Cost = { id: string; document_id: string; title: string; doc_date?: string | null; amount?: number | null; currency?: string | null
   period_from?: string | null; period_to?: string | null; category?: string | null; odometer?: number | null; state: 'proposed' | 'confirmed' | 'ignored'
   suggested?: { category?: CostWhy | null; period?: string } | null }
 export type CostTable = { years: number[]; categories: string[]; values: Record<string, Record<string, number>>; totals: Record<string, number>
-  per_unit: Record<string, number>; km: Record<string, number>; currency?: string | null }
+  per_unit: Record<string, number>; km: Record<string, number>; currency?: string | null
+  /** Costs in other currencies than `currency`: totals per currency and year. */
+  others?: Record<string, Record<string, number>> }
 export type ObjDetail = Obj & { costs: Cost[]; documents_list: DocSummary[]; table: CostTable }
 /** A bank exchange file kept as a document, read as a table (statement or payment file). */
 export type BankRow = { date?: string | null; value_date?: string | null; amount?: number | null; currency?: string | null; name?: string | null; iban?: string | null; purpose?: string | null; reference?: string | null }

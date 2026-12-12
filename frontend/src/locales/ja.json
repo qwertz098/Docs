@@ -1064,7 +1064,7 @@
   "obPerM2": "m² あたり",
   "obPer100km": "100 km あたり",
   "obKm": "走行距離（km）",
-  "obMixedCurrencies": "複数通貨の費用はそのまま合算されます。",
+  "obMixedCurrencies": "{0} 以外の通貨の費用は合計に加えません。通貨ごとに別の合計を出します。",
   "obAreaMissing": "居住面積を入力すると m² あたりの費用が表示されます。",
   "obKmMissing": "100 km あたりの費用には走行距離が必要です。整備工場の請求書に記載されていることが多いです。",
   "obDocuments": "文書",

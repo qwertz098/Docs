@@ -1064,7 +1064,7 @@
   "obPerM2": "par m²",
   "obPer100km": "aux 100 km",
   "obKm": "Kilomètres parcourus",
-  "obMixedCurrencies": "Les coûts en plusieurs devises sont additionnés tels quels.",
+  "obMixedCurrencies": "Les coûts dans une autre devise que {0} ne sont pas ajoutés aux totaux : chaque devise a son propre total.",
   "obAreaMissing": "Indiquez la surface habitable pour voir les coûts par m².",
   "obKmMissing": "Les coûts aux 100 km demandent des relevés de kilométrage : les factures de garage les indiquent souvent.",
   "obDocuments": "Documents",

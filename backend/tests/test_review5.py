@@ -290,3 +290,29 @@ def test_6_an_amount_read_from_a_letter_that_is_no_amount_is_left_empty(client):
             assert objects._amount(doc)[0] is None, v
         doc.suggestions = {"amount": {"value": "12.5"}}
         assert str(objects._amount(doc)[0]) == "12.50"
+
+
+# --- 7: amounts in different currencies are never added up ----------------------------------------------------------
+
+def test_7_costs_in_two_currencies_have_a_total_each(client):
+    import csv as csvlib
+    import io
+    from datetime import date
+    kind = next(k["id"] for k in client.get(f"{API}/object-kinds").json()["items"] if k["code"] == "property")
+    o = client.post(f"{API}/objects", json={"name": "Haus", "kind_id": kind, "area": 100}).json()
+    y = date.today().year
+    for i, (cur, amount) in enumerate((("EUR", 100), ("EUR", 50), ("CHF", 80))):
+        d = upload(client, f"w{i}.pdf", pdf_with_text(f"Wasser Rechnung {i}"))
+        client.patch(f"{API}/documents/{d['id']}", json={"amount": amount, "currency": cur, "doc_date": f"{y}-03-0{i + 1}"})
+        client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["Haus"]})
+    for c in client.get(f"{API}/objects/{o['id']}").json()["costs"]:
+        assert client.post(f"{API}/object-costs/{c['id']}", json={"category": "water", "state": "confirmed"}).status_code == 200
+    det = client.get(f"{API}/objects/{o['id']}").json()
+    t = det["table"]
+    assert t["currency"] == "EUR" and t["totals"] == {str(y): 150.0} and t["values"][str(y)] == {"water": 150.0}
+    assert t["others"] == {"CHF": {str(y): 80.0}} and t["per_unit"] == {str(y): 1.5}
+    assert (det["currency"], det["this_year"], det["this_year_others"]) == ("EUR", 150.0, {"CHF": 80.0})
+    card = client.get(f"{API}/objects").json()["items"][0]
+    assert (card["currency"], card["this_year"], card["this_year_others"], card["last_year"]) == ("EUR", 150.0, {"CHF": 80.0}, None)
+    rows = list(csvlib.reader(io.StringIO(client.get(f"{API}/objects/{o['id']}/export").json()["csv"]), delimiter=";"))
+    assert ["total EUR", "150.0"] in rows and ["total CHF", "80.0"] in rows and ["per m² EUR", "1.5"] in rows, rows

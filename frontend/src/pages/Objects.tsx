@@ -71,6 +71,11 @@ function ObjectForm({ kinds, obj, onClose, onSaved }: { kinds: ObjKind[]; obj?: 
   )
 }
 
+/** Amounts in other currencies, each in its own ("120.00 CHF · 80.00 USD"): never added to the main figure. */
+function others(by?: Record<string, number>): string {
+  return Object.entries(by ?? {}).map(([c, v]) => fmtAmount(v, c)).join(' · ')
+}
+
 function change(now?: number | null, before?: number | null): string {
   if (now == null || before == null || before === 0) return ''
   const p = Math.round((now - before) / before * 100)
@@ -100,8 +105,10 @@ export function ObjectsPage() {
               <div className="row"><b className="grow ellipsis">{o.name}</b><span className="chip small">{kindName(o.kind, o.kind_name)}</span></div>
               <span className="small muted ellipsis">{o.plate ?? o.address ?? ''}</span>
               <span className="small">{t('obDocs', o.documents)}{o.proposed ? ` · ` : ''}{o.proposed ? <b className="warn-text">{t('obToConfirm', o.proposed)}</b> : null}</span>
-              <span className="balance">{o.this_year != null ? fmtAmount(o.this_year) : '–'}</span>
-              <span className="small muted">{t('obThisYear')}{o.last_year != null ? ` · ${t('obLastYear')} ${fmtAmount(o.last_year)}` : ''}</span>
+              <span className="balance">{o.this_year != null ? fmtAmount(o.this_year, o.currency) : '–'}</span>
+              {others(o.this_year_others) && <span className="small warn-text">+ {others(o.this_year_others)}</span>}
+              <span className="small muted">{t('obThisYear')}{o.last_year != null || others(o.last_year_others)
+                ? ` · ${t('obLastYear')} ${[o.last_year != null ? fmtAmount(o.last_year, o.currency) : '', others(o.last_year_others)].filter(Boolean).join(' + ')}` : ''}</span>
             </Link>
           ))}
         </div>
@@ -178,20 +185,22 @@ function CostChart({ d, kind }: { d: ObjDetail; kind?: ObjKind }) {
 function CostTable({ d, kind }: { d: ObjDetail; kind?: ObjKind }) {
   const tbl = d.table
   const years = tbl.years.slice(0, YEARS_SHOWN)
-  const cur = tbl.currency && tbl.currency !== 'mixed' ? tbl.currency : undefined
+  const cur = tbl.currency ?? undefined
+  const other = Object.entries(tbl.others ?? {})
   return (
     <div className="table-wrap">
       <table className="data-table small">
         <thead><tr><th>{t('obCategory')}</th>{years.map(y => <th key={y} className="num">{y}</th>)}</tr></thead>
         <tbody>
           {tbl.categories.map(k => <tr key={k}><td>{catName(kind, k)}</td>{years.map(y => <td key={y} className="num">{tbl.values[y]?.[k] ? fmtAmount(tbl.values[y][k], cur) : ''}</td>)}</tr>)}
-          <tr className="sum"><td>{t('obTotal')}</td>{years.map(y => <td key={y} className="num">{fmtAmount(tbl.totals[y], cur)}</td>)}</tr>
+          <tr className="sum"><td>{t('obTotal')}{other.length > 0 && cur ? ` ${cur}` : ''}</td>{years.map(y => <td key={y} className="num">{fmtAmount(tbl.totals[y], cur)}</td>)}</tr>
+          {other.map(([c, by]) => <tr key={c} className="sum"><td>{t('obTotal')} {c}</td>{years.map(y => <td key={y} className="num">{fmtAmount(by[y], c)}</td>)}</tr>)}
           <tr><td className="muted">{t('obVsLastYear')}</td>{years.map((y, i) => <td key={y} className="num muted">{change(tbl.totals[y], tbl.totals[years[i + 1]] ?? tbl.totals[y - 1])}</td>)}</tr>
           {Object.keys(tbl.per_unit).length > 0 && <tr><td>{t(d.reference === 'area' ? 'obPerM2' : 'obPer100km')}</td>{years.map(y => <td key={y} className="num">{tbl.per_unit[y] != null ? fmtAmount(tbl.per_unit[y], cur) : ''}</td>)}</tr>}
           {Object.keys(tbl.km).length > 0 && <tr><td>{t('obKm')}</td>{years.map(y => <td key={y} className="num">{tbl.km[y] != null ? fmtNumber(tbl.km[y], 0) : ''}</td>)}</tr>}
         </tbody>
       </table>
-      {tbl.currency === 'mixed' && <div className="small warn-text">{t('obMixedCurrencies')}</div>}
+      {other.length > 0 && <div className="small warn-text">{t('obMixedCurrencies', cur ?? '–')}</div>}
     </div>
   )
 }
