@@ -1,0 +1,261 @@
+# Docs tools by area
+
+Every command of Docs is an MCP tool with this name (the REST operation id has a dot instead of the first
+underscore: `document_list` is `document.list`, `GET /api/v1/documents`). The tool's own description and input schema
+(from `tools/list`) are authoritative; this list adds the grouping, the kind and the limits.
+
+- **Kind** – `read`: runs. `write`: runs directly with the asking person's rights (also for agents). `propose`: over
+  MCP only recorded as a proposal a person confirms in Docs (answer with `status: "open"`).
+- **Limits** – `people only`: refused for agents (403 `people_only`). `admins`: administrators only (403
+  `admin_required`). `shared`: changes master data every space shares; with several people only administrators.
+- Object rights come on top: a document, object or reminder of a space you may not read answers 404, one you may
+  read but not write answers 403 `forbidden`.
+
+The tables are kept true by a test (`backend/tests/test_skill.py`): every tool appears once with its kind and limits.
+
+## Orientation
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `me` | read | – | The asking person and the spaces they may read or write |
+| `system_info` | read | – | Version, database, text recognition, chat, counts (stack, tasks, trash) |
+| `region_get` | read | – | Country of the installation and its tax year (used by the tax views) |
+| `group_list` | read | – | Groups; administrators also see members and spaces (others: names, to share their own spaces) |
+| `reminder_targets` | read | – | Whom I can remind: people, spaces (everyone who may read, or only writers) and groups |
+| `audit_list` | read | – | Audit log: entries of documents I can read and my own actions |
+
+## Finding and reading
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `document_list` | read | – | List and search documents (stack, filed, trash, filters, full text) |
+| `document_get` | read | – | One document with text, files, suggestions |
+| `document_page_image` | read | – | One page as PNG (base64), e.g. for an external OCR or agent |
+| `document_links` | read | – | Documents linked to this one: the letter a reply answers, and the replies to a letter |
+| `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default) |
+| `task_list` | read | – | My tasks: documents with the status tag 'todo', due first |
+| `view_list` | read | – | Saved views (search plus tags) with counts |
+| `view_create` | write | – | Save a view: a search with tag filters (documents are found under every tag they carry) |
+| `view_update` | write | – | Rename, hide or move a view (views that come with Docs are hidden, not deleted) |
+| `view_delete` | propose | – | Delete a saved view (the documents stay) |
+
+## Changing a document
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `document_update` | write | – | Change title, type, correspondent, dates, amount, ASN, note, own fields |
+| `document_apply_suggestions` | write | – | Apply suggestions (all or chosen keys) to the document |
+| `document_suggest` | write | – | Renew the suggestions from the stored text (rules and language model) |
+| `document_reread` | write | – | Read the text again (text layer, OCR or AI-OCR) and renew the suggestions |
+| `document_set_text` | write | – | Store recognised text delivered from outside (agent, other OCR) and renew suggestions |
+| `document_tag` | write | – | Add or remove tags (labels and status such as todo, done, paid, tax) |
+| `document_file` | write | – | Take a document off the unsorted stack (mark as filed) |
+| `document_unfile` | write | – | Put a document back on the unsorted stack |
+| `document_upload` | write | – | Store a file (base64) as a new document on the unsorted stack |
+| `document_assign_asn` | write | – | Keep the paper: give the document the next free ASN (or a given one) and its place |
+| `document_buttons` | read | – | Button workflows that apply to a document (e.g. Paid) |
+| `document_press` | write | – | Press a button workflow on a document |
+| `document_delete` | propose | – | Move a document to the trash |
+| `document_restore` | write | – | Restore a document from the trash |
+| `document_move` | propose | – | Move a document to another space (needs write access to both; agents: proposal only) |
+
+## Master data (tags, correspondents, document types)
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `tag_list` | read | – | All tags (labels and status) |
+| `tag_create` | write | shared | Create a label or status tag |
+| `tag_update` | write | shared | Rename or recolour a tag |
+| `tag_merge` | propose | shared | Merge two tags (documents carry the one that stays) |
+| `tag_delete` | propose | shared | Delete a tag (documents keep everything else) |
+| `correspondent_list` | read | – | All correspondents with document counts |
+| `correspondent_create` | write | shared | Create a correspondent (company, authority, person) with optional matching |
+| `correspondent_update` | write | shared | Rename a correspondent or set its matching (words, regex, auto) |
+| `correspondent_merge` | propose | shared | Merge two correspondents (documents move to the one that stays) |
+| `correspondent_delete` | propose | shared | Delete a correspondent (documents stay, without correspondent) |
+| `doc_type_list` | read | – | All document types with document counts |
+| `doc_type_create` | write | shared | Create a document type (e.g. Kontoauszug) with optional matching |
+| `doc_type_update` | write | shared | Rename a document type or set its matching (the code stays: workflows and the ERP use it) |
+| `doc_type_merge` | propose | shared | Merge two document types |
+| `doc_type_delete` | propose | shared | Delete a document type (documents stay, without type) |
+
+## Shared inbox and learning
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `shared_inbox_list` | read | – | The documents waiting in the shared inbox with their recipient suggestions, in one answer; for those who see the shar… |
+| `shared_inbox_recipients` | read | – | Who a shared-inbox document can be assigned to (people and entities); for those who see the shared inbox |
+| `shared_inbox_assign` | propose | – | Assign a document of the shared inbox to its recipient (a person or an entity); Docs learns the way the recipient was… |
+| `shared_inbox_return` | propose | – | Wrong recipient: send a document that came from the shared inbox back there (Docs unlearns the match) |
+| `shared_inbox_variants` | read | – | Learned ways of writing recipients on letters (from assignments in the shared inbox); administrators see all, others … |
+| `shared_inbox_variant_delete` | propose | – | Forget a learned way of writing a recipient (letters written so are no longer assigned by it) |
+| `learned_list` | read | – | What Docs has learned for the spaces I may write: suggestion words, shared-inbox recipient variants, cost categories … |
+| `learned_forget` | propose | – | Delete a learned suggestion entry of a space (its current words are no longer learned) |
+| `learned_reset` | propose | – | Reset what was learned for a space: suggestions, shared-inbox recipient variants or cost categories of objects |
+
+## Reminders and replies
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `reminder_list` | read | – | Reminders on documents I may read (one document, or all; optionally only open ones) |
+| `reminder_save` | propose | – | Set or change a reminder on a document, with whom to remind |
+| `reminder_delete` | propose | – | Remove a reminder |
+| `reply_prepare` | read | – | Read a letter for a reply: sender, references, request, deadline, language and the questions to ask |
+| `reply_draft` | read | – | Write the draft of a reply in the letter's language (own address, date, subject with references, body, closing) |
+| `reply_render` | read | – | The reply as PDF (base64; Latin script, Chinese and Japanese with the Noto font) and as text for a mail, without fili… |
+| `reply_save` | propose | – | File the reply as a new document linked to the letter, tagged reply, with an optional reminder |
+| `space_letterhead` | read | – | The address a space signs letters with (replies) |
+| `space_letterhead_save` | propose | – | Set the address a space signs letters with: one's personal space, or an entity one may write in |
+
+## Objects and costs
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `object_kinds` | read | – | Object kinds (property, vehicle, more added by administrators) with their cost categories |
+| `object_kind_save` | write | shared | Add an object kind or change one: name, reference size, cost categories (a built-in kind keeps its own categories; mo… |
+| `object_list` | read | – | Objects (properties, vehicles …) of the spaces I may read, with their tag, documents, costs to confirm and the costs … |
+| `object_get` | read | – | One object with its documents, the costs read from them (proposed, confirmed, not a cost) and its costs per year and … |
+| `object_save` | write | – | Create an object (its tag is created with it) or change it: name, address or plate, living area, note |
+| `object_delete` | propose | – | Delete an object with the costs read for it (its documents and its tag stay) |
+| `object_cost_save` | write | – | Confirm, correct or set aside a cost read from a document of an object: amount, currency, period, category, odometer;… |
+| `object_export` | read | – | Costs of an object as CSV: the table (category × year, totals, per m² or per 100 km) or every cost with its document |
+
+## Bank files and paying
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `document_bank_file` | read | – | A bank exchange file kept as a document (statement: camt.053/052, MT940, CSV; payment file: pain.001) read as a table… |
+| `document_payment` | read | – | Payment data of an invoice (payee, IBAN check, amount, currency, purpose, QR-bill address) |
+| `document_payee` | write | – | Payee address and payment reference of an invoice (for the Swiss QR-bill) |
+| `document_payment_qr` | write | – | Read a payment QR code (Swiss QR-bill, GiroCode) from the scanned invoice and keep it with the invoice's payment data |
+| `document_payment_code` | read | – | The payment code of an invoice for the banking app: GiroCode (EPC QR, euro only) or Swiss QR-bill (with the Swiss cro… |
+| `iban_check` | read | – | Check an IBAN offline: format and check digits of all IBAN countries, national check digits, bank (directory; Bundesb… |
+| `banking_directory` | read | – | What the offline IBAN check knows: IBAN countries, bank directories, national check digits |
+
+## Proposals
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `proposal_list` | read | – | Open proposals from AI agents that I may confirm |
+| `proposal_decide` | write | people only | Confirm or reject a proposal; it runs with my rights |
+
+## Paper originals
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `paper_settings` | read | – | Paper originals: ASN format, folders, label sheet, next free number |
+| `paper_save_settings` | write | – | Change the ASN format, folder size, place pattern, label sheet |
+| `paper_boxes` | read | – | Boxes and folders with the number of papers and their ASN range |
+
+## Workflows
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `workflow_list` | read | – | Workflows (trigger, conditions, actions) |
+| `workflow_save` | propose | – | Create or change a workflow |
+| `workflow_delete` | propose | – | Delete a workflow |
+
+## This skill
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `agent_skill` | read | – | The skill for AI agents working with Docs (Agent Skills format): how to find, read and classify documents, costs of o… |
+
+## Administration and setup
+
+Mostly for administrators and people, rarely needed by an agent. Listed so you know they exist.
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `agent_status` | read | people only, admins | Agent (subscription): installed, version, terminal output |
+| `agent_terminal` | read | people only, admins | Output of the agent command running in the page's terminal |
+| `agent_action` | write | people only, admins | Run a fixed agent command (install, sign in, sign out, status) in the page's terminal |
+| `agent_input` | write | people only, admins | Type into the running agent command (e.g. the login code) |
+| `ai_settings` | read | – | Language models for tagging/questions, AI text recognition and semantic search |
+| `ai_save` | write | people only, admins | Set the model service of one job (admin; not for agents) |
+| `ai_test` | write | people only, admins | Try the model service of one job with a tiny request |
+| `banking_blz_upload` | write | people only, admins | Administrators: upload the Bundesbank bank code file (Bankleitzahlendatei, fixed-width TXT) for bank names, places an… |
+| `fonts_list` | read | – | Fonts for Chinese and Japanese PDFs (Noto Sans CJK, OFL-1.1): loaded or not |
+| `fonts_install` | write | people only, admins | Load a font for Chinese (zh) or Japanese (ja) PDFs from the pinned Noto release |
+| `device_list` | read | people only | Your connected desktop apps |
+| `device_approve` | write | people only | Connect a desktop app: it may then put files into your personal space (nothing else) |
+| `device_revoke` | write | people only | Disconnect one of your desktop apps (its token stops working at once) |
+| `device_admin_list` | read | people only, admins | Every person's connected desktop apps |
+| `device_admin_remove` | write | people only, admins | Disconnect any person's desktop app |
+| `inbox_settings` | read | – | Mail-in addresses: domain, shared-inbox address, own addresses and allowed senders per person |
+| `inbox_save` | write | people only, admins | Set the mail-in domain, the shared-inbox address and everyone's lists (administration) |
+| `inbox_senders_save` | write | people only | My own mail addresses and allowed senders |
+| `inbox_own_confirm` | write | people only | Confirm an own mail address with the link Docs sent to it (signed in as the person who added it) |
+| `inbox_own_approve` | write | people only, admins | Confirm or drop a person's pending own mail address (administration) |
+| `inbox_secret` | read | – | My secret personal mail-in address (S15 mitigation) |
+| `inbox_secret_save` | write | people only | Make, renew or drop my secret personal mail-in address; optionally honour @name/#tag markers only on mails to it |
+| `inbox_try` | read | – | Show how an address is read: person, space, tags, typos, unknown words |
+| `intake_my_link` | read | – | My personal intake link (upload only) and mail-in domain |
+| `intake_rotate` | write | people only | Make a new intake link (the old one stops working) |
+| `account_language` | write | – | Store my app language, so reminders and notifications reach me in it |
+| `user_list` | read | admins | People |
+| `user_save` | propose | admins | Create or change a person; each person gets a personal space. A password set here for someone else is a one-time pass… |
+| `entity_save` | write | – | Create or rename an entity (household, company, club); the creator becomes a writing member |
+| `space_member` | propose | – | Give a person read or write access to a space (an entity or a personal space), or remove it |
+| `group_save` | propose | admins | Create or change a group (name, description, members from the sign-in service); administrators |
+| `group_delete` | propose | admins | Delete a group; its members lose what they had only through it at once; administrators |
+| `group_member` | propose | admins | Add a person to a group or remove them (removal takes effect at once); administrators |
+| `space_group` | propose | – | Give a group read or write access to a space (an entity, or one's own personal space), or remove it |
+| `import_found` | read | admins | Folders ready to import: mounts under /import (paperless, papra) and backup sets |
+| `import_check` | read | admins | Check an import source and count what it holds (nothing is imported) |
+| `import_start` | write | people only, admins | Start an import in the background (one at a time); see import.status |
+| `import_status` | read | admins | Progress of the running or last import |
+| `import_stop` | write | admins | Stop the running import after the current document |
+| `backup_create` | propose | admins | Make a backup set now (readable folder with originals, index.html, SPEC.md, checksums) |
+| `backup_list` | read | admins | Backup sets |
+| `backup_verify` | read | admins | Check a backup set (every checksum and every document file) |
+| `backup_restore` | write | people only, admins | Bring back every document of a set that is missing here (same ids, tags, text); nothing is overwritten or removed. Ru… |
+| `integrity_get` | read | admins | Integrity runs: settings and the last result |
+| `integrity_save` | write | people only, admins | Set when integrity runs happen (before every backup, own rhythm) |
+| `integrity_run` | write | admins | Check every original against its checksum, the audit chain and the newest backups now |
+| `backup_plan` | read | admins | Scheduled backups: rhythm, full or differential, retention, target, last result |
+| `backup_plan_save` | write | people only, admins | Set the scheduled backups |
+| `backup_plan_test` | read | admins | Check that the backup target is reachable and writable |
+| `backup_plan_run` | write | admins | Run the scheduled backup now (integrity check, set, upload, retention) |
+| `mailbox_list` | read | – | Mailboxes (standalone Docs) |
+| `mailbox_save` | propose | – | Create or change a mailbox (password write only) |
+| `mailbox_delete` | propose | – | Delete a mailbox (stored documents stay) |
+| `mailbox_test` | read | – | Test the connection: open only the configured folder, count matching mails |
+| `mailbox_fetch` | write | – | Fetch new mails of the folder now (by UID; the read state stays) |
+| `source_list` | read | admins | Folder sources (scanner shares, cloud folders); administrators |
+| `source_save` | propose | admins | Create or change a folder source (password write only; a new address needs the password again) |
+| `source_delete` | propose | admins | Delete a folder source (stored documents stay) |
+| `source_run` | write | admins | Take new files from a folder source now |
+| `source_m365_signin` | write | people only, admins | Microsoft 365 source: start the sign-in (device code); administrators, people only |
+| `source_m365_poll` | write | people only, admins | Microsoft 365 source: has the sign-in been completed? |
+| `source_m365_signout` | write | people only, admins | Microsoft 365 source: forget the sign-in (the stored token) |
+| `source_m365_browse` | read | admins | Microsoft 365 source: the drives, the folders in a folder, or the folder behind a SharePoint address |
+| `source_m365_folder` | propose | admins | Microsoft 365 source: take new files from this folder |
+| `mailbox_m365_save` | propose | – | Create or change an Outlook mailbox over Microsoft Graph (Microsoft 365) |
+| `mailbox_m365_signin` | write | people only | Outlook mailbox: start the Microsoft sign-in (device code); people only |
+| `mailbox_m365_poll` | write | people only | Outlook mailbox: has the sign-in been completed? |
+| `mailbox_m365_signout` | write | people only | Outlook mailbox: forget the sign-in (the stored token) |
+| `mailbox_m365_folders` | read | – | Outlook mailbox: the mail folders (top level, or the sub-folders of one) |
+| `mailbox_m365_folder` | propose | – | Outlook mailbox: take new mails from this folder |
+| `network_settings` | read | admins | Internal hosts Docs may reach (webhooks, ntfy, IMAP, WebDAV, import) |
+| `network_save` | write | people only, admins | Set the internal hosts Docs may reach |
+| `notify_channels` | read | – | My reminder channels, calendar feed address and push key |
+| `notify_calendar_renew` | write | people only | A new calendar link (the old one stops working; each link is valid for a year) |
+| `notify_save_channel` | propose | – | Add or change one of my reminder channels |
+| `notify_delete_channel` | write | – | Remove one of my reminder channels |
+| `notify_test` | write | – | Send a test reminder to one of my channels |
+| `quarantine_list` | read | admins | Files held in the quarantine |
+| `quarantine_release` | propose | admins | Release a file from the quarantine: it becomes a document on the stack |
+| `quarantine_discard` | write | people only, admins | Delete a file from the quarantine for good |
+| `region_save` | write | people only, shared | Set the country (tax year of the tax views; IBANs abroad); empty: from the locale |
+| `scan_settings` | read | admins | Shared inbox (who sees it) and personal drop folders; administrators |
+| `scan_settings_save` | propose | admins | Who sees the shared inbox (admins | all) and personal drop folders on or off; administrators |
+| `ocr_languages` | read | admins | Text recognition languages: built in, installed, available (with size), the running download |
+| `ocr_languages_install` | write | people only, admins | Download Tesseract languages from the official tessdata_fast 4.1.0 (checksum checked) as a background job; administra… |
+| `ocr_languages_remove` | write | people only, admins | Remove downloaded Tesseract languages (the built-in German, English and osd stay); administrators, people only |
+| `account_password` | write | people only | Change my password (needs the current one); ends all my other sessions |
+| `user_password_reset` | write | people only, admins | Administrators: a one-time password for a person (who then chooses their own); ends their sessions |
+| `auth_notifications` | read | people only, admins | Administrators, DOCS_AUTH_PROVIDER=authelia: the newest messages of Authelia's file notifier (confirmation codes to p… |
+| `auth_local_ticket` | write | – | Desktop app, only this computer (DOCS_REQUIRE_TOKEN=1): a one-time sign-in ticket for the app's window, for the beare… |
+| `device_me` | read | – | Desktop app: who the device token belongs to and where uploads go |
+| `device_disconnect` | write | – | Desktop app: end its own device token (the profile was removed in the app) |
