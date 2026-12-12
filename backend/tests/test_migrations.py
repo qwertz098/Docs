@@ -160,6 +160,7 @@ def test_contracts_and_accounts_are_exported_then_dropped(tmp_path, monkeypatch)
     assert rows("bank_account")[0]["csv_mapping"] == {"delimiter": ";", "decimal": ","} and rows("bank_account")[0]["iban"] == "DE89370400440532013000"
     assert rows("bank_txn")[0]["amount"] == "-88.20" and rows("bank_txn")[0]["booking_date"] == "2026-12-10"
     assert rows("payment_link")[0]["reasons"] == [{"code": "amount"}] and rows("payment_link")[0]["document_id"] == "doc-1"
+    assert rows("payment_link")[0]["created_at"] == "2026-12-10T09:30:00+00:00"  # with the offset, on SQLite as on PostgreSQL
     assert rows("transfer_batch")[0]["xml"] == "<Document/>" and rows("transfer_batch")[0]["items"] == [{"amount": 88.2}]
     assert rows("contract")[0]["remind_to"] == [{"type": "group", "id": "g"}] and rows("contract")[0]["notice_until"] == "2027-01-31"
     assert rows("contract_value")[0]["value"] == "12345.67" and rows("contract_doc") == [{"contract_id": "con-1", "document_id": "doc-1"}]
@@ -167,6 +168,37 @@ def test_contracts_and_accounts_are_exported_then_dropped(tmp_path, monkeypatch)
     with eng.connect() as c:
         assert c.execute(text("SELECT title FROM document")).scalar() == "Stromrechnung"  # documents stay
     assert db.migrate(eng) == [] and len(list((tmp_path / "data").glob("removed-*.json"))) == 1
+    eng.dispose()
+
+
+def test_step_2_is_one_transaction_and_runs_again_after_a_crash(tmp_path, monkeypatch):
+    """A crash after the tables were dropped and before the version was recorded leaves the database as it was (also on
+    SQLite, where pysqlite commits a DROP on its own); the next start runs the step again without a second file."""
+    from app import db
+    from app.config import settings
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    eng = _engine(tmp_path)
+    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:1])
+    db.migrate(eng)
+    old = _old_tables()
+    for name in ("bank_account", "contract"):
+        old.tables[name].create(eng)
+    with eng.begin() as c:
+        c.execute(old.tables["bank_account"].insert().values(id="acc-1", name="Giro", currency="EUR"))
+        c.execute(old.tables["contract"].insert().values(id="con-1", kind="pension", name="Riester"))
+    real = db._remove_contracts_accounts
+
+    def crash(conn):
+        real(conn)
+        raise RuntimeError("power cut before the version is recorded")
+    monkeypatch.setattr(db, "MIGRATIONS", [db.MIGRATIONS[0], (2, "contracts and accounts removed", crash)])
+    with pytest.raises(RuntimeError):
+        db.migrate(eng)
+    assert db.schema_version(eng) == 1 and inspect(eng).has_table("contract") and inspect(eng).has_table("bank_account")
+    monkeypatch.undo()
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    assert db.migrate(eng) == [2] and not inspect(eng).has_table("contract") and not inspect(eng).has_table("bank_account")
+    assert len(list((tmp_path / "data").glob("removed-*.json"))) == 1
     eng.dispose()
 
 

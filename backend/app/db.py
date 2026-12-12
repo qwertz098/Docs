@@ -48,8 +48,11 @@ def init(url: str | None = None) -> None:
 # create_all makes it; a database from the prototype (made by create_all, perhaps missing newer nullable columns) is
 # brought to it and recorded the same way. Additive changes – new tables, new nullable columns – keep being applied on
 # every start; everything else (renames, data changes, NOT NULL, constraints) is a numbered step appended to
-# MIGRATIONS, run once, in order, in one transaction each. A database newer than this program is refused, so an older
-# version is never started on it after an update (roll back with the backup taken before the update, Betrieb.md).
+# MIGRATIONS, run once, in order, in one transaction each – also on SQLite, where pysqlite would commit every DROP or
+# ALTER on its own: there the step runs inside an explicit BEGIN IMMEDIATE (which also keeps a second process out). A
+# database newer than this program is refused, so an older version is never started on it after an update (roll back
+# with the backup taken before the update, Betrieb.md). A step that writes files (step 2) must still be re-runnable: a
+# crash after its file and before the commit leaves the database as it was, and the next start runs the step again.
 
 def _baseline(conn) -> None:
     """Version 1: nothing beyond create_all and the added columns (they run before every step)."""
@@ -68,7 +71,7 @@ def _plain(value, column: str, kind=None):
     same on SQLite (which answers numbers as floats and times as text) and PostgreSQL. `kind`: the column's type."""
     import base64
     import json
-    from datetime import date, datetime
+    from datetime import date, datetime, timezone
     from decimal import Decimal
     from sqlalchemy import DateTime, Float, Numeric
     if value is None:
@@ -76,11 +79,12 @@ def _plain(value, column: str, kind=None):
     if isinstance(kind, Numeric) and not isinstance(kind, Float) and isinstance(value, int | float | Decimal):
         d = Decimal(str(value))
         return str(d.quantize(Decimal(1).scaleb(-kind.scale)) if kind.scale is not None else d)
-    if isinstance(kind, DateTime) and isinstance(value, str):
+    if isinstance(kind, DateTime) and isinstance(value, str):  # SQLite keeps Docs' UTC times without the offset
         try:
-            return datetime.fromisoformat(value).isoformat()
+            v = datetime.fromisoformat(value)
         except ValueError:
             return value
+        return (v if v.tzinfo else v.replace(tzinfo=timezone.utc)).isoformat()
     if isinstance(value, str) and column in _REMOVED_JSON:
         try:
             return json.loads(value)
@@ -93,6 +97,19 @@ def _plain(value, column: str, kind=None):
     if isinstance(value, bytes | bytearray | memoryview):
         return base64.b64encode(bytes(value)).decode()
     return value
+
+
+def removed_export_of(tables: dict):
+    """An export file in the data folder that holds exactly these tables already (a step that ran again after a crash,
+    a set restored twice), or None."""
+    import json
+    for p in sorted(settings.data_dir.glob(REMOVED_FILE.format(date="*"))):
+        try:
+            if json.loads(p.read_text(encoding="utf-8")).get("tables") == tables:
+                return p
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def removed_file_path():
@@ -128,7 +145,7 @@ def _remove_contracts_accounts(conn) -> None:
         rows = conn.execute(text(f'SELECT * FROM "{t}"')).mappings().all()
         tables[t] = {"columns": cols, "rows": [[_plain(r[c], c, types[c]) for c in cols] for r in rows]}
         total += len(rows)
-    if total:
+    if total and removed_export_of(tables) is None:  # run again after a crash before the commit: the file is there
         out = {"format": "docs-removed/1", "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                "why": "Contracts and accounts left Docs (decision of 2026-12-12: contracts and money belong to the ERP). "
                       "These are the rows of the removed tables at the update, for MiniERP or another program to take over.",
@@ -186,6 +203,8 @@ def migrate(eng) -> list[int]:
         if version in have:
             continue
         with eng.begin() as conn:
+            if conn.dialect.name == "sqlite":
+                conn.exec_driver_sql("BEGIN IMMEDIATE")  # pysqlite would commit each DDL statement on its own
             _lock(conn)
             if conn.execute(text("SELECT 1 FROM schema_migration WHERE version = :v"), {"v": version}).first():
                 continue  # another process was quicker

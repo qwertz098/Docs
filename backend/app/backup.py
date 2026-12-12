@@ -278,12 +278,9 @@ def restore_removed(root: Path, old_tables: bool = True) -> list[str]:
                 tables[name] = {"columns": data.get("columns") or [], "rows": data["rows"]}
     if not tables:
         return notes
-    for have in settings.data_dir.glob("removed-contracts-accounts-*.json"):  # restored before: not a second file
-        try:
-            if json.loads(have.read_text(encoding="utf-8")).get("tables") == tables:
-                return notes + [f"{', '.join(tables)}: not imported (contracts and accounts left Docs); their rows are in {have}."]
-        except (OSError, ValueError):
-            continue
+    have = db.removed_export_of(tables)  # restored before: not a second file
+    if have is not None:
+        return notes + [f"{', '.join(tables)}: not imported (contracts and accounts left Docs); their rows are in {have}."]
     path = db.removed_file_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     out = {"format": "docs-removed/1", "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
