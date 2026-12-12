@@ -426,3 +426,34 @@ def test_m4_move_between_spaces_and_readers_cannot(client, people, tmp_path):
     x = upload(client, "y.txt", b"Admin", "text/plain")
     assert client.post(f"{API}/documents/{x['id']}/move", json={"space_id": inbox}).json()["code"] == "inbox_space"
     assert sid
+
+
+# --- M5: a new package release never breaks the image build ---------------------------------------------------------------
+
+def test_m5_notices_are_generated_in_the_build_and_only_warned_about(tmp_path, monkeypatch, capsys):
+    import importlib.util
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("tpn", root / "scripts" / "third_party_notices.py")
+    tpn = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(root / "scripts"))
+    spec.loader.exec_module(tpn)
+    monkeypatch.setattr(tpn, "python_packages", lambda python: [])
+    monkeypatch.setattr(tpn, "npm_packages", lambda: [])
+    monkeypatch.setattr(tpn, "render", lambda py, npm: "notices of today's packages\n")
+    monkeypatch.setattr(tpn, "OUT", tmp_path / "THIRD_PARTY_NOTICES")
+    (tmp_path / "THIRD_PARTY_NOTICES").write_text("notices of last week's packages\n")
+    monkeypatch.setattr(sys, "argv", ["tpn", "--check", "--warn"])
+    tpn.main()  # the workflow: a warning, no failure
+    assert "::warning::" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", ["tpn", "--check"])
+    import pytest
+    with pytest.raises(SystemExit):
+        tpn.main()
+    monkeypatch.setattr(sys, "argv", ["tpn", "--out", str(tmp_path / "image" / "THIRD_PARTY_NOTICES")])
+    tpn.main()  # the image build: generated for what it installs
+    assert (tmp_path / "image" / "THIRD_PARTY_NOTICES").read_text() == "notices of today's packages\n"
+    docker = (root / "Dockerfile").read_text()
+    assert "third_party_notices.py --python /opt/venv/bin/python --out /licences/THIRD_PARTY_NOTICES" in docker
+    assert "--check --python" not in docker and "COPY --from=licences /licences/THIRD_PARTY_NOTICES" in docker

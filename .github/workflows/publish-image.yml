@@ -38,8 +38,8 @@ jobs:
           cd frontend && npm ci
       - name: Python licences
         run: backend/.venv/bin/python scripts/check_licenses.py
-      - name: Third-party notices up to date
-        run: backend/.venv/bin/python scripts/third_party_notices.py --check
+      - name: Third-party notices up to date (warning only; the image generates its own)
+        run: backend/.venv/bin/python scripts/third_party_notices.py --check --warn
       - name: Web licences
         run: cd frontend && npm run licenses
 
