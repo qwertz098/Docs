@@ -100,7 +100,9 @@ const docs: Doc[] = [
       tags: [{ name: 'Auto', group: 'Bereich', existing: true, source: 'rule' }, { name: 'Versicherung', group: 'Bereich', existing: true, source: 'llm' }, { name: 'Kennzeichen H-KK', group: 'Bereich', existing: false, source: 'llm' }],
     } }),
   sample('Kontoauszug Dezember', 'Sparkasse Hannover', 'Kontoauszug Girokonto 12/2026\nSaldo 3.218,40 EUR', {
-    status: 'inbox', source: 'capture', type: 'statement', sug: { correspondent: { value: 'Sparkasse', source: 'rule', check: 'found' }, tags: [{ name: 'Bank', group: 'Bereich', existing: true, source: 'rule' }, { name: 'Haus', group: 'Bereich', existing: true, source: 'llm' }] } }),
+    status: 'inbox', source: 'capture', type: 'statement', sug: { correspondent: { value: 'Sparkasse', source: 'rule', check: 'found', why: { kind: 'correspondent', id: 'c-spk', name: 'Sparkasse', by: 'name' } },
+      tags: [{ name: 'Bank', group: 'Bereich', existing: true, source: 'rule', why: { kind: 'tag', id: tag('Bank').id, name: 'Bank', by: 'rule' } },
+        { name: 'Haus', group: 'Bereich', existing: true, source: 'llm', why: { kind: 'tag', id: tag('Haus').id, name: 'Haus', by: 'learned', words: ['girokonto', 'miete', 'grundsteuer', 'hannover'] } }] } }),
   sample('Stromabrechnung 2026', 'Stadtwerke Hannover', 'Jahresabrechnung Strom 2026\nGesamtbetrag 1.044,70 EUR\nzahlbar bis 15.01.2027', { amount: 1044.7, due: '2027-01-15', tags: ['Haus', 'tax', 'unpaid', 'todo'], space: 's-home', date: '2026-12-01' }),
   sample('Grundsteuerbescheid 2027', 'Finanzamt Hannover-Nord', 'Grundsteuer Vorauszahlung Q1\nfällig 15.02.2027 – 212,00 EUR', { amount: 212, due: '2027-02-15', tags: ['Haus', 'todo', 'tax'], space: 's-home', type: 'tax', date: '2026-11-20' }),
   sample('TÜV Bericht', 'TÜV Nord', 'Hauptuntersuchung Fahrzeug H-KK 2026 bestanden\nnächste HU 11/2028', { tags: ['Auto'], type: 'other', date: '2026-11-12' }),
