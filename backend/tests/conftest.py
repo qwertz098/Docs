@@ -112,7 +112,7 @@ def people(client, monkeypatch):  # shared by test_groups, test_shared_inbox, te
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "learning: the learning test suite (suggestions, shared-inbox recipients, CSV mappings, "
+    config.addinivalue_line("markers", "learning: the learning test suite (suggestions, shared-inbox recipients, cost categories, "
                                        "mail markers); part of every run, select alone with -m learning")
 
 
