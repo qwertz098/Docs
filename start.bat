@@ -1,6 +1,6 @@
 @echo off
 rem Docs on Windows without Docker: fetch the newest version, set up Python, build the web app, start.
-rem Needs: Python 3.12+ (python.org, "py" launcher). Optional: Git (updates), Node.js 22+ (web app), Tesseract (OCR).
+rem Needs: Python 3.15+ (python.org, "py" launcher). Optional: Git (updates), Node.js 26+ (web app), Tesseract (OCR).
 rem Settings: optional file start.env next to this file, lines KEY=VALUE (e.g. DOCS_PORT=8090, DOCS_AUTH=local).
 setlocal EnableExtensions
 cd /d "%~dp0"
@@ -23,7 +23,7 @@ if not defined PY (
   where python >nul 2>&1 && set "PY=python"
 )
 if not defined PY (
-  echo [Docs] Python not found. Install Python 3.12 or newer from python.org ^(tick "Add to PATH"^).
+  echo [Docs] Python not found. Install Python 3.15 or newer from python.org ^(tick "Add to PATH"^).
   goto :fail
 )
 if not exist "backend\.venv\Scripts\python.exe" (
