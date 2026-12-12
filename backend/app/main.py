@@ -2,11 +2,13 @@
 import asyncio
 import contextlib
 import html
+import io
 import logging
 
-from fastapi import FastAPI, File, Request, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
 
 from . import __version__, agent, ai, api, auditlog, authelia, banking, contracts, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, mail, masterdata, mcp_server, net, notify, paper, proposals, quarantine, questions, region, routing, sources, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
@@ -387,20 +389,32 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     app.add_middleware(Guard, internal_only=bool(socket_path))
 
     @app.post("/share", include_in_schema=False)
-    def share_target(request: Request, files: list[UploadFile] = File([])):
-        """Web Share Target of the PWA (Android: share files to Docs). Only for a signed-in person, into their own
-        space; without a session nothing is stored and the app asks to sign in and share again (S3)."""
+    def share_target(request: Request, files: list[UploadFile] = File([]), title: str | None = Form(None),
+                     text: str | None = Form(None), url: str | None = Form(None)):
+        """Web Share Target of the PWA (Android: share files to Docs). Normally the app's service worker takes the
+        share into the waiting queue on the phone and this route is never reached; it is the fallback for browsers
+        whose service worker does not step in. Only for a signed-in person, into their own space; without a session
+        nothing is stored and the app asks to sign in and share again (S3). Shared text or a link without files
+        becomes a note (sharing.py); with files it is not stored."""
+        from . import sharing
         session = db.SessionLocal()
         try:
             try:
                 ctx = api._ctx(session, request)
             except CommandError:
                 return RedirectResponse("/?share=login", status_code=303)
+            parts = [f for f in files if f.filename or f.size]
+            if not parts:
+                n = sharing.note(title, text, url)
+                if n:
+                    parts = [UploadFile(io.BytesIO(n[1]), filename=n[0], size=len(n[1]), headers=Headers({"content-type": "text/plain; charset=utf-8"}))]
             # duplicates and rejected files are reported in the stack later
-            api.store_files(session, files, ctx.actor, auth.default_space(ctx), fallback="shared")
+            one = (title or "").strip()[:300] or None
+            added, _ = api.store_files(session, parts, ctx.actor, auth.default_space(ctx), fallback="shared",
+                                       title=one if len(parts) == 1 else None)
         finally:
             session.close()
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse(f"/?stored={len(added)}", status_code=303)
 
     def _act_target(token: str):
         hit = workflows.read_token(token)

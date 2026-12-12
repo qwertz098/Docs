@@ -91,5 +91,4 @@ NPM bedient jeden Host auf seinem öffentlichen Port 443; ein Heimnetz-Host dort
 
 ## Teilen vom Telefon
 
-- **Android:** die installierte App steht im Teilen-Menü; geteilte Dateien landen auf dem Stapel. Du musst angemeldet sein; sonst bittet Docs, dich anzumelden und noch einmal zu teilen.
-- **iPhone:** Apple lässt Web-Apps nicht ins Teilen-Menü. Ein Kurzbefehl hilft: in der App *Kurzbefehle* einen anlegen, „Im Share-Sheet anzeigen“ einschalten (Dateien, Bilder, PDFs), Aktion *Inhalte von URL abrufen*: URL = dein Einwurf-Link + `/capture`, Methode *POST*, Anfragetext *Formular*, Feld `pdf` vom Typ *Datei* = *Kurzbefehleingabe*. Dann steht „Docs“ im Teilen-Menü – auch ohne VPN.
+Android: die installierte App und die installierte Einwurf-App stehen im Teilen-Menü (Chrome, Edge, Samsung Internet; nicht Firefox); Geteiltes wartet auf dem Telefon, bis Docs oder der Einwurf-Port erreichbar ist. iPhone: ein Kurzbefehl, den jede Person einmal mit dem eigenen Einwurf-Link baut – er braucht nur den Einwurf-Port, kein VPN. Schritt für Schritt: [Scannen mit Telefon und PC › Teilen vom Telefon](/help/scan#teilen-vom-telefon).

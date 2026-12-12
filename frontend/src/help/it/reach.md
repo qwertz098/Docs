@@ -91,5 +91,4 @@ NPM serve ogni host sulla sua porta pubblica 443; un host per la rete di casa sa
 
 ## Condividere dal telefono
 
-- **Android:** l'app installata compare nel menu di condivisione; i file condivisi finiscono nella pila. Devi aver effettuato l'accesso; altrimenti Docs ti chiede di accedere e condividere di nuovo.
-- **iPhone:** Apple non ammette le app web nel menu di condivisione. Aiuta un comando rapido: nell'app *Comandi Rapidi* creane uno, attiva "Mostra nel foglio di condivisione" (file, immagini, PDF), azione *Ottieni contenuti dell'URL*: URL = il tuo link di invio + `/capture`, metodo *POST*, corpo della richiesta *Modulo*, campo `pdf` di tipo *File* = *Input comando rapido*. Allora "Docs" compare nel menu di condivisione – anche senza VPN.
+Android: l'app installata e l'app di invio installata compaiono nel menu di condivisione (Chrome, Edge, Samsung Internet; non Firefox); ciò che è condiviso attende sul telefono finché Docs o la porta di invio sono raggiungibili. iPhone: un comando rapido che ogni persona crea una volta con il proprio link di invio; serve solo la porta di invio, nessuna VPN. Passo per passo: [Scansionare con telefono e PC › Condividere dal telefono](/help/scan#condividere-dal-telefono).

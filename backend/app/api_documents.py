@@ -23,10 +23,19 @@ class UploadResult(BaseModel):
 
 @router.post("/documents/upload", response_model=UploadResult, operation_id="document.upload_files", tags=["document"],
              summary="Upload one or more files (multipart); each becomes a document on the unsorted stack")
-def upload(request: Request, files: list[UploadFile] = File(...), space_id: str | None = Form(None), session: Session = Depends(get_session)):
+def upload(request: Request, files: list[UploadFile] = File(...), space_id: str | None = Form(None),
+           title: str | None = Form(None, description="Title of the document (only with a single file)"),
+           tags: str | None = Form(None, description="Comma separated tag names for every new document"),
+           session: Session = Depends(get_session)):
     from . import auth
     ctx = _ctx(session, request)
-    added, errors = store_files(session, files, ctx.actor, auth.default_space(ctx, space_id))
+    added, errors = store_files(session, files, ctx.actor, auth.default_space(ctx, space_id),
+                                title=title.strip()[:300] if title and title.strip() and len(files) == 1 else None)
+    names = [t.strip() for t in (tags or "").split(",") if t.strip()]
+    if names:
+        for d in added:
+            documents.tag_document(ctx, s.TagChangeIn(id=d.id, add=names))
+        session.commit()
     return UploadResult(added=[documents.detail(d) for d in added], errors=errors)
 
 

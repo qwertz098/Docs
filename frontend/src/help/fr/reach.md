@@ -91,5 +91,4 @@ NPM sert chaque hôte sur son port public 443 ; un hôte pour le réseau domest
 
 ## Partager depuis le téléphone
 
-- **Android :** l’app installée figure dans le menu de partage ; les fichiers partagés arrivent sur la pile. Vous devez être connecté ; sinon Docs vous demande de vous connecter puis de partager à nouveau.
-- **iPhone :** Apple n’admet pas les applications web dans le menu de partage. Un raccourci aide : dans l’app *Raccourcis*, créez-en un, activez « Afficher dans la feuille de partage » (fichiers, images, PDF), action *Obtenir le contenu de l’URL* : URL = votre lien de dépôt + `/capture`, méthode *POST*, corps de la requête *Formulaire*, champ `pdf` de type *Fichier* = *Entrée du raccourci*. « Docs » apparaît alors dans le menu de partage – sans VPN également.
+Android : l’app installée et l’app de dépôt installée figurent dans le menu de partage (Chrome, Edge, Samsung Internet ; pas Firefox) ; ce qui est partagé attend sur le téléphone jusqu’à ce que Docs ou le port de dépôt soit joignable. iPhone : un raccourci que chaque personne crée une fois avec son propre lien de dépôt – il n’a besoin que du port de dépôt, sans VPN. Pas à pas : [Numériser avec le téléphone et le PC › Partager depuis le téléphone](/help/scan#partager-depuis-le-telephone).

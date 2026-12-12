@@ -91,5 +91,4 @@ NPM serves every host on its public port 443, so a home-network host there could
 
 ## Sharing from the phone
 
-- **Android:** the installed app is in the share menu; shared files land on the stack. You must be signed in; otherwise Docs asks you to sign in and share again.
-- **iPhone:** Apple does not let web apps into the share menu. A shortcut helps: in the *Shortcuts* app create one, switch on "Show in Share Sheet" (files, images, PDFs), action *Get Contents of URL*: URL = your intake link + `/capture`, method *POST*, request body *Form*, field `pdf` of type *File* = *Shortcut Input*. Then "Docs" is in the share menu – without a VPN too.
+Android: the installed app and the installed intake app are in the share menu (Chrome, Edge, Samsung Internet; not Firefox); shared files wait on the phone until Docs or the intake port can be reached. iPhone: a shortcut every person builds once with their own intake link – it only needs the intake port, no VPN. Step by step: [Scanning with phone and PC › Sharing from the phone](/help/scan#sharing-from-the-phone).

@@ -8,6 +8,45 @@ Sous [Numériser](/scan), vous photographiez le papier ; Docs trouve les coins,
 - Sans connexion, les numérisations attendent sur l’appareil et sont envoyées plus tard. Si Docs en refuse une (trop grande, lien plus valable …), elle reste avec son motif sous **Numérisations en attente** sur cette page : réessayer, enregistrer en PDF ou supprimer.
 - Les photos d’origine sont conservées à côté du PDF ; leurs métadonnées (EXIF) seulement si vous le choisissez.
 
+## Partager depuis le téléphone
+
+### Android
+
+Docs installé (et l’app de dépôt installée) apparaissent dans le menu de partage des autres apps : galerie, gestionnaire de fichiers, app de mail, lecteur PDF. Cela fonctionne dans **Chrome**, **Edge** et **Samsung Internet** : installez l’app dans ce navigateur (*Installer l’application* ou *Ajouter à l’écran d’accueil*) et ouvrez-la une fois avec une connexion. **Firefox pour Android ne le peut pas** – il ne prend pas en charge les applications web comme cible de partage (Web Share Target) ; installez Docs pour cela avec un des autres navigateurs, même si vous utilisez Firefox par ailleurs.
+
+Docs accepte tous les types de fichiers qu’il range : PDF, images (aussi HEIC), fichiers Office et OpenDocument, texte, CSV, mails (`.eml`, `.msg`), ZIP et fichiers CAO. Les programmes et scripts ne sont pas proposés. Chaque fichier devient un document à part et passe les mêmes contrôles qu’un envoi de fichier (antivirus, bac à sable, quarantaine).
+
+**App complète (*Partager › Docs*) :**
+
+- Les fichiers partagés sont d’abord gardés sur le téléphone, puis Docs s’ouvre avec une courte boîte de dialogue : **titre** (pour un seul fichier), **étiquettes**, **espace** (par défaut : la pile de votre espace personnel). *Envoyer* envoie avec ces indications, *Envoyer tel quel* sans elles. **Fermer la boîte de dialogue (ou *Plus tard*) n’envoie rien :** le partage reste sous **Numérisations en attente** comme « Partagé – pas encore envoyé », avec *Envoyer* et *Supprimer*.
+- **Sans connexion** (VPN coupé, pas de réseau) : le partage attend sous **Numérisations en attente** sur la page [Numériser](/scan) et part dès que Docs est de nouveau joignable. Rien n’est perdu.
+- **Déconnecté ou connexion expirée :** le partage attend aussi et part après la connexion – uniquement sous le compte de la dernière personne connectée sur ce téléphone, jamais sous un autre. Si personne n’était connecté, la prochaine personne qui se connecte est interrogée : *Oui, à moi*, *Non, pas à moi* (ils restent pour la personne suivante) ou *Supprimer*.
+- **Un texte ou un lien partagé** sans fichier (par exemple via *Partager* du navigateur) devient une **note** : un petit document texte avec le texte et le lien, consultable dans la recherche comme tout document. Le texte qui accompagne des fichiers (par exemple l’objet d’un mail) n’est pas rangé ; donnez plutôt un titre au document dans la boîte de dialogue.
+
+**App de dépôt (*Partager › Docs intake*) :** le lien de dépôt personnel installé est une cible de partage à part – pratique en déplacement quand seul le port de dépôt est ouvert. Une courte boîte de dialogue nomme les fichiers : *Envoyer* les envoie dans votre espace personnel (dès qu’il y a une connexion ; ni étiquettes, ni espace), *Supprimer* les retire du téléphone ; fermer n’envoie rien – ils restent sous **Numérisations en attente**, pas encore envoyés, avec *Envoyer* et *Supprimer*. Un texte partagé y devient aussi une note.
+
+### iPhone et iPad : votre propre raccourci
+
+Apple n’admet pas les applications web dans le menu de partage (les applications web de Safari ne peuvent pas être une cible de partage). À la place, chaque personne crée une fois un **raccourci** dans l’app *Raccourcis* d’Apple – avec son propre lien de dépôt dedans ; c’est pourquoi il n’existe pas de raccourci tout fait à télécharger. Le lien est la clé de votre pile : ne partagez jamais le raccourci ni le lien.
+
+Les noms des actions sont indiqués en français quand ils sont connus, sinon en anglais entre guillemets ; ils figurent aussi dans la recherche d’actions des *Raccourcis*.
+
+**Ce que le raccourci envoie :** `POST` vers votre lien de dépôt `https://<adresse de dépôt>/i/<votre code>` (exactement le lien, sans ajout), corps de la requête *Formulaire* (multipart), champ `files` de type *Fichier*. Docs répond `{"accepted": 1, "errors": []}` ; un fichier non pris figure sous `errors` avec `status` et `message` (`202` = retenu en quarantaine, `409` = déjà rangé, `422` = refusé, par exemple un programme). Par requête au plus 20 fichiers et 100 Mo par fichier (réglable par l’administrateur : `DOCS_INTAKE_MAX_FILES`, `DOCS_MAX_UPLOAD_MB`), environ 30 requêtes par minute (`DOCS_INTAKE_PER_MINUTE`).
+
+1. Dans Docs, ouvrez [Paramètres › Sources](/settings/sources) et copiez votre **lien de dépôt**. S’il n’y a pas de lien, l’administrateur n’a pas rendu public le port de dépôt (`DOCS_INTAKE_URL`, voir [Accessible de l’extérieur](/help/reach)).
+2. Ouvrez l’app *Raccourcis*, onglet *Raccourcis*, touchez **+** (nouveau raccourci) et nommez-le « Envoyer à Docs ».
+3. Touchez le **ⓘ** (détails) en bas et activez **« Afficher dans la feuille de partage »** ("Show in Share Sheet"). En haut, le raccourci commence alors par le bloc d’entrée ("Receive … input from Share Sheet") : touchez les types et ne laissez activés que **Images**, **PDF** et **Fichiers**. Pour le cas sans entrée ("If there's no input"), choisissez "Stop and Respond" (arrêter).
+4. Ajoutez l’action **"Text"** et collez-y votre lien de dépôt, par exemple `https://in.example.com/i/AbCdEf…`.
+5. Ajoutez l’action **"Repeat with Each"** (répéter avec chaque élément) et choisissez **"Shortcut Input"** (l’entrée du raccourci). Chaque fichier partagé part ainsi dans sa propre requête – un fichier ou plusieurs, cela marche pareil.
+6. Dans la répétition, ajoutez **« Obtenir le contenu de l’URL »** ("Get Contents of URL") : comme URL, la variable **Text** (de l’étape 4). Touchez la flèche (afficher plus) : **méthode** *POST*, **corps de la requête** ("Request Body") *Formulaire* ("Form"), ajouter un champ › **Fichier** ("File"), clé `files`, valeur la variable **"Repeat Item"** (l’élément de la répétition).
+7. Facultatif, après la répétition : **"Show Notification"** (afficher une notification) avec la variable **"Repeat Results"** (résultats de la répétition) – elle montre la réponse de Docs pour chaque fichier (`"accepted":1` = arrivé).
+8. **Essai :** dans l’app *Fichiers*, partagez un petit PDF › *Envoyer à Docs*. La notification montre `"accepted":1`, et le document est sur votre [pile](/). La première fois, iOS demande si le raccourci peut joindre votre adresse de dépôt : autorisez-le.
+
+- **Plusieurs fichiers à la fois :** sélectionnez-les, partagez une fois ; la répétition les envoie l’un après l’autre. Plus d’environ 30 fichiers en une minute : certains sont refusés avec « Too many requests » – partagez-les de nouveau une minute plus tard.
+- **Sans connexion**, le raccourci échoue (« Obtenir le contenu de l’URL » signale une erreur) et **rien n’attend** – contrairement aux apps, un raccourci n’a pas de file d’attente. Partagez plus tard, ou ouvrez le lien de dépôt dans Safari : l’app de dépôt garde numérisations et fichiers sans réseau et les envoie plus tard.
+- **Nouveau lien de dépôt** (sous [Paramètres › Sources](/settings/sources), par exemple parce que l’ancien a été divulgué) : l’ancien lien cesse aussitôt de fonctionner ; remplacez-le dans l’action *Text* du raccourci.
+- **Photos :** iOS partage les photos HEIC telles quelles ; Docs les range. Un courrier pris avec l’appareil photo se partage au mieux en PDF (dans l’app *Fichiers* : *Scanner des documents*).
+
 ## Scanner central : boîte commune
 
 Un administrateur marque un dossier source comme **boîte commune** dans [Paramètres › Sources](/settings/sources) (par exemple le dossier où écrit le scanner du bureau). Docs lit le **destinataire** dans le bloc d'adresse de chaque lettre et le compare aux personnes et entités connues, ainsi qu'aux graphies apprises auparavant.

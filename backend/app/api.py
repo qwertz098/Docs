@@ -142,12 +142,14 @@ def capture_sources(images: list[UploadFile]) -> list[tuple[str, str, bytes]]:
 
 
 def store_files(session: Session, files: list[UploadFile], actor: str, space_id: str, source: str = "upload",
-                fallback: str = "document") -> tuple[list[m.Document], list[dict]]:
-    """Every file a document of its own, committed one by one: one refused file does not stop the others."""
+                fallback: str = "document", title: str | None = None) -> tuple[list[m.Document], list[dict]]:
+    """Every file a document of its own, committed one by one: one refused file does not stop the others. `title`
+    is meant for a single file (the caller decides)."""
     added, errors = [], []
     for f in files:
         try:
-            d = filing.add_document(session, read_upload(f), f.filename or fallback, f.content_type, actor, source=source, space_id=space_id)
+            d = filing.add_document(session, read_upload(f), f.filename or fallback, f.content_type, actor, source=source, space_id=space_id,
+                                    title=title)
             session.commit()
             added.append(d)
         except CommandError as exc:

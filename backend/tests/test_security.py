@@ -362,7 +362,7 @@ def test_share_needs_a_session(client, two):
     login(client, "bob")
     assert client.get(f"{API}/documents").json()["total"] == 0
     r = client.post("/share", files={"files": ("x.txt", b"geteilt mit Anmeldung", "text/plain")}, follow_redirects=False)
-    assert r.headers["location"] == "/" and client.get(f"{API}/documents").json()["total"] == 1
+    assert r.headers["location"] == "/?stored=1" and client.get(f"{API}/documents").json()["total"] == 1
 
 
 # --- S4: the agent ---------------------------------------------------------------------------------------------

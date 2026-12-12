@@ -37,6 +37,32 @@ KNOWN_EXT = {
 }
 MACRO_EXT = {"docm", "xlsm", "pptm", "dotm", "xltm", "potm", "xlsb"}
 
+# Media types of the KNOWN_EXT files, for the share menu of the phone (Web Share Target `accept`). Android matches a
+# shared file by its media type; the extensions are listed too for apps that send a generic type. Files with macros,
+# web pages and unknown types are not offered (they would only land in the quarantine); programs never.
+SHARE_MIME: dict[str, tuple[str, ...]] = {
+    "pdf": ("application/pdf",), "png": ("image/png",), "jpg": ("image/jpeg",), "jpeg": ("image/jpeg",), "gif": ("image/gif",),
+    "webp": ("image/webp",), "tif": ("image/tiff",), "tiff": ("image/tiff",), "bmp": ("image/bmp",), "heic": ("image/heic",),
+    "heif": ("image/heif",), "txt": ("text/plain",), "csv": ("text/csv",), "md": ("text/markdown",),
+    "xml": ("application/xml", "text/xml"), "json": ("application/json",), "yaml": ("application/yaml",), "yml": ("application/yaml",),
+    "eml": ("message/rfc822",), "msg": ("application/vnd.ms-outlook",),
+    "docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document",),
+    "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",),
+    "pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation",),
+    "odt": ("application/vnd.oasis.opendocument.text",), "ods": ("application/vnd.oasis.opendocument.spreadsheet",),
+    "odp": ("application/vnd.oasis.opendocument.presentation",), "doc": ("application/msword",), "xls": ("application/vnd.ms-excel",),
+    "ppt": ("application/vnd.ms-powerpoint",), "rtf": ("application/rtf", "text/rtf"), "zip": ("application/zip",),
+    "step": ("model/step",), "stp": ("model/step",), "igs": ("model/iges",), "iges": ("model/iges",), "dxf": ("image/vnd.dxf",),
+    "dwg": ("image/vnd.dwg",), "stl": ("model/stl",), "x_t": (), "sat": (), "3mf": ("model/3mf",),
+}
+
+
+def share_accept() -> list[str]:
+    """What the share menu offers to Docs: the media types and extensions of the files Docs stores without a doubt
+    (KNOWN_EXT). The web app's manifest has the same list (frontend/share-accept.json, checked by a test)."""
+    mimes = sorted({t for ext in KNOWN_EXT for t in SHARE_MIME.get(ext, ())})
+    return mimes + sorted(f".{ext}" for ext in KNOWN_EXT)
+
 ZIP_MAX_ENTRIES = 2000
 ZIP_MAX_TOTAL = 500 * 1024 * 1024  # entpackte Größe insgesamt
 ZIP_MAX_RATIO = 200  # entpackt : gepackt je Eintrag

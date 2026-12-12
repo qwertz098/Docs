@@ -16,6 +16,7 @@ import { confirmDialog, Dialog, DialogHost } from './components/Dialog'
 import { ErrorBoundary, NotFound } from './components/Load'
 import { ForcedPassword, Login } from './components/Auth'
 import { Toasts } from './components/Toasts'
+import { ShareIn } from './components/ShareIn'
 import { StackPage } from './pages/Stack'
 import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
@@ -105,7 +106,9 @@ type Boot = 'ok' | 'login' | 'password' | null
 
 export default function App() {
   const [boot, setBoot] = useState<Boot>(null)
-  const share = new URLSearchParams(location.search).get('share') === 'login'
+  const params = new URLSearchParams(location.search)
+  // ?share=login: the server's /share had no session (no service worker); ?shared=n: the share waits on the device
+  const share = params.get('share') === 'login', shared = params.has('shared')
   const start = useCallback(() => {
     loadMe().then(m => setBoot(m.must_change_password ? 'password' : 'ok'))
       .catch(e => {
@@ -118,7 +121,7 @@ export default function App() {
   if (boot === null) return null
   if (boot === 'login') return (
     <main className="auth-page" id="main">
-      <Login share={share} onDone={() => {
+      <Login note={shared ? t('shareInLogin') : share ? t('shareLogin') : undefined} onDone={() => {
         if (share) { history.replaceState(null, '', location.pathname); toast(t('shareAgain')) }
         start()
       }} />
@@ -201,6 +204,15 @@ function Shell() {
     // Files opened with Docs from the file explorer ("Open with", installed app): onto the stack.
     const lq = (window as unknown as { launchQueue?: { setConsumer: (f: (p: { files?: { getFile: () => Promise<File> }[] }) => void) => void } }).launchQueue
     lq?.setConsumer(async params => { uploadFiles(await Promise.all((params.files ?? []).map(h => h.getFile()))) })
+  }, [])
+  useEffect(() => {
+    // After a share from the phone: ?shared=n (waits in the queue, ShareIn asks) or ?stored=n (the server took it).
+    const p = new URLSearchParams(location.search)
+    if (!p.has('shared') && !p.has('stored')) return
+    const n = Number(p.get('stored') ?? 0)
+    if (n) { toast(t('uploaded', n)); changed('docs', 'counts') }
+    p.delete('shared'); p.delete('stored')
+    history.replaceState(null, '', location.pathname + (p.size ? `?${p}` : '') + location.hash)
   }, [])
   useEffect(() => { http.get<{ link?: string | null }>('/intake-link').then(j => rememberIntake(j?.link ?? null)).catch(() => undefined) }, [])
   // Unsaved changes in a form: links inside the app ask first (W12)
@@ -320,6 +332,7 @@ function Shell() {
           </nav>
         </Dialog>
       )}
+      <ShareIn />
       <Gate />
       <DialogHost />
       <Toasts />
