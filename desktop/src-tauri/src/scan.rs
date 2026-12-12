@@ -124,13 +124,15 @@ mod tests {
 
 #[cfg(windows)]
 mod wia {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
-    use windows::core::BSTR;
     use windows::Win32::Devices::ImageAcquisition::{IWiaDevMgr2, IWiaItem2, WiaDevMgr2};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
+        CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
     };
+    use windows::core::BSTR;
 
     const SCANNER: i32 = 1; // StiDeviceTypeScanner
 
@@ -165,7 +167,7 @@ mod wia {
                 if !paths.is_null() {
                     for i in 0..count.max(0) as usize {
                         let b: BSTR = std::ptr::read(paths.add(i)); // takes ownership: freed when dropped
-                        out.push(PathBuf::from(b.to_string()));
+                        out.push(PathBuf::from(OsString::from_wide(&b))); // UTF-16 as is, no lossy conversion
                     }
                     CoTaskMemFree(Some(paths as *const _));
                 }

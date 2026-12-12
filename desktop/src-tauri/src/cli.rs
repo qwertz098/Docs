@@ -22,10 +22,10 @@ pub fn parse(argv: &[String], cwd: &Path) -> Args {
             "--minimized" => a.minimized = true,
             s if s.starts_with("--") => {}
             s if s.starts_with("file://") => {
-                if let Ok(u) = tauri::Url::parse(s) {
-                    if let Ok(p) = u.to_file_path() {
-                        a.send.push(p);
-                    }
+                if let Ok(u) = tauri::Url::parse(s)
+                    && let Ok(p) = u.to_file_path()
+                {
+                    a.send.push(p);
                 }
             }
             s => {

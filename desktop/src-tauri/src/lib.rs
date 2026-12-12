@@ -27,7 +27,7 @@ pub mod worker;
 use config::{Config, Mode, Profile};
 use keychain::{Keychain, TokenStore};
 use local_server::{LocalServer, Spec, State as ServerState};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -171,10 +171,12 @@ impl AppState {
 
 fn system_lang() -> String {
     for k in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-        if let Ok(v) = std::env::var(k) {
-            if v.len() >= 2 && v != "C" && v != "POSIX" {
-                return v[..2].to_lowercase();
-            }
+        if let Ok(v) = std::env::var(k)
+            && v.len() >= 2
+            && v != "C"
+            && v != "POSIX"
+        {
+            return v[..2].to_lowercase();
         }
     }
     "en".into()
@@ -1154,28 +1156,30 @@ pub fn run() {
             let h = handle.clone();
             let mut worker = Worker::new(st(&handle).data_dir.clone(), status);
             let mut last_revoke = Instant::now() - Duration::from_secs(3600);
-            std::thread::spawn(move || loop {
-                let s = st(&h);
-                let targets = s.targets();
-                worker.tick(&targets, &s.client);
-                tray_tooltip(&h);
-                // device tokens of removed profiles that Docs could not end yet: once a minute
-                if last_revoke.elapsed() > Duration::from_secs(60) && !s.config.lock().unwrap().revoke.is_empty() {
-                    last_revoke = Instant::now();
-                    let mut c = s.config.lock().unwrap().clone();
-                    let ended = |srv: &str, tok: &str| s.client.disconnect(srv, tok).is_ok();
-                    if revoke::retry(&mut c, s.tokens.as_ref(), &ended) {
-                        let mut cur = s.config.lock().unwrap();
-                        cur.revoke.retain(|r| c.revoke.contains(r));
-                        let _ = s.save(&cur);
+            std::thread::spawn(move || {
+                loop {
+                    let s = st(&h);
+                    let targets = s.targets();
+                    worker.tick(&targets, &s.client);
+                    tray_tooltip(&h);
+                    // device tokens of removed profiles that Docs could not end yet: once a minute
+                    if last_revoke.elapsed() > Duration::from_secs(60) && !s.config.lock().unwrap().revoke.is_empty() {
+                        last_revoke = Instant::now();
+                        let mut c = s.config.lock().unwrap().clone();
+                        let ended = |srv: &str, tok: &str| s.client.disconnect(srv, tok).is_ok();
+                        if revoke::retry(&mut c, s.tokens.as_ref(), &ended) {
+                            let mut cur = s.config.lock().unwrap();
+                            cur.revoke.retain(|r| c.revoke.contains(r));
+                            let _ = s.save(&cur);
+                        }
                     }
+                    let (m, cv) = &s.wake;
+                    let mut woken = m.lock().unwrap();
+                    if !*woken {
+                        woken = cv.wait_timeout(woken, Duration::from_secs(3)).unwrap().0;
+                    }
+                    *woken = false;
                 }
-                let (m, cv) = &s.wake;
-                let mut woken = m.lock().unwrap();
-                if !*woken {
-                    woken = cv.wait_timeout(woken, Duration::from_secs(3)).unwrap().0;
-                }
-                *woken = false;
             });
 
             let argv: Vec<String> = std::env::args().collect();

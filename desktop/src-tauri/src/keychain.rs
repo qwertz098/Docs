@@ -43,54 +43,49 @@ impl Keychain {
 
 impl TokenStore for Keychain {
     fn read(&self, profile: &str) -> Result<Option<String>, String> {
-        if self.available {
-            if let Some(e) = Self::entry(profile) {
-                match e.get_password() {
-                    Ok(t) => return Ok(Some(t)),
-                    Err(keyring::Error::NoEntry) => {}
-                    Err(err) => return Err(format!("keychain: {err}")),
-                }
+        if self.available
+            && let Some(e) = Self::entry(profile)
+        {
+            match e.get_password() {
+                Ok(t) => return Ok(Some(t)),
+                Err(keyring::Error::NoEntry) => {}
+                Err(err) => return Err(format!("keychain: {err}")),
             }
         }
         self.file.read(profile)
     }
 
     fn get(&self, profile: &str) -> Option<String> {
-        if self.available {
-            if let Some(t) = Self::entry(profile).and_then(|e| e.get_password().ok()) {
-                return Some(t);
-            }
+        if self.available
+            && let Some(t) = Self::entry(profile).and_then(|e| e.get_password().ok())
+        {
+            return Some(t);
         }
         self.file.get(profile)
     }
 
     fn set(&self, profile: &str, token: &str) -> Result<(), String> {
-        if self.available {
-            if let Some(e) = Self::entry(profile) {
-                if e.set_password(token).is_ok() {
-                    self.file.remove(profile); // never two copies
-                    return Ok(());
-                }
-            }
+        if self.available
+            && let Some(e) = Self::entry(profile)
+            && e.set_password(token).is_ok()
+        {
+            self.file.remove(profile); // never two copies
+            return Ok(());
         }
         self.file.set(profile, token)
     }
 
     fn remove(&self, profile: &str) {
-        if self.available {
-            if let Some(e) = Self::entry(profile) {
-                let _ = e.delete_credential();
-            }
+        if self.available
+            && let Some(e) = Self::entry(profile)
+        {
+            let _ = e.delete_credential();
         }
         self.file.remove(profile);
     }
 
     fn kind(&self) -> &'static str {
-        if self.available {
-            "keychain"
-        } else {
-            "file"
-        }
+        if self.available { "keychain" } else { "file" }
     }
 }
 
