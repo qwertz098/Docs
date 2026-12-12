@@ -13,3 +13,12 @@ export function catName(kind: ObjKind | undefined, key?: string | null, fallback
 
 /** Colours of the categories in the chart (stable per position). */
 export const CAT_COLORS = ['#1F6FD1', '#E08A00', '#2E7D32', '#C62828', '#6A1B9A', '#00838F', '#8D6E63', '#5D6878', '#AD1457', '#9E9D24', '#3949AB', '#00796B']
+
+/** The change of a year's total against the year before it ("+12 %"); empty when that year has no costs (a gap is
+ * not bridged to an older year) or nothing to compare with. */
+export function vsYearBefore(totals: Record<string, number>, year: number): string {
+  const now = totals[year], before = totals[year - 1]
+  if (now == null || before == null || before === 0) return ''
+  const p = Math.round((now - before) / before * 100)
+  return `${p > 0 ? '+' : ''}${p} %`
+}
