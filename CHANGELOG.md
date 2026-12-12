@@ -171,7 +171,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Security
 
-Four reviews of the prototype were worked through before the release; in short:
+Five reviews of the prototype were worked through before the release; in short:
 
 - Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
   errors carry a machine-readable `code` and a text in the reader's language.
@@ -202,6 +202,14 @@ Four reviews of the prototype were worked through before the release; in short:
   travels in the URL fragment; known Microsoft 365 errors in clear words with the trace ids under "Details".
 - Build: the desktop workflow runs by hand only (a draft release only on request), with every download pinned (actions
   by commit, Rust, python-build-standalone, Tesseract and tessdata by SHA-256).
+- Fifth review: a set restored into an installation that was started once keeps its objects and costs (built-in
+  tags, types, object kinds, views, workflow templates and the first administrator are matched by login, name or code,
+  references rewritten; rows that cannot be restored are listed); the database-copy restore removes connected desktop
+  apps; the export of the removed contract and account tables comes back with a restore; a bank-looking file never
+  stops a document from being stored (non-finite and absurd amounts refused, a corrected type or date kept on
+  re-reading); amounts NaN, Infinity and beyond the column are refused; object costs in different currencies get a
+  total each; the period of a bill is its accounting period ("Vorjahr 2023" is no year of the bill); a migration step
+  is one transaction on SQLite too; the texts say exactly what the AI token may do.
 
 ### Operation
 
