@@ -171,12 +171,15 @@ jobs:
           echo "$TESSDATA_DEU_SHA256  $RUNNER_TEMP/tesseract/tessdata/deu.traineddata" | sha256sum -c -
           echo "$TESSDATA_ENG_SHA256  $RUNNER_TEMP/tesseract/tessdata/eng.traineddata" | sha256sum -c -
           python -m pip install 'pefile==2024.8.26'
-          echo "TESS_ARGS=--tesseract-dir $RUNNER_TEMP/tesseract" >> "$GITHUB_ENV"
+          echo "TESS_DIR=$RUNNER_TEMP/tesseract" >> "$GITHUB_ENV"
       - name: Bundle the own Docs server
         shell: bash
         env:
           PBS_URL: ${{ steps.pbs.outputs.url }}
-        run: python desktop/scripts/build_server.py --python-archive "$PBS_URL" --python-sha256 "$PBS_SHA256" ${TESS_ARGS:-}
+        run: |
+          args=()
+          if [ -n "${TESS_DIR:-}" ]; then args=(--tesseract-dir "$TESS_DIR"); fi
+          python desktop/scripts/build_server.py --python-archive "$PBS_URL" --python-sha256 "$PBS_SHA256" "${args[@]}"
       - name: Server bundle smoke test (starts like the app, health and token check)
         shell: bash
         run: |
@@ -187,7 +190,7 @@ jobs:
           export DOCS_AI_TOKEN=ci-ai-token-0123456789abcdef
           "$py" -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8765 > "$RUNNER_TEMP/server.log" 2>&1 &
           pid=$!
-          for i in $(seq 1 90); do curl -fs http://127.0.0.1:8765/health > /dev/null && break; sleep 2; done
+          for _ in $(seq 1 90); do curl -fs http://127.0.0.1:8765/health > /dev/null && break; sleep 2; done
           curl -fs "http://127.0.0.1:8765/health/proof?nonce=0123456789abcdef0123456789abcdef" | grep -q '"proof"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer ci-ai-token-0123456789abcdef' http://127.0.0.1:8765/api/v1/documents)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/api/v1/documents)" = 401
