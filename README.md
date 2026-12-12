@@ -34,8 +34,8 @@ Originals are never changed or re-encoded; every change is in a hash-chained log
 
 **Bring documents in** – upload or drag into the window, scan with the phone (corners found, straightened, cropped,
 several pages to one PDF; queued without network), mail to `tag1+tag2+person@your-domain` (typos are recognised,
-unknown words only suggested), mailboxes over IMAP, scanner shares, WebDAV folders, OneDrive and SharePoint (Microsoft
-365, with your own app registration), "Share" on Android, a shortcut on
+unknown words only suggested), mailboxes over IMAP, scanner shares, WebDAV folders, OneDrive, SharePoint and Outlook mail
+(Microsoft 365, with your own app registration), "Share" on Android, a shortcut on
 the iPhone, "Open with › Docs" on the PC, a personal **intake link** for scanning from anywhere, and imports from
 Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for that person or entity
 (only from your own address, only where you may write).
@@ -63,7 +63,9 @@ also read from a scanned invoice; IBAN check for all IBAN countries with a built
 file is optional); the tax views follow the country's tax year (UK from 6 April, Australia from 1 July …). Every
 pain.001 file (09 and 03, batch or single, instant) passes a built-in check of the ISO 20022 schema rules plus the
 EPC/DK SEPA rules before it is offered; the official XSD files are not shipped (ISO: redistribution only with SWIFT's
-agreement; EPC and DK give no licence for it) – put them into `DOCS_PAIN_XSD_DIR` and Docs validates against them too.
+agreement; EPC and DK give no licence for it) – download them from the official pages listed in Settings › Bank codes
+(iso20022.org, europeanpaymentscouncil.eu, ebics.de), put them into `DOCS_PAIN_XSD_DIR`, and Docs validates against
+them too.
 A test with a real bank is still pending.
 
 **Microsoft 365 as a source** (Settings › Sources, administrators): OneDrive (personal, work or school) and SharePoint
@@ -72,6 +74,10 @@ flows"). Sign in with a device code, choose the drive and folder (or paste a lib
 for changes only (delta queries); afterwards it keeps, moves (`Docs-abgelegt`) or deletes the files, sub-folders become
 tags, everything goes through the same checks and quarantine. Only your own files come from your own cloud; nothing of
 Docs goes to Microsoft. The refresh token is stored encrypted like other source passwords.
+**Outlook mail** works the same way for every person (Settings › Sources › Outlook (Microsoft 365)): sign in with a
+code, choose a mail folder; mails go through the same rules as mail to Docs (allowed senders, `@name`/`#tag`, the
+shared inbox), Outlook categories become tags (mapping editable, flagged = todo), and afterwards Docs keeps the mail,
+moves it to `Docs-abgelegt`, marks it read or sets the category `Docs`.
 
 Also: reminders by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook; paper originals by archive
 serial number (ASN) with boxes and labels; people and spaces (personal, household, company) shared to read or write,
@@ -416,7 +422,7 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 ```sh
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # 231 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL;
+.venv/bin/python -m pytest -q                      # 237 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL;
                                                    #  DOCS_TEST_PAIN_XSD_DIR=<official XSDs> for the 16 schema comparisons)
 ruff check app tests && .venv/bin/python -m mypy   # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
