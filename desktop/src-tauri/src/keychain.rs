@@ -13,6 +13,11 @@ const SERVICE: &str = "Docs desktop";
 
 pub trait TokenStore: Send + Sync {
     fn get(&self, profile: &str) -> Option<String>;
+    /// Like `get`, but a keychain that answers with an error is an error, not "no token" (fourth review): the own
+    /// Docs' token must never be replaced just because the keychain was locked or busy.
+    fn read(&self, profile: &str) -> Result<Option<String>, String> {
+        Ok(self.get(profile))
+    }
     fn set(&self, profile: &str, token: &str) -> Result<(), String>;
     fn remove(&self, profile: &str);
     /// Where the tokens are kept, for the settings window: "keychain" or "file".
@@ -37,6 +42,19 @@ impl Keychain {
 }
 
 impl TokenStore for Keychain {
+    fn read(&self, profile: &str) -> Result<Option<String>, String> {
+        if self.available {
+            if let Some(e) = Self::entry(profile) {
+                match e.get_password() {
+                    Ok(t) => return Ok(Some(t)),
+                    Err(keyring::Error::NoEntry) => {}
+                    Err(err) => return Err(format!("keychain: {err}")),
+                }
+            }
+        }
+        self.file.read(profile)
+    }
+
     fn get(&self, profile: &str) -> Option<String> {
         if self.available {
             if let Some(t) = Self::entry(profile).and_then(|e| e.get_password().ok()) {
@@ -89,9 +107,17 @@ impl FileTokens {
 
 impl TokenStore for FileTokens {
     fn get(&self, profile: &str) -> Option<String> {
-        let t = fs::read_to_string(self.path(profile)).ok()?;
-        let t = t.trim();
-        (!t.is_empty()).then(|| t.to_string())
+        self.read(profile).ok().flatten()
+    }
+    fn read(&self, profile: &str) -> Result<Option<String>, String> {
+        match fs::read_to_string(self.path(profile)) {
+            Ok(t) => {
+                let t = t.trim();
+                Ok((!t.is_empty()).then(|| t.to_string()))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{}: {e}", self.path(profile).display())),
+        }
     }
     fn set(&self, profile: &str, token: &str) -> Result<(), String> {
         write_private(&self.path(profile), token.as_bytes()).map_err(|e| e.to_string())
@@ -146,6 +172,9 @@ mod tests {
         }
         t.remove("aa11");
         assert_eq!(t.get("aa11"), None);
+        assert_eq!(t.read("aa11"), Ok(None)); // missing is not an error …
+        fs::create_dir_all(dir.join("tokens").join("broken")).unwrap(); // … a token that cannot be read is
+        assert!(t.read("broken").is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 }

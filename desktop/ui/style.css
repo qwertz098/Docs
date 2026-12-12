@@ -21,6 +21,7 @@ h1 { font-size: 20px; margin: 4px 0; } h2 { font-size: 16px; margin: 0 0 6px; }
 .warn { color: var(--warn); } .ok { color: var(--ok); }
 .chip { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; color: var(--muted); }
 .chip.on { border-color: var(--accent); color: var(--accent); }
+.chip.warn { border-color: var(--warn); color: var(--warn); }
 button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button:disabled { opacity: .55; cursor: default; }

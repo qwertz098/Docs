@@ -48,19 +48,78 @@ pub fn acquire(dir: &Path, first_page: usize) -> Result<Vec<PathBuf>, String> {
     }
 }
 
+/// How long one page may take (fourth review: a scanner that hangs must not block the app for ever).
+#[cfg(not(windows))]
+pub const SCAN_LIMIT: std::time::Duration = std::time::Duration::from_secs(180);
+
 #[cfg(not(windows))]
 fn scanimage(dir: &Path, n: usize) -> Result<Vec<PathBuf>, String> {
-    let out = std::process::Command::new("scanimage")
-        .args(["--format=pnm", "--resolution", "300", "--mode", "Color"])
-        .output()
-        .map_err(|e| format!("scanimage: {e}"))?;
-    if !out.status.success() || out.stdout.is_empty() {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    let mut cmd = std::process::Command::new("scanimage");
+    cmd.args(["--format=pnm", "--resolution", "300", "--mode", "Color"]);
+    let (status, stdout, stderr) = run_with_limit(cmd, SCAN_LIMIT).map_err(|e| format!("scanimage: {e}"))?;
+    if !status || stdout.is_empty() {
+        let err = String::from_utf8_lossy(&stderr).trim().to_string();
         return Err(if err.is_empty() { "scanimage found no scanner".into() } else { err });
     }
     let page = dir.join(format!("page-{n:03}.pnm"));
-    std::fs::write(&page, out.stdout).map_err(|e| e.to_string())?;
+    std::fs::write(&page, stdout).map_err(|e| e.to_string())?;
     Ok(vec![page])
+}
+
+/// Runs a program, collects its output, and ends it when it takes longer than `limit`.
+#[cfg(not(windows))]
+pub fn run_with_limit(mut cmd: std::process::Command, limit: std::time::Duration) -> std::io::Result<(bool, Vec<u8>, Vec<u8>)> {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::time::Instant;
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut out = child.stdout.take().expect("piped");
+    let mut err = child.stderr.take().expect("piped");
+    let reader = std::thread::spawn(move || {
+        let mut b = Vec::new();
+        let _ = out.read_to_end(&mut b);
+        b
+    });
+    let ereader = std::thread::spawn(move || {
+        let mut b = Vec::new();
+        let _ = err.read_to_end(&mut b);
+        b
+    });
+    let start = Instant::now();
+    let status = loop {
+        if let Some(st) = child.try_wait()? {
+            break st;
+        }
+        if start.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+            let _ = ereader.join();
+            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, format!("no page after {} seconds; ended", limit.as_secs())));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    Ok((status.success(), reader.join().unwrap_or_default(), ereader.join().unwrap_or_default()))
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_hanging_scanner_is_ended() {
+        let mut c = std::process::Command::new("sleep");
+        c.arg("30");
+        let t = Instant::now();
+        let e = run_with_limit(c, Duration::from_millis(300)).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+        assert!(t.elapsed() < Duration::from_secs(5));
+        let mut c = std::process::Command::new("sh");
+        c.args(["-c", "printf P6; echo oops >&2"]);
+        let (ok, out, err) = run_with_limit(c, Duration::from_secs(10)).unwrap();
+        assert!(ok && out == b"P6" && err == b"oops\n");
+    }
 }
 
 #[cfg(windows)]

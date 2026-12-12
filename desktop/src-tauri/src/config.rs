@@ -69,11 +69,42 @@ pub struct Config {
     /// Port of the own Docs ("only this computer"); chosen once, then kept so AI tools keep their MCP address.
     #[serde(default)]
     pub local_port: Option<u16>,
+    /// Device tokens still to be ended in Docs (a removed profile, a profile connected again) while Docs could not
+    /// be reached; the token itself waits in the keychain under `key`, never in this file (fourth review).
+    #[serde(default)]
+    pub revoke: Vec<Revocation>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Revocation {
+    pub key: String,
+    pub server: String,
 }
 
 impl Config {
     pub fn load(dir: &Path) -> Config {
-        fs::read(dir.join("config.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        Self::load_checked(dir).0
+    }
+
+    /// The settings and, when the file could not be read, what the window tells the person: a damaged file is kept as
+    /// config.json.broken-<time> next to it (fourth review), never silently replaced by empty settings.
+    pub fn load_checked(dir: &Path) -> (Config, Option<String>) {
+        let path = dir.join("config.json");
+        let bytes = match fs::read(&path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return (Config::default(), None),
+            Err(e) => return (Config::default(), Some(format!("{}: {e}", path.display()))),
+        };
+        match serde_json::from_slice(&bytes) {
+            Ok(c) => (c, None),
+            Err(e) => {
+                let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                let backup = dir.join(format!("config.json.broken-{secs}"));
+                let kept = fs::rename(&path, &backup).is_ok();
+                let note = if kept { backup.display().to_string() } else { path.display().to_string() };
+                (Config::default(), Some(format!("{note} ({e})")))
+            }
+        }
     }
 
     pub fn save(&self, dir: &Path) -> io::Result<()> {
@@ -155,6 +186,71 @@ pub fn normalize_server(input: &str) -> Result<String, String> {
     Ok(url.as_str().trim_end_matches('/').to_string())
 }
 
+/// Is this an address where documents and the device token would cross the network unencrypted (fourth review D9):
+/// `http://` to a host that is not this computer or a private network (10/8, 172.16/12, 192.168/16, 100.64/10,
+/// link-local, fc00::/7, single-label names and .local, .lan, .home.arpa, .internal, .fritz.box). The window asks
+/// for an explicit confirmation then.
+pub fn insecure_remote(server: &str) -> bool {
+    let Ok(url) = tauri::Url::parse(server) else { return false };
+    if url.scheme() != "http" {
+        return false;
+    }
+    let host = url.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_lowercase();
+    !local_host(&host)
+}
+
+/// May the Docs window of a profile go to `url` (fourth review: a navigation boundary)? Only Docs itself – the same
+/// scheme, host and port as `base` – and, for a sign-in service in front, a host of the same site (docs.example.com
+/// and auth.example.com). Everything else opens in the browser.
+pub fn nav_allowed(base: &str, url: &tauri::Url) -> bool {
+    if url.as_str() == "about:blank" {
+        return true;
+    }
+    let Ok(b) = tauri::Url::parse(base) else { return false };
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    if url.scheme() == b.scheme() && url.host_str() == b.host_str() && url.port_or_known_default() == b.port_or_known_default() {
+        return true;
+    }
+    // the sign-in service: https, same registrable part of the name (the last two labels), never for addresses
+    let (Some(h), Some(bh)) = (url.host_str(), b.host_str()) else { return false };
+    if url.scheme() != "https"
+        || url.port().is_some()
+        || h.parse::<std::net::IpAddr>().is_ok()
+        || bh.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok()
+    {
+        return false;
+    }
+    let site = |host: &str| host.rsplit('.').take(2).map(String::from).collect::<Vec<String>>();
+    let s = site(bh);
+    s.len() == 2 && site(h) == s
+}
+
+/// The major version from `sw_vers -productVersion` ("13.6.1" → 13).
+pub fn macos_major(version: &str) -> Option<u32> {
+    version.trim().split('.').next()?.parse().ok()
+}
+
+fn local_host(host: &str) -> bool {
+    use std::net::IpAddr;
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return match ip {
+            IpAddr::V4(v) => {
+                let o = v.octets();
+                v.is_loopback() || v.is_private() || v.is_link_local() || (o[0] == 100 && (64..128).contains(&o[1]))
+            }
+            IpAddr::V6(v) => {
+                let first = v.segments()[0];
+                v.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+            }
+        };
+    }
+    host == "localhost"
+        || !host.contains('.')
+        || [".localhost", ".local", ".lan", ".home.arpa", ".internal", ".fritz.box"].iter().any(|s| host.ends_with(s))
+}
+
 /// The default watched folder of a profile: <Documents>/Docs/<name>; the Documents folder comes from the system
 /// (Windows: known folder, Linux: XDG user dirs), so it is localized ("Dokumente").
 pub fn default_folder(documents: &Path, label: &str) -> PathBuf {
@@ -209,6 +305,77 @@ mod tests {
         assert!(normalize_server("ftp://x").is_err());
         assert!(normalize_server("https://u:p@x").is_err());
         assert!(normalize_server("").is_err());
+    }
+
+    #[test]
+    fn plain_http_only_warns_outside_this_computer_and_private_networks() {
+        for local in [
+            "http://localhost:8765",
+            "http://127.0.0.1:8765",
+            "http://192.168.1.20",
+            "http://10.0.0.5:8080",
+            "http://172.20.1.1",
+            "http://100.101.102.103",
+            "http://169.254.3.4",
+            "http://[::1]:8765",
+            "http://[fd12:3456::1]",
+            "http://[fe80::1]",
+            "http://nas:8080",
+            "http://nas.local",
+            "http://docs.home.arpa",
+            "http://fritz.box.fritz.box",
+            "http://docs.lan",
+        ] {
+            assert!(!insecure_remote(local), "{local}");
+        }
+        for remote in ["http://docs.example.com", "http://8.8.8.8", "http://172.32.0.1", "http://[2001:db8::1]", "http://docs.example.com."]
+        {
+            assert!(insecure_remote(remote), "{remote}");
+        }
+        // https never warns, wherever it is
+        assert!(!insecure_remote("https://docs.example.com"));
+        assert!(!insecure_remote("not an address"));
+    }
+
+    #[test]
+    fn macos_versions() {
+        assert_eq!(macos_major("13.6.1\n"), Some(13));
+        assert_eq!(macos_major("14.0"), Some(14));
+        assert_eq!(macos_major(""), None);
+    }
+
+    #[test]
+    fn the_docs_window_stays_on_docs() {
+        let u = |s: &str| tauri::Url::parse(s).unwrap();
+        let base = "https://docs.example.com";
+        assert!(nav_allowed(base, &u("https://docs.example.com/settings#x")));
+        assert!(nav_allowed(base, &u("https://auth.example.com/?rd=https://docs.example.com/"))); // sign-in service
+        assert!(nav_allowed(base, &u("about:blank")));
+        assert!(!nav_allowed(base, &u("https://evil.example.org/")));
+        assert!(!nav_allowed(base, &u("http://auth.example.com/"))); // the sign-in only over https
+        assert!(!nav_allowed(base, &u("https://docs.example.com:8443/")));
+        assert!(!nav_allowed(base, &u("file:///etc/passwd")));
+        assert!(!nav_allowed(base, &u("mailto:a@example.com")));
+        let local = "http://127.0.0.1:8765";
+        assert!(nav_allowed(local, &u("http://127.0.0.1:8765/api/v1/auth/local?ticket=x")));
+        assert!(!nav_allowed(local, &u("http://127.0.0.1:9999/")));
+        assert!(!nav_allowed(local, &u("https://127.0.0.2/")));
+    }
+
+    #[test]
+    fn a_damaged_settings_file_is_kept_and_reported() {
+        let dir = std::env::temp_dir().join(format!("docs-broken-{}", random_hex(6)));
+        fs::create_dir_all(&dir).unwrap();
+        assert!(Config::load_checked(&dir).1.is_none()); // no file yet: no warning
+        fs::write(dir.join("config.json"), b"{\"profiles\": [ broken").unwrap();
+        let (c, warning) = Config::load_checked(&dir);
+        assert!(c.profiles.is_empty());
+        let warning = warning.expect("the window says so");
+        assert!(warning.contains("config.json.broken-"), "{warning}");
+        let kept: Vec<_> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        assert!(kept.iter().any(|n| n.starts_with("config.json.broken-")));
+        assert!(!dir.join("config.json").exists()); // the next save writes a fresh one; the damaged one stays as a copy
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

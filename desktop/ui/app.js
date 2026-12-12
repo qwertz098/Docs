@@ -55,8 +55,9 @@ async function run(fn, ok) {
   }
 }
 
+// never put the copied text (a token) into a toast (fourth review)
 function copy(text) {
-  navigator.clipboard.writeText(text).then(() => toast(t('copied')), () => toast(text))
+  navigator.clipboard.writeText(text).then(() => toast(t('copied')), () => toast(t('copyFailed')))
 }
 
 async function refresh() {
@@ -81,7 +82,14 @@ function startView() {
       h('form', { class: 'card', onsubmit: e => {
         e.preventDefault()
         run(async () => {
-          const r = await invoke('add_server_profile', { label: name.value, server: addr.value })
+          let r
+          try {
+            r = await invoke('add_server_profile', { label: name.value, server: addr.value })
+          } catch (e) {
+            // plain http to a host on the internet: only after an explicit yes (fourth review D9)
+            if (String(e) !== 'insecure_http' || !confirm(t('insecureAsk', addr.value.trim()))) throw e === 'insecure_http' ? t('insecureChip') : e
+            r = await invoke('add_server_profile', { label: name.value, server: addr.value, confirmInsecure: true })
+          }
           location.hash = '#profiles'
           return r
         }, r => r.paired ? t('saved') : t('pairingCode', r.code))
@@ -106,7 +114,9 @@ function statusLine(p) {
   if (st.waiting) bits.push(t('waiting', st.waiting))
   if (st.sent) bits.push(t('sentCount', st.sent))
   if (st.refused) bits.push(t('refusedCount', st.refused))
-  return h('div', { class: 'small ' + (state === 'statusOk' ? 'ok' : 'warn') }, bits.join(' · '), st.error ? h('div', { class: 'muted' }, st.error) : null)
+  return h('div', { class: 'small ' + (state === 'statusOk' ? 'ok' : 'warn') }, bits.join(' · '),
+    st.error ? h('div', { class: 'muted' }, st.error) : null,
+    (st.skipped || []).length ? h('div', { class: 'warn' }, t('skipped', st.skipped.join(' · '))) : null)
 }
 
 function profileCard(p) {
@@ -116,6 +126,7 @@ function profileCard(p) {
     h('div', { class: 'row' },
       h('b', { class: 'grow' }, p.label),
       h('span', { class: 'chip' }, p.mode === 'local' ? t('profileLocal') : t('profileServer')),
+      p.insecure ? h('span', { class: 'chip warn' }, t('insecureChip')) : null,
       active ? h('span', { class: 'chip on' }, t('activeChip')) : h('button', { disabled: busy, onclick: () => run(() => invoke('set_active', { id: p.id })) }, t('btnUse'))),
     h('div', { class: 'small muted' }, who),
     statusLine(p),
@@ -134,10 +145,13 @@ function profileCard(p) {
 }
 
 function profilesView() {
-  if (!S.profiles.length) return startView()
+  if (!S.profiles.length) return [S.config_warning ? h('div', { class: 'card warn' }, t('configBroken', S.config_warning)) : null, ...startView()]
   return [
     h('div', { class: 'row' }, h('h1', { class: 'grow' }, t('navProfiles')), h('button', { onclick: () => { location.hash = '#start' } }, t('btnAddProfile'))),
+    S.config_warning ? h('div', { class: 'card warn' }, t('configBroken', S.config_warning)) : null,
     ...S.profiles.map(profileCard),
+    S.profiles.length > 1 ? h('div', { class: 'small muted' }, S.shared_web_store ? t('sharedWebStore') : t('profilesNoBoundary')) : null,
+    S.revoke_waiting ? h('div', { class: 'small warn' }, t('revokeWaiting', S.revoke_waiting)) : null,
     h('div', { class: 'card' },
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.paused, onchange: e => run(() => invoke('set_paused', { paused: e.target.checked })) }), t('pauseAll')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.autostart, onchange: e => run(() => invoke('set_autostart', { on: e.target.checked })) }), t('autostart')),
@@ -199,12 +213,12 @@ function localView() {
       h('div', { class: 'small' }, t('aiHint')),
       h('div', { class: 'row' }, h('b', { class: 'small' }, t('mcpAddress')), h('code', { class: 'grow' }, mcp), h('button', { onclick: () => copy(mcp) }, t('btnCopy'))),
       h('div', { class: 'row' }, h('b', { class: 'small' }, t('token')), h('code', { class: 'grow' }, shown),
-        h('button', { onclick: async () => { token = await invoke('local_token'); revealToken = !revealToken; render() } }, t('btnShow')),
-        h('button', { onclick: async () => copy(await invoke('local_token')) }, t('btnCopy'))),
+        h('button', { onclick: async () => { token = await invoke('local_ai_token'); revealToken = !revealToken; render() } }, t('btnShow')),
+        h('button', { onclick: async () => copy(await invoke('local_ai_token')) }, t('btnCopy'))),
       snippet(t('snippetClaudeCode'), `claude mcp add --transport http docs ${mcp} --header "Authorization: Bearer ${tok}"`),
       snippet(t('snippetClaudeDesktop'), JSON.stringify({ mcpServers: { docs: { command: 'npx', args: ['-y', 'mcp-remote', mcp, '--header', 'Authorization:${AUTH}'], env: { AUTH: `Bearer ${tok}` } } } }, null, 2)),
       snippet(t('snippetGeneric'), `URL: ${mcp}\nHeader: Authorization: Bearer ${tok}`),
-      h('div', { class: 'row' }, h('button', { disabled: busy, onclick: () => { if (confirm(t('renewAsk'))) run(async () => { await invoke('local_renew_token'); token = ''; revealToken = false }) } }, t('btnRenew')))),
+      h('div', { class: 'row' }, h('button', { disabled: busy, onclick: () => { if (confirm(t('renewAsk'))) run(async () => { await invoke('local_renew_ai_token'); token = ''; revealToken = false }) } }, t('btnRenew')))),
     h('div', { class: 'card' },
       h('h2', {}, t('ocrTitle')), h('div', { class: 'small' }, t('ocrHint')),
       h('div', { class: 'row' }, h('button', { disabled: busy || srv.state !== 'running', onclick: () => run(() => invoke('open_docs', { id: local.id, path: '/settings/ocr-languages' })) }, t('btnOpenOcr')))),
