@@ -17,7 +17,7 @@ Aus jedem verschlagworteten Dokument liest Docs:
 - die **Kostenart** – Immobilie: Strom, Gas, Wasser/Abwasser, Heizung, Müll, Straßenreinigung, Grundsteuer, Versicherung, Reparatur/Wartung; Fahrzeug: Kraftstoff/Laden, Versicherung, Kfz-Steuer, Werkstatt/Wartung, TÜV/HU, Reifen, Parken/Maut, Finanzierung/Leasing,
 - bei einem Fahrzeug den **Kilometerstand** (Werkstattrechnungen nennen ihn meist).
 
-Das sind **Vorschläge**: unter *Kostenpositionen zu bestätigen* prüfen, Falsches korrigieren und **Bestätigen** – oder ein Dokument als **Keine Kosten** markieren (ein Vertrag, ein Brief). Nur bestätigte Kosten zählen. Nimmst du einem Dokument den Tag ab (oder verschiebst es in einen anderen Bereich), wird seine bestätigte Kostenposition beiseitegelegt – nicht gezählt, nicht gezeigt –, und mit dem Tag kommt sie unverändert zurück; eine noch nicht bestätigte wird dann einfach neu gelesen.
+Das sind **Vorschläge**: unter *Kostenpositionen zu bestätigen* prüfen, Falsches korrigieren und **Bestätigen** – oder ein Dokument als **Keine Kosten** markieren (ein Vertrag, ein Brief). Nur bestätigte Kosten zählen. Nimmst du einem Dokument den Tag ab (oder verschiebst es in einen anderen Bereich), wird seine bestätigte Kostenposition beiseitegelegt – nicht gezählt, nicht gezeigt –, und mit dem Tag kommt sie unverändert zurück; eine noch nicht bestätigte wird dann einfach neu gelesen. Eine Gutschrift wird als negative Kosten vorgeschlagen (Geld zurück), eine Mahnung ohne Betrag, weil sie eine Rechnung wiederholt – trag eine Mahngebühr ein, wenn sie zählen soll.
 
 ## Kosten je Jahr
 

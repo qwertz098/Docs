@@ -710,7 +710,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     return json({ ok: true })
   }
   if (path === '/doc-types' && method === 'GET') return json({ items: [['invoice', 'Rechnung'], ['contract', 'Vertrag'], ['letter', 'Brief'], ['delivery_note', 'Lieferschein'], ['statement', 'Kontoauszug']].map(([code, name]) => ({ id: code, code, name, matching: 'auto', count: docs.filter(d => d.doc_type === code && !d.deleted_at).length })) })
-  if (path === '/doc-types' && method === 'GET') return json({ items: ['invoice', 'contract', 'letter', 'receipt', 'insurance', 'tax', 'payslip', 'statement', 'other'].map((c, i) => ({ id: `dt-${i}`, code: c, name: c[0].toUpperCase() + c.slice(1), matching: 'auto', count: docs.filter(d => d.doc_type === c).length })) })
+  if (path === '/doc-types' && method === 'GET') return json({ items: ['invoice', 'contract', 'letter', 'receipt', 'insurance', 'tax', 'payslip', 'statement', 'reminder', 'credit_note', 'other'].map((c, i) => ({ id: `dt-${i}`, code: c, name: c[0].toUpperCase() + c.slice(1), matching: 'auto', count: docs.filter(d => d.doc_type === c).length })) })
   if (path.startsWith('/doc-types') || (path.startsWith('/tags/') && (method === 'DELETE' || path.endsWith('/merge')))) return json({ detail: 'Not available in the demo.' }, 400)
   if (path === '/workflows' && method === 'GET') return json({ items: workflows })
   if (path === '/workflows' && method === 'POST') { const i = workflows.findIndex(w => w.id === b.id); const w = { ...b, id: b.id ?? uid() }; if (i >= 0) workflows[i] = w; else workflows.push(w); return json(w) }

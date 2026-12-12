@@ -97,7 +97,7 @@ export type Obj = { id: string; name: string; kind_id: string; kind: string; kin
 export type CostWhy = { key: string; by: 'learned' | 'rule' | 'name'; words: string[] }
 export type Cost = { id: string; document_id: string; title: string; doc_date?: string | null; amount?: number | null; currency?: string | null
   period_from?: string | null; period_to?: string | null; category?: string | null; odometer?: number | null; state: 'proposed' | 'confirmed' | 'ignored'
-  suggested?: { category?: CostWhy | null; period?: string } | null }
+  suggested?: { category?: CostWhy | null; period?: string; doc_type?: 'reminder' | 'credit_note' | null } | null }
 export type CostTable = { years: number[]; categories: string[]; values: Record<string, Record<string, number>>; totals: Record<string, number>
   per_unit: Record<string, number>; km: Record<string, number>; currency?: string | null
   /** Costs in other currencies than `currency`: totals per currency and year. */

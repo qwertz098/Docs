@@ -17,7 +17,7 @@ From every tagged document Docs reads:
 - the **cost category** – property: electricity, gas, water/sewage, heating, waste, street cleaning, property tax, insurance, repair/maintenance; vehicle: fuel/charging, insurance, vehicle tax, workshop/maintenance, MOT/inspection, tyres, parking/tolls, financing/leasing,
 - for a vehicle the **odometer reading** (workshop bills usually show it).
 
-These are **proposals**: check them under *Costs to confirm*, correct what is wrong and **Confirm** – or mark a document **Not a cost** (a contract, a letter). Only confirmed costs count. Taking the tag off a document (or moving it to another space) sets its confirmed cost aside – not counted, not shown – and setting the tag again brings it back unchanged; a cost nobody confirmed yet is simply read again.
+These are **proposals**: check them under *Costs to confirm*, correct what is wrong and **Confirm** – or mark a document **Not a cost** (a contract, a letter). Only confirmed costs count. Taking the tag off a document (or moving it to another space) sets its confirmed cost aside – not counted, not shown – and setting the tag again brings it back unchanged; a cost nobody confirmed yet is simply read again. A credit note is proposed as a negative cost (money back), a payment reminder without an amount because it repeats an invoice – enter a reminder fee if it should count.
 
 ## Costs per year
 

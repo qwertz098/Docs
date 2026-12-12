@@ -17,7 +17,7 @@ De chaque document étiqueté, Docs lit :
 - la **catégorie de coût** – bien : électricité, gaz, eau/assainissement, chauffage, ordures ménagères, nettoyage des rues, taxe foncière, assurance, réparation/entretien ; véhicule : carburant/recharge, assurance, taxe sur les véhicules, garage/entretien, contrôle technique, pneus, stationnement/péages, financement/leasing,
 - pour un véhicule, le **kilométrage** (les factures de garage l’indiquent souvent).
 
-Ce sont des **propositions** : vérifiez-les sous *Coûts à confirmer*, corrigez ce qui est faux et **Confirmez** – ou indiquez qu’un document n’est **Pas un coût** (un contrat, une lettre). Seuls les coûts confirmés comptent. Retirer l’étiquette d’un document (ou le déplacer dans un autre espace) met son coût confirmé de côté – ni compté ni affiché – et remettre l’étiquette le fait revenir tel quel ; un coût que personne n’a encore confirmé est simplement relu.
+Ce sont des **propositions** : vérifiez-les sous *Coûts à confirmer*, corrigez ce qui est faux et **Confirmez** – ou indiquez qu’un document n’est **Pas un coût** (un contrat, une lettre). Seuls les coûts confirmés comptent. Retirer l’étiquette d’un document (ou le déplacer dans un autre espace) met son coût confirmé de côté – ni compté ni affiché – et remettre l’étiquette le fait revenir tel quel ; un coût que personne n’a encore confirmé est simplement relu. Un avoir est proposé comme coût négatif (argent remboursé), un rappel de paiement sans montant, car il reprend une facture – saisissez les frais de rappel s’ils doivent compter.
 
 ## Coûts par année
 

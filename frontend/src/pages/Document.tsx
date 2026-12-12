@@ -117,7 +117,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
         <div className="col">
           <DocLinks id={d.id} />
-          {(d.tags.some(x => x.name === 'unpaid') || (d.doc_type === 'invoice' && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}
+          {(d.tags.some(x => x.name === 'unpaid') || ((d.doc_type === 'invoice' || d.doc_type === 'reminder') && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}
           <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad && !readOnly) void save() }}>
             <fieldset disabled={readOnly} className="col plain">
             {field('title', t('title'))}

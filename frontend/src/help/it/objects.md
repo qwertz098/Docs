@@ -17,7 +17,7 @@ Da ogni documento taggato Docs legge:
 - la **categoria di costo** – immobile: elettricità, gas, acqua/fognatura, riscaldamento, rifiuti, pulizia strade, IMU, assicurazione, riparazione/manutenzione; veicolo: carburante/ricarica, assicurazione, bollo auto, officina/manutenzione, revisione, pneumatici, parcheggio/pedaggi, finanziamento/leasing,
 - per un veicolo il **chilometraggio** (le fatture dell’officina di solito lo riportano).
 
-Sono **proposte**: controllale in *Costi da confermare*, correggi ciò che è sbagliato e **Conferma** – oppure segna un documento come **Non è un costo** (un contratto, una lettera). Contano solo i costi confermati. Togliere il tag a un documento (o spostarlo in un altro spazio) mette da parte il suo costo confermato – non contato, non mostrato – e rimettere il tag lo riporta invariato; un costo che nessuno ha ancora confermato viene semplicemente riletto.
+Sono **proposte**: controllale in *Costi da confermare*, correggi ciò che è sbagliato e **Conferma** – oppure segna un documento come **Non è un costo** (un contratto, una lettera). Contano solo i costi confermati. Togliere il tag a un documento (o spostarlo in un altro spazio) mette da parte il suo costo confermato – non contato, non mostrato – e rimettere il tag lo riporta invariato; un costo che nessuno ha ancora confermato viene semplicemente riletto. Una nota di credito viene proposta come costo negativo (denaro restituito), un sollecito di pagamento senza importo perché ripete una fattura – inserisci la spesa di sollecito se deve contare.
 
 ## Costi per anno
 

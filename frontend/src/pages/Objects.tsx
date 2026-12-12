@@ -141,6 +141,8 @@ function CostEditor({ c, kind, readOnly, onSaved }: { c: Cost; kind?: ObjKind; r
           <input className="field" type="date" aria-label={t('obTo')} title={t('obTo')} value={f.period_to} onChange={e => setF({ ...f, period_to: e.target.value })} />
           {kind?.reference === 'odometer' && <input className="field mono" inputMode="numeric" aria-label={t('obOdometer')} placeholder={t('obOdometer')} value={f.odometer} onChange={e => setF({ ...f, odometer: e.target.value })} />}
         </div>
+        {c.state === 'proposed' && (c.suggested?.doc_type === 'credit_note' || c.suggested?.doc_type === 'reminder') &&
+          <span className="small muted">{t(c.suggested.doc_type === 'credit_note' ? 'obCreditNote' : 'obReminderNote')}</span>}
         {why && c.state === 'proposed' && <span className="small muted">{t(why.by === 'learned' ? 'obWhyLearned' : why.by === 'rule' ? 'obWhyRule' : 'obWhyName', catName(kind, why.key))}{why.words.length ? `: ${why.words.join(', ')}` : ''}</span>}
         {!readOnly && <div className="row">
           {c.state !== 'confirmed'
