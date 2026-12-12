@@ -111,7 +111,10 @@ def _pool(session, space_id: str | None) -> dict:
         for i in doc_ids:
             c.update(docs_words.get(i, set()))
         need = max(2, int(len(doc_ids) * 0.6))
-        return [w for w, n in c.most_common(400) if n >= need and doc_freq[w] <= max(3, total * 0.5)][:30]
+        # a word is distinctive when it is rare among the OTHER documents of the space (the address on every letter is
+        # not); a space that holds little else still learns (learning test suite: a holiday-house space with one supplier)
+        others = max(0, total - len(doc_ids))
+        return [w for w, n in c.most_common(400) if n >= need and doc_freq[w] - n <= max(1, others * 0.5)][:30]
 
     from . import learned as learned_state
     skip = learned_state.skipped(session, space_id)

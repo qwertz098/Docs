@@ -109,3 +109,21 @@ def people(client, monkeypatch):  # shared by test_groups, test_shared_inbox, te
     monkeypatch.setattr(settings, "auth", "local")
     monkeypatch.setattr(settings, "auth_insecure_cookie", True)
     return ids
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "learning: the learning test suite (suggestions, shared-inbox recipients, CSV mappings, "
+                                       "mail markers); part of every run, select alone with -m learning")
+
+
+def pytest_terminal_summary(terminalreporter):
+    """The accuracy table of the learning tests (before and after learning), when they ran."""
+    try:
+        from learning_corpus import REPORT
+    except ImportError:
+        return
+    if not REPORT.rows:
+        return
+    terminalreporter.section("learning: accuracy")
+    for scenario, measure, hits, total in REPORT.rows:
+        terminalreporter.write_line(f"{scenario:<22} {measure:<44} {hits:>3}/{total:<3} {hits / total if total else 0:6.0%}")
