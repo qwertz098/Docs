@@ -24,6 +24,7 @@ Originals are never changed or re-encoded; every change is in a hash-chained log
 - [Backup, integrity, restore](#backup-integrity-restore)
 - [Import from Paperless-ngx and Papra](#import-from-paperless-ngx-and-papra)
 - [AI](#ai)
+- [Desktop app](#desktop-app)
 - [Configuration](#configuration)
 - [Development](#development)
 - [Versions and images](#versions-and-images)
@@ -347,6 +348,35 @@ Docs" on, the agent reaches Docs' MCP tools through a second socket that takes o
 asking person, changes only as proposals). Without Compose (development, `start.bat`) the agent runs as a child
 process of Docs with its home in the data folder; Docs logs that this is less isolated.
 
+## Desktop app
+
+`desktop/` holds the desktop app for Windows, Linux and macOS (Tauri 2): Docs in its own window plus what a browser
+cannot do – a watched folder per person (sub-folders become tags; sent files move to *Gesendet*, refused ones to
+*Docs-abgelehnt*; offline they wait), **Send to › Docs** and *Open with* (`docs-desktop --send <files>`), the scanner
+(WIA on Windows; `scanimage` as a separate program on Linux/macOS, SANE is never linked; no TWAIN – the only crate
+bundles LGPL DLLs) and a tray icon with pause and autostart. Two modes, chosen at the first start:
+
+- **Connect to a Docs server:** the person confirms the app in Docs (Settings › Desktop app, a check code on both
+  sides). The app gets a revocable device token – only uploads into the person's own space, nothing else – kept in
+  the OS keychain. Behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in.
+- **Only this computer:** the app starts its own Docs from the bundled backend (relocatable Python, the web app,
+  Tesseract deu+eng on Windows) on `127.0.0.1:<port>` (default 8765, configurable), `DOCS_AUTH=none` but
+  `DOCS_REQUIRE_TOKEN=1`: every request, MCP included, needs the per-install token from the keychain. No AI models
+  inside: AI only through an outside provider or the subscription agents; MCP for local AI tools. Moving to a server
+  later: backup set and restore.
+
+Profiles (one Docs address, one person, one folder each) serve a computer shared under one OS account. Help ›
+Desktop app explains it for users.
+
+```
+cd desktop && npm ci && npx tauri dev                     # the app (Linux: libwebkit2gtk-4.1-dev, libayatana-appindicator3-dev)
+python3 desktop/scripts/build_server.py --system-python   # development copy of its own Docs (not relocatable)
+cd desktop/src-tauri && cargo test                        # unit tests (profiles, folder, queue, PDF, …)
+python3 scripts/desktop_licenses.py                       # crate licences; writes desktop/third-party.json
+```
+
+Installers come from *Actions › Desktop app* (see [Versions and images](#versions-and-images)).
+
 ## Configuration
 
 Everything is in [`.env.example`](.env.example) with comments. The most used:
@@ -420,6 +450,14 @@ ghcr.io/qwertz098/docs-api:0.1.0-agent   # the agent container (profile agent): 
 
 Use them with `REGISTRY=ghcr.io/qwertz098` and `TAG=0.1.0` in `.env` (`docker login ghcr.io` while the package is
 private); without them, `docker compose up` builds the image locally.
+
+Releases: the image comes from *Actions › Publish image*
+([`publish-image.yml`](.github/workflows/publish-image.yml)), the desktop installers from *Actions › Desktop app*
+([`desktop.yml`](.github/workflows/desktop.yml), by hand or on a tag `v*`; a tag only makes a **draft** release):
+Windows x64 (`.exe`), Linux x64 and arm64 (`.deb`, `.rpm`, AppImage), macOS Apple silicon and Intel (`.dmg`). They
+are not signed yet: Windows SmartScreen asks once (*More info › Run anyway*); on macOS open the app the first time
+with right-click › *Open* (or *System Settings › Privacy & Security › Open anyway*). Signing needs a code-signing
+certificate and an Apple developer account (slots described in the workflow).
 
 ## Part of 2K Werkbank
 

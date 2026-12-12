@@ -11,8 +11,9 @@ cargo's download folder, `cargo fetch` first). Shipped crates are the normal dep
 Linux and macOS – not build scripts, not procedural macros (they run only while compiling); all crates are checked.
 
 Allowed (Konventionen): MIT, Apache-2.0, BSD, ISC, Zlib; accepted exceptions MPL-2.0 (unmodified), MIT-0, 0BSD,
-CC0-1.0, and "Apache-2.0 WITH LLVM-exception" (Apache-2.0 with an extra permission only). PENDING lists licences
-that are not on the list yet and wait for Kristian's decision: they are reported on every run, `--strict` fails."""
+CC0-1.0, Unicode-3.0 (ICU/Unicode, decision of 2026-12-11), and "Apache-2.0 WITH LLVM-exception" (Apache-2.0 with
+an extra permission only). PENDING lists licences that wait for Kristian's decision: reported on every run,
+`--strict` fails."""
 import argparse
 import hashlib
 import json
@@ -26,10 +27,12 @@ CRATE = ROOT / "desktop" / "src-tauri"
 OUT = ROOT / "desktop" / "third-party.json"
 TARGETS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin"]
 ALLOWED = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "MPL-2.0", "MIT-0", "0BSD", "CC0-1.0",
-           "Apache-2.0 WITH LLVM-exception"}
-# Not on the list; Kristian decides (reported on every run). Unicode-3.0: the Unicode data in the ICU4X crates
-# (icu_*, via url → idna, and unicode-ident), a permissive OSI licence – there is no URL parsing in Rust without it.
-PENDING = {"Unicode-3.0": "Unicode data files (ICU4X via url/idna, unicode-ident): permissive, OSI-approved"}
+           "Apache-2.0 WITH LLVM-exception",
+           # ICU/Unicode, accepted 2026-12-11 (docs/decisions.md, „Weitere begründete Lizenz-Ausnahmen“): the Unicode
+           # data in the ICU4X crates (icu_*, via url → idna) and unicode-ident
+           "Unicode-3.0"}
+# Not on the list; Kristian decides (reported on every run, --strict fails).
+PENDING: dict[str, str] = {}
 LICENSE_NAME = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE|COPYRIGHT|UNLICENSE)", re.I)
 
 
@@ -156,7 +159,7 @@ def main() -> None:
         if verdict(norm(t["licence"])) != "ok":
             bad.append(f"  npm {t['name']} {t['version']}: {t['licence']}")
     for lic, names in pending.items():
-        print(f"DECISION NEEDED (Kristian): {lic} – {PENDING.get(lic.split(' AND ')[-1].strip('() '), lic)}: {', '.join(sorted(names))}")
+        print(f"DECISION NEEDED (Kristian): {lic}: {', '.join(sorted(names))}")
     if bad:
         print("Licences outside the allowed list:\n" + "\n".join(bad), file=sys.stderr)
         sys.exit(1)

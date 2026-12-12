@@ -20,7 +20,7 @@ stehen in `decisions.md`.
 | Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | fertiger Kurzbefehl zum Laden: später |
 | „Öffnen mit › Docs“ im Explorer (installierte Web-App) | gebaut | Chrome/Edge |
 | Import aus Paperless-ngx (Export, ZIP, API) und Papra (Datenordner, API) | gebaut | |
-| Desktop-App mit Tauri: Scanner (WIA/TWAIN), beobachteter Ordner, „Senden an“, Infobereich | später | erst wenn Scanner oder Kontextmenü gebraucht werden |
+| Desktop-App mit Tauri: Scanner (WIA/TWAIN), beobachteter Ordner, „Senden an“, Infobereich | gebaut | zwei Betriebsarten (Server / nur dieser Rechner), Profile je Person; Scanner nur WIA (TWAIN: kein Paket mit passender Lizenz), Linux/macOS über `scanimage`; Installer per Workflow, unsigniert |
 
 ## Ordnung und Finden
 

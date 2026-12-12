@@ -66,6 +66,12 @@ First release.
   subscription (ACP). Services outside the network only after confirmation. Every function as a REST route and an
   MCP tool; agents act as the asking person and only propose.
 - **Languages:** English, German, French, Spanish, Italian, Chinese, Japanese, with the help in all of them.
+- **Desktop app** (Windows, Linux, macOS; Tauri 2): Docs in its own window with profiles per person, a watched folder
+  per profile (sub-folders become tags, offline queue), Send to › Docs, scanner (WIA; `scanimage` on Linux/macOS),
+  tray and autostart; as a client of a Docs server (revocable device token, only uploads into the own space,
+  confirmed under Settings › Desktop app) or "only this computer" with its own bundled Docs on 127.0.0.1 behind a
+  per-install token (MCP address and snippets for local AI tools, configurable port). Installers from the manual
+  workflow `desktop.yml`; licences of the crates in THIRD_PARTY_NOTICES, section Desktop app.
 
 ### Sign-in
 
