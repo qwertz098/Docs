@@ -316,3 +316,25 @@ def test_7_costs_in_two_currencies_have_a_total_each(client):
     assert (card["currency"], card["this_year"], card["this_year_others"], card["last_year"]) == ("EUR", 150.0, {"CHF": 80.0}, None)
     rows = list(csvlib.reader(io.StringIO(client.get(f"{API}/objects/{o['id']}/export").json()["csv"]), delimiter=";"))
     assert ["total EUR", "150.0"] in rows and ["total CHF", "80.0"] in rows and ["per m² EUR", "1.5"] in rows, rows
+
+
+# --- 8: the accounting period, not the first date range or year on the letter -------------------------------------
+
+def test_8_period_and_year_of_realistic_bills():
+    from datetime import date
+    from app.objects import read_period
+    strom = ("Stadtwerke Musterstadt GmbH\nJahresverbrauchsabrechnung Strom\nKundennummer 4711 Rechnungsdatum 15.01.2025\n"
+             "Zahlbar vom 01.02.2025 bis 15.02.2025 ohne Abzug.\nAbrechnungszeitraum: 01.01.2024 bis 31.12.2024\n"
+             "Ihr Verbrauch 3.250 kWh, Verbrauch Vorjahr 2023: 3.100 kWh\nGesamtbetrag 1.044,70 EUR")
+    assert read_period(strom) == (date(2024, 1, 1), date(2024, 12, 31))
+    wasser = ("Kreiswerke Abwasser\nVerbrauch Vorjahr 2023: 98 m³\nAbrechnung fuer 2024, Rechnungsdatum 15.01.2025\n"
+              "Der Betrag wird am 01.02.2025 abgebucht.")
+    assert read_period(wasser) == (date(2024, 1, 1), date(2024, 12, 31))
+    grundsteuer = ("Stadt Beispielstadt – Grundsteuerbescheid\nGrundstück Lindenweg 3, Baujahr 2019, Eigentümer seit dem Jahr 2020\n"
+                   "Festsetzung für das Kalenderjahr 2025: 480,00 EUR, fällig vom 15.02.2025 bis 15.11.2025 in Raten")
+    assert read_period(grundsteuer) == (date(2025, 1, 1), date(2025, 12, 31))
+    heizung = "Heizkostenabrechnung\nLeistungszeitraum vom 01.07.2024 bis 30.06.2025\nVorjahr 2023/2024: 1.120 kWh"
+    assert read_period(heizung) == (date(2024, 7, 1), date(2025, 6, 30))
+    miete = "Garagenmiete vom 01.03.2025 bis 31.03.2025\nBetrag 60,00 EUR"
+    assert read_period(miete) == (date(2025, 3, 1), date(2025, 3, 31))  # a bare range still counts without a named one
+    assert read_period("Rechnung Nr. 17\nZahlbar vom 01.02.2025 bis 15.02.2025\nBaujahr 2019, Vorjahr 2023, seit dem Jahr 2020") is None

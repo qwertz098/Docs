@@ -132,8 +132,16 @@ def seed(session) -> None:
 # --- reading a document -------------------------------------------------------------------------------------------
 
 _D = r"(\d{1,2})\.(\d{1,2})\.(\d{2,4})|(\d{4})-(\d{2})-(\d{2})"
-_PERIOD = re.compile(r"(?:zeitraum|periode|period|vom|from)\s*:?\s*(" + _D + r")\s*(?:-|–|—|bis|to|until)\s*(" + _D + r")", re.I)
-_YEAR = re.compile(r"(?:kalenderjahr|abrechnungsjahr|veranlagungsjahr|für das jahr|fuer das jahr|jahr|year)\s*:?\s*(20\d{2})\b", re.I)
+_RANGE = r"(?P<a>" + _D + r")\s*(?:-|–|—|bis|to|until)\s*(?P<b>" + _D + r")"
+# The accounting period is named ("Abrechnungszeitraum", "Leistungszeitraum", "billing period"); a bare "vom … bis …" is
+# taken only when no named one is on the letter, and never when it is a payment window ("zahlbar vom … bis …").
+_PERIOD = re.compile(r"(?:zeitraum|periode|period)\s*:?\s*(?:vom|from)?\s*" + _RANGE, re.I)
+_BARE = re.compile(r"(?:vom|from)\s*:?\s*" + _RANGE, re.I)
+_PAYMENT = re.compile(r"(?:zahlbar|zahlung|fällig|faellig|überweis|ueberweis|abbuchung|payable|payment|due)\W*(?:\w+\W+){0,2}$", re.I)
+# A year only when the words say it is the one the letter is about: not "Vorjahr 2023", "Baujahr 2019", "seit dem Jahr 2020".
+# "f\S{1,3}r": für, fuer, for, and "fur" or a mangled umlaut from OCR or a text layer.
+_YEAR = re.compile(r"(?<![a-zäöüß])(?:kalenderjahr|abrechnungsjahr|veranlagungsjahr|beitragsjahr|erhebungsjahr|jahresabrechnung|"
+                   r"f\S{1,3}r\s+das\s+jahr|for\s+the\s+year|(?:abrechnung|statement)\s+f\S{1,3}r)\s*:?\s*(20\d{2})\b", re.I)
 _ODO = re.compile(r"(?:kilometerstand|km-stand|km\s*-?\s*stand|laufleistung|tachostand|odometer|mileage)[^\d\n]{0,20}"
                   r"(\d{1,3}(?:[.\s']\d{3})+|\d{1,7})", re.I)
 
@@ -152,12 +160,15 @@ def _date(text: str) -> date | None:
 
 
 def read_period(text: str) -> tuple[date, date] | None:
-    """An accounting period written on a letter ("Abrechnungszeitraum 01.01.2025 – 31.12.2025", "für das Jahr 2025")."""
-    for hit in _PERIOD.finditer(text or ""):
-        a, b = _date(hit.group(1)), _date(hit.group(8))
+    """An accounting period written on a letter ("Abrechnungszeitraum 01.01.2025 – 31.12.2025", "für das Jahr 2025"):
+    a named period first, then a bare "vom … bis …" that is no payment window, then a year (fifth review, 8)."""
+    text = text or ""
+    bare = [h for h in _BARE.finditer(text) if not _PAYMENT.search(text[max(0, h.start() - 40):h.start()])]
+    for hit in [*_PERIOD.finditer(text), *bare]:
+        a, b = _date(hit.group("a")), _date(hit.group("b"))
         if a and b and a <= b and (b - a).days <= 3 * 366:
             return a, b
-    year = _YEAR.search(text or "")
+    year = _YEAR.search(text)
     if year:
         y = int(year.group(1))
         return date(y, 1, 1), date(y, 12, 31)
