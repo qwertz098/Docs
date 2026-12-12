@@ -461,11 +461,9 @@ def _apply(ctx: Context, a: _Prepared, d: m.Document, rights: _Rights) -> None:
     elif a.type == "delete":
         docs.delete_document(ctx, s.IdIn(id=d.id))
     elif a.type == "workflow":
-        from .auditlog import audit
         from .workflows import run_actions
         docs._doc(ctx, d.id)  # the caller's write right, as for a button
-        run_actions(ctx, a.workflow, d, send=False)
-        audit(ctx.session, ctx.actor, "workflow_existing", d.id, {"workflow": a.workflow.name})
+        run_actions(ctx, a.workflow, d, send=False)  # its history entry "workflow" carries the batch id
     ctx.session.flush()
     ctx.session.refresh(d)
 
