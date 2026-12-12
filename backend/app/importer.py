@@ -605,6 +605,10 @@ def _tag(session, rec: TagRec) -> m.Tag:
 
 def _doc_type(session, name: str) -> m.DocType:
     t = session.scalars(select(m.DocType).where((func.lower(m.DocType.name) == name.lower()) | (m.DocType.code == name))).first()
+    if t is None:  # Paperless-ngx "Mahnung" or "Gutschrift": the built-in payment reminder or credit note type
+        from .suggest import builtin_type
+        code = builtin_type(None, name)
+        t = session.scalars(select(m.DocType).where(m.DocType.code == code)).first() if code else None
     if t is None:
         code = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:40] or "type"
         while session.scalars(select(m.DocType).where(m.DocType.code == code)).first():

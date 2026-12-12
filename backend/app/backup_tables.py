@@ -384,6 +384,8 @@ def restore_after(session, folder: Path, new_docs: set[str], state: RestoreState
         if t.name not in WITH_DOCUMENTS and _needs_document(t):
             _insert_missing(session, t, _read(folder, t), state)
     session.flush()
+    from .masterdata import settle_types
+    settle_types(session)  # the set's own "Mahnung" type: the unused built-in "reminder" of the first start goes
     fix_sequences(session)
     session.commit()
 

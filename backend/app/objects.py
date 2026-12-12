@@ -312,9 +312,41 @@ def _amount(d: m.Document) -> tuple[Decimal | None, str | None]:
     return amount_or_none(v), (cur or d.currency)
 
 
+def _type_of(d: m.Document) -> str | None:
+    """"reminder" or "credit_note" when the document is one (its type, else the suggested type), else None."""
+    from .suggest import builtin_type
+    if d.doc_type is not None:
+        return builtin_type(d.doc_type.code, d.doc_type.name)
+    sug = (d.suggestions or {}).get("doc_type")
+    return builtin_type(sug.get("value")) if isinstance(sug, dict) else None
+
+
+def _cost_amount(d: m.Document) -> tuple[Decimal | None, str | None]:
+    """The amount a cost proposal takes from its document (owner 2026-12-12, „Belegaeten ok“): a credit note's as a
+    negative cost – money back lowers the costs; a payment reminder's none – it repeats an invoice that is a cost already,
+    so its amount would count twice (a person enters a reminder fee if it is one)."""
+    amount, currency = _amount(d)
+    kind = _type_of(d)
+    if amount is not None and kind == "credit_note":
+        amount = -abs(amount)
+    elif kind == "reminder":
+        amount = None
+    return amount, currency
+
+
+def retyped(session, d: m.Document) -> None:
+    """After a document's type or amount changed (document.update): its cost proposals nobody decided on take the amount
+    again (a type set to credit note turns it negative). What a person confirmed or set aside stays as it is."""
+    amount, _ = _cost_amount(d)
+    for c in session.scalars(select(ObjectCost).where(ObjectCost.document_id == d.id, ObjectCost.state == "proposed")):
+        if c.amount != amount:
+            c.amount = amount
+            c.suggested = {**(c.suggested or {}), "amount": amount is not None, "doc_type": _type_of(d)}
+
+
 def _read(session, obj: Obj, kind: ObjectKind, d: m.Document, learned: dict) -> ObjectCost:
     text = f"{d.title}\n{d.text or ''}"
-    amount, currency = _amount(d)
+    amount, currency = _cost_amount(d)
     period = read_period(d.text or "")
     when = d.doc_date or (d.created_at.date() if d.created_at else date.today())
     cat = suggest_category(text, kind, learned)
@@ -324,7 +356,7 @@ def _read(session, obj: Obj, kind: ObjectKind, d: m.Document, learned: dict) -> 
                       period_from=period[0] if period else when, period_to=period[1] if period else when,
                       category=cat["key"] if cat else None, odometer=odo, state="proposed",
                       suggested={"category": cat, "period": "letter" if period else "date", "amount": amount is not None,
-                                 "odometer": odo})
+                                 "odometer": odo, "doc_type": _type_of(d)})
 
 
 def documents_of(session, obj: Obj) -> list[m.Document]:
@@ -526,7 +558,8 @@ class CostOut(s.BaseModel):
     category: str | None = None
     odometer: int | None = None
     state: str = s.Field(description="proposed (to confirm) | confirmed | ignored (not a cost)")
-    suggested: dict | None = s.Field(None, description="What Docs read: category with why (learned, rule, name; words), period source")
+    suggested: dict | None = s.Field(None, description="What Docs read: category with why (learned, rule, name; words), period source, "
+                                      "doc_type (credit_note: the amount counts negative; reminder: no amount, it repeats an invoice)")
 
 
 class ObjectOut(s.BaseModel):

@@ -218,6 +218,9 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
         for key in ([f"doc_type:{d.doc_type_id}"] if "doc_type" in changes and d.doc_type_id else []) + \
                    ([f"correspondent:{d.correspondent_id}"] if "correspondent" in changes and d.correspondent_id else []):
             learned.unhush(ctx.session, d.space_id, key, [d.id])  # set by hand: this document teaches (again)
+    if {"doc_type", "amount"} & set(changes) or "amount" in p.clear:
+        from . import objects
+        objects.retyped(ctx.session, d)  # an open cost proposal follows (a credit note counts negative)
     audit(ctx.session, ctx.actor, "update", d.id, {"changes": {k: str(v) for k, v in changes.items()}, "before": before, "clear": p.clear})
     search.index(ctx.session, d)
     return detail(d)

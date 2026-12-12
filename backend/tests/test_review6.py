@@ -215,15 +215,15 @@ def test_5_currencies_by_code_and_symbol_on_word_boundaries():
 
 def test_5_reminders_credit_notes_tax_notices_and_insurance_letters():
     from app.suggest import doc_type_of
-    have = {"invoice", "contract", "letter", "receipt", "insurance", "tax", "payslip", "statement", "other"}
+    have = {"invoice", "contract", "letter", "receipt", "insurance", "tax", "payslip", "statement", "reminder", "credit_note", "other"}
     from app.masterdata import DOC_TYPES
-    assert {c for c, _ in DOC_TYPES} == have  # no type for reminders or credit notes: the rules suggest none
-    cases = {
-        "Mahnung\nSehr geehrte Frau Muster,\nzu unserer Rechnung 2026-17 haben wir keine Zahlung erhalten.": None,
-        "Zahlungserinnerung\nunsere Rechnung vom 01.03.2026 ist noch offen.": None,
-        "Payment reminder\nDear customer, our invoice 77 is overdue.": None,
-        "Gutschrift Nr. 5\nzur Rechnung 2026-17 schreiben wir Ihnen 20,00 EUR gut.": None,
-        "Credit note 12\nfor invoice 77": None,
+    assert {c for c, _ in DOC_TYPES} == have  # types of their own for reminders and credit notes since 2026-12-12
+    cases = {  # more in test_reminders_credit_notes.py
+        "Mahnung\nSehr geehrte Frau Muster,\nzu unserer Rechnung 2026-17 haben wir keine Zahlung erhalten.": "reminder",
+        "Zahlungserinnerung\nunsere Rechnung vom 01.03.2026 ist noch offen.": "reminder",
+        "Payment reminder\nDear customer, our invoice 77 is overdue.": "reminder",
+        "Gutschrift Nr. 5\nzur Rechnung 2026-17 schreiben wir Ihnen 20,00 EUR gut.": "credit_note",
+        "Credit note 12\nfor invoice 77": "credit_note",
         "Finanzamt Musterstadt\nBescheid für 2025 über Einkommensteuer\nSehr geehrte Frau Muster,\nBerechnung der Steuer": "tax",
         "Einkommensteuerbescheid 2025\nSehr geehrter Herr Muster,": "tax",
         "Sicher & Gut Versicherung AG\nSehr geehrter Herr Muster,\nIhr Versicherungsvertrag Nr. 7 bleibt bestehen.": "insurance",

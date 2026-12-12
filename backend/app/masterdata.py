@@ -14,19 +14,64 @@ from .auditlog import audit
 from .commands import CommandError, Context, command
 
 STATUS_TAGS = [("todo", "#A86400"), ("done", "#2E7D32"), ("important", "#C62828"), ("unpaid", "#C62828"), ("paid", "#1F6FD1"), ("tax", "#6A1B9A")]
+# Built-in document types; the app shows them in the reader's language (frontend: dt_<code>). Payment reminders and
+# credit notes since 2026-12-12 (owner: „Belegaeten ok“).
 DOC_TYPES = [("invoice", "Invoice"), ("contract", "Contract"), ("letter", "Letter"), ("receipt", "Receipt"),
-             ("insurance", "Insurance"), ("tax", "Tax"), ("payslip", "Payslip"), ("statement", "Statement"), ("other", "Other")]
+             ("insurance", "Insurance"), ("tax", "Tax"), ("payslip", "Payslip"), ("statement", "Statement"),
+             ("reminder", "Payment reminder"), ("credit_note", "Credit note"), ("other", "Other")]
 
 
 def seed(session) -> None:
-    """Status tags and document types on first start."""
+    """Status tags and document types, at every start: what is missing is added, so an installation of before gets the
+    types of a newer version. A type is there by its code, a payment reminder or credit note also by the name a person
+    gave their own type ("Mahnung", "Gutschrift", "Avoir" …, suggest.TYPE_NAMES): then the built-in one is not added and
+    the person's type is left as it is."""
     for name, color in STATUS_TAGS:
         if not session.scalars(select(m.Tag).where(m.Tag.name == name, m.Tag.kind == "status")).first():
             session.add(m.Tag(name=name, kind="status", color=color))
+    have = [(t.code, t.name) for t in session.scalars(select(m.DocType))]
     for code, name in DOC_TYPES:
-        if not session.scalars(select(m.DocType).where(m.DocType.code == code)).first():
+        if suggest.type_named(code, have) is None:
             session.add(m.DocType(code=code, name=name))
+            have.append((code, name))
     session.commit()
+
+
+def settle_types(session) -> list[str]:
+    """After a restore: a built-in payment reminder or credit note type that the installation's first start made, while
+    the restored set brought the person's own type of that name ("Mahnung"), is removed when nothing uses it (no
+    document, no workflow) and nobody changed it – else the person would see the type twice. Returns the codes removed."""
+    from .workflows import Workflow
+    gone = []
+    defaults = dict(DOC_TYPES)
+    types = list(session.scalars(select(m.DocType)))
+    for code in suggest.TYPE_NAMES:
+        built = next((t for t in types if t.code == code), None)
+        if built is None or built.name != defaults[code] or built.match or (built.matching or "auto") != "auto":
+            continue
+        if suggest.type_named(code, [(t.code, t.name) for t in types if t is not built]) is None:
+            continue
+        if session.scalar(select(m.Document.id).where(m.Document.doc_type_id == built.id).limit(1)) is not None:
+            continue
+        if any(_names_type(w.conditions, code) or _names_type(w.actions, code) for w in session.scalars(select(Workflow))):
+            continue
+        session.delete(built)
+        types.remove(built)
+        gone.append(code)
+    if gone:
+        session.flush()
+        forget_pool(all_spaces=True)
+    return gone
+
+
+def _names_type(steps, code: str) -> bool:
+    """A workflow's conditions or actions name this document type."""
+    for x in steps or []:
+        if isinstance(x, dict) and x.get("field") == "doc_type":
+            v = x.get("value")
+            if code == v or (isinstance(v, list) and code in v):
+                return True
+    return False
 
 
 def _tag(t: m.Tag, source: str | None = None) -> s.TagOut:
@@ -46,7 +91,12 @@ def _correspondent(session, name: str) -> m.Correspondent:
 
 
 def _doc_type(session, code: str) -> m.DocType:
+    """The type of this code; for a built-in reminder or credit note code the person's own type of that name when the
+    built-in one is not there; else a new type."""
     t = session.scalars(select(m.DocType).where(m.DocType.code == code)).first()
+    if t is None and code in suggest.TYPE_NAMES:
+        own = suggest.type_named(code, [(x.code, x.name) for x in session.scalars(select(m.DocType))])
+        t = session.scalars(select(m.DocType).where(m.DocType.code == own)).first() if own else None
     if t is None:
         t = m.DocType(code=code[:40], name=code[:120].capitalize())
         session.add(t)
@@ -155,7 +205,7 @@ def _pool(session, space_id: str | None) -> dict:
         corrs.append(item)
     types = []
     for dt in session.scalars(select(m.DocType)):
-        item = {"id": dt.id, "code": dt.code, "name": dt.code, "match": dt.match, "matching": dt.matching or "auto"}
+        item = {"id": dt.id, "code": dt.code, "name": dt.code, "label": dt.name, "match": dt.match, "matching": dt.matching or "auto"}
         if item["matching"] == "auto":  # learned like tags (the code itself is no word of a letter)
             item["learned"] = keep(f"doc_type:{dt.id}", [r[0] for r in session.execute(select(m.Document.id).where(m.Document.doc_type_id == dt.id))
                                                          if r[0] in docs_words])
