@@ -176,3 +176,31 @@ def test_markers_in_a_plain_imap_mailbox(client, monkeypatch, people):
     login(client, "anna")
     docs = client.get(f"{API}/documents").json()["items"]
     assert [d["title"] for d in docs] == ["rechnung"] and [t["name"] for t in docs[0]["tags"]] == ["Steuer"]
+
+
+def test_marker_note_is_in_the_readers_language(client, monkeypatch, people):
+    _setup(client, monkeypatch, people)
+    login(client, "bob")
+    assert client.post(f"{API}/account/language", json={"lang": "de"}).status_code == 200
+    r = _send(client, "bob@example.org", "bob@docs.example.com", "Fwd: Rechnung @anna")
+    assert r.status_code == 200, r.text
+    d = client.get(f"{API}/documents").json()["items"]
+    note = client.get(f"{API}/documents/{d[0]['id']}").json()["note"]
+    assert "Nicht @anna zugeordnet" in note and "Not assigned" not in note
+    # anna reads French: nothing reaches her, and her language never decides bob's note
+    login(client, "anna")
+    assert client.post(f"{API}/account/language", json={"lang": "fr"}).status_code == 200
+    login(client, "bob")
+    assert client.post(f"{API}/account/language", json={"lang": "ja"}).status_code == 200
+    _send(client, "bob@example.org", "bob@docs.example.com", "Fwd: Strom @anna", attachment="Strom 4713")
+    notes = [client.get(f"{API}/documents/{x['id']}").json()["note"] for x in client.get(f"{API}/documents").json()["items"]]
+    assert any("@anna に割り当てていません" in (n or "") for n in notes)
+
+
+def test_marker_note_texts():
+    from app.inbox import marker_note
+    route = {"refused": "not_allowed", "markers": ["anna", "bob"]}
+    assert marker_note(route) == "Not assigned to @anna, @bob: unclear or not allowed for this sender."
+    assert marker_note(route, "de").startswith("Nicht @anna, @bob zugeordnet")
+    assert marker_note(route, "xx") == marker_note(route)  # unknown language: English
+    assert marker_note({"refused": None, "markers": ["anna"]}, "de") is None

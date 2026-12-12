@@ -381,11 +381,21 @@ def plan(session, cfg: dict, msg, sender: str, local: str | None) -> dict:
     return out
 
 
-def marker_note(route: dict) -> str | None:
-    """The note on a document whose @name was unclear or not allowed (it was filed without it)."""
+def marker_note(route: dict, lang: str = "en") -> str | None:
+    """The note on a document whose @name was unclear or not allowed (it was filed without it), in `lang`."""
+    from .notify import text
     if not route.get("refused") or not route.get("markers"):
         return None
-    return f"Not assigned to @{', @'.join(route['markers'])}: unclear or not allowed for this sender."
+    return text("marker_note", lang, "@" + ", @".join(route["markers"]))
+
+
+def note_lang(session, space_id: str | None, user_id: str | None) -> str:
+    """Language of whoever reads a note: the owner of the personal space the document is in, else the person the mail
+    came from, else the installation's language."""
+    from .auth import Space
+    from .notify import lang_of
+    space = session.get(Space, space_id) if space_id else None
+    return lang_of(session, (space.owner_id if space is not None and space.owner_id else None) or user_id)
 
 
 def mail_text(msg) -> str:
@@ -457,8 +467,8 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
     if not made:
         made.append(add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", "inbox", source="mail", title=subject, **kw))
     note_mail(made, msg, dropped, with_text=not stored_mail, text=route["text"])
-    if (why := marker_note(route)) is not None:
-        for d in made:
+    for d in made:
+        if (why := marker_note(route, note_lang(ctx.session, d.space_id, route.get("user_id")))) is not None:
             d.note = "\n\n".join(x for x in [d.note, why] if x)
     for d in made:
         d.fields = {**(d.fields or {}), "mail_from": parseaddr(sender)[1], "mail_subject": subject, "mail_to": locals_[0]}

@@ -421,8 +421,8 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
         route = None
     elif planned["how"] == "shared" and planned["route"] == "hold":
         route = {**planned, "how": "kept"}  # a refused @name in a mailbox: it stays in the mailbox's space
-    if (why := inbox.marker_note(planned)) is not None:
-        for d, _ in docs:
+    for d, _ in docs:
+        if (why := inbox.marker_note(planned, inbox.note_lang(ctx.session, d.space_id, planned.get("user_id")))) is not None:
             d.note = "\n\n".join(x for x in [d.note, why] if x)
     subject = (route["subject"] if route else subject) or subject
     for d, part in docs:
