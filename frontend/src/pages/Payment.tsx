@@ -110,7 +110,7 @@ export function PaymentBox({ id, version }: { id: string; version: string }) {
               <div className="kv">{field('street', t('bankStreet'))}{field('number', t('bankNumber'))}{field('postal_code', t('bankPostal'))}{field('town', t('bankTown'))}</div>
               <div className="row">
                 {field('country', t('bankCountry'), 80)}
-                <input className="field mono grow" value={adr.reference} placeholder={t('bankReference')} aria-label={t('bankReference')} onChange={e => setAdr({ ...adr, reference: e.target.value })} />
+                <input className="field mono grow" value={adr.reference ?? ''} placeholder={t('bankReference')} aria-label={t('bankReference')} onChange={e => setAdr({ ...adr, reference: e.target.value })} />
                 <button className="btn sm" disabled={busy} onClick={saveAdr}>{t('save')}</button>
               </div>
             </div>

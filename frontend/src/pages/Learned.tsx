@@ -6,13 +6,15 @@ import { useLocation } from 'react-router-dom'
 import { api, type LearnedSpace, type Variant } from '../api'
 import { Load } from '../components/Load'
 import { changed } from '../lib/events'
-import { fmtDate } from '../lib/docs'
+import { fmtDate, typeName } from '../lib/docs'
 import { useLoad } from '../lib/hooks'
 import { afterUndo, useHidden } from '../lib/toast'
 import { t, type Key } from '../i18n'
 import { Link } from 'react-router-dom'
 
 const KIND: Record<string, Key> = { tag: 'rv3LearnedKindTag', correspondent: 'rv3LearnedKindCorrespondent', doc_type: 'rv3LearnedKindType' }
+/** Document types come as their code ("statement"): shown translated, like everywhere else (fourth review). */
+const entryName = (e: { kind: string; name: string }) => (e.kind === 'doc_type' ? typeName(e.name, e.name) : e.name)
 
 function Variants({ items, onForget, hidden }: { items: Variant[]; onForget: (v: Variant) => void; hidden: Set<string> }) {
   const shown = items.filter(v => !hidden.has(`lv:${v.id}`))
@@ -45,11 +47,11 @@ function SpaceCard({ sp, reload, hidden }: { sp: LearnedSpace; reload: () => voi
             <thead><tr><th>{t('rv3LearnedEntry')}</th><th>{t('rv3LearnedWords')}</th><th>{t('rv3LearnedCounts')}</th><th /></tr></thead>
             <tbody>{entries.map(e => (
               <tr key={e.key} id={e.key}>
-                <td><b>{e.name}</b><div className="muted">{t(KIND[e.kind])}</div></td>
+                <td><b>{entryName(e)}</b><div className="muted">{t(KIND[e.kind])}</div></td>
                 <td className="break">{e.words.join(', ')}</td>
                 <td>{t('rv3LearnedFrom', e.documents)}<br />{t('rv3LearnedUsed', e.used)}{e.last_used ? ` · ${fmtDate(e.last_used)}` : ''}<br />{t('rv3LearnedCorrected', e.corrected)}</td>
-                <td><button className="btn sm ghost danger" aria-label={`${t('remove')}: ${e.name}`} title={t('remove')}
-                  onClick={() => later(t('rv3LearnedForgotToast', e.name), `le:${sp.space_id}:${e.key}`, () => api.forgetLearned(sp.space_id, e.key))}>×</button></td>
+                <td><button className="btn sm ghost danger" aria-label={`${t('remove')}: ${entryName(e)}`} title={t('remove')}
+                  onClick={() => later(t('rv3LearnedForgotToast', entryName(e)), `le:${sp.space_id}:${e.key}`, () => api.forgetLearned(sp.space_id, e.key))}>×</button></td>
               </tr>
             ))}</tbody>
           </table>

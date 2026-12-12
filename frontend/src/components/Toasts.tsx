@@ -8,7 +8,7 @@ export function Toasts() {
     <div className="toasts" role="status" aria-live="polite">
       {list.map(x => (
         <div key={x.id} className={`toast ${x.kind}`} role={x.kind === 'error' ? 'alert' : undefined}>
-          <span>{x.text}</span>
+          <span>{x.text}{x.details && <details className="small"><summary>{t('rv4Details')}</summary><code className="mono">{x.details}</code></details>}</span>
           {x.undo && <button className="link" onClick={() => runUndo(x)}>{t('undo')}</button>}
           <button className="toast-x" aria-label={t('close')} title={t('close')} onClick={() => dismiss(x)}>×</button>
         </div>

@@ -1,10 +1,10 @@
 // Messages at the bottom: short notes vanish after a few seconds, errors stay until they are closed (role=alert),
 // steps that can be taken back carry "Undo" for 10 seconds (also Ctrl/⌘+Z, and Z on the stack).
 import { useSyncExternalStore } from 'react'
-import { errorText, setKeepalive } from './http'
+import { errorDetails, errorText, setKeepalive } from './http'
 import { t } from '../i18n'
 
-export type Toast = { id: number; text: string; kind: 'info' | 'error'; undo?: () => void }
+export type Toast = { id: number; text: string; kind: 'info' | 'error'; undo?: () => void; details?: string }
 let toasts: Toast[] = []
 const subs = new Set<() => void>()
 const emit = () => subs.forEach(f => f())
@@ -28,7 +28,7 @@ export function toast(text: string, undo?: () => void) {
 export function toastError(e: unknown) {
   const text = `${t('error')}: ${errorText(e)}`
   if (toasts.some(x => x.kind === 'error' && x.text === text)) return
-  toasts = [...toasts, { id: Date.now() + Math.random(), text, kind: 'error' }]
+  toasts = [...toasts, { id: Date.now() + Math.random(), text, kind: 'error', details: errorDetails(e) }]
   emit()
 }
 

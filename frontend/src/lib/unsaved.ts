@@ -1,16 +1,21 @@
 // Unsaved changes (W12): a form says whether it differs from what is saved; leaving the page then asks first. The
-// shell guards links inside the app (`useLeaveGuard`), the browser asks on reload and close (beforeunload).
+// shell guards links inside the app and the browser's back and forward buttons (`useLeaveGuard`, fourth review), the
+// browser asks on reload and close (beforeunload).
 import { useEffect, useRef } from 'react'
 
 const dirty = new Set<symbol>()
+/** The router's history index of the page with the changed form (React Router keeps `idx` in history.state). */
+let pageIdx: number | null = null
 
 /** Mark this form as changed while `isDirty` is true; forgotten when the form goes away. */
 export function useUnsaved(isDirty: boolean) {
   const id = useRef(Symbol('form'))
   useEffect(() => {
     const key = id.current
-    if (isDirty) dirty.add(key)
-    else dirty.delete(key)
+    if (isDirty) {
+      dirty.add(key)
+      pageIdx = typeof history.state?.idx === 'number' ? history.state.idx : null
+    } else dirty.delete(key)
     return () => { dirty.delete(key) }
   }, [isDirty])
 }
@@ -24,6 +29,24 @@ export function differs(a: unknown, b: unknown): boolean {
 }
 
 export const hasUnsaved = () => dirty.size > 0
+
+// Back/forward (fourth review): the router must not see the step while a form is changed. This listener is added when
+// this module loads – before the router adds its own – so it runs first: it goes back to the changed page and asks;
+// agreed, the step is taken again.
+let askBack: (() => Promise<boolean>) | null = null
+let restoring = false
+function onPop(e: PopStateEvent) {
+  if (restoring) { restoring = false; e.stopImmediatePropagation(); return }
+  if (!hasUnsaved() || !askBack) return
+  const now = typeof history.state?.idx === 'number' ? history.state.idx : null
+  const delta = pageIdx !== null && now !== null ? pageIdx - now : 1  // back (+1) or forward (-1) to the form
+  if (!delta) return
+  e.stopImmediatePropagation()
+  restoring = true
+  history.go(delta)
+  askBack().then(ok => { if (ok) { dirty.clear(); history.go(-delta) } })
+}
+if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
 export const forgetUnsaved = () => dirty.clear()
 
 /** In the shell: ask before a link inside the app leaves a changed form; the browser asks on reload and close.
@@ -44,8 +67,9 @@ export function useLeaveGuard(ask: () => Promise<boolean>, go: (to: string) => v
       e.stopPropagation()
       askRef.current().then(ok => { if (ok) { forgetUnsaved(); goRef.current(url.href) } })
     }
+    askBack = () => askRef.current()
     window.addEventListener('beforeunload', unload)
     document.addEventListener('click', click, true)
-    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', click, true) }
+    return () => { askBack = null; window.removeEventListener('beforeunload', unload); document.removeEventListener('click', click, true) }
   }, [])
 }

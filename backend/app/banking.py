@@ -552,7 +552,9 @@ def payment_data(session, d: m.Document, lang: str = "en", home: str | None = No
     iban = norm_iban(pick("iban", "iban"))
     inv = pick("invoice_number")
     name = (d.correspondent.name if d.correspondent else "") or qr.get("name") or ""
-    currency = (d.currency or qr.get("currency") or "EUR").upper()
+    # without a currency on the invoice, a Swiss or Liechtenstein IBAN means francs (fourth review: the payment box of a
+    # CH invoice showed EUR and could not offer the right QR-bill)
+    currency = (d.currency or qr.get("currency") or ("CHF" if (iban or "")[:2] in ("CH", "LI") else "EUR")).upper()
     amount = float(d.amount) if d.amount is not None else qr.get("amount")
     purpose = qr.get("message") or ((i18n.bank("purpose_invoice", lang, inv) if inv else d.title) or "")
     out: dict[str, Any] = {"document_id": d.id, "title": d.title, "name": name, "iban": iban or None, "bic": f.get("bic") or qr.get("bic"),

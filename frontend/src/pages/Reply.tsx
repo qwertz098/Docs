@@ -11,6 +11,7 @@ import { RecipientsField } from '../components/Recipients'
 import { useTargets } from '../lib/recipients'
 import { changed } from '../lib/events'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
+import { useMe } from '../lib/session'
 import { toast, toastError } from '../lib/toast'
 import { differs, useUnsaved } from '../lib/unsaved'
 import { getLang, LANGUAGES, languageName, t, tMaybe } from '../i18n'
@@ -78,7 +79,7 @@ function ReplyEditor({ doc }: { doc: DocDetail }) {
   const [letter, setLetter] = useState<Letter | null>(null)
   const [answers, setAnswers] = useState<Record<string, unknown>>({})
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [meta, setMeta] = useState<Pick<DraftOut, 'ai' | 'ai_model' | 'ai_note' | 'pdf_ok'> | null>(null)
+  const [meta, setMeta] = useState<Pick<DraftOut, 'ai' | 'ai_model' | 'ai_note' | 'pdf_ok' | 'font_needed'> | null>(null)
   const [remind, setRemind] = useState<{ on: boolean; day: string; message: string; to: Target[] }>({ on: false, day: '', message: '', to: [] })
   const [busy, run] = useBusy()
   const targets = useTargets(doc.space_id)
@@ -101,7 +102,7 @@ function ReplyEditor({ doc }: { doc: DocDetail }) {
       <h2 id="rp-ext">{t('rpAiConfirmTitle', prep.ai_model)}</h2>
       <p className="small" style={{ margin: 0 }}>{t('rpAiConfirmText')}</p>
       <div className="row">
-        <button className="btn primary" onClick={() => { setExternal(true); read(true) }}>{t('rpAiYes')}</button>
+        <button className="btn primary" autoFocus onClick={() => { setExternal(true); read(true) }}>{t('rpAiYes')}</button>
         <button className="btn" onClick={() => setUseAi(false)}>{t('rpAiNo')}</button>
       </div>
     </div>
@@ -109,10 +110,10 @@ function ReplyEditor({ doc }: { doc: DocDetail }) {
 
   const write = () => run(async () => {
     const out = await api.replyDraft(doc.id, { ...letter, answers, use_ai: useAi, allow_external: external })
-    const { ai, ai_model, ai_note, pdf_ok, text: _t, mail_subject: _s, mail_body: _b, ...d } = out
+    const { ai, ai_model, ai_note, pdf_ok, font_needed, text: _t, mail_subject: _s, mail_body: _b, ...d } = out
     void _t; void _s; void _b
     setDraft(d)
-    setMeta({ ai, ai_model, ai_note, pdf_ok })
+    setMeta({ ai, ai_model, ai_note, pdf_ok, font_needed })
   })
   const shown = (q: ReplyQuestion) => !q.when || Object.entries(q.when).every(([k, vs]) => vs.includes(String(answers[k] ?? '')))
   const setRef = (k: string, v: string) => setLetter({ ...letter, references: { ...letter.references, [k]: v } })
@@ -173,7 +174,7 @@ function ReplyEditor({ doc }: { doc: DocDetail }) {
             <label className="f">{t('rpClosing')}<textarea className="field" style={{ minHeight: 44 }} rows={2} value={draft.closing} onChange={e => setDraft({ ...draft, closing: e.target.value })} /></label>
             {line('signature', t('rpSignature'))}
           </div>
-          {!meta.pdf_ok && <div className="small note" role="note">{t('rpNoPdf')}</div>}
+          {!meta.pdf_ok && <FontNote need={meta.font_needed} onLoaded={() => setMeta({ ...meta, pdf_ok: true, font_needed: null })} />}
           <div className="row">
             <button className="btn" disabled={busy || !lines(draft.body).length} onClick={pdf}>⬇ {meta.pdf_ok ? t('rpPdf') : t('rpTxt')}</button>
             <button className="btn" disabled={!mail} onClick={() => mail && navigator.clipboard?.writeText(`${mail.subject}\n\n${mail.body}`).then(() => toast(t('copied')), toastError)}>{t('rpCopyMail')}</button>
@@ -193,6 +194,22 @@ function ReplyEditor({ doc }: { doc: DocDetail }) {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Chinese and Japanese letters need the Noto font for a PDF (fourth review): an administrator loads it once here;
+ *  everyone else reads who can. Without it the reply is a text file. */
+function FontNote({ need, onLoaded }: { need?: string | null; onLoaded: () => void }) {
+  const me = useMe()
+  const [busy, run] = useBusy()
+  if (!need) return <div className="small note" role="note">{t('rpNoPdf')}</div>
+  return (
+    <div className="small note col" role="note" style={{ gap: 6 }}>
+      <span>{t(need === 'ja' ? 'rv4FontNeededJa' : 'rv4FontNeededZh')}</span>
+      {me?.is_admin
+        ? <div><button className="btn sm" disabled={busy} onClick={() => run(async () => { await api.installFont(need); onLoaded() }, t('rv4FontLoaded'))}>{t('rv4FontLoad')}</button></div>
+        : <span className="muted">{t('rv4FontAskAdmin')}</span>}
     </div>
   )
 }

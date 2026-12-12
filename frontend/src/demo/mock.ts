@@ -46,7 +46,9 @@ const USERS: Doc[] = [{ id: 'u-me', name: 'Kristian', login: 'kristian', email: 
 const network: { allow_internal: string[]; from_env: string[] } = { allow_internal: ['nas.home.arpa'], from_env: [] }
 let calendarCode = 'demo'
 // Connected desktop apps (Settings › Desktop app)
-const devices: Doc[] = [{ id: 'dev-1', name: 'Büro-PC', connected: true, code: null, created_at: '2026-12-02T09:12:00Z', last_used_at: '2026-12-11T08:40:00Z' }]
+const devices: Doc[] = [{ id: 'dev-1', name: 'Büro-PC', connected: true, code: null, created_at: '2026-12-02T09:12:00Z', last_used_at: '2026-12-11T08:40:00Z', expires_at: '2027-12-11T08:40:00Z', login: 'kristian', person: 'Kristian' }]
+// other people's desktop apps (administrators see them, fourth review)
+const otherDevices: Doc[] = [{ id: 'dev-2', name: 'Laptop Anna', connected: true, code: null, created_at: '2026-12-05T10:00:00Z', last_used_at: '2026-12-10T18:02:00Z', expires_at: '2027-12-10T18:02:00Z', login: 'anna', person: 'Anna' }]
 const corrs = new Set<string>()
 const workflows: Doc[] = [
   { id: 'wf-1', name: 'Rechnung erkennen', enabled: true, position: 0, trigger: { type: 'filed' }, conditions: [{ field: 'doc_type', op: 'is', value: 'invoice' }, { field: 'amount', op: 'set' }, { field: 'tag', op: 'has_not', value: 'paid' }], actions: [{ type: 'add_tags', tags: ['unpaid', 'todo'] }, { type: 'set_field', field: 'due_date', value: 'suggestion' }] },
@@ -208,7 +210,7 @@ const ocrLanguages = () => ({ builtin: ['deu', 'eng', 'osd'], folder: '/tessdata
 async function handle(method: string, path: string, q: URLSearchParams, body: unknown): Promise<Response> {
   const b = (body ?? {}) as Doc
   let m: RegExpMatchArray | null
-  if (path === '/me') return json({ ...ME, spaces: SPACES })
+  if (path === '/me') return json({ ...ME, spaces: SPACES, max_upload_mb: 100 })
   if (path === '/account/language') { Object.assign(ME, { lang: b.lang }); return json({ ...ME, spaces: SPACES }) }
   // --- sign-in, passwords, people, quarantine, sign-in messages (contract B, H, W5) ---
   if (path === '/auth/login') return new Response(null, { status: 204 })
@@ -304,6 +306,10 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     devices.push(d)
     return json(d)
   }
+  if (path === '/admin/devices' && method === 'GET') return json({ items: [...devices, ...otherDevices] })
+  if ((m = path.match(/^\/admin\/devices\/([^/]+)$/)) && method === 'DELETE') { for (const list of [devices, otherDevices]) { const i = list.findIndex(d => d.id === m![1]); if (i >= 0) list.splice(i, 1) } return json({ ok: true }) }
+  if (path === '/fonts' && method === 'GET') return json({ fonts: [{ lang: 'zh', name: 'Noto Sans SC', installed: false, size_mb: 8.3, licence: 'OFL-1.1', source: '' }, { lang: 'ja', name: 'Noto Sans JP', installed: false, size_mb: 4.5, licence: 'OFL-1.1', source: '' }], automatic: false })
+  if ((m = path.match(/^\/fonts\/(zh|ja)$/)) && method === 'POST') return json({ fonts: [], automatic: false })
   if ((m = path.match(/^\/devices\/([^/]+)$/)) && method === 'DELETE') { const i = devices.findIndex(d => d.id === m![1]); if (i >= 0) devices.splice(i, 1); return json({ ok: true }) }
   if (path === '/groups' && method === 'GET') return json({ items: GROUPS, entities: SPACES.filter(x => x.kind === 'entity').map(x => ({ id: x.id, name: x.name })) })
   if (path === '/groups' && method === 'POST') {
@@ -405,7 +411,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       const refs = Object.entries((b.references ?? {}) as Record<string, string>).filter(([, v]) => v).map(([k, v]) => `${({ customer_number: 'Kundennummer', invoice_number: 'Rechnungsnummer', contract_number: 'Vertragsnummer', file_reference: 'Ihr Zeichen' } as Record<string, string>)[k]}: ${v}`).join(' · ')
       const dr = { language: b.language ?? 'de', sender, recipient: b.recipient ?? [], place_date: [head.city, deDate(new Date().toISOString().slice(0, 10))].filter(Boolean).join(', '),
         subject: b.letter_date ? `Ihr Schreiben vom ${deDate(b.letter_date)}` : 'Ihr Schreiben', references: refs, salutation: 'Sehr geehrte Damen und Herren,', body, closing: 'Mit freundlichen Grüßen', signature: head.signature || sender[0] }
-      return json({ ...dr, ai: 'off', ai_model: '', ai_note: null, text: '', mail_subject: dr.subject, mail_body: body, pdf_ok: true })
+      return json({ ...dr, ai: 'off', ai_model: '', ai_note: null, text: '', mail_subject: dr.subject, mail_body: body, pdf_ok: !['zh', 'ja'].includes(String(dr.language)), font_needed: ['zh', 'ja'].includes(String(dr.language)) ? dr.language : null })
     }
     const dr = b.draft as Doc
     if (m[2] === 'render') {

@@ -238,3 +238,14 @@ def test_server_refuses_programs_and_too_large_files_from_a_share(client, monkey
     assert (r.status_code == 413) or (not body["added"] and body["errors"] and body["errors"][0]["status"] == 413)
     assert client.get(f"{API}/documents").json()["items"] == []
     upload(client, "ok.pdf", pdf_with_text("klein genug"))
+
+
+# --- the payment box of a Swiss invoice -------------------------------------------------------------------------------
+
+def test_a_swiss_iban_without_currency_means_francs(client):
+    text = "Rechnung Nr. 55\nMuster AG\nBahnhofstrasse 1\n8001 Zürich\nIBAN CH93 0076 2011 6238 5295 7\nZahlbar innert 30 Tagen"
+    r = client.post(f"{API}/documents/upload", files={"files": ("rechnung-ch.txt", text.encode(), "text/plain")})
+    d = r.json()["added"][0]
+    pay = client.get(f"{API}/documents/{d['id']}/payment").json()["data"]
+    assert pay["iban"] == "CH9300762011623852957" and pay["currency"] == "CHF"
+    assert pay["qrbill"] and not pay["girocode"] and pay["address"]["country"] == "CH"

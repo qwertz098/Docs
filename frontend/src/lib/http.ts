@@ -2,7 +2,7 @@
 // everywhere: errors carry the server's `detail` and `code`, an expired session (401) shows the sign-in over the
 // current page and then repeats the request, a forced password change (403 password_change_required) shows that
 // screen and repeats, and a failed connection marks the app offline (banner) without throwing the page away.
-import { getLang, t } from '../i18n'
+import { getLang, t, tMaybe } from '../i18n'
 
 export class ApiError extends Error {
   status: number
@@ -128,9 +128,16 @@ export const http = {
 
 /** A readable sentence for any error: the server's detail, the network, or the message. */
 export function errorText(e: unknown): string {
+  // known errors of other services (Microsoft 365 …) in the reader's language; the server's own words stay as details
+  if (e instanceof ApiError && e.code) return tMaybe(`errCode_${e.code}`) ?? e.message
   if (e instanceof ApiError || e instanceof NetworkError) return e.message
   if (e instanceof Error) return e.message
   return String(e)
+}
+
+/** What another service said exactly (Microsoft's text with its trace ids): shown folded away under "Details". */
+export function errorDetails(e: unknown): string | undefined {
+  return e instanceof ApiError && typeof e.body.details === 'string' && e.body.details ? e.body.details : undefined
 }
 
 /** Save a response (or blob) as a file: the browser's download. */
