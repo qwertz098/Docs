@@ -107,6 +107,10 @@ const docs: Doc[] = [
 {
   const tuv = docs.find(d => d.title === 'TÜV Bericht')!, hdi = docs[0]
   proposals.push({ id: 'p1', command: 'document.delete', payload: { id: tuv.id }, actor: 'agent (claude)', created_at: '2026-12-11T09:30:00', status: 'open', document_id: tuv.id, document_title: tuv.title })
+  // an agent's batch that moves: one proposal for the whole group (Tasks)
+  const garage = docs.find(d => d.title === 'Kontoauszug Dezember')!
+  proposals.push({ id: 'p3', command: 'document.batch', payload: { ids: [tuv.id, garage.id], actions: [{ type: 'move', space_id: 's-home' }] }, actor: 'agent (claude)', created_at: '2026-12-12T08:15:00', status: 'open',
+    document_id: null, document_title: null, space_id: 's-me', batch: { count: 2, actions: [{ type: 'move', space_id: 's-home' }], titles: [tuv.title, garage.title], undo: false } })
   proposals.push({ id: 'p2', command: 'document.tag', payload: { id: hdi.id, add: ['Versicherung', 'tax'] }, actor: 'agent (claude)', created_at: '2026-12-11T09:31:00', status: 'open', document_id: hdi.id, document_title: hdi.title })
 }
 
@@ -316,6 +320,100 @@ function list(q: URLSearchParams) {
   return { total, items: out.map(d => ({ ...summary(d), snippet: words.length ? String(d.text).split('\n').find((l: string) => words.some(w => l.toLowerCase().includes(w))) ?? null : null })) }
 }
 
+// --- batch editing (document.batch, workflow.apply_existing) in the browser: preview, run, undo ---------------------
+const batches = new Map<string, Doc>()
+const snap = (d: Doc) => ({ tags: d.tags.map((t: Tag) => t.name), doc_type: d.doc_type, correspondent: d.correspondent, space_id: d.space_id, destroy_after: d.destroy_after ?? null, deleted_at: d.deleted_at })
+function batchCheck(d: Doc | undefined, a: Doc): [string, string | null, string[]] {
+  if (!d || !visible(d)) return ['skip', 'not_found', []]
+  if (d.space_id === 's-firm' && a.type === 'delete') return ['skip', 'no_right', []]  // demo: the firm's documents are only filed, never deleted here
+  if (d.deleted_at) return a.type === 'delete' ? ['same', null, []] : ['skip', 'in_trash', []]
+  const has = (n: string) => d.tags.some((t: Tag) => t.name.toLowerCase() === n.toLowerCase())
+  if (a.type === 'tag') { const ch = [...(a.add ?? []).filter((n: string) => !has(n)).map((n: string) => `tag+:${n}`), ...(a.remove ?? []).filter(has).map((n: string) => `tag-:${n}`)]; return [ch.length ? 'change' : 'same', null, ch] }
+  if (a.type === 'doc_type' || a.type === 'correspondent') return (d[a.type] ?? '') === (a.value ?? '') ? ['same', null, []] : ['change', null, [`${a.type}:${a.value}`]]
+  if (a.type === 'object') { const o = OBJECTS.find(x => x.id === a.object_id); if (!o || o.space_id !== d.space_id) return ['skip', 'object_other_space', []]; return has(o.tag) ? ['same', null, []] : ['change', null, [`tag+:${o.tag}`]] }
+  if (a.type === 'move') return d.space_id === a.space_id ? ['same', null, []] : ['change', null, [`move:${a.space_id}`]]
+  if (a.type === 'retention') return d.destroy_after === a.destroy_after ? ['same', null, []] : d.destroy_after && d.destroy_after > a.destroy_after ? ['skip', 'retention_shorten', []] : ['change', null, [`destroy_after:${a.destroy_after}`]]
+  if (a.type === 'workflow') { const wf = workflows.find(w => w.id === a.workflow_id); const ok = (wf?.conditions ?? []).every((c: Doc) => c.field !== 'tag' || (c.op === 'has') === has(String(c.value)))
+    if (!ok) return ['skip', 'conditions', []]
+    const ch = (wf?.actions ?? []).flatMap((x: Doc) => x.type === 'add_tags' ? x.tags.filter((n: string) => !has(n)).map((n: string) => `tag+:${n}`) : x.type === 'remove_tags' ? x.tags.filter(has).map((n: string) => `tag-:${n}`) : [])
+    return [ch.length ? 'change' : 'same', null, ch] }
+  return ['change', null, [a.type]]
+}
+function batchApply(d: Doc, a: Doc) {
+  if (a.type === 'tag') { addTags(d, a.add ?? [], null); d.tags = d.tags.filter((t: Tag) => !(a.remove ?? []).includes(t.name)) }
+  if (a.type === 'doc_type' || a.type === 'correspondent') { d[a.type] = a.value || null; if (a.type === 'correspondent' && a.value) corrs.add(a.value) }
+  if (a.type === 'object') addTags(d, [OBJECTS.find(x => x.id === a.object_id)!.tag], null)
+  if (a.type === 'move') d.space_id = a.space_id
+  if (a.type === 'retention') d.destroy_after = a.destroy_after
+  if (a.type === 'delete') d.deleted_at = now()
+  if (a.type === 'workflow') for (const x of workflows.find(w => w.id === a.workflow_id)?.actions ?? []) {
+    if (x.type === 'add_tags') addTags(d, x.tags, null, 'rule')
+    if (x.type === 'remove_tags') d.tags = d.tags.filter((t: Tag) => !x.tags.includes(t.name))
+  }
+}
+function batchOut(bt: Doc, status: string, rows: Doc[]) {
+  const reasons: Record<string, number> = {}
+  rows.filter(r => r.outcome === 'skip' || ['changed_since'].includes(r.outcome)).forEach(r => { reasons[r.reason] = (reasons[r.reason] ?? 0) + 1 })
+  const n = (o: string[]) => rows.filter(r => o.includes(r.outcome)).length
+  return { id: bt.id, command: bt.command, status, actions: bt.actions, workflow_id: bt.actions[0]?.workflow_id ?? null, total: bt.ids.length, done: bt.ids.length,
+    change: n(['change', 'undone']), same: n(['same']), skip: n(['skip', 'changed_since']), reasons,
+    per_action: bt.actions.map((a: Doc) => ({ type: a.type, change: n(['change']), same: n(['same']), skip: n(['skip']) })),
+    items: rows.slice(0, 500).map(r => ({ id: r.id, title: r.title, outcome: r.outcome, reason: r.reason, changes: r.changes ?? [] })), truncated: rows.length > 500,
+    not_undoable: bt.actions.filter((a: Doc) => a.type === 'reread').map((a: Doc) => a.type), for_agents: bt.actions.some((a: Doc) => ['delete', 'move'].includes(a.type)) ? 'propose' : 'write',
+    undo: bt.undo ?? null }
+}
+function batchRoutes(method: string, path: string, b: Doc): Response | null {
+  let m: RegExpMatchArray | null
+  const wf = path.match(/^\/workflows\/([^/]+)\/apply$/)
+  if ((path === '/documents/batch' || wf) && method === 'POST') {
+    let bt: Doc
+    if (b.preview_id) { bt = batches.get(b.preview_id)!; if (!bt || bt.status !== 'preview') return json({ detail: 'The preview is gone; preview again.', code: 'preview_gone' }, 409) }
+    else {
+      const actions = wf ? [{ type: 'workflow', workflow_id: wf[1] }] : b.actions ?? []
+      const ids = wf ? docs.filter(d => visible(d) && !d.deleted_at && d.space_id !== 's-inbox').map(d => d.id)
+        : b.ids?.length ? b.ids : list(new URLSearchParams(Object.entries({ ...b.filter, limit: 10000 }).flatMap(([k, v]) => Array.isArray(v) ? v.map(x => [k, String(x)]) : v === undefined || v === null ? [] : [[k, String(v)]]))).items.map((d: Doc) => d.id)
+      bt = { id: uid(), command: wf ? 'workflow.apply_existing' : 'document.batch', actions, ids, status: 'preview' }
+      if (wf) bt.ids = bt.ids.filter((id: string) => batchCheck(docs.find(d => d.id === id), actions[0])[1] !== 'conditions')
+    }
+    const rows = bt.ids.map((id: string) => {
+      const d = docs.find(x => x.id === id)
+      const checks = bt.actions.map((a: Doc) => batchCheck(d, a))
+      const skip = checks.find((c: Doc) => c[0] === 'skip')
+      return { id, title: d && visible(d) ? d.title : null, outcome: skip ? 'skip' : checks.some((c: Doc) => c[0] === 'change') ? 'change' : 'same', reason: skip?.[1] ?? null, changes: checks.flatMap((c: Doc) => c[2]) }
+    })
+    if (b.dry_run) { batches.set(bt.id, bt); return json(batchOut(bt, 'preview', rows)) }
+    bt.status = 'done'; bt.items = []
+    for (const r of rows) {
+      const d = docs.find(x => x.id === r.id)
+      if (r.outcome !== 'change' || !d) continue
+      const before = snap(d)
+      bt.actions.forEach((a: Doc) => batchApply(d, a))
+      bt.items.push({ id: d.id, before, after: snap(d) })
+    }
+    bt.rows = rows
+    batches.set(bt.id, bt)
+    return json(batchOut(bt, 'done', rows))
+  }
+  if ((m = path.match(/^\/batches\/([^/]+)$/))) { const bt = batches.get(m[1]); return bt ? json(batchOut(bt, bt.status, bt.rows ?? [])) : json({ detail: 'Batch not found.', code: 'not_found' }, 404) }
+  if ((m = path.match(/^\/batches\/([^/]+)\/undo$/)) && method === 'POST') {
+    const bt = batches.get(m[1])
+    if (!bt) return json({ detail: 'Batch not found.', code: 'not_found' }, 404)
+    if (bt.status === 'undone') return json({ detail: 'This batch was undone already.', code: 'already_undone' }, 409)
+    const rows = bt.items.map((it: Doc) => {
+      const d = docs.find(x => x.id === it.id)!
+      const same = JSON.stringify(snap(d)) === JSON.stringify(it.after)
+      if (same && !b.dry_run) {
+        d.tags = it.before.tags.map((n: string) => ({ ...(tags.find(t => t.name === n) ?? tag('todo')), source: 'user' }))
+        Object.assign(d, { doc_type: it.before.doc_type, correspondent: it.before.correspondent, space_id: it.before.space_id, destroy_after: it.before.destroy_after, deleted_at: it.before.deleted_at })
+      }
+      return { id: d.id, title: d.title, outcome: same ? 'undone' : 'changed_since', reason: same ? null : 'changed_since' }
+    })
+    if (!b.dry_run) { bt.status = 'undone'; bt.undo = { undone: rows.filter((r: Doc) => r.outcome === 'undone').length, same: 0, left: rows.filter((r: Doc) => r.outcome !== 'undone').length, reasons: {} } }
+    return json(batchOut(bt, b.dry_run ? 'undo_preview' : 'undone', rows))
+  }
+  return null
+}
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const counts = () => {
   const live = docs.filter(d => visible(d) && !d.deleted_at)
@@ -402,6 +500,10 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     const i = proposals.findIndex(x => x.id === m![1])
     if (i < 0) return json({ detail: 'Not found' }, 404)
     const [p] = proposals.splice(i, 1)
+    if (b.accept && p.command === 'document.batch') {  // runs the batch it proposed, answers with the batch (Undo)
+      const out = await batchRoutes('POST', '/documents/batch', { ...p.payload })!.json()
+      return json({ ...p, status: 'done', result: { batch_id: out.id, status: out.status, change: out.change, skip: out.skip } })
+    }
     const d = docs.find(x => x.id === p.document_id)
     if (b.accept && d && p.command === 'document.delete') d.deleted_at = now()
     if (b.accept && d && p.command === 'document.tag') addTags(d, p.payload.add ?? [], null, 'ai')
@@ -561,6 +663,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   { const r = objectRoutes(method, path, q, b); if (r) return r }
   if (path.endsWith('/payment-qr') || path.endsWith('/payee') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || path === '/banking/blz' || /\/asn$/.test(path)) return notHere()
   if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true, llm_name: 'qwen3.5:4b · Ollama', embed_name: 'qwen3-embedding:0.6b · Ollama', ocr_languages: [...ocrInstalled].filter(l => l !== 'osd').sort() }, assistant: false, keep_capture_metadata: true, counts: counts() })
+  { const r = batchRoutes(method, path, b); if (r) return r }
   if (path === '/documents' && method === 'GET') return json(list(q))
   if (path === '/export') return json({ detail: 'Not available in the demo.' }, 400)
   if ((m = path.match(/^\/documents\/([^/]+)$/))) {
