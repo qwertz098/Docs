@@ -408,13 +408,14 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
             except CommandError:
                 return RedirectResponse("/?share=login", status_code=303)
             parts = [f for f in files if f.filename or f.size]
+            lang = notify.lang_of(session, ctx.user_id)  # names Docs gives are in the person's language
             if not parts:
-                n = sharing.note(title, text, url)
+                n = sharing.note(title, text, url, notify.text("name_note", lang))
                 if n:
                     parts = [UploadFile(io.BytesIO(n[1]), filename=n[0], size=len(n[1]), headers=Headers({"content-type": "text/plain; charset=utf-8"}))]
             # duplicates and rejected files are reported in the stack later
             one = (title or "").strip()[:300] or None
-            added, _ = api.store_files(session, parts, ctx.actor, auth.default_space(ctx), fallback="shared",
+            added, _ = api.store_files(session, parts, ctx.actor, auth.default_space(ctx), fallback=notify.text("name_shared", lang),
                                        title=one if len(parts) == 1 else None)
         finally:
             session.close()

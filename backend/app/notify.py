@@ -70,6 +70,10 @@ def _env(name: str, default: str = "") -> str:
 
 LANGS = ("en", "de", "fr", "es", "it", "zh", "ja")
 TEXTS: dict[str, dict[str, str]] = {
+    # names the server gives a shared or dropped-in file without a name of its own (the person's language)
+    "name_shared": {"en": "shared", "de": "geteilt", "fr": "partagé", "es": "compartido", "it": "condiviso", "zh": "共享", "ja": "共有"},
+    "name_file": {"en": "file", "de": "Datei", "fr": "fichier", "es": "archivo", "it": "file", "zh": "文件", "ja": "ファイル"},
+    "name_note": {"en": "Note", "de": "Notiz", "fr": "Note", "es": "Nota", "it": "Nota", "zh": "笔记", "ja": "メモ"},
     "reminder": {"en": "Reminder", "de": "Erinnerung", "fr": "Rappel", "es": "Recordatorio", "it": "Promemoria", "zh": "提醒", "ja": "リマインダー"},
     "due": {"en": "due {0}", "de": "fällig {0}", "fr": "échéance {0}", "es": "vence el {0}", "it": "scadenza {0}", "zh": "到期 {0}", "ja": "期限 {0}"},
     "more": {"en": "… and {0} more", "de": "… und {0} weitere", "fr": "… et {0} autres", "es": "… y {0} más", "it": "… e altri {0}",

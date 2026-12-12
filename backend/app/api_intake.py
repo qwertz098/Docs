@@ -40,11 +40,12 @@ def intake_upload(code: str, request: Request, files: list[UploadFile] = File(..
                   session: Session = Depends(get_session)):
     """Files from the intake port (its page, the intake app's shares). `title` only with a single file; each error
     carries its status (202 quarantine and 409 already there mean: taken)."""
-    from . import auth
+    from . import auth, notify
     _intake_guard(request)
     u = _intake_user(session, code)
     one = (title or "").strip()[:300] or None
-    added, errors = store_files(session, files, f"intake:{u.login}", auth.personal_space(session, u).id, source="intake", fallback="datei",
+    added, errors = store_files(session, files, f"intake:{u.login}", auth.personal_space(session, u).id, source="intake",
+                                fallback=notify.text("name_file", notify.lang_of(session, u.id)),
                                 title=one if len(files) == 1 else None)
     return {"accepted": len(added), "errors": [{k: e[k] for k in ("filename", "message", "code", "status")} for e in errors]}
 
