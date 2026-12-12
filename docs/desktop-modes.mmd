@@ -1,0 +1,28 @@
+flowchart LR
+  %% The desktop app (desktop/, Tauri 2): two modes, chosen at the first start; one profile per person.
+  app["🖥️ <b>Desktop app</b><br/>Windows · Linux · macOS<br/><br/>Docs in its own window<br/>watched folder per profile<br/>(sub-folders → tags; Gesendet, Docs-abgelehnt)<br/>Send to › Docs · Open with · --send<br/>scanner: WIA / scanimage<br/>tray: pause, autostart, profiles<br/>offline queue"]
+
+  subgraph SERVER["Mode 1 – Connect to a Docs server"]
+    confirm["Settings › Desktop app<br/>check code on both sides"]
+    tok["device token in the OS keychain<br/>revocable · uploads into<br/>the own space only"]
+    srv["Docs on a server or NAS<br/>docs.home.arpa:8443 or<br/>docs.example.com (Authelia)"]
+  end
+
+  subgraph LOCAL["Mode 2 – Only this computer"]
+    bundled["bundled Docs: relocatable Python,<br/>web app, Tesseract deu+eng (Windows)"]
+    port["127.0.0.1:8765 (configurable)<br/>DOCS_AUTH=none · DOCS_REQUIRE_TOKEN=1<br/>per-install token in the keychain"]
+    data[("data in the user folder<br/>SQLite")]
+    mcpl["MCP for local AI tools<br/>Claude Code, Claude Desktop …"]
+  end
+
+  app -->|"profile: server"| confirm --> tok --> srv
+  app -->|"profile: this computer"| bundled --> port --> data
+  port --- mcpl
+  data -.->|"move later: backup set → restore"| srv
+
+  classDef a fill:#E3F2FD,stroke:#1F6FD1,color:#1B2330
+  classDef s fill:#EDE7F6,stroke:#5E35B1,color:#1B2330
+  classDef l fill:#E8F5E9,stroke:#2E7D32,color:#1B2330
+  class app a
+  class confirm,tok,srv s
+  class bundled,port,data,mcpl l
