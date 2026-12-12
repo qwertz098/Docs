@@ -1,0 +1,1 @@
+import{P as e}from"./jsx-runtime-D9pe23oi.js";var t=(t,n)=>t?e(`obKind_${t}`)??n??t:n??``;function n(t,n,r){if(!n)return``;let i=t?.categories.find(e=>e.key===n);return(i?.builtin||!i?e(`obCat_${n}`):void 0)??i?.name??r??n}var r=[`#1F6FD1`,`#E08A00`,`#2E7D32`,`#C62828`,`#6A1B9A`,`#00838F`,`#8D6E63`,`#5D6878`,`#AD1457`,`#9E9D24`,`#3949AB`,`#00796B`];export{n,t as r,r as t};
