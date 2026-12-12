@@ -48,6 +48,10 @@ First release.
   contract deadlines without To keep going to the space's writers). Recipients are worked out when the reminder is
   sent (who left a group in between gets nothing), each person once over their own channels, and only people who may
   read the document hear about it. Reminding others needs write access; agents only propose.
+- **Reminders in the recipient's language:** every reminder and notification (reminders, workflows, contract
+  deadlines, calendar link, failed backup, integrity findings, test message) is written in the language the person
+  uses the app in, stored per person when chosen (`POST /account/language`); otherwise the installation's language
+  (`DOCS_LANGUAGE`, default English). Names and messages of the shipped workflows are translated, own texts stay.
 - **Reply to a letter:** on a letter, "Reply" reads the sender's address, references (customer, invoice and contract
   number, file reference, date), the request, a deadline and the language; asks what is missing (agree or object and
   why, which date, confirmation of receipt); writes the draft in the letter's language (seven languages) with the own

@@ -56,6 +56,7 @@ def test_chat_channel_sends_minimal_text_and_buttons(client, monkeypatch):
     monkeypatch.setattr(notify.httpx, "post", lambda url, **kw: sent.append((url, kw)) or R())
     monkeypatch.setenv("DOCS_TELEGRAM_TOKEN", "123:abc")
     monkeypatch.setenv("DOCS_PUBLIC_URL", "https://docs.example")
+    assert client.post(f"{API}/account/language", json={"lang": "de"}).json()["lang"] == "de"  # texts in the person's language
     r = client.post(f"{API}/notify/channels", json={"kind": "telegram", "config": {"chat_id": "42"}})
     assert r.status_code == 200 and r.json()["minimal"] and r.json()["external"]
     assert client.post(f"{API}/notify/channels", json={"kind": "webhook", "config": {"url": "ftp://x"}}).status_code == 400

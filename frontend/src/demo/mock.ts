@@ -179,6 +179,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   const b = (body ?? {}) as Doc
   let m: RegExpMatchArray | null
   if (path === '/me') return json({ ...ME, spaces: SPACES })
+  if (path === '/account/language') { Object.assign(ME, { lang: b.lang }); return json({ ...ME, spaces: SPACES }) }
   // --- sign-in, passwords, people, quarantine, sign-in messages (contract B, H, W5) ---
   if (path === '/auth/login') return new Response(null, { status: 204 })
   if (path === '/auth/logout') return json({ ok: true, redirect: location.href.split('#')[0] })

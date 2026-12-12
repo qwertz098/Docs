@@ -161,9 +161,14 @@ def labels(session, targets: list | None, creator: str | None) -> list[str]:
 # --- sending ------------------------------------------------------------------------------------------------------
 
 def note_for(r: Reminder, d: m.Document):
+    """The reminder in each recipient's own language (the person's message and the title stay as written)."""
     from . import notify
-    lines = [x for x in [r.message or "", d.title, f"fällig {d.due_date:%d.%m.%Y}" if d.due_date else ""] if x]
-    return notify.Note(subject="Erinnerung", lines=lines, url=f"{notify.base_url()}/documents/{d.id}")
+
+    def make(lang: str) -> "notify.Note":
+        due = notify.text("due", lang, notify.fmt_date(d.due_date, lang)) if d.due_date else ""
+        return notify.Note(subject=notify.text("reminder", lang), lines=[x for x in [r.message or "", d.title, due] if x],
+                           url=f"{notify.base_url()}/documents/{d.id}", lang=lang)
+    return make
 
 
 def due(session, now: datetime | None = None) -> int:

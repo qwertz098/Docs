@@ -265,7 +265,7 @@ def test_reminder_to_a_group_counts_membership_when_it_is_sent(client, people, m
         assert reminders.due(s, datetime.combine(date.today(), datetime.min.time())) == 1
         assert reminders.due(s) == 0  # sent once
     assert [u for u, _ in got] == [people["bob"]]
-    assert got[0][1].subject == "Erinnerung" and "Bitte ansehen" in got[0][1].lines and got[0][1].url.endswith(doc["id"])
+    assert got[0][1].subject == "Reminder" and "Bitte ansehen" in got[0][1].lines and got[0][1].url.endswith(doc["id"])
     sent = client.get(f"{API}/reminders", params={"document_id": doc["id"]}).json()["items"][0]
     assert sent["sent_at"] and sent["told"] == 1
 
@@ -350,3 +350,50 @@ def test_workflow_and_contract_reminders_with_to(client, people, monkeypatch):
     with db.SessionLocal() as s:
         assert contracts.daily(s) == 1
     assert [u for u, _ in got] == [people["bob"]]
+
+
+def test_reminders_reach_each_person_in_their_own_language(client, people, monkeypatch):
+    """Subject and text in the recipient's app language; without one the installation's (DOCS_LANGUAGE)."""
+    from datetime import datetime
+    from app import db, reminders, workflows, contracts
+    got = _channels(client, people, monkeypatch)
+    monkeypatch.setenv("DOCS_LANGUAGE", "it")
+    for who, lang in (("bob", "de"), ("carol", "fr")):
+        login(client, who)
+        assert client.post(f"{API}/account/language", json={"lang": lang}).json()["lang"] == lang
+        assert client.get(f"{API}/me").json()["lang"] == lang
+    assert client.post(f"{API}/account/language", json={"lang": "xx"}).json()["code"] == "bad_lang"
+    login(client, "me")
+    firm = client.post(f"{API}/entities", json={"name": "Firma"}).json()
+    for who in ("bob", "carol", "anna"):
+        client.post(f"{API}/spaces/{firm['id']}/members", json={"user_id": people[who], "access": "write"})
+    doc = _letter(client)
+    client.post(f"{API}/documents/{doc['id']}/move", json={"space_id": firm["id"]})
+    client.patch(f"{API}/documents/{doc['id']}", json={"due_date": "2027-01-15", "amount": 88.2})
+    everyone = [{"type": "space", "id": firm["id"], "who": "write"}]
+    client.post(f"{API}/reminders", json={"document_id": doc["id"], "day": date.today().isoformat(), "hour": 0, "to": everyone})
+    with db.SessionLocal() as s:
+        assert reminders.due(s, datetime.combine(date.today(), datetime.min.time())) == 1
+    by = {u: n for u, n in got}
+    assert by[people["bob"]].subject == "Erinnerung" and "fällig 15.01.2027" in by[people["bob"]].lines
+    assert by[people["carol"]].subject == "Rappel" and "échéance 15 janvier 2027" in by[people["carol"]].lines
+    assert by[people["anna"]].subject == "Promemoria" and by[people["me"]].subject == "Promemoria"  # never chose: installation language
+    # the shipped workflow: its name and message in each language, amounts in its format
+    got.clear()
+    wf = next(w for w in client.get(f"{API}/workflows").json()["items"] if w["name"] == "Erinnern vor Fälligkeit")
+    client.post(f"{API}/documents/{doc['id']}/tags", json={"add": ["unpaid"]})
+    client.patch(f"{API}/documents/{doc['id']}", json={"due_date": (date.today() + timedelta(days=1)).isoformat()})
+    assert wf["created_by"] is None
+    with db.SessionLocal() as s:
+        workflows.daily(s, datetime.combine(date.today(), datetime.min.time()).replace(hour=9))
+    by = {u: n for u, n in got}
+    assert by[people["carol"]].subject == "Rappeler avant l’échéance" and by[people["carol"]].lines[0] == "Cette facture arrive bientôt à échéance ou est en retard."
+    assert by[people["bob"]].subject == "Erinnern vor Fälligkeit" and any("88,20 EUR" in x for x in by[people["bob"]].lines)
+    assert by[people["anna"]].subject == "Ricorda prima della scadenza"
+    # contract deadlines too
+    got.clear()
+    client.post(f"{API}/contracts", json={"name": "Wartung", "space_id": firm["id"], "notice_until": (date.today() + timedelta(days=10)).isoformat()})
+    with db.SessionLocal() as s:
+        assert contracts.daily(s) == 1
+    by = {u: n for u, n in got}
+    assert by[people["bob"]].subject == "Vertrag: Kündigungsfrist" and by[people["carol"]].subject.startswith("Contrat : ")

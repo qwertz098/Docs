@@ -9,11 +9,11 @@ import { HelpLink } from '../components/HelpLink'
 import { ErrorBox, Load, NotFound } from '../components/Load'
 import { http } from '../lib/http'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
-import { canSignOut, loadMe, managesPasswords, proxyMode, useMe, viaSession, type Space } from '../lib/session'
+import { canSignOut, chooseLang, loadMe, managesPasswords, proxyMode, useMe, viaSession, type Space } from '../lib/session'
 import { signOut } from '../lib/signout'
 import { useUnsaved } from '../lib/unsaved'
 import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
-import { fmtDate, getLang, LANGUAGES, languageName, setLang, t, tMaybe, type Key } from '../i18n'
+import { fmtDate, getLang, LANGUAGES, languageName, t, tMaybe, type Key } from '../i18n'
 import { FilingPage } from './Filing'
 import { GroupsSettings } from './Groups'
 import { RemindersPage } from './Reminders'
@@ -214,7 +214,7 @@ function GeneralSettings() {
       <div className="row">
         <span className="muted small grow">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</span>
         <label className="row small">{t('language')}
-          <select className="field" style={{ width: 160 }} value={getLang()} onChange={e => void setLang(e.target.value)}>
+          <select className="field" style={{ width: 160 }} value={getLang()} onChange={e => void chooseLang(e.target.value)}>
             {LANGUAGES.map(code => <option key={code} value={code}>{languageName(code)}</option>)}
           </select>
         </label>

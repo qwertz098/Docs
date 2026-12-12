@@ -389,6 +389,7 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 | `DOCS_TRUSTED_PROXIES` | Caddy and NPM of this stack | only for a reverse proxy outside the stack |
 | `DOCS_PROXY_NET` / `DOCS_EDGE_NET` | `172.30.249` / `172.30.250` | the proxies' fixed networks, if those ranges are taken |
 | `DOCS_PUBLIC_URL` | – | the address people use (links in reminders) |
+| `DOCS_LANGUAGE` | `en` | language of reminders for people who have not chosen one in the app |
 
 ## Development
 

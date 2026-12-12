@@ -218,9 +218,13 @@ def daily(session) -> int:
         session.commit()
         from .reminders import resolve
         people = resolve(session, c.remind_to, None, c.space_id) if c.remind_to else notify.recipients(session, c.space_id)
-        notify.send(session, people,
-                    notify.Note(subject=f"Vertrag: {what}", lines=[f"{c.name} ({c.provider or ''}): {what} am {when:%d.%m.%Y}"],
-                                url=f"{notify.base_url()}/accounts?contract={c.id}"))
+        key = "notice" if what == "Kündigungsfrist" else "end"  # the stored keys stay German (contract_reminder rows)
+
+        def make(lang: str, c=c, key=key, when=when) -> "notify.Note":
+            label = notify.text(key, lang)
+            return notify.Note(subject=notify.text("contract", lang, label), url=f"{notify.base_url()}/accounts?contract={c.id}", lang=lang,
+                               lines=[notify.text("contract_line", lang, c.name, c.provider or "", label, notify.fmt_date(when, lang))])
+        notify.send(session, people, make)
         n += 1
     session.commit()
     return n

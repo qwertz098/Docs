@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { setOwner } from '../capture/queue'
 import { type ApiError, http, setHttpHandlers } from './http'
+import { getLang, setLang } from '../i18n'
 
 export type Space = { id: string; name: string; kind: string; access: string; members: { user_id: string; name: string; access: string }[]; groups?: { group_id: string; name: string; access: string }[] }
 export type Me = {
@@ -19,6 +20,8 @@ export type Me = {
   /** Groups the person is in; the personal drop folder (when switched on). */
   groups?: string[]
   drop_folder?: string | null
+  /** The app language stored for the person: reminders and notifications reach them in it. */
+  lang?: string | null
 }
 
 function store<T>(initial: T) {
@@ -51,7 +54,23 @@ export async function loadMe(): Promise<Me> {
   me.set(m)
   setOwner(m.id)
   try { localStorage.setItem(VIA_KEY, m.via ?? '') } catch { /* private mode */ }
+  if (!m.must_change_password) syncLang(m)
   return m
+}
+
+/** The language a person reads reminders in is the one they use the app in. A choice made on this device wins and is
+ *  stored for the person; without one this device takes the stored language. */
+function syncLang(m: Me) {
+  let chosen: string | null = null
+  try { chosen = localStorage.getItem('docs.lang') } catch { /* storage blocked */ }
+  if (!chosen && m.lang && m.lang !== getLang()) { void setLang(m.lang); return }
+  if (m.lang !== getLang()) http.post('/account/language', { lang: getLang() }).catch(() => undefined)
+}
+
+/** The language picked in Settings: for this device and, for reminders, for the person. */
+export async function chooseLang(code: string): Promise<void> {
+  await setLang(code)
+  try { const m = await http.post<Me>('/account/language', { lang: getLang() }); me.set({ ...(me.get() ?? m), lang: m.lang }) } catch { /* offline: sent at the next start */ }
 }
 
 // --- an ended sign-in at the service in front (M3, M6) ----------------------------------------------------------

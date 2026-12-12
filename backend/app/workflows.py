@@ -23,7 +23,7 @@ import smtplib
 import uuid
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from sqlalchemy import JSON, Boolean, Integer, String, select
 from sqlalchemy.orm import Mapped, mapped_column
@@ -264,22 +264,28 @@ def buttons_for(session, d: m.Document) -> list[Workflow]:
             if (wf.trigger or {}).get("type") == "button" and matches(wf, d)]
 
 
-def _note(session, wf: Workflow, a: dict, docs: list[m.Document]) -> "Note":
+def _note(session, wf: Workflow, a: dict, docs: list[m.Document]) -> "Callable[[str], Note]":
+    """The message of a notify step, made for each recipient's language (names and messages of the shipped workflows
+    are translated; what a person wrote stays as written)."""
     from . import notify
     base = notify.base_url()
-    lines = []
-    for d in docs[:20]:
-        amount = f", {float(d.amount):.2f} {d.currency or 'EUR'}".replace(".", ",") if d.amount is not None else ""
-        due = f", fällig {d.due_date:%d.%m.%Y}" if d.due_date else ""
-        lines.append(f"- {d.title}{amount}{due}")
-    if len(docs) > 20:
-        lines.append(f"… und {len(docs) - 20} weitere")
-    if a.get("message"):
-        lines.insert(0, a["message"])
     one = docs[0] if len(docs) == 1 else None
     buttons = [(b.name, f"{base}/act/{action_token(one.id, b.id)}") for b in buttons_for(session, one)] if one else []
-    return notify.Note(subject=a.get("subject") or wf.name, lines=lines, count=len(docs), buttons=buttons,
-                       url=f"{base}/documents/{one.id}" if one else f"{base}/{a.get('open', 'stack')}")
+
+    def make(lang: str) -> "Note":
+        lines = []
+        for d in docs[:20]:
+            amount = f", {notify.fmt_amount(float(d.amount), d.currency, lang)}" if d.amount is not None else ""
+            due = ", " + notify.text("due", lang, notify.fmt_date(d.due_date, lang)) if d.due_date else ""
+            lines.append(f"- {d.title}{amount}{due}")
+        if len(docs) > 20:
+            lines.append(notify.text("more", lang, len(docs) - 20))
+        if a.get("message"):
+            lines.insert(0, notify.shipped(a["message"], lang))
+        return notify.Note(subject=a.get("subject") or notify.shipped(wf.name, lang), lines=lines, count=len(docs),
+                           buttons=[(notify.shipped(label, lang), link) for label, link in buttons],
+                           url=f"{base}/documents/{one.id}" if one else f"{base}/{a.get('open', 'stack')}", lang=lang)
+    return make
 
 
 def notify(ctx: Context, wf: Workflow, d: m.Document, a: dict) -> str:

@@ -250,7 +250,7 @@ Gruppen machen Zugriffe bei vielen Personen leichter zu organisieren: Unter [Ein
 Unter [Einstellungen › Erinnerungen](/settings/reminders) legst du fest, wo dich Erinnerungen erreichen: E-Mail, Push aufs Telefon, Telegram, WhatsApp, ntfy, Webhook. Dazu ein **Kalender-Abo** für das Telefon mit allen offenen Fälligkeiten und Vertragsfristen.
 
 - Bei Telegram, WhatsApp, ntfy und Webhook gehen Nachrichten über fremde Server; ab Werk deshalb **kurz** (ohne Titel, Betrag, Namen).
-- Wer eine Erinnerung bekommt, steht in ihrem Feld **An** (siehe unten); jede Person bekommt sie über ihre eigenen Kanäle.
+- Wer eine Erinnerung bekommt, steht in ihrem Feld **An** (siehe unten); jede Person bekommt sie über ihre eigenen Kanäle, in der Sprache, in der sie Docs nutzt (unter Einstellungen › Allgemein gewählt; bis dahin die Sprache der Installation, \`DOCS_LANGUAGE\`).
 - Eine fehlgeschlagene geplante Sicherung erreicht auf diesem Weg auch die Administratoren.
 - Die Kalender-Adresse ist der Schlüssel zu diesen Terminen: für dich behalten. Sie gilt ein Jahr (die Seite zeigt, bis wann); **Neue Kalender-Adresse** erzeugt jederzeit eine neue, die alte gilt dann sofort nicht mehr.
 
@@ -622,7 +622,7 @@ Groups make access easier to organise when there are many people: under [Setting
 Under [Settings › Reminders](/settings/reminders) you choose where reminders reach you: e-mail, push to the phone, Telegram, WhatsApp, ntfy, webhook. There is also a **calendar subscription** for the phone with all open due dates and contract deadlines.
 
 - Telegram, WhatsApp, ntfy and webhooks run over other people's servers; that is why messages there are **short** by default (no title, amount or names).
-- Who gets a reminder is set in its **To** field (see below); each person gets it over their own channels.
+- Who gets a reminder is set in its **To** field (see below); each person gets it over their own channels, in the language they use Docs in (chosen under Settings › General; until then the installation's language, \`DOCS_LANGUAGE\`).
 - A failed scheduled backup also reaches the administrators this way.
 - The calendar address is the key to these dates: keep it to yourself. It works for a year (the page shows until when); **New calendar address** makes a new one at any time, and the old one stops working at once.
 
@@ -994,7 +994,7 @@ Los grupos facilitan organizar los accesos cuando hay muchas personas: en [Ajust
 En [Ajustes › Recordatorios](/settings/reminders) eliges dónde te llegan los recordatorios: correo electrónico, push al móvil, Telegram, WhatsApp, ntfy, webhook. También hay una **suscripción de calendario** para el móvil con todos los vencimientos pendientes y los plazos de los contratos.
 
 - Telegram, WhatsApp, ntfy y los webhooks pasan por servidores de terceros; por eso los mensajes allí son **breves** por defecto (sin título, importe ni nombres).
-- Quién recibe un recordatorio se indica en su campo **Para** (ver abajo); cada persona lo recibe por sus propios canales.
+- Quién recibe un recordatorio se indica en su campo **Para** (ver abajo); cada persona lo recibe por sus propios canales, en el idioma en que usa Docs (elegido en Ajustes › General; mientras tanto, el idioma de la instalación, \`DOCS_LANGUAGE\`).
 - Una copia de seguridad programada que falla también llega así a los administradores.
 - La dirección del calendario es la llave de estas fechas: guárdala para ti. Vale un año (la página muestra hasta cuándo); **Nueva dirección del calendario** crea otra en cualquier momento y la anterior deja de funcionar al instante.
 
@@ -1366,7 +1366,7 @@ Les groupes facilitent l'organisation des accès quand il y a beaucoup de person
 Sous [Paramètres › Rappels](/settings/reminders), vous choisissez où les rappels vous parviennent\xA0: e-mail, notification sur le téléphone, Telegram, WhatsApp, ntfy, webhook. Il y a aussi un **abonnement de calendrier** pour le téléphone, avec toutes les échéances ouvertes et les délais des contrats.
 
 - Telegram, WhatsApp, ntfy et les webhooks passent par les serveurs d’autres sociétés\xA0; c’est pourquoi les messages y sont **courts** par défaut (sans titre, montant ni noms).
-- Qui reçoit un rappel est indiqué dans son champ **À** (voir ci-dessous) ; chaque personne le reçoit par ses propres canaux.
+- Qui reçoit un rappel est indiqué dans son champ **À** (voir ci-dessous) ; chaque personne le reçoit par ses propres canaux, dans la langue où elle utilise Docs (choisie dans Paramètres › Général ; sinon la langue de l'installation, \`DOCS_LANGUAGE\`).
 - Une sauvegarde planifiée qui échoue est aussi signalée aux administrateurs par ce biais.
 - L’adresse du calendrier est la clé de ces dates : gardez-la pour vous. Elle vaut un an (la page indique jusqu’à quand) ; **Nouvelle adresse du calendrier** en crée une nouvelle à tout moment, et l’ancienne cesse aussitôt de fonctionner.
 
@@ -1738,7 +1738,7 @@ I gruppi rendono più semplice organizzare gli accessi quando le persone sono ta
 In [Impostazioni › Promemoria](/settings/reminders) scegli dove ti raggiungono i promemoria: e-mail, push sul telefono, Telegram, WhatsApp, ntfy, webhook. C'è anche un **calendario sottoscritto** per il telefono con tutte le scadenze aperte e i termini dei contratti.
 
 - Telegram, WhatsApp, ntfy e i webhook passano da server di altri; per questo lì i messaggi sono **brevi** per impostazione predefinita (senza titolo, importo o nomi).
-- Chi riceve un promemoria è indicato nel campo **A** (vedi sotto); ognuno lo riceve sui propri canali.
+- Chi riceve un promemoria è indicato nel campo **A** (vedi sotto); ognuno lo riceve sui propri canali, nella lingua in cui usa Docs (scelta in Impostazioni › Generale; fino ad allora la lingua dell'installazione, \`DOCS_LANGUAGE\`).
 - Anche un backup pianificato non riuscito raggiunge così gli amministratori.
 - L'indirizzo del calendario è la chiave di queste date: tienilo per te. Vale un anno (la pagina mostra fino a quando); **Nuovo indirizzo del calendario** ne crea uno nuovo in qualsiasi momento e il vecchio smette subito di funzionare.
 
@@ -2110,7 +2110,7 @@ NAS の共有フォルダーは \`uid=10001\` でマウントしてください�
 [設定 › リマインダー](/settings/reminders) では、リマインダーの通知先を選びます: メール、スマートフォンへのプッシュ通知、Telegram、WhatsApp、ntfy、Webhook。さらに、未処理のすべての期日と契約の期限を含む、スマートフォン用の **カレンダー購読** もあります。
 
 - Telegram、WhatsApp、ntfy、Webhook は他者のサーバーを経由します。そのため、これらのメッセージは既定で **簡潔** です（タイトル、金額、名前なし）。
-- リマインダーを受け取る人は **宛先** 欄で決まります（下記参照）。各自が自分のチャネルで受け取ります。
+- リマインダーを受け取る人は **宛先** 欄で決まります（下記参照）。各自が自分のチャネルで、Docs を使っている言語で受け取ります（「設定 › 一般」で選択。未選択の間はインストールの言語 \`DOCS_LANGUAGE\`）。
 - 定期バックアップが失敗した場合も、この方法で管理者に通知されます。
 - カレンダーのアドレスはこれらの日付への鍵です。他人に教えないでください。有効期間は1年です（ページに期限が表示されます）。**新しいカレンダーアドレス** でいつでも新しいアドレスを作れ、古いアドレスはすぐに使えなくなります。
 
@@ -2482,7 +2482,7 @@ NAS 共享请用 \`uid=10001\` 挂载。导入文件夹只需可读。
 在 [设置 › 提醒](/settings/reminders) 中选择提醒送达你的方式：电子邮件、推送到手机、Telegram、WhatsApp、ntfy、Webhook。另外还有供手机使用的**日历订阅**，包含所有未完成的到期日和合同期限。
 
 - Telegram、WhatsApp、ntfy 和 Webhook 经由他人的服务器；因此那里的消息默认是**简短**的（不含标题、金额或姓名）。
-- 谁收到提醒由其 **发送给** 字段决定（见下文）；每个人通过各自的渠道收到。
+- 谁收到提醒由其 **发送给** 字段决定（见下文）；每个人通过各自的渠道、以其使用 Docs 的语言收到（在“设置 › 常规”中选择；未选择时使用安装的语言 \`DOCS_LANGUAGE\`）。
 - 计划备份失败时，也会通过这种方式通知管理员。
 - 日历地址就是访问这些日期的钥匙：请勿外传。它有效期为一年（页面会显示到期日）；**新的日历地址** 可随时生成新地址，旧地址会立即失效。
 

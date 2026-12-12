@@ -39,6 +39,7 @@ def test_deadlines_reach_calendar_and_reminders(client, monkeypatch):
     got = []
     monkeypatch.setitem(notify.SENDERS, "webhook", lambda ch, note: got.append(note))
     client.post(f"{API}/notify/channels", json={"kind": "webhook", "config": {"url": "https://hook.example/x"}})
+    client.post(f"{API}/account/language", json={"lang": "de"})
     soon = (date.today() + timedelta(days=20)).isoformat()
     client.post(f"{API}/contracts", json={"kind": "insurance", "name": "KFZ HDI", "notice_until": soon})
     with db.SessionLocal() as session:

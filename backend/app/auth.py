@@ -61,6 +61,7 @@ class User(Base):
     # Sign-ins from before this moment no longer count (M6): set by a password reset, a new password, switching the
     # person off and "sign out everywhere"; checked against the first sight of a sign-in service session (ProxySeen).
     sessions_valid_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lang: Mapped[str | None] = mapped_column(String(8))  # the app language the person chose: reminders reach them in it
 
 
 class Space(Base):
@@ -818,6 +819,7 @@ class MeOut(s.BaseModel):
     several_people: bool = s.Field(False, description="More than one active person: shared master data is admin-only")
     groups: list[str] = s.Field([], description="Names of the groups the person is in")
     drop_folder: str | None = s.Field(None, description="Personal drop folder (when switched on): files put there land in the personal space")
+    lang: str | None = s.Field(None, description="The person's app language (reminders and notifications use it); null: not chosen yet")
 
 
 class UserIn(s.BaseModel):
@@ -881,7 +883,7 @@ def me_out(session, user: User, via: str = "none") -> MeOut:
     return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces, via=via,
                  must_change_password=bool(user.must_change_password) and passwords_here(),
                  auth_provider=authelia.provider(), auth_portal_url=authelia.portal_url() if authelia.provider() else None,
-                 several_people=several_people(session), groups=groups, drop_folder=routing.drop_folder_shown(session, user))
+                 several_people=several_people(session), groups=groups, drop_folder=routing.drop_folder_shown(session, user), lang=user.lang)
 
 
 def passwords_here() -> bool:
@@ -904,6 +906,22 @@ def _user_out(u: User) -> UserOut:
 @command("me", "The asking person and the spaces they may read or write", input=s.Empty, output=MeOut, method="GET", path="/me")
 def me(ctx: Context, p: s.Empty) -> MeOut:
     user = user_of(ctx.session, ctx.user_id) if ctx.user_id else seed(ctx.session)
+    return me_out(ctx.session, user, via_of(ctx.how))
+
+
+class LanguageIn(s.BaseModel):
+    lang: str = s.Field(description="en | de | fr | es | it | zh | ja: the app language; reminders and notifications use it")
+
+
+@command("account.language", "Store my app language, so reminders and notifications reach me in it", input=LanguageIn, output=MeOut,
+         method="POST", path="/account/language", kind="write")
+def set_language(ctx: Context, p: LanguageIn) -> MeOut:
+    from .notify import LANGS
+    if p.lang not in LANGS:
+        raise CommandError(f"lang: {', '.join(LANGS)}", code="bad_lang")
+    user = user_of(ctx.session, ctx.user_id) if ctx.user_id else seed(ctx.session)
+    user.lang = p.lang
+    ctx.session.flush()
     return me_out(ctx.session, user, via_of(ctx.how))
 
 

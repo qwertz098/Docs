@@ -408,7 +408,7 @@ def test_calendar_link_end_is_announced_once(client, monkeypatch):
     from app import db, notify
     from app import models as m
     sent = []
-    monkeypatch.setattr(notify, "send", lambda session, ids, note, only=None: sent.append((ids, note.subject)) or [])
+    monkeypatch.setattr(notify, "send", lambda session, ids, note, only=None: sent.append((ids, (note("de") if callable(note) else note).subject)) or [])
     url = client.get(f"{API}/notify/channels").json()["calendar_url"]
     with db.SessionLocal() as s:
         assert notify.calendar_reminders(s) == 0  # never fetched: nothing to announce
