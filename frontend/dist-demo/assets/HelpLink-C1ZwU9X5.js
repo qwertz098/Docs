@@ -1,1 +1,0 @@
-import{H as e,L as t,N as n,t as r}from"./jsx-runtime-D9pe23oi.js";var i=r();function a({topic:r}){return e()?(0,i.jsx)(t,{to:`/help/${r}`,className:`help-link`,title:n(`help`),"aria-label":n(`help`),children:`?`}):null}export{a as t};
