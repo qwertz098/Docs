@@ -22,7 +22,7 @@ stehen in `decisions.md`.
 | Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | Schritt für Schritt in der Hilfe zum Selbstbauen; ohne Netz keine Warteschlange; fertiger Kurzbefehl zum Laden: **offen** – muss einmal auf einem iPhone gebaut und per iCloud-Link geteilt werden; Kristian hat kein iPhone (erinnern) |
 | „Öffnen mit › Docs“ im Explorer (installierte Web-App) | gebaut | Chrome/Edge |
 | Import aus Paperless-ngx (Export, ZIP, API) und Papra (Datenordner, API) | gebaut | |
-| Desktop-App mit Tauri: Scanner (WIA/TWAIN), beobachteter Ordner, „Senden an“, Infobereich | später | erst wenn Scanner oder Kontextmenü gebraucht werden |
+| Desktop-App mit Tauri: Scanner (WIA/TWAIN), beobachteter Ordner, „Senden an“, Infobereich | gebaut | zwei Betriebsarten (Server / nur dieser Rechner), Profile je Person; Scanner nur WIA (TWAIN: kein Paket mit passender Lizenz), Linux/macOS über `scanimage`; Installer per Workflow, unsigniert |
 | Native Apps für Android und iPhone (Teilen-Ziel auch auf dem iPhone und in Firefox, Kamera-Scan nativ, Hintergrund-Upload) | später | ausdrücklich nach dem ersten Release; bis dahin PWA, Einwurf-App und iPhone-Kurzbefehl |
 | Eine Desktop-App als Client für die ganze 2K Werkbank (ohne Browser, Umschalter zwischen den Programmen, lokale Extras wie überwachter Ordner) | Werkbank | eigenständiger Desktop-Client der Werkbank (geplante gemeinsame Desktop-Hülle in `IDEE.md`), unabhängig von Docs; hier nur als Idee weitergegeben |
 

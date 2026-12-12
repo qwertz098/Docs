@@ -13,6 +13,8 @@ Sources:
   service worker, with the licence files from frontend/node_modules.
 - Image: Debian base packages, the Python interpreter, Tesseract and rclone (Dockerfile) – described, with the place of
   their licence files and sources.
+- Desktop app: desktop/third-party.json (written by scripts/desktop_licenses.py from desktop/src-tauri/Cargo.lock, so
+  this script needs no Rust toolchain) and the parts of its own Docs server (desktop/scripts/build_server.py).
 Run it with the Python of the backend environment (or pass --python). Output is sorted and has no date, so a run on
 the same packages gives the same file."""
 import argparse
@@ -217,11 +219,62 @@ packages listed above it holds:
   packages, no Tesseract, no rclone. The coding agents themselves are installed by the owner at run time and are
   never part of the image.
 
-The Apache-2.0 and MIT texts are in section 4 (under the Python and web packages that use them).
+The Apache-2.0 and MIT texts are in section 5 (under the Python and web packages that use them).
 """
 
 
-def render(py: list[dict], web: list[dict]) -> str:
+DESKTOP_JSON = ROOT / "desktop" / "third-party.json"
+
+
+def desktop_data() -> dict | None:
+    return json.loads(DESKTOP_JSON.read_text(encoding="utf-8")) if DESKTOP_JSON.exists() else None
+
+
+def server_parts() -> tuple[dict, dict, dict]:
+    """The component lists of the desktop app's own Docs server (desktop/scripts/build_server.py)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_server", ROOT / "desktop" / "scripts" / "build_server.py")
+    mod = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+    return mod.PYTHON_COMPONENTS, mod.REMOVE_MODULES, mod.TESSERACT_DLLS
+
+
+def desktop_text(data: dict) -> list[str]:
+    """Section 4 without the crate list: the app, its own Docs server, the build tools."""
+    comps, removed, dlls = server_parts()
+    lines = ["The desktop app (desktop/, Tauri 2) is one program for Windows, Linux and macOS. It ships the Rust crates",
+             "below (the normal dependencies of the app for these systems; build scripts and procedural macros run only",
+             "while compiling and are not part of it), and the files LICENSE, NOTICE and this file.", "",
+             "Its own Docs server (\"only this computer\", resources/server of the installed app) holds:",
+             "- the Python packages of section 1 (the same backend/requirements.txt, as wheels for that system; libraries",
+             "  bundled inside a wheel come with that wheel's licence files) and the web app of section 2;",
+             "- CPython as built by python-build-standalone (https://github.com/astral-sh/python-build-standalone; its",
+             "  build scripts are not shipped) with the libraries built into it:"]
+    lines += [f"    {k}: {v}" for k, v in comps.items()]
+    lines += ["  Removed from the distribution before shipping: " + ", ".join(f"{k} ({v.split(' – ')[0]})" for k, v in removed.items()) + ".",
+              "  CPython: Python Software Foundation License Version 2, Copyright (c) 2001 Python Software Foundation;",
+              "  All Rights Reserved. Its licence text is in the app under server/python/(lib/python3.*/)LICENSE.txt.",
+              "- Windows only: Tesseract OCR (Apache-2.0, https://github.com/tesseract-ocr/tesseract), the UB Mannheim build",
+              "  (https://github.com/UB-Mannheim/tesseract), with the trained data for German and English (tessdata, Apache-2.0)",
+              "  and only the DLLs tesseract.exe loads. Tesseract runs as a separate program. The build fails on a DLL that",
+              "  is not in this list; server/BUNDLE.json of the app names the files actually shipped:"]
+    by_pkg: dict[str, str] = {}
+    for _, (pkg, lic) in sorted(dlls.items()):
+        by_pkg[pkg] = lic
+    lines += [f"    {pkg}: {lic}" for pkg, lic in sorted(by_pkg.items())]
+    lines += ["  The libraries are packages of MSYS2; their sources, for every version, are at https://packages.msys2.org/",
+              "  (GPL and LGPL parts included: gcc-libs with the GCC runtime library exception, libiconv, gettext/libintl,",
+              "  libidn2, libunistring, jbigkit – used by tesseract.exe only).",
+              "- Linux and macOS: no Tesseract inside; the system's Tesseract is used when installed.",
+              "- Linux packages: usr/lib/Docs/gstreamer-1.0/libgsttauriasset.so, a GStreamer plugin the Tauri bundler",
+              "  adds (https://github.com/tauri-apps/tauri-gstreamer-plugin, by the Tauri project); it uses the system's",
+              "  GStreamer, which is not shipped.", "",
+              "Build tools (not shipped): " + ", ".join(f"{t['name']} {t['version']} ({t['licence']})" for t in data.get("build_tools", [])[:1])
+              + " and its platform binaries (same licence), Rust and Cargo (MIT OR Apache-2.0).", ""]
+    return lines
+
+
+def render(py: list[dict], web: list[dict], desktop: dict | None = None) -> str:
     texts: dict[str, dict] = {}  # sha -> {"text", "used": [...]}
 
     def add_texts(label: str, files: list[dict]) -> list[str]:
@@ -245,6 +298,15 @@ def render(py: list[dict], web: list[dict]) -> str:
         refs = add_texts(f"{p['name']} {p['version']}", p["files"])
         where = "web app (in the service worker)" if p["bundled"] else "web app"
         rows.append((where, p["name"], p["version"], p["licence"], copyright_lines([f["text"] for f in p["files"]], p["author"]), p["url"], refs, None))
+    for c in (desktop or {}).get("crates", []):
+        label = f"{c['name']} {c['version']}"
+        files = [{"name": f["name"], "text": desktop["texts"][f["sha"]]} for f in c["texts"]]  # type: ignore[index]
+        if not files:  # no licence file in the crate: the standard text of its licence
+            files = [{"name": f"standard {lic} text", "text": desktop["texts"][sha]}  # type: ignore[index]
+                     for lic, sha in desktop.get("standard_texts", {}).items() if re.search(rf"(^|[\s(]){re.escape(lic)}($|[\s)])", c["licence"])][:1]  # type: ignore[union-attr]
+        refs = add_texts(label, files)
+        cr = c.get("copyright") or [f"Copyright (c) {', '.join(c['authors'])}" if c["authors"] else "Copyright (c) the authors (no copyright line in the crate)"]
+        rows.append(("desktop", c["name"], c["version"], c["licence"], cr[:3], c["url"], refs, None))
     order = {sha: i + 1 for i, sha in enumerate(sorted(texts, key=lambda s: (texts[s]["used"][0].lower(), s)))}
 
     out = ["THIRD-PARTY NOTICES FOR DOCS", "=" * 28, "",
@@ -252,7 +314,7 @@ def render(py: list[dict], web: list[dict]) -> str:
            "components below, each under its own licence. This file is generated by scripts/third_party_notices.py from",
            "the installed packages; do not edit it by hand.", "",
            "Sections: 1. Python packages of the server, 2. Packages of the web app, 3. In the container image,",
-           "4. Licence texts (each different text once, numbered [T1], [T2] …).", ""]
+           "4. Desktop app, 5. Licence texts (each different text once, numbered [T1], [T2] …).", ""]
     for title, kinds in (("1. Python packages of the server", ("Python package",)),
                          ("2. Packages of the web app (in the JavaScript bundle)", ("web app", "web app (in the service worker)"))):
         out += [title, "-" * len(title), ""]
@@ -269,7 +331,21 @@ def render(py: list[dict], web: list[dict]) -> str:
                 out.append(f"  Bundled:   {bundled}")
             out.append(f"  Texts:     {', '.join(f'[T{order[r]}]' for r in dict.fromkeys(refs)) or '–'}")
             out.append("")
-    out += [IMAGE, "4. Licence texts", "----------------", ""]
+    out += [IMAGE]
+    if desktop:
+        out += ["4. Desktop app", "--------------", ""] + desktop_text(desktop)
+        for where, name, version, lic, cr, url, refs, bundled in rows:
+            if where != "desktop":
+                continue
+            out.append(f"{name} {version}  [Rust crate]")
+            out.append(f"  Licence:   {lic}")
+            for i, line in enumerate(cr):
+                out.append(f"  {'Copyright:' if i == 0 else '          '} {line.strip()[:160]}")
+            if url:
+                out.append(f"  Source:    {url}")
+            out.append(f"  Texts:     {', '.join(f'[T{order[r]}]' for r in dict.fromkeys(refs)) or '–'}")
+            out.append("")
+    out += ["5. Licence texts", "----------------", ""]
     for sha in sorted(texts, key=lambda s: order[s]):
         t = texts[sha]
         out += ["=" * 100, f"[T{order[sha]}] used by: {'; '.join(t['used'])}", "=" * 100, "", t["text"], ""]
@@ -286,7 +362,7 @@ def main() -> None:
         json.dump(dump_python(a.dump_python), sys.stdout)
         return
     python = a.python or (str(ROOT / "backend" / ".venv" / "bin" / "python") if (ROOT / "backend" / ".venv" / "bin" / "python").exists() else sys.executable)
-    text = render(python_packages(python), npm_packages())
+    text = render(python_packages(python), npm_packages(), desktop_data())
     if a.check:
         if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
             print("THIRD_PARTY_NOTICES is out of date: run scripts/third_party_notices.py", file=sys.stderr)

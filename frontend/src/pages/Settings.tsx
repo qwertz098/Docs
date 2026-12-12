@@ -14,6 +14,7 @@ import { signOut } from '../lib/signout'
 import { useUnsaved } from '../lib/unsaved'
 import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
 import { fmtDate, getLang, LANGUAGES, languageName, t, tMaybe, type Key } from '../i18n'
+import { DesktopDevices } from './Devices'
 import { FilingPage } from './Filing'
 import { GroupsSettings } from './Groups'
 import { RemindersPage } from './Reminders'
@@ -238,6 +239,7 @@ function GeneralSettings() {
           {me.auth_portal_url && <div className="small muted">{t('secondFactorHint')}</div>}
         </div>
       )}
+      <DesktopDevices />
       {me.drop_folder && (
         <div className="col">
           <div className="row"><h2 className="grow">{t('grpDropFolder')}</h2><HelpLink topic="scan" /></div>

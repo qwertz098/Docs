@@ -56,6 +56,8 @@ def _ctx(session: Session, request: Request) -> Context:
     if w.how == "service":
         name = (request.headers.get("X-Docs-Actor") or "service").strip()[:120] or "service"
         return Context(session=session, actor=name, via="api", user_id=user.id, how=w.how, ip=ip, **loc)
+    if w.how == "device":  # a connected desktop app (devices.py): reaches only the device routes
+        return Context(session=session, actor=f"{user.login[:100]} (desktop)", via="api", user_id=user.id, how=w.how, ip=ip, **loc)
     if w.how == "agent":
         return Context(session=session, actor=f"agent for {user.login}", via="mcp", user_id=user.id, how=w.how, ip=ip, **loc)
     return Context(session=session, actor=user.login[:120], via="ui", user_id=user.id, how=w.how, ip=ip, **loc)
@@ -119,9 +121,9 @@ def build() -> None:
 def include(app: FastAPI) -> None:
     """All routes of the main app: the file routes of each area first, then the command routes, then the intake routes
     (refused by the guard when the internal listener serves them)."""
-    from . import api_auth, api_banking, api_documents, api_intake
+    from . import api_auth, api_banking, api_devices, api_documents, api_intake
     build()
-    for r in (api_documents.router, api_auth.router, api_banking.router, router, api_intake.router):
+    for r in (api_documents.router, api_auth.router, api_banking.router, api_devices.router, router, api_intake.router):
         app.include_router(r)
 
 

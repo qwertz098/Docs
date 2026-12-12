@@ -144,7 +144,7 @@ function AgentCard({ info, reload }: { info: AgentInfo; reload: () => void }) {
       <p className="small muted" style={{ margin: 0 }}>{t('aiAgentHint')}</p>
       {info.reachable === false
         ? <p className="small warn" role="alert" style={{ margin: 0 }}>{t('agentContainerDown')}</p>
-        : !info.node && <p className="small warn" style={{ margin: 0 }}>{t('aiNoNode')}</p>}
+        : !info.node && <p className="small warn" style={{ margin: 0 }}>{t('aiNoNode')} <a href="https://nodejs.org/" target="_blank" rel="noreferrer">nodejs.org ↗</a></p>}
       {info.isolated === false
         ? <div className="small warnbox" role="alert">⚠ {t('agentInProcess')}</div>
         : <p className="small muted" style={{ margin: 0 }}>{t('agentIsolatedHint')}</p>}

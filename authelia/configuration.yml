@@ -56,6 +56,13 @@ access_control:
         - '^/calendar/[A-Za-z0-9_.-]+\.ics$'
         - '^/act/[A-Za-z0-9_.-]+$'
       policy: 'bypass'
+    # The desktop app (watched folder, Send to, scanner) uploads without a person at the keyboard. It holds a device
+    # token that a signed-in person approved in Docs (Settings › Desktop app); Docs checks it on these paths,
+    # and the token reaches nothing else: only uploads into that person's own space. Revocable in Docs.
+    - domain: {{ env "DOCS_APP_HOST" | squote }}
+      resources:
+        - '^/api/v1/device/(claim|me|upload|disconnect)$'
+      policy: 'bypass'
     # Everything else of Docs: password and second factor.
     - domain: {{ env "DOCS_APP_HOST" | squote }}
       policy: 'two_factor'

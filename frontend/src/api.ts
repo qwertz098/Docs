@@ -58,6 +58,8 @@ export type ReplyPrep = Letter & { questions: ReplyQuestion[]; sender: string[];
 export type Draft = { language: string; sender: string[]; recipient: string[]; place_date: string; subject: string; references: string; salutation: string; body: string; closing: string; signature: string }
 export type DraftOut = Draft & { ai: ReplyAi; ai_model: string; ai_note?: string | null; text: string; mail_subject: string; mail_body: string; pdf_ok: boolean }
 export type Letterhead = { id: string; name: string; street: string; postal_code: string; city: string; country: string; email: string; phone: string; signature: string; stored: boolean; may_edit: boolean }
+/** A connected desktop app (Settings › Desktop app); `code` while the approval waits for the app. */
+export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null }
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
 
 export const api = {
@@ -131,6 +133,9 @@ export const api = {
   saveGroup: (b: { id?: string; name: string; description?: string | null; sync?: boolean }) => http.post<Group>('/groups', b),
   deleteGroup: (id: string) => http.del(`/groups/${id}`),
   groupMember: (id: string, user_id: string, member: boolean) => http.post<Group>(`/groups/${id}/members`, { user_id, member }),
+  devices: () => http.get<{ items: Device[] }>('/devices'),
+  approveDevice: (key: string, name: string) => http.post<Device>('/devices', { key, name }),
+  removeDevice: (id: string) => http.del(`/devices/${id}`),
   spaceGroup: (space: string, group_id: string, access: 'read' | 'write' | 'none') => http.post(`/spaces/${space}/groups`, { group_id, access }),
   scanSettings: () => http.get<ScanSettings>('/scan-settings'),
   saveScanSettings: (b: { inbox_visibility: string; personal_folders: boolean }) => http.post<ScanSettings>('/scan-settings', b),

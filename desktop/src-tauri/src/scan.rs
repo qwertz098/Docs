@@ -1,0 +1,121 @@
+//! Scanning: pages from a scanner as image files, made into one PDF by pdf.rs.
+//!
+//! - Windows: WIA 2.0 (built into Windows; nearly every scanner brings a WIA driver) through its own dialog, which
+//!   also handles the document feeder (several pages at once). TWAIN is not used: the only Rust crate (twain 0.1,
+//!   MIT, unmaintained since 2020) loads a bundled TWAINDSM.dll and Qt DLLs, which are LGPL – outside the allowed
+//!   licences – and WIA covers the same scanners.
+//! - Linux and macOS: SANE is LGPL/GPL and is never linked. When the separate program `scanimage` (sane-utils) is
+//!   installed, the app runs it as its own process for one page per click; without it scanning is off.
+
+use std::path::{Path, PathBuf};
+
+/// Resolution the pages are scanned at where the app chooses it (scanimage).
+pub const DPI: f64 = 300.0;
+
+pub fn available() -> bool {
+    if cfg!(windows) {
+        return true;
+    }
+    which("scanimage").is_some()
+}
+
+/// Which scanning this computer offers: "wia", "scanimage" or "none".
+pub fn kind() -> &'static str {
+    if cfg!(windows) {
+        "wia"
+    } else if available() {
+        "scanimage"
+    } else {
+        "none"
+    }
+}
+
+pub fn which(program: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(program)).find(|p| p.is_file())
+}
+
+/// Scans into `dir`; the page files in order. Empty: cancelled.
+pub fn acquire(dir: &Path, first_page: usize) -> Result<Vec<PathBuf>, String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        let _ = first_page;
+        wia::acquire(dir)
+    }
+    #[cfg(not(windows))]
+    {
+        scanimage(dir, first_page)
+    }
+}
+
+#[cfg(not(windows))]
+fn scanimage(dir: &Path, n: usize) -> Result<Vec<PathBuf>, String> {
+    let out = std::process::Command::new("scanimage")
+        .args(["--format=pnm", "--resolution", "300", "--mode", "Color"])
+        .output()
+        .map_err(|e| format!("scanimage: {e}"))?;
+    if !out.status.success() || out.stdout.is_empty() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if err.is_empty() { "scanimage found no scanner".into() } else { err });
+    }
+    let page = dir.join(format!("page-{n:03}.pnm"));
+    std::fs::write(&page, out.stdout).map_err(|e| e.to_string())?;
+    Ok(vec![page])
+}
+
+#[cfg(windows)]
+mod wia {
+    use std::path::{Path, PathBuf};
+    use windows::core::BSTR;
+    use windows::Win32::Devices::ImageAcquisition::{IWiaDevMgr2, IWiaItem2, WiaDevMgr2};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
+    };
+
+    const SCANNER: i32 = 1; // StiDeviceTypeScanner
+
+    /// The WIA dialogs on their own COM thread: choose the scanner, then scan (flatbed or feeder); WIA writes the
+    /// pages as files into `dir` and returns their paths.
+    pub fn acquire(dir: &Path) -> Result<Vec<PathBuf>, String> {
+        let dir = dir.to_path_buf();
+        std::thread::spawn(move || unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().map_err(|e| e.to_string())?;
+            let result = (|| -> Result<Vec<PathBuf>, String> {
+                let mgr: IWiaDevMgr2 = CoCreateInstance(&WiaDevMgr2, None, CLSCTX_LOCAL_SERVER).map_err(|e| e.to_string())?;
+                let mut id = BSTR::new();
+                mgr.SelectDeviceDlgID(HWND::default(), SCANNER, 0, &mut id).map_err(|e| e.to_string())?;
+                if id.is_empty() {
+                    return Ok(Vec::new()); // cancelled, or no scanner
+                }
+                let mut count = 0i32;
+                let mut paths: *mut BSTR = std::ptr::null_mut();
+                let mut item: Option<IWiaItem2> = None;
+                mgr.GetImageDlg(
+                    0,
+                    &id,
+                    HWND::default(),
+                    &BSTR::from(dir.to_string_lossy().as_ref()),
+                    &BSTR::from("page"),
+                    &mut count,
+                    &mut paths,
+                    &mut item,
+                )
+                .map_err(|e| e.to_string())?;
+                let mut out = Vec::new();
+                if !paths.is_null() {
+                    for i in 0..count.max(0) as usize {
+                        let b: BSTR = std::ptr::read(paths.add(i)); // takes ownership: freed when dropped
+                        out.push(PathBuf::from(b.to_string()));
+                    }
+                    CoTaskMemFree(Some(paths as *const _));
+                }
+                Ok(out)
+            })();
+            CoUninitialize();
+            result
+        })
+        .join()
+        .map_err(|_| "the scanner dialog ended unexpectedly".to_string())?
+    }
+}

@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
-from . import __version__, agent, ai, api, auditlog, authelia, banking, contracts, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, m365_mail, mail, masterdata, mcp_server, net, notify, pain_check, paper, proposals, quarantine, questions, region, routing, sources, tessdata, views, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, auditlog, authelia, banking, contracts, devices, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, m365_mail, mail, masterdata, mcp_server, net, notify, pain_check, paper, proposals, quarantine, questions, region, routing, sources, tessdata, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from . import reminders, reply  # noqa: F401  (replies to letters; reminders with "to")
 from .commands import CommandError, Context
@@ -222,8 +222,10 @@ class Guard:
             return await refuse(403, "Request from another web site refused.", "foreign_origin")
         if self.internal_only and path.startswith(INTAKE_PATHS):
             return await refuse(404, "Not found", "not_found")
-        if path in DOC_PATHS or path.startswith("/docs/"):
-            if settings.auth != "none":
+        # Swagger needs a sign-in; with DOCS_REQUIRE_TOKEN (the desktop app's own Docs) MCP too, before the MCP app
+        # answers anything (also the list of tools)
+        if path in DOC_PATHS or path.startswith("/docs/") or (settings.require_token and path.startswith("/mcp")):
+            if settings.auth != "none" or settings.require_token:
                 request = Request(scope)
                 with db.SessionLocal() as session:
                     try:

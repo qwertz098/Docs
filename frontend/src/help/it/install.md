@@ -17,3 +17,9 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
 
 Monta una condivisione NAS con `uid=10001`. Le cartelle di importazione devono solo essere leggibili.
+## App desktop
+
+Per Windows, Linux e macOS c’è anche un’[app desktop](/help/desktop) con cartella sorvegliata, *Invia a › Docs*, scanner e icona nell’area di notifica. Al primo avvio scegli:
+
+- **Collegarsi a un server Docs** – Docs gira su un server o un NAS (questa pagina); l’app è un client. Per più persone e accesso da ovunque.
+- **Solo questo computer** – l’app avvia il proprio Docs, senza server, Docker né accesso. Per provarlo o per una persona su un PC. Riconoscimento del testo con Tesseract; IA solo tramite un fornitore a tua scelta o il tuo agente in abbonamento – nessun modello di IA sul PC. Più avanti puoi [passare a un server](/help/desktop#passare-a-un-server) con un set di backup.

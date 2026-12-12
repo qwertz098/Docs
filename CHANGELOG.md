@@ -125,6 +125,12 @@ First release.
   Administration (commands `ocr.languages`, `ocr.languages_install`, `ocr.languages_remove`, also for the desktop
   app). Each document is read in its own language (text layer, else the reader's language or the installation's
   country, plus English; a first page in another installed language is read again); Status lists the languages.
+- **Desktop app** (Windows, Linux, macOS; Tauri 2): Docs in its own window with profiles per person, a watched folder
+  per profile (sub-folders become tags, offline queue), Send to › Docs, scanner (WIA; `scanimage` on Linux/macOS),
+  tray and autostart; as a client of a Docs server (revocable device token, only uploads into the own space,
+  confirmed under Settings › Desktop app) or "only this computer" with its own bundled Docs on 127.0.0.1 behind a
+  per-install token (MCP address and snippets for local AI tools, configurable port). Installers from the manual
+  workflow `desktop.yml`; licences of the crates in THIRD_PARTY_NOTICES, section Desktop app.
 
 ### Sign-in
 

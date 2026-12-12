@@ -1,0 +1,57 @@
+# Desktop-App
+
+Die Desktop-App für **Windows, Linux und macOS** zeigt Docs im eigenen Fenster und ergänzt, was ein Browser nicht kann: einen **beobachteten Ordner**, **Senden an › Docs**, den **Scanner** und ein Symbol im **Infobereich**. Sie arbeitet in einer von zwei Betriebsarten, gewählt beim ersten Start:
+
+- **Mit einem Docs-Server verbinden:** Docs läuft auf einem Server, einem NAS oder in deiner Firma; die App ist ein Client. Wähle das, wenn Docs schon irgendwo eingerichtet ist oder mehrere Personen es nutzen.
+- **Nur dieser Rechner:** Die App startet ihr eigenes Docs im Hintergrund – kein Server, kein Docker, keine Anmeldung. Die Dokumente bleiben in deinem Benutzerordner. Wähle das zum Ausprobieren oder wenn nur du Docs auf diesem PC nutzt. Siehe [Auf einen Server umziehen](/help/desktop#auf-einen-server-umziehen).
+
+## Profile
+
+Jedes Benutzerkonto des Rechners hat eigene Einstellungen. Teilen sich mehrere Personen ein Konto, legt ihr je Person ein **Profil** an: jedes mit eigener Docs-Adresse, eigener Verbindung (Anmeldung) und eigenem beobachtetem Ordner. Profile wechselst du im Fenster und im Infobereich; eine Datei aus dem Ordner eines Profils geht nur in das Docs dieser Person.
+
+## Verbinden
+
+Bei einem Server-Profil öffnet die App Docs; melde dich wie gewohnt an. Docs fragt dann **Desktop-App verbinden?** und zeigt einen Code – die App zeigt denselben. Nach **Verbinden** bekommt die App einen eigenen Schlüssel: Sie darf **nur Dateien in deinen persönlichen Bereich legen**, sonst nichts (nicht lesen, nicht suchen). Unter [Einstellungen](/settings) › *Desktop-App* siehst du deine verbundenen Apps und entfernst eine mit **Trennen**; *Überall abmelden* und das Zurücksetzen des Passworts beenden sie ebenfalls. Der Schlüssel liegt im Schlüsselbund des Systems.
+
+Mit einem vorgeschalteten Anmeldedienst (Authelia) kommen nur die Upload-Pfade der App ohne dessen Anmeldung durch; Docs prüft den Schlüssel selbst. Bei Authentik `^/api/v1/device/(claim|me|upload|disconnect)$` als Pfade ohne Anmeldung eintragen.
+
+## Beobachteter Ordner
+
+Jedes Profil schlägt `Dokumente/Docs/<Name>` vor; du kannst einen anderen wählen. Neue Dateien darin gehen zu Docs, **Unterordner werden Schlagwörter**. Danach wandert eine Datei in den Unterordner **Gesendet** (in der Sprache, die beim Anlegen galt); abgelehnte Dateien nach **Docs-abgelehnt**. Eine Datei, die noch geschrieben wird, wird erst genommen, wenn sie sich nicht mehr ändert. **Ohne Verbindung** warten die Dateien einfach und gehen später hoch. Im Infobereich pausierst du die beobachteten Ordner.
+
+## Senden an und Öffnen mit
+
+- **Windows:** Dateien mit rechts anklicken › **Senden an › Docs** oder *Öffnen mit › Docs*.
+- **Linux:** *Öffnen mit › Docs* im Dateimanager.
+- **Kommandozeile:** `docs-desktop --send datei1.pdf datei2.jpg`.
+
+Die Dateien gehen an das Profil mit der Markierung *für „Senden an“ und Scanner*; die Originale bleiben, wo sie sind.
+
+## Scanner
+
+- **Windows:** WIA – die Scanner fast aller Hersteller. Scanner wählen, eine oder mehrere Seiten scannen (auch aus dem Einzug); sie werden **ein PDF**. TWAIN gibt es nicht: WIA deckt dieselben Geräte ab.
+- **Linux, macOS:** mit dem Programm `scanimage` (Paket *sane-utils*, unter macOS *sane-backends* aus Homebrew) eine Seite je Klick. Ohne es ist Scannen aus.
+
+Vorhandene PDFs werden nie verändert; ein Scan wird zu einem neuen PDF, ohne die Bilder neu zu komprimieren.
+
+## Nur dieser Rechner
+
+Docs läuft unter `http://127.0.0.1:<Port>` und antwortet nur diesem Rechner. Andere Konten und Programme des Rechners bekommen nichts ohne den Schlüssel, den die App in deinem Schlüsselbund aufbewahrt.
+
+- **Lokaler Port:** standardmäßig 8765 (oder der nächste freie). Ändern in der App unter *Dieser Rechner*; ist der Port beim Start belegt, sagt die App das und bietet einen freien an.
+- **Texterkennung:** Deutsch und Englisch kommen unter Windows mit der App; weitere Sprachen unter [Einstellungen](/settings) › Verwaltung › *Sprachen der Texterkennung*. Unter Linux und macOS Tesseract installieren (`tesseract-ocr`, `tesseract-ocr-deu`; macOS: `brew install tesseract tesseract-lang`).
+- **KI:** Die App bringt keine KI-Modelle mit. Vorschläge, Fragen, KI-Texterkennung schwieriger Scans und semantische Suche nutzen einen Anbieter, den du unter [Einstellungen › KI](/settings/ai) wählst – Claude, OpenAI, Mistral, Gemini, OpenRouter oder einen eigenen Dienst (etwa ein selbst betriebenes Ollama oder LM Studio) – oder die Agenten mit deinem Abo. Dokumentinhalte gehen erst an einen äußeren Dienst, wenn du das bestätigst. Ohne KI funktioniert alles mit Regeln und Lernen.
+- **KI-Werkzeuge** auf diesem Rechner (Claude Code, Claude Desktop, andere MCP-Clients): siehe [KI](/help/ai).
+- Protokolle: *Dieser Rechner › Protokolle öffnen*. Endet Docs unerwartet, startet die App es neu.
+
+## Auf einen Server umziehen
+
+Zwischen beiden Betriebsarten wird nichts abgeglichen. So ziehst du um:
+
+1. Im Docs der App: [Einstellungen › Sicherung](/settings/backup) – einen Sicherungssatz erstellen.
+2. Docs auf dem Server einrichten und den Sicherungssatz dort wiederherstellen ([Sicherung](/help/backup)).
+3. In der App: ein Profil **Mit einem Docs-Server verbinden** hinzufügen, dann das Profil *Dieser Rechner* entfernen (seine Daten bleiben in deinem Benutzerordner, bis du sie löschst).
+
+## Installieren
+
+Installer für Windows (`.exe`), Linux (`.deb`, `.rpm`, AppImage) und macOS (`.dmg`, Apple Silicon und Intel) gibt es auf der Release-Seite. Sie sind noch nicht signiert: Windows SmartScreen fragt einmal (*Weitere Informationen › Trotzdem ausführen*); unter macOS die App beim ersten Mal mit Rechtsklick › **Öffnen** starten (oder *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*).

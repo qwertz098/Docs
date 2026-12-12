@@ -1,0 +1,207 @@
+name: Desktop app
+
+# Builds the installers of the desktop app (desktop/) with its own Docs server ("only this computer") for every
+# system GitHub's runners cover. Manual (owner 2026-12-11: "keine autobuild"), or on a tag v*: then the installers
+# also go to a DRAFT release, which only a person publishes. Nothing is ever published automatically.
+#
+#   Windows x64     NSIS installer (.exe; per user, "Send to › Docs", "Open with"), Tesseract deu+eng inside
+#   Linux x64/arm64 .deb, .rpm, AppImage; Tesseract and scanimage from the system (the .deb recommends them)
+#   macOS arm64/x64 .dmg and .app per architecture; Tesseract from Homebrew when installed
+# Not covered: Windows arm64 (no Tesseract build for it, not every Python wheel of the backend exists for it) and a
+# macOS universal app (the bundled Python and its wheels are per architecture: a universal app would carry both).
+#
+# Signing is optional and not wired up: unsigned installers work (Windows SmartScreen and macOS Gatekeeper ask once,
+# see Help › Desktop app). To sign later, add the secrets and pass them as env to the build step: Windows –
+# a code-signing certificate (tauri.conf.json bundle.windows.certificateThumbprint or signCommand); macOS –
+# APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
+# (needs Kristian's Apple developer account). The updater stays off (no keys in the repo).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'App version, e.g. 0.1.0'
+        type: string
+        required: true
+      tesseract_url:
+        description: 'Tesseract for Windows (UB Mannheim installer)'
+        type: string
+        default: 'https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-5.5.0.20241111.exe'
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_SERIES: '3.13'
+  TESSERACT_DEFAULT: 'https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-5.5.0.20241111.exe'
+
+jobs:
+  # Licences before anything is built: Python, web, Rust crates and the Tauri CLI; THIRD_PARTY_NOTICES up to date.
+  licences:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        name: Version
+        shell: bash
+        run: |
+          v="${{ inputs.version }}"
+          if [ -z "$v" ]; then v="${GITHUB_REF_NAME#v}"; fi
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then echo "not a version: $v"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_SERIES }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -r backend/requirements-dev.txt
+          (cd frontend && npm ci)
+          (cd desktop && npm ci)
+          (cd desktop/src-tauri && cargo fetch --locked)
+      - name: Python licences
+        run: backend/.venv/bin/python scripts/check_licenses.py
+      - name: Web licences
+        run: cd frontend && npm run licenses
+      - name: Desktop licences (Rust crates, Tauri CLI)
+        run: python scripts/desktop_licenses.py --check
+      - name: Third-party notices up to date
+        run: backend/.venv/bin/python scripts/third_party_notices.py --check
+
+  build:
+    needs: licences
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          - name: linux-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,rpm,appimage
+          - name: linux-arm64
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            bundles: deb,rpm,appimage
+          - name: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+          - name: macos-x64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_SERIES }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Linux libraries (WebKitGTK, tray)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libxdo-dev patchelf file rpm
+      - name: Web app
+        run: cd frontend && npm ci && npm run build
+      - name: Python for the own Docs (python-build-standalone)
+        id: pbs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api repos/astral-sh/python-build-standalone/releases/latest --jq \
+            '[.assets[] | select(.name | test("^cpython-${{ env.PYTHON_SERIES }}\\.[0-9]+\\+[0-9]+-${{ matrix.target }}-install_only\\.tar\\.gz$"))][0].browser_download_url')
+          if [ -z "$url" ] || [ "$url" = "null" ]; then echo "no python-build-standalone build for ${{ matrix.target }}"; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Tesseract for Windows (deu, eng)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          url="${{ inputs.tesseract_url }}"; url="${url:-$TESSERACT_DEFAULT}"
+          mkdir -p "$RUNNER_TEMP/tess-dl" "$RUNNER_TEMP/tesseract"
+          curl -fsSL -o "$RUNNER_TEMP/tess-dl/setup.exe" "$url"
+          7z x -y -o"$RUNNER_TEMP/tesseract" "$RUNNER_TEMP/tess-dl/setup.exe" > /dev/null
+          curl -fsSL -o "$RUNNER_TEMP/tesseract/tessdata/deu.traineddata" https://github.com/tesseract-ocr/tessdata_fast/raw/main/deu.traineddata
+          test -f "$RUNNER_TEMP/tesseract/tessdata/eng.traineddata" || curl -fsSL -o "$RUNNER_TEMP/tesseract/tessdata/eng.traineddata" https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata
+          python -m pip install pefile
+          echo "TESS_ARGS=--tesseract-dir $RUNNER_TEMP/tesseract" >> "$GITHUB_ENV"
+      - name: Bundle the own Docs server
+        shell: bash
+        run: python desktop/scripts/build_server.py --python-archive "${{ steps.pbs.outputs.url }}" ${TESS_ARGS:-}
+      - name: Server bundle smoke test (starts like the app, health and token check)
+        shell: bash
+        run: |
+          cd desktop/src-tauri/server
+          if [ -x python/bin/python3 ]; then py=python/bin/python3; else py=python/python.exe; fi
+          export DOCS_AUTH=none DOCS_REQUIRE_TOKEN=1 DOCS_SERVICE_TOKEN=ci-token-0123456789abcdef DOCS_ALLOWED_HOSTS=localhost \
+                 DOCS_DATA_DIR="$RUNNER_TEMP/docs-data" DOCS_WEB_DIR="$PWD/web" DOCS_LOCAL_APP=desktop PYTHONNOUSERSITE=1
+          "$py" -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8765 > "$RUNNER_TEMP/server.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 90); do curl -fs http://127.0.0.1:8765/health > /dev/null && break; sleep 2; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/api/v1/documents)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer ci-token-0123456789abcdef' http://127.0.0.1:8765/api/v1/documents)" = 200
+          kill $pid || true
+      - name: Build the app
+        shell: bash
+        run: |
+          cd desktop && npm ci
+          npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} \
+            --config "{\"version\": \"${{ needs.licences.outputs.version }}\"}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: docs-desktop-${{ needs.licences.outputs.version }}-${{ matrix.name }}
+          path: |
+            desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            desktop/src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm
+            desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  # Only for a tag: a DRAFT release with the installers. A person reads it and publishes it.
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [licences, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true || { echo "release $TAG is already published: not touched"; exit 1; }
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Docs $TAG" \
+              --notes "Desktop app installers (unsigned). See CHANGELOG.md and Help › Desktop app."
+          fi
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber

@@ -17,3 +17,9 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
 
 Mount a NAS share with `uid=10001`. Import folders only need to be readable.
+## Desktop app
+
+For Windows, Linux and macOS there is also a [desktop app](/help/desktop) with watched folder, *Send to › Docs*, scanner and tray icon. At its first start you choose:
+
+- **Connect to a Docs server** – Docs runs on a server or NAS (this page); the app is a client. For several people and access from everywhere.
+- **Only this computer** – the app starts its own Docs, without server, Docker or sign-in. For trying it out or one person on one PC. Text recognition with Tesseract; AI only through a provider you choose or your subscription agent – no AI models on the PC. Later you can [move to a server](/help/desktop#move-to-a-server) with a backup set.

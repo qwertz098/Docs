@@ -1,0 +1,60 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Docs",
+  "mainBinaryName": "docs-desktop",
+  "version": "0.1.0",
+  "identifier": "app.werkbank.docs",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": false,
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost",
+      "capabilities": ["settings"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Kristian Krause",
+    "copyright": "Copyright Kristian Krause. Apache-2.0.",
+    "license": "Apache-2.0",
+    "licenseFile": "../../LICENSE",
+    "category": "Productivity",
+    "shortDescription": "Docs – document management on the desktop",
+    "longDescription": "The Docs window with a watched folder per person, Send to › Docs, scanner (WIA) and tray icon – as a client of a Docs server or with its own Docs only on this computer.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "resources": {
+      "../../LICENSE": "LICENSE",
+      "../../NOTICE": "NOTICE",
+      "../../THIRD_PARTY_NOTICES": "THIRD_PARTY_NOTICES",
+      "server/": "server/"
+    },
+    "fileAssociations": [],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh",
+        "languages": ["English", "German", "French", "Spanish", "Italian", "SimpChinese", "Japanese"],
+        "displayLanguageSelector": false
+      }
+    },
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/docs-desktop.desktop",
+        "recommends": ["tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-eng", "sane-utils"]
+      },
+      "rpm": {
+        "desktopTemplate": "linux/docs-desktop.desktop"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}

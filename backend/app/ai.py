@@ -286,7 +286,21 @@ def _out(session, job: str) -> JobOut:
 @command("ai.settings", "Language models for tagging/questions, AI text recognition and semantic search", input=s.Empty,
          output=AiOut, method="GET", path="/ai")
 def ai_settings(ctx: Context, p: s.Empty) -> AiOut:
-    return AiOut(jobs=[_out(ctx.session, j) for j in JOBS], presets=PRESETS)
+    return AiOut(jobs=[_out(ctx.session, j) for j in JOBS], presets=presets())
+
+
+# Services of the Compose stack (llama.cpp, Ollama by its compose name). The desktop app's own Docs ("only this
+# computer", DOCS_LOCAL_APP=desktop) has none of them; Kristian 2026-12-11: „Würde bei Desktop-App nur Tesseract und
+# externe LLM bzw. Agent anbieten.“ – a self-run Ollama or LM Studio goes in as "custom".
+COMPOSE_PRESETS = ("local", "ollama")
+
+
+def desktop_app() -> bool:
+    return _env("DOCS_LOCAL_APP") == "desktop"
+
+
+def presets() -> dict:
+    return {k: v for k, v in PRESETS.items() if not (desktop_app() and k in COMPOSE_PRESETS)}
 
 
 @command("ai.save", "Set the model service of one job (admin; not for agents)", input=JobIn, output=JobOut, method="POST",
@@ -296,6 +310,8 @@ def ai_save(ctx: Context, p: JobIn) -> JobOut:
     from .auditlog import audit
     if p.job not in JOBS or p.protocol not in ("anthropic", "openai", "agent"):
         raise CommandError("job: chat, ask, reply, ocr, embed; protocol: anthropic, openai, agent")
+    if desktop_app() and p.preset in COMPOSE_PRESETS:
+        raise CommandError("The desktop app has no Compose services: choose a provider or enter your own service.", code="no_compose")
     if p.protocol == "agent":
         from .agent import AGENTS
         if p.job not in AGENT_JOBS:

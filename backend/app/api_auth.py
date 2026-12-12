@@ -145,3 +145,46 @@ def auth_notifications(request: Request, session: Session = Depends(get_session)
         raise CommandError("Only an administrator may do this.", 403, code="admin_required")
     return authelia.notifications(20) if authelia.managed() else []
 
+
+
+# --- "only this computer" (desktop app): the app's window signs in with the service token ---------------------------
+
+_TICKETS_USED: dict[str, float] = {}
+
+
+@router.post("/auth/local-ticket", operation_id="auth.local_ticket", tags=["auth"],
+             summary="Desktop app, only this computer (DOCS_REQUIRE_TOKEN=1): a one-time sign-in ticket for the app's "
+                     "window, for the bearer of DOCS_SERVICE_TOKEN only; valid 60 seconds")
+def local_ticket(request: Request, session: Session = Depends(get_session)):
+    from . import auth, tokens
+    if not settings.require_token or settings.auth != "none":
+        raise CommandError("Not available here.", 404, code="not_found")
+    if auth.who(session, request).how != "service":
+        raise CommandError("Please sign in.", 401, code="unauthenticated")
+    return {"ticket": tokens.sign("local-signin", auth.new_token().replace(".", "_"), seconds=60)}
+
+
+@router.get("/auth/local", include_in_schema=False)
+def local_signin(ticket: str = "", to: str = "/", session: Session = Depends(get_session)):
+    """The app's window opens this once with a fresh ticket: it gets the session cookie and lands on the start page. A
+    ticket works once; the cookie is the normal Docs session (revocable, HttpOnly, SameSite=Strict)."""
+    import time
+    from fastapi.responses import RedirectResponse
+    from . import auth, tokens
+    if not settings.require_token or settings.auth != "none":
+        raise CommandError("Not available here.", 404, code="not_found")
+    now = time.time()
+    for k in [k for k, exp in _TICKETS_USED.items() if exp < now]:
+        _TICKETS_USED.pop(k, None)
+    if tokens.verify("local-signin", ticket, 1) is None or ticket in _TICKETS_USED:
+        raise CommandError("This sign-in link has expired: open Docs from the desktop app again.", 401, code="unauthenticated")
+    _TICKETS_USED[ticket] = now + 120
+    user = auth._first_admin(session)
+    target = to if to.startswith("/") and not to.startswith(("//", "/\\")) and "\\" not in to else "/"
+    resp = RedirectResponse(target[:2000], status_code=303, headers={"Cache-Control": "no-store"})
+    # plain http on 127.0.0.1 only (the app binds there): no Secure flag, the browser would drop the cookie otherwise
+    resp.set_cookie(auth.COOKIE, auth.make_session(session, user.id), max_age=auth.SESSION_SECONDS, httponly=True, samesite="strict",
+                    secure=False)
+    auditlog.audit(session, user.login, "login", None, {"via": "desktop"})
+    session.commit()
+    return resp
