@@ -67,7 +67,8 @@ of 31.03.2026: 1 EUR = 0.9412 CHF"). Then:
     / `:62M:` with `D` → negative.
   - CSV: one amount column with its sign (also `-12,00`, `12,00-` or `(12,00)`), a debit/credit pair (credit minus
     debit), or a sign column (`S`, `D`, `Soll`, `Debit`, `Af`, `-` … mark a debit).
-  - pain.001 (transfers you send): amounts are positive; `total` is the control sum (`CtrlSum`), else the sum.
+  - pain.001 (transfers you send): amounts are positive; with one currency `total` is the control sum (`CtrlSum`),
+    else the sum; with several, `total` and `total_others` are the sums of the rows per currency.
 - A statement's `total` is the net movement of its entries, **not** the balance; the balance is `closing_balance`
   on `closing_date` (camt and MT940 only).
 

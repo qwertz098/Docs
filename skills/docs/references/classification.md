@@ -37,8 +37,8 @@ The rules go through these in order and take the first that fits: payslip ("Entg
 "payslip"); tax notice ("Steuerbescheid", "Bescheid für 2025 über", "tax assessment"); a payment reminder or credit
 note named at the start of a line near the top ("Mahnung", "2. Mahnung", "Zahlungserinnerung", "Gutschrift",
 "payment reminder", "credit note") – **no type** then; invoice ("Rechnung" – not "Berechnung", "Verrechnung",
-"Anrechnung", "Umrechnung" –, "invoice"); insurance named near the top ("Versicherung", "insurance"); contract;
-receipt; insurance anywhere; tax office ("Finanzamt"); letter ("sehr geehrte", "dear"). So:
+"Anrechnung", "Umrechnung", "Hochrechnung" … –, "invoice"); insurance named near the top ("Versicherung",
+"insurance"); contract; receipt; insurance anywhere; tax office ("Finanzamt"); letter ("sehr geehrte", "dear"). So:
 
 | Document | Rules suggest | Usually right |
 |---|---|---|

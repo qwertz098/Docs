@@ -13,7 +13,7 @@ suggestions):
 | camt.053 / camt.052 (XML) | `camt.05…` / `BkToCstmr` | `statement` | `bank_format: "camt"`, `account_iban`, `period_from`, `period_to`, `total`, `total_others` (only with several currencies), `currency`, `entries`, `closing_balance`, `closing_date` |
 | MT940 (SWIFT text) | `:20:` and `:61:`, or `.sta`, `.mt940`, `.940` | `statement` | as camt (`bank_format: "mt940"`) |
 | CSV / TSV of a known bank layout | column names of a preset: Germany, Austria, Switzerland, France, Netherlands, Italy, Spain, generic English | `statement` | as camt without closing balance (`bank_format: "csv"`) |
-| pain.001 (SEPA transfer file) | `pain.001` / `CstmrCdtTrfInitn` | `payment_file` | `bank_format: "pain001"`, `account_iban` (the debtor), `execution_date`, `total` (control sum), `total_others`, `currency`, `entries` |
+| pain.001 (SEPA transfer file) | `pain.001` / `CstmrCdtTrfInitn` | `payment_file` | `bank_format: "pain001"`, `account_iban` (the debtor), `execution_date`, `total` (control sum with one currency), `total_others`, `currency`, `entries` |
 
 - `document_bank_file` reads the stored file again and answers `kind` (`statement` | `payment`), `format`,
   `account_iban`, `holder`, `currency`, period or `execution_date`, `total`, `total_others`, `count`, `closing_balance`,
