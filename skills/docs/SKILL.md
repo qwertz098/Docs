@@ -196,7 +196,7 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 403 `password_change_required` | the person must choose a new password | stop; only `me` works |
 | 404 `not_found`, `object_not_found` | does not exist **or** not readable for this person | do not guess other ids |
 | 409 (e.g. `asn_taken`, `no_iban`, `not_euro`, "already stored") | conflict with the current state | read again, report |
-| 400 `bad_amount`, `bad_period`, `bad_category`, `cost_incomplete` | invalid value | fix the value, never round it away |
+| 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete` | invalid value | fix the value, never round it away |
 | 202 `quarantined` | a file was held by the security check | tell the person; an administrator decides |
 | 422 `bank_file_unreadable`, `no_page` | the file cannot be read that way | report; do not retry blindly |
 | validation error (MCP `isError`, REST 422) | wrong input shape | check the tool's input schema |

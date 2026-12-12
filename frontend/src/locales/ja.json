@@ -1103,6 +1103,7 @@
   "errCode_bad_category": "この種類のオブジェクトにはこの費用区分はありません。",
   "errCode_cost_incomplete": "確認済みの費用には金額と区分が必要です。",
   "errCode_bad_period": "期間の終了が開始より前です。",
+  "errCode_bad_currency": "通貨は EUR、CHF、USD、GBP などの ISO 4217 コードで指定します。",
   "errCode_inbox_space": "オブジェクトは共有受信箱に置けません。",
   "errCode_not_bank_file": "この文書は銀行ファイル（camt.053/052、MT940、既知の形式の CSV 明細、pain.001）ではありません。",
   "errCode_not_blz": "ドイツ連邦銀行の銀行コードファイル（固定長テキスト、1 行に 1 コード）ではありません。"

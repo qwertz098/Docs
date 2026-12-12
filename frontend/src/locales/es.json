@@ -1103,6 +1103,7 @@
   "errCode_bad_category": "Esta categoría de coste no existe para este tipo de objeto.",
   "errCode_cost_incomplete": "Un coste confirmado necesita un importe y una categoría.",
   "errCode_bad_period": "El periodo termina antes de empezar.",
+  "errCode_bad_currency": "Una moneda es un código ISO 4217 como EUR, CHF, USD o GBP.",
   "errCode_inbox_space": "Los objetos no pueden estar en la bandeja de entrada compartida.",
   "errCode_not_bank_file": "Este documento no es un fichero bancario (camt.053/052, MT940, extracto CSV de formato conocido, pain.001).",
   "errCode_not_blz": "No es el fichero de códigos bancarios del Bundesbank (texto de ancho fijo, un código por línea)."

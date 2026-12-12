@@ -124,14 +124,14 @@ class UpdateIn(BaseModel):
     correspondent: str | None = Field(None, description="Name, created if new, '' to clear")
     doc_date: date | None = None
     amount: float | None = None
-    currency: str | None = None
+    currency: str | None = Field(None, description="ISO 4217 code (EUR, CHF, USD …; any case); anything else: 400 bad_currency")
     due_date: date | None = None
     asn: int | None = None
     paper_location: str | None = None
     destroy_after: date | None = None
     note: str | None = None
     fields: dict | None = None
-    clear: list[str] = Field([], description="Fields to clear: doc_date, amount, due_date, asn, paper_location, destroy_after")
+    clear: list[str] = Field([], description="Fields to clear: doc_date, amount, currency, due_date, asn, paper_location, note, destroy_after")
 
 
 class ApplyIn(BaseModel):

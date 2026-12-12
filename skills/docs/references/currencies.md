@@ -52,8 +52,9 @@ of 31.03.2026: 1 EUR = 0.9412 CHF"). Then:
   letter, workflow step or QR code that is no amount is left empty.
 - Bank files: an amount that is no finite number below 10^12 makes the file "not readable" (it stays an ordinary
   document with a note).
-- Write currencies as ISO 4217 codes in capitals (`EUR`, `CHF`, `USD`, `GBP`). Not "€", "Euro" or "Fr.".
-  `object_cost_save` ignores an unknown code (keeps the old one) and takes an empty one as EUR.
+- Write currencies as ISO 4217 codes (`EUR`, `CHF`, `USD`, `GBP`). Not "€", "Euro" or "Fr.": `document_update` and
+  `object_cost_save` refuse anything that is not a known code with 400 `bad_currency` (case does not matter).
+  `object_cost_save` with `currency: ""` sets the object's main currency (EUR when it has none).
 
 ## Signs
 

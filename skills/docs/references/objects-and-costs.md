@@ -61,8 +61,9 @@ never overwritten by Docs.
 - `amount`, `currency`, `period_from`, `period_to`, `category`, `odometer`; `clear: ["amount" | "odometer" |
   "category"]` empties a value.
 - Errors: `cost_incomplete` (a confirmed cost needs an amount and a category), `bad_period` (ends before it starts),
-  `bad_category`, `bad_amount` (NaN, Infinity, ≥ 10^12).
-- Do not send `currency: ""` – an empty currency is taken as EUR. Send the ISO code or leave it out.
+  `bad_category`, `bad_amount` (NaN, Infinity, ≥ 10^12), `bad_currency` (no ISO 4217 code).
+- `currency`: an ISO 4217 code (400 `bad_currency` otherwise); `""` sets the object's main currency (EUR when it has
+  none). Send the code the document is in, or leave it out.
 - Agree the values with the person before confirming; for many costs, show a table first (document, amount,
   currency, period, category) and confirm in small batches.
 

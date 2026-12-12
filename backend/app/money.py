@@ -10,12 +10,36 @@ XAF XCD XCG XOF XPF YER ZAR ZMW ZWG
 """.split())
 
 
-def code(value: str | None, default: str = "EUR") -> str | None:
+def code(value: str | None, default: str | None = "EUR") -> str | None:
     """The ISO 4217 code in capitals, the default when empty, None when unknown."""
     v = (value or "").strip().upper()
     if not v:
         return default
     return v if v in CURRENCIES else None
+
+
+def required(value: str | None, field: str = "currency") -> str:
+    """A currency a caller sets (document.update, object.cost_save): an ISO 4217 code of CURRENCIES, in any case
+    ("chf" becomes "CHF"); anything else – a symbol, a name, an unknown or empty code – is refused with 400
+    `bad_currency` instead of being stored as written."""
+    from .commands import CommandError
+    v = code(value, default=None)
+    if v is None:
+        raise CommandError(f"{field}: an ISO 4217 currency code such as EUR, CHF, USD or GBP, not „{str(value or '')[:20]}“.",
+                           400, code="bad_currency")
+    return v
+
+
+# How currencies are written in letters and by language models, beyond their code: symbols and names.
+_WRITTEN = {"€": "EUR", "EURO": "EUR", "EUROS": "EUR", "$": "USD", "US$": "USD", "USD$": "USD", "DOLLAR": "USD", "£": "GBP",
+            "GBP£": "GBP", "PFUND": "GBP", "POUND": "GBP", "FR.": "CHF", "FR": "CHF", "SFR.": "CHF", "SFR": "CHF", "FRANKEN": "CHF",
+            "CHF.": "CHF"}
+
+
+def of_text(value) -> str | None:
+    """A currency as a suggestion may carry it ("€", "Fr.", "eur", "Euro") as an ISO 4217 code, or None."""
+    v = str(value or "").strip().upper()
+    return v if v in CURRENCIES else _WRITTEN.get(v)
 
 
 # Amounts are stored as Numeric(14, 2): below a trillion, two decimals. NaN, Infinity and larger numbers are no amounts.

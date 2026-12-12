@@ -133,6 +133,9 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
     if changes.get("amount") is not None:  # NaN, Infinity and amounts beyond the column are refused (fifth review, 6)
         from .money import amount
         changes["amount"] = float(amount(changes["amount"]))
+    if changes.get("currency") is not None:  # an ISO 4217 code, never a symbol or free text (sixth review, 2)
+        from .money import required
+        changes["currency"] = required(changes["currency"])
     before = {k: str(getattr(d, k, None)) for k in changes if k not in ("doc_type", "correspondent", "fields")}
     from . import learned
     for k in ("doc_type", "correspondent"):
@@ -181,7 +184,11 @@ def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
         if k == "tags" or not isinstance(v, dict):
             continue
         val = v.get("value")
-        if k in ("title", "doc_type", "correspondent", "currency"):
+        if k == "currency":  # a model may write "€" or "Euro"; a value that is no currency is left out
+            from .money import of_text
+            if of_text(val):
+                upd[k] = of_text(val)
+        elif k in ("title", "doc_type", "correspondent"):
             upd[k] = str(val)
         elif k in ("doc_date", "due_date", "amount"):
             upd[k] = val

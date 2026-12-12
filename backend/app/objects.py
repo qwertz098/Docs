@@ -272,7 +272,8 @@ def _read(session, obj: Obj, kind: ObjectKind, d: m.Document, learned: dict) -> 
     when = d.doc_date or (d.created_at.date() if d.created_at else date.today())
     cat = suggest_category(text, kind, learned)
     odo = read_odometer(d.text or "") if kind.reference == "odometer" else None
-    return ObjectCost(object_id=obj.id, document_id=d.id, amount=amount, currency=(currency or "").upper()[:3] or None,
+    from .money import of_text
+    return ObjectCost(object_id=obj.id, document_id=d.id, amount=amount, currency=of_text(currency),
                       period_from=period[0] if period else when, period_to=period[1] if period else when,
                       category=cat["key"] if cat else None, odometer=odo, state="proposed",
                       suggested={"category": cat, "period": "letter" if period else "date", "amount": amount is not None,
@@ -504,7 +505,8 @@ class CostIn(s.BaseModel):
     id: str = s.Field(description="Cost id")
     state: str | None = s.Field(None, description="confirmed | ignored (not a cost) | proposed")
     amount: float | None = None
-    currency: str | None = None
+    currency: str | None = s.Field(None, description="ISO 4217 code (any case); empty: the object's main currency (EUR without one); "
+                                                     "anything else: 400 bad_currency")
     period_from: date | None = None
     period_to: date | None = None
     category: str | None = None
@@ -737,9 +739,13 @@ def save_cost(ctx: Context, p: CostIn) -> CostOut:
     if p.amount is not None:
         from . import money
         c.amount = money.amount(p.amount)
-    if p.currency is not None:
+    if p.currency is not None:  # empty: the object's main currency (EUR without one); unknown: refused (sixth review, 3)
         from . import money
-        c.currency = money.code(p.currency) or c.currency
+        if p.currency.strip():
+            c.currency = money.required(p.currency)
+        else:
+            others = [x for x in ctx.session.scalars(select(ObjectCost).where(ObjectCost.object_id == o.id, ObjectCost.id != c.id))]
+            c.currency = main_currency(others) or "EUR"
     if p.period_from is not None:
         c.period_from = p.period_from
     if p.period_to is not None:

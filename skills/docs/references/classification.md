@@ -77,7 +77,8 @@ type an administrator creates). Learned or rule matches of a type (`why`) beat t
 - The rules recognise **only EUR**: "€" or the letters "eur" anywhere (also inside "Europa" or "Neuregelung"). A CHF,
   USD or GBP invoice gets no currency from the rules, or a wrong EUR. The model, a payment QR code
   (`document_payment_qr`) and bank files bring other currencies.
-- Write ISO 4217 codes in capitals (`EUR`, `CHF`, `USD`); `document_update` does not check the code for you.
+- Write ISO 4217 codes (`EUR`, `CHF`, `USD`). `document_update` takes a known code in any case (`chf` becomes `CHF`)
+  and refuses a symbol, a name or an unknown code with 400 `bad_currency`; clear the currency with `clear`.
 - A document without currency is "currency unknown". `document_payment` assumes EUR then (CHF for a Swiss or
   Liechtenstein IBAN) – confirm the currency before a payment code is made.
 

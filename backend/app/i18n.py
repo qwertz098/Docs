@@ -93,6 +93,7 @@ BY_CODE = {
     "bad_category": "Diese Kostenart gibt es für diese Objektart nicht.",
     "cost_incomplete": "Eine bestätigte Kostenposition braucht einen Betrag und eine Kostenart.",
     "bad_period": "Der Zeitraum endet, bevor er beginnt.",
+    "bad_currency": "Die Währung ist ein ISO-4217-Code wie EUR, CHF, USD oder GBP.",
     "space_fixed": "Ein Objekt bleibt in seinem Bereich.",
     "name_required": "Ein Name ist nötig.",
     "categories_required": "Eine Objektart braucht mindestens eine Kostenart.",
