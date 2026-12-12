@@ -184,7 +184,8 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
     with open(root / "index.csv", "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()) if rows else ["title"], delimiter=";")
         w.writeheader()
-        w.writerows(rows)
+        from .csvimport import cell
+        w.writerows({k: cell(v) for k, v in r.items()} for r in rows)  # no formulas from titles or tags in a spreadsheet
     (root / "index.html").write_text(_index_html(data, rows), encoding="utf-8")
     (root / "SPEC.md").write_text(SPEC, encoding="utf-8")
     (root / "README.txt").write_text(README, encoding="utf-8")

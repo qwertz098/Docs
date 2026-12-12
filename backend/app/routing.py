@@ -381,7 +381,7 @@ def _settings_out(session) -> ScanSettingsOut:
     from .sources import consume_root
     sp = inbox_space(session)
     return ScanSettingsOut(inbox_visibility=inbox_visibility(session), personal_folders=folders_on(session),
-                           shared_inbox_space_id=sp.id if sp else None, personal_root=str(consume_root() / "personal"))
+                           shared_inbox_space_id=sp.id if sp else None, personal_root=shown_path(consume_root() / "personal"))
 
 
 @command("scan.settings", "Shared inbox (who sees it) and personal drop folders; administrators", input=s.Empty,
@@ -543,6 +543,22 @@ def _folder_name(login: str) -> str:
     return f"{clean or 'user'}-{hashlib.sha256((login or '').encode()).hexdigest()[:8]}"
 
 
+def shown_path(path: Path | str) -> str:
+    """A path below the consume root as people know it on their network (DOCS_CONSUME_DISPLAY, e.g. \\\\nas\\scan or
+    smb://nas/scan); without that setting the path inside the container."""
+    import os
+    from .sources import consume_root
+    display = os.environ.get("DOCS_CONSUME_DISPLAY", "").strip().rstrip("/\\")
+    if not display:
+        return str(path)
+    try:
+        rel = Path(path).resolve().relative_to(consume_root())
+    except ValueError:
+        return str(path)
+    sep = "\\" if "\\" in display else "/"
+    return display + "".join(sep + part for part in rel.parts)
+
+
 def personal_root() -> Path:
     from .sources import consume_root
     return consume_root() / "personal"
@@ -578,7 +594,7 @@ def drop_folder_shown(session, user) -> str | None:
     if not folders_on(session) or not user.active:
         return None
     path = ensure_drop_folder(session, user)
-    return str(path) if path else None
+    return shown_path(path) if path else None
 
 
 def run_personal(session) -> dict:

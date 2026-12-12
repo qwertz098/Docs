@@ -223,9 +223,11 @@ class Guard:
                 request = Request(scope)
                 with db.SessionLocal() as session:
                     try:
-                        auth.who(session, request)
+                        w = auth.who(session, request)
                     except CommandError:
                         return await refuse(401, "Please sign in.", "unauthenticated")
+                    if w.user.must_change_password and auth.passwords_here():  # third review: the API description too
+                        return await refuse(403, "Please choose a new password first.", "password_change_required")
         shell = not path.startswith(("/api/", "/mcp", "/share", "/calendar/")) and path not in DOC_PATHS and not path.startswith("/docs")
 
         async def send_with_headers(message):

@@ -350,3 +350,48 @@ def test_learned_entries_visible_deletable_resettable(client, people):
     assert (z["suggestions"].get("correspondent") or {}).get("value") != "Hausbank"
     assert all(e["name"] != "Hausbank" for e in client.get(f"{API}/learned").json()["spaces"][0]["suggestions"])
     assert client.post(f"{API}/learned/reset", json={"space_id": mine["space_id"], "section": "bogus"}).status_code == 400
+
+
+# --- low items ------------------------------------------------------------------------------------------------------------
+
+def test_exports_never_carry_formulas(client, tmp_path, monkeypatch):
+    import csv
+    import io
+    import zipfile
+    from app import csvimport
+    assert [csvimport.cell(x) for x in ("=HYPERLINK(\"x\")", "+1", "-2", "@SUM(A1)", "\tx", "Strom", -12.5)] == \
+        ["'=HYPERLINK(\"x\")", "'+1", "'-2", "'@SUM(A1)", "'\tx", "Strom", -12.5]
+    from test_core import upload
+    d = upload(client, "evil.txt", b"Rechnung", "text/plain")
+    client.patch(f"{API}/documents/{d['id']}", json={"title": "=cmd|' /C calc'!A0"})
+    monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))
+    root = tmp_path / "backups" / client.post(f"{API}/backups", json={"label": ""}).json()["name"]
+    rows = list(csv.DictReader(io.StringIO((root / "index.csv").read_text(encoding="utf-8-sig")), delimiter=";"))
+    assert rows[0]["title"] == "'=cmd|' /C calc'!A0"
+    r = client.get(f"{API}/export", params={"status": "inbox"})
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        rows = list(csv.reader(io.StringIO(z.read("index.csv").decode()), delimiter=";"))
+    assert rows[1][1] == "'=cmd|' /C calc'!A0"
+
+
+def test_api_description_needs_the_new_password_first(client, monkeypatch):
+    from test_security import _users, login as slogin
+    me, bob = _users(client, monkeypatch)
+    slogin(client, "me")
+    otp = client.post(f"{API}/users/{bob}/password-reset", json={"admin_password": "admin-secret-pw"}).json()["one_time_password"]
+    slogin(client, "bob", otp)
+    for path in ("/docs", "/openapi.json"):
+        r = client.get(path)
+        assert r.status_code == 403 and r.json()["code"] == "password_change_required", path
+    assert client.post(f"{API}/account/password", json={"current": otp, "new": "bobs-eigenes-1"}).status_code == 204
+    assert client.get("/openapi.json").status_code == 200
+
+
+def test_drop_folder_shown_as_the_scanner_share(client, people, monkeypatch, tmp_path):
+    login(client, "me")
+    client.post(f"{API}/scan-settings", json={"inbox_visibility": "admins", "personal_folders": True})
+    monkeypatch.setenv("DOCS_CONSUME_DISPLAY", "\\\\nas\\scan")
+    assert client.get(f"{API}/scan-settings").json()["personal_root"] == "\\\\nas\\scan\\personal"
+    assert login(client, "anna")["drop_folder"] == "\\\\nas\\scan\\personal\\anna"
+    monkeypatch.setenv("DOCS_CONSUME_DISPLAY", "smb://nas/scan/")
+    assert login(client, "anna")["drop_folder"] == "smb://nas/scan/personal/anna"

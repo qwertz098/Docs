@@ -488,6 +488,14 @@ def clean(mapping: dict) -> dict:
             "confirmed": sorted({x for x in (m.get("confirmed") or []) if x in ("decimal", "date_format")})}
 
 
+def cell(value):
+    """A value for a CSV file people open in a spreadsheet: text that starts like a formula (= + - @, tab, carriage
+    return) gets a leading apostrophe so it is never run (CSV/formula injection). Numbers stay numbers."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def presets() -> list[dict]:
     return [{"key": k, "label": p["label"], "delimiter": p["delimiter"], "decimal": p["decimal"], "date_format": p["date_format"]}
             for k, p in PRESETS.items()]
