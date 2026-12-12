@@ -197,8 +197,9 @@ def _cost_docs(session, space_id: str, kind: str, category: str, live_only: bool
     from .objects import Obj, ObjectCost, ObjectKind
     q = (select(ObjectCost.document_id).join(Obj, Obj.id == ObjectCost.object_id).join(ObjectKind, ObjectKind.id == Obj.kind_id)
          .where(Obj.space_id == space_id, ObjectKind.code == kind, ObjectCost.category == category, ObjectCost.state == "confirmed"))
-    if live_only:
-        q = q.join(m.Document, m.Document.id == ObjectCost.document_id).where(m.Document.deleted_at.is_(None))
+    if live_only:  # a cost set aside (its document left the object) teaches nothing while it is
+        q = q.join(m.Document, m.Document.id == ObjectCost.document_id).where(m.Document.deleted_at.is_(None),
+                                                                                ObjectCost.detached_at.is_(None))
     return q.distinct()
 
 

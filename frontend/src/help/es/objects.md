@@ -17,7 +17,7 @@ De cada documento etiquetado Docs lee:
 - la **categoría de coste**: inmueble: electricidad, gas, agua/alcantarillado, calefacción, basuras, limpieza viaria, IBI, seguro, reparación/mantenimiento; vehículo: combustible/carga, seguro, impuesto de circulación, taller/mantenimiento, ITV, neumáticos, aparcamiento/peajes, financiación/leasing,
 - en un vehículo, el **kilometraje** (las facturas del taller suelen indicarlo).
 
-Son **propuestas**: revísalas en *Costes por confirmar*, corrige lo que esté mal y **Confirma**, o marca un documento como **No es un coste** (un contrato, una carta). Solo cuentan los costes confirmados.
+Son **propuestas**: revísalas en *Costes por confirmar*, corrige lo que esté mal y **Confirma**, o marca un documento como **No es un coste** (un contrato, una carta). Solo cuentan los costes confirmados. Quitar la etiqueta a un documento (o moverlo a otro espacio) aparta su coste confirmado – no se cuenta ni se muestra – y volver a ponerla lo trae de vuelta sin cambios; un coste que nadie ha confirmado todavía simplemente se vuelve a leer.
 
 ## Costes por año
 

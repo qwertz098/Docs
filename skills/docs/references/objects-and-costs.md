@@ -23,13 +23,16 @@ Use only keys of the object's kind; anything else answers 400 `bad_category`.
 - Its documents are the documents **of the same space** that carry its tag and are not in the trash. The same tag on
   a document of another space does **not** count – do not "fix" that by moving documents; ask the person.
 - Objects are never kept in the shared inbox (400 `inbox_space`).
-- To add a document: `document_tag` with the object's tag (a write). To remove it: take the tag off – **this drops
-  the document's cost row, including a confirmed amount, period and category.** Moving the document to another space
-  does the same. Trashing keeps the row (a restore brings it back), but a trashed document does not count.
+- To add a document: `document_tag` with the object's tag (a write). To remove it: take the tag off. A cost a person
+  decided on (`confirmed`, `ignored`) is then **set aside, never deleted**: not counted, not in `costs` or `table`, and
+  it comes back unchanged (amount, period, category, state) when the document carries the tag again. A `proposed`
+  cost is dropped and read again then. Moving the document to another space does the same. Trashing keeps the row (a
+  restore brings it back), but a trashed document does not count. A cost set aside teaches no category.
 
 ## The cost Docs reads from each document
 
-When `object_list` or `object_get` sees a new document of the object, it reads **one** cost row, state `proposed`:
+When a document gets the object's tag (or, for documents tagged another way – mail, import, a rule –, when
+`object_list` or `object_get` next sees it), Docs reads **one** cost row, state `proposed`:
 
 - `amount` / `currency`: the document's amount and currency (else the suggested ones). A value that is no amount
   (NaN, Infinity, ≥ 10^12) is left empty.

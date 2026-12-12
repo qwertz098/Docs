@@ -261,7 +261,8 @@ def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
         if todo is not None and todo in d.tags:
             d.tags.remove(todo)
     ctx.session.flush()
-    from . import mail
+    from . import mail, objects
+    objects.sync_document(ctx.session, d)  # its costs follow now, not at the next read (sixth review, 6)
     notes = mail.push_tags(ctx.session, d, p.add, p.remove)
     audit(ctx.session, ctx.actor, "tag", d.id, {"add": p.add, "remove": p.remove, "mail_notes": notes})
     search.index(ctx.session, d)
@@ -300,6 +301,9 @@ def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
     if target is not None and target.kind == "inbox":  # the shared inbox is filled by the scanner and "wrong recipient" only
         raise CommandError("Documents are not moved into the shared inbox.", 400, code="inbox_space")
     before, d.space_id = d.space_id, p.space_id
+    ctx.session.flush()
+    from . import objects
+    objects.sync_document(ctx.session, d)
     audit(ctx.session, ctx.actor, "move", d.id, {"from": before, "to": p.space_id})
     return detail(d)
 

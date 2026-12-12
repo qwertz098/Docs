@@ -157,7 +157,8 @@ An object (kind property or vehicle, `object_kinds`) bundles the documents **of 
 From each, Docs reads one cost as a proposal (amount, currency, period, category, odometer). Only `confirmed` costs
 count; a cost over two years is split by days. Confirm or correct with `object_cost_save` (a write: it runs and
 teaches the category) only after the person agreed to the values. Taking the tag off a document, or moving it to
-another space, drops its cost row with what was confirmed.
+another space, sets a confirmed or ignored cost aside (not counted, not shown) and the tag brings it back unchanged;
+an undecided proposal is dropped and read again.
 
 ## 9. Bank files and paying (see `references/bank-files.md`)
 

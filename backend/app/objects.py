@@ -9,7 +9,9 @@ app) read objects, their documents and the recognised costs through the API and 
   space: who may read or write the space (groups included) may read or write the object.
 - Every document of that space that carries the tag belongs to the object. From each of them Docs reads the amount,
   the period (an accounting period on the letter, else the document date), the cost category and, for vehicles, the
-  odometer reading – as a proposal a person confirms, corrects or marks as "not a cost".
+  odometer reading – as a proposal a person confirms, corrects or marks as "not a cost". What a person decided is
+  never deleted by Docs: when the document leaves the object, its cost is set aside (detached) and comes back with
+  the tag; only a proposal nobody decided on goes.
 - The cost category is suggested by the words of the category (preset per kind), and learned per space from the
   confirmed costs like tags are (masterdata.pool, `costs`); visible and correctable in Settings › Learned
   (`cost:<kind>:<category>`). Learned words never cross spaces.
@@ -111,6 +113,9 @@ class ObjectCost(Base):
     suggested: Mapped[dict | None] = mapped_column(JSON)  # what Docs read: category with why (rule | name | learned, words), period, …
     decided_by: Mapped[str | None] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Set while the document does not belong to the object (tag taken off, moved to another space): a person's decision
+    # (confirmed, ignored) is kept but neither counted nor shown, and comes back unchanged with the tag (sixth review, 6).
+    detached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("object_id", "document_id", name="uq_object_cost"),)
 
 
@@ -236,7 +241,7 @@ def learned_words(session, space_id: str | None, learn, keep, live=None) -> dict
                            .join(Obj, Obj.id == ObjectCost.object_id).join(ObjectKind, ObjectKind.id == Obj.kind_id)
                            .join(m.Document, m.Document.id == ObjectCost.document_id)
                            .where(Obj.space_id == space_id, ObjectCost.state == "confirmed", ObjectCost.category.is_not(None),
-                                  m.Document.deleted_at.is_(None))).all()
+                                  ObjectCost.detached_at.is_(None), m.Document.deleted_at.is_(None))).all()
     groups: dict[tuple[str, str], set[str]] = {}
     for code, cat, doc in rows:
         if live is None or doc in live:
@@ -290,20 +295,29 @@ def documents_of(session, obj: Obj) -> list[m.Document]:
 
 
 def sync(session, obj: Obj) -> tuple[list[m.Document], dict[str, ObjectCost]]:
-    """The object's documents and a cost row for each: documents tagged since are read now (proposals), rows of
-    documents that lost the tag or left the space go. Trashed documents keep their row (a restore brings it back)
-    but do not count."""
+    """The object's documents and a cost row for each. Writes only what changed (sixth review, 6), so a plain read
+    after `sync_document` writes nothing: documents tagged since are read now (proposals); a row whose document left
+    the object (tag taken off, moved to another space) is set aside (`detached_at`) when a person decided on it
+    (confirmed, ignored) – never deleted, not counted, not shown – and comes back unchanged when the document carries
+    the tag again; a proposal nobody decided on goes. Trashed documents keep their row (a restore brings it back) but
+    do not count. Returns the rows of the object's current documents."""
     kind = kind_of(session, obj)
     docs = documents_of(session, obj)
     ids = {d.id for d in docs}
     rows = {c.document_id: c for c in session.scalars(select(ObjectCost).where(ObjectCost.object_id == obj.id))}
     for doc_id, row in list(rows.items()):
         if doc_id in ids:
+            if row.detached_at is not None:
+                row.detached_at = None  # the tag is back: the cost as it was
             continue
-        d = session.get(m.Document, doc_id)
-        if d is None or d.deleted_at is None:
-            session.delete(row)
         rows.pop(doc_id)
+        d = session.get(m.Document, doc_id)
+        if d is not None and d.deleted_at is not None:
+            continue  # in the trash: kept as it is
+        if row.state == "proposed":
+            session.delete(row)
+        elif row.detached_at is None:
+            row.detached_at = _now()
     learned = None
     for d in docs:
         if d.id not in rows:
@@ -314,6 +328,15 @@ def sync(session, obj: Obj) -> tuple[list[m.Document], dict[str, ObjectCost]]:
             rows[d.id] = row
     session.flush()
     return docs, rows
+
+
+def sync_document(session, d: m.Document) -> None:
+    """After a document's tags or space changed (document.tag, document.move): bring the objects it belongs or belonged
+    to up to date now, so reading them later writes nothing."""
+    tag_ids = {t.id for t in d.tags}
+    q = select(Obj).where(Obj.tag_id.in_(sorted(tag_ids) or [""]) | Obj.id.in_(select(ObjectCost.object_id).where(ObjectCost.document_id == d.id)))
+    for obj in session.scalars(q).all():
+        sync(session, obj)
 
 
 # --- costs per year and category -------------------------------------------------------------------------------------
@@ -744,7 +767,8 @@ def save_cost(ctx: Context, p: CostIn) -> CostOut:
         if p.currency.strip():
             c.currency = money.required(p.currency)
         else:
-            others = [x for x in ctx.session.scalars(select(ObjectCost).where(ObjectCost.object_id == o.id, ObjectCost.id != c.id))]
+            others = list(ctx.session.scalars(select(ObjectCost).where(ObjectCost.object_id == o.id, ObjectCost.id != c.id,
+                                                                       ObjectCost.detached_at.is_(None))))
             c.currency = main_currency(others) or "EUR"
     if p.period_from is not None:
         c.period_from = p.period_from

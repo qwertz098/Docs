@@ -235,3 +235,147 @@ def test_5_reminders_credit_notes_tax_notices_and_insurance_letters():
     }
     for text, want in cases.items():
         assert doc_type_of(text) == want, (text[:40], doc_type_of(text))
+
+
+# --- 6: what a person confirmed is never deleted by sync; reads do not write ----------------------------------------
+
+def _cost_rows(doc_id: str) -> list:
+    from sqlalchemy import select
+    from app import db
+    from app.objects import ObjectCost
+    with db.SessionLocal() as s:
+        return [(c.state, float(c.amount) if c.amount is not None else None, c.category, c.currency, c.period_from.isoformat()
+                 if c.period_from else None, c.detached_at is not None) for c in s.scalars(select(ObjectCost).where(ObjectCost.document_id == doc_id))]
+
+
+def _flat(client, name: str = "Wohnung") -> dict:
+    kind = next(k for k in client.get(f"{API}/object-kinds").json()["items"] if k["code"] == "property")
+    return client.post(f"{API}/objects", json={"name": name, "kind_id": kind["id"], "area": 50}).json()
+
+
+def _tagged(client, tag: str, text: str, amount: float, when: str = "2026-02-01") -> dict:
+    d = upload(client, "x.pdf", pdf_with_text(text))
+    client.patch(f"{API}/documents/{d['id']}", json={"amount": amount, "currency": "EUR", "doc_date": when})
+    client.post(f"{API}/documents/{d['id']}/tags", json={"add": [tag]})
+    return d
+
+
+def test_6_untagging_keeps_a_confirmed_cost_aside_and_tagging_again_brings_it_back(client):
+    flat = _flat(client)
+    url = f"{API}/objects/{flat['id']}"
+    d = _tagged(client, "Wohnung", "Stromrechnung Betrag 300,00 EUR", 300)
+    keep = _tagged(client, "Wohnung", "Wasser Betrag 100,00 EUR", 100)
+    got = client.get(url).json()
+    cost = next(c for c in got["costs"] if c["document_id"] == d["id"])
+    other = next(c for c in got["costs"] if c["document_id"] == keep["id"])
+    r = client.post(f"{API}/object-costs/{cost['id']}", json={"amount": 280, "category": "gas", "period_from": "2025-07-01",
+                                                               "period_to": "2026-06-30", "state": "confirmed"})
+    assert r.status_code == 200
+    client.post(f"{API}/object-costs/{other['id']}", json={"category": "water", "state": "confirmed"})
+    before = client.get(url).json()
+    # the tag goes: the cost is kept, but neither shown nor counted
+    client.post(f"{API}/documents/{d['id']}/tags", json={"remove": ["Wohnung"]})
+    rows = _cost_rows(d["id"])
+    assert rows == [("confirmed", 280.0, "gas", "EUR", "2025-07-01", True)], rows
+    now = client.get(url).json()
+    assert d["id"] not in {c["document_id"] for c in now["costs"]} and now["documents"] == 1
+    assert now["table"]["totals"] == {"2026": 100.0} and "gas" not in now["table"]["categories"]
+    assert next(o for o in client.get(f"{API}/objects").json()["items"] if o["id"] == flat["id"])["this_year"] in (100.0, None)
+    # the tag comes back: the cost as it was
+    client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["Wohnung"]})
+    assert _cost_rows(d["id"]) == [("confirmed", 280.0, "gas", "EUR", "2025-07-01", False)]
+    again = client.get(url).json()
+    assert again["table"] == before["table"] and _cost_by_doc(again, d["id"]) == _cost_by_doc(before, d["id"])
+
+
+def _cost_by_doc(obj: dict, doc_id: str) -> dict:
+    return next(c for c in obj["costs"] if c["document_id"] == doc_id)
+
+
+def test_6_a_proposal_nobody_decided_on_goes_and_is_read_again(client):
+    flat = _flat(client)
+    d = _tagged(client, "Wohnung", "Stromrechnung Betrag 300,00 EUR", 300)
+    ignored = _tagged(client, "Wohnung", "Vertrag Betrag 10,00 EUR", 10)
+    got = client.get(f"{API}/objects/{flat['id']}").json()
+    client.post(f"{API}/object-costs/{_cost_by_doc(got, ignored['id'])['id']}", json={"state": "ignored"})
+    for doc in (d, ignored):
+        client.post(f"{API}/documents/{doc['id']}/tags", json={"remove": ["Wohnung"]})
+    assert _cost_rows(d["id"]) == [] and _cost_rows(ignored["id"])[0][0] == "ignored"  # "not a cost" is a decision too
+    for doc in (d, ignored):
+        client.post(f"{API}/documents/{doc['id']}/tags", json={"add": ["Wohnung"]})
+    got = client.get(f"{API}/objects/{flat['id']}").json()
+    assert _cost_by_doc(got, d["id"])["state"] == "proposed" and _cost_by_doc(got, ignored["id"])["state"] == "ignored"
+
+
+def test_6_moving_a_document_away_and_back_keeps_its_confirmed_cost(client):
+    flat = _flat(client)
+    firm = client.post(f"{API}/entities", json={"name": "Firma"}).json()
+    d = _tagged(client, "Wohnung", "Stromrechnung Betrag 300,00 EUR", 300)
+    cost = client.get(f"{API}/objects/{flat['id']}").json()["costs"][0]
+    client.post(f"{API}/object-costs/{cost['id']}", json={"category": "electricity", "state": "confirmed"})
+    home = client.get(f"{API}/documents/{d['id']}").json()["space_id"]
+    client.post(f"{API}/documents/{d['id']}/move", json={"space_id": firm["id"]})
+    assert _cost_rows(d["id"]) == [("confirmed", 300.0, "electricity", "EUR", "2026-02-01", True)]
+    assert client.get(f"{API}/objects/{flat['id']}").json()["costs"] == []
+    client.post(f"{API}/documents/{d['id']}/move", json={"space_id": home})
+    assert _cost_rows(d["id"])[0][-1] is False
+    assert client.get(f"{API}/objects/{flat['id']}").json()["table"]["totals"] == {"2026": 300.0}
+
+
+def test_6_reading_objects_writes_nothing(client):
+    from sqlalchemy import event
+    from app import db
+    flat = _flat(client)
+    d = _tagged(client, "Wohnung", "Stromrechnung Betrag 300,00 EUR", 300)  # tagged: its cost is read now
+    assert _cost_rows(d["id"])
+    writes: list[str] = []
+
+    def seen(conn, cursor, statement, params, context, executemany):
+        if statement.lstrip().split()[0].upper() in ("INSERT", "UPDATE", "DELETE"):
+            writes.append(statement[:60])
+    event.listen(db.engine, "before_cursor_execute", seen)
+    try:
+        client.get(f"{API}/objects/{flat['id']}")
+        client.get(f"{API}/objects")
+        client.get(f"{API}/objects/{flat['id']}/export")
+        client.post(f"{API}/documents/{d['id']}/tags", json={"remove": ["Wohnung"]})  # a change writes ...
+        assert writes
+        writes.clear()
+        client.get(f"{API}/objects/{flat['id']}")  # ... the read after it does not
+        client.get(f"{API}/objects")
+    finally:
+        event.remove(db.engine, "before_cursor_execute", seen)
+    assert writes == [], writes
+
+
+def test_6_a_cost_set_aside_survives_backup_and_restore(client, tmp_path):
+    from app import backup, db, importer
+    flat = _flat(client)
+    d = _tagged(client, "Wohnung", "Stromrechnung Betrag 300,00 EUR", 300)
+    cost = client.get(f"{API}/objects/{flat['id']}").json()["costs"][0]
+    client.post(f"{API}/object-costs/{cost['id']}", json={"category": "electricity", "state": "confirmed"})
+    client.post(f"{API}/documents/{d['id']}/tags", json={"remove": ["Wohnung"]})
+    with db.SessionLocal() as s:
+        root = backup.create(s, tmp_path / "set")
+    from sqlalchemy import delete
+    from app.objects import ObjectCost
+    with db.SessionLocal() as s:
+        s.execute(delete(ObjectCost))
+        s.commit()
+    with db.SessionLocal() as s:
+        importer.run(s, importer.DocsBackup(root), keep_ids=True)
+    assert _cost_rows(d["id"]) == [("confirmed", 300.0, "electricity", "EUR", "2026-02-01", True)]
+
+
+def test_6_an_older_database_gets_the_new_column(tmp_path):
+    from sqlalchemy import inspect, text
+    from conftest import database_url
+    from app import auth, db, models, objects, routing, sources  # noqa: F401
+    eng = db.make_engine(database_url(tmp_path))
+    db.migrate(eng)
+    with eng.begin() as c:  # the state before this change: schema version 2 without object_cost.detached_at
+        c.execute(text('ALTER TABLE "object_cost" DROP COLUMN "detached_at"'))
+    assert "detached_at" not in {x["name"] for x in inspect(eng).get_columns("object_cost")}
+    assert db.migrate(eng) == [] and db.schema_version(eng) == 2  # added as a nullable column, no numbered step
+    assert "detached_at" in {x["name"] for x in inspect(eng).get_columns("object_cost")}
+    eng.dispose()
