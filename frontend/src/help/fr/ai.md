@@ -19,3 +19,7 @@ Les agents de votre abonnement (Claude Code, Codex, OpenCode) tournent dans ce m
 ## Tout par l'API et MCP
 
 Chaque fonction de Docs est accessible par l'API (REST, `/api/v1`, décrite sous `/docs`) et par MCP (`/mcp`) – avec les mêmes droits que dans l'application. Les outils d'IA agissent au nom de la personne pour qui ils travaillent ; la suppression et les changements qui touchent aux droits ou à d'autres personnes restent des propositions. Seules quelques routes ne peuvent pas être des fonctions à part entière (la connexion avec le cookie du navigateur, les téléchargements et envois de fichiers en flux, le port de dépôt) ; le README les énumère.
+
+## Skill pour agents IA
+
+Docs fournit un skill qui apprend aux agents IA à bien travailler avec lui : ce qu’ils peuvent faire et ce qui devient une proposition, comment chercher, comment classer les documents sans apprendre de fausses règles à Docs, les coûts des objets, les fichiers bancaires – et ne jamais additionner des montants en devises différentes. Les clients MCP l’obtiennent de Docs même – en ressources `docs://skill/…`, en prompt `docs_skill` (une commande slash dans beaucoup de clients) ou avec l’outil `agent_skill` ; l’agent de votre abonnement l’a déjà. Pour Claude ou Claude Code, téléchargez-le sous [Paramètres › IA](/settings/ai) (*Télécharger le skill*) et ajoutez le ZIP comme skill.

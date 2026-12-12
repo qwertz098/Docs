@@ -19,3 +19,7 @@ The agents with your subscription (Claude Code, Codex, OpenCode) run inside Docs
 ## Everything over the API and MCP
 
 Every function of Docs is reachable through the API (REST, `/api/v1`, described at `/docs`) and through MCP (`/mcp`) – with the same rights as in the app. AI tools act as the person they work for; deleting and changes that touch rights or other people stay proposals. Only a handful of routes cannot be functions of their own (signing in with the browser cookie, file downloads and uploads as streams, the intake port); the README lists them.
+
+## Skill for AI agents
+
+Docs brings a skill that teaches AI agents to work with it correctly: what they may do and what becomes a proposal, how to search, how to sort documents without teaching Docs wrong things, the costs of objects, bank files, and never adding amounts in different currencies. MCP clients take it from Docs itself – as resources `docs://skill/…`, as the prompt `docs_skill` (a slash command in many clients) or with the tool `agent_skill`; the agent with your subscription has it already. For Claude or Claude Code, download it under [Settings › AI](/settings/ai) (*Download skill*) and add the ZIP as a skill.

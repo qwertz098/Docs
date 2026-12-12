@@ -19,3 +19,7 @@ Die Agenten mit deinem Abo (Claude Code, Codex, OpenCode) laufen in dieser Betri
 ## Alles über Schnittstelle und MCP
 
 Jede Funktion von Docs ist über die Schnittstelle (REST, `/api/v1`, beschrieben unter `/docs`) und über MCP (`/mcp`) erreichbar – mit denselben Rechten wie in der App. KI-Werkzeuge handeln als die Person, für die sie arbeiten; Löschen und Änderungen, die Rechte oder andere Menschen betreffen, bleiben Vorschläge. Nur wenige Adressen können keine eigene Funktion sein (Anmeldung mit dem Browser-Cookie, Dateien herunter- und hochladen als Datenstrom, der Einwurf-Port); die README nennt sie.
+
+## Skill für KI-Agenten
+
+Docs bringt einen Skill mit, der KI-Agenten den richtigen Umgang mit Docs beibringt: was sie dürfen und was ein Vorschlag wird, wie sie suchen, wie sie Dokumente einordnen, ohne Docs Falsches beizubringen, Kosten von Objekten, Bankdateien – und dass Beträge in verschiedenen Währungen nie zusammengezählt werden. MCP-Clients holen ihn aus Docs selbst – als Ressourcen `docs://skill/…`, als Prompt `docs_skill` (in vielen Clients ein Slash-Befehl) oder mit dem Werkzeug `agent_skill`; der Agent mit deinem Abo hat ihn schon. Für Claude oder Claude Code lädst du ihn unter [Einstellungen › KI](/settings/ai) herunter (*Skill herunterladen*) und fügst die ZIP-Datei als Skill hinzu.
