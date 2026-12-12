@@ -53,7 +53,7 @@ export async function undoBatch(id: string) {
 /** The message after a run, with "Undo" when something changed. */
 export function doneToast(out: Pick<BatchOut, 'id' | 'status' | 'change' | 'skip'>) {
   const text = [t('btDoneToast', out.change), out.skip ? t('btDoneSkipped', out.skip) : ''].filter(Boolean).join(' · ')
-  toast(text, out.change && out.status === 'done' ? () => { void undoBatch(out.id) } : undefined)
+  toast(text, out.change && (out.status === 'done' || out.status === 'failed') ? () => { void undoBatch(out.id) } : undefined)
   changed('docs', 'counts', 'tags')
 }
 
