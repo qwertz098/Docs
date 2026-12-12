@@ -117,15 +117,70 @@ def _http(session) -> httpx.Client:
     return httpx.Client(transport=pinned_transport(session), timeout=60, follow_redirects=False)
 
 
-def _error_text(r: httpx.Response) -> str:
+def _raw_error(r: httpx.Response) -> str:
+    """Microsoft's own text of an error, as it came (with its trace and correlation ids): only for "details"."""
     try:
         body = r.json()
     except ValueError:
-        return ""
+        return (r.text or "")[:500]
     err = body.get("error")
     if isinstance(err, dict):
-        return str(err.get("message") or err.get("code") or "")[:200]
-    return str(body.get("error_description") or err or "")[:200]
+        inner = err.get("innerError") or {}
+        ids = " ".join(f"{k}: {inner[k]}" for k in ("request-id", "client-request-id", "date") if isinstance(inner, dict) and inner.get(k))
+        return f"{err.get('code') or ''}: {err.get('message') or ''} {ids}".strip()[:500]
+    return str(body.get("error_description") or err or "")[:500]
+
+
+_TRACE = re.compile(r"\s*(Trace ID|Correlation ID|Timestamp|request-id|client-request-id)\s*:\s*\S+(\s+\S+Z)?", re.I)
+
+
+def _error_text(r: httpx.Response) -> str:
+    """Microsoft's text without trace ids and timestamps (fourth review: those go to "details")."""
+    text = _raw_error(r)
+    text = _TRACE.sub("", text)
+    text = re.sub(r"^\s*AADSTS\d+:\s*", "", text)
+    return text.strip().rstrip(".")[:200]
+
+
+# Known Microsoft errors (AADSTS codes of the sign-in, codes of Graph): a clear text and its own code, which the web app
+# translates (`errCode_<code>`); Microsoft's own text stays under "details".
+_KNOWN: dict[str, tuple[str, str]] = {
+    "AADSTS700016": ("m365_app_unknown", "Microsoft 365 does not know this application (client) id: check it in the app registration."),
+    "AADSTS7000218": ("m365_public_client", "Microsoft 365: allow public client flows in the app registration (Authentication)."),
+    "AADSTS50020": ("m365_other_tenant", "This Microsoft account does not belong to the tenant of the source."),
+    "AADSTS65001": ("m365_consent", "Microsoft 365: the permissions have not been granted (consent) yet."),
+    "AADSTS90002": ("m365_tenant_unknown", "Microsoft 365 does not know this tenant."),
+    "AADSTS50126": ("m365_signin_required", "Microsoft 365: please sign in again."),
+    "AADSTS700082": ("m365_signin_required", "Microsoft 365: please sign in again."),
+    "accessDenied": ("m365_forbidden", "Microsoft 365: no access to this folder or library."),
+    "itemNotFound": ("m365_not_found", "Microsoft 365: not found (was the folder moved or deleted?)."),
+    "activityLimitReached": ("m365_throttled", "Microsoft 365 asks to wait (too many requests); the next run continues."),
+}
+
+
+def _known(r: httpx.Response) -> tuple[str, str] | None:
+    raw = _raw_error(r)
+    for key, hit in _KNOWN.items():
+        if re.search(rf"\b{key}\b", raw):
+            return hit
+    try:
+        codes = r.json().get("error_codes") or []
+    except (ValueError, AttributeError):
+        codes = []
+    for c in codes if isinstance(codes, list) else []:
+        if f"AADSTS{c}" in _KNOWN:
+            return _KNOWN[f"AADSTS{c}"]
+    return None
+
+
+def _ms_error(r: httpx.Response, text: str, status: int, code: str, **extra) -> CommandError:
+    """A Microsoft error for the person: a known one in clear words, otherwise `text`; Microsoft's own wording with its
+    trace ids only as `details` (the web app shows it folded away)."""
+    known = _known(r)
+    if known is not None:
+        code, text = known
+    raw = _raw_error(r)
+    return CommandError(text, status, code=code, **({"details": raw} if raw else {}), **extra)
 
 
 # --- sign-in (device code flow) -----------------------------------------------------------------------------------------
@@ -143,7 +198,7 @@ def start_signin(session, x) -> dict:
     with _http(session) as c:
         r = c.post(_login_url(st, "devicecode"), data={"client_id": st["client_id"], "scope": scope_for(x)})
     if r.status_code != 200:
-        raise CommandError(f"Microsoft 365 refuses the sign-in: {_error_text(r) or r.status_code}", 502, code="m365_signin_failed")
+        raise _ms_error(r, f"Microsoft 365 refuses the sign-in: {_error_text(r) or r.status_code}", 502, "m365_signin_failed")
     d = r.json()
     uri = str(d.get("verification_uri") or d.get("verification_url") or "")
     if not uri.startswith("https://") or not d.get("device_code") or not d.get("user_code"):
@@ -195,7 +250,7 @@ def poll_signin(session, x) -> str:
         return "declined"
     if err in ("expired_token", "bad_verification_code", "code_expired"):
         return "expired"
-    raise CommandError(f"Microsoft 365 sign-in failed: {_error_text(r) or r.status_code}", 502, code="m365_signin_failed")
+    raise _ms_error(r, f"Microsoft 365 sign-in failed: {_error_text(r) or r.status_code}", 502, "m365_signin_failed")
 
 
 def sign_out(x) -> None:
@@ -231,9 +286,8 @@ class Graph:
         body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
         if r.status_code != 200 or not body.get("access_token"):
             if body.get("error") in ("invalid_grant", "interaction_required", "invalid_client", "unauthorized_client"):
-                raise CommandError(f"Microsoft 365: please sign in again ({_error_text(r) or body.get('error')}).", 400,
-                                   code="m365_signin_required")
-            raise CommandError(f"Microsoft 365 sign-in answers {r.status_code}: {_error_text(r)}", 502, code="m365_error")
+                raise _ms_error(r, "Microsoft 365: please sign in again.", 400, "m365_signin_required")
+            raise _ms_error(r, f"Microsoft 365 sign-in answers {r.status_code}: {_error_text(r)}", 502, "m365_error")
         if body.get("refresh_token"):  # Microsoft rotates refresh tokens: keep the newest
             self.x.password_enc = encrypt(body["refresh_token"])
         tok = str(body["access_token"])
@@ -263,10 +317,10 @@ class Graph:
         if r.status_code == 401:
             raise CommandError("Microsoft 365: please sign in again.", 400, code="m365_signin_required")
         if r.status_code == 403:
-            raise CommandError(f"Microsoft 365: no access ({_error_text(r) or 'forbidden'}).", 403, code="m365_forbidden")
+            raise _ms_error(r, "Microsoft 365: no access to this folder or library.", 403, "m365_forbidden")
         if r.status_code == 404:
             raise CommandError("Microsoft 365: not found (was the folder moved or deleted?).", 404, code="m365_not_found")
-        raise CommandError(f"Microsoft Graph answers {r.status_code}: {_error_text(r)}", 502, code="m365_error", graph_status=r.status_code)
+        raise _ms_error(r, f"Microsoft Graph answers {r.status_code}: {_error_text(r)}", 502, "m365_error", graph_status=r.status_code)
 
     def json(self, method: str, path: str, **kw) -> dict:
         r = self.request(method, path, **kw)
