@@ -318,6 +318,8 @@ def render(py: list[dict], web: list[dict], desktop: dict | None = None) -> str:
         refs = add_texts(label, files)
         cr = c.get("copyright") or [f"Copyright (c) {', '.join(c['authors'])}" if c["authors"] else "Copyright (c) the authors (no copyright line in the crate)"]
         rows.append(("desktop", c["name"], c["version"], c["licence"], cr[:3], c["url"], refs, None))
+    ofl = ROOT / "backend" / "app" / "data" / "noto-cjk-OFL.txt"
+    font_refs = add_texts("Noto Sans CJK SC/JP Sans2.004", [{"name": "LICENSE", "text": ofl.read_text(encoding="utf-8")}]) if ofl.exists() else []
     order = {sha: i + 1 for i, sha in enumerate(sorted(texts, key=lambda s: (texts[s]["used"][0].lower(), s)))}
 
     out = ["THIRD-PARTY NOTICES FOR DOCS", "=" * 28, "",
@@ -342,6 +344,15 @@ def render(py: list[dict], web: list[dict], desktop: dict | None = None) -> str:
                 out.append(f"  Bundled:   {bundled}")
             out.append(f"  Texts:     {', '.join(f'[T{order[r]}]' for r in dict.fromkeys(refs)) or '–'}")
             out.append("")
+    if font_refs:
+        fonts = "Fonts loaded on demand (not shipped; only the glyphs a letter uses are embedded in its PDF)"
+        out += [fonts, "-" * len(fonts), "",
+                "Noto Sans CJK SC and JP, release Sans2.004 (region subsets NotoSansSC-Regular.otf, NotoSansJP-Regular.otf),",
+                "  for Chinese and Japanese replies (backend/app/cjk.py; pinned by SHA-256; accepted by Kristian 2026-12-12).",
+                "  Licence:   OFL-1.1 (SIL Open Font License 1.1)",
+                "  Copyright: © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
+                "  Source:    https://github.com/notofonts/noto-cjk",
+                f"  Texts:     {', '.join(f'[T{order[r]}]' for r in font_refs)}", ""]
     out += [IMAGE]
     if desktop:
         out += ["4. Desktop app", "--------------", ""] + desktop_text(desktop)

@@ -18,3 +18,5 @@ segno>=1.6
 zxing-cpp>=2.3
 aiosmtpd>=1.4
 xmlschema>=4.0
+# Chinese and Japanese replies as PDF: only the used glyphs of the Noto font are embedded (cjk.py)
+fonttools>=4.60

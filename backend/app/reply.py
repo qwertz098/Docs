@@ -431,7 +431,9 @@ class DraftOut(Draft):
     text: str = s.Field("", description="The whole letter as text")
     mail_subject: str = ""
     mail_body: str = ""
-    pdf_ok: bool = s.Field(True, description="False when the letter's script needs fonts the PDF does not have (Chinese, Japanese): text only")
+    pdf_ok: bool = s.Field(True, description="False when the letter's script needs a font that is not loaded (Chinese, Japanese): text only")
+    font_needed: str | None = s.Field(None, description="zh or ja: the Noto font a PDF of this letter needs and that is not loaded "
+                                                         "yet (an administrator loads it: fonts.install)")
 
 
 class RenderIn(s.BaseModel):
@@ -580,7 +582,8 @@ def draft(ctx: Context, p: DraftIn) -> DraftOut:
                  head["signature"])
     text, subj, mail = as_text(dr)
     audit(ctx.session, ctx.actor, "reply_draft", d.id, {"ai": state, "language": lang, "via": ctx.via})
-    return DraftOut(**dr.model_dump(), ai=state, ai_model=model, ai_note=note, text=text, mail_subject=subj, mail_body=mail, pdf_ok=pdf_possible(dr))
+    return DraftOut(**dr.model_dump(), ai=state, ai_model=model, ai_note=note, text=text, mail_subject=subj, mail_body=mail, pdf_ok=pdf_possible(dr),
+                    font_needed=font_needed(dr))
 
 
 # --- PDF (a new file, made here; nothing is re-encoded) -------------------------------------------------------------
@@ -606,7 +609,8 @@ def text_width(text: str, size: float, bold: bool = False) -> float:
     return sum(w.get(ch, default) for ch in text) * size / 1000
 
 
-def wrap(text: str, size: float, width: float, bold: bool = False) -> list[str]:
+def wrap(text: str, size: float, width: float, bold: bool = False, measure=None) -> list[str]:
+    text_width = measure or globals()["text_width"]  # noqa: N806  the embedded CJK font measures its own glyphs
     out: list[str] = []
     for para in text.replace("\r", "").replace("\t", "    ").split("\n"):
         line = ""
@@ -632,8 +636,7 @@ def _fields(dr: Draft) -> list[str]:
     return [*dr.sender, *dr.recipient, dr.place_date, dr.subject, dr.references, dr.salutation, dr.body, dr.closing, dr.signature]
 
 
-def pdf_possible(dr: Draft) -> bool:
-    """The PDF uses the standard fonts (Helvetica, Windows-1252): Latin script only."""
+def _latin(dr: Draft) -> bool:
     try:
         "".join(_fields(dr)).replace("\n", "").encode("cp1252")
         return True
@@ -641,19 +644,62 @@ def pdf_possible(dr: Draft) -> bool:
         return False
 
 
+def _cjk_font(dr: Draft, load: bool):
+    """(script, font file) of a letter that is not Latin script (cjk.py); load: fetch the font where that happens by
+    itself (the desktop app's own Docs)."""
+    from . import cjk
+    return cjk.font_for("".join(_fields(dr)) + " · ", dr.language, load and cjk.automatic())
+
+
+def pdf_possible(dr: Draft, load: bool = False) -> bool:
+    """Latin script with the standard fonts (Helvetica, Windows-1252); Chinese and Japanese with the Noto font when it
+    is loaded (cjk.py)."""
+    return _latin(dr) or _cjk_font(dr, load)[1] is not None
+
+
+def font_needed(dr: Draft) -> str | None:
+    if _latin(dr):
+        return None
+    lang, path = _cjk_font(dr, False)
+    return lang if path is None else None
+
+
+def make_pdf(dr: Draft) -> bytes | None:
+    """The letter as PDF, or None when its script needs a font that is not there (then a text file)."""
+    if _latin(dr):
+        return letter_pdf(dr)
+    _, path = _cjk_font(dr, True)
+    if path is None:
+        return None
+    from . import cjk
+    return letter_pdf(dr, cjk.embed(path, "".join(_fields(dr)) + " · "))  # "·": the return line
+
+
 def _esc(t: str) -> bytes:
     return t.encode("cp1252", "replace").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
 
-def letter_pdf(dr: Draft) -> bytes:
+def letter_pdf(dr: Draft, font=None) -> bytes:
     """A4 letter after DIN 5008 (form B): own address at the top right, return line and address in the window, place
-    and date, subject in bold, body, closing, signature; more pages when the body is long."""
+    and date, subject in bold, body, closing, signature; more pages when the body is long. `font`: the embedded Noto
+    font of a Chinese or Japanese letter (cjk.Embedded), used for every line then."""
     from .paper import _pdf
     pages: list[list[bytes]] = [[]]
     left, right = 25 * MM, PAGE_W - 20 * MM
     width = right - left
+    if font is not None:
+        def text_width(t: str, size: float, bold: bool = False) -> float:
+            return font.width(t, size)
+    else:
+        text_width = globals()["text_width"]
+
+    def wrap(text: str, size: float, w: float, bold: bool = False) -> list[str]:
+        return globals()["wrap"](text, size, w, bold, text_width)
 
     def put(x: float, y: float, text: str, size: float, bold: bool = False) -> None:
+        if font is not None:
+            pages[-1].append(b"BT /F3 %.1f Tf %.2f %.2f Td " % (size, x, y) + font.encode(text) + b" Tj ET")
+            return
         pages[-1].append(b"BT /F%d %.1f Tf %.2f %.2f Td (" % (1 if bold else 2, size, x, y) + _esc(text) + b") Tj ET")
 
     y = PAGE_H - 15 * MM
@@ -701,6 +747,9 @@ def letter_pdf(dr: Draft) -> bytes:
     y -= 36  # room for the hand signature
     if dr.signature:
         block(dr.signature, 0)
+    if font is not None:
+        from . import cjk
+        return cjk.pdf([b"\n".join(ops) for ops in pages], font)
     return _pdf([b"\n".join(ops) for ops in pages])
 
 
@@ -709,12 +758,14 @@ def _filename(d: m.Document, dr: Draft, ext: str) -> str:
     return f"{base}.{ext}"
 
 
-@command("reply.render", "The reply as PDF (base64; Latin script) and as text for a mail, without filing it", input=RenderIn,
+@command("reply.render", "The reply as PDF (base64; Latin script, Chinese and Japanese with the Noto font) and as text for a mail, "
+         "without filing it", input=RenderIn,
          output=RenderOut, method="POST", path="/documents/{id}/reply/render", tag="reply")
 def render(ctx: Context, p: RenderIn) -> RenderOut:
     d = _letter(ctx, p.id)
     text, subj, mail = as_text(p.draft)
-    pdf = base64.b64encode(letter_pdf(p.draft)).decode() if pdf_possible(p.draft) else None
+    data = make_pdf(p.draft)
+    pdf = base64.b64encode(data).decode() if data is not None else None
     return RenderOut(filename=_filename(d, p.draft, "pdf" if pdf else "txt"), pdf_base64=pdf, text=text, mail_subject=subj, mail_body=mail)
 
 
@@ -738,8 +789,9 @@ def save(ctx: Context, p: SaveIn) -> s.DocumentDetail:
         raise CommandError("The reply has no text.", 400, code="reply_empty")
     if p.remind_on is not None:
         reminders.check_targets(ctx, reminders.normalize(p.remind_to), d.space_id)  # before anything is stored
-    pdf = pdf_possible(p.draft)
-    data = letter_pdf(p.draft) if pdf else text.encode("utf-8")
+    made = make_pdf(p.draft)
+    pdf = made is not None
+    data = made if made is not None else text.encode("utf-8")
     title = (p.title or "").strip()[:300] or f"{'Antwort' if ctx.lang == 'de' else 'Reply'}: {d.title}"[:300]
     # stored without text first: suggestions (maybe a model) are not needed for a letter written here
     new = add_document(ctx.session, data, _filename(d, p.draft, "pdf" if pdf else "txt"), "application/pdf" if pdf else "text/plain",
