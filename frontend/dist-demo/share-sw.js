@@ -3,7 +3,8 @@
 // (/i/<code>/sw.js, scope /i/<code>, action /i/<code>/share). The share never goes to the server from here: every
 // shared file (or shared text/link as a note) becomes an entry of the waiting queue in IndexedDB – the same database,
 // store and format as src/capture/queue.ts – and the app opens with `?shared=<n>`. The app sends it the normal way
-// (all checks apply) once it can: in the main app only under the owner's account, after a short dialog.
+// (all checks apply) only after the person said so in a short dialog (closing it keeps the share unsent in the list
+// of waiting scans), and in the main app only under the owner's account.
 // Owner: the person last signed in on this device (queue.ts keeps it in the store `meta`); nobody known: no owner,
 // and the next person who signs in is asked whether it is theirs. If anything here fails, the share goes to the server
 // as it came (main app: /share, intake port: /i/<code>/share), so it is not lost either.
@@ -32,7 +33,7 @@
   const str = v => (typeof v === 'string' ? v : '')
 
   /** The queue entries for one share: one per file (each becomes a document of its own); text or a link only when no
-   *  file came with it (with files it is not stored). `ask`: the app shows the share dialog before sending. */
+   *  file came with it (with files it is not stored). `ask`: not sent before the person says so in the app. */
   function entries(form, { owner, ask, now, newId }) {
     const title = str(form.get('title')).trim(), text = str(form.get('text')), url = str(form.get('url'))
     const files = form.getAll('files').filter(f => typeof f === 'object' && f && (f.size > 0 || f.name))
@@ -73,7 +74,7 @@
         const intake = INTAKE.test(scope)
         // the intake app belongs to one link, one person: no owner there
         const owner = intake ? undefined : await done(db.transaction(META, 'readonly').objectStore(META).get('owner'))
-        const list = entries(form, { owner: owner || undefined, ask: !intake, now: Date.now(), newId: () => crypto.randomUUID() })
+        const list = entries(form, { owner: owner || undefined, ask: true, now: Date.now(), newId: () => crypto.randomUUID() })
         if (!list.length) return Response.redirect(new URL(`${scope}${intake ? '' : '/'}`, self.location.origin).href, 303)
         await new Promise((resolve, reject) => {
           const tx = db.transaction(STORE, 'readwrite')

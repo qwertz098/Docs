@@ -257,12 +257,12 @@ Docs nimmt jede Dateiart, die es ablegt: PDF, Bilder (auch HEIC), Office- und Op
 
 **Volle App (*Teilen › Docs*):**
 
-- Die geteilten Dateien werden zuerst auf dem Telefon festgehalten, dann öffnet sich Docs mit einem kurzen Dialog: **Titel** (bei einer einzelnen Datei), **Schlagworte**, **Bereich** (Voreinstellung: der Stapel deines persönlichen Bereichs). *Senden* schickt mit diesen Angaben, *So senden* oder Schließen des Dialogs schickt ohne sie.
+- Die geteilten Dateien werden zuerst auf dem Telefon festgehalten, dann öffnet sich Docs mit einem kurzen Dialog: **Titel** (bei einer einzelnen Datei), **Schlagworte**, **Bereich** (Voreinstellung: der Stapel deines persönlichen Bereichs). *Senden* schickt mit diesen Angaben, *So senden* ohne sie. **Schließen des Dialogs (oder *Später*) sendet nichts:** das Geteilte bleibt unter **Wartende Scans** als „Geteilt – noch nicht gesendet“, mit *Senden* und *Löschen*.
 - **Ohne Verbindung** (VPN aus, kein Netz): das Geteilte wartet unter **Wartende Scans** auf der Seite [Scannen](/scan) und geht hoch, sobald Docs wieder erreichbar ist. Nichts geht verloren.
 - **Abgemeldet oder Anmeldung abgelaufen:** das Geteilte wartet ebenso und geht nach der Anmeldung hoch – nur unter dem Konto der Person, die zuletzt auf diesem Telefon angemeldet war, nie unter einem fremden. War niemand angemeldet, wird die nächste Person, die sich anmeldet, gefragt, ob die geteilten Dateien ihre sind: *Ja, meine*, *Nein, nicht meine* (sie bleiben für die nächste Person) oder *Löschen*.
 - **Geteilter Text oder ein Link** ohne Datei (z. B. über *Teilen* im Browser) wird eine **Notiz**: ein kleines Textdokument mit Text und Link, durchsuchbar wie jedes Dokument. Text, der mit Dateien mitkommt (z. B. ein Mail-Betreff), wird nicht abgelegt; gib dem Dokument stattdessen im Dialog einen Titel.
 
-**Einwurf-App (*Teilen › Docs Einwurf*):** der installierte persönliche Einwurf-Link ist ein eigenes Teilen-Ziel – praktisch unterwegs, wenn nur der Einwurf-Port offen ist. Die Dateien warten in der Einwurf-App auf dem Telefon und gehen in deinen persönlichen Bereich, sobald Verbindung besteht; einen Dialog gibt es dort nicht (keine Schlagworte, kein Bereich). Geteilter Text wird auch hier eine Notiz.
+**Einwurf-App (*Teilen › Docs Einwurf*):** der installierte persönliche Einwurf-Link ist ein eigenes Teilen-Ziel – praktisch unterwegs, wenn nur der Einwurf-Port offen ist. Ein kurzer Dialog nennt die Dateien: *Senden* schickt sie in deinen persönlichen Bereich (sobald Verbindung besteht; keine Schlagworte, kein Bereich), *Löschen* entfernt sie vom Telefon; Schließen sendet nichts – sie bleiben unter **Wartende Scans**, noch nicht gesendet, mit *Senden* und *Löschen*. Geteilter Text wird auch hier eine Notiz.
 
 ### iPhone und iPad: dein eigener Kurzbefehl
 
@@ -634,12 +634,12 @@ Docs accepts every file type it stores: PDF, images (also HEIC), Office and Open
 
 **Full app (*Share › Docs*):**
 
-- The shared files are first kept on the phone, then Docs opens with a short dialog: **title** (for a single file), **tags**, **space** (default: the stack of your personal space). *Send* sends with these details, *Send as it is* or closing the dialog sends without them.
+- The shared files are first kept on the phone, then Docs opens with a short dialog: **title** (for a single file), **tags**, **space** (default: the stack of your personal space). *Send* sends with these details, *Send as it is* without them. **Closing the dialog (or *Later*) sends nothing:** the share stays under **Waiting scans** as "Shared – not sent yet", with *Send* and *Delete*.
 - **Without a connection** (VPN off, no network): the share waits under **Waiting scans** on the [Scan](/scan) page and goes up as soon as Docs can be reached again. Nothing is lost.
 - **Signed out or the sign-in has expired:** the share waits as well and goes up after you sign in – only under the account of the person last signed in on this phone, never under someone else's. If nobody was signed in, the next person who signs in is asked whether the shared files are theirs: *Yes, mine*, *No, not mine* (they stay for the next person) or *Delete*.
 - **Shared text or a link** without a file (for example from the browser's *Share*) becomes a **note**: a small text document with the text and the link, searchable like any document. Text that comes along with files (for example a mail subject) is not stored; give the document a title in the dialog instead.
 
-**Intake app (*Share › Docs intake*):** the installed personal intake link is a share target of its own – useful on the road when only the intake port is open. The files wait in the intake app on the phone and go up into your personal space as soon as there is a connection; there is no dialog (no tags, no space). Shared text becomes a note here too.
+**Intake app (*Share › Docs intake*):** the installed personal intake link is a share target of its own – useful on the road when only the intake port is open. A short dialog names the files: *Send* sends them into your personal space (as soon as there is a connection; no tags, no space), *Delete* removes them from the phone; closing sends nothing – they stay under **Waiting scans**, not sent yet, with *Send* and *Delete*. Shared text becomes a note here too.
 
 ### iPhone and iPad: your own shortcut
 
@@ -1011,12 +1011,12 @@ Docs acepta todos los tipos de archivo que guarda: PDF, imágenes (también HEIC
 
 **App completa (*Compartir › Docs*):**
 
-- Los archivos compartidos se guardan primero en el móvil y luego Docs se abre con un breve diálogo: **título** (para un solo archivo), **etiquetas**, **espacio** (por defecto: la bandeja de tu espacio personal). *Enviar* envía con estos datos; *Enviar tal cual* o cerrar el diálogo envía sin ellos.
+- Los archivos compartidos se guardan primero en el móvil y luego Docs se abre con un breve diálogo: **título** (para un solo archivo), **etiquetas**, **espacio** (por defecto: la bandeja de tu espacio personal). *Enviar* envía con estos datos; *Enviar tal cual*, sin ellos. **Cerrar el diálogo (o *Más tarde*) no envía nada:** lo compartido se queda en **Escaneos en espera** como «Compartido – aún no enviado», con *Enviar* y *Eliminar*.
 - **Sin conexión** (VPN apagada, sin red): lo compartido espera en **Escaneos en espera** en la página [Escanear](/scan) y se sube en cuanto Docs vuelve a estar accesible. No se pierde nada.
 - **Sesión cerrada o caducada:** lo compartido también espera y se sube tras iniciar sesión, solo con la cuenta de la última persona que inició sesión en este móvil, nunca con otra. Si nadie había iniciado sesión, a la siguiente persona que lo haga se le pregunta si los archivos son suyos: *Sí, mío*, *No, no es mío* (se quedan para la siguiente persona) o *Eliminar*.
 - **Un texto o un enlace compartido** sin archivo (por ejemplo con *Compartir* del navegador) se convierte en una **nota**: un pequeño documento de texto con el texto y el enlace, que se puede buscar como cualquier documento. El texto que acompaña a archivos (por ejemplo el asunto de un correo) no se guarda; pon un título al documento en el diálogo.
 
-**App de entrada (*Compartir › Docs intake*):** el enlace de entrada personal instalado es un destino propio de compartir, útil fuera de casa cuando solo está abierto el puerto de entrada. Los archivos esperan en la app de entrada del móvil y se suben a tu espacio personal en cuanto hay conexión; allí no hay diálogo (ni etiquetas ni espacio). El texto compartido también se convierte en una nota.
+**App de entrada (*Compartir › Docs intake*):** el enlace de entrada personal instalado es un destino propio de compartir, útil fuera de casa cuando solo está abierto el puerto de entrada. Un breve diálogo nombra los archivos: *Enviar* los sube a tu espacio personal (en cuanto hay conexión; sin etiquetas ni espacio), *Eliminar* los quita del móvil; cerrar no envía nada: se quedan en **Escaneos en espera**, aún sin enviar, con *Enviar* y *Eliminar*. El texto compartido también se convierte en una nota.
 
 ### iPhone y iPad: tu propio atajo
 
@@ -1390,12 +1390,12 @@ Docs accepte tous les types de fichiers qu’il range : PDF, images (aussi HEIC)
 
 **App complète (*Partager › Docs*) :**
 
-- Les fichiers partagés sont d’abord gardés sur le téléphone, puis Docs s’ouvre avec une courte boîte de dialogue : **titre** (pour un seul fichier), **étiquettes**, **espace** (par défaut : la pile de votre espace personnel). *Envoyer* envoie avec ces indications, *Envoyer tel quel* ou la fermeture de la boîte de dialogue envoie sans elles.
+- Les fichiers partagés sont d’abord gardés sur le téléphone, puis Docs s’ouvre avec une courte boîte de dialogue : **titre** (pour un seul fichier), **étiquettes**, **espace** (par défaut : la pile de votre espace personnel). *Envoyer* envoie avec ces indications, *Envoyer tel quel* sans elles. **Fermer la boîte de dialogue (ou *Plus tard*) n’envoie rien :** le partage reste sous **Numérisations en attente** comme « Partagé – pas encore envoyé », avec *Envoyer* et *Supprimer*.
 - **Sans connexion** (VPN coupé, pas de réseau) : le partage attend sous **Numérisations en attente** sur la page [Numériser](/scan) et part dès que Docs est de nouveau joignable. Rien n’est perdu.
 - **Déconnecté ou connexion expirée :** le partage attend aussi et part après la connexion – uniquement sous le compte de la dernière personne connectée sur ce téléphone, jamais sous un autre. Si personne n’était connecté, la prochaine personne qui se connecte est interrogée : *Oui, à moi*, *Non, pas à moi* (ils restent pour la personne suivante) ou *Supprimer*.
 - **Un texte ou un lien partagé** sans fichier (par exemple via *Partager* du navigateur) devient une **note** : un petit document texte avec le texte et le lien, consultable dans la recherche comme tout document. Le texte qui accompagne des fichiers (par exemple l’objet d’un mail) n’est pas rangé ; donnez plutôt un titre au document dans la boîte de dialogue.
 
-**App de dépôt (*Partager › Docs intake*) :** le lien de dépôt personnel installé est une cible de partage à part – pratique en déplacement quand seul le port de dépôt est ouvert. Les fichiers attendent dans l’app de dépôt sur le téléphone et partent dans votre espace personnel dès qu’il y a une connexion ; il n’y a pas de boîte de dialogue (ni étiquettes, ni espace). Un texte partagé y devient aussi une note.
+**App de dépôt (*Partager › Docs intake*) :** le lien de dépôt personnel installé est une cible de partage à part – pratique en déplacement quand seul le port de dépôt est ouvert. Une courte boîte de dialogue nomme les fichiers : *Envoyer* les envoie dans votre espace personnel (dès qu’il y a une connexion ; ni étiquettes, ni espace), *Supprimer* les retire du téléphone ; fermer n’envoie rien – ils restent sous **Numérisations en attente**, pas encore envoyés, avec *Envoyer* et *Supprimer*. Un texte partagé y devient aussi une note.
 
 ### iPhone et iPad : votre propre raccourci
 
@@ -1769,12 +1769,12 @@ Docs accetta tutti i tipi di file che archivia: PDF, immagini (anche HEIC), file
 
 **App completa (*Condividi › Docs*):**
 
-- I file condivisi vengono prima trattenuti sul telefono, poi Docs si apre con una breve finestra: **titolo** (per un solo file), **etichette**, **spazio** (predefinito: la pila del tuo spazio personale). *Invia* invia con questi dati, *Invia così* o la chiusura della finestra invia senza.
+- I file condivisi vengono prima trattenuti sul telefono, poi Docs si apre con una breve finestra: **titolo** (per un solo file), **etichette**, **spazio** (predefinito: la pila del tuo spazio personale). *Invia* invia con questi dati, *Invia così* senza. **Chiudere la finestra (o *Più tardi*) non invia nulla:** la condivisione resta in **Scansioni in attesa** come "Condiviso – non ancora inviato", con *Invia* ed *Elimina*.
 - **Senza connessione** (VPN spenta, nessuna rete): la condivisione attende in **Scansioni in attesa** nella pagina [Scansiona](/scan) e viene caricata appena Docs è di nuovo raggiungibile. Non si perde nulla.
 - **Disconnesso o accesso scaduto:** la condivisione attende anch'essa e viene caricata dopo l'accesso, solo con l'account dell'ultima persona che ha effettuato l'accesso su questo telefono, mai con quello di altri. Se nessuno aveva effettuato l'accesso, alla prossima persona che accede viene chiesto se i file sono suoi: *Sì, mio*, *No, non è mio* (restano per la persona successiva) o *Elimina*.
 - **Un testo o un link condiviso** senza file (per esempio con *Condividi* del browser) diventa una **nota**: un piccolo documento di testo con il testo e il link, ricercabile come ogni documento. Il testo che accompagna dei file (per esempio l'oggetto di una email) non viene archiviato; dai piuttosto un titolo al documento nella finestra.
 
-**App di invio (*Condividi › Docs intake*):** il link di invio personale installato è una destinazione di condivisione a sé, utile fuori casa quando è aperta solo la porta di invio. I file attendono nell'app di invio sul telefono e vanno nel tuo spazio personale appena c'è connessione; lì non c'è finestra (né etichette né spazio). Anche qui il testo condiviso diventa una nota.
+**App di invio (*Condividi › Docs intake*):** il link di invio personale installato è una destinazione di condivisione a sé, utile fuori casa quando è aperta solo la porta di invio. Una breve finestra nomina i file: *Invia* li manda nel tuo spazio personale (appena c'è connessione; né etichette né spazio), *Elimina* li toglie dal telefono; chiudere non invia nulla – restano in **Scansioni in attesa**, non ancora inviati, con *Invia* ed *Elimina*. Anche qui il testo condiviso diventa una nota.
 
 ### iPhone e iPad: il tuo comando rapido
 
@@ -2148,12 +2148,12 @@ Docs は、保管するすべての種類のファイルを受け付けます: P
 
 **フルアプリ（*共有 › Docs*）:**
 
-- 共有したファイルはまずスマートフォンに保持され、その後 Docs が短いダイアログ付きで開きます: **タイトル**（ファイルが 1 つのとき）、**タグ**、**スペース**（既定: 個人スペースのスタック）。*送信* はこれらの情報付きで送り、*そのまま送信* またはダイアログを閉じると情報なしで送ります。
+- 共有したファイルはまずスマートフォンに保持され、その後 Docs が短いダイアログ付きで開きます: **タイトル**（ファイルが 1 つのとき）、**タグ**、**スペース**（既定: 個人スペースのスタック）。*送信* はこれらの情報付きで送り、*そのまま送信* は情報なしで送ります。**ダイアログを閉じても（または *後で*）何も送信されません:** 共有したものは「共有済み – まだ送信していません」として **待機中のスキャン** に残り、*送信* と *削除* が使えます。
 - **接続がないとき**（VPN オフ、ネットワークなし）: 共有したものは [スキャン](/scan) ページの **待機中のスキャン** で待ち、Docs に再び接続でき次第アップロードされます。何も失われません。
 - **サインアウト中またはサインインの期限切れ:** 共有したものはやはり待機し、サインイン後にアップロードされます – このスマートフォンで最後にサインインした人のアカウントでのみ、ほかの人のアカウントでは決して送りません。誰もサインインしていなかった場合は、次にサインインした人に、共有されたファイルが自分のものか尋ねます: *はい、自分のもの*、*いいえ、自分のものではない*（次の人のために残ります）、または *削除*。
 - ファイルなしで **共有したテキストやリンク**（例: ブラウザーの *共有*）は **メモ** になります: テキストとリンクを含む小さなテキスト文書で、ほかの文書と同じように検索できます。ファイルと一緒に来たテキスト（例: メールの件名）は保存されません。代わりにダイアログで文書にタイトルを付けてください。
 
-**受付アプリ（*共有 › Docs intake*）:** インストールした個人の受付リンクは、独立した共有先です – 外出先で受付ポートだけが開いているときに便利です。ファイルはスマートフォンの受付アプリで待ち、接続でき次第あなたの個人スペースにアップロードされます。そこにはダイアログはありません（タグもスペースもなし）。共有したテキストはここでもメモになります。
+**受付アプリ（*共有 › Docs intake*）:** インストールした個人の受付リンクは、独立した共有先です – 外出先で受付ポートだけが開いているときに便利です。短いダイアログにファイル名が表示されます: *送信* で個人スペースに送り（接続でき次第。タグもスペースもなし）、*削除* でスマートフォンから削除します。閉じても何も送信されません – **待機中のスキャン** に未送信のまま残り、*送信* と *削除* が使えます。共有したテキストはここでもメモになります。
 
 ### iPhone と iPad: 自分のショートカット
 
@@ -2527,12 +2527,12 @@ Docs 接受它会归档的所有文件类型：PDF、图片（也包括 HEIC）�
 
 **完整应用（*分享 › Docs*）：**
 
-- 分享的文件先保存在手机上，然后 Docs 打开一个简短的对话框：**标题**（仅单个文件时）、**标签**、**空间**（默认：你个人空间的待归档）。*发送* 会带着这些信息发送，*按原样发送* 或关闭对话框则不带这些信息发送。
+- 分享的文件先保存在手机上，然后 Docs 打开一个简短的对话框：**标题**（仅单个文件时）、**标签**、**空间**（默认：你个人空间的待归档）。*发送* 会带着这些信息发送，*按原样发送* 则不带这些信息发送。**关闭对话框（或点 *稍后*）不会发送任何内容：** 分享的内容会以“已分享——尚未发送”留在 **等待中的扫描** 里，并带有 *发送* 和 *删除*。
 - **没有连接**（VPN 关闭、无网络）：分享的内容在 [扫描](/scan) 页面的 **等待中的扫描** 里等待，Docs 一可访问就上传。不会丢失任何东西。
 - **已退出或登录已过期：** 分享的内容同样等待，登录后上传——只会以最近在这台手机上登录的人的账户上传，绝不会用别人的账户。如果当时无人登录，下一位登录的人会被询问这些分享的文件是否属于自己：*是，我的*、*不，不是我的*（留给下一位登录的人）或 *删除*。
 - **分享的文字或链接**（不带文件，例如通过浏览器的 *分享*）会成为一条 **笔记**：一个包含文字和链接的小文本文档，可以像其他文档一样搜索。随文件一起分享的文字（例如邮件主题）不会保存；请在对话框中为文档填写标题。
 
-**投递应用（*分享 › Docs intake*）：** 已安装的个人投递链接是一个独立的分享目标——在外面只有投递端口开放时很有用。文件在手机上的投递应用中等待，一有连接就上传到你的个人空间；那里没有对话框（没有标签，也不能选空间）。分享的文字在这里同样会成为笔记。
+**投递应用（*分享 › Docs intake*）：** 已安装的个人投递链接是一个独立的分享目标——在外面只有投递端口开放时很有用。一个简短的对话框列出文件：*发送* 会把它们送到你的个人空间（一有连接就上传；没有标签，也不能选空间），*删除* 会把它们从手机上移除；关闭不会发送任何内容——它们以尚未发送的状态留在 **等待中的扫描** 里，并带有 *发送* 和 *删除*。分享的文字在这里同样会成为笔记。
 
 ### iPhone 和 iPad：自己的快捷指令
 
