@@ -105,7 +105,7 @@ class GroupAccess(Base):
 
 class AuthSession(Base):
     """A sign-in. The cookie (or bearer token) holds a random token; only its SHA-256 is stored, so the table alone
-    signs nobody in. `kind`: web (a person in the browser) | agent (short-lived token of the agent: proposals only)."""
+    signs nobody in. `kind`: web (a person in the browser) | agent (short-lived token of the agent: acts as an agent, `propose` commands become proposals)."""
     __tablename__ = "auth_session"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
@@ -461,7 +461,7 @@ def several_people(session) -> bool:
 # --- who is asking ------------------------------------------------------------------------------------------------
 
 class Who:
-    """The person behind a request and how they came: `session` (cookie/bearer), `agent` (agent token: proposals only),
+    """The person behind a request and how they came: `session` (cookie/bearer), `agent` (agent token: as an agent, like `aitools`),
     `service` (DOCS_SERVICE_TOKEN, another app such as the ERP), `aitools` (DOCS_AI_TOKEN: AI tools, only /mcp, as an
     agent: `propose` commands become proposals, other writes run), `proxy` (forward-auth headers), `device` (a connected
     desktop app: only devices.DEVICE_PATHS) or `none`."""

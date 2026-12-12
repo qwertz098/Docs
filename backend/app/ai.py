@@ -165,7 +165,7 @@ def _cfg(job: str) -> dict:
 def chat(job: str, system: str, text: str, image_png: bytes | None = None, max_tokens: int = 900, temperature: float = 0.0,
          user_id: str | None = None) -> str:
     """One request, one answer (text). job: chat or ocr. `user_id`: the asking person; only then may an agent use
-    Docs' tools (with that person's rights, proposals only)."""
+    Docs' tools (with that person's rights, as an agent: `propose` tools become proposals, other writes run)."""
     c = _cfg(job)
     if c["protocol"] == "anthropic":
         return _anthropic(c, system, text, image_png)

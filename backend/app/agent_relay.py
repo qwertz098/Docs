@@ -11,7 +11,7 @@ sockets, both only for uid 10001 (directory 0700, socket 0600, and the peer's ui
   relay.sock  served here. Docs asks for an agent + action by name; only the commands of `agent_proc.AGENTS` run,
               nothing from the channel becomes a command line, an environment variable or configuration (the
               agents' fixed configuration is written here before every start).
-  mcp.sock    served by Docs: its MCP endpoint, only for the short-lived agent token (proposals only). The relay passes
+  mcp.sock    served by Docs: its MCP endpoint, only for the short-lived agent token (as an agent: propose tools become proposals). The relay passes
               it on as http://127.0.0.1:<DOCS_AGENT_MCP_PORT>/mcp/ inside this container, the address the agent gets.
 
 Protocol on relay.sock, one request per connection:

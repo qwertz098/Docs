@@ -393,7 +393,7 @@ flowchart LR
   proxy["<b>Sign-in service</b><br/>DOCS_AUTH_PROXY=authelia · external<br/>Remote-User + X-Docs-Proxy-Secret,<br/>only from Caddy .2 / NPM .3"]
   device["<b>Device token</b><br/>/api/v1/device/* only<br/>uploads into the own space"]
   local["<b>Per-install token</b><br/>DOCS_AUTH=none + DOCS_REQUIRE_TOKEN=1<br/>DOCS_SERVICE_TOKEN from the keychain"]
-  bearer["<b>Bearer token</b><br/>the person's token, or a short-lived<br/>agent token (proposals only)"]
+  bearer["<b>Bearer token</b><br/>the person's token, or a short-lived<br/>agent token (as an agent)"]
   none["<b>No sign-in</b><br/>DOCS_AUTH=none<br/>one person, 127.0.0.1"]
 
   docs(("Docs<br/>one person,<br/>their rights"))
@@ -432,8 +432,9 @@ flowchart LR
   (`DOCS_FORWARD_AUTH=authentik`, `DOCS_AUTHENTIK_URL`); unknown people are created at their first visit, members of
   `DOCS_AUTH_ADMIN_GROUP` (`docs-admins`) are administrators. A Docs group marked "take members from the sign-in
   service" follows the group of the same name there (`DOCS_AUTH_HEADER_GROUPS`, default `Remote-Groups`).
-- **Tokens:** AI tools and agents use MCP with a bearer token (the person's own, or a short-lived agent token whose
-  changes are only proposals); the desktop app in server mode holds a **device token** that may only upload into the
+- **Tokens:** AI tools and agents use MCP with a bearer token (the person's own, or a short-lived agent token; either
+  way as an agent: tools of kind `propose` become proposals a person confirms, other write tools run directly,
+  people-only tools are refused); the desktop app in server mode holds a **device token** that may only upload into the
   person's own space (behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in);
   the desktop app's own Docs ("only this computer") runs with `DOCS_AUTH=none` but `DOCS_REQUIRE_TOKEN=1`: every
   request needs the per-install token from the keychain; local AI tools get a separate token (`DOCS_AI_TOKEN`, see
@@ -585,9 +586,9 @@ relay there, over a Unix socket that only the two containers share (uid 10001), 
 their own uid 10002: they cannot enter the socket folder, and nothing they install runs as the relay (the image starts
 as root only to switch; Compose gives it `SETUID`, `SETGID` and, for handing over an older home, `CHOWN`). With "the
 agent may search and read Docs" on, the agent reaches Docs' MCP tools through a second socket that takes only its
-short-lived token (as the asking person, changes only as proposals). Without Compose (development, `start.bat`, the
-desktop app) the agent runs as a child process of Docs with its home in the data folder; Docs logs that this is less
-isolated.
+short-lived token (as the asking person, as an agent: `propose` tools become proposals, other writes run directly,
+people-only tools are refused). Without Compose (development, `start.bat`, the desktop app) the agent runs as a child
+process of Docs with its home in the data folder; Docs logs that this is less isolated.
 
 The agents get no shell, files, web or sub-agents of their own, only Docs' MCP tools: Claude Code per session; for
 Codex and OpenCode Docs writes fixed settings into their home before every start (Codex `~/.codex/config.toml`:
@@ -792,7 +793,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_ASK_URL` / `_MODEL` / `_PROTOCOL` / `_API_KEY` / `_EXTERNAL_OK` | the `DOCS_LLM_*` model | own model for questions |
 | `DOCS_REPLY_URL` / `_MODEL` / `_PROTOCOL` / `_API_KEY` / `_EXTERNAL_OK` | the `DOCS_LLM_*` model | own model for replies to letters |
 | `DOCS_AGENT` | `claude` | the agent with a subscription: `claude`, `codex` or `opencode` |
-| `DOCS_AGENT_MCP` | `0` | `1`: the agent may search and read Docs as the asking person (proposals only) |
+| `DOCS_AGENT_MCP` | `0` | `1`: the agent may use Docs' tools as the asking person (`propose` tools become proposals, other writes run) |
 | `DOCS_AGENT_HTTPS_PROXY` / `DOCS_AGENT_NO_PROXY` | – | proxy of the agent container to its provider |
 | `DOCS_AGENT_MEM_LIMIT` / `DOCS_AGENT_PIDS_LIMIT` / `DOCS_AGENT_TMP_SIZE` | `2g` / `256` / `512m` | limits of the agent container |
 | `DOCS_AGENT_COMMAND` | – | replaces the run command of every agent (read from the environment only; Settings › AI warns) |

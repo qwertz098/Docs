@@ -332,7 +332,9 @@ def docs_tool(call: dict, seen: dict | None = None) -> bool:
 
 def ask(system: str, text: str, user_id: str | None = None, job: str = "chat", image_png: bytes | None = None) -> str:
     """A text job through the agent. With MCP on and a person asking, the agent may use Docs' tools with that person's
-    rights through a short-lived agent token (proposals only, also over REST). Without a person: no tools."""
+    rights through a short-lived agent token. That token acts as an agent everywhere (MCP and REST): `propose` tools
+    become proposals a person confirms, other write tools run directly, people-only tools are refused. Without a
+    person: no tools."""
     agent = selected(job)
     mcp, token = [], None
     try:

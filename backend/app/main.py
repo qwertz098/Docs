@@ -282,7 +282,7 @@ def internal_app():
 
 def agent_mcp_app(mcp_app):
     """Docs' MCP endpoint for the agent container (S4), served on DOCS_AGENT_MCP_SOCKET: only /mcp, and only with a
-    valid short-lived agent token (proposals only). Everything else, and every other kind of sign-in, gets 401/404."""
+    valid short-lived agent token (acting as an agent). Everything else, and every other kind of sign-in, gets 401/404."""
     import anyio
 
     def token_ok(token: str | None) -> bool:
