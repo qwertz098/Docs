@@ -15,7 +15,8 @@ stehen in `decisions.md`.
 | Einwurf-Link und Einwurf-App (nur scannen und senden) | gebaut | |
 | Ohne Verbindung zu Docs (VPN aus): Hinweis und Scannen über den Einwurf | gebaut | |
 | Mail an `tag+tag+person@domain`, eigener Mail-Empfänger | gebaut | unbekannte Person: Absender entscheidet |
-| Ordner-Quellen (Scanner-Freigabe, WebDAV) | gebaut | Microsoft 365 (Graph) später |
+| Ordner-Quellen (Scanner-Freigabe, WebDAV, Microsoft 365: OneDrive/SharePoint über Graph) | gebaut | eigene App-Registrierung, Gerätecode-Anmeldung |
+| Outlook-Mail über Microsoft Graph (Kategorien als Schlagworte) | gebaut | je Person, wie IMAP-Postfächer |
 | Teilen am Telefon: Android als Teilen-Ziel | gebaut | ohne Verlust: Warteschlange auf dem Telefon (ohne Netz, ohne Anmeldung, nur unter dem eigenen Konto), alle Dateiarten, Text/Link als Notiz, kurzer Dialog (Titel, Schlagworte, Bereich); Firefox kann kein Teilen-Ziel sein |
 | Einwurf-App als Teilen-Ziel (Android) | gebaut | Warteschlange der Einwurf-App; ohne Service Worker nimmt der Einwurf-Port es selbst an |
 | Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | Schritt für Schritt in der Hilfe zum Selbstbauen; ohne Netz keine Warteschlange; fertiger Kurzbefehl zum Laden: **offen** – muss einmal auf einem iPhone gebaut und per iCloud-Link geteilt werden; Kristian hat kein iPhone (erinnern) |
@@ -34,7 +35,7 @@ stehen in `decisions.md`.
 | Steuer-Ansichten letztes und dieses Jahr | gebaut | |
 | Papier-Originale nach ASN, Kartons, Etiketten, Vernichtungsdatum | gebaut | |
 | Große Ansicht in der App, Ziehen auf den Desktop | gebaut | Ziehen nur Chrome/Edge |
-| Verträge & Konten mit Werteverlauf, Kontoauszüge, Zahlungsabgleich, SEPA, GiroCode | gebaut | pain.001 gegen XSD und Bank prüfen: offen |
+| Verträge & Konten mit Werteverlauf, Kontoauszüge, Zahlungsabgleich, SEPA, GiroCode | gebaut | pain.001 gegen Schemaregeln geprüft (offizielle XSD optional); Test mit echter Bank: offen |
 | Auf ein Schreiben antworten (Entwurf mit Fragen) | gebaut | Absender, Bezüge, Bitte, Frist, Sprache aus dem Brief; Rückfragen; Entwurf in der Sprache des Briefs mit eigener Anschrift je Bereich; PDF (lateinische Schrift) oder Text für die Mail; als Antwort verknüpft abgelegt, mit Erinnerung; KI optional |
 | Erinnerungen für Entitäten: Feld „An“ | gebaut | Person, Bereich (alle mit Leserecht oder nur Schreibende), Gruppe; Voreinstellung: wer sie anlegt; beim Senden ausgewertet; auch in Abläufen und bei Vertragsfristen |
 
@@ -68,8 +69,8 @@ stehen in `decisions.md`.
 
 | Idee | Stand | Notiz |
 |---|---|---|
-| Sieben Sprachen, erweiterbar über Dateien | gebaut | Texterkennung (Tesseract) bisher nur Deutsch und Englisch |
+| Sieben Sprachen, erweiterbar über Dateien | gebaut | Texterkennung: Deutsch und Englisch im Image, weitere nachladbar |
 | Hilfe je Sprache mit Inhaltsverzeichnis, Bildern, Tabellen | gebaut | |
 | Seitenleiste einklappbar, Symbole | gebaut | |
 | Rückgängig statt Rückfrage | gebaut | |
-| Tesseract-Sprachen für Französisch, Spanisch, Italienisch, Chinesisch, Japanisch im Image | später | Image wird größer; als Build-Option |
+| Tesseract-Sprachen für Französisch, Spanisch, Italienisch, Chinesisch, Japanisch | gebaut | nicht im Image: `DOCS_OCR_LANGS` oder Einstellungen › Verwaltung lädt sie (tessdata_fast 4.1.0) |

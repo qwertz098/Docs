@@ -102,10 +102,13 @@ class MailboxOut(s.BaseModel):
     last_uid: int
     last_run_at: datetime | None
     last_error: str | None
+    kind: str = s.Field("imap", description="imap | m365-mail (Outlook over Microsoft Graph)")
+    m365: dict | None = s.Field(None, description="m365-mail: sign-in, folder, after-action and category settings")
 
 
 class MailboxList(s.BaseModel):
     items: list[MailboxOut]
+    m365_defaults: dict = s.Field({}, description="Presets for new Outlook (Microsoft 365) mailboxes: client id, tenant, cloud")
 
 
 class MailboxIdIn(s.BaseModel):
@@ -129,6 +132,13 @@ class FetchOut(s.BaseModel):
 
 
 def _out(b: m.Mailbox) -> MailboxOut:
+    if b.kind == "m365-mail":
+        from . import m365_mail
+        return m365_mail.out(b)
+    return _imap_out(b)
+
+
+def _imap_out(b: m.Mailbox) -> MailboxOut:
     return MailboxOut(id=b.id, name=b.name, host=b.host, port=b.port, security=b.security, username=b.username, has_password=bool(b.password_enc),
                       folder=b.folder, only_keyword=b.only_keyword, interval_min=b.interval_min, read_only=b.read_only, sync_tags=b.sync_tags,
                       store_mail=b.store_mail, mark_filed=b.mark_filed, filed_keyword=b.filed_keyword, enabled=b.enabled,
@@ -221,7 +231,9 @@ def _close(conn) -> None:
 def list_boxes(ctx: Context, p: s.Empty) -> MailboxList:
     from . import auth
     mine = auth.writable(ctx.session, ctx.user_id) if ctx.user_id else None
-    return MailboxList(items=[_out(b) for b in ctx.session.scalars(select(m.Mailbox).order_by(m.Mailbox.name)) if mine is None or b.space_id in mine])
+    from . import m365
+    return MailboxList(items=[_out(b) for b in ctx.session.scalars(select(m.Mailbox).order_by(m.Mailbox.name)) if mine is None or b.space_id in mine],
+                       m365_defaults=m365.defaults())
 
 
 @command("mailbox.save", "Create or change a mailbox (password write only)", input=MailboxIn, output=MailboxOut,
@@ -238,6 +250,8 @@ def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
     b = _box(ctx.session, p.id) if p.id else m.Mailbox()
     if p.id:
         auth.require(ctx, b.space_id, write=True)  # S1: only who may write in its space changes a mailbox
+        if b.kind == "m365-mail":
+            raise CommandError("A Microsoft 365 mailbox stays one; create a new IMAP mailbox.", 400, code="kind_fixed")
         moved = (b.host, b.port, b.security, b.username or None) != (p.host.strip(), p.port or (993 if p.security == "ssl" else 143),
                                                                     p.security, (p.username or "").strip() or None)
         if moved and b.password_enc and not p.password:
@@ -278,6 +292,9 @@ def test_box(ctx: Context, p: MailboxIdIn) -> TestOut:
     from . import auth
     b = _box(ctx.session, p.id)
     auth.require(ctx, b.space_id, write=True)
+    if b.kind == "m365-mail":
+        from . import m365_mail
+        return m365_mail.test(ctx, b)
     conn = connect(b)
     try:
         total = _select(conn, b, readonly=True)
@@ -301,9 +318,10 @@ def fetch_box(ctx: Context, p: MailboxIdIn) -> FetchOut:
 
 
 def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
-    from .filing import add_document
+    if b.kind == "m365-mail":
+        from . import m365_mail
+        return m365_mail.fetch(ctx, b, limit)
     from .auditlog import audit
-    from .masterdata import _tag_by_name
     stats = FetchOut()
     conn = connect(b)
     try:
@@ -321,87 +339,13 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                 for part in data:
                     if isinstance(part, tuple):
                         flags, raw = part[0], part[1]
-                msg = email.message_from_bytes(raw, policy=policy.default)
-                message_id = (msg["Message-ID"] or "").strip()[:300] or None
-                if message_id and ctx.session.scalars(select(m.MailRef).where(m.MailRef.message_id == message_id)).first():
+                keywords = [k for k in re.findall(rb"FLAGS \(([^)]*)\)", flags)[0].decode(errors="replace").split()
+                            if k.lower() not in SYSTEM_FLAGS and k != b.filed_keyword] if b"FLAGS (" in flags else []
+                docs = take_message(ctx, b, raw, stats, uid=uid, validity=validity, keywords=keywords, flagged=b"\\Flagged" in flags)
+                if docs is None:
                     stats.duplicate += 1
                     b.last_uid = max(b.last_uid, uid)
                     continue
-                keywords = [k for k in re.findall(rb"FLAGS \(([^)]*)\)", flags)[0].decode(errors="replace").split()
-                            if k.lower() not in SYSTEM_FLAGS and k != b.filed_keyword] if b"FLAGS (" in flags else []
-                flagged = b"\\Flagged" in flags
-                subject = (msg["Subject"] or "(no subject)").strip()[:250]
-                sender = (msg["From"] or "").strip()
-                docs = []
-                if b.store_mail:
-                    docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail", title=subject,
-                                              space_id=b.space_id), "mail"))
-                dropped = []
-                for i, att in enumerate(msg.iter_attachments(), 1):
-                    payload = att.get_payload(decode=True)
-                    data_att = payload if isinstance(payload, bytes) else b""
-                    name = att.get_filename() or f"attachment{i}"
-                    if not data_att:
-                        continue
-                    if len(data_att) > MAX_ATTACHMENT:
-                        dropped.append(f"{name}: larger than {MAX_ATTACHMENT // 2**20} MB")
-                        continue
-                    try:
-                        docs.append((add_document(ctx.session, data_att, name, att.get_content_type(), ctx.actor, source="mail",
-                                                  space_id=b.space_id), "attachment"))
-                    except CommandError as exc:
-                        if exc.status == 409:  # already stored: nothing lost
-                            continue
-                        dropped.append(f"{name}: {exc}")
-                        stats.errors.append(f"{subject}: {exc}"[:300])
-                if dropped:
-                    stats.failed += 1  # W7: refused or quarantined attachments count as errors (last_error shows them)
-                if not docs and dropped:  # nothing stored: keep the mail itself so the text and the note are not lost
-                    docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail",
-                                              title=subject, space_id=b.space_id), "mail"))
-                from . import inbox
-                icfg = inbox.settings_of(ctx.session)
-                local = next(iter(inbox.addresses_for(icfg, msg)), None)
-                planned = inbox.plan(ctx.session, icfg, msg, sender, local)
-                inbox.note_mail([d for d, _ in docs], msg, dropped, with_text=not b.store_mail, text=planned["text"])
-                route: dict | None = planned
-                if planned["how"] in ("refuse", "none"):
-                    # catch-all or a plain mailbox: unknown senders and refused markers are filed plainly in the
-                    # mailbox's own space, the address or the @name decides nothing (never with someone else)
-                    if planned["markers"]:
-                        for d, _ in docs:
-                            d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(planned['markers'])}: unclear or not allowed for this sender."] if x)
-                    route = None
-                elif planned["how"] == "shared" and planned["route"] == "hold":
-                    route = {**planned, "how": "kept"}  # a refused @name in a mailbox: it stays in the mailbox's space
-                    for d, _ in docs:
-                        d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(planned['markers'])}: unclear or not allowed for this sender."] if x)
-                subject = (route["subject"] if route else subject) or subject
-                for d, part in docs:
-                    if route:
-                        if route["how"] in ("marker", "shared", "address") and route["space_id"] and d.space_id != route["space_id"]:
-                            from . import routing
-                            routing.place(ctx.session, d, route["space_id"], route["recipient"], letter=route["how"] == "shared")
-                        inbox.apply(ctx.session, d, {**route, "space_id": None})
-                        if local:
-                            d.fields = {**(d.fields or {}), "mail_to": local}
-                    if part == "mail" and route:
-                        d.title = subject[:300]
-                    ctx.session.add(m.MailRef(document_id=d.id, mailbox_id=b.id, uid=uid, uid_validity=validity, message_id=message_id, part=part))
-                    d.fields = {**(d.fields or {}), "mail_from": sender, "mail_subject": subject}
-                    if b.sync_tags:
-                        wanted = [_tag_by_name(ctx.session, k, group="Mail") for k in keywords]
-                        if flagged:
-                            wanted.append(_tag_by_name(ctx.session, "todo", create=False))
-                        have = {t.id for t in d.tags}
-                        for t in wanted:
-                            if t is not None and t.id not in have:
-                                ctx.session.add(m.DocumentTag(document_id=d.id, tag_id=t.id, source="mail"))
-                                have.add(t.id)
-                        ctx.session.flush()
-                        ctx.session.expire(d, ["tags"])
-                stats.documents += len(docs)
-                stats.new += 1
                 if docs and b.mark_filed and not b.read_only:
                     conn.uid("STORE", str(uid), "+FLAGS", f"({keyword_atom(b.filed_keyword)})")
                 b.last_uid = max(b.last_uid, uid)
@@ -423,12 +367,100 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
     return stats
 
 
+def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: int = 0, validity: int | None = None,
+                 keywords: list[str] | None = None, flagged: bool = False) -> list | None:
+    """One mail (RFC 822) into Docs – the same for IMAP and Microsoft 365 mailboxes: the mail and its attachments as
+    documents, the mail-in rules (allowed senders, @name/#tag markers, the shared-inbox address, notes for refused
+    attachments), `keywords` (IMAP keywords or Outlook categories) as tags, `flagged` as todo. None: already stored
+    (same Message-ID)."""
+    from .filing import add_document
+    from .masterdata import _tag_by_name
+    keywords = keywords or []
+    msg = email.message_from_bytes(raw, policy=policy.default)
+    message_id = (msg["Message-ID"] or "").strip()[:300] or None
+    if message_id and ctx.session.scalars(select(m.MailRef).where(m.MailRef.message_id == message_id)).first():
+        return None
+    subject = (msg["Subject"] or "(no subject)").strip()[:250]
+    sender = (msg["From"] or "").strip()
+    docs = []
+    if b.store_mail:
+        docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail", title=subject,
+                                  space_id=b.space_id), "mail"))
+    dropped = []
+    for i, att in enumerate(msg.iter_attachments(), 1):
+        payload = att.get_payload(decode=True)
+        data_att = payload if isinstance(payload, bytes) else b""
+        name = att.get_filename() or f"attachment{i}"
+        if not data_att:
+            continue
+        if len(data_att) > MAX_ATTACHMENT:
+            dropped.append(f"{name}: larger than {MAX_ATTACHMENT // 2**20} MB")
+            continue
+        try:
+            docs.append((add_document(ctx.session, data_att, name, att.get_content_type(), ctx.actor, source="mail",
+                                      space_id=b.space_id), "attachment"))
+        except CommandError as exc:
+            if exc.status == 409:  # already stored: nothing lost
+                continue
+            dropped.append(f"{name}: {exc}")
+            stats.errors.append(f"{subject}: {exc}"[:300])
+    if dropped:
+        stats.failed += 1  # W7: refused or quarantined attachments count as errors (last_error shows them)
+    if not docs and dropped:  # nothing stored: keep the mail itself so the text and the note are not lost
+        docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail",
+                                  title=subject, space_id=b.space_id), "mail"))
+    from . import inbox
+    icfg = inbox.settings_of(ctx.session)
+    local = next(iter(inbox.addresses_for(icfg, msg)), None)
+    planned = inbox.plan(ctx.session, icfg, msg, sender, local)
+    inbox.note_mail([d for d, _ in docs], msg, dropped, with_text=not b.store_mail, text=planned["text"])
+    route: dict | None = planned
+    if planned["how"] in ("refuse", "none"):
+        # catch-all or a plain mailbox: unknown senders and refused markers are filed plainly in the
+        # mailbox's own space, the address or the @name decides nothing (never with someone else)
+        if planned["markers"]:
+            for d, _ in docs:
+                d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(planned['markers'])}: unclear or not allowed for this sender."] if x)
+        route = None
+    elif planned["how"] == "shared" and planned["route"] == "hold":
+        route = {**planned, "how": "kept"}  # a refused @name in a mailbox: it stays in the mailbox's space
+        for d, _ in docs:
+            d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(planned['markers'])}: unclear or not allowed for this sender."] if x)
+    subject = (route["subject"] if route else subject) or subject
+    for d, part in docs:
+        if route:
+            if route["how"] in ("marker", "shared", "address") and route["space_id"] and d.space_id != route["space_id"]:
+                from . import routing
+                routing.place(ctx.session, d, route["space_id"], route["recipient"], letter=route["how"] == "shared")
+            inbox.apply(ctx.session, d, {**route, "space_id": None})
+            if local:
+                d.fields = {**(d.fields or {}), "mail_to": local}
+        if part == "mail" and route:
+            d.title = subject[:300]
+        ctx.session.add(m.MailRef(document_id=d.id, mailbox_id=b.id, uid=uid, uid_validity=validity, message_id=message_id, part=part))
+        d.fields = {**(d.fields or {}), "mail_from": sender, "mail_subject": subject}
+        if b.sync_tags:
+            wanted = [_tag_by_name(ctx.session, k, group="Mail") for k in keywords]
+            if flagged:
+                wanted.append(_tag_by_name(ctx.session, "todo", create=False))
+            have = {t.id for t in d.tags}
+            for t in wanted:
+                if t is not None and t.id not in have:
+                    ctx.session.add(m.DocumentTag(document_id=d.id, tag_id=t.id, source="mail"))
+                    have.add(t.id)
+            ctx.session.flush()
+            ctx.session.expire(d, ["tags"])
+    stats.documents += len(docs)
+    stats.new += 1
+    return docs
+
+
 def push_tags(session, doc: m.Document, added: list[str], removed: list[str]) -> list[str]:
     """Write tag changes back to the mail on the server (best effort). Returns notes."""
     notes = []
     for ref in session.scalars(select(m.MailRef).where(m.MailRef.document_id == doc.id)):
         b = session.get(m.Mailbox, ref.mailbox_id)
-        if b is None or b.read_only or not b.sync_tags or settings.erp_url:
+        if b is None or b.kind == "m365-mail" or b.read_only or not b.sync_tags or settings.erp_url:  # Outlook: categories are read only
             continue
         plus = [keyword_atom(n) for n in added if n.lower() not in ("todo", "done")]
         minus = [keyword_atom(n) for n in removed if n.lower() not in ("todo", "done")]
@@ -458,4 +490,6 @@ def push_tags(session, doc: m.Document, added: list[str], removed: list[str]) ->
 
 def due_boxes(session) -> list[m.Mailbox]:
     from .schedule import interval_due
-    return [b for b in session.scalars(select(m.Mailbox).where(m.Mailbox.enabled.is_(True))) if interval_due(b.last_run_at, b.interval_min)]
+    from . import m365_mail
+    return [b for b in session.scalars(select(m.Mailbox).where(m.Mailbox.enabled.is_(True))) if interval_due(b.last_run_at, b.interval_min)
+            and (b.kind != "m365-mail" or m365_mail.due(b))]

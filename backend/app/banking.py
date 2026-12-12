@@ -518,7 +518,9 @@ def pain001(acc: Account, items: list[dict], execution: date, version: str = "09
             sub(sub(sub(tx, "CdtrAgt"), "FinInstnId"), "BICFI" if version == "09" else "BIC", i["bic"])
         sub(sub(tx, "Cdtr"), "Nm", _sepa_text(i["name"], 70))
         sub(sub(sub(tx, "CdtrAcct"), "Id"), "IBAN", norm_iban(i["iban"]))
-        sub(sub(tx, "RmtInf"), "Ustrd", _sepa_text(i.get("purpose") or "", 140))
+        purpose = _sepa_text(i.get("purpose") or "", 140)
+        if purpose:  # Ustrd has at least one character (XSD); without a purpose there is no RmtInf
+            sub(sub(tx, "RmtInf"), "Ustrd", purpose)
     ET.indent(root)
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode")
     return xml, msg_id
@@ -679,6 +681,8 @@ class TransferOut(s.BaseModel):
     execution_date: date
     created_at: datetime
     warnings: list[str] = []
+    checked_with: list[str] = s.Field([], description="What the file was checked against before it was offered: structure (built in) "
+                                                      "and the official XSD files an administrator put into DOCS_PAIN_XSD_DIR")
 
 
 class TransferList(s.BaseModel):
@@ -941,6 +945,12 @@ def create_transfer(ctx: Context, p: TransferIn) -> TransferOut:
     for n, item in enumerate(items, 1):
         item["end_to_end"] = f"DOCS-{(item.get('document_id') or uuid.uuid4().hex)[:8]}-{n}"
     xml, msg_id = pain001(a, items, execution, p.version, p.batch_booking, p.instant)
+    from . import pain_check
+    report = pain_check.validate(xml, p.version, p.instant)
+    if not report.ok:  # never offer a file the bank would refuse; this is a bug in Docs or an unusual name
+        import logging
+        logging.getLogger("docs.banking").warning("pain.001 check failed: %s", report.errors)
+        raise CommandError(_t(ctx, "err_pain_invalid", "; ".join(report.errors[:3])), 422, code="pain_invalid", errors=report.errors[:20])
     total = sum(Decimal(str(item["amount"])) for item in items)
     b = TransferBatch(account_id=a.id, created_by=ctx.actor, execution_date=execution, version=f"pain.001.001.{p.version}",
                       items=items, total=total, filename=f"sammelueberweisung_{execution:%Y-%m-%d}_{msg_id[-6:]}.xml", xml=xml)
@@ -951,7 +961,8 @@ def create_transfer(ctx: Context, p: TransferIn) -> TransferOut:
             d = _doc(ctx, item["document_id"])
             d.fields = {**(d.fields or {}), "transfer_prepared": execution.isoformat(), "transfer_file": b.filename}
     audit(ctx.session, ctx.actor, "transfer_file", None, {"file": b.filename, "count": len(items), "total": str(total), "warnings": warnings})
-    return TransferOut(id=b.id, filename=b.filename, total=float(total), count=len(items), execution_date=execution, created_at=b.created_at, warnings=warnings)
+    return TransferOut(id=b.id, filename=b.filename, total=float(total), count=len(items), execution_date=execution, created_at=b.created_at, warnings=warnings,
+                       checked_with=report.checked_with)
 
 
 @command("transfer.list", "Transfer files created so far", input=s.Empty, output=TransferList, method="GET", path="/transfers", tag="banking")

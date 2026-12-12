@@ -20,7 +20,8 @@ class Settings:
     clamav_timeout_s: float = 60.0
     # Text recognition: off | tesseract | ai (OpenAI-compatible vision endpoint, e.g. llama.cpp with OvisOCR2)
     ocr: str = field(default_factory=lambda: _env("DOCS_OCR", "auto"))
-    ocr_languages: str = field(default_factory=lambda: _env("DOCS_OCR_LANGUAGES", "deu+eng"))
+    # Tesseract languages: empty = automatic per document (reading.languages); "deu+fra" fixes the list
+    ocr_languages: str = field(default_factory=lambda: _env("DOCS_OCR_LANGUAGES", ""))
     ocr_url: str = field(default_factory=lambda: _env("DOCS_OCR_URL"))
     ocr_model: str = field(default_factory=lambda: _env("DOCS_OCR_MODEL", "ocr"))
     ocr_prompt: str = "Convert this document page to Markdown. Keep tables as Markdown tables. Output only the content."

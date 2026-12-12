@@ -15,6 +15,34 @@
 - **Dossiers** (administrateurs) : un partage de scanner monté dans le conteneur (par exemple `/consume`) ou un dossier cloud via WebDAV. Les nouveaux fichiers arrivent sur la pile ; ensuite Docs les garde, les déplace ou les supprime, selon le réglage.
 - Si l’adresse ou l’utilisateur d’une boîte mail ou d’un dossier change, saisissez à nouveau le mot de passe – il ne part jamais vers un autre serveur sans qu’on le demande.
 
+## Microsoft 365 (OneDrive, SharePoint)
+
+Les administrateurs peuvent prendre des documents dans un dossier OneDrive (personnel, professionnel ou scolaire) ou une bibliothèque de documents SharePoint, comme dans un partage de scanner. Docs dialogue avec Microsoft Graph via **votre propre inscription d’application** – il n’y a pas d’application Docs chez Microsoft ni de secret :
+
+1. Dans le centre d’administration Microsoft Entra (ou sur portal.azure.com) › **Inscriptions d’applications** › **Nouvelle inscription** : un nom comme *Docs*, types de comptes « tout annuaire organisationnel et comptes Microsoft personnels » (ou seulement votre organisation). Aucune adresse de redirection n’est nécessaire.
+2. **Authentification** › **Autoriser les flux de clients publics** : *Oui*.
+3. **Autorisations d’API** › Microsoft Graph › déléguées : `Files.ReadWrite.All` (ou `Files.Read.All` si Docs doit seulement laisser les fichiers), `User.Read`, `offline_access`. Pour un compte professionnel, votre administrateur doit parfois donner son consentement.
+4. Copiez l’**ID d’application (client)** et, pour les comptes professionnels, l’**ID de l’annuaire (locataire)** ou votre domaine.
+
+Ensuite, dans [Paramètres › Sources](/settings/sources) › **Nouvelle source dossier** › *Microsoft 365* : saisissez l’ID client et le locataire (`common` pour les deux types de compte, `consumers` pour un OneDrive personnel, `organizations` ou votre locataire pour le travail), enregistrez, **Se connecter** : Docs affiche un code et la page de Microsoft – connectez-vous-y avec le compte dont Docs doit prendre les fichiers ; Docs s’en aperçoit tout seul. **Choisir le dossier** : choisissez le lecteur et le dossier, ou collez l’adresse d’une bibliothèque ou d’un dossier SharePoint.
+
+- Docs ne demande à Microsoft que les **modifications** (requêtes delta), à l’intervalle choisi ; la première exécution prend ce qui se trouve déjà dans le dossier.
+- Ensuite, chaque fichier est **conservé** (mémorisé), **déplacé** dans le sous-dossier `Docs-abgelegt` ou **supprimé** (corbeille de OneDrive) – comme pour les dossiers. Les fichiers refusés vont dans `Docs-abgelehnt`. Les noms des sous-dossiers deviennent des étiquettes.
+- Chaque fichier passe par les mêmes contrôles, le bac à sable et la quarantaine qu’un envoi ; les fichiers au-dessus de la limite d’envoi sont refusés sans être téléchargés.
+- **Uniquement vos propres fichiers :** Docs récupère vos fichiers depuis votre propre cloud vers Docs. Aucun contenu de document ni aucune donnée de contact ne part chez Microsoft ; Docs n’atteint que les adresses de connexion, de Graph et de téléchargement de Microsoft (`login.microsoftonline.com`, `graph.microsoft.com`).
+- La connexion est conservée sous forme de jeton chiffré, comme un mot de passe. Un nouvel ID client ou locataire, ou le passage de *conserver* à *déplacer*/*supprimer* (plus de droits), demande une nouvelle connexion ; **Se déconnecter** l’oublie.
+- Préréglages pour les nouvelles sources dans `.env` : `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT` ; `DOCS_M365_CLOUD` pour les clouds du gouvernement américain ou de la Chine.
+
+## E-mails Outlook (Microsoft 365)
+
+Chaque personne peut ajouter sa **propre boîte Outlook** (Microsoft 365, Outlook.com) dans [Paramètres › Sources](/settings/sources) › **Outlook (Microsoft 365)** – comme une boîte IMAP, mais connectée avec un code au lieu d’un mot de passe. Elle utilise la même inscription d’application que ci-dessus ; ajoutez l’autorisation déléguée `Mail.Read` (conserver seulement) ou `Mail.ReadWrite` (déplacer, marquer comme lu ou attribuer une catégorie).
+
+- **Se connecter**, puis **Choisir le dossier** : le dossier de messagerie que Docs lit (par exemple la boîte de réception ou un dossier *Rechnungen*). Après la première exécution, Docs ne demande que les e-mails nouveaux et modifiés.
+- Chaque e-mail suit les mêmes règles que les e-mails vers Docs : expéditeurs autorisés, `@nom` et `#étiquette` dans l’objet ou les premières lignes quand vous transférez depuis votre propre adresse, la boîte commune, et une note sur l’e-mail lorsqu’une pièce jointe a été refusée.
+- **Les catégories deviennent des étiquettes** ; dans *Catégories → étiquettes*, vous les renommez (`Rechnung = Facture`) ou les ignorez (`Privat =`). Un e-mail avec indicateur reçoit *à faire*. *Uniquement les e-mails avec la catégorie* ne prend que ceux que vous marquez, par exemple avec `Docs`.
+- **Ensuite :** conserver, déplacer dans un sous-dossier (`Docs-abgelegt`), marquer comme lu ou attribuer une catégorie (`Docs`). Un e-mail que Docs possède déjà est reconnu et n’est pas récupéré à nouveau.
+- **Uniquement vos propres e-mails :** Docs récupère vos e-mails depuis votre propre compte Microsoft vers Docs ; rien de Docs ne part chez Microsoft.
+
 ## Adresses du réseau local
 
 Les boîtes mail, dossiers cloud, webhooks, ntfy et imports joignent les adresses sur Internet. Les adresses du réseau local (NAS, votre propre serveur mail) restent fermées jusqu’à ce qu’un administrateur les inscrive sous [Paramètres › Sources](/settings/sources) › **Adresses du réseau local** : noms d’hôte, adresses ou réseaux entiers, séparés par des virgules (par exemple `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` dans `.env` complète la liste.

@@ -79,8 +79,8 @@ def check_file(session, data: bytes, filename: str, ctype: str, actor: str, sour
 
 
 def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: str) -> list[str]:
-    from . import sandbox
-    r = sandbox.read(data, filename, ctype)
+    from . import reading, sandbox
+    r = sandbox.read(data, filename, ctype, lang=reading.hint_for(session))
     doc.text, doc.text_source = (r["text"] or None), r["source"]
     doc.suggestions = {**suggest.suggest(doc.text or "", pool(session, doc.space_id)), **_kept(doc)}
     from . import paper

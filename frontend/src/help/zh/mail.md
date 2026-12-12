@@ -15,6 +15,34 @@
 - **文件夹**（管理员）：挂载到容器中的扫描仪共享（例如 `/consume`）或通过 WebDAV 的云文件夹。新文件进入待归档；之后 Docs 按设置保留、移动或删除它们。
 - 如果邮箱或文件夹的地址或用户发生变化，需要重新输入密码——密码绝不会在未经确认的情况下发往其他服务器。
 
+## Microsoft 365（OneDrive、SharePoint）
+
+管理员可以像从扫描仪共享文件夹一样，从 OneDrive（个人、工作或学校）的文件夹或 SharePoint 文档库中获取文档。Docs 通过**您自己的应用注册**与 Microsoft Graph 通信——Microsoft 那里没有 Docs 应用，也不需要机密：
+
+1. 在 Microsoft Entra 管理中心（或 portal.azure.com）› **应用注册** › **新注册**：名称如 *Docs*，帐户类型选“任何组织目录中的帐户和个人 Microsoft 帐户”（或仅您的组织）。无需重定向地址。
+2. **身份验证** › **允许公共客户端流**：*是*。
+3. **API 权限** › Microsoft Graph › 委托：`Files.ReadWrite.All`（如果 Docs 只需保留文件，则用 `Files.Read.All`）、`User.Read`、`offline_access`。工作帐户可能需要您的管理员授予同意。
+4. 复制**应用程序（客户端）ID**，工作帐户还需复制**目录（租户）ID**或您的域名。
+
+然后在 [设置 › 来源](/settings/sources) › **新建文件夹来源** › *Microsoft 365* 中：填写客户端 ID 和租户（两种帐户均可用 `common`，个人 OneDrive 用 `consumers`，工作用 `organizations` 或您的租户），保存，点击**登录**：Docs 会显示一个代码和 Microsoft 的页面——用 Docs 要获取其文件的帐户在那里登录，Docs 会自动察觉。**选择文件夹**：选择驱动器和文件夹，或粘贴 SharePoint 库或文件夹的地址。
+
+- Docs 按您设置的间隔只向 Microsoft 询问**变化**（delta 查询）；第一次运行会获取文件夹中已有的内容。
+- 之后每个文件会被**保留**（记住）、**移动**到子文件夹 `Docs-abgelegt` 或**删除**（进入 OneDrive 回收站）——与文件夹来源相同。被拒绝的文件进入 `Docs-abgelehnt`。子文件夹名称成为标签。
+- 每个文件都经过与上传相同的检查、沙箱和隔离；超过上传上限的文件不经下载即被拒绝。
+- **仅限您自己的文件：** Docs 把您自己云中的文件取到 Docs。不会有任何文档内容或联系人数据发送给 Microsoft；Docs 只访问 Microsoft 的登录、Graph 和下载地址（`login.microsoftonline.com`、`graph.microsoft.com`）。
+- 登录状态像密码一样以加密令牌保存。新的客户端 ID 或租户，或从*保留*改为*移动*/*删除*（需要更多权限），都需要重新登录；**退出登录**会将其删除。
+- 新来源的预设值放在 `.env` 中：`DOCS_M365_CLIENT_ID`、`DOCS_M365_TENANT`；美国政府云或中国云用 `DOCS_M365_CLOUD`。
+
+## Outlook 邮件（Microsoft 365）
+
+每个人都可以在 [设置 › 来源](/settings/sources) › **Outlook（Microsoft 365）** 中添加**自己的 Outlook 邮箱**（Microsoft 365、Outlook.com）——与 IMAP 邮箱类似，但用代码而不是密码登录。它使用与上文相同的应用注册；需添加委托权限 `Mail.Read`（仅保留邮件）或 `Mail.ReadWrite`（移动、标记已读或设置类别）。
+
+- 先**登录**，再**选择文件夹**：Docs 读取的邮件文件夹（例如收件箱或文件夹 *Rechnungen*）。第一次运行后，Docs 只询问新的和已更改的邮件。
+- 每封邮件都遵循与发往 Docs 的邮件相同的规则：允许的发件人；从您自己的地址转发时，主题或前几行中的 `@名称` 和 `#标签`；公共收件箱；附件被拒绝时在邮件上添加说明。
+- **类别成为标签**；在 *类别 → 标签* 中可以重命名（`Rechnung = 发票`）或忽略（`Privat =`）。已标记的邮件会得到 *待办*。*仅限带有此类别的邮件* 只获取您标记的邮件，例如用 `Docs` 标记。
+- **之后：** 保留、移到子文件夹（`Docs-abgelegt`）、标记为已读或设置类别（`Docs`）。Docs 已有的邮件会被识别，不会再次获取。
+- **仅限您自己的邮件：** Docs 把您自己 Microsoft 帐户中的邮件取到 Docs；Docs 的任何内容都不会发送给 Microsoft。
+
 ## 家庭网络中的地址
 
 邮箱、云文件夹、Webhook、ntfy 和导入可以访问互联网上的地址。家庭网络中的地址（NAS、自建邮件服务器）默认禁止，直到管理员在 [设置 › 来源](/settings/sources) › **家庭网络中的地址** 中登记：主机名、地址或整个网段，用逗号分隔（例如 `nas.home.arpa, 192.168.178.0/24`）。`.env` 中的 `DOCS_ALLOW_INTERNAL_HOSTS` 会补充此列表。

@@ -48,6 +48,8 @@ def _ctx(session: Session, request: Request) -> Context:
     w = auth.who(session, request)
     user = w.user
     loc = {"lang": i18n.lang_of(request.headers.get("accept-language")), "locale": (request.headers.get("accept-language") or "")[:200]}
+    from . import reading  # text recognition expects the reader's language for files that do not say theirs
+    reading.reader_lang.set(loc["lang"] if loc["locale"] else None)
     if user.must_change_password and auth.passwords_here() and (request.method, request.url.path) not in _PASSWORD_FREE:
         raise CommandError("Please choose a new password first.", 403, code="password_change_required")
     ip = client_ip(request)

@@ -15,6 +15,34 @@
 - **Ordner** (Administratoren): eine in den Container eingehängte Scanner-Freigabe (z. B. `/consume`) oder ein Cloud-Ordner per WebDAV. Neue Dateien landen auf dem Stapel; danach behält, verschiebt oder löscht Docs sie, wie eingestellt.
 - Ändern sich Adresse oder Benutzer eines Postfachs oder Ordners, das Passwort erneut eingeben – es geht nie ungefragt an einen anderen Server.
 
+## Microsoft 365 (OneDrive, SharePoint)
+
+Administratoren können Dokumente aus einem Ordner in OneDrive (privat, Arbeit oder Schule) oder aus einer SharePoint-Dokumentbibliothek holen, wie aus einer Scanner-Freigabe. Docs spricht mit Microsoft Graph über **Ihre eigene App-Registrierung** – es gibt keine Docs-App bei Microsoft und kein Geheimnis:
+
+1. Im Microsoft Entra Admin Center (oder unter portal.azure.com) › **App-Registrierungen** › **Neue Registrierung**: ein Name wie *Docs*, Kontotypen „Konten in allen Organisationsverzeichnissen und persönliche Microsoft-Konten“ (oder nur Ihre Organisation). Eine Umleitungsadresse ist nicht nötig.
+2. **Authentifizierung** › **Öffentliche Clientflows zulassen**: *Ja*.
+3. **API-Berechtigungen** › Microsoft Graph › delegiert: `Files.ReadWrite.All` (oder `Files.Read.All`, wenn Docs die Dateien nur liegen lassen soll), `User.Read`, `offline_access`. Bei einem Arbeitskonto muss Ihr Administrator eventuell zustimmen.
+4. Die **Anwendungs-ID (Client-ID)** kopieren und bei Arbeitskonten die **Verzeichnis-ID (Mandant)** oder Ihre Domain.
+
+Dann unter [Einstellungen › Quellen](/settings/sources) › **Neue Ordnerquelle** › *Microsoft 365*: Client-ID und Mandant eintragen (`common` für beide Kontoarten, `consumers` für ein privates OneDrive, `organizations` oder Ihr Mandant für die Arbeit), speichern, **Anmelden**: Docs zeigt einen Code und die Seite von Microsoft – dort mit dem Konto anmelden, dessen Dateien Docs holen soll; Docs merkt das von selbst. **Ordner wählen**: Laufwerk und Ordner aussuchen oder die Adresse einer SharePoint-Bibliothek bzw. eines Ordners einfügen.
+
+- Docs fragt Microsoft im eingestellten Abstand nur nach **Änderungen** (Delta-Abfragen); der erste Lauf holt, was schon im Ordner liegt.
+- Danach wird jede Datei **behalten** (gemerkt), in den Unterordner `Docs-abgelegt` **verschoben** oder **gelöscht** (Papierkorb von OneDrive) – wie bei Ordnern. Abgelehnte Dateien kommen nach `Docs-abgelehnt`. Unterordner-Namen werden Schlagworte.
+- Jede Datei durchläuft dieselben Prüfungen, Sandbox und Quarantäne wie ein Hochladen; Dateien über der Upload-Grenze werden abgelehnt, ohne sie herunterzuladen.
+- **Nur Ihre eigenen Dateien:** Docs holt Ihre Dateien aus Ihrer eigenen Cloud in Docs. Keine Dokumentinhalte und keine Kontaktdaten gehen an Microsoft; Docs erreicht nur die Anmelde-, Graph- und Download-Adressen von Microsoft (`login.microsoftonline.com`, `graph.microsoft.com`).
+- Die Anmeldung wird als verschlüsseltes Token gespeichert, wie ein Passwort. Eine neue Client-ID oder ein neuer Mandant oder der Wechsel von *behalten* zu *verschieben*/*löschen* (braucht mehr Rechte) verlangt die Anmeldung neu; **Abmelden** vergisst sie.
+- Voreinstellungen für neue Quellen in `.env`: `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT`; `DOCS_M365_CLOUD` für die Clouds der US-Regierung oder Chinas.
+
+## Outlook-Mail (Microsoft 365)
+
+Jede Person kann ihr **eigenes Outlook-Postfach** (Microsoft 365, Outlook.com) unter [Einstellungen › Quellen](/settings/sources) › **Outlook (Microsoft 365)** hinzufügen – wie ein IMAP-Postfach, aber mit einem Code statt eines Passworts angemeldet. Es nutzt dieselbe App-Registrierung wie oben; dazu die delegierte Berechtigung `Mail.Read` (Mails nur liegen lassen) oder `Mail.ReadWrite` (verschieben, als gelesen markieren oder eine Kategorie setzen).
+
+- **Anmelden**, dann **Ordner wählen**: der Mailordner, den Docs liest (zum Beispiel der Posteingang oder ein Ordner *Rechnungen*). Nach dem ersten Lauf fragt Docs nur nach neuen und geänderten Mails.
+- Jede Mail läuft durch dieselben Regeln wie Mail an Docs: erlaubte Absender, `@name` und `#schlagwort` im Betreff oder in den ersten Zeilen beim Weiterleiten von Ihrer eigenen Adresse, der gemeinsame Eingang und ein Hinweis an der Mail, wenn ein Anhang abgelehnt wurde.
+- **Kategorien werden Schlagworte**; unter *Kategorien → Schlagworte* benennen Sie sie um (`Rechnung = Invoice`) oder ignorieren sie (`Privat =`). Eine markierte Mail bekommt *zu erledigen*. *Nur Mails mit der Kategorie* holt nur die Mails, die Sie kennzeichnen, zum Beispiel mit `Docs`.
+- **Danach:** behalten, in einen Unterordner verschieben (`Docs-abgelegt`), als gelesen markieren oder eine Kategorie setzen (`Docs`). Eine Mail, die Docs schon hat, wird erkannt und nicht noch einmal geholt.
+- **Nur Ihre eigene Mail:** Docs holt Ihre Mail aus Ihrem eigenen Microsoft-Konto in Docs; nichts von Docs geht an Microsoft.
+
 ## Adressen im Heimnetz
 
 Postfächer, Cloud-Ordner, Webhooks, ntfy und Importe erreichen Adressen im Internet. Adressen im Heimnetz (NAS, eigener Mailserver) bleiben gesperrt, bis ein Administrator sie unter [Einstellungen › Quellen](/settings/sources) › **Adressen im Heimnetz** einträgt: Hostnamen, Adressen oder ganze Netze, durch Kommas getrennt (z. B. `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` in der `.env` ergänzt die Liste.

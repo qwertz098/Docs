@@ -116,6 +116,11 @@ def transfer_file(id: str, request: Request, session: Session = Depends(get_sess
     b = session.get(banking.TransferBatch, id)
     if b is None or not banking._visible(ctx, b.account_id):
         raise CommandError(i18n.bank("err_transfer_file", ctx.lang), 404, code="transfer_not_found")
+    from . import pain_check  # checked again before it leaves: also files made by an older version, and new XSDs
+    report = pain_check.validate(b.xml, (b.version or "pain.001.001.09")[-2:])
+    if not report.ok:
+        raise CommandError(i18n.bank("err_pain_invalid", ctx.lang, "; ".join(report.errors[:3])), 409, code="pain_invalid",
+                           errors=report.errors[:20])
     return Response(b.xml, media_type="application/xml", headers={"Content-Disposition": content_disposition("attachment", b.filename)})
 
 

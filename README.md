@@ -34,8 +34,9 @@ Originals are never changed or re-encoded; every change is in a hash-chained log
 
 **Bring documents in** – upload or drag into the window, scan with the phone (corners found, straightened, cropped,
 several pages to one PDF; queued without network), mail to `tag1+tag2+person@your-domain` (typos are recognised,
-unknown words only suggested), mailboxes over IMAP, scanner shares and WebDAV folders, "Share" on Android (every file
-type, shared text as a note; kept on the phone until it is sent, also from the intake app), a shortcut you build once on
+unknown words only suggested), mailboxes over IMAP, scanner shares, WebDAV folders, OneDrive, SharePoint and Outlook mail
+(Microsoft 365, with your own app registration), "Share" on Android (every file type, shared text as a note; kept on
+the phone until it is sent, also from the intake app), a shortcut you build once on
 the iPhone, "Open with › Docs" on the PC, a personal **intake link** for scanning from anywhere, and imports from
 Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for that person or entity
 (only from your own address, only where you may write).
@@ -52,7 +53,7 @@ Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject file
 | ![Contracts and accounts](docs/screenshots/contracts.png) | ![Pension with history](docs/screenshots/pension.png) |
 | **Contracts & accounts**: account, loan, pension, insurance, savings, with their documents and deadlines. | **History** from the documents (balance, expected pension, remaining debt) – values from text are proposals. |
 | ![SEPA transfer](docs/screenshots/transfer.png) | ![Workflows](docs/screenshots/workflows.png) |
-| **Transfers**: tick open invoices, check, get a pain.001 file for your online banking. Docs never talks to a bank. Swiss invoices get a QR-bill code; CSV statements of any European bank (columns assigned once per account); IBANs of all IBAN countries checked offline. | **Workflows** as a toolbox: when – and if – then; buttons like "Paid" on every fitting document. |
+| **Transfers**: tick open invoices, check, get a pain.001 file for your online banking – checked against the schema before it is offered. Docs never talks to a bank. Swiss invoices get a QR-bill code; CSV statements of any European bank (columns assigned once per account); IBANs of all IBAN countries checked offline. | **Workflows** as a toolbox: when – and if – then; buttons like "Paid" on every fitting document. |
 | ![Scan](docs/screenshots/scan.png) | ![Help](docs/screenshots/help.png) |
 | **Scan** with the phone or the webcam; without network scans wait on the device and go up later. | **Help** in the app for every page, in all seven languages. |
 
@@ -60,7 +61,24 @@ Banking across Europe: statements as CAMT.053/052, MT940 or CSV in any bank's la
 Austrian, Swiss, French, Dutch, Italian and Spanish exports; an unknown layout is assigned once and remembered);
 accounts, bookings and contracts in their own currency; GiroCode for euro and the Swiss QR-bill for CHF/EUR, both
 also read from a scanned invoice; IBAN check for all IBAN countries with a built-in bank directory (the Bundesbank
-file is optional); the tax views follow the country's tax year (UK from 6 April, Australia from 1 July …).
+file is optional); the tax views follow the country's tax year (UK from 6 April, Australia from 1 July …). Every
+pain.001 file (09 and 03, batch or single, instant) passes a built-in check of the ISO 20022 schema rules plus the
+EPC/DK SEPA rules before it is offered; the official XSD files are not shipped (ISO: redistribution only with SWIFT's
+agreement; EPC and DK give no licence for it) – download them from the official pages listed in Settings › Bank codes
+(iso20022.org, europeanpaymentscouncil.eu, ebics.de), put them into `DOCS_PAIN_XSD_DIR`, and Docs validates against
+them too.
+A test with a real bank is still pending.
+
+**Microsoft 365 as a source** (Settings › Sources, administrators): OneDrive (personal, work or school) and SharePoint
+libraries over Microsoft Graph, with your own app registration (client id and tenant, no secret; "Allow public client
+flows"). Sign in with a device code, choose the drive and folder (or paste a library's address), and Docs asks Graph
+for changes only (delta queries); afterwards it keeps, moves (`Docs-abgelegt`) or deletes the files, sub-folders become
+tags, everything goes through the same checks and quarantine. Only your own files come from your own cloud; nothing of
+Docs goes to Microsoft. The refresh token is stored encrypted like other source passwords.
+**Outlook mail** works the same way for every person (Settings › Sources › Outlook (Microsoft 365)): sign in with a
+code, choose a mail folder; mails go through the same rules as mail to Docs (allowed senders, `@name`/`#tag`, the
+shared inbox), Outlook categories become tags (mapping editable, flagged = todo), and afterwards Docs keeps the mail,
+moves it to `Docs-abgelegt`, marks it read or sets the category `Docs`.
 
 **Reply to a letter** – Docs reads the sender's address, the references (customer, invoice and contract number, file
 reference, date), what the letter asks for and its deadline, asks what it cannot know (agree or object? which date?)
@@ -162,7 +180,7 @@ flowchart TB
     agent["Agent (subscription)<br/>Claude Code, Codex, OpenCode"]
     push["Reminders<br/>Web Push, Telegram,<br/>WhatsApp, ntfy, webhook"]
     store["Backup targets<br/>WebDAV, OneDrive/SharePoint,<br/>S3 (rclone crypt)"]
-    imap["Mailboxes (IMAP)<br/>Paperless-ngx / Papra API"]
+    imap["Mailboxes (IMAP)<br/>Paperless-ngx / Papra API<br/>OneDrive, SharePoint (Graph)"]
   end
   phone --> pIn & pApp
   vpnc --> pVpn
@@ -368,6 +386,19 @@ and image features pinned off), which Codex enforces over every other setting; C
 file, so without the container Codex relies on the settings above and Docs' refusals. Settings › AI asks the installed agent what it would offer the model and warns where
 that cannot be confirmed (an adapter version Docs has not checked, a tool still offered, an own agent command).
 
+**Text recognition languages.** Tesseract in the image reads German and English. More languages are loaded at the
+start, not built in: name them in `DOCS_OCR_LANGS` (for example `fra spa ita chi_sim jpn`; the names are those of
+[tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast)), and the one-shot service `tessdata-fetch` downloads
+them from the official repository `tesseract-ocr/tessdata_fast`, tag 4.1.0 (Apache-2.0; the fast models Debian ships
+for German and English too, 1–8 MB each, quick on small machines; checksums checked for the common languages) into
+the volume `tessdata`, which Docs and the sandbox read. Files already there are not loaded again; if a download fails,
+Docs starts anyway and Status shows what is missing. Administrators can also install and remove languages in
+Settings › Administration › Text recognition languages (the same checked list and source, as a background download;
+German and English always stay). Each document is read in its language: the language of its text
+layer, else the language of the person who brings it (or the country of the installation for mail and folders), plus
+English – and if the first page turns out to be in another installed language, Docs reads it again with that one.
+`DOCS_OCR_LANGUAGES=deu+fra` fixes the list instead. Status shows the installed languages.
+
 ## Configuration
 
 Everything is in [`.env.example`](.env.example) with comments. The most used:
@@ -393,6 +424,11 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 | `DOCS_INTAKE_BIND` | `127.0.0.1` | the intake port itself; open it directly only on purpose |
 | `DOCS_DATABASE_URL` | SQLite | `postgresql://docs:…@db:5432/docs` |
 | `DOCS_OCR` / `DOCS_OCR_URL` | `auto` | Tesseract, AI reader, or off |
+| `DOCS_M365_CLIENT_ID` / `DOCS_M365_TENANT` / `DOCS_M365_CLOUD` | – / `common` / `global` | presets for Microsoft 365 sources (your app registration) |
+| `DOCS_PAIN_XSD_DIR` | `<data>/xsd` | official pain.001 XSD files to check transfer files against (not shipped) |
+| `DOCS_OCR_LANGS` | – | more Tesseract languages, loaded at the start (`fra spa ita chi_sim jpn` …; German and English are built in) |
+| `DOCS_OCR_LANGUAGES` | automatic | a fixed Tesseract language list for every page (`deu+fra`) |
+| `DOCS_TESSDATA_URL` / `DOCS_TESSDATA_HTTPS_PROXY` | tessdata_fast 4.1.0 | your own mirror (https; only then languages outside the checked list) / a proxy for that download |
 | `DOCS_LLM_URL` / `DOCS_EMBED_URL` | – | language model and embeddings |
 | `DOCS_ASK_URL` / `DOCS_REPLY_URL` (`_MODEL`, `_PROTOCOL`, `_API_KEY`, `_EXTERNAL_OK`) | – | own model for questions / replies to letters (else the one of `DOCS_LLM_URL`) |
 | `DOCS_SANDBOX_URL` / `DOCS_SANDBOX_TOKEN` | – | check every file from outside in the sandbox |
@@ -409,7 +445,8 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 ```sh
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # 183 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL)
+.venv/bin/python -m pytest -q                      # 237 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL;
+                                                   #  DOCS_TEST_PAIN_XSD_DIR=<official XSDs> for the 16 schema comparisons)
 ruff check app tests && .venv/bin/python -m mypy   # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
 cd frontend && npm ci && npm run dev               # http://localhost:5173, proxies /api to :8765

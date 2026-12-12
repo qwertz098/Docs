@@ -113,11 +113,11 @@ export function Transfers({ accounts }: { accounts: Account[] }) {
     let again = false
     await run(async () => {
       try {
-        const r = await http.post<{ id: string; filename: string }>('/transfers', { account_id: acc, execution_date: date, version, accept_warnings: accept,
+        const r = await http.post<{ id: string; filename: string; checked_with?: string[] }>('/transfers', { account_id: acc, execution_date: date, version, accept_warnings: accept,
           items: chosen.map(x => ({ document_id: x.document_id, name: x.name, iban: x.iban, bic: x.bic || null, amount: parseAmount(x.amountText), purpose: x.purpose })) })
         const file = await send('GET', `/transfers/${r.id}/file`)
         saveBlob(await file.blob(), filenameOf(file, r.filename))
-        toast(r.filename); data.reload(); changed('docs')
+        toast(`${r.filename} · ${t('painChecked', (r.checked_with ?? ['structure']).map(x => x === 'structure' ? t('painStructure') : x).join(', '))}`); data.reload(); changed('docs')
       } catch (e) {
         if (!accept && needsReview(e) && await confirmDialog(t('bankReviewTitle'), { text: `${(((e as ApiError).body.warnings as string[] | undefined)?.join('\n') || (e as Error).message)}\n\n${t('bankCreateAnyway')}`, ok: t('bankCreateFile') })) { again = true; return }
         throw e
@@ -266,6 +266,30 @@ export function BankCodes() {
           <input type="file" className="sr-only" accept=".txt" disabled={busy} onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} />
         </label>
       </div>
+      <PainSchemas />
     </section>
+  )
+}
+
+const LINK_KEYS: Record<string, Key> = { iso: 'painLinkIso', 'iso-archive': 'painLinkIsoArchive', 'epc-sct': 'painLinkEpcSct', 'epc-inst': 'painLinkEpcInst', dk: 'painLinkDk' }
+type Schemas = { folder: string; files: { name: string; version?: string | null; applies: string; ok: boolean; error?: string | null }[]; links: { id: string; label: string; url: string }[] }
+
+/** The official pain.001 schemas are not shipped (licence); administrators put them into DOCS_PAIN_XSD_DIR. */
+function PainSchemas() {
+  const state = useLoad(() => http.get<Schemas>('/transfers/schemas'), [])
+  return (
+    <div className="col" style={{ gap: 8 }}>
+      <h2>{t('painSchemas')}</h2>
+      <p className="small muted" style={{ margin: 0 }}>{t('painSchemasHint')}</p>
+      <Load state={state}>{d => <>
+        <div className="small">{t('painSchemasFolder')} <code className="break">{d.folder}</code></div>
+        {d.files.length === 0 && <div className="small muted">{t('painSchemasNone')}</div>}
+        {d.files.map(f => <div key={f.name} className={`small ${f.ok ? '' : 'warn-text'}`}>{f.ok ? '✓' : '⚠'} <code>{f.name}</code>{f.version ? ` · pain.001.001.${f.version}` : ''}{f.applies !== 'all' ? ` · ${t(f.applies === 'instant' ? 'painSchemasInstant' : 'painSchemasNotInstant')}` : ''}{f.error ? ` · ${f.error}` : ''}</div>)}
+        <b className="small">{t('painSchemasWhere')}</b>
+        <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+          {d.links.map(l => <li key={l.id}><a href={l.url} target="_blank" rel="noreferrer">{LINK_KEYS[l.id] ? t(LINK_KEYS[l.id]) : l.label}</a></li>)}
+        </ul>
+      </>}</Load>
+    </div>
   )
 }

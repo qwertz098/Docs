@@ -98,6 +98,33 @@ First release.
   subscription (ACP). Services outside the network only after confirmation. Every function as a REST route and an
   MCP tool; agents act as the asking person and only propose.
 - **Languages:** English, German, French, Spanish, Italian, Chinese, Japanese, with the help in all of them.
+- **Microsoft 365 as a source:** OneDrive (personal, work or school) and SharePoint libraries over Microsoft Graph
+  with the owner's own app registration (client id and tenant, no secret; presets `DOCS_M365_*`); device-code
+  sign-in, refresh token stored encrypted and rotated; drive and folder picker or a library's address; delta queries
+  (paged across runs, a fresh start when the link expires); keep, move to `Docs-abgelegt` (refused files to
+  `Docs-abgelehnt`) or delete; sub-folders as tags; files above the upload limit refused before download; only
+  Microsoft's sign-in, Graph and download hosts, the access token never sent to a download host. Administrators only;
+  sign-in people only.
+- **Outlook mail over Microsoft Graph:** every person can add their own Outlook mailbox (kind `m365-mail`) into a
+  space they may write to, like an IMAP mailbox: the same device-code sign-in (`Mail.Read` to keep, `Mail.ReadWrite`
+  to move, mark read or set a category), a chosen mail folder read with delta queries, each mail taken by the same
+  mail-in path as IMAP (allowed senders, `@name`/`#tag`, shared-inbox address, notes for refused attachments),
+  Outlook categories as tags (editable mapping, flagged = todo, optional only-category), afterwards keep, move to
+  `Docs-abgelegt`, mark read or set the category `Docs`; mails already stored are recognised before download.
+- **pain.001 checked before it is offered:** a built-in check of the ISO 20022 schema rules (09 and 03) plus the
+  EPC/DK SEPA rules and the sums; official XSDs placed in `DOCS_PAIN_XSD_DIR` are validated as well (xmlschema, MIT)
+  – they are not shipped (ISO: redistribution only with SWIFT's agreement; EPC/DK: no licence for it). Every variant
+  (batch/single, instant, with and without BIC) passes the official ISO, EPC and DK schemas in the tests. Fixed: a
+  transfer without a purpose wrote an empty `<Ustrd/>`, which every schema refuses. Settings › Bank codes and the help
+  link the official download pages (ISO 20022 catalogue and archive, EPC SCT and SCT Inst guidelines, DK Anlage 3)
+  and list the schema files Docs found. A test with a real bank is still pending.
+- **Text recognition languages:** the image keeps German and English; `DOCS_OCR_LANGS` (e.g. `fra spa ita chi_sim
+  jpn`) loads more at the start (service `tessdata-fetch`) from the official `tesseract-ocr/tessdata_fast` 4.1.0
+  (Apache-2.0, checksums pinned; languages outside that list only from an own mirror, `DOCS_TESSDATA_URL`) into the
+  volume `tessdata`; administrators install and remove them in Settings ›
+  Administration (commands `ocr.languages`, `ocr.languages_install`, `ocr.languages_remove`, also for the desktop
+  app). Each document is read in its own language (text layer, else the reader's language or the installation's
+  country, plus English; a first page in another installed language is read again); Status lists the languages.
 
 ### Sign-in
 
