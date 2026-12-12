@@ -123,3 +123,18 @@ def test_backup_restore_round_trip_keeps_what_was_learned(client, people, tmp_pa
     sec = _secrets()
     assert sec["sessions"] == 0 and not sec["intake"] and not sec["secret"] and sec["since"]
     assert os.path.isdir(other / "files")
+
+
+def test_learned_words_do_not_depend_on_the_order_of_the_documents():
+    """A restore into PostgreSQL returns the documents in another order; ties between equally frequent words must not
+    decide differently then (they once made the docs.json round trip differ on PostgreSQL)."""
+    from collections import Counter
+    from app.masterdata import ranked
+    letters = [["wasser", "postfach", "grundpreis"], ["zähler", "grundpreis", "postfach", "wasser"]]
+    forward, backward = Counter(), Counter()
+    for words in letters:
+        forward.update(words)
+    for words in reversed(letters):
+        backward.update(words)
+    assert forward.most_common() != backward.most_common()  # the order Counter alone would give
+    assert ranked(forward) == ranked(backward) == [("grundpreis", 2), ("postfach", 2), ("wasser", 2), ("zähler", 1)]

@@ -91,6 +91,12 @@ def pool(session, space_id: str | None = None) -> dict:
     return out
 
 
+def ranked(counts) -> list[tuple[str, int]]:
+    """Words by how many documents have them, ties in alphabetical order: what is learned does not depend on the order
+    the documents come from the database (a restore into PostgreSQL returns them in another order)."""
+    return sorted(counts.items(), key=lambda wn: (-wn[1], wn[0]))
+
+
 def _pool(session, space_id: str | None) -> dict:
     from collections import Counter
     live = select(m.Document).where(m.Document.deleted_at.is_(None))
@@ -114,7 +120,7 @@ def _pool(session, space_id: str | None) -> dict:
         # a word is distinctive when it is rare among the OTHER documents of the space (the address on every letter is
         # not); a space that holds little else still learns (learning test suite: a holiday-house space with one supplier)
         others = max(0, total - len(doc_ids))
-        return [w for w, n in c.most_common(400) if n >= need and doc_freq[w] - n <= max(1, others * 0.5)][:30]
+        return [w for w, n in ranked(c)[:400] if n >= need and doc_freq[w] - n <= max(1, others * 0.5)][:30]
 
     from . import learned as learned_state
     skip = learned_state.skipped(session, space_id)
