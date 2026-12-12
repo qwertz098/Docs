@@ -58,10 +58,13 @@ export type ReplyQuestion = { key: string; kind: 'choice' | 'date' | 'text' | 'b
 export type ReplyAi = 'off' | 'not_confirmed' | 'confirm' | 'used' | 'error'
 export type ReplyPrep = Letter & { questions: ReplyQuestion[]; sender: string[]; own_address_missing: boolean; space_id?: string | null; ai: ReplyAi; ai_model: string; ai_note?: string | null }
 export type Draft = { language: string; sender: string[]; recipient: string[]; place_date: string; subject: string; references: string; salutation: string; body: string; closing: string; signature: string }
-export type DraftOut = Draft & { ai: ReplyAi; ai_model: string; ai_note?: string | null; text: string; mail_subject: string; mail_body: string; pdf_ok: boolean }
+export type DraftOut = Draft & { ai: ReplyAi; ai_model: string; ai_note?: string | null; text: string; mail_subject: string; mail_body: string; pdf_ok: boolean
+  /** zh or ja: the font a PDF needs and that is not loaded yet (an administrator loads it: installFont). */
+  font_needed?: string | null }
 export type Letterhead = { id: string; name: string; street: string; postal_code: string; city: string; country: string; email: string; phone: string; signature: string; stored: boolean; may_edit: boolean }
 /** A connected desktop app (Settings › Desktop app); `code` while the approval waits for the app. */
-export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null }
+export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null
+  expires_at?: string | null; login?: string | null; person?: string | null }
 export type Variant = { id: number; variant: string; space_id: string; name: string; count: number; sure: boolean }
 export type LearnedEntry = { key: string; kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; words: string[]; documents: number; used: number; last_used?: string | null; corrected: number; forgotten: number }
 export type LearnedSpace = { space_id: string; name: string; kind: string; suggestions: LearnedEntry[]; variants: Variant[]; csv: { account_id: string; name: string; preset?: string | null; delimiter: string; decimal: string; date_format: string; columns: Record<string, string | string[]> }[] }
@@ -144,6 +147,9 @@ export const api = {
   devices: () => http.get<{ items: Device[] }>('/devices'),
   approveDevice: (key: string, name: string) => http.post<Device>('/devices', { key, name }),
   removeDevice: (id: string) => http.del(`/devices/${id}`),
+  installFont: (lang: string) => http.post<{ fonts: { lang: string; installed: boolean }[] }>(`/fonts/${lang}`),
+  allDevices: () => http.get<{ items: Device[] }>('/admin/devices'),
+  removeAnyDevice: (id: string) => http.del(`/admin/devices/${id}`),
   spaceGroup: (space: string, group_id: string, access: 'read' | 'write' | 'none') => http.post(`/spaces/${space}/groups`, { group_id, access }),
   scanSettings: () => http.get<ScanSettings>('/scan-settings'),
   saveScanSettings: (b: { inbox_visibility: string; personal_folders: boolean }) => http.post<ScanSettings>('/scan-settings', b),
