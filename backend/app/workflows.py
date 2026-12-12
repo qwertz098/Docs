@@ -136,7 +136,9 @@ def run_actions(ctx: Context, wf: Workflow, d: m.Document) -> list[str]:
             if field in ("due_date", "doc_date"):
                 setattr(d, field, date.fromisoformat(str(value)) if value else None)
             elif field == "amount":
-                d.amount = _num(value)
+                from .money import amount_or_none
+                v = amount_or_none(value if not isinstance(value, str) else value.replace(",", "."))
+                d.amount = float(v) if v is not None else None
             elif field in ("title", "note"):
                 setattr(d, field, value)
             else:

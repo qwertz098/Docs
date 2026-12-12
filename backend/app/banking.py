@@ -264,7 +264,9 @@ def read_payment_qr(ctx: Context, p: s.IdIn) -> PaymentOut:
     fields["payment_qr_read"] = date.today().isoformat()
     d.fields = fields
     if codes and d.amount is None and codes[0].get("amount"):
-        d.amount = float(str(codes[0]["amount"]))  # the column is Numeric(14, 2), typed float like workflows._num
+        from .money import amount_or_none
+        v = amount_or_none(codes[0]["amount"])
+        d.amount = float(v) if v is not None else None  # the column is Numeric(14, 2), typed float like workflows._num
     if codes and not d.currency and codes[0].get("currency"):
         d.currency = codes[0]["currency"]
     ctx.session.flush()

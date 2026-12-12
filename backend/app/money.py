@@ -16,3 +16,32 @@ def code(value: str | None, default: str = "EUR") -> str | None:
     if not v:
         return default
     return v if v in CURRENCIES else None
+
+
+# Amounts are stored as Numeric(14, 2): below a trillion, two decimals. NaN, Infinity and larger numbers are no amounts.
+MAX_AMOUNT = 10 ** 12
+
+
+def amount(value, field: str = "amount"):
+    """The amount as a Decimal with two decimals; CommandError (400, bad_amount) for NaN, Infinity, text that is no
+    number and amounts beyond what the database column holds (fifth review, 6)."""
+    from decimal import Decimal, InvalidOperation
+    from .commands import CommandError
+    try:
+        v = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError) as exc:
+        raise CommandError(f"{field}: not an amount.", 400, code="bad_amount") from exc
+    if not v.is_finite() or abs(v) >= MAX_AMOUNT:
+        raise CommandError(f"{field}: an amount must be a number below {MAX_AMOUNT:,}.", 400, code="bad_amount")
+    return v.quantize(Decimal("0.01"))
+
+
+def amount_or_none(value):
+    """As `amount`, but None for what is no amount (values read from a letter, a workflow step, a QR code)."""
+    from .commands import CommandError
+    if value is None or value == "":
+        return None
+    try:
+        return amount(value)
+    except CommandError:
+        return None

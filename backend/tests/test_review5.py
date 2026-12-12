@@ -257,3 +257,36 @@ def test_5_trashed_documents_teach_nothing(client):
     assert "blumenkohl" in entry["words"] and entry["documents"] == 2, entry
     assert client.delete(f"{API}/documents/{ids[1]}").status_code == 200
     assert _cost_entry(client) is None  # one document left: nothing learned
+
+
+# --- 6: an amount must be an amount ----------------------------------------------------------------------------------
+
+def test_6_costs_and_documents_refuse_amounts_that_are_no_amounts(client):
+    kind = next(k["id"] for k in client.get(f"{API}/object-kinds").json()["items"] if k["code"] == "property")
+    o = client.post(f"{API}/objects", json={"name": "Haus", "kind_id": kind}).json()
+    d = upload(client, "w.pdf", pdf_with_text("Wasser Rechnung Betrag 100,00"))
+    client.patch(f"{API}/documents/{d['id']}", json={"amount": 100})
+    client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["Haus"]})
+    c = client.get(f"{API}/objects/{o['id']}").json()["costs"][0]
+    for body in ('{"amount": NaN, "state": "confirmed", "category": "water"}', '{"amount": Infinity}', '{"amount": -Infinity}',
+                 '{"amount": 1e400}', '{"amount": 1e20}', '{"amount": 1000000000000}'):
+        r = client.post(f"{API}/object-costs/{c['id']}", content=body, headers={"content-type": "application/json"})
+        assert r.status_code == 400 and r.json()["code"] == "bad_amount", (body, r.status_code, r.text)
+        r = client.patch(f"{API}/documents/{d['id']}", content=body.replace(', "state": "confirmed", "category": "water"', ""),
+                         headers={"content-type": "application/json"})
+        assert r.status_code == 400 and r.json()["code"] == "bad_amount", (body, r.status_code, r.text)
+    r = client.post(f"{API}/object-costs/{c['id']}", json={"amount": 999999999999.99, "state": "confirmed", "category": "water"})
+    assert r.status_code == 200 and r.json()["amount"] == 999999999999.99
+    assert client.get(f"{API}/documents/{d['id']}").json()["amount"] == 100.0
+
+
+def test_6_an_amount_read_from_a_letter_that_is_no_amount_is_left_empty(client):
+    from app import db, models as m, objects
+    d = upload(client, "w.pdf", pdf_with_text("Wasser Rechnung"))
+    with db.SessionLocal() as s:
+        doc = s.get(m.Document, d["id"])
+        for v in ("NaN", "Infinity", "1E+999999", "123456789012345"):
+            doc.suggestions = {"amount": {"value": v}}
+            assert objects._amount(doc)[0] is None, v
+        doc.suggestions = {"amount": {"value": "12.5"}}
+        assert str(objects._amount(doc)[0]) == "12.50"

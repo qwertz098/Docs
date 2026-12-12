@@ -130,6 +130,9 @@ def get_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
 def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     changes = p.model_dump(exclude_unset=True, exclude={"id", "clear"})
+    if changes.get("amount") is not None:  # NaN, Infinity and amounts beyond the column are refused (fifth review, 6)
+        from .money import amount
+        changes["amount"] = float(amount(changes["amount"]))
     before = {k: str(getattr(d, k, None)) for k in changes if k not in ("doc_type", "correspondent", "fields")}
     from . import learned
     for k in ("doc_type", "correspondent"):

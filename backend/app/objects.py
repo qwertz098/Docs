@@ -244,16 +244,14 @@ def _learned_for(session, obj: Obj, kind: ObjectKind) -> dict[str, list[str]]:
 
 
 def _amount(d: m.Document) -> tuple[Decimal | None, str | None]:
-    """The document's amount, else the suggested one (not yet taken over on the stack)."""
+    """The document's amount, else the suggested one (not yet taken over on the stack); None for what is no amount."""
+    from .money import amount_or_none
     sug = d.suggestions or {}
     cur = sug["currency"].get("value") if isinstance(sug.get("currency"), dict) else None
     if d.amount is not None:
-        return Decimal(str(d.amount)), d.currency or cur
+        return amount_or_none(d.amount), d.currency or cur
     v = sug["amount"].get("value") if isinstance(sug.get("amount"), dict) else None
-    try:
-        return (Decimal(str(v)).quantize(Decimal("0.01")) if v not in (None, "") else None), (cur or d.currency)
-    except ArithmeticError:
-        return None, d.currency
+    return amount_or_none(v), (cur or d.currency)
 
 
 def _read(session, obj: Obj, kind: ObjectKind, d: m.Document, learned: dict) -> ObjectCost:
@@ -690,7 +688,8 @@ def save_cost(ctx: Context, p: CostIn) -> CostOut:
     if p.category is not None and p.category not in {x["key"] for x in _cats(k)}:
         raise CommandError("Unknown cost category for this kind.", 400, code="bad_category")
     if p.amount is not None:
-        c.amount = Decimal(str(p.amount)).quantize(Decimal("0.01"))
+        from . import money
+        c.amount = money.amount(p.amount)
     if p.currency is not None:
         from . import money
         c.currency = money.code(p.currency) or c.currency
