@@ -161,10 +161,14 @@ Three reviews of the prototype were worked through before the release; in short:
 - Schema versions: a small own migration table (`schema_migration`) with the baseline of 0.1.0; prototype databases
   made by create_all are brought to it on the first start. Later changes come as numbered steps (each once, in its
   own transaction); a database newer than the program is refused.
-- Backup sets also carry what Docs learned (suggestion state per space, shared-inbox recipient variants incl.
-  "not this one", CSV column mappings, the mail-in lists); the restore from `docs.json` (PostgreSQL) now also brings
-  back people, spaces, memberships and groups with their ids. Sessions, agent and device tokens, intake links,
-  calendar feeds and secret mail-in addresses never come back as valid.
+- The readable backup set is complete: `data/<table>.json` holds every table with user data (people with their
+  password hashes, spaces and groups, accounts, bookings, payment decisions, transfers, contracts with value history
+  and reminders, workflows, views, notification channels, mailboxes, sources, proposals, quarantine records with
+  their held files, the audit log, all settings incl. what Docs learned), so the restore without a database copy
+  (PostgreSQL) brings everything back with the same ids; people sign in with their passwords afterwards. Stored
+  secrets stay encrypted with the installation key (not in the set). Sessions, agent and device tokens, intake
+  links, calendar feeds and secret mail-in addresses never come back as valid; embeddings and derived files are made
+  again. SPEC.md lists every table and what is left out.
 - The image build generates `THIRD_PARTY_NOTICES` for the packages it installs (the licence check still stops it);
   the publish workflow only warns when the committed file differs.
 

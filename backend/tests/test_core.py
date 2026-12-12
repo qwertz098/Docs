@@ -203,7 +203,8 @@ def test_backup_set_is_readable_and_verifiable(client, tmp_path, monkeypatch):
     assert pdf.read_bytes() == pdf_with_text("Rechnung Nr. 5 vom 03.12.2026 Gesamtbetrag 10,00 EUR")
     meta = json.loads((root / "docs.json").read_text())
     assert meta["format"] == "docs-backup/1" and meta["documents"][0]["tags"][0]["name"] == "Haus"
-    assert "password" not in (root / "docs.json").read_text()
+    assert '"password":' not in (root / "docs.json").read_text() and "password_hash" in meta["users"][0]  # hashes only (complete set)
+    assert meta["tables"]["document"] == 1 and (root / "data" / "document.json").is_file()
     assert "Stadtwerke Rechnung" in (root / "index.html").read_text()
     assert subprocess.run(["sha256sum", "-c", "--quiet", "checksums.sha256"], cwd=root).returncode == 0
     assert client.post(f"{API}/backups/{r['name']}/verify").json()["ok"]

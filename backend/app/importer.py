@@ -142,10 +142,13 @@ class DocsBackup(Source):
         return {"documents": len(self.data["documents"]), "tags": len(self.data["tags"]), "kind": (self.data.get("backup") or {}).get("kind", "full")}
 
     def prepare(self, session) -> None:
-        """Restore (keep_ids): people, spaces, memberships and groups that are not there yet, with their ids, so the
-        documents and what was learned land where they were. People get no password and no session: an administrator
-        sets passwords again (python -m app.auth set-password, or the sign-in service)."""
-        from . import auth
+        """Restore (keep_ids): with `data/` (sets since the third review) every table that does not hang on a document,
+        with its ids and the people's password hashes (backup_tables.py). Older sets: people (without password),
+        spaces, memberships and groups that are not there yet."""
+        from . import auth, backup_tables
+        if (self.root / "data").is_dir():
+            self._settings_now = backup_tables.restore_before(session, self.root / "data")
+            return
         now = datetime.now(timezone.utc)
         logins = {u.login for u in session.scalars(select(auth.User))}
         for u in self.data.get("users") or []:
@@ -178,7 +181,7 @@ class DocsBackup(Source):
                     session.add(auth.GroupAccess(group_id=g["id"], space_id=a["space_id"], access=a["access"]))
         session.commit()
 
-    def finish(self, session) -> None:
+    def finish(self, session, new_ids: set[str] | None = None) -> None:
         """Restore (keep_ids): what Docs learned (backup.learned_data). Settings that are already there are merged
         (deleted words: both lists), recipient variants are added where missing, CSV mappings go to the account with
         the same id or IBAN when it has none."""
@@ -226,6 +229,10 @@ class DocsBackup(Source):
             if acc is not None and not acc.csv_mapping:
                 acc.csv_mapping = c["mapping"]
         session.commit()
+        if (self.root / "data").is_dir():
+            from . import backup_tables
+            backup_tables.restore_after(session, self.root / "data", new_ids or set(), getattr(self, "_settings_now", []))
+            backup_tables.restore_quarantine_files(self.root)
         from .masterdata import forget_pool
         forget_pool(all_spaces=True)
 
@@ -662,6 +669,7 @@ def run(session, source: Source, actor: str = "import", space_id: str | None = N
         progress: Callable[[Result], bool] | None = None) -> Result:
     """Import every record, one commit per document. `progress` may return False to stop."""
     res = Result()
+    new_ids: set[str] = set()
     if keep_ids and hasattr(source, "prepare"):
         source.prepare(session)
     for rec in source.records():
@@ -670,6 +678,8 @@ def run(session, source: Source, actor: str = "import", space_id: str | None = N
             state = store(session, rec, actor, space_id, keep_ids)
             session.commit()
             res.new += state == "new"
+            if state == "new" and rec.doc_id:
+                new_ids.add(rec.doc_id)
             res.skipped += state == "skipped"
         except Exception as exc:  # noqa: BLE001  one bad document does not stop the import
             session.rollback()
@@ -678,7 +688,7 @@ def run(session, source: Source, actor: str = "import", space_id: str | None = N
             break
     session.commit()
     if keep_ids and hasattr(source, "finish"):
-        source.finish(session)
+        source.finish(session, new_ids)
     return res
 
 

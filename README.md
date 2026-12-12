@@ -312,9 +312,12 @@ takes the data over. It opens without Docs.
 - **Integrity:** before every backup (and on its own rhythm if wanted) every original is read again and compared with
   its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
   is removed; administrators get a message.
-- **What is learned is backed up too:** suggestion knowledge per space, shared-inbox recipient variants, CSV column
-  mappings and the mail-in lists are in `docs.json` and come back on both restore paths. Sessions, agent and device
-  tokens, intake links, calendar feeds and secret mail-in addresses never come back as valid.
+- **Complete without a database copy:** `data/<table>.json` holds every table with user data (also bookings,
+  contracts, workflows, channels, settings and everything Docs learned; people with their password hashes), so the
+  restore from the set brings everything back on PostgreSQL too. Stored secrets stay encrypted with the installation
+  key (`DOCS_SECRET_KEY` or `secret.key` in the data volume) – keep that key apart from the backups; without it
+  mailbox, source and AI passwords have to be entered again. Sessions, agent and device tokens, intake links,
+  calendar feeds and secret mail-in addresses never come back as valid.
 - **Restore:** in Settings › Backup "Restore" brings back every missing document of a set (same ids, nothing
   overwritten). Back to an older state completely: `docker compose run --rm docs python -m app.backup restore
   /backups/<set>` into an empty data volume (SQLite: database copy; PostgreSQL: rebuilt from `docs.json`).
