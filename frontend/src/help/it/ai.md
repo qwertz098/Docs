@@ -19,3 +19,7 @@ Gli agenti del tuo abbonamento (Claude Code, Codex, OpenCode) in questa modalit�
 ## Tutto tramite API e MCP
 
 Ogni funzione di Docs è raggiungibile tramite l'API (REST, `/api/v1`, descritta in `/docs`) e tramite MCP (`/mcp`), con gli stessi permessi dell'app. Gli strumenti di IA agiscono come la persona per cui lavorano; eliminare e le modifiche che riguardano permessi o altre persone restano proposte. Solo poche rotte non possono essere funzioni a sé (l'accesso con il cookie del browser, download e caricamenti di file come flusso, la porta di consegna); il README le elenca.
+
+## Skill per agenti IA
+
+Docs include uno skill che insegna agli agenti IA a lavorare correttamente con Docs: cosa possono fare e cosa diventa una proposta, come cercare, come classificare i documenti senza insegnare a Docs regole sbagliate, i costi degli oggetti, i file bancari – e a non sommare mai importi in valute diverse. I client MCP lo ricevono da Docs stesso: come risorse `docs://skill/…`, come prompt `docs_skill` (un comando slash in molti client) o con lo strumento `agent_skill`; l’agente del tuo abbonamento lo ha già. Per Claude o Claude Code, scaricalo in [Impostazioni › IA](/settings/ai) (*Scarica skill*) e aggiungi lo ZIP come skill.

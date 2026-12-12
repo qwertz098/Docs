@@ -1,0 +1,126 @@
+# Classification, recognition and learning
+
+## Where suggestions come from
+
+When a document is stored or read again, Docs fills `suggestions` (`document_get`):
+
+```json
+{"doc_type": {"value": "invoice", "source": "rules", "check": "found"},
+ "correspondent": {"value": "Stadtwerke", "source": "rule", "check": "found", "why": {"by": "learned", "words": ["kwh", "zählernummer"]}},
+ "amount": {"value": 1044.7, "source": "rules", "check": "found"},
+ "tags": [{"name": "Haus", "group": "Objekte", "existing": true, "source": "rule"}],
+ "_notes": ["Language model not usable: …"]}
+```
+
+- `source`: `rules` (patterns on the text), `rule` (a matching rule or learned words of an existing tag,
+  correspondent or type), `llm` (the language model, if one is set up). `why.by`: `rule`, `name` (its name occurs),
+  `learned` (words learned in this space).
+- `check: "found"` – the value occurs in the text; `check: "check"` – it does not, look at the document. Keys that
+  start with `_` (`_recipient`, `_notes`) are not values.
+- `existing: false` on a tag or correspondent from the model means a *new* name. Prefer an existing one.
+- `document_suggest` renews suggestions from the stored text. `document_reread` first **replaces the stored text**
+  with a fresh recognition (also a text set from outside), may take an ASN printed on the page, and refreshes the
+  exact fields of a bank file; type, dates and amount a person set stay. `document_set_text` replaces the text with
+  yours – only when yours is clearly better (e.g. you read a poor scan from `document_page_image`), and say so.
+  Values change only with `document_apply_suggestions` or `document_update`.
+- `document_apply_suggestions` without `keys` applies **every** suggestion (and fires "filed" workflows). Pass
+  `keys` (`doc_type`, `correspondent`, `doc_date`, `due_date`, `amount`, `currency`, `title`, `tag:<name>`, or
+  `tags` for all tags). `invoice_number` and `iban` go into `fields`.
+
+## Document types
+
+Codes that come with Docs: `invoice`, `contract`, `letter`, `receipt`, `insurance`, `tax`, `payslip`, `statement`,
+`other`; bank files get `statement` or `payment_file` (exact, not a guess). An administrator may add more
+(`doc_type_create`). `document_update` with an unknown code **creates** a new type – use `doc_type_list`.
+
+The rules pick the first of these whose word occurs anywhere in the text: invoice ("rechnung", "invoice"), contract,
+letter ("sehr geehrte", "dear "), receipt, insurance, tax, payslip. So:
+
+| Document | Rules suggest | Usually right |
+|---|---|---|
+| Payment reminder / Mahnung / Zahlungserinnerung "zu unserer Rechnung" | `invoice` | the reminder of an invoice, not a new invoice: no new cost, no second payment |
+| Credit note / Gutschrift "zur Rechnung" | `invoice` | money back: a negative amount where costs are counted |
+| Contract or offer that mentions "Rechnung" | `invoice` | `contract` / `letter` |
+| Tax assessment or insurance letter with a salutation | `letter` | `tax` / `insurance` |
+| Annual utility statement | `invoice` | `invoice`; the cost is the period total (see objects-and-costs.md) |
+
+There is no built-in type for reminders or credit notes: ask the person how they file them (a tag, `letter`, or a
+type an administrator creates). Learned or rule matches of a type (`why`) beat the plain word rule.
+
+## Dates
+
+- `doc_date` from the rules is the **first date** in the first 6000 characters – often right (letter date), but it
+  can be a customer-since date, a period start or a date of birth. Check it against the letterhead.
+- Only `31.12.2025`, `31.12.25` and `2025-12-31` are read; `12/31/2025` or "31 December 2025" are not (the model
+  may read them).
+- `due_date` comes after "fällig", "zahlbar bis", "due", "bitte bis". "Zahlbar vom … bis …" is a payment window,
+  not the accounting period (that matters for costs).
+- Year words that are **not** the document's year: "Vorjahr 2023", "Baujahr 2019", "seit dem Jahr 2020",
+  "Geschäftsjahr" of the sender.
+
+## Amounts
+
+- The rules take the **largest** number after total words ("Gesamt", "Summe", "Total", "Betrag", "Rechnungsbetrag",
+  "zu zahlen", "amount due", "Brutto"). Usually the gross amount, but on a statement it may be a sum of earlier
+  payments, a yearly total next to the monthly advance, or the balance instead of the cost.
+- Gross, net, VAT: Docs keeps one `amount` per document – the amount of the document as the person pays it (gross).
+  Net and VAT are not separate columns; put them into `fields` only when the person asks, and never compute VAT
+  yourself without saying so.
+- **English thousands separators are misread**: `1,234.56` becomes 1.23 (and is even marked `found`). `1'234.50`
+  (Swiss) is not read at all. Always compare a suggested amount with the text.
+- A minus sign is kept (`-50,00`), but a credit note usually prints a positive amount: the sign is yours to decide
+  with the person.
+- Amounts must be finite and below 10^12 (`bad_amount`); Docs keeps two decimals.
+
+## Currency
+
+- The rules recognise **only EUR**: "€" or the letters "eur" anywhere (also inside "Europa" or "Neuregelung"). A CHF,
+  USD or GBP invoice gets no currency from the rules, or a wrong EUR. The model, a payment QR code
+  (`document_payment_qr`) and bank files bring other currencies.
+- Write ISO 4217 codes in capitals (`EUR`, `CHF`, `USD`); `document_update` does not check the code for you.
+- A document without currency is "currency unknown". `document_payment` assumes EUR then (CHF for a Swiss or
+  Liechtenstein IBAN) – confirm the currency before a payment code is made.
+
+## Correspondents and tags
+
+- Correspondents and tags are shared by all spaces. `document_update` with a new correspondent name and
+  `document_tag` with a new tag name create them. Look for the existing spelling first (`correspondent_list`,
+  `tag_list` with counts); "Stadtwerke Musterstadt" and "Stadtwerke Musterstadt GmbH" become two correspondents.
+- The rules' correspondent is the first words of the first text line – often the sender, sometimes the recipient's
+  own name or a heading ("Rechnungsbetrag"). Prefer a pool match (`source: "rule"`) or the letterhead.
+- Status tags: `todo` (tasks), `done`, `important`, `unpaid`, `paid`, `tax`. Workflow buttons (`document_buttons`,
+  `document_press`) may set several at once (e.g. "Paid"); read what a button does before pressing it.
+- A contract's documents carry the contract's tag; Docs keeps no contract records.
+
+## Duplicates
+
+- A byte-identical file in the same space is refused (409 "already stored (document <id>)").
+- The same letter scanned twice, mailed and scanned, or an invoice and its reminder are **not** detected. Before
+  counting, tagging for an object or paying, compare correspondent, invoice number, date and amount; report
+  suspected duplicates, do not trash them yourself (`document_delete` is a proposal anyway).
+
+## Learning
+
+What is learned is per space and never crosses spaces; `learned_list` shows it (suggestion words, shared-inbox
+recipient variants, cost categories, how often each was used and corrected).
+
+- **Suggestion words** (tags, correspondents, types with matching `auto`): learned from the documents of the space
+  that carry the entry, once **two** documents carry it; a word must occur in at least 60 % of them and be rare in
+  the space's other documents. Two wrong assignments can therefore create a wrong rule. Matching `none`, `any`,
+  `all`, `exact`, `regex` are set by people and never learned.
+- **Shared inbox recipients**: each assignment teaches the lines of the address block; a variant decides alone after
+  `SURE_AFTER` = 2 identical assignments, if no other target has the same variant. "Wrong recipient"
+  (`shared_inbox_return`) unteaches it and blocks it from being sure again.
+- **Cost categories**: learned from confirmed costs of the space's objects of one kind; a document counts once per
+  category (also when it belongs to two objects); trashed documents teach nothing. Confirming a category different
+  from a learned suggestion is counted as a correction.
+- Correcting a learned suggestion with `document_update` is counted on the Learned page – that is fine and wanted.
+
+Rules for you:
+
+1. One document wrong is a mistake; the same mistake twice is a rule. Before giving more than a few documents the
+   same tag, type, correspondent, recipient or cost category, show the list and get a yes.
+2. Never tag or assign "to try it". Undo a mistake right away (`document_tag` with `remove`, `document_update`).
+3. Do not mass-apply suggestions that came from learned words without reading the documents.
+4. To make Docs forget, propose `learned_forget` (one entry, `key` like `tag:<id>`, `correspondent:<id>`,
+   `doc_type:<id>`, `cost:<kind>:<category>`) or `learned_reset` (a section of a space); a person confirms.

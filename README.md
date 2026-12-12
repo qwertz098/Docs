@@ -351,6 +351,7 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/views/{id}/export` | ZIP download (stream) |
 | GET | `/api/v1/export` | ZIP download (stream) |
 | GET | `/api/v1/paper/labels.pdf` | PDF download (stream) |
+| GET | `/api/v1/agent/skill.zip` | ZIP download (stream) of the agent skill; the command agent.skill answers it as base64 |
 | GET | `/api/v1/intake/{code}` | intake port (internal socket): the intake container asks for the person of an intake link; keyed by the link and the internal token, not by a sign-in |
 | POST | `/api/v1/intake/{code}` | intake port (internal socket): files for the person of an intake link (multipart stream) |
 | POST | `/api/v1/intake/{code}/capture` | intake port (internal socket): a scan for the person of an intake link (multipart stream) |
@@ -597,6 +598,26 @@ is not for one of its own tools. In the agent container Codex also gets a root-o
 and image features pinned off), which Codex enforces over every other setting. Settings › AI asks the installed agent
 what it would offer the model and warns where that cannot be confirmed (an adapter version Docs has not checked, a
 tool still offered, an own agent command).
+
+**Skill for AI agents.** `skills/docs/` is an [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview)
+(`SKILL.md` with `name` and `description`, details in `references/`: tools, classification, objects and costs, bank
+files, currencies) that teaches an agent to work with Docs: rights and what becomes a proposal, search, classifying
+without teaching Docs wrong things, recognition pitfalls, costs per year, bank files and never adding amounts in
+different currencies. It ships with the image (`/app/skills/docs`) and the desktop app (`DOCS_SKILL_DIR` moves it) and
+is delivered every way an agent can take it:
+
+| Way | Where |
+|---|---|
+| MCP resources | `docs://skill/SKILL.md`, `docs://skill/references/<name>.md` (`resources/list`, `resources/read`) |
+| MCP prompt | `docs_skill` (SKILL.md; clients show it as a slash command) |
+| Command | `agent.skill` – MCP tool `agent_skill`, REST `GET /api/v1/agent/skill`: the files, `file=…` one of them, `zip=true` the folder as base64 |
+| ZIP download | `GET /api/v1/agent/skill.zip` (Settings › AI › "Skill for AI agents"): upload it as a skill in Claude's settings or unpack it into `~/.claude/skills/` for Claude Code |
+| Agent container | before every start the relay lays it down in the agents' home: `~/.claude/skills/docs/`, its text as `CLAUDE.md` and `AGENTS.md` in the working folder, a pointer in OpenCode's global `AGENTS.md` |
+
+Resources and the prompt describe Docs and hold nothing of an installation; like the tool list they need no sign-in.
+The command and the ZIP need it like every command (the AI token reaches the command over MCP only). The MCP
+instructions point every client to the skill. `tests/test_skill.py` keeps it true: every tool it names exists under
+its MCP name, the tool tables match each command's kind and limits, and every way above returns the files.
 
 **Text recognition languages.** Tesseract in the image reads German and English. More languages are loaded at the
 start, not built in: name them in `DOCS_OCR_LANGS` (for example `fra spa ita chi_sim jpn`; the names are those of
@@ -903,7 +924,8 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `api_documents.py` | routes that carry files: upload, capture, content, previews, ZIP export, labels |
 | `api_devices.py` | the desktop app: claim and upload (routes), who it is and disconnect (commands) |
 | `api_intake.py` | intake port and mail receiver routes (internal listener; token plus personal code) |
-| `mcp_server.py` | MCP at `/mcp` (Streamable HTTP): every command a tool, agents with the asking person's rights |
+| `mcp_server.py` | MCP at `/mcp` (Streamable HTTP): every command a tool, agents with the asking person's rights; the agent skill as resources and prompt |
+| `skill.py`, `skill_files.py` | the agent skill (`skills/docs`): the command `agent.skill`, the ZIP; finding its files (also in the agent image) |
 | `schemas.py` | input and output models of the commands (OpenAPI and MCP schemas) |
 | `config.py` | settings from the environment |
 | `db.py` | database (SQLite or PostgreSQL), schema versions and migrations |

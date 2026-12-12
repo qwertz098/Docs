@@ -149,6 +149,13 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   in the stack, Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter, an own OpenAI-compatible service, or a coding
   agent with a subscription (Claude Code, Codex, OpenCode over ACP). Services outside the network only after
   confirmation. Every function as a REST route and an MCP tool; agents act as the asking person and only propose.
+- **Skill for AI agents** (owner, 2026-12-12: „… ein Skill für einen Agenten, dass der dann passend mit unserem Tool
+  interagieren kann und liefer das dann über MCP mit aus.“): `skills/docs/` in the Agent Skills format teaches an
+  agent rights and proposals, search, classifying without teaching Docs wrong things, the recognition pitfalls,
+  objects and costs, bank files and currencies (never adding amounts in different currencies). Delivered as MCP
+  resources `docs://skill/…`, the MCP prompt `docs_skill`, the command `agent.skill` (REST and MCP tool, also as ZIP),
+  the download `/api/v1/agent/skill.zip` (Settings › AI) and in the agent container's home (Claude Code's skill
+  folder, `CLAUDE.md`, `AGENTS.md`); the MCP instructions point to it. A test keeps every tool name and kind in it true.
 
 ### Sign-in
 

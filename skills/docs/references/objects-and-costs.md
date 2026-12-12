@@ -1,0 +1,107 @@
+# Objects and their costs
+
+Docs keeps objects deliberately simple: an object bundles its documents and keeps its costs roughly, per year and
+category. No renting, tenants, bookkeeping or service-charge statements – programs that do more (the ERP, a landlord
+app) read objects, documents and costs through the API and MCP and keep their own records.
+
+## Kinds and categories
+
+`object_kinds` lists the kinds with their cost categories (`key`, `name`, recognition words):
+
+| Kind (`kind`) | Reference | Built-in categories (`key`) |
+|---|---|---|
+| `property` (Immobilie) | `area`: living area in m², costs per m² | `electricity`, `gas`, `water`, `heating`, `waste`, `street_cleaning`, `property_tax`, `insurance`, `repair` |
+| `vehicle` (Fahrzeug) | `odometer`: costs per 100 km | `fuel`, `insurance`, `vehicle_tax`, `workshop`, `inspection`, `tyres`, `parking`, `financing` |
+
+Administrators may add kinds and categories (`object_kind_save`, shared master data); built-in categories stay.
+Use only keys of the object's kind; anything else answers 400 `bad_category`.
+
+## Which documents belong to an object
+
+- An object lives in a **space** (its rights are the space's) and has its **own tag**, created with it
+  (`object_save`; an existing label of that name is taken over).
+- Its documents are the documents **of the same space** that carry its tag and are not in the trash. The same tag on
+  a document of another space does **not** count – do not "fix" that by moving documents; ask the person.
+- Objects are never kept in the shared inbox (400 `inbox_space`).
+- To add a document: `document_tag` with the object's tag (a write). To remove it: take the tag off – **this drops
+  the document's cost row, including a confirmed amount, period and category.** Moving the document to another space
+  does the same. Trashing keeps the row (a restore brings it back), but a trashed document does not count.
+
+## The cost Docs reads from each document
+
+When `object_list` or `object_get` sees a new document of the object, it reads **one** cost row, state `proposed`:
+
+- `amount` / `currency`: the document's amount and currency (else the suggested ones). A value that is no amount
+  (NaN, Infinity, ≥ 10^12) is left empty.
+- **period** (`period_from`, `period_to`), in this order:
+  1. a named accounting period: "Abrechnungszeitraum", "Leistungszeitraum", "Zeitraum", "Periode", "billing period"
+     followed by a range (`01.01.2024 – 31.12.2024`, `bis`, `to`, `until`, ISO dates too);
+  2. a bare "vom … bis …" / "from … to …" that is **not** a payment window ("zahlbar", "Zahlung", "fällig",
+     "überweisen", "Abbuchung", "payable", "payment", "due" just before it);
+  3. a year only where the words say it is the letter's year: "Kalenderjahr 2025", "Abrechnungsjahr",
+     "Veranlagungsjahr", "Beitragsjahr", "Erhebungsjahr", "Jahresabrechnung", "für das Jahr 2025", "for the year",
+     "Abrechnung für 2024", "statement for" → 1 January to 31 December. Never "Vorjahr 2023", "Baujahr 2019",
+     "seit dem Jahr 2020";
+  4. otherwise the document date (or the day it was added). `suggested.period` says `letter` or `date`.
+  Ranges that end before they start or span more than about three years are ignored.
+- `category`: learned words of the space first (`suggested.category.by: "learned"`), then the category's words
+  (`rule`, e.g. "Stromrechnung" → `electricity`), then its name (`name`).
+- `odometer` (vehicles): the number after "Kilometerstand", "km-Stand", "Laufleistung", "Tachostand", "odometer",
+  "mileage" (`40.000`, `52 500` and `61000` all work).
+
+The row is read **once**. Changing the document's amount, currency or text later, or `document_reread`, does not
+change the cost row – correct the cost itself with `object_cost_save`. That also means a cost a person corrected is
+never overwritten by Docs.
+
+## Confirming and correcting
+
+`object_cost_save` (a **write**: it runs at once, also for agents, and a confirmed category teaches the space):
+
+- `state`: `confirmed` (counts), `ignored` (not a cost: e.g. a contract, a reminder), `proposed` (back to open).
+- `amount`, `currency`, `period_from`, `period_to`, `category`, `odometer`; `clear: ["amount" | "odometer" |
+  "category"]` empties a value.
+- Errors: `cost_incomplete` (a confirmed cost needs an amount and a category), `bad_period` (ends before it starts),
+  `bad_category`, `bad_amount` (NaN, Infinity, ≥ 10^12).
+- Do not send `currency: ""` – an empty currency is taken as EUR. Send the ISO code or leave it out.
+- Agree the values with the person before confirming; for many costs, show a table first (document, amount,
+  currency, period, category) and confirm in small batches.
+
+Judgement the code cannot make for you:
+
+- **Annual utility statements**: the cost of the period is the period's total ("Gesamtbetrag" of the
+  Abrechnungszeitraum), not the balance (Nachzahlung / Guthaben) and not the monthly advance (Abschlag). If the
+  advances are documents of the object too, count either the advances or the statement, never both.
+- **Reminders and repeated invoices**: a reminder repeats an invoice – set it `ignored` (fees on it may be a cost
+  of their own if the person wants them).
+- **Credit notes**: confirm with a negative amount (Docs accepts negative costs), in the same category and period.
+- **One bill for two objects**: the document carries both tags and gets a cost row in each object. Split the amount
+  between them as the person says (or mark one `ignored`); never count the full amount in both. For learning the
+  document counts once.
+- **Duplicates**: the same bill twice (scan and mail) gives two rows – confirm one, set the other `ignored`, and
+  tell the person.
+- **VAT**: costs are what was paid (gross) unless the person keeps costs net.
+
+## Costs per year and category
+
+`object_get` → `table` (only `confirmed` costs count):
+
+- `years` (newest first), `categories`, `values` (`{year: {category: amount}}`), `totals` (`{year: amount}`),
+  `per_unit` (per m² for a property with `area`, per 100 km for a vehicle with odometer readings), `km`
+  (`{year: km}`), `currency`, `others`.
+- **Split by days**: a cost whose period spans several years is divided by the days in each year (e.g. 1200 for
+  01.07.2025–30.06.2026 → 2025: 1200 × 184/365 = 604.93, 2026: 595.07). Each part is rounded to cents; the rounding
+  rest goes to the last year, so the parts add up to the amount exactly.
+- **Currencies**: `currency` is the currency most confirmed costs are in; `values`, `totals`, `per_unit`,
+  `this_year` and `last_year` are in it. Costs in another currency are never added to them: `table.others`
+  (`{currency: {year: amount}}`), `this_year_others`, `last_year_others`. A cost without currency counts as the
+  main currency – give each cost its currency.
+- **km per year**: last odometer reading of the year minus the last reading before it (or the year's first reading
+  in the first year). Per 100 km = total ÷ km × 100, only for years with km.
+- `object_list` gives each object's `documents`, `proposed` (costs to confirm), `this_year`, `last_year` (+ others).
+- `object_export`: CSV (`;`, UTF-8) of the table (`detail: false`; with several currencies each total row names its
+  currency, e.g. `total EUR`, `total CHF`, `per m² EUR`) or of every cost with its document (`detail: true`).
+
+## Rights
+
+Who may read the space reads the object; who may write it changes it. `object_delete` (removes the object and its
+cost rows; documents and tag stay) is a proposal for agents. Another space's object answers 404 `object_not_found`.

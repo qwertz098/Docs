@@ -187,6 +187,18 @@ export function AiPage() {
         {jobs.map(j => <JobCard key={j.job + j.source + j.url + j.model + j.agent} job={j} presets={presets} agents={agent} onSaved={state.reload} />)}
         {agent && <AgentCard info={agent} reload={state.reload} />}
       </>}</Load>
+      <SkillCard />
+    </div>
+  )
+}
+
+/** The skill for AI agents (skills/docs): the ZIP for Claude or Claude Code; MCP clients get it as resources and a prompt. */
+function SkillCard() {
+  return (
+    <div className="card col" style={{ gap: 10 }}>
+      <b>{t('aiSkill')}</b>
+      <p className="small muted" style={{ margin: 0 }}>{t('aiSkillHint')}</p>
+      <div className="row"><a className="btn" href="/api/v1/agent/skill.zip" download>⤓ {t('aiSkillDownload')}</a></div>
     </div>
   )
 }
