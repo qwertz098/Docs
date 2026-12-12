@@ -17,6 +17,7 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
 
 Monta una condivisione NAS con `uid=10001`. Le cartelle di importazione devono solo essere leggibili.
+
 ## App desktop
 
 Per Windows, Linux e macOS c’è anche un’[app desktop](/help/desktop) con cartella sorvegliata, *Invia a › Docs*, scanner e icona nell’area di notifica. Al primo avvio scegli:

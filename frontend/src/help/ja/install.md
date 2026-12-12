@@ -17,6 +17,7 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
 
 NAS の共有フォルダーは `uid=10001` でマウントしてください。取り込み用フォルダーは読み取りできれば十分です。
+
 ## デスクトップアプリ
 
 Windows、Linux、macOS 用に、監視フォルダー、*送る › Docs*、スキャナー、通知領域のアイコンを備えた[デスクトップアプリ](/help/desktop)もあります。最初の起動時に選びます:

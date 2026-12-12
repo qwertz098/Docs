@@ -10,6 +10,10 @@ Der Stapel ist der Eingang: jedes neue Dokument, noch nicht abgelegt. Docs liest
 - Beim Ablegen werden nur sicher gefundene Angaben übernommen; Vorschläge mit „bitte prüfen“ bleiben offen, bis du sie übernimmst.
 - Am Telefon die Karte mit dem Finger wischen: nach rechts = ablegen, nach links = später. Der Papierkorb ist der Knopf auf der Karte; mit der Maus wird nicht gewischt.
 
+## Warum diese Vorschläge?
+
+Unter den Vorschlägen nennt *Warum diese Vorschläge?* für jeden, woher er kommt: seine **Zuordnungsregel**, sein **Name** im Text oder die **Wörter, die Docs in diesem Bereich gelernt hat** – mit *Anzeigen*, das den Eintrag unter [Einstellungen › Gelerntes](/settings/learned) öffnet, wo du ihn löschen kannst. Siehe [Was Docs gelernt hat](/help/learned).
+
 ## Angaben ändern
 
 Ein Tippen auf eine Angabe (Betrag, Fälligkeit, Art, Partner …) übernimmt den Vorschlag; ein zweites Tippen oder der Stift ✎ öffnet sie zum Bearbeiten. ↵ oder Verlassen des Feldes speichert, Esc bricht ab. Geänderte Werte tragen „✎ von dir“.

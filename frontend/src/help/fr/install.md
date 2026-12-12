@@ -17,6 +17,7 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
 
 Montez un partage NAS avec `uid=10001`. Les dossiers d’import doivent seulement être lisibles.
+
 ## Application de bureau
 
 Pour Windows, Linux et macOS il existe aussi une [application de bureau](/help/desktop) avec dossier surveillé, *Envoyer vers › Docs*, scanner et icône dans la zone de notification. Au premier démarrage, vous choisissez :

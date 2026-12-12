@@ -8,6 +8,9 @@ Chaque personne a un **espace personnel** ; les **entités** (foyer, entreprise
 - **Avec connexion** (`DOCS_AUTH=local`) : chaque personne a un identifiant et un mot de passe (au moins 10 caractères) et se connecte sur la carte de connexion de Docs. `DOCS_ADMIN_LOGIN` et `DOCS_ADMIN_PASSWORD` dans `.env` créent le premier administrateur (une seule fois ; changez ensuite le mot de passe dans Docs). La connexion ne fonctionne qu’en **https** ([Accessible de l’extérieur](/help/reach)).
 - **Depuis Internet** (`DOCS_AUTH_PROXY=authelia`) : les mêmes comptes se connectent sur la page d’Authelia, avec un second facteur. Avec `external` (par exemple Authentik), les personnes viennent de ce service.
 - Après quelques mauvais mots de passe pour un identifiant depuis une adresse (ou beaucoup depuis une adresse), chaque nouvel essai depuis celle-ci attend plus longtemps, jusqu’à 15 minutes ; depuis une autre adresse le compte fonctionne toujours, personne ne peut donc le bloquer. Cela survit à un redémarrage.
+- **Applications et outils d’IA :** l’application de bureau (mode serveur) reçoit une **clé d’appareil** une fois que vous l’avez confirmée – elle peut seulement déposer des fichiers dans votre espace personnel. Les outils d’IA accèdent à Docs via MCP avec une clé qui a vos droits ; les modifications d’un agent ne sont que des propositions. Le Docs propre à l’application de bureau (*Seulement cet ordinateur*) exige sa clé d’installation à chaque requête. Voir [Application de bureau](/help/desktop) et [IA](/help/ai).
+
+![Voies de connexion : carte de connexion, service de connexion, clé d’appareil, clé d’installation, clé MCP](/help/signin-paths.png)
 
 ## Mot de passe et sessions
 
@@ -22,7 +25,7 @@ Chaque personne a un **espace personnel** ; les **entités** (foyer, entreprise
 
 ## Administration
 
-Les administrateurs voient le groupe **Administration** dans les paramètres : [Personnes](/settings/people) (créer, administrateur, actif, réinitialiser le mot de passe), [IA](/settings/ai), [Sauvegardes](/settings/backup), [Import](/settings/import), [Quarantaine](/settings/quarantine) et **Codes bancaires**. Ils reçoivent les messages sur les sauvegardes et l’intégrité. Il reste toujours au moins un administrateur actif.
+Les administrateurs voient le groupe **Administration** dans les paramètres : [Personnes](/settings/people) (créer, administrateur, actif, réinitialiser le mot de passe), [IA](/settings/ai), [Sauvegardes](/settings/backup), [Import](/settings/import), [Quarantaine](/settings/quarantine), [Codes bancaires](/settings/bank-codes) et [Langues de la reconnaissance de texte](/settings/ocr-languages). Ils reçoivent les messages sur les sauvegardes et l’intégrité. Il reste toujours au moins un administrateur actif.
 
 Avec plus d’une personne, seuls les administrateurs créent, modifient et suppriment les **étiquettes, correspondants, types de documents et automatisations** communs ; tout le monde les utilise. Le journal ne montre à chacun que les entrées des documents et espaces qu’il peut lire.
 

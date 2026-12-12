@@ -12,6 +12,16 @@ Principio: **aprire il meno possibile.** Ogni porta viene pubblicata solo sull'i
 | `exposed-caddy.env` | 443 app con Authelia | ovunque |
 | `exposed-npm.env` | 443 app con Authelia | ovunque |
 
+## Come si collegano le parti
+
+L’immagine qui sopra, dall’esterno verso l’interno:
+
+- **Porte:** ognuna ha il suo indirizzo in `.env`: 443 (e 80) per i siti pubblici del proxy, 8443 per il sito della rete di casa sull’indirizzo LAN, 25 per il ricevitore di posta. La porta propria dell’app (8090) e la porta di invio (8091) restano su `127.0.0.1`.
+- **Reverse proxy:** Caddy o Nginx Proxy Manager riceve l’https e lo passa a Docs – per l’app pubblica solo dopo il sì di Authelia, insieme al segreto condiviso `DOCS_PROXY_SECRET`.
+- **Docs** serve l’app, l’API, MCP per gli strumenti di IA e i caricamenti dell’app desktop. La porta di invio e il ricevitore di posta non hanno rete verso Docs: consegnano i file tramite un socket Unix che accetta solo invii. Il container dell’agente raggiunge Docs allo stesso modo, tramite un proprio socket e con una chiave di breve durata.
+- **All’interno:** la sandbox, l’antivirus e il lettore IA stanno in una rete senza internet; solo Docs raggiunge il database. I servizi fuori dalla tua rete (fornitori di IA, Microsoft 365, WebDAV, caselle di posta) vengono usati solo dove li configuri.
+- Ogni impostazione è una riga in `.env`; l’elenco completo è in `.env.example` e nel README.
+
 ## Nella rete di casa (Caddy)
 
 Docs fa accedere solo via **https**; via http semplice verso il server risponde "https richiesto". Caddy (profilo `caddy`) dà alla rete di casa un indirizzo proprio:

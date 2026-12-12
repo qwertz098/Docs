@@ -8,6 +8,9 @@ Ogni persona ha uno **spazio personale**; le **entità** (famiglia, azienda) han
 - **Con accesso** (`DOCS_AUTH=local`): ogni persona ha un nome utente e una password (almeno 10 caratteri) e accede dalla scheda di accesso di Docs. `DOCS_ADMIN_LOGIN` e `DOCS_ADMIN_PASSWORD` nel `.env` creano il primo amministratore (una volta sola; poi cambia la password in Docs). L'accesso funziona solo via **https** ([Raggiungibile da fuori](/help/reach)).
 - **Da internet** (`DOCS_AUTH_PROXY=authelia`): gli stessi account accedono sulla pagina di Authelia, con un secondo fattore. Con `external` (ad esempio Authentik) le persone vengono da quel servizio.
 - Dopo alcune password sbagliate per un nome utente da un indirizzo (o molte da un indirizzo) ogni nuovo tentativo da lì attende di più, fino a 15 minuti; da un altro indirizzo l’account funziona ancora, quindi nessuno può bloccarlo. Questo resiste a un riavvio.
+- **App e strumenti di IA:** l’app desktop (modalità server) riceve una **chiave del dispositivo** dopo la tua conferma – può solo caricare file nel tuo spazio personale. Gli strumenti di IA raggiungono Docs tramite MCP con una chiave che ha i tuoi permessi; le modifiche di un agente sono solo proposte. Il Docs proprio dell’app desktop (*Solo questo computer*) richiede la sua chiave di installazione a ogni richiesta. Vedi [App desktop](/help/desktop) e [IA](/help/ai).
+
+![Modi di accesso: scheda di accesso, servizio di accesso, chiave del dispositivo, chiave di installazione, chiave MCP](/help/signin-paths.png)
 
 ## Password e sessioni
 
@@ -22,7 +25,7 @@ Ogni persona ha uno **spazio personale**; le **entità** (famiglia, azienda) han
 
 ## Amministrazione
 
-Gli amministratori vedono il gruppo **Amministrazione** nelle Impostazioni: [Persone](/settings/people) (creare, amministratore, attivo, reimpostare la password), [IA](/settings/ai), [Backup](/settings/backup), [Importazione](/settings/import), [Quarantena](/settings/quarantine) e **Codici bancari**. Ricevono i messaggi su backup e integrità. Resta sempre almeno un amministratore attivo.
+Gli amministratori vedono il gruppo **Amministrazione** nelle Impostazioni: [Persone](/settings/people) (creare, amministratore, attivo, reimpostare la password), [IA](/settings/ai), [Backup](/settings/backup), [Importazione](/settings/import), [Quarantena](/settings/quarantine), [Codici bancari](/settings/bank-codes) e [Lingue del riconoscimento testo](/settings/ocr-languages). Ricevono i messaggi su backup e integrità. Resta sempre almeno un amministratore attivo.
 
 Con più di una persona solo gli amministratori creano, modificano ed eliminano **tag, corrispondenti, tipi di documento e flussi di lavoro** comuni; tutti li usano. Il registro mostra a ciascuno solo le voci di documenti e spazi che può leggere.
 

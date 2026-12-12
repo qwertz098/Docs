@@ -1,12 +1,13 @@
 # KI und Agent (Abo)
 
-Unter [Einstellungen › KI](/settings/ai) wählst du je Aufgabe einen Dienst: **Vorschläge, Fragen, Texterkennung, semantische Suche**.
+Unter [Einstellungen › KI](/settings/ai) wählst du je Aufgabe einen Dienst: **Vorschläge, Fragen, Antworten auf Schreiben, Texterkennung, semantische Suche**.
 
 - Lokal (Compose), Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter oder eigener Dienst.
 - **Agent (Abo):** Claude Code, Codex oder OpenCode mit deinem Abo statt API-Schlüssel. Installieren und anmelden direkt in den Einstellungen (Terminal mit klickbarem Link). Der Agent bekommt keine Shell und keine Dateien; mit den Werkzeugen von Docs arbeitet er als die fragende Person, sieht nur, was sie sehen darf, und ändert nur per Vorschlag. Ein Abo ist persönlich.
 - **Was der Agent darf und was nicht:** Er darf antworten, Seitenbilder für die Texterkennung lesen und – mit eingeschalteten Werkzeugen von Docs – Docs als die fragende Person durchsuchen, lesen und Vorschläge machen. Er darf keine Befehle ausführen, keine Dateien lesen, schreiben oder ändern, nichts aus dem Web abrufen oder dort suchen und keine eigenen Unteragenten starten. Claude Code bekommt das für jede Sitzung mit; für Codex und OpenCode schreibt Docs vor jedem Start feste Einstellungen in ihr Home-Verzeichnis (Änderungen dort werden überschrieben), hält Codex schreibgeschützt und lehnt jede Berechtigungsanfrage ab, die nicht den eigenen Werkzeugen von Docs gilt. Im Agent-Container hat Codex zusätzlich eine geschützte Richtliniendatei, die nur den schreibgeschützten Modus erlaubt. Codex zeigt dem Modell sein Werkzeug zum Bearbeiten von Dateien weiterhin, aber jede Änderung braucht eine Berechtigung, die Docs ablehnt. Wo Docs die Einschränkung nicht bestätigen kann – eine nicht geprüfte Version, ein noch angebotenes Werkzeug, ein eigener Agent-Befehl –, zeigt Einstellungen › KI eine Warnung.
 - **Eigener Container:** Mit Compose läuft der Agent im Container `agent` (Profil `agent` in `COMPOSE_PROFILES` aufnehmen), ohne die Daten, die Datenbank und die `.env` von Docs. Docs startet dort nur die festen Befehle (Ausführen, Installieren, Anmelden, Abmelden, Status); mit eingeschalteten Werkzeugen erreicht der Agent Docs nur mit einem kurzlebigen Token. Ohne Compose (zum Ausprobieren, Windows) läuft er im Docs-Prozess neben dessen Daten – die Einstellungsseite sagt das.
 - Dienste außerhalb deines Netzes laufen erst, wenn du bestätigst, dass Dokumentinhalte dorthin gehen.
+
 ## KI-Werkzeuge auf diesem Rechner (Desktop-App)
 
 Das eigene Docs der Desktop-App bringt keine KI-Modelle mit: Zur Wahl stehen die äußeren Anbieter, ein eigener Dienst (ein selbst betriebenes Ollama oder LM Studio, als *eigener Dienst*) und die Agenten mit deinem Abo – die Compose-Dienste werden dort nicht angeboten.

@@ -10,6 +10,10 @@ The stack is the way in: every new document that is not filed yet. Docs reads th
 - Filing takes only the values found for sure; suggestions marked "please check" stay open until you take them.
 - On the phone swipe the card with a finger: right = file, left = later. The trash is the button on the card; a mouse does not swipe.
 
+## Why these suggestions?
+
+Below the suggestions, *Why these suggestions?* names for each one where it comes from: its **matching rule**, its **name** in the text, or the **words Docs learned** in this space – with *Show*, which opens the entry under [Settings › Learned](/settings/learned), where you can delete it. See [What Docs learned](/help/learned).
+
 ## Changing values
 
 A tap on a value (amount, due date, type, correspondent …) takes the suggestion; a second tap or the pencil ✎ opens it for editing. ↵ or leaving the field saves, Esc cancels. Changed values carry "✎ by you".

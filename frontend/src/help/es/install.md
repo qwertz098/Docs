@@ -17,6 +17,7 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
 
 Monta un recurso compartido de NAS con `uid=10001`. Las carpetas de importación solo tienen que ser legibles.
+
 ## Aplicación de escritorio
 
 Para Windows, Linux y macOS hay también una [aplicación de escritorio](/help/desktop) con carpeta vigilada, *Enviar a › Docs*, escáner e icono en el área de notificación. En el primer inicio eliges:

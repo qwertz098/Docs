@@ -12,6 +12,16 @@ Grundsatz: **so wenig wie möglich offen.** Jeder Port wird nur auf der Adresse 
 | `exposed-caddy.env` | 443 App mit Authelia | überall |
 | `exposed-npm.env` | 443 App mit Authelia | überall |
 
+## Wie die Teile zusammenhängen
+
+Das Bild oben, von außen nach innen:
+
+- **Ports:** Jeder hat seine eigene Adresse in der `.env`: 443 (und 80) für die öffentlichen Seiten des Proxys, 8443 für die Heimnetz-Seite auf der LAN-Adresse, 25 für den Mail-Empfänger. Der eigene Port der App (8090) und der Einwurf-Port (8091) bleiben auf `127.0.0.1`.
+- **Reverse Proxy:** Caddy oder Nginx Proxy Manager nimmt https an und reicht an Docs weiter – für die öffentliche App erst, wenn Authelia ja gesagt hat, zusammen mit dem gemeinsamen Geheimnis `DOCS_PROXY_SECRET`.
+- **Docs** liefert die App, die API, MCP für KI-Werkzeuge und die Uploads der Desktop-App. Einwurf-Port und Mail-Empfänger haben kein Netz zu Docs: Sie geben Dateien über einen Unix-Socket ab, der nur Einwürfe annimmt. Der Agent-Container erreicht Docs genauso, über einen eigenen Socket und mit einem kurzlebigen Schlüssel.
+- **Innen:** Sandbox, Virenscanner und KI-Leser sitzen in einem Netz ohne Internet; nur Docs erreicht die Datenbank. Dienste außerhalb deines Netzes (KI-Anbieter, Microsoft 365, WebDAV, Postfächer) werden nur benutzt, wo du sie einrichtest.
+- Jeder Schalter ist eine Zeile in der `.env`; die vollständige Liste steht in `.env.example` und im README.
+
 ## Im Heimnetz (Caddy)
 
 Docs meldet nur über **https** an; über reines http zum Server antwortet es „https erforderlich“. Caddy (Profil `caddy`) gibt dem Heimnetz eine eigene Adresse:

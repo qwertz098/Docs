@@ -8,6 +8,9 @@ Jede Person hat einen **persönlichen Bereich**; **Entitäten** (Haushalt, Firma
 - **Mit Anmeldung** (`DOCS_AUTH=local`): jede Person hat Benutzername und Passwort (mindestens 10 Zeichen) und meldet sich an der Anmeldekarte von Docs an. Den ersten Administrator legen `DOCS_ADMIN_LOGIN` und `DOCS_ADMIN_PASSWORD` in der `.env` an (einmalig; danach das Passwort in Docs ändern). Angemeldet wird nur über **https** ([Von außen erreichbar](/help/reach)).
 - **Aus dem Internet** (`DOCS_AUTH_PROXY=authelia`): dieselben Konten melden sich auf Authelias Seite an, mit zweitem Faktor. Mit `external` (z. B. Authentik) kommen die Personen aus diesem Dienst.
 - Nach einigen falschen Passwörtern für einen Benutzernamen von einer Adresse (oder vielen von einer Adresse) wartet jeder weitere Versuch von dort länger, bis zu 15 Minuten; von einer anderen Adresse geht das Konto weiter, so kann es niemand sperren. Das überdauert einen Neustart.
+- **Apps und KI-Werkzeuge:** Die Desktop-App (Server-Modus) bekommt nach deiner Bestätigung einen **Geräte-Schlüssel** – sie darf nur Dateien in deinen persönlichen Bereich hochladen. KI-Werkzeuge erreichen Docs über MCP mit einem Schlüssel, der deine Rechte hat; Änderungen eines Agenten sind nur Vorschläge. Das eigene Docs der Desktop-App (*Nur dieser Rechner*) verlangt bei jeder Anfrage seinen Installations-Schlüssel. Siehe [Desktop-App](/help/desktop) und [KI](/help/ai).
+
+![Wege der Anmeldung: Login-Karte, Anmeldedienst, Geräte-Schlüssel, Installations-Schlüssel, MCP-Schlüssel](/help/signin-paths.png)
 
 ## Passwort und Sitzungen
 
@@ -22,7 +25,7 @@ Jede Person hat einen **persönlichen Bereich**; **Entitäten** (Haushalt, Firma
 
 ## Administration
 
-Administratoren sehen in den Einstellungen die Gruppe **Administration**: [Personen](/settings/people) (anlegen, Administrator, aktiv, Passwort zurücksetzen), [KI](/settings/ai), [Sicherung](/settings/backup), [Import](/settings/import), [Quarantäne](/settings/quarantine) und **Bankleitzahlen**. Sie bekommen die Meldungen zu Sicherung und Integrität. Mindestens ein aktiver Administrator bleibt immer.
+Administratoren sehen in den Einstellungen die Gruppe **Administration**: [Personen](/settings/people) (anlegen, Administrator, aktiv, Passwort zurücksetzen), [KI](/settings/ai), [Sicherung](/settings/backup), [Import](/settings/import), [Quarantäne](/settings/quarantine), [Bankleitzahlen](/settings/bank-codes) und [Sprachen der Texterkennung](/settings/ocr-languages). Sie bekommen die Meldungen zu Sicherung und Integrität. Mindestens ein aktiver Administrator bleibt immer.
 
 Bei mehr als einer Person legen nur Administratoren gemeinsame **Schlagworte, Kommunikationspartner, Dokumentarten und Abläufe** an, ändern und löschen sie; alle nutzen sie. Das Protokoll zeigt jeder Person nur Einträge zu Dokumenten und Bereichen, die sie lesen darf.
 

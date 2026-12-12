@@ -10,6 +10,10 @@ La bandeja es la entrada: cada documento nuevo que aún no está archivado. Docs
 - Al archivar solo se toman los valores encontrados con seguridad; las sugerencias «revísalo» quedan abiertas hasta que las aceptes.
 - En el móvil desliza la tarjeta con el dedo: a la derecha = archivar, a la izquierda = más tarde. La papelera es el botón de la tarjeta; con el ratón no se desliza.
 
+## ¿Por qué estas sugerencias?
+
+Debajo de las sugerencias, *¿Por qué estas sugerencias?* indica para cada una de dónde viene: su **regla de asignación**, su **nombre** en el texto o las **palabras que Docs aprendió** en este espacio – con *Mostrar*, que abre la entrada en [Ajustes › Aprendido](/settings/learned), donde puedes borrarla. Consulta [Lo que Docs aprendió](/help/learned).
+
 ## Cambiar valores
 
 Un toque en un valor (importe, vencimiento, tipo, remitente…) acepta la sugerencia; un segundo toque o el lápiz ✎ lo abre para editarlo. ↵ o salir del campo guarda, Esc cancela. Los valores cambiados llevan «✎ por ti».

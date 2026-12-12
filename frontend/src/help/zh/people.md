@@ -8,6 +8,9 @@
 - **需要登录**（`DOCS_AUTH=local`）：每个人都有用户名和密码（至少 10 个字符），并在 Docs 的登录卡片上登录。`.env` 中的 `DOCS_ADMIN_LOGIN` 和 `DOCS_ADMIN_PASSWORD` 会创建第一个管理员（只创建一次；之后请在 Docs 中修改密码）。只能通过 **https** 登录（[从外部访问](/help/reach)）。
 - **从互联网**（`DOCS_AUTH_PROXY=authelia`）：同样的账户在 Authelia 页面上登录，并使用第二验证因素。使用 `external`（例如 Authentik）时，人员来自该服务。
 - 某个用户名从同一地址输错几次密码后（或同一地址输错很多次），从该地址的每次再尝试都要等待更久，最多 15 分钟；从其他地址账户仍可使用，因此没人能锁定它。重启后依然有效。
+- **应用和 AI 工具：** 桌面应用（服务器模式）在你确认后获得一个**设备密钥**——它只能把文件上传到你的个人空间。AI 工具通过 MCP 使用具有你权限的密钥访问 Docs；代理所做的更改只是提议。桌面应用自带的 Docs（*仅此电脑*）对每个请求都要求其安装密钥。参见 [桌面应用](/help/desktop) 和 [AI](/help/ai)。
+
+![登录方式：登录卡片、登录服务、设备密钥、安装密钥、MCP 密钥](/help/signin-paths.png)
 
 ## 密码和会话
 
@@ -22,7 +25,7 @@
 
 ## 管理
 
-管理员会在设置中看到**管理**分组：[人员](/settings/people)（创建、管理员、启用、重置密码）、[AI](/settings/ai)、[备份](/settings/backup)、[导入](/settings/import)、[隔离区](/settings/quarantine) 和**银行代码**。他们会收到有关备份和完整性的消息。始终至少保留一名启用的管理员。
+管理员会在设置中看到**管理**分组：[人员](/settings/people)（创建、管理员、启用、重置密码）、[AI](/settings/ai)、[备份](/settings/backup)、[导入](/settings/import)、[隔离区](/settings/quarantine)、[银行代码](/settings/bank-codes) 和 [文字识别语言](/settings/ocr-languages)。他们会收到有关备份和完整性的消息。始终至少保留一名启用的管理员。
 
 有多于一人时，只有管理员可以创建、修改和删除共享的**标签、往来方、文档类型和工作流**；所有人都可以使用它们。日志只向每个人显示其有权阅读的文档和空间的条目。
 

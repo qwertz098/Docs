@@ -8,6 +8,9 @@ Cada persona tiene un **espacio personal**; las **entidades** (hogar, empresa) t
 - **Con inicio de sesión** (`DOCS_AUTH=local`): cada persona tiene un usuario y una contraseña (al menos 10 caracteres) e inicia sesión en la tarjeta de inicio de sesión de Docs. `DOCS_ADMIN_LOGIN` y `DOCS_ADMIN_PASSWORD` en `.env` crean el primer administrador (una sola vez; después cambia la contraseña en Docs). El inicio de sesión solo funciona por **https** ([Accesible desde fuera](/help/reach)).
 - **Desde internet** (`DOCS_AUTH_PROXY=authelia`): las mismas cuentas inician sesión en la página de Authelia, con un segundo factor. Con `external` (por ejemplo Authentik), las personas vienen de ese servicio.
 - Tras unas cuantas contraseñas erróneas para un usuario desde una dirección (o muchas desde una dirección), cada nuevo intento desde allí espera más, hasta 15 minutos; desde otra dirección la cuenta sigue funcionando, así que nadie puede bloquearla. Esto sobrevive a un reinicio.
+- **Aplicaciones y herramientas de IA:** la aplicación de escritorio (modo servidor) recibe una **clave de dispositivo** cuando la confirmas – solo puede subir archivos a tu espacio personal. Las herramientas de IA llegan a Docs por MCP con una clave que tiene tus permisos; los cambios de un agente son solo propuestas. El Docs propio de la aplicación de escritorio (*Solo este equipo*) exige su clave de instalación en cada petición. Consulta [Aplicación de escritorio](/help/desktop) e [IA](/help/ai).
+
+![Formas de iniciar sesión: tarjeta de inicio, servicio de inicio de sesión, clave de dispositivo, clave de instalación, clave MCP](/help/signin-paths.png)
 
 ## Contraseña y sesiones
 
@@ -22,7 +25,7 @@ Cada persona tiene un **espacio personal**; las **entidades** (hogar, empresa) t
 
 ## Administración
 
-Los administradores ven el grupo **Administración** en los ajustes: [Personas](/settings/people) (crear, administrador, activa, restablecer contraseña), [IA](/settings/ai), [Copias de seguridad](/settings/backup), [Importar](/settings/import), [Cuarentena](/settings/quarantine) y **Códigos bancarios**. Reciben los avisos sobre copias de seguridad e integridad. Siempre queda al menos un administrador activo.
+Los administradores ven el grupo **Administración** en los ajustes: [Personas](/settings/people) (crear, administrador, activa, restablecer contraseña), [IA](/settings/ai), [Copias de seguridad](/settings/backup), [Importar](/settings/import), [Cuarentena](/settings/quarantine), [Códigos bancarios](/settings/bank-codes) e [Idiomas del reconocimiento de texto](/settings/ocr-languages). Reciben los avisos sobre copias de seguridad e integridad. Siempre queda al menos un administrador activo.
 
 Con más de una persona, solo los administradores crean, cambian y eliminan las **etiquetas, remitentes, tipos de documento y flujos de trabajo** compartidos; todos los usan. El registro muestra a cada persona solo las entradas de documentos y espacios que puede leer.
 

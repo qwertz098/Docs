@@ -10,6 +10,10 @@ La pila è l'ingresso: ogni nuovo documento non ancora archiviato. Docs legge il
 - Archiviando si prendono solo i valori trovati con certezza; i suggerimenti «da verificare» restano aperti finché non li prendi.
 - Sul telefono scorri la scheda con il dito: a destra = archivia, a sinistra = dopo. Il cestino è il pulsante sulla scheda; con il mouse non si scorre.
 
+## Perché questi suggerimenti?
+
+Sotto i suggerimenti, *Perché questi suggerimenti?* indica per ciascuno da dove viene: la sua **regola di assegnazione**, il suo **nome** nel testo o le **parole che Docs ha appreso** in questo spazio – con *Mostra*, che apre la voce in [Impostazioni › Appreso](/settings/learned), dove puoi eliminarla. Vedi [Ciò che Docs ha appreso](/help/learned).
+
 ## Modificare i valori
 
 Un tocco su un valore (importo, scadenza, tipo, corrispondente …) prende il suggerimento; un secondo tocco o la matita ✎ lo apre per la modifica. ↵ o uscire dal campo salva, Esc annulla. I valori modificati portano "✎ da te".

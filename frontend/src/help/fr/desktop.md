@@ -5,6 +5,8 @@ L’application de bureau pour **Windows, Linux et macOS** affiche Docs dans sa 
 - **Se connecter à un serveur Docs :** Docs tourne sur un serveur, un NAS ou dans votre entreprise ; l’application est un client. Choisissez-le si Docs est déjà installé quelque part ou si plusieurs personnes l’utilisent.
 - **Seulement cet ordinateur :** l’application démarre son propre Docs en arrière-plan – pas de serveur, pas de Docker, pas de connexion. Les documents restent dans votre dossier utilisateur. Choisissez-le pour essayer Docs ou si vous êtes seul à l’utiliser sur ce PC. Voir [Passer à un serveur](/help/desktop#passer-a-un-serveur).
 
+![Les deux modes de l’application de bureau : connectée à un serveur Docs, ou seulement cet ordinateur](/help/desktop-modes.png)
+
 ## Profils
 
 Chaque compte de l’ordinateur a ses propres réglages. Si plusieurs personnes partagent un compte, ajoutez un **profil** par personne : chacun a sa propre adresse Docs, sa propre connexion et son propre dossier surveillé. Les profils se changent dans la fenêtre et dans la zone de notification ; un fichier du dossier d’un profil ne va jamais que dans le Docs de cette personne.

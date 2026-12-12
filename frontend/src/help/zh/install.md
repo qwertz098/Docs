@@ -17,6 +17,7 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 ```
 
 NAS 共享请用 `uid=10001` 挂载。导入文件夹只需可读。
+
 ## 桌面应用
 
 适用于 Windows、Linux 和 macOS 的[桌面应用](/help/desktop)提供监视文件夹、*发送到 › Docs*、扫描仪和通知区域图标。首次启动时选择：

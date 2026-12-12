@@ -10,6 +10,10 @@ La pile est la porte d’entrée : chaque nouveau document qui n’est pas enco
 - Le classement ne prend que les valeurs trouvées avec certitude ; les suggestions « à vérifier » restent ouvertes jusqu’à ce que vous les preniez.
 - Sur le téléphone, faites glisser la carte du doigt : vers la droite = classer, vers la gauche = plus tard. La corbeille est le bouton de la carte ; la souris ne fait pas glisser.
 
+## Pourquoi ces suggestions ?
+
+Sous les suggestions, *Pourquoi ces suggestions ?* indique pour chacune son origine : sa **règle de correspondance**, son **nom** dans le texte ou les **mots que Docs a appris** dans cet espace – avec *Afficher*, qui ouvre l’entrée dans [Paramètres › Appris](/settings/learned), où vous pouvez la supprimer. Voir [Ce que Docs a appris](/help/learned).
+
 ## Modifier les valeurs
 
 Un appui sur une valeur (montant, échéance, type, correspondant …) prend la suggestion ; un second appui ou le crayon ✎ l’ouvre pour la modifier. ↵ ou quitter le champ enregistre, Échap annule. Les valeurs modifiées portent « ✎ par vous ».

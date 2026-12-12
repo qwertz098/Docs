@@ -5,6 +5,8 @@ L’app desktop per **Windows, Linux e macOS** mostra Docs in una finestra propr
 - **Collegarsi a un server Docs:** Docs gira su un server, un NAS o nella tua azienda; l’app è un client. Sceglila se Docs è già installato da qualche parte o lo usano più persone.
 - **Solo questo computer:** l’app avvia il proprio Docs in background – niente server, niente Docker, nessun accesso. I documenti restano nella tua cartella utente. Sceglila per provare Docs o se solo tu lo usi su questo PC. Vedi [Passare a un server](/help/desktop#passare-a-un-server).
 
+![Le due modalità dell’app desktop: collegata a un server Docs o solo questo computer](/help/desktop-modes.png)
+
 ## Profili
 
 Ogni account del computer ha le proprie impostazioni. Se più persone condividono un account, aggiungete un **profilo** per persona: ciascuno con il proprio indirizzo di Docs, il proprio collegamento e la propria cartella sorvegliata. I profili si cambiano nella finestra e nell’area di notifica; un file della cartella di un profilo va solo nel Docs di quella persona.

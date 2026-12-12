@@ -8,6 +8,9 @@ Every person has a **personal space**; **entities** (household, company) have me
 - **With sign-in** (`DOCS_AUTH=local`): every person has a login and a password (at least 10 characters) and signs in on Docs' login card. `DOCS_ADMIN_LOGIN` and `DOCS_ADMIN_PASSWORD` in `.env` create the first administrator (once; change the password in Docs afterwards). Sign-in works only over **https** ([Reachable from outside](/help/reach)).
 - **From the internet** (`DOCS_AUTH_PROXY=authelia`): the same accounts sign in on Authelia's page, with a second factor. With `external` (for example Authentik) the people come from that service.
 - After a few wrong passwords for a login from one address (or many from one address) each further attempt there waits longer, up to 15 minutes; from another address the account still works, so nobody can lock it. This survives a restart.
+- **Apps and AI tools:** the desktop app (server mode) gets a **device token** once you confirm it – it may only upload into your personal space. AI tools reach Docs over MCP with a token that has your rights; an agent's changes are only proposals. The desktop app's own Docs (*only this computer*) needs its per-install key for every request. See [Desktop app](/help/desktop) and [AI](/help/ai).
+
+![Ways to sign in: login card, sign-in service, device token, per-install key, MCP token](/help/signin-paths.png)
 
 ## Password and sessions
 
@@ -22,7 +25,7 @@ Every person has a **personal space**; **entities** (household, company) have me
 
 ## Administration
 
-Administrators see the group **Administration** in Settings: [People](/settings/people) (create, administrator, active, reset password), [AI](/settings/ai), [Backup](/settings/backup), [Import](/settings/import), [Quarantine](/settings/quarantine) and **Bank codes**. They get the messages about backups and integrity. At least one active administrator always stays.
+Administrators see the group **Administration** in Settings: [People](/settings/people) (create, administrator, active, reset password), [AI](/settings/ai), [Backup](/settings/backup), [Import](/settings/import), [Quarantine](/settings/quarantine), [Bank codes](/settings/bank-codes) and [Text recognition languages](/settings/ocr-languages). They get the messages about backups and integrity. At least one active administrator always stays.
 
 With more than one person, shared **tags, correspondents, document types and workflows** are created, changed and deleted by administrators only; everyone uses them. The log shows each person only entries for documents and spaces they can read.
 
