@@ -762,14 +762,21 @@ def _inbox_ids(session, user_id: str) -> list[str]:
 def _granted(session, user_id: str, write: bool) -> list[str]:
     """Spaces a person reaches: own personal space, memberships, the groups they are in, the shared inbox (when it is
     visible to them). The effective right is the highest of these; computed on every request, so a change (a member
-    leaving a group) counts at once."""
+    leaving a group) counts at once. A batch (batch.py) keeps them for its run in `session.info["granted"]`: it changes
+    documents, never rights."""
+    cache = session.info.get("granted")
+    if cache is not None and (user_id, write) in cache:
+        return list(cache[(user_id, write)])
     own = select(Space.id).where(Space.kind == "personal", Space.owner_id == user_id)
     mem = select(Membership.space_id).where(Membership.user_id == user_id)
     grp = select(GroupAccess.space_id).join(GroupMember, GroupMember.group_id == GroupAccess.group_id).where(GroupMember.user_id == user_id)
     if write:
         mem = mem.where(Membership.access == "write")
         grp = grp.where(GroupAccess.access == "write")
-    return _uniq([*session.scalars(own), *session.scalars(mem), *session.scalars(grp), *_inbox_ids(session, user_id)])
+    out = _uniq([*session.scalars(own), *session.scalars(mem), *session.scalars(grp), *_inbox_ids(session, user_id)])
+    if cache is not None:
+        cache[(user_id, write)] = list(out)
+    return out
 
 
 def inbox_ids(session) -> list[str]:

@@ -2,6 +2,7 @@
 caller's transaction (audit_now), and the log as a command for the people who may read it."""
 import hashlib
 import json
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from sqlalchemy import event, select, text
@@ -26,12 +27,20 @@ def _serialise_audit(session) -> None:
         session.execute(text("UPDATE audit_log SET id = id WHERE 0"))
 
 
+# The batch (batch.py) a change belongs to: every entry written while it runs carries its id, so the history shows the
+# changes of one batch as a group and document.batch_undo finds them.
+BATCH: ContextVar[dict | None] = ContextVar("docs_batch", default=None)
+
+
 def audit(session, actor: str, action: str, doc_id: str | None, detail: dict | None = None) -> None:
     _serialise_audit(session)
     last = session.scalars(select(m.AuditLog).order_by(m.AuditLog.id.desc()).limit(1)).first()
     prev = last.hash if last else "0" * 64
     at = datetime.now(timezone.utc).replace(microsecond=0)
     detail = detail or {}
+    group = BATCH.get()
+    if group and "batch" not in detail:
+        detail = {**detail, "batch": group["id"], **({"undo": True} if group.get("undo") else {})}
     session.add(m.AuditLog(at=at, actor=actor, action=action, document_id=doc_id, detail=detail, prev_hash=prev,
                            hash=_hash(prev, at, actor, action, doc_id, detail)))
     session.flush()
