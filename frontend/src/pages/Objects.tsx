@@ -13,7 +13,7 @@ import { fmtDate } from '../lib/docs'
 import { editAmount, fmtAmount, parseAmount } from '../lib/format'
 import { saveBlob } from '../lib/http'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
-import { CAT_COLORS, catName, kindName, vsYearBefore } from '../lib/objects'
+import { CAT_COLORS, catName, kindName, vsYearBefore, yearAmounts } from '../lib/objects'
 import { writableSpaces } from '../lib/space'
 import { useMe } from '../lib/session'
 import { toast } from '../lib/toast'
@@ -163,7 +163,7 @@ function CostChart({ d, kind }: { d: ObjDetail; kind?: ObjKind }) {
     <div className="col" style={{ gap: 6 }} role="img" aria-label={t('obChart')}>
       <div className="cost-bars">
         {years.map(y => (
-          <div key={y} className="bar" style={{ height: `${Math.max(2, (tbl.totals[y] ?? 0) / max * 100)}%` }} title={`${y}: ${fmtAmount(tbl.totals[y], tbl.currency)}`}>
+          <div key={y} className="bar" style={{ height: `${Math.max(2, (tbl.totals[y] ?? 0) / max * 100)}%` }} title={`${y}: ${yearAmounts(tbl, y)}`}>
             {tbl.categories.filter(k => tbl.values[y]?.[k]).map(k => (
               <span key={k} style={{ background: color(k), height: `${(tbl.values[y][k] / (tbl.totals[y] || 1)) * 100}%` }} title={`${catName(kind, k)}: ${fmtAmount(tbl.values[y][k], tbl.currency)}`} />
             ))}

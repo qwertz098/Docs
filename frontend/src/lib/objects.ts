@@ -1,7 +1,8 @@
 // Names of object kinds and cost categories: the built-in ones in the app's language (by code or key), the ones an
 // administrator added as they were written.
-import type { ObjCategory, ObjKind } from '../api'
+import type { CostTable, ObjCategory, ObjKind } from '../api'
 import { tMaybe } from '../i18n'
+import { fmtAmount } from './format'
 
 export const kindName = (code?: string | null, name?: string | null) => (code ? tMaybe(`obKind_${code}`) ?? name ?? code : name ?? '')
 
@@ -21,4 +22,12 @@ export function vsYearBefore(totals: Record<string, number>, year: number): stri
   if (now == null || before == null || before === 0) return ''
   const p = Math.round((now - before) / before * 100)
   return `${p > 0 ? '+' : ''}${p} %`
+}
+
+/** A year's costs as shown at its bar in the chart: the total in the main currency plus each other currency's total
+ * ("€1,500.00 + CHF 500.00"), never added up; a year with costs only in another currency names those instead of
+ * showing nothing. */
+export function yearAmounts(tbl: Pick<CostTable, 'totals' | 'currency' | 'others'>, year: number): string {
+  return [fmtAmount(tbl.totals[year], tbl.currency), ...Object.entries(tbl.others ?? {}).map(([c, by]) => fmtAmount(by[year], c))]
+    .filter(Boolean).join(' + ')
 }
