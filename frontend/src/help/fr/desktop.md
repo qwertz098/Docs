@@ -11,15 +11,21 @@ L’application de bureau pour **Windows, Linux et macOS** affiche Docs dans sa 
 
 Chaque compte de l’ordinateur a ses propres réglages. Si plusieurs personnes partagent un compte, ajoutez un **profil** par personne : chacun a sa propre adresse Docs, sa propre connexion et son propre dossier surveillé. Les profils se changent dans la fenêtre et dans la zone de notification ; un fichier du dossier d’un profil ne va jamais que dans le Docs de cette personne.
 
+Les profils séparent connexions et dossiers, mais ne sont **pas une frontière de sécurité** : quiconque utilise ce compte de l’ordinateur peut ouvrir chaque profil ; là où c’est important, donnez à chaque personne son propre compte. Sous macOS 14 et plus récent, chaque profil a son propre stockage du navigateur ; sur un macOS plus ancien, tous en partagent un, donc changer de profil déconnecte l’autre dans sa fenêtre. **Supprimer un profil** efface ses fichiers qui attendent encore dans l’application (Envoyer vers, numérisations pas encore envoyées) et sa connexion dans la fenêtre, et met fin à sa clé dans Docs – plus tard, dès que Docs est joignable, si ce n’est pas possible tout de suite.
+
 ## Connexion
 
 Pour un profil serveur, l’application ouvre Docs ; connectez-vous comme d’habitude. Docs demande alors **Connecter l’application de bureau ?** et affiche un code – l’application affiche le même. Après **Connecter**, l’application reçoit sa propre clé : elle peut **seulement déposer des fichiers dans votre espace personnel**, rien d’autre (ni lire, ni rechercher). Sous [Réglages](/settings) › *Application de bureau* vous voyez vos applications connectées et en retirez une avec **Déconnecter** ; *Se déconnecter partout* et la réinitialisation du mot de passe y mettent fin aussi. La clé est conservée dans le trousseau du système.
 
 Avec un service de connexion en amont (Authelia), seuls les chemins d’envoi de l’application le traversent ; Docs vérifie lui-même la clé. Avec Authentik, ajoutez `^/api/v1/device/(claim|me|upload|disconnect)$` aux chemins sans authentification.
 
+Une clé inutilisée pendant un an prend fin d’elle-même ; chaque envoi la prolonge. Les administrateurs y voient les applications de bureau de chaque personne et peuvent déconnecter n’importe laquelle. Reconnecter un profil met fin à son ancienne clé. Une adresse en `http://` hors de cet ordinateur et de votre réseau domestique n’est acceptée qu’après un avertissement clair : documents et clé passeraient en clair sur le réseau – utilisez `https://`.
+
 ## Dossier surveillé
 
 Chaque profil propose `Documents/Docs/<nom>` ; vous pouvez en choisir un autre. Les nouveaux fichiers qui y arrivent vont dans Docs, **les sous-dossiers deviennent des étiquettes**. Ensuite un fichier passe dans le sous-dossier **Envoyé** (dans la langue du moment de la création) ; les fichiers refusés dans **Docs-abgelehnt**. Un fichier encore en cours d’écriture n’est pris que lorsqu’il ne change plus. **Hors ligne**, les fichiers attendent simplement et partent plus tard. La zone de notification met les dossiers surveillés en pause.
+
+Un fichier ne va dans **Docs-abgelehnt** que si Docs lui-même le refuse (un type qu’il n’accepte pas, trop volumineux) ; une erreur d’un proxy en amont ou une mauvaise adresse laisse le fichier en attente. Un fichier illisible (ouvert par un autre programme) est ignoré et signalé, les autres continuent. Un fichier modifié pendant l’envoi reste dans le dossier et repart une fois stable ; un fichier que Docs a déjà n’est jamais envoyé deux fois.
 
 ## Envoyer vers et Ouvrir avec
 
@@ -46,6 +52,8 @@ Docs tourne sur `http://127.0.0.1:<port>` et ne répond qu’à cet ordinateur. 
 - **Outils d’IA** sur cet ordinateur (Claude Code, Claude Desktop, autres clients MCP) : voir [IA](/help/ai).
 - Journaux : *Cet ordinateur › Ouvrir les journaux*. Si Docs s’arrête de façon inattendue, l’application le redémarre.
 
+- **Sécurité :** l’application ne parle qu’à son propre Docs – elle vérifie une preuve avant de remettre sa clé ou un fichier – et garde le dossier des données lisible uniquement par votre compte. Un Docs resté actif après un plantage de l’application est arrêté au démarrage suivant ; deux ne travaillent jamais sur les mêmes données.
+
 ## Passer à un serveur
 
 Il n’y a aucune synchronisation entre les deux modes. Pour déménager :
@@ -56,4 +64,4 @@ Il n’y a aucune synchronisation entre les deux modes. Pour déménager :
 
 ## Installation
 
-Les programmes d’installation pour Windows (`.exe`), Linux (`.deb`, `.rpm`, AppImage) et macOS (`.dmg`, Apple silicon et Intel) se trouvent sur la page des versions. Ils ne sont pas encore signés : Windows SmartScreen demande une fois (*Informations complémentaires › Exécuter quand même*) ; sur macOS, ouvrez l’application la première fois par clic droit › **Ouvrir** (ou *Réglages Système › Confidentialité et sécurité › Ouvrir quand même*).
+Les programmes d’installation pour Windows (`.exe`), Linux (`.deb`, `.rpm` ; ils utilisent WebKitGTK et GTK du système, pas d’AppImage) et macOS (`.dmg`, Apple silicon et Intel) se trouvent sur la page des versions. Ils ne sont pas encore signés : Windows SmartScreen demande une fois (*Informations complémentaires › Exécuter quand même*) ; sur macOS, ouvrez l’application la première fois par clic droit › **Ouvrir** (ou *Réglages Système › Confidentialité et sécurité › Ouvrir quand même*).

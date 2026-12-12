@@ -15,7 +15,7 @@ En una carta, **Responder** redacta un borrador de respuesta.
 1. Docs lee la carta: quién la envió (su dirección), las referencias (número de cliente, número de factura, número de contrato, su referencia, fecha de la carta), lo que pide la carta, un plazo y el idioma. Todo se puede corregir.
 2. Pregunta lo que no puede saber: de acuerdo u oposición (y por qué), qué fecha propone, algo más, si pedir confirmación de recepción.
 3. **Redactar borrador** escribe la respuesta en el idioma de la carta (inglés, alemán, francés, español, italiano, chino, japonés): su dirección, lugar y fecha, asunto con las referencias, saludo, texto, despedida, su nombre. Cada parte se puede editar.
-4. **PDF** descarga la carta como PDF nuevo (las cartas en chino o japonés como archivo de texto); **Copiar para un correo** y **Abrir en el correo** dan el asunto y el texto de un correo electrónico.
+4. **PDF** descarga la carta como PDF nuevo (las cartas en chino o japonés con la fuente libre Noto Sans: un administrador la carga una vez desde la carta – 8 MB para chino, 4,5 MB para japonés, solo se descarga el archivo de la fuente; en el Docs propio de la aplicación de escritorio se carga sola; solo se incrustan los caracteres usados; sin ella, un archivo de texto); **Copiar para un correo** y **Abrir en el correo** dan el asunto y el texto de un correo electrónico.
 5. **Archivar respuesta** la guarda como documento nuevo en el espacio de la carta, vinculada a ella («Respuesta a» / «Respuestas» en ambas), con la etiqueta de estado *respuesta* y, si quiere, un recordatorio del plazo con un campo **Para**.
 
 Su dirección para cartas se indica por espacio en [Ajustes › General](/settings): su espacio personal o una entidad en la que puede escribir. Nunca se envía a una IA.
@@ -26,4 +26,4 @@ Su dirección para cartas se indica por espacio en [Ajustes › General](/settin
 
 ## Espacios
 
-Cada documento está en un espacio. La página del documento lo muestra; si puede escribir en más de un espacio, elija otro allí para mover el documento. **Guardar documentos nuevos en** (Documentos y Escanear) fija adónde van las subidas, los escaneos y lo compartido; este dispositivo lo recuerda. **Filtros › Espacios** muestra los documentos de un espacio. Con acceso de solo lectura, la página muestra el documento sin formulario y sin los botones que lo cambian.
+Cada documento está en un espacio. La página del documento lo muestra; si puede escribir en más de un espacio, elija otro allí para mover el documento. **Guardar documentos nuevos en** (Documentos y Escanear) fija adónde van las subidas, los escaneos y lo compartido; cada botón de subida, la zona para soltar y el mensaje posterior lo nombran; la elección vale solo para esta sesión y vuelve a su propio espacio al cerrar sesión. **Filtros › Espacios** muestra los documentos de un espacio. Con acceso de solo lectura, la página muestra el documento sin formulario y sin los botones que lo cambian.

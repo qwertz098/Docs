@@ -11,15 +11,21 @@ Die Desktop-App für **Windows, Linux und macOS** zeigt Docs im eigenen Fenster 
 
 Jedes Benutzerkonto des Rechners hat eigene Einstellungen. Teilen sich mehrere Personen ein Konto, legt ihr je Person ein **Profil** an: jedes mit eigener Docs-Adresse, eigener Verbindung (Anmeldung) und eigenem beobachtetem Ordner. Profile wechselst du im Fenster und im Infobereich; eine Datei aus dem Ordner eines Profils geht nur in das Docs dieser Person.
 
+Profile halten Anmeldungen und Ordner auseinander, sind aber **keine Sicherheitsgrenze**: Wer dieses Benutzerkonto des Rechners nutzt, kann jedes Profil öffnen; wo es darauf ankommt, bekommt jede Person ihr eigenes Konto. Unter macOS 14 und neuer hat jedes Profil seinen eigenen Browser-Speicher; auf älterem macOS teilen sich alle einen, daher meldet der Wechsel des Profils das andere in seinem Fenster ab. **Ein Profil entfernen** löscht seine Dateien, die noch in der App warten (Senden an, noch nicht gesendete Scans), und seine Anmeldung im Fenster und beendet seinen Schlüssel in Docs – später, sobald Docs erreichbar ist, wenn das gerade nicht geht.
+
 ## Verbinden
 
 Bei einem Server-Profil öffnet die App Docs; melde dich wie gewohnt an. Docs fragt dann **Desktop-App verbinden?** und zeigt einen Code – die App zeigt denselben. Nach **Verbinden** bekommt die App einen eigenen Schlüssel: Sie darf **nur Dateien in deinen persönlichen Bereich legen**, sonst nichts (nicht lesen, nicht suchen). Unter [Einstellungen](/settings) › *Desktop-App* siehst du deine verbundenen Apps und entfernst eine mit **Trennen**; *Überall abmelden* und das Zurücksetzen des Passworts beenden sie ebenfalls. Der Schlüssel liegt im Schlüsselbund des Systems.
 
 Mit einem vorgeschalteten Anmeldedienst (Authelia) kommen nur die Upload-Pfade der App ohne dessen Anmeldung durch; Docs prüft den Schlüssel selbst. Bei Authentik `^/api/v1/device/(claim|me|upload|disconnect)$` als Pfade ohne Anmeldung eintragen.
 
+Ein Schlüssel, der ein Jahr lang nicht benutzt wird, endet von selbst; jedes Hochladen verlängert ihn. Administratoren sehen dort die Desktop-Apps aller Personen und können jede trennen. Ein erneut verbundenes Profil beendet seinen alten Schlüssel. Eine Adresse mit `http://` außerhalb dieses Rechners und deines Heimnetzes wird nur nach einer deutlichen Warnung angenommen: Dokumente und Schlüssel gingen unverschlüsselt durchs Netz – nimm `https://`.
+
 ## Beobachteter Ordner
 
 Jedes Profil schlägt `Dokumente/Docs/<Name>` vor; du kannst einen anderen wählen. Neue Dateien darin gehen zu Docs, **Unterordner werden Schlagwörter**. Danach wandert eine Datei in den Unterordner **Gesendet** (in der Sprache, die beim Anlegen galt); abgelehnte Dateien nach **Docs-abgelehnt**. Eine Datei, die noch geschrieben wird, wird erst genommen, wenn sie sich nicht mehr ändert. **Ohne Verbindung** warten die Dateien einfach und gehen später hoch. Im Infobereich pausierst du die beobachteten Ordner.
+
+Nach **Docs-abgelehnt** kommt eine Datei nur, wenn Docs selbst sie ablehnt (ein Typ, den es nicht annimmt, zu groß); ein Fehler eines vorgeschalteten Proxys oder eine falsche Adresse lässt die Datei warten. Eine Datei, die sich nicht lesen lässt (von einem anderen Programm geöffnet), wird übersprungen und angezeigt, die anderen gehen weiter. Eine Datei, die sich beim Senden geändert hat, bleibt im Ordner und geht erneut hoch, sobald sie stillsteht; eine Datei, die Docs schon hat, wird nie zweimal gesendet.
 
 ## Senden an und Öffnen mit
 
@@ -46,6 +52,8 @@ Docs läuft unter `http://127.0.0.1:<Port>` und antwortet nur diesem Rechner. An
 - **KI-Werkzeuge** auf diesem Rechner (Claude Code, Claude Desktop, andere MCP-Clients): siehe [KI](/help/ai).
 - Protokolle: *Dieser Rechner › Protokolle öffnen*. Endet Docs unerwartet, startet die App es neu.
 
+- **Sicherheit:** Die App spricht nur mit ihrem eigenen Docs – sie prüft einen Nachweis, bevor sie ihren Schlüssel oder eine Datei übergibt – und hält den Datenordner nur für dein Benutzerkonto lesbar. Ein Docs, das nach einem Absturz der App weiterläuft, wird beim nächsten Start beendet; zwei arbeiten nie mit denselben Daten.
+
 ## Auf einen Server umziehen
 
 Zwischen beiden Betriebsarten wird nichts abgeglichen. So ziehst du um:
@@ -56,4 +64,4 @@ Zwischen beiden Betriebsarten wird nichts abgeglichen. So ziehst du um:
 
 ## Installieren
 
-Installer für Windows (`.exe`), Linux (`.deb`, `.rpm`, AppImage) und macOS (`.dmg`, Apple Silicon und Intel) gibt es auf der Release-Seite. Sie sind noch nicht signiert: Windows SmartScreen fragt einmal (*Weitere Informationen › Trotzdem ausführen*); unter macOS die App beim ersten Mal mit Rechtsklick › **Öffnen** starten (oder *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*).
+Installer für Windows (`.exe`), Linux (`.deb`, `.rpm`; sie nutzen WebKitGTK und GTK des Systems, kein AppImage) und macOS (`.dmg`, Apple Silicon und Intel) gibt es auf der Release-Seite. Sie sind noch nicht signiert: Windows SmartScreen fragt einmal (*Weitere Informationen › Trotzdem ausführen*); unter macOS die App beim ersten Mal mit Rechtsklick › **Öffnen** starten (oder *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*).

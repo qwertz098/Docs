@@ -15,7 +15,7 @@ On a letter, **Reply** writes a draft answer for you.
 1. Docs reads the letter: who sent it (their address), the references (customer number, invoice number, contract number, their reference, the letter's date), what the letter asks for, a deadline and the language. Everything can be corrected.
 2. It asks what it cannot know: agree or object (and why), which date you propose, anything else, whether to ask for a confirmation of receipt.
 3. **Write draft** makes the reply in the letter's language (English, German, French, Spanish, Italian, Chinese, Japanese): your address, place and date, subject with the references, salutation, text, closing, your name. Every part stays editable.
-4. **PDF** downloads the letter as a new PDF (letters in Chinese or Japanese as a text file); **Copy for a mail** and **Open in mail app** give subject and text for an e-mail.
+4. **PDF** downloads the letter as a new PDF (letters in Chinese or Japanese with the free Noto Sans font: an administrator loads it once from the letter – 8 MB for Chinese, 4.5 MB for Japanese, only the font file is fetched; in the desktop app's own Docs it loads by itself; only the characters used are embedded; without it a text file); **Copy for a mail** and **Open in mail app** give subject and text for an e-mail.
 5. **File reply** stores it as a new document in the letter's space, linked to the letter ("Reply to" / "Replies" on both), with the status tag *reply* and, if you like, a reminder for the deadline with a **To** field.
 
 Your address for letters is set per space under [Settings › General](/settings): your personal space, or an entity you may write in. It never goes to an AI.
@@ -26,4 +26,4 @@ Your address for letters is set per space under [Settings › General](/settings
 
 ## Spaces
 
-Every document lies in one space. The document page shows it; if you may write in more than one space, choose another one there to move the document. **Store new documents in** (Documents and Scan) sets where uploads, scans and shared files go; this device remembers it. **Filters › Spaces** shows the documents of one space. With read access only, the page shows the document without the form and without the buttons that change it.
+Every document lies in one space. The document page shows it; if you may write in more than one space, choose another one there to move the document. **Store new documents in** (Documents and Scan) sets where uploads, scans and shared files go; every upload button, the drop zone and the message after an upload name it; the choice lasts only for this session and goes back to your own space when you sign out. **Filters › Spaces** shows the documents of one space. With read access only, the page shows the document without the form and without the buttons that change it.

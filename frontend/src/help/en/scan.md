@@ -25,6 +25,8 @@ Docs accepts every file type it stores: PDF, images (also HEIC), Office and Open
 
 **Intake app (*Share › Docs intake*):** the installed personal intake link is a share target of its own – useful on the road when only the intake port is open. A short dialog names the files: *Send* sends them into your personal space (as soon as there is a connection; no tags, no space), *Delete* removes them from the phone; closing sends nothing – they stay under **Waiting scans**, not sent yet, with *Send* and *Delete*. Shared text becomes a note here too.
 
+**Safety:** only a share from the share menu is taken (a form of another web site is not), and the dialog says which app the files came from – or that an app or page did not say; send only what you just shared yourself. Files Docs would not take (a type it does not store, or larger than its limit) are marked in the dialog and never sent; only *Delete* is offered for them. A share made after you signed out stays yours: it is never offered to the next person who signs in on this phone.
+
 ### iPhone and iPad: your own shortcut
 
 Apple does not let web apps into the share menu (Safari web apps cannot be share targets). Instead every person builds a **shortcut** in Apple's *Shortcuts* app once – with their own intake link inside, which is why there is no ready-made shortcut to download. The link is the key to your stack: never share the shortcut or the link with anyone.

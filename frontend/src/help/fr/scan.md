@@ -25,6 +25,8 @@ Docs accepte tous les types de fichiers qu’il range : PDF, images (aussi HEIC)
 
 **App de dépôt (*Partager › Docs intake*) :** le lien de dépôt personnel installé est une cible de partage à part – pratique en déplacement quand seul le port de dépôt est ouvert. Une courte boîte de dialogue nomme les fichiers : *Envoyer* les envoie dans votre espace personnel (dès qu’il y a une connexion ; ni étiquettes, ni espace), *Supprimer* les retire du téléphone ; fermer n’envoie rien – ils restent sous **Numérisations en attente**, pas encore envoyés, avec *Envoyer* et *Supprimer*. Un texte partagé y devient aussi une note.
 
+**Sécurité :** seul un partage venant du menu de partage est accepté (pas le formulaire d’un autre site web), et la boîte de dialogue indique l’application d’où viennent les fichiers – ou qu’une application ou une page ne l’a pas dit ; n’envoyez que ce que vous venez de partager vous-même. Les fichiers que Docs n’accepterait pas (un type qu’il ne conserve pas, ou plus gros que sa limite) sont signalés dans la boîte de dialogue et jamais envoyés ; seul *Supprimer* est proposé pour eux. Un partage fait après votre déconnexion reste le vôtre : il n’est jamais proposé à la personne suivante qui se connecte sur ce téléphone.
+
 ### iPhone et iPad : votre propre raccourci
 
 Apple n’admet pas les applications web dans le menu de partage (les applications web de Safari ne peuvent pas être une cible de partage). À la place, chaque personne crée une fois un **raccourci** dans l’app *Raccourcis* d’Apple – avec son propre lien de dépôt dedans ; c’est pourquoi il n’existe pas de raccourci tout fait à télécharger. Le lien est la clé de votre pile : ne partagez jamais le raccourci ni le lien.

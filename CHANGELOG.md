@@ -94,7 +94,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 - **Reply to a letter:** reads the sender's address, references, the request, a deadline and the language; asks what
   is missing; writes the draft in the letter's language (seven languages) with the space's own address; editable,
-  as a new PDF (Chinese and Japanese as text) or text for a mail; filed linked to the letter with the status tag
+  as a new PDF (Chinese and Japanese with the Noto Sans CJK font, OFL-1.1, loaded once by an administrator or by
+  itself in the desktop app's own Docs, pinned by checksum, only the used glyphs embedded; without it a text file) or
+  text for a mail; filed linked to the letter with the status tag
   `reply` and an optional reminder. The AI job "Replies to letters" is optional (else templates); an AI outside the
   network needs the confirmation in Settings › AI and a yes for each letter; the own address never goes to a model.
 - **Reminders** by e-mail, push, phone calendar (address valid for a year, renewable), Telegram, WhatsApp, ntfy,
@@ -119,7 +121,16 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   under Settings › Desktop app; behind Authelia only the device paths pass) or "only this computer" with its own
   bundled Docs on 127.0.0.1 behind a per-install token (MCP address and snippets for local AI tools, configurable
   port; AI only through an outside provider or the subscription agents). Connected apps are not in backups. Installers
-  from the manual workflow `desktop.yml` (unsigned); crate licences in `THIRD_PARTY_NOTICES`.
+  from the manual workflow `desktop.yml` (unsigned; Windows `.exe`, Linux `.deb`/`.rpm` using the system's WebKitGTK,
+  no AppImage; macOS `.dmg`); crate licences in `THIRD_PARTY_NOTICES`.
+- Fourth review: the own Docs gets the app's socket (Unix) and must prove it knows the token before it gets anything;
+  data folder 0700 and umask 077; a lock file ends a Docs left over from a crash. AI tools get their own token, valid
+  only for `/mcp` (changes become proposals). Only Docs itself refuses a file (413/415/422); unreadable files are
+  skipped, a file Docs has is never sent twice, a file changed while sending stays; uploads stream with a size check.
+  Profiles: a browser store per profile on macOS 14+, removal deletes queue and sign-in and ends the device token
+  (later when offline), reconnecting ends the old one; plain `http://` outside the home network needs a confirmation;
+  the window stays on its Docs; keychain errors and a damaged `config.json` are shown, never silently replaced.
+  Device tokens end after a year without use; administrators remove any person's desktop app.
 
 ### AI
 
@@ -149,7 +160,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Security
 
-Three reviews of the prototype were worked through before the release; in short:
+Four reviews of the prototype were worked through before the release; in short:
 
 - Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
   errors carry a machine-readable `code` and a text in the reader's language.
@@ -173,6 +184,13 @@ Three reviews of the prototype were worked through before the release; in short:
   shell, files, web or sub-agents, only Docs' MCP tools; fixed settings written before every start, Codex read-only
   with managed requirements in the image); Settings › AI warns where Docs cannot confirm the restriction. Without the
   container the agent runs inside Docs, shown as a warning.
+- Web app (fourth review): the upload target is named at every upload button, on the drop zone and in the toast, lasts
+  one session and resets on sign-out; only a navigation from the share menu is a share, the dialog names the app it
+  came from, files Docs would not take (type, size) are marked and never sent, and a share made after signing out
+  stays the last person's; the browser's back button asks before leaving unsaved changes; the desktop pairing key
+  travels in the URL fragment; known Microsoft 365 errors in clear words with the trace ids under "Details".
+- Build: the desktop workflow runs by hand only (a draft release only on request), with every download pinned (actions
+  by commit, Rust, python-build-standalone, Tesseract and tessdata by SHA-256).
 
 ### Operation
 
@@ -208,4 +226,6 @@ Three reviews of the prototype were worked through before the release; in short:
   the libraries bundled in their wheels, the desktop crates, and Debian, Python, Tesseract and rclone in the image)
   with licence, copyright line and licence texts; shipped in the image under `/usr/share/doc/docs/`.
   `scripts/check_licenses.py` and `npm run licenses` fail on any licence outside MIT, Apache-2.0, BSD, ISC, Zlib and
-  the decided exceptions.
+  the decided exceptions (MPL-2.0 when used unmodified, PSF-2.0, MIT-0, 0BSD, CC0-1.0, MIT-CMU for Pillow; the Noto
+  CJK fonts under OFL-1.1 loaded on demand; Tesseract with its LGPL/GPL-2 libraries as a separate program in the
+  Windows desktop installer).

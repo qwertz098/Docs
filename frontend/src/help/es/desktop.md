@@ -11,15 +11,21 @@ La aplicación de escritorio para **Windows, Linux y macOS** muestra Docs en su 
 
 Cada cuenta del equipo tiene sus propios ajustes. Si varias personas comparten una cuenta, añadid un **perfil** por persona: cada uno con su dirección de Docs, su propia conexión y su propia carpeta vigilada. Los perfiles se cambian en la ventana y en el área de notificación; un archivo de la carpeta de un perfil solo va al Docs de esa persona.
 
+Los perfiles separan sesiones y carpetas, pero **no son una barrera de seguridad**: quien use esta cuenta del ordenador puede abrir todos los perfiles; donde importe, da a cada persona su propia cuenta. En macOS 14 y posteriores cada perfil tiene su propio almacén del navegador; en macOS anteriores todos comparten uno, así que cambiar de perfil cierra la sesión del otro en su ventana. **Quitar un perfil** borra sus archivos que aún esperan en la aplicación (Enviar a, escaneos aún no enviados) y su sesión en la ventana, y termina su clave en Docs – más tarde, en cuanto Docs esté accesible, si ahora no se puede.
+
 ## Conectar
 
 En un perfil de servidor, la aplicación abre Docs; inicia sesión como siempre. Docs pregunta entonces **¿Conectar la aplicación de escritorio?** y muestra un código; la aplicación muestra el mismo. Tras **Conectar**, la aplicación recibe su propia clave: **solo puede dejar archivos en tu espacio personal**, nada más (ni leer ni buscar). En [Ajustes](/settings) › *Aplicación de escritorio* ves tus aplicaciones conectadas y quitas una con **Desconectar**; *Cerrar sesión en todas partes* y el restablecimiento de la contraseña también las terminan. La clave se guarda en el llavero del sistema.
 
 Con un servicio de inicio de sesión delante (Authelia), solo las rutas de subida de la aplicación lo atraviesan; Docs comprueba la clave por sí mismo. Con Authentik, añade `^/api/v1/device/(claim|me|upload|disconnect)$` como rutas sin autenticación.
 
+Una clave que no se usa durante un año termina sola; cada subida la renueva. Los administradores ven allí las aplicaciones de escritorio de todas las personas y pueden desconectar cualquiera. Volver a conectar un perfil termina su clave antigua. Una dirección con `http://` fuera de este ordenador y de tu red doméstica solo se acepta tras una advertencia clara: documentos y clave cruzarían la red sin cifrar – usa `https://`.
+
 ## Carpeta vigilada
 
 Cada perfil propone `Documentos/Docs/<nombre>`; puedes elegir otra. Los archivos nuevos van a Docs, **las subcarpetas se convierten en etiquetas**. Después un archivo pasa a la subcarpeta **Enviado** (en el idioma del momento de crearla); los rechazados a **Docs-abgelehnt**. Un archivo que aún se está escribiendo solo se toma cuando deja de cambiar. **Sin conexión**, los archivos simplemente esperan y se suben más tarde. El área de notificación pausa las carpetas vigiladas.
+
+Un archivo solo va a **Docs-abgelehnt** cuando el propio Docs lo rechaza (un tipo que no acepta, demasiado grande); un error de un proxy delante o una dirección equivocada deja el archivo esperando. Un archivo que no se puede leer (abierto por otro programa) se omite y se muestra; los demás siguen. Un archivo que cambió mientras se enviaba se queda en la carpeta y vuelve a subir cuando está estable; un archivo que Docs ya tiene nunca se envía dos veces.
 
 ## Enviar a y Abrir con
 
@@ -46,6 +52,8 @@ Docs funciona en `http://127.0.0.1:<puerto>` y solo responde a este equipo. Las 
 - **Herramientas de IA** en este equipo (Claude Code, Claude Desktop, otros clientes MCP): ver [IA](/help/ai).
 - Registros: *Este equipo › Abrir registros*. Si Docs se detiene de forma inesperada, la aplicación lo vuelve a iniciar.
 
+- **Seguridad:** la aplicación solo habla con su propio Docs – comprueba una prueba antes de entregar su clave o un archivo – y mantiene la carpeta de datos legible solo para tu cuenta. Un Docs que siguió en marcha tras un cierre inesperado de la aplicación se termina en el siguiente inicio; nunca trabajan dos con los mismos datos.
+
 ## Pasar a un servidor
 
 No hay sincronización entre los dos modos. Para mudarte:
@@ -56,4 +64,4 @@ No hay sincronización entre los dos modos. Para mudarte:
 
 ## Instalar
 
-Los instaladores para Windows (`.exe`), Linux (`.deb`, `.rpm`, AppImage) y macOS (`.dmg`, Apple silicon e Intel) están en la página de versiones. Aún no están firmados: Windows SmartScreen pregunta una vez (*Más información › Ejecutar de todas formas*); en macOS abre la aplicación la primera vez con clic derecho › **Abrir** (o *Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente*).
+Los instaladores para Windows (`.exe`), Linux (`.deb`, `.rpm`; usan WebKitGTK y GTK del sistema, sin AppImage) y macOS (`.dmg`, Apple silicon e Intel) están en la página de versiones. Aún no están firmados: Windows SmartScreen pregunta una vez (*Más información › Ejecutar de todas formas*); en macOS abre la aplicación la primera vez con clic derecho › **Abrir** (o *Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente*).

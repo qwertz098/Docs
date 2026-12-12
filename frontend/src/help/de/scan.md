@@ -25,6 +25,8 @@ Docs nimmt jede Dateiart, die es ablegt: PDF, Bilder (auch HEIC), Office- und Op
 
 **Einwurf-App (*Teilen › Docs Einwurf*):** der installierte persönliche Einwurf-Link ist ein eigenes Teilen-Ziel – praktisch unterwegs, wenn nur der Einwurf-Port offen ist. Ein kurzer Dialog nennt die Dateien: *Senden* schickt sie in deinen persönlichen Bereich (sobald Verbindung besteht; keine Schlagworte, kein Bereich), *Löschen* entfernt sie vom Telefon; Schließen sendet nichts – sie bleiben unter **Wartende Scans**, noch nicht gesendet, mit *Senden* und *Löschen*. Geteilter Text wird auch hier eine Notiz.
 
+**Sicherheit:** Angenommen wird nur, was über das Teilen-Menü kommt (ein Formular einer fremden Webseite nicht), und der Dialog nennt die App, aus der die Dateien kommen – oder dass eine App oder Seite das nicht sagt; sende nur, was du gerade selbst geteilt hast. Dateien, die Docs nicht annimmt (ein Typ, den es nicht ablegt, oder größer als seine Grenze), sind im Dialog markiert und werden nie gesendet; für sie gibt es nur *Löschen*. Was du nach dem Abmelden teilst, bleibt deins: es wird nie der nächsten Person angeboten, die sich auf diesem Telefon anmeldet.
+
 ### iPhone und iPad: dein eigener Kurzbefehl
 
 Apple lässt Web-Apps nicht ins Teilen-Menü (Safari-Web-Apps können kein Teilen-Ziel sein). Stattdessen baut sich jede Person einmal einen **Kurzbefehl** in Apples App *Kurzbefehle* – mit dem eigenen Einwurf-Link darin; deshalb gibt es keinen fertigen Kurzbefehl zum Herunterladen. Der Link ist der Schlüssel zu deinem Stapel: Kurzbefehl und Link nie weitergeben.

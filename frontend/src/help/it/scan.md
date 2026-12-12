@@ -25,6 +25,8 @@ Docs accetta tutti i tipi di file che archivia: PDF, immagini (anche HEIC), file
 
 **App di invio (*Condividi › Docs intake*):** il link di invio personale installato è una destinazione di condivisione a sé, utile fuori casa quando è aperta solo la porta di invio. Una breve finestra nomina i file: *Invia* li manda nel tuo spazio personale (appena c'è connessione; né etichette né spazio), *Elimina* li toglie dal telefono; chiudere non invia nulla – restano in **Scansioni in attesa**, non ancora inviati, con *Invia* ed *Elimina*. Anche qui il testo condiviso diventa una nota.
 
+**Sicurezza:** viene accettato solo ciò che arriva dal menu di condivisione (non il modulo di un altro sito web), e la finestra indica da quale app vengono i file – oppure che un’app o una pagina non lo dice; invia solo ciò che hai appena condiviso tu. I file che Docs non accetterebbe (un tipo che non archivia, o più grandi del suo limite) sono segnalati nella finestra e non vengono mai inviati; per loro c’è solo *Elimina*. Ciò che condividi dopo essere uscito resta tuo: non viene mai offerto alla persona successiva che accede su questo telefono.
+
 ### iPhone e iPad: il tuo comando rapido
 
 Apple non ammette le app web nel menu di condivisione (le app web di Safari non possono essere destinazione di condivisione). Ogni persona crea invece una volta un **comando rapido** nell'app *Comandi Rapidi* di Apple, con dentro il proprio link di invio; per questo non c'è un comando rapido già pronto da scaricare. Il link è la chiave della tua pila: non condividere mai il comando rapido né il link.

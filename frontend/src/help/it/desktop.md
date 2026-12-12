@@ -11,15 +11,21 @@ L’app desktop per **Windows, Linux e macOS** mostra Docs in una finestra propr
 
 Ogni account del computer ha le proprie impostazioni. Se più persone condividono un account, aggiungete un **profilo** per persona: ciascuno con il proprio indirizzo di Docs, il proprio collegamento e la propria cartella sorvegliata. I profili si cambiano nella finestra e nell’area di notifica; un file della cartella di un profilo va solo nel Docs di quella persona.
 
+I profili tengono separati accessi e cartelle, ma **non sono un confine di sicurezza**: chi usa questo account del computer può aprire ogni profilo; dove conta, dai a ogni persona il proprio account. Su macOS 14 e successivi ogni profilo ha il proprio archivio del browser; sui macOS precedenti tutti ne condividono uno, quindi cambiando profilo l’altro viene disconnesso nella sua finestra. **Rimuovere un profilo** elimina i suoi file ancora in attesa nell’app (Invia a, scansioni non ancora inviate) e il suo accesso nella finestra, e chiude la sua chiave in Docs – più tardi, appena Docs è raggiungibile, se ora non è possibile.
+
 ## Collegare
 
 Per un profilo server l’app apre Docs; accedi come al solito. Docs chiede allora **Collegare l’app desktop?** e mostra un codice – l’app mostra lo stesso. Dopo **Collega** l’app riceve una chiave propria: può **solo mettere file nel tuo spazio personale**, nient’altro (né leggere né cercare). In [Impostazioni](/settings) › *App desktop* vedi le app collegate e ne rimuovi una con **Scollega**; anche *Esci ovunque* e il ripristino della password le terminano. La chiave è conservata nel portachiavi del sistema.
 
 Con un servizio di accesso davanti (Authelia) solo i percorsi di caricamento dell’app lo attraversano; Docs controlla la chiave da sé. Con Authentik aggiungi `^/api/v1/device/(claim|me|upload|disconnect)$` ai percorsi senza autenticazione.
 
+Una chiave non usata per un anno scade da sola; ogni caricamento la rinnova. Gli amministratori vedono lì le app desktop di ogni persona e possono scollegarne qualsiasi. Ricollegare un profilo chiude la sua vecchia chiave. Un indirizzo con `http://` fuori da questo computer e dalla rete di casa viene accettato solo dopo un chiaro avviso: documenti e chiave attraverserebbero la rete senza cifratura – usa `https://`.
+
 ## Cartella sorvegliata
 
 Ogni profilo propone `Documenti/Docs/<nome>`; puoi sceglierne un’altra. I nuovi file lì vanno in Docs, **le sottocartelle diventano etichette**. Poi un file passa nella sottocartella **Inviato** (nella lingua del momento in cui è stata creata); i file rifiutati in **Docs-abgelehnt**. Un file ancora in scrittura viene preso solo quando smette di cambiare. **Offline** i file semplicemente aspettano e vengono caricati più tardi. Dall’area di notifica metti in pausa le cartelle sorvegliate.
+
+Un file va in **Docs-abgelehnt** solo quando è Docs stesso a rifiutarlo (un tipo che non accetta, troppo grande); un errore di un proxy a monte o un indirizzo sbagliato lascia il file in attesa. Un file non leggibile (aperto da un altro programma) viene saltato e mostrato, gli altri proseguono. Un file cambiato durante l’invio resta nella cartella e viene inviato di nuovo quando è stabile; un file che Docs ha già non viene mai inviato due volte.
 
 ## Invia a e Apri con
 
@@ -46,6 +52,8 @@ Docs gira su `http://127.0.0.1:<porta>` e risponde solo a questo computer. Gli a
 - **Strumenti di IA** su questo computer (Claude Code, Claude Desktop, altri client MCP): vedi [IA](/help/ai).
 - Log: *Questo computer › Apri i log*. Se Docs si ferma inaspettatamente, l’app lo riavvia.
 
+- **Sicurezza:** l’app parla solo con il proprio Docs – verifica una prova prima di consegnare la sua chiave o un file – e tiene la cartella dei dati leggibile solo dal tuo account. Un Docs rimasto in esecuzione dopo un arresto anomalo dell’app viene chiuso all’avvio successivo; due non lavorano mai sugli stessi dati.
+
 ## Passare a un server
 
 Tra le due modalità non c’è sincronizzazione. Per traslocare:
@@ -56,4 +64,4 @@ Tra le due modalità non c’è sincronizzazione. Per traslocare:
 
 ## Installare
 
-I programmi di installazione per Windows (`.exe`), Linux (`.deb`, `.rpm`, AppImage) e macOS (`.dmg`, Apple silicon e Intel) sono nella pagina delle versioni. Non sono ancora firmati: Windows SmartScreen chiede una volta (*Ulteriori informazioni › Esegui comunque*); su macOS apri l’app la prima volta con clic destro › **Apri** (oppure *Impostazioni di Sistema › Privacy e sicurezza › Apri comunque*).
+I programmi di installazione per Windows (`.exe`), Linux (`.deb`, `.rpm`; usano WebKitGTK e GTK del sistema, nessun AppImage) e macOS (`.dmg`, Apple silicon e Intel) sono nella pagina delle versioni. Non sono ancora firmati: Windows SmartScreen chiede una volta (*Ulteriori informazioni › Esegui comunque*); su macOS apri l’app la prima volta con clic destro › **Apri** (oppure *Impostazioni di Sistema › Privacy e sicurezza › Apri comunque*).

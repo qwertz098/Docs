@@ -25,6 +25,8 @@ Docs acepta todos los tipos de archivo que guarda: PDF, imágenes (también HEIC
 
 **App de entrada (*Compartir › Docs intake*):** el enlace de entrada personal instalado es un destino propio de compartir, útil fuera de casa cuando solo está abierto el puerto de entrada. Un breve diálogo nombra los archivos: *Enviar* los sube a tu espacio personal (en cuanto hay conexión; sin etiquetas ni espacio), *Eliminar* los quita del móvil; cerrar no envía nada: se quedan en **Escaneos en espera**, aún sin enviar, con *Enviar* y *Eliminar*. El texto compartido también se convierte en una nota.
 
+**Seguridad:** solo se acepta lo que llega por el menú de compartir (no el formulario de otro sitio web), y el diálogo dice de qué aplicación vienen los archivos – o que una aplicación o página no lo dice; envía solo lo que acabas de compartir tú. Los archivos que Docs no aceptaría (un tipo que no guarda, o más grandes que su límite) se marcan en el diálogo y nunca se envían; para ellos solo se ofrece *Eliminar*. Lo que compartes tras cerrar sesión sigue siendo tuyo: nunca se ofrece a la siguiente persona que inicia sesión en este teléfono.
+
 ### iPhone y iPad: tu propio atajo
 
 Apple no deja entrar a las aplicaciones web en el menú de compartir (las apps web de Safari no pueden ser destino de compartir). En su lugar, cada persona crea una vez un **atajo** en la app *Atajos* de Apple, con su propio enlace de entrada dentro; por eso no hay un atajo ya hecho para descargar. El enlace es la llave de tu bandeja: no compartas nunca el atajo ni el enlace.

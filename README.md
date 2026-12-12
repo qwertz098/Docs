@@ -375,7 +375,9 @@ flowchart LR
   changes are only proposals); the desktop app in server mode holds a **device token** that may only upload into the
   person's own space (behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in);
   the desktop app's own Docs ("only this computer") runs with `DOCS_AUTH=none` but `DOCS_REQUIRE_TOKEN=1`: every
-  request needs the per-install token from the keychain.
+  request needs the per-install token from the keychain; local AI tools get a separate token (`DOCS_AI_TOKEN`) that
+  is valid only on `/mcp`, where changes become proposals. Device tokens end after a year without use (renewed on
+  use); administrators can remove any person's device; the pairing key travels in the URL fragment, never in a query.
 
 Docs itself has no second factor; for the internet that is Authelia's (or Authentik's) job.
 
@@ -570,11 +572,18 @@ bundles LGPL DLLs) and a tray icon with pause and autostart. Two modes, chosen a
 - **Connect to a Docs server:** the person confirms the app in Docs (Settings › General › Desktop app, a check code on
   both sides). The app gets a revocable device token – only uploads into the person's own space, nothing else – kept
   in the OS keychain. Behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in.
+  Removing a profile deletes its queue and its sign-in and ends its token (later when offline); a plain `http://`
+  address outside the home network needs an explicit confirmation; only Docs' own 413/415/422 answers move a file to
+  *Docs-abgelehnt*. Profiles on one OS account are not a security boundary (macOS 14+: one browser store per profile;
+  older macOS: switching signs the other profile out).
 - **Only this computer:** the app starts its own Docs from the bundled backend (relocatable Python, the web app,
   Tesseract deu+eng on Windows) on `127.0.0.1:<port>` (default 8765, configurable), `DOCS_AUTH=none` but
-  `DOCS_REQUIRE_TOKEN=1`: every request, MCP included, needs the per-install token from the keychain. No AI models
-  inside: AI only through an outside provider, your own service (Ollama, LM Studio) or the subscription agents; MCP
-  for local AI tools. Moving to a server later: backup set and restore.
+  `DOCS_REQUIRE_TOKEN=1`: every request needs the per-install token from the keychain. On Unix the app binds the port
+  itself and hands the socket to Docs; everywhere it trusts only an answer of `/health/proof` (HMAC over a fresh nonce
+  with that token) from its own child process, keeps the data folder 0700 (umask 077) and ends a Docs left over from a
+  crash through the lock file `server.lock`. No AI models inside: AI only through an outside provider, your own
+  service (Ollama, LM Studio) or the subscription agents; MCP for local AI tools with their own token
+  (`DOCS_AI_TOKEN`, only `/mcp`, renewable on its own). Moving to a server later: backup set and restore.
 
 ![Settings › General › Desktop app: connected apps](docs/screenshots/settings-desktop.png)
 
@@ -765,6 +774,8 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_DATA_DIR` / `DOCS_STORAGE_DIR` / `DOCS_WEB_DIR` | Compose: `/data` / `/data/files` / `/app/web` | data folder, originals, the built web app |
 | `FORWARDED_ALLOW_IPS` | Compose: `DOCS_TRUSTED_PROXIES` | uvicorn's list of proxies (intake: the two proxies in `edge`) |
 | `DOCS_REQUIRE_TOKEN` / `DOCS_SERVICE_TOKEN` | desktop app | "only this computer": every request needs the per-install token |
+| `DOCS_AI_TOKEN` | desktop app | the token for local AI tools: valid only on `/mcp` (changes become proposals), refused on REST |
+| `DOCS_FONTS_DIR` / `DOCS_FONTS_URL` | `<data>/fonts` / the pinned Noto CJK release | where the fonts for Chinese and Japanese PDFs are kept / your own mirror (https) |
 | `DOCS_LOCAL_APP` | desktop app | `desktop`: the app's own Docs (no Compose AI presets) |
 | `DOCS_DESKTOP_SERVER_DIR` | – | desktop development: where the app finds its bundled server |
 
