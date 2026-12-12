@@ -163,3 +163,23 @@ def test_xsd_dir_default_is_in_the_data_folder(client, monkeypatch):
     from app.config import settings
     monkeypatch.delenv("DOCS_PAIN_XSD_DIR", raising=False)
     assert pain_check.xsd_dir() == Path(settings.data_dir) / "xsd"
+
+
+def test_schema_folder_and_official_links(client, monkeypatch, tmp_path, two):  # noqa: F811
+    d = tmp_path / "xsd"
+    d.mkdir()
+    monkeypatch.setenv("DOCS_PAIN_XSD_DIR", str(d))
+    (d / "pain.001.001.09.xsd").write_text(XSD)
+    (d / "EPC122-16_SCTinst_pain.001.001.09.xsd").write_text(XSD)
+    (d / "camt.053.xsd").write_text(XSD.replace("pain.001.001.09", "camt.053.001.08"))
+    login(client, "me")
+    r = client.get(f"{API}/transfers/schemas").json()
+    assert r["folder"] == str(d)
+    assert [(f["name"], f["version"], f["applies"], f["ok"]) for f in r["files"]] == [
+        ("EPC122-16_SCTinst_pain.001.001.09.xsd", "09", "instant", True), ("camt.053.xsd", None, "all", False),
+        ("pain.001.001.09.xsd", "09", "all", True)]
+    urls = [x["url"] for x in r["links"]]
+    assert all(u.startswith("https://www.") for u in urls)
+    assert any("iso20022.org" in u for u in urls) and any("europeanpaymentscouncil.eu" in u for u in urls) and any("ebics.de" in u for u in urls)
+    login(client, "bob")
+    assert client.get(f"{API}/transfers/schemas").status_code == 403

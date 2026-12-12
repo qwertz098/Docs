@@ -314,6 +314,10 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/transfers/candidates') return json({ items: docs.filter(d => !d.deleted_at && d.tags.some((x: Tag) => x.name === 'unpaid')).map(d => ({ document_id: d.id, title: d.title, name: d.correspondent ?? '', iban: 'DE02120300000000202051', amount: d.amount, currency: d.currency ?? 'EUR', girocode: true, qrbill: false, purpose: d.title, due_date: d.due_date,
     report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [d.correspondent ?? ''], warnings: [] } })) })
   if (path === '/transfers' && method === 'GET') return json({ items: [] })
+  if (path === '/transfers/schemas') return json({ folder: '/data/xsd', files: [], links: [
+    { id: 'iso', label: 'ISO 20022', url: 'https://www.iso20022.org/iso-20022-message-definitions' },
+    { id: 'epc-sct', label: 'EPC', url: 'https://www.europeanpaymentscouncil.eu/what-we-do/sepa-credits-transfer/sepa-credit-transfer-rulebook' },
+    { id: 'dk', label: 'DK', url: 'https://www.ebics.de/de/datenformate' }] })
   if (path === '/paper' && method === 'GET') return json({ prefix: 'ASN', digits: 5, per_folder: 500, location: 'Ordner {n}', layout: 'avery-l4731', keep_years: 0, next_asn: 13, papers: 12, mode: 'year', box_year: 'Karton {year}', box_type: 'Karton {type}', rules: [], fallback: 'Sammelkarton',
     layouts: { 'avery-l4731': 'Avery L4731REV, 25,4 × 10 mm, 189 je Bogen', 'a4-70x37': '70 × 37 mm, 24 je Bogen' } })
   if (path === '/paper/boxes') return json({ items: [{ place: 'Karton 2025', papers: 7, first_asn: 1, last_asn: 7 }, { place: 'Karton 2026', papers: 5, first_asn: 8, last_asn: 12 }] })

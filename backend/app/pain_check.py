@@ -16,6 +16,8 @@ Two layers:
    EPC132 (SCT) schemas to the others; ISO and DK (GBIC) schemas to both.
 
 A file that fails is not stored and not offered; the reasons go to the log of the request (it would be a bug in Docs).
+Where to get the official schemas (Kristian 2026-12-12: "Ggf. Links mitliefern"): LINKS below, shown in Settings ›
+Bank codes and in the help.
 """
 import os
 import re
@@ -25,6 +27,9 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 from xml.etree import ElementTree as ET
+
+from . import schemas as s
+from .commands import Context, command
 
 NS = {"09": "urn:iso:std:iso:20022:tech:xsd:pain.001.001.09", "03": "urn:iso:std:iso:20022:tech:xsd:pain.001.001.03"}
 
@@ -314,3 +319,53 @@ def validate(xml: str | bytes, version: str, instant: bool | None = None) -> Rep
     used, more = official(xml, version, bool(instant)) if not errors else ([], [])
     errors += more
     return Report(ok=not errors, checked_with=["structure"] + used, errors=errors)
+
+
+# --- where the official schemas come from (Settings › Bank codes) ---------------------------------------------------------
+
+LINKS = [
+    {"id": "iso", "label": "ISO 20022 message catalogue (pain.001.001.09: Payments Initiation)",
+     "url": "https://www.iso20022.org/iso-20022-message-definitions"},
+    {"id": "iso-archive", "label": "ISO 20022 message archive (pain.001.001.03 and other older versions)",
+     "url": "https://www.iso20022.org/catalogue-messages/iso-20022-messages-archive"},
+    {"id": "epc-sct", "label": "EPC: SEPA Credit Transfer rulebook and implementation guidelines (EPC132-08, with XSD)",
+     "url": "https://www.europeanpaymentscouncil.eu/what-we-do/sepa-credits-transfer/sepa-credit-transfer-rulebook"},
+    {"id": "epc-inst", "label": "EPC: SEPA Instant Credit Transfer customer-to-PSP implementation guidelines (EPC122-16, with XSD)",
+     "url": "https://www.europeanpaymentscouncil.eu/document-library/implementation-guidelines/sepa-instant-credit-transfer-scheme-customer-psp"},
+    {"id": "dk", "label": "Deutsche Kreditwirtschaft: Anlage 3 des DFÜ-Abkommens (data formats, GBIC schemas)",
+     "url": "https://www.ebics.de/de/datenformate"},
+]
+
+
+class SchemaFile(s.BaseModel):
+    name: str
+    version: str | None = s.Field(None, description="09 | 03 | None (another message)")
+    applies: str = s.Field(description="all | instant | not_instant")
+    ok: bool
+    error: str | None = None
+
+
+class SchemasOut(s.BaseModel):
+    folder: str = s.Field(description="DOCS_PAIN_XSD_DIR")
+    files: list[SchemaFile]
+    links: list[dict] = s.Field(description="Official pages to download the schemas from")
+
+
+@command("transfer.schemas", "pain.001 schemas: the official XSD files in DOCS_PAIN_XSD_DIR and where to download them",
+         input=s.Empty, output=SchemasOut, method="GET", path="/transfers/schemas", tag="banking", admin=True)
+def list_schemas(ctx: Context, p: s.Empty) -> SchemasOut:
+    d = xsd_dir()
+    files = []
+    for f in sorted(d.glob("*.xsd")) if d.is_dir() else []:
+        name = f.name.upper()
+        applies = "instant" if "EPC122" in name else "not_instant" if "EPC132" in name else "all"
+        try:
+            ns = _target_ns(f)
+            version = next((v for v, n in NS.items() if n == ns), None)
+            if version:
+                _load(str(f), f.stat().st_mtime)
+            files.append(SchemaFile(name=f.name, version=version, applies=applies, ok=version is not None,
+                                    error=None if version else "not a pain.001.001.09 or .03 schema"))
+        except Exception as exc:
+            files.append(SchemaFile(name=f.name, applies=applies, ok=False, error=str(exc)[:200]))
+    return SchemasOut(folder=str(d), files=files, links=LINKS)

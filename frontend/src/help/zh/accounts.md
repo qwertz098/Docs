@@ -14,6 +14,7 @@
 - “无凭证”列出缺少收据的交易；可关联一张，或标记为“不需要凭证”。
 - **转账：**勾选未付发票，核对后生成 **pain.001** 文件，上传到网上银行。SEPA 文件**仅支持欧元**。
 - **交给您之前先检查：** 每个 pain.001 文件（版本 09 或 03，单笔或批量记账，即时）都会按 ISO 20022 架构规则以及 EPC 和德国银行业的 SEPA 规则进行检查——元素顺序、IBAN 和 BIC 格式、金额、文本长度、SEPA 字符集、欧元、合计。未通过的文件不会提供下载。官方 XSD 文件不得随 Docs 一起分发；管理员可将其放入 `DOCS_PAIN_XSD_DIR` 文件夹（默认为数据文件夹中的 `xsd`），Docs 也会据此验证。与真实银行的测试尚未进行——发送前请在网上银行中检查第一个文件。
+- **官方架构**（请自行下载，然后放入 `DOCS_PAIN_XSD_DIR`）：pain.001.001.09 见 [ISO 20022 报文目录](https://www.iso20022.org/iso-20022-message-definitions)，pain.001.001.03 见 [ISO 20022 报文存档](https://www.iso20022.org/catalogue-messages/iso-20022-messages-archive)，EPC 的 [SEPA 贷记转账指南](https://www.europeanpaymentscouncil.eu/what-we-do/sepa-credits-transfer/sepa-credit-transfer-rulebook)（EPC132-08）和 [SEPA 即时转账指南](https://www.europeanpaymentscouncil.eu/document-library/implementation-guidelines/sepa-instant-credit-transfer-scheme-customer-psp)（EPC122-16），以及德国银行业的 [DFÜ 协议附件 3](https://www.ebics.de/de/datenformate)。[设置 › 银行代码](/settings/bank-codes) 列出同样的链接，并显示 Docs 找到了哪些架构文件。
 - 每张未付发票旁都有供银行应用扫描的**二维码**：欧元付款用 **GiroCode**；向瑞士或列支敦士登 IBAN 支付 CHF 或 EUR 用**瑞士 QR 账单**（收款人地址和 QR 或 RF 参考号只需在发票上填写一次）。**读取二维码**可把扫描发票上印刷的 QR 账单或 GiroCode 读入付款框。
 - **IBAN 检查**覆盖所有 IBAN 国家，离线进行：长度、结构和校验位；对 13 个国家（如法国、意大利、西班牙、比利时、波兰）还检查账号的校验位。银行名称和 BIC 来自内置银行目录（德国、奥地利、瑞士、法国、意大利、西班牙、荷兰、比利时、英国等）。对德国 IBAN，管理员可在[设置 › 银行代码](/settings/bank-codes)上传德国联邦银行的银行代码文件（来自 bundesbank.de 的 TXT）；它优先并补充所在地。Docs 还会检查你的历史记录，当熟悉的往来方突然换了新 IBAN 时发出警告。真正的收款人核验由你的银行完成。
 
