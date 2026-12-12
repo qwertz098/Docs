@@ -5,3 +5,5 @@
 data
 backups
 .git
+**/target
+desktop/src-tauri/server
