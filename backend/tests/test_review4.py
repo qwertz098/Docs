@@ -63,7 +63,7 @@ def test_ai_tools_token_only_reaches_mcp(local):
     assert _mcp(local, "tools/list", token="wrong-token-0123456789abcdef").status_code == 401
 
 
-def test_ai_tools_token_writes_become_proposals(local):
+def test_ai_tools_token_deleting_becomes_a_proposal(local):
     d = upload_with(local, "brief.pdf", pdf_with_text("Brief zum Löschen"))
     out = _tool(local, "document_delete", {"id": d["id"]})
     assert out.get("status") == "open" or "proposal" in json.dumps(out).lower(), out

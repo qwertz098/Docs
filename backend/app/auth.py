@@ -462,9 +462,9 @@ def several_people(session) -> bool:
 
 class Who:
     """The person behind a request and how they came: `session` (cookie/bearer), `agent` (agent token: proposals only),
-    `service` (DOCS_SERVICE_TOKEN, another app such as the ERP), `aitools` (DOCS_AI_TOKEN: AI tools, only /mcp, writes
-    become proposals), `proxy` (forward-auth headers), `device` (a connected desktop app: only devices.DEVICE_PATHS) or
-    `none`."""
+    `service` (DOCS_SERVICE_TOKEN, another app such as the ERP), `aitools` (DOCS_AI_TOKEN: AI tools, only /mcp, as an
+    agent: `propose` commands become proposals, other writes run), `proxy` (forward-auth headers), `device` (a connected
+    desktop app: only devices.DEVICE_PATHS) or `none`."""
 
     def __init__(self, user: User, how: str, token: str | None = None, row: AuthSession | None = None):
         self.user, self.how, self.token, self.row = user, how, token, row
@@ -482,9 +482,14 @@ def service_token_ok(token: str | None) -> bool:
 
 
 def ai_token_ok(token: str | None) -> bool:
-    """DOCS_AI_TOKEN (fourth review D5): the token for AI tools (MCP clients such as Claude Code) of the desktop app's own
-    Docs. Separate from DOCS_SERVICE_TOKEN (the app's own key) and renewable on its own; it is valid ONLY for /mcp,
-    where every command runs as an agent (changes become proposals a person confirms)."""
+    """DOCS_AI_TOKEN (fourth review D5): the token for AI tools (MCP clients such as Claude Code). The desktop app sets it
+    for its own Docs, but it is accepted on any installation where the variable is set (at least 20 characters),
+    independent of DOCS_AUTH and DOCS_REQUIRE_TOKEN. Separate from DOCS_SERVICE_TOKEN (the app's own key) and renewable
+    on its own. It is valid ONLY on /mcp (refused on every REST route, /docs, uploads and the device routes) and acts
+    there as the first administrator through MCP, i.e. as an agent: people-only commands are refused, commands of kind
+    `propose` (delete, move, merge, share, rights, mailboxes, sources, workflows …) become proposals a person
+    confirms, and every other `write` command (document.update, tag.create, object.save, object.cost_save …) runs
+    directly."""
     from .tokens import ascii_equal
     want = os.environ.get("DOCS_AI_TOKEN", "").strip()
     return bool(want) and len(want) >= 20 and ascii_equal(token, want)
@@ -665,7 +670,8 @@ def cookies_here() -> bool:
 def who(session, request: Request | None) -> Who:
     """Who is asking:
     1. DOCS_SERVICE_TOKEN as bearer: another app (the ERP), acting for the first administrator
-    1a. DOCS_AI_TOKEN as bearer: AI tools, only on /mcp (agent semantics), refused everywhere else
+    1a. DOCS_AI_TOKEN as bearer: AI tools, only on /mcp, as the first administrator with agent semantics (propose
+        commands become proposals, people-only commands are refused), refused everywhere else
     1b. a device token (dsk_…) of a connected desktop app: only the device routes (devices.py)
     2. a bearer session token (the agent's short-lived token, API clients)
     3. the forward-auth headers, when a service is in front (DOCS_AUTH_PROXY) and the request comes from one of

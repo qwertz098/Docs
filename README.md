@@ -435,9 +435,19 @@ flowchart LR
   changes are only proposals); the desktop app in server mode holds a **device token** that may only upload into the
   person's own space (behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in);
   the desktop app's own Docs ("only this computer") runs with `DOCS_AUTH=none` but `DOCS_REQUIRE_TOKEN=1`: every
-  request needs the per-install token from the keychain; local AI tools get a separate token (`DOCS_AI_TOKEN`) that
-  is valid only on `/mcp`, where changes become proposals. Device tokens end after a year without use (renewed on
-  use); administrators can remove any person's device; the pairing key travels in the URL fragment, never in a query.
+  request needs the per-install token from the keychain; local AI tools get a separate token (`DOCS_AI_TOKEN`, see
+  below). Device tokens end after a year without use (renewed on use); administrators can remove any person's device;
+  the pairing key travels in the URL fragment, never in a query.
+- **AI token (`DOCS_AI_TOKEN`):** works on **any installation where the variable is set** (at least 20 characters),
+  not only in the desktop app, independent of `DOCS_AUTH` and `DOCS_REQUIRE_TOKEN`. It is accepted only on `/mcp`
+  (refused on every REST route, `/docs`, uploads and the device routes) and acts there as the **first administrator**
+  through MCP, i.e. as an agent: people-only tools (passwords, sign-in, devices, imports, restores, settings such as
+  AI and mail-in) are refused; tools of kind `propose` (deleting, moving, merging, sharing and rights, mailboxes,
+  sources, workflows, reminders, users and groups – their description says "recorded as a proposal") become
+  proposals a person confirms; **every other write tool runs directly** (`document.update`, `document.set_text`,
+  tagging, `tag.create`, `entity.save`, `object.save`, `object.cost_save`, `object.kind_save`, `backup.plan_run` …).
+  On a server with several people it is therefore an administrator-level key for AI tools: set it only when that is
+  wanted, and keep it like a password.
 
 Docs itself has no second factor; for the internet that is Authelia's (or Authentik's) job.
 
@@ -653,7 +663,8 @@ bundles LGPL DLLs) and a tray icon with pause and autostart. Two modes, chosen a
   with that token) from its own child process, keeps the data folder 0700 (umask 077) and ends a Docs left over from a
   crash through the lock file `server.lock`. No AI models inside: AI only through an outside provider, your own
   service (Ollama, LM Studio) or the subscription agents; MCP for local AI tools with their own token
-  (`DOCS_AI_TOKEN`, only `/mcp`, renewable on its own). Moving to a server later: backup set and restore.
+  (`DOCS_AI_TOKEN`, only `/mcp`, renewable on its own; what it may do: see Sign-in › AI token). Moving to a server
+  later: backup set and restore.
 
 ![Settings › General › Desktop app: connected apps](docs/screenshots/settings-desktop.png)
 
@@ -843,7 +854,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_DATA_DIR` / `DOCS_STORAGE_DIR` / `DOCS_WEB_DIR` | Compose: `/data` / `/data/files` / `/app/web` | data folder, originals, the built web app |
 | `FORWARDED_ALLOW_IPS` | Compose: `DOCS_TRUSTED_PROXIES` | uvicorn's list of proxies (intake: the two proxies in `edge`) |
 | `DOCS_REQUIRE_TOKEN` / `DOCS_SERVICE_TOKEN` | desktop app | "only this computer": every request needs the per-install token |
-| `DOCS_AI_TOKEN` | desktop app | the token for local AI tools: valid only on `/mcp` (changes become proposals), refused on REST |
+| `DOCS_AI_TOKEN` | desktop app (works wherever set) | the token for AI tools: valid only on `/mcp`, as the first administrator with agent rules (`propose` tools become proposals, other writes run directly, people-only tools refused); refused on REST |
 | `DOCS_FONTS_DIR` / `DOCS_FONTS_URL` | `<data>/fonts` / the pinned Noto CJK release | where the fonts for Chinese and Japanese PDFs are kept / your own mirror (https) |
 | `DOCS_LOCAL_APP` | desktop app | `desktop`: the app's own Docs (no Compose AI presets) |
 | `DOCS_DESKTOP_SERVER_DIR` | – | desktop development: where the app finds its bundled server |

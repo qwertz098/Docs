@@ -64,7 +64,8 @@ pub struct Spec {
     pub port: u16,
     /// The app's own token (DOCS_SERVICE_TOKEN): the window, the queue, the health proof.
     pub token: String,
-    /// The token for AI tools (DOCS_AI_TOKEN): only /mcp, changes become proposals (fourth review D5).
+    /// The token for AI tools (DOCS_AI_TOKEN): only /mcp, as an agent – `propose` tools become proposals, other
+    /// writes run directly, people-only tools are refused (fourth review D5).
     pub ai_token: String,
 }
 

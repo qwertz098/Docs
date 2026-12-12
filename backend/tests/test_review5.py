@@ -357,3 +357,36 @@ def test_9_merged_learned_state_keeps_cost_entries(client, tmp_path, monkeypatch
     with db.SessionLocal() as s:
         st = learned.state(s, space)
     assert st["forgot"].get(key) == ["kreiswerke"] and st["skip"].get(key) == ["d1"], st
+
+
+# --- 11: what the AI token may do, exactly as the texts say -------------------------------------------------------
+
+def test_11_ai_token_on_a_server_proposes_only_propose_tools_and_runs_other_writes(client, monkeypatch):
+    """No DOCS_REQUIRE_TOKEN (a server, not the desktop app): the token still works, on /mcp only."""
+    from test_review4 import AI_TOKEN, _tool
+    monkeypatch.setenv("DOCS_AI_TOKEN", AI_TOKEN)
+    monkeypatch.setenv("DOCS_ALLOWED_HOSTS", "testserver,localhost")
+    d = upload(client, "brief.pdf", pdf_with_text("Brief"))
+    tag = _tool(client, "tag_create", {"name": "Vom KI-Werkzeug"})  # a write tool: runs at once
+    assert tag.get("name") == "Vom KI-Werkzeug", tag
+    _tool(client, "document_update", {"id": d["id"], "title": "Neu benannt"})
+    assert client.get(f"{API}/documents/{d['id']}").json()["title"] == "Neu benannt"
+    out = _tool(client, "document_delete", {"id": d["id"]})  # a propose tool: a proposal
+    assert "proposal" in json.dumps(out).lower() and client.get(f"{API}/documents/{d['id']}").status_code == 200
+    out = _tool(client, "import_start", {"kind": "docs_backup", "path": "/nowhere"})  # people only: refused
+    assert out.get("code") == "people_only", out
+
+
+def test_11_the_texts_no_longer_say_that_every_change_becomes_a_proposal():
+    from pathlib import Path
+    from app import auth
+    root = Path(__file__).resolve().parents[2]
+    texts = {"docstring": auth.ai_token_ok.__doc__ or "", "README": (root / "README.md").read_text(encoding="utf-8"),
+             "help": (root / "frontend/src/help/en/ai.md").read_text(encoding="utf-8"),
+             "desktop": json.loads((root / "desktop/ui/i18n.json").read_text(encoding="utf-8"))["en"]["aiHint"]}
+    wrong = ("changes become proposals a person confirms)", "where changes become proposals", "(changes become proposals)",
+             "deleting, moving and other changes become proposals", "deleting, moving and similar changes become proposals")
+    for name, text in texts.items():
+        assert not any(w in text for w in wrong), name
+    assert "runs directly" in " ".join(texts["docstring"].split()) and "every other write tool runs directly" in texts["README"]
+    assert "any installation where the variable is set" in texts["README"]
