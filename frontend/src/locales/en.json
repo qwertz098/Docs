@@ -1186,5 +1186,6 @@
   "histUndo": "batch undone",
   "errCode_batch_too_large": "A batch takes at most 5,000 documents; narrow the filter.",
   "errCode_preview_gone": "The preview has expired; please look again.",
-  "errCode_already_undone": "This batch was undone already."
+  "errCode_already_undone": "This batch was undone already.",
+  "btUndoing": "Undoing in the background …"
 }

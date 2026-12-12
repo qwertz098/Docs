@@ -41,7 +41,9 @@ export function actionText(a: BatchAction, names: { spaces?: Record<string, stri
 /** Undo a batch (asked from a toast or the history); follows it when it runs in the background. */
 export async function undoBatch(id: string) {
   try {
-    const out = await follow(await api.batchUndo(id))
+    const first = await api.batchUndo(id)
+    if (first.status === 'undoing') toast(t('btUndoing'))
+    const out = await follow(first)
     const u = out.undo ?? { undone: out.change, left: out.skip }
     toast([t('btUndone', u.undone), u.left ? t('btUndoLeft', u.left) : ''].filter(Boolean).join(' · '))
     changed('docs', 'counts', 'tags')

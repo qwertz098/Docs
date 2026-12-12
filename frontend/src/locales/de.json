@@ -1186,5 +1186,6 @@
   "histUndo": "Stapel rückgängig",
   "errCode_batch_too_large": "Ein Stapel nimmt höchstens 5.000 Dokumente; bitte den Filter enger fassen.",
   "errCode_preview_gone": "Die Vorschau ist abgelaufen; bitte noch einmal ansehen.",
-  "errCode_already_undone": "Dieser Stapel wurde schon rückgängig gemacht."
+  "errCode_already_undone": "Dieser Stapel wurde schon rückgängig gemacht.",
+  "btUndoing": "Wird im Hintergrund rückgängig gemacht …"
 }

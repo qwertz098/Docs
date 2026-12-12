@@ -1186,5 +1186,6 @@
   "histUndo": "lot annulé",
   "errCode_batch_too_large": "Un lot prend au plus 5 000 documents ; resserrez le filtre.",
   "errCode_preview_gone": "L’aperçu a expiré ; veuillez regarder à nouveau.",
-  "errCode_already_undone": "Ce lot a déjà été annulé."
+  "errCode_already_undone": "Ce lot a déjà été annulé.",
+  "btUndoing": "Annulation en arrière-plan …"
 }

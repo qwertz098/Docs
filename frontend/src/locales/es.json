@@ -1186,5 +1186,6 @@
   "histUndo": "lote deshecho",
   "errCode_batch_too_large": "Un lote admite como máximo 5.000 documentos; acota el filtro.",
   "errCode_preview_gone": "La vista previa ha caducado; vuelve a mirarla.",
-  "errCode_already_undone": "Este lote ya se deshizo."
+  "errCode_already_undone": "Este lote ya se deshizo.",
+  "btUndoing": "Deshaciendo en segundo plano …"
 }

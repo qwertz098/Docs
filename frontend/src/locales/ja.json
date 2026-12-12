@@ -1186,5 +1186,6 @@
   "histUndo": "一括変更を取消",
   "errCode_batch_too_large": "一括変更は最大 5,000 件です。フィルターを絞り込んでください。",
   "errCode_preview_gone": "プレビューの期限が切れました。もう一度表示してください。",
-  "errCode_already_undone": "この一括変更はすでに元に戻されています。"
+  "errCode_already_undone": "この一括変更はすでに元に戻されています。",
+  "btUndoing": "バックグラウンドで元に戻しています …"
 }

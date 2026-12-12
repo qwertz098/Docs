@@ -1186,5 +1186,6 @@
   "histUndo": "批量已撤销",
   "errCode_batch_too_large": "一个批量最多 5,000 个文档；请缩小筛选范围。",
   "errCode_preview_gone": "预览已过期，请重新查看。",
-  "errCode_already_undone": "此批量操作已撤销。"
+  "errCode_already_undone": "此批量操作已撤销。",
+  "btUndoing": "正在后台撤销 …"
 }

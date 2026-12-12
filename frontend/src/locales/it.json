@@ -1186,5 +1186,6 @@
   "histUndo": "lotto annullato",
   "errCode_batch_too_large": "Un lotto accetta al massimo 5.000 documenti; restringi il filtro.",
   "errCode_preview_gone": "L’anteprima è scaduta; guardala di nuovo.",
-  "errCode_already_undone": "Questo lotto è già stato annullato."
+  "errCode_already_undone": "Questo lotto è già stato annullato.",
+  "btUndoing": "Annullamento in background …"
 }
