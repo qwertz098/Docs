@@ -31,6 +31,8 @@ Docs accepts every file type it stores: PDF, images (also HEIC), Office and Open
 
 Apple does not let web apps into the share menu (Safari web apps cannot be share targets). Instead every person builds a **shortcut** in Apple's *Shortcuts* app once – with their own intake link inside, which is why there is no ready-made shortcut to download. The link is the key to your stack: never share the shortcut or the link with anyone.
 
+The action names are given as they appear on an iPhone set to English; they can also be found in the action search of *Shortcuts*.
+
 **What the shortcut sends:** `POST` to your intake link `https://<intake address>/i/<your code>` (exactly the link, no addition), request body *Form* (multipart), field `files` of type *File*. Docs answers with `{"accepted": 1, "errors": []}`; a file not taken is listed under `errors` with `status` and `message` (`202` = held in the quarantine, `409` = already stored, `422` = refused, for example a program). Per request at most 20 files and 100 MB per file (set by the administrator: `DOCS_INTAKE_MAX_FILES`, `DOCS_MAX_UPLOAD_MB`), about 30 requests per minute (`DOCS_INTAKE_PER_MINUTE`).
 
 1. In Docs, open [Settings › Sources](/settings/sources) and copy your **intake link** (field *Intake link*). If there is no link, the administrator has not made the intake port public (`DOCS_INTAKE_URL`, see [Reachable from outside](/help/reach)).

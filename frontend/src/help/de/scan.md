@@ -31,6 +31,8 @@ Docs nimmt jede Dateiart, die es ablegt: PDF, Bilder (auch HEIC), Office- und Op
 
 Apple lässt Web-Apps nicht ins Teilen-Menü (Safari-Web-Apps können kein Teilen-Ziel sein). Stattdessen baut sich jede Person einmal einen **Kurzbefehl** in Apples App *Kurzbefehle* – mit dem eigenen Einwurf-Link darin; deshalb gibt es keinen fertigen Kurzbefehl zum Herunterladen. Der Link ist der Schlüssel zu deinem Stapel: Kurzbefehl und Link nie weitergeben.
 
+Die Namen der Aktionen stehen auf Deutsch, wo sie bekannt sind, sonst englisch in Anführungszeichen; man findet sie auch in der Aktionssuche von *Kurzbefehle*.
+
 **Was der Kurzbefehl sendet:** `POST` an deinen Einwurf-Link `https://<Einwurf-Adresse>/i/<dein Code>` (genau der Link, ohne Zusatz), Anfragetext *Formular* (multipart), Feld `files` vom Typ *Datei*. Docs antwortet mit `{"accepted": 1, "errors": []}`; eine nicht angenommene Datei steht unter `errors` mit `status` und `message` (`202` = in der Quarantäne festgehalten, `409` = schon abgelegt, `422` = abgelehnt, z. B. ein Programm). Je Anfrage höchstens 20 Dateien und 100 MB je Datei (vom Administrator einstellbar: `DOCS_INTAKE_MAX_FILES`, `DOCS_MAX_UPLOAD_MB`), etwa 30 Anfragen pro Minute (`DOCS_INTAKE_PER_MINUTE`).
 
 1. In Docs [Einstellungen › Quellen](/settings/sources) öffnen und deinen **Einwurf-Link** kopieren (Feld *Einwurf-Link*). Gibt es keinen Link, hat der Administrator den Einwurf-Port nicht öffentlich gemacht (`DOCS_INTAKE_URL`, siehe [Von außen erreichbar](/help/reach)).
