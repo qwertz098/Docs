@@ -21,8 +21,8 @@ export function SharedInboxPage() {
   const hidden = useHidden()
   const state = useLoad(async () => {
     if (!space) return { items: [] as Item[], targets: [] as { space_id: string; name: string; kind: string }[] }
-    const [docs, targets] = await Promise.all([api.list({ space_id: space.id, limit: 100 }), api.recipients()])
-    const items: Item[] = await Promise.all(docs.items.map(async d => ({ ...d, recipient: (await api.get(d.id)).suggestions?._recipient as unknown as Recipient | undefined })))
+    const [docs, targets] = await Promise.all([api.sharedInbox(), api.recipients()])  // one request for all documents
+    const items: Item[] = docs.items.map(d => ({ ...d, recipient: d.recipient ?? undefined }))
     return { items, targets: targets.items }
   }, [space?.id], ['docs'])
   if (me && !space) return <section className="col"><div className="page-head"><h1>{t('grpSharedInbox')}</h1></div><ErrorBox error={new Error(t('grpSharedInboxNone'))} /></section>

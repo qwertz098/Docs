@@ -6,7 +6,7 @@ import { api, type Group, type User } from '../api'
 import { Load } from '../components/Load'
 import { useBusy, useLoad } from '../lib/hooks'
 import { proxyMode, useMe, loadMe } from '../lib/session'
-import { afterUndo, useHidden } from '../lib/toast'
+import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
 import { t, tMaybe } from '../i18n'
 
 export function GroupsSettings({ users }: { users: User[] }) {
@@ -65,7 +65,10 @@ function GroupCard({ g, users, entities, external, busy, run, reload, hidden }: 
         {members.map(m => (
           <span key={m.user_id} className="chip">{m.name}{m.active ? '' : ` (${t('grpInactive')})`}
             {!g.sync && <button className="x" aria-label={t('grpRemoveMember', m.name, g.name)} title={t('remove')}
-              onClick={() => afterUndo(t('grpMemberRemovedToast', m.name, g.name), `gm:${g.id}:${m.user_id}`, async () => { await api.groupMember(g.id, m.user_id, false); reload() })}>×</button>}
+              onClick={() => run(async () => {  // rights end at once; undo gives them back (third review)
+                await api.groupMember(g.id, m.user_id, false); reload()
+                toast(t('grpMemberRemovedToast', m.name, g.name), () => { api.groupMember(g.id, m.user_id, true).then(reload).catch(toastError) })
+              })}>×</button>}
           </span>
         ))}
         {!g.sync && (
@@ -81,7 +84,11 @@ function GroupCard({ g, users, entities, external, busy, run, reload, hidden }: 
         {spaces.map(sp => (
           <span key={sp.space_id} className="chip">{sp.name}: {tMaybe(`acc_${sp.access}`) ?? sp.access}
             {sp.kind === 'entity' && <button className="x" aria-label={t('grpRemoveSpace', sp.name, g.name)} title={t('remove')}
-              onClick={() => afterUndo(t('grpSpaceRemovedToast', sp.name, g.name), `gs:${g.id}:${sp.space_id}`, async () => { await api.spaceGroup(sp.space_id, g.id, 'none'); reload() })}>×</button>}
+              onClick={() => run(async () => {
+                const was = sp.access as 'read' | 'write'
+                await api.spaceGroup(sp.space_id, g.id, 'none'); reload()
+                toast(t('grpSpaceRemovedToast', sp.name, g.name), () => { api.spaceGroup(sp.space_id, g.id, was).then(reload).catch(toastError) })
+              })}>×</button>}
           </span>
         ))}
         <select className="field" style={{ width: 240 }} value="" disabled={busy} aria-label={t('grpAddSpace', g.name)} onChange={e => { const [sid, acc] = e.target.value.split('|'); if (sid) run(async () => { await api.spaceGroup(sid, g.id, acc as 'read' | 'write'); reload() }, t('saved')) }}>

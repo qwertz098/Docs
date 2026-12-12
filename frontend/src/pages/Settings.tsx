@@ -12,10 +12,11 @@ import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { canSignOut, loadMe, managesPasswords, proxyMode, useMe, viaSession, type Space } from '../lib/session'
 import { signOut } from '../lib/signout'
 import { useUnsaved } from '../lib/unsaved'
-import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
+import { toast, toastError, useHidden } from '../lib/toast'
 import { fmtDate, getLang, LANGUAGES, languageName, setLang, t, tMaybe, type Key } from '../i18n'
 import { FilingPage } from './Filing'
 import { GroupsSettings } from './Groups'
+import { LearnedPage } from './Learned'
 import { RemindersPage } from './Reminders'
 import { SourcesPage } from './Sources'
 import { WorkflowsPage } from './Workflows'
@@ -26,11 +27,11 @@ const ImportSection = lazy(() => import('./Import').then(m => ({ default: m.Impo
 const QuarantinePage = lazy(() => import('./Quarantine').then(m => ({ default: m.QuarantinePage })))
 const BankCodes = lazy(() => import('./Accounts').then(m => ({ default: m.BankCodes })))
 
-const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders']]
+const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['learned', 'rv3Learned']]
 // Only for the administrator role.
 const ADMIN_TABS: [string, Key][] = [['people', 'people'], ['ai', 'ai'], ['backup', 'backups'], ['import', 'importNav'], ['quarantine', 'quarantine'], ['bank-codes', 'bankCodes']]
 // The help topic that explains each tab (General has one "?" per section instead).
-const HELP: Record<string, string> = { sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', people: 'people', ai: 'ai', backup: 'backup', import: 'import', quarantine: 'security', 'bank-codes': 'accounts' }
+const HELP: Record<string, string> = { learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', people: 'people', ai: 'ai', backup: 'backup', import: 'import', quarantine: 'security', 'bank-codes': 'accounts' }
 
 export function SettingsPage() {
   const { tab = '' } = useParams()
@@ -53,6 +54,7 @@ export function SettingsPage() {
                 : tab === 'workflows' ? <WorkflowsPage />
                   : tab === 'reminders' ? <RemindersPage />
                     : tab === 'sources' ? <SourcesPage mailAllowed={true} />
+                      : tab === 'learned' ? <LearnedPage />
                       : tab === 'ai' ? <AiPage /> : <GeneralSettings />
   return (
     <section className="col" style={{ gap: 18, maxWidth: 1100 }}>
@@ -255,8 +257,11 @@ function GeneralSettings() {
             <div className="row small">
               {s.members.filter(mm => !hidden.has(`${s.id}:${mm.user_id}`)).map(mm => (
                 <span key={mm.user_id} className="chip">{mm.name}: {tMaybe(`acc_${mm.access}`) ?? mm.access}
-                  <button className="x" aria-label={t('removeMember', mm.name, s.name)} title={t('remove')}
-                    onClick={() => afterUndo(t('memberRemovedToast', mm.name, s.name), `${s.id}:${mm.user_id}`, async () => { await http.post(`/spaces/${s.id}/members`, { user_id: mm.user_id, access: 'none' }); reloadMe() })}>×</button>
+                  {(s.kind === 'personal' ? s.access === 'owner' : s.access === 'write' || me.is_admin) && <button className="x" aria-label={t('removeMember', mm.name, s.name)} title={t('remove')}
+                    onClick={() => run(async () => {  // the right ends at once; undo gives it back
+                      await http.post(`/spaces/${s.id}/members`, { user_id: mm.user_id, access: 'none' }); reloadMe()
+                      toast(t('memberRemovedToast', mm.name, s.name), () => { http.post(`/spaces/${s.id}/members`, { user_id: mm.user_id, access: mm.access }).then(reloadMe).catch(toastError) })
+                    })}>×</button>}
                 </span>
               ))}
               {(s.access === 'owner' || s.access === 'write' || me.is_admin) && s.kind !== 'inbox' && (users.data ?? []).length > 0 && (
@@ -292,7 +297,10 @@ function SpaceGroups({ space, groups, mayShare, onChange }: { space: Space; grou
       {have.map(g => (
         <span key={g.group_id} className="chip">{t('grpChip', g.name)}: {tMaybe(`acc_${g.access}`) ?? g.access}
           {mayShare && <button className="x" aria-label={t('grpRemoveSpace', space.name, g.name)} title={t('remove')}
-            onClick={() => afterUndo(t('grpSpaceRemovedToast', space.name, g.name), `sg:${space.id}:${g.group_id}`, async () => { await api.spaceGroup(space.id, g.group_id, 'none'); onChange() })}>×</button>}
+            onClick={() => run(async () => {
+              await api.spaceGroup(space.id, g.group_id, 'none'); onChange()
+              toast(t('grpSpaceRemovedToast', space.name, g.name), () => { api.spaceGroup(space.id, g.group_id, g.access as 'read' | 'write').then(onChange).catch(toastError) })
+            })}>×</button>}
         </span>
       ))}
       {mayShare && groups.length > 0 && (
