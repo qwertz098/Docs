@@ -83,6 +83,8 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     r = sandbox.read(data, filename, ctype, lang=reading.hint_for(session))
     doc.text, doc.text_source = (r["text"] or None), r["source"]
     doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id), **_kept(doc)}
+    from . import bankfiles
+    bankfiles.recognise(session, doc, data, filename)  # statements and payment files: type and fields from the file itself
     from . import paper
     note = paper.take_asn_from_text(session, doc)
     if note:
@@ -169,10 +171,9 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     note = semantic.index_document(session, doc)
     if note:
         doc.fields = {**(doc.fields or {}), "_index_note": note}
-    from . import contracts, workflows
+    from . import workflows
     if not quiet:
         workflows.fire(Context(session, actor, "ui"), "added", doc)
-    contracts.propose_from(session, doc)
     return doc
 
 

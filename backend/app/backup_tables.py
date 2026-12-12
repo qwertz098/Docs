@@ -40,7 +40,7 @@ ENCRYPTED_JSON = {("notify_channel", "config")}
 
 
 def _models() -> None:
-    from . import auth, banking, contracts, devices, models, notify, reminders, reply, routing, sources, workflows  # noqa: F401  (register tables)
+    from . import auth, devices, models, notify, objects, reminders, reply, routing, sources, workflows  # noqa: F401  (register tables)
 
 
 def tables():
@@ -187,7 +187,7 @@ def fix_sequences(session) -> None:
 
 def restore_before(session, folder: Path) -> list[str]:
     """Before the documents: every table that does not hang on a document (people with their password hashes,
-    spaces, groups, tags, names, accounts, contracts, workflows, settings …). Rows that are there already stay as they
+    spaces, groups, tags, names, objects, workflows, settings …). Rows that are there already stay as they
     are; the audit log only into an installation without one (its hash chain). Returns the settings restored now
     (the import of the documents touches some of them; restore_after puts them back as they were in the set)."""
     now = datetime.now(timezone.utc)

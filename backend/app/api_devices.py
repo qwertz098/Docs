@@ -1,6 +1,7 @@
-"""Routes of the desktop app (devices.py): fetch the token once after the approval, who the token belongs to, and
-upload into the person's own space. With a sign-in service in front, only the device paths pass it without its
-sign-in (authelia/configuration.yml), plus the app ending its own token: the device token is the key, Docs checks it."""
+"""The desktop app (devices.py): fetch the token once after the approval and upload files (routes: the app has no
+credential before the claim, and uploads are file streams), who the token belongs to and ending it (commands). With a
+sign-in service in front, only the device paths pass it without its sign-in (authelia/configuration.yml), plus the app
+ending its own token: the device token is the key, Docs checks it."""
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -9,7 +10,7 @@ from . import auditlog, devices, documents
 from . import schemas as s
 from .api import _ctx, store_files
 from .api_documents import UploadResult
-from .commands import CommandError
+from .commands import CommandError, Context, command
 from .config import settings
 from .db import get_session
 
@@ -60,15 +61,22 @@ def claim(body: ClaimIn, session: Session = Depends(get_session)):
     return ClaimOut(token=token, device_id=d.id, name=d.name, login=u.login)
 
 
-@router.get("/me", response_model=DeviceMe, operation_id="device.me", tags=["device"],
-            summary="Desktop app: who the device token belongs to and where uploads go")
-def me(request: Request, session: Session = Depends(get_session)):
+def _device_person(ctx: Context):
+    """Who a device command is for: a device token, nobody signed in at all (DOCS_AUTH=none), or the desktop app's own
+    Docs ("only this computer": the service token of DOCS_REQUIRE_TOKEN)."""
+    if ctx.how not in ("device", "none") and not (ctx.how == "service" and settings.require_token):
+        raise CommandError("Connect the desktop app in Docs first (Settings › Desktop app).", 401, code="device_token_required")
+    from . import auth
+    return auth.user_of(ctx.session, ctx.user_id)
+
+
+@command("device.me", "Desktop app: who the device token belongs to and where uploads go", input=s.Empty, output=DeviceMe,
+         method="GET", path="/device/me", tag="device")
+def me(ctx: Context, p: s.Empty) -> DeviceMe:
     from . import __version__, auth
-    ctx = _device_ctx(session, request)
-    u = auth.user_of(session, ctx.user_id)
-    dev = devices.find(session, auth.bearer(request)) if ctx.how == "device" else None
-    sp = auth.personal_space(session, u)
-    session.commit()
+    u = _device_person(ctx)
+    dev = devices.find(ctx.session, ctx.token) if ctx.how == "device" and ctx.token else None
+    sp = auth.personal_space(ctx.session, u)
     return DeviceMe(login=u.login, name=u.name, device=dev.name if dev else None, space=sp.name, version=__version__,
                     max_upload_mb=settings.max_upload_mb)
 
@@ -88,16 +96,13 @@ def upload(request: Request, files: list[UploadFile] = File(...), tags: list[str
     return UploadResult(added=[documents.detail(d) for d in added], errors=errors)
 
 
-@router.post("/disconnect", response_model=s.Ok, operation_id="device.disconnect", tags=["device"],
-             summary="Desktop app: end its own device token (the profile was removed in the app)")
-def disconnect(request: Request, session: Session = Depends(get_session)):
-    from . import auth
-    ctx = _ctx(session, request)
-    if ctx.how != "device":
+@command("device.disconnect", "Desktop app: end its own device token (the profile was removed in the app)", input=s.Empty,
+         output=s.Ok, method="POST", path="/device/disconnect", kind="write", tag="device")
+def disconnect(ctx: Context, p: s.Empty) -> s.Ok:
+    if ctx.how != "device" or not ctx.token:
         raise CommandError("Only a connected desktop app can disconnect itself.", 401, code="device_token_required")
-    d = devices.find(session, auth.bearer(request))
+    d = devices.find(ctx.session, ctx.token)
     if d is not None:
-        auditlog.audit(session, ctx.actor, "device_disconnect", None, {"device": d.id, "name": d.name})
-        session.delete(d)
-        session.commit()
+        auditlog.audit(ctx.session, ctx.actor, "device_disconnect", None, {"device": d.id, "name": d.name})
+        ctx.session.delete(d)
     return s.Ok()

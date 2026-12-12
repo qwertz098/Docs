@@ -1,13 +1,17 @@
-"""Routes for signing in and out (DOCS_AUTH=local: the session cookie) and for passwords."""
-from fastapi import APIRouter, Depends, Request, Response
+"""Signing in and out (DOCS_AUTH=local: the session cookie) and passwords. Setting and clearing the browser's sign-in
+cookie and the redirects of a browser sign-in are routes (api.NOT_COMMANDS); changing and resetting passwords, the
+sign-in service's notifications and the desktop app's sign-in ticket are commands (REST and MCP; people only where a
+password is involved)."""
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from . import auditlog
 from . import auth as auth_schemas
-from .api import _ctx, client_ip
-from .commands import CommandError
+from . import schemas as s
+from .api import client_ip
+from .commands import CommandError, Context, command
 from .config import settings
 from .db import get_session
 
@@ -81,70 +85,80 @@ class PasswordIn(BaseModel):
 
 
 class ResetIn(BaseModel):
-    admin_password: str
+    id: str = Field(description="The person")
+    admin_password: str = Field(description="The administrator's own password, again")
 
 
-def _password_user(session, request: Request):
+class ResetOut(BaseModel):
+    one_time_password: str
+
+
+class Notification(BaseModel):
+    time: str
+    recipient: str
+    subject: str
+    body: str
+
+
+class NotificationList(BaseModel):
+    items: list[Notification]
+
+
+class TicketOut(BaseModel):
+    ticket: str = Field(description="One-time sign-in ticket for /api/v1/auth/local, valid 60 seconds")
+
+
+def _password_person(ctx: Context):
     from . import auth
     if not auth.passwords_here():
         raise CommandError("Passwords are managed at the sign-in service." if settings.auth == "proxy" else
                            "This Docs runs without sign-in.", 409, code="proxy_auth" if settings.auth == "proxy" else "no_auth")
-    w = auth.who(session, request)
-    if w.how not in ("session", "proxy"):
+    if ctx.how not in ("session", "proxy"):
         raise CommandError("Only a signed-in person can do this.", 403, code="people_only")
-    return w
+    return auth.user_of(ctx.session, ctx.user_id)
 
 
-@router.post("/account/password", operation_id="account.password", tags=["auth"], status_code=204,
-             summary="Change my password (needs the current one); ends all my other sessions")
-def change_password(body: PasswordIn, request: Request, session: Session = Depends(get_session)):
-    from . import auth
-    w = _password_user(session, request)
-    auth.verify_own_password(session, w.user, body.current, client_ip(request))
-    if body.new == body.current:
+@command("account.password", "Change my password (needs the current one); ends all my other sessions", input=PasswordIn,
+         output=s.NoContent, method="POST", path="/account/password", kind="write", tag="auth", people_only=True)
+def change_password(ctx: Context, p: PasswordIn) -> s.NoContent:
+    from . import auth, authelia
+    user = _password_person(ctx)
+    auth.verify_own_password(ctx.session, user, p.current, ctx.ip)
+    if p.new == p.current:
         raise CommandError("The new password is the old one.", 400, code="same_password")
-    auth.set_password(session, w.user, body.new)
-    auth.revoke(session, w.user.id, keep=w.token, keep_proxy=auth.proxy_cookie_digest(request) if w.how == "proxy" else None)
-    auditlog.audit(session, w.user.login, "password_change", None, {})
-    session.commit()
-    from . import authelia
-    authelia.sync(session)
-    return Response(status_code=204)
+    auth.set_password(ctx.session, user, p.new)
+    auth.revoke(ctx.session, user.id, keep=ctx.token, keep_proxy=ctx.proxy_digest if ctx.how == "proxy" else None)
+    auditlog.audit(ctx.session, user.login, "password_change", None, {})
+    authelia.sync(ctx.session)  # written once the change is committed
+    return s.NoContent()
 
 
-@router.post("/users/{id}/password-reset", operation_id="user.password_reset", tags=["auth"],
-             summary="Administrators: a one-time password for a person (who then chooses their own); ends their sessions")
-def password_reset(id: str, body: ResetIn, request: Request, session: Session = Depends(get_session)):
+@command("user.password_reset", "Administrators: a one-time password for a person (who then chooses their own); ends their "
+         "sessions", input=ResetIn, output=ResetOut, method="POST", path="/users/{id}/password-reset", kind="write", tag="auth",
+         admin=True, people_only=True)
+def password_reset(ctx: Context, p: ResetIn) -> ResetOut:
     import secrets
-    from . import auth
-    w = _password_user(session, request)
-    if not w.user.is_admin:
-        raise CommandError("Only an administrator may do this.", 403, code="admin_required")
-    auth.verify_own_password(session, w.user, body.admin_password, client_ip(request))
-    u = session.get(auth.User, id)
+    from . import auth, authelia
+    me = _password_person(ctx)
+    auth.verify_own_password(ctx.session, me, p.admin_password, ctx.ip)
+    u = ctx.session.get(auth.User, p.id)
     if u is None:
         raise CommandError("Person not found.", 404, code="not_found")
     one_time = "-".join(secrets.token_hex(3) for _ in range(3))  # 3 × 6 hex digits, easy to read out
-    auth.set_password(session, u, one_time, must_change=True)
-    mine = u.id == w.user.id
-    auth.revoke(session, u.id, keep=w.token if mine else None, keep_proxy=auth.proxy_cookie_digest(request) if mine and w.how == "proxy" else None)
-    auditlog.audit(session, w.user.login, "password_reset", None, {"login": u.login})
-    session.commit()
+    auth.set_password(ctx.session, u, one_time, must_change=True)
+    mine = u.id == me.id
+    auth.revoke(ctx.session, u.id, keep=ctx.token if mine else None, keep_proxy=ctx.proxy_digest if mine and ctx.how == "proxy" else None)
+    auditlog.audit(ctx.session, me.login, "password_reset", None, {"login": u.login})
+    authelia.sync(ctx.session)
+    return ResetOut(one_time_password=one_time)
+
+
+@command("auth.notifications", "Administrators, DOCS_AUTH_PROVIDER=authelia: the newest messages of Authelia's file notifier "
+         "(confirmation codes to pass on when no mail server is set up)", input=s.Empty, output=NotificationList, method="GET",
+         path="/auth/notifications", tag="auth", admin=True, people_only=True)
+def auth_notifications(ctx: Context, p: s.Empty) -> NotificationList:
     from . import authelia
-    authelia.sync(session)
-    return {"one_time_password": one_time}
-
-
-@router.get("/auth/notifications", operation_id="auth.notifications", tags=["auth"],
-            summary="Administrators, DOCS_AUTH_PROVIDER=authelia: the newest messages of Authelia's file notifier (confirmation "
-                    "codes to pass on when no mail server is set up)")
-def auth_notifications(request: Request, session: Session = Depends(get_session)):
-    from . import auth, authelia
-    ctx = _ctx(session, request)
-    if not auth.is_admin(session, ctx.user_id) or ctx.via == "mcp":
-        raise CommandError("Only an administrator may do this.", 403, code="admin_required")
-    return authelia.notifications(20) if authelia.managed() else []
-
+    return NotificationList(items=[Notification(**n) for n in (authelia.notifications(20) if authelia.managed() else [])])
 
 
 # --- "only this computer" (desktop app): the app's window signs in with the service token ---------------------------
@@ -152,16 +166,16 @@ def auth_notifications(request: Request, session: Session = Depends(get_session)
 _TICKETS_USED: dict[str, float] = {}
 
 
-@router.post("/auth/local-ticket", operation_id="auth.local_ticket", tags=["auth"],
-             summary="Desktop app, only this computer (DOCS_REQUIRE_TOKEN=1): a one-time sign-in ticket for the app's "
-                     "window, for the bearer of DOCS_SERVICE_TOKEN only; valid 60 seconds")
-def local_ticket(request: Request, session: Session = Depends(get_session)):
+@command("auth.local_ticket", "Desktop app, only this computer (DOCS_REQUIRE_TOKEN=1): a one-time sign-in ticket for the app's "
+         "window, for the bearer of DOCS_SERVICE_TOKEN only; valid 60 seconds", input=s.Empty, output=TicketOut, method="POST",
+         path="/auth/local-ticket", kind="write", tag="auth")
+def local_ticket(ctx: Context, p: s.Empty) -> TicketOut:
     from . import auth, tokens
     if not settings.require_token or settings.auth != "none":
         raise CommandError("Not available here.", 404, code="not_found")
-    if auth.who(session, request).how != "service":
+    if ctx.how != "service":
         raise CommandError("Please sign in.", 401, code="unauthenticated")
-    return {"ticket": tokens.sign("local-signin", auth.new_token().replace(".", "_"), seconds=60)}
+    return TicketOut(ticket=tokens.sign("local-signin", auth.new_token().replace(".", "_"), seconds=60))
 
 
 @router.get("/auth/local", include_in_schema=False)

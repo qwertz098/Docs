@@ -7,6 +7,7 @@
     <set>/docs.json                    all metadata (spaces, people without passwords, tags, documents, files)
     <set>/files/<space>/<year>/<date>_<title>.<ext>    originals bit for bit (camera images next to them)
     <set>/database/                    exact database copy (SQLite file) for a full restore
+    <set>/removed/                     rows of tables an update removed (removed-contracts-accounts-<date>.json)
     <set>/checksums.sha256             checksums, `sha256sum -c checksums.sha256`
 
 Standalone: `python -m app.backup create|list|verify|restore`, or the API (administrators). In the Werkbank the suite's
@@ -97,7 +98,7 @@ LEARNED_SETTINGS = ("inbox", "shared_inbox", "personal_folders")
 
 def learned_data(session) -> dict:
     """What Docs learned (Settings › Learned) and the mail-in lists, for docs.json."""
-    from . import banking, routing
+    from . import routing
     settings_rows = {}
     for row in session.scalars(select(m.Setting)):
         if row.key in LEARNED_SETTINGS or row.key.startswith("learned:"):
@@ -107,12 +108,10 @@ def learned_data(session) -> dict:
             settings_rows[row.key] = value
     variants = [{"variant": v.variant, "space_id": v.space_id, "count": v.count}
                 for v in session.scalars(select(routing.RecipientVariant).order_by(routing.RecipientVariant.id))]
-    csv = [{"account_id": a.id, "iban": a.iban, "name": a.name, "space_id": a.space_id, "currency": a.currency, "bic": a.bic,
-            "holder": a.holder, "mapping": a.csv_mapping} for a in session.scalars(select(banking.Account)) if a.csv_mapping]
     names = {"tag": {t.id: t.name for t in session.scalars(select(m.Tag))},
              "correspondent": {c.id: c.name for c in session.scalars(select(m.Correspondent))},
              "doc_type": {d.id: d.code for d in session.scalars(select(m.DocType))}}
-    return {"settings": settings_rows, "recipient_variants": variants, "csv_mappings": csv, "names": names}
+    return {"settings": settings_rows, "recipient_variants": variants, "names": names}
 
 
 def invalidate_secrets(session) -> None:
@@ -191,11 +190,16 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
     with open(root / "index.csv", "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()) if rows else ["title"], delimiter=";")
         w.writeheader()
-        from .csvimport import cell
+        from .views import cell
         w.writerows({k: cell(v) for k, v in r.items()} for r in rows)  # no formulas from titles or tags in a spreadsheet
     (root / "index.html").write_text(_index_html(data, rows), encoding="utf-8")
     (root / "SPEC.md").write_text(SPEC, encoding="utf-8")
     (root / "README.txt").write_text(README, encoding="utf-8")
+    removed = sorted(settings.data_dir.glob("removed-contracts-accounts-*.json"))
+    if removed:  # what the update that removed contracts and accounts took out of the database (db.py, step 2)
+        (root / "removed").mkdir()
+        for p in removed:
+            shutil.copyfile(p, root / "removed" / p.name)
     if session.get_bind().dialect.name == "sqlite":
         (root / "database").mkdir()
         src = sqlite3.connect(session.get_bind().url.database)
@@ -303,8 +307,8 @@ This folder is a complete backup and can be read without Docs.
 - checksums.sha256: check that nothing changed with `sha256sum -c checksums.sha256`.
 - SPEC.md: the exact format, for developers and language models.
 
-docs.json also holds what Docs learned (suggestion words per space, shared-inbox recipient variants, CSV column
-mappings per account, Settings › Learned) and the mail-in lists, so suggestions and the shared inbox work as before
+docs.json also holds what Docs learned (suggestion words per space, shared-inbox recipient variants, cost categories
+of objects, Settings › Learned) and the mail-in lists, so suggestions and the shared inbox work as before
 after a restore. Sign-ins, agent and device tokens, intake links, calendar feeds and secret mail-in addresses are never
 restored as valid: each person signs in again and makes new links.
 
@@ -338,6 +342,7 @@ recovery).
 | `data/<table>.json` | Every table with user data, one file per table (see "Tables" below). With them a restore needs no database copy. |
 | `quarantine/<id>.bin` | Files held in the quarantine (unchecked files from outside; no extension on purpose – do not open). |
 | `database/docs.sqlite3` | Exact copy of the SQLite database (only for SQLite installations). |
+| `removed/removed-contracts-accounts-<date>.json` | Only after the update that removed contracts and accounts from Docs (2026-12-12): the rows of the removed tables (`contract`, `contract_value`, `contract_doc`, `contract_reminder`, `bank_account`, `bank_txn`, `payment_link`, `transfer_batch`) as they were, format `docs-removed/1`: `{"tables": {"<table>": {"columns": […], "rows": [[…]]}}}`, values as in `data/`. Not restored into Docs; for MiniERP or another program. |
 | `checksums.sha256` | `sha256  relative/path` for every file of the set except itself (`sha256sum -c` format). |
 | `README.txt` | Short note on what the folder is. |
 
@@ -370,8 +375,7 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
                                "inbox": {"domain": "...", "own": {}, "allowed": {}, "pending": {}, "shared_addresses": []},
                                "shared_inbox": {"visibility": "admins|all"}, "personal_folders": {"enabled": false}},
                   "recipient_variants": [{"variant": "familie b", "space_id": "uuid", "count": 2}],
-                  "names": {"tag": {"uuid": "Auto"}, "correspondent": {"uuid": "HDI"}, "doc_type": {"uuid": "invoice"}},
-                  "csv_mappings": [{"account_id": "uuid", "iban": "DE…", "name": "Konto", "space_id": "uuid", "mapping": {"delimiter": ";", "decimal": ",", "...": "..."}}]},
+                  "names": {"tag": {"uuid": "Auto"}, "correspondent": {"uuid": "HDI"}, "doc_type": {"uuid": "invoice"}}},
   "documents": [{
     "id": "uuid", "space_id": "uuid", "title": "HDI Beitragsrechnung Kfz", "status": "inbox|filed",
     "doc_type": "invoice|null", "correspondent": "HDI|null", "doc_date": "YYYY-MM-DD|null",
@@ -401,8 +405,8 @@ Meaning:
   documents of a space that carry a tag, correspondent or type (so they come back with the documents); `learned:<space>`
   keeps the words a person deleted (`forgot`), the documents such an entry no longer learns from (`skip`) and usage counts;
   its keys name entries by id (`tag:<uuid>`), `names` gives each id's name or code (ids may change on a restore). `recipient_variants` are the ways a recipient was written
-  on letters of the shared inbox (`count` > 0: assignments, < 0: sent back, "not this one"). `csv_mappings` are the column
-  mappings of the bank accounts' CSV exports. `inbox` holds the mail-in domain, own addresses (confirmed and pending) and
+  on letters of the shared inbox (`count` > 0: assignments, < 0: sent back, "not this one"). The cost categories of
+  objects are learned from the confirmed costs (`data/object_cost.json`), like tags. `inbox` holds the mail-in domain, own addresses (confirmed and pending) and
   allowed senders per person. Users carry `email`; no password, session, token, intake code or secret mail-in address.
 - **Text** is for search only; `text_source` tells whether it is exact (`textlayer`) or recognised (`ocr`, `ai_ocr`).
 - Not in `docs.json`: keys and derived files (thumbnails, search index, embeddings); passwords only as the hashes in
@@ -423,9 +427,8 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 | `document`, `document_tag` | every stored value of the documents (also suggestions, paper place, destroy date) and the tags with who set them |
 | `tag`, `correspondent`, `doc_type` | the order with matching rules |
 | `saved_view` | own views |
-| `workflow`, `contract_reminder` | workflows with their state; contract reminders already sent |
-| `contract`, `contract_value`, `contract_doc` | contracts, their value history (proposed and confirmed) and documents |
-| `bank_account`, `bank_txn`, `payment_link`, `transfer_batch` | accounts (with the CSV column mapping), bookings from statements, payment decisions, transfer files (pain.001 XML) |
+| `workflow` | workflows with their state |
+| `object_kind`, `docs_object`, `object_cost` | object kinds with their cost categories, objects (property, vehicle …) with their tag, and the costs read from their documents (proposed, confirmed, not a cost) |
 | `notify_channel` | reminder channels; `config` is `{"encrypted": "…"}` (Fernet, installation key) |
 | `mailbox`, `mail_ref`, `source` | IMAP mailboxes and folder/WebDAV sources (`password_enc` encrypted as stored), which mail went to which document |
 | `proposal` | agents' proposals and what was decided |

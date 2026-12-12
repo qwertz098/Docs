@@ -181,9 +181,9 @@ def test_a_database_of_the_baseline_gets_the_round_two_schema(tmp_path):
     from conftest import database_url
     from app import db, main  # noqa: F401  (main imports every module: all tables registered)
     eng = db.make_engine(database_url(tmp_path))
-    assert db.migrate(eng) == [1]
-    new_tables = ("device", "reminder", "document_link")
-    new_columns = (("app_user", "lang"), ("contract", "remind_to"), ("mailbox", "kind"), ("mailbox", "m365"), ("source", "m365"))
+    assert db.migrate(eng) == [1, 2]
+    new_tables = ("device", "reminder", "document_link", "object_cost", "docs_object")
+    new_columns = (("app_user", "lang"), ("mailbox", "kind"), ("mailbox", "m365"), ("source", "m365"))
     with eng.begin() as c:
         for t in new_tables:
             c.execute(text(f'DROP TABLE "{t}"'))
@@ -192,7 +192,7 @@ def test_a_database_of_the_baseline_gets_the_round_two_schema(tmp_path):
         c.execute(text("INSERT INTO setting (key, value, active) VALUES ('kept', '{\"a\": 1}', :t)"), {"t": True})
     insp = inspect(eng)
     assert not any(insp.has_table(t) for t in new_tables)
-    assert db.migrate(eng) == [] and db.schema_version(eng) == 1
+    assert db.migrate(eng) == [] and db.schema_version(eng) == 2
     insp = inspect(eng)
     assert all(insp.has_table(t) for t in new_tables)
     for t, col in new_columns:

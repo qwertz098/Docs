@@ -183,9 +183,9 @@ class DocsBackup(Source):
 
     def finish(self, session, new_ids: set[str] | None = None) -> None:
         """Restore (keep_ids): what Docs learned (backup.learned_data). Settings that are already there are merged
-        (deleted words: both lists), recipient variants are added where missing, CSV mappings go to the account with
-        the same id or IBAN when it has none."""
-        from . import auth, banking, routing
+        (deleted words: both lists), recipient variants are added where missing. CSV column mappings of sets made before
+        accounts left Docs (2026-12-12) are not restored."""
+        from . import auth, routing
         learned = self.data.get("learned") or {}
         old_names = learned.get("names") or {}
         now_ids = {"tag": {t.name: t.id for t in session.scalars(select(m.Tag))},
@@ -219,15 +219,6 @@ class DocsBackup(Source):
             if session.get(auth.Space, v["space_id"]) and not session.scalars(select(routing.RecipientVariant).where(
                     routing.RecipientVariant.variant == v["variant"], routing.RecipientVariant.space_id == v["space_id"])).first():
                 session.add(routing.RecipientVariant(variant=v["variant"], space_id=v["space_id"], count=int(v["count"])))
-        for c in learned.get("csv_mappings") or []:
-            acc = session.get(banking.Account, c["account_id"]) or session.scalars(select(banking.Account).where(banking.Account.iban == c.get("iban"))).first()
-            if acc is None and c.get("space_id") and session.get(auth.Space, c["space_id"]):
-                # the account itself (no bookings: those come back by importing its statements again)
-                acc = banking.Account(id=c["account_id"], space_id=c["space_id"], name=c.get("name") or c["iban"], iban=c["iban"],
-                                      currency=c.get("currency") or "EUR", bic=c.get("bic"), holder=c.get("holder"))
-                session.add(acc)
-            if acc is not None and not acc.csv_mapping:
-                acc.csv_mapping = c["mapping"]
         session.commit()
         if (self.root / "data").is_dir():
             from . import backup_tables

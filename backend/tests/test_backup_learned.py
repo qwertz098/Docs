@@ -7,7 +7,7 @@ import pytest
 
 from test_core import API, upload
 from test_groups import login
-from test_review3 import COMMA_FILE, SENDER_BLOCK, _teach
+from test_review3 import SENDER_BLOCK, _teach
 from test_shared_inbox import _inbox, _scan, _scanner
 
 LETTER_B = SENDER_BLOCK.format(to="Familie B", n=99)
@@ -16,7 +16,7 @@ BANK_TEXT = "Kontoauszug Girokonto Saldo Buchungen Dezember"
 
 
 def _learn_everything(client, people, tmp_path, monkeypatch) -> dict:
-    from test_banking_intl import _account, _import
+    from test_learning import cost_letter
     monkeypatch.setenv("DOCS_INBOX_TOKEN", "secret")
     login(client, "me")
     client.post(f"{API}/inbox", json={"domain": "docs.example.com"})
@@ -40,19 +40,22 @@ def _learn_everything(client, people, tmp_path, monkeypatch) -> dict:
     space = next(sp["id"] for sp in me["spaces"] if sp["access"] == "owner")
     entry = next(e for sp in client.get(f"{API}/learned").json()["spaces"] for e in sp["suggestions"] if e["name"] == "Werkstatt-Kosten")
     client.post(f"{API}/learned/forget", json={"space_id": space, "key": entry["key"]})
-    acc = _account(client)
-    mapping = {"encoding": "auto", "delimiter": ";", "header_row": 1, "decimal": ",", "date_format": "DD.MM.YYYY",
-               "columns": {"booking_date": "Datum", "amount": "Wert", "purpose": ["Text"]}}
-    assert _import(client, acc, "export.csv", COMMA_FILE, mapping).status_code == 200
+    kind = next(k["id"] for k in client.get(f"{API}/object-kinds").json()["items"] if k["code"] == "property")
+    flat = client.post(f"{API}/objects", json={"name": "Ferienwohnung", "kind_id": kind}).json()
+    for n in (1, 2, 3):  # a cost category learned from confirmed costs
+        d = upload(client, f"wasser{n}.txt", cost_letter("kreiswerke", n).encode(), "text/plain")
+        client.post(f"{API}/documents/{d['id']}/tags", json={"add": [flat["tag"]]})
+        cost = next(c for c in client.get(f"{API}/objects/{flat['id']}").json()["costs"] if c["document_id"] == d["id"])
+        assert client.post(f"{API}/object-costs/{cost['id']}", json={"category": "water", "state": "confirmed"}).status_code == 200
     client.post(f"{API}/inbox/secret", json={"enabled": True})
     client.get(f"{API}/intake-link")
-    return {"space": space, "account": acc["id"]}
+    return {"space": space, "object": flat["id"]}
 
 
 def _behaviour(space: str) -> dict:
     """How Docs decides now: recipients of letters, suggestions in anna's space, what is stored as learned."""
     from sqlalchemy import select
-    from app import banking, db, inbox, learned, masterdata, routing, suggest
+    from app import db, inbox, learned, masterdata, routing, suggest
     masterdata._pools.clear()
     with db.SessionLocal() as s:
         dec = {k: {x: routing.decide(s, t)[x] for x in ("name", "sure")} for k, t in (("b", LETTER_B), ("ahorn", LETTER_AHORN))}
@@ -64,7 +67,7 @@ def _behaviour(space: str) -> dict:
                 "variants": sorted((v.variant, v.space_id, v.count) for v in s.scalars(select(routing.RecipientVariant))),
                 "forgot": sorted(learned.forgotten(s, space).values()),  # tag ids may change; the words stay
                 "own": cfg["own"], "allowed": cfg["allowed"],
-                "csv": sorted((a.iban, json.dumps(a.csv_mapping, sort_keys=True)) for a in s.scalars(select(banking.Account)) if a.csv_mapping)}
+                "costs": masterdata.pool(s, space)["costs"]}
 
 
 def _secrets() -> dict:
@@ -86,12 +89,13 @@ def test_backup_restore_round_trip_keeps_what_was_learned(client, people, tmp_pa
     before = _behaviour(ids["space"])
     assert before["decide"]["b"] == {"name": "Bob Meier", "sure": True} and before["decide"]["ahorn"]["sure"] is False
     assert before["correspondent"] == "Hausbank" and "Werkstatt-Kosten" not in before["tags"] and before["forgot"]
-    assert any(c < 0 for _, _, c in before["variants"]) and before["csv"] and _secrets()["sessions"] > 0
+    assert any(c < 0 for _, _, c in before["variants"]) and before["costs"]["property"]["water"] and _secrets()["sessions"] > 0
     monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))
     login(client, "me")
     root = tmp_path / "backups" / client.post(f"{API}/backups", json={"label": ""}).json()["name"]
     data = json.loads((root / "docs.json").read_text())
-    assert data["learned"]["recipient_variants"] and data["learned"]["csv_mappings"] and f"learned:{ids['space']}" in data["learned"]["settings"]
+    assert data["learned"]["recipient_variants"] and f"learned:{ids['space']}" in data["learned"]["settings"]
+    assert data["tables"]["object_cost"] == 3 and data["tables"]["docs_object"] == 1
     assert "secret" not in data["learned"]["settings"]["inbox"] and "intake_codes" not in data["learned"]["settings"]
     assert "Learned" in (root / "SPEC.md").read_text() and "learned" in (root / "README.txt").read_text()
     # an empty second installation

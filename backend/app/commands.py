@@ -33,6 +33,8 @@ class Context:
     ip: str | None = None  # the client address (throttling of password checks)
     lang: str = "en"  # language of texts the server makes (i18n.lang_of of Accept-Language)
     locale: str = ""  # the reader's Accept-Language (country default, region.py)
+    token: str | None = None  # the bearer or cookie token of this request (kept when a password change ends the others)
+    proxy_digest: str | None = None  # the sign-in service's session cookie, hashed (DOCS_AUTH=proxy)
 
 
 @dataclass

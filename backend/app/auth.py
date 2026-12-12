@@ -714,7 +714,7 @@ def who(session, request: Request | None) -> Who:
 
 
 # Commands a person who has to choose a new password may still run (REST: api._PASSWORD_FREE).
-PASSWORD_FREE_COMMANDS = {"me"}
+PASSWORD_FREE_COMMANDS = {"me", "account.password"}
 
 
 def require_password_ok(session, user_id: str | None, command: str | None = None) -> None:
@@ -768,15 +768,15 @@ def _granted(session, user_id: str, write: bool) -> list[str]:
 
 def inbox_ids(session) -> list[str]:
     """The shared inbox (a central scanner's letters whose recipient is not sure yet). Its documents belong to nobody
-    yet: banking and contracts leave them out and do not keep accounts or contracts there."""
+    yet: objects are not kept there and payment checks leave them out."""
     return list(session.scalars(select(Space.id).where(Space.kind == "inbox")))
 
 
 def owned_space(ctx: Context, wanted: str | None = None) -> str:
-    """default_space for things that belong to someone (accounts, contracts): never the shared inbox."""
+    """default_space for things that belong to someone (objects): never the shared inbox."""
     space = default_space(ctx, wanted)
     if space in inbox_ids(ctx.session):
-        raise CommandError("Accounts and contracts cannot be kept in the shared inbox.", 400, code="inbox_space")
+        raise CommandError("Objects cannot be kept in the shared inbox.", 400, code="inbox_space")
     return space
 
 

@@ -139,15 +139,6 @@ class Quarantine(Base):
     space_id: Mapped[str | None] = mapped_column(String(36))  # where it would have gone
 
 
-class ContractReminder(Base):
-    """A reminder already sent for a contract date (S6: its own table instead of a long setting key)."""
-    __tablename__ = "contract_reminder"
-    contract_id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    what: Mapped[str] = mapped_column(String(40), primary_key=True)
-    day: Mapped[date] = mapped_column(Date, primary_key=True)
-    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-
 class AuditLog(Base):
     """Append only, hash chain: every entry carries the hash of the one before."""
     __tablename__ = "audit_log"

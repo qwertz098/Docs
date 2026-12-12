@@ -71,9 +71,13 @@ def test_ai_tools_token_writes_become_proposals(local):
     assert local.get(f"{API}/documents/{d['id']}", headers=bearer(APP_TOKEN)).status_code == 200
     props = local.get(f"{API}/proposals", headers=bearer(APP_TOKEN)).json()["items"]
     assert any(p["command"] == "document.delete" for p in props)
-    # deciding is for people only, also through MCP
+    # deciding is for people only, also through MCP: the tool is there (every command is) and refuses
     names = {t["name"] for t in _mcp(local, "tools/list").json()["result"]["tools"]}
-    assert "proposal_decide" not in names
+    assert "proposal_decide" in names
+    p = next(p for p in props if p["command"] == "document.delete")
+    out = _tool(local, "proposal_decide", {"id": p["id"], "accept": True})
+    assert out.get("status") == 403 and out.get("code") == "people_only", out
+    assert local.get(f"{API}/documents/{d['id']}", headers=bearer(APP_TOKEN)).status_code == 200
 
 
 def upload_with(client, name, data):

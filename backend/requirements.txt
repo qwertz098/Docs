@@ -1,5 +1,5 @@
 # Lower bounds only (conventions); licences MIT, Apache-2.0, BSD (Pillow: MIT-CMU, accepted 2026-12-02; anthropic: Apache-2.0;
-# zxing-cpp: Apache-2.0, reads payment QR codes from scans; xmlschema: MIT, checks pain.001 against official XSDs)
+# zxing-cpp: Apache-2.0, reads payment QR codes from scans)
 fastapi>=0.167
 uvicorn[standard]>=0.56
 sqlalchemy>=2.1
@@ -17,6 +17,5 @@ anthropic>=2.20
 segno>=1.6
 zxing-cpp>=2.3
 aiosmtpd>=1.4
-xmlschema>=4.0
 # Chinese and Japanese replies as PDF: only the used glyphs of the Noto font are embedded (cjk.py)
 fonttools>=4.60

@@ -57,9 +57,9 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
         q = ctx.session.get(m.Quarantine, values["id"])
         return (q.space_id if q else None), None
     owner = {"mailbox.": m.Mailbox}.get(cmd.name.split(".")[0] + ".")
-    if cmd.name.startswith("workflow.") or cmd.name.startswith("source.") or owner is not None or cmd.name.startswith("account."):
-        from . import banking, sources, workflows
-        model = {"workflow": workflows.Workflow, "source": sources.Source, "mailbox": m.Mailbox, "account": banking.Account}[cmd.name.split(".")[0]]
+    if cmd.name.startswith("workflow.") or cmd.name.startswith("source.") or owner is not None or cmd.name.startswith("object."):
+        from . import objects, sources, workflows
+        model = {"workflow": workflows.Workflow, "source": sources.Source, "mailbox": m.Mailbox, "object": objects.Obj}[cmd.name.split(".")[0]]
         obj = ctx.session.get(model, values["id"]) if values.get("id") else None
         space = getattr(obj, "space_id", None) if obj is not None else values.get("space_id")
         if space:

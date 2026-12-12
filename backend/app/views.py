@@ -19,6 +19,14 @@ from .filing import _safe_name, main_file
 from .masterdata import _readable
 from .proposals import list_proposals
 
+
+def cell(value):
+    """A value for a CSV file people open in a spreadsheet: text that starts like a formula (= + - @, tab, carriage
+    return) gets a leading apostrophe so it is never run (CSV/formula injection). Numbers stay numbers."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
 def _view_out(ctx: Context, v: m.View) -> s.ViewOut:
     try:
         r = list_documents(ctx, s.ListIn.model_validate({**(v.query or {}), "limit": 3}))
@@ -127,7 +135,6 @@ def export_query(ctx: Context, query: dict, name: str) -> tuple[bytes, str, bool
     docs = [d for d in (ctx.session.get(m.Document, i) for i in ids) if d is not None]
     buf = io.BytesIO()
     rows = io.StringIO()
-    from .csvimport import cell
     w = csv.writer(rows, delimiter=";")
     w.writerow(["file", "title", "date", "correspondent", "type", "amount", "tags", "sha256", "document_id"])
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

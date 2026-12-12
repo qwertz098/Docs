@@ -10,9 +10,10 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
-from . import __version__, agent, ai, api, auditlog, authelia, banking, cjk, contracts, devices, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, pain_check, paper, proposals, quarantine, questions, region, routing, sources, tessdata, views, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, auditlog, authelia, bankfiles, banking, cjk, devices, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, proposals, quarantine, questions, region, routing, sources, tessdata, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from . import reminders, reply  # noqa: F401  (replies to letters; reminders with "to")
+from . import api_auth, api_devices  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app)
 from .commands import CommandError, Context
 from .config import settings
 
@@ -65,13 +66,13 @@ def _sources(session) -> None:
 
 
 JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", routing.run_personal), ("trash", documents.purge_trash), ("sessions", auth.purge_sessions),
-        ("workflows", workflows.daily), ("contracts", contracts.daily), ("backup", backup_plan.scheduled),
+        ("workflows", workflows.daily), ("backup", backup_plan.scheduled),
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
 JOBS += [("reminders", reminders.due)]
 
 
 async def _jobs():
-    """Every minute: due mailboxes (standalone only), folder sources, trash, sessions, workflows, contracts, scheduled
+    """Every minute: due mailboxes (standalone only), folder sources, trash, sessions, workflows, scheduled
     backups and integrity runs; each in a worker thread with its own session and its own error handling."""
     while True:
         await asyncio.sleep(60)
@@ -360,6 +361,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     check_folders()
     with db.SessionLocal() as session:
         masterdata.seed(session)
+        objects.seed(session)
         views.seed_views(session)
         auth.seed(session)
         workflows.seed(session)

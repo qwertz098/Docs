@@ -1,5 +1,5 @@
 """Access to the optional sandbox (own container, see app/sandbox_server.py) for everything that checks or reads files
-from outside: upload, scan, share, IMAP, folders and WebDAV, mail-in, intake port, statements. All of them go through
+from outside: upload, scan, share, IMAP, folders and WebDAV, mail-in, intake port, bank files. All of them go through
 filing.add_document, which calls this module.
 
 Without DOCS_SANDBOX_URL Docs checks and reads itself. With it, nothing the sandbox does not answer (unreachable,
@@ -102,38 +102,19 @@ def page_png(data: bytes, content_type: str, n: int) -> tuple[bytes, int]:
     return base64.b64decode(out["png"]), int(out["pages"])
 
 
-def _opt(mapping: dict | None) -> dict:
-    import json
-    return {"opt": json.dumps(mapping, ensure_ascii=False)} if mapping else {}
-
-
-def _value_error(exc: SandboxUnavailable) -> ValueError:
-    if "ValueError" in str(exc) or "KeyError" in str(exc):
-        return ValueError(str(exc).split(": ", 1)[-1])
-    return ValueError(f"the sandbox could not read the file ({exc})")
-
-
-def statement(data: bytes, filename: str, mapping: dict | None = None):
-    """Parse a bank statement (CAMT, MT940, CSV with an optional column mapping) in the sandbox when one is set up (the
-    file came from outside)."""
-    from . import banking
+def bank_file(data: bytes, filename: str) -> dict | None:
+    """Read a bank exchange file (camt.053/052, MT940, a CSV statement of a recognised layout, pain.001) into its
+    summary and entries (bankfiles.read), in the sandbox when one is set up (the file came from outside). None: not a
+    bank file. ValueError: it looked like one but could not be read."""
+    from . import bankfiles
     if not enabled():
-        return banking.parse_local(data, filename, mapping)
+        return bankfiles.read(data, filename)
     try:
-        return banking.decode_statement(_call("statement", data, filename, "", **_opt(mapping)))
+        return _call("bankfile", data, filename, "")["file"]
     except SandboxUnavailable as exc:
-        raise _value_error(exc) from exc
-
-
-def csv_preview(data: bytes, mapping: dict | None = None, preset: str | None = None) -> dict:
-    """The CSV import preview (csvimport.preview): header, first rows raw and as read, the guessed mapping."""
-    from . import csvimport
-    if not enabled():
-        return csvimport.preview(data, mapping, preset)
-    try:
-        return _call("csv_preview", data, "", "", **_opt({"mapping": mapping, "preset": preset}))
-    except SandboxUnavailable as exc:
-        raise _value_error(exc) from exc
+        if "ValueError" in str(exc) or "KeyError" in str(exc):
+            raise ValueError(str(exc).split(": ", 1)[-1]) from exc
+        raise ValueError(f"the sandbox could not read the file ({exc})") from exc
 
 
 def payment_qr(data: bytes, content_type: str) -> list[dict]:

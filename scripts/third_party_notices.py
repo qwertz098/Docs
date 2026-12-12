@@ -211,8 +211,6 @@ packages listed above it holds:
 - Further Tesseract languages (not in the image; loaded at run time into the volume tessdata by the Compose service
   tessdata-fetch when DOCS_OCR_LANGS names them): the trained data files of tesseract-ocr/tessdata_fast, tag 4.1.0,
   Apache-2.0, Copyright (c) Google Inc. and the Tesseract contributors. https://github.com/tesseract-ocr/tessdata_fast
-- pain.001 schemas: none shipped. The official XSD files (ISO 20022, EPC, Deutsche Kreditwirtschaft) are used only
-  when an administrator puts them into DOCS_PAIN_XSD_DIR, under their publishers' terms.
 - rclone: MIT, Copyright (C) 2012 by Nick Craig-Wood https://www.craig-wood.com/nick/. https://rclone.org/ – the Go
   modules compiled into it are listed in /usr/share/doc/rclone/copyright.
 - Bank directory and IBAN formats (app/data/bank_directory.json.gz, made by scripts/bank_directory.py): the data

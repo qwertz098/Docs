@@ -105,12 +105,6 @@ TEXTS: dict[str, dict[str, str]] = {
                       "it": "Il link del calendario delle scadenze vale fino al {0}. Creane uno nuovo in Impostazioni › Promemoria e iscriviti di nuovo nel calendario.",
                       "zh": "截止日期的日历链接有效期至 {0}。请在“设置 › 提醒”中生成新链接，并在日历中重新订阅。",
                       "ja": "期限のカレンダーリンクは {0} まで有効です。「設定 › リマインダー」で新しいリンクを作成し、カレンダーで登録し直してください。"},
-    "contract": {"en": "Contract: {0}", "de": "Vertrag: {0}", "fr": "Contrat : {0}", "es": "Contrato: {0}", "it": "Contratto: {0}", "zh": "合同：{0}", "ja": "契約：{0}"},
-    "contract_line": {"en": "{0} ({1}): {2} on {3}", "de": "{0} ({1}): {2} am {3}", "fr": "{0} ({1}) : {2} le {3}", "es": "{0} ({1}): {2} el {3}",
-                      "it": "{0} ({1}): {2} il {3}", "zh": "{0}（{1}）：{2}于 {3}", "ja": "{0}（{1}）：{2} {3}"},
-    "notice": {"en": "notice period ends", "de": "Kündigungsfrist", "fr": "fin du délai de résiliation", "es": "fin del plazo de preaviso",
-               "it": "termine di disdetta", "zh": "解约期限", "ja": "解約期限"},
-    "end": {"en": "contract ends", "de": "Ende", "fr": "fin du contrat", "es": "fin del contrato", "it": "fine del contratto", "zh": "合同结束", "ja": "契約終了"},
     "backup_failed": {"en": "Docs: the scheduled backup failed", "de": "Docs: Die geplante Sicherung ist fehlgeschlagen",
                       "fr": "Docs : la sauvegarde planifiée a échoué", "es": "Docs: la copia de seguridad programada ha fallado",
                       "it": "Docs: il backup pianificato non è riuscito", "zh": "Docs：计划备份失败", "ja": "Docs：予定されたバックアップに失敗しました"},
@@ -472,13 +466,6 @@ def calendar(session, user_id: str, alarm_days: int = 3) -> str:
                   f"URL:{base_url()}/documents/{d.id}", f"DESCRIPTION:{_ics_escape(base_url() + '/documents/' + d.id)}",
                   "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_escape(d.title)}", f"TRIGGER:-P{alarm_days}D", "END:VALARM",
                   "END:VEVENT"]
-    from .contracts import Contract
-    for c in session.scalars(select(Contract).where(Contract.space_id.in_(spaces))):
-        for what, when in (("Kündigungsfrist", c.notice_until), ("Vertragsende", c.end)):
-            if when:
-                lines += ["BEGIN:VEVENT", f"UID:{c.id}-{what}@docs", f"DTSTAMP:{stamp}", f"DTSTART;VALUE=DATE:{when:%Y%m%d}",
-                          f"DTEND;VALUE=DATE:{when + timedelta(days=1):%Y%m%d}", f"SUMMARY:{_ics_escape(what + ': ' + c.name)}",
-                          "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_escape(c.name)}", "TRIGGER:-P14D", "END:VALARM", "END:VEVENT"]
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(x) for x in lines) + "\r\n"
 

@@ -10,8 +10,7 @@ Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
 - read:      text, pages and notes (reading.read, OCR included)
 - thumbnail: preview picture (webp, base64)
 - page:      one page as a picture (webp, base64; query n and w)
-- statement: a bank statement file (CAMT, MT940, CSV; query opt: the CSV column mapping as JSON)
-- csv_preview: header, first rows and guessed mapping of a CSV statement (opt: {"mapping", "preset"})
+- bankfile: a bank exchange file (camt.053/052, MT940, CSV statement of a recognised layout, pain.001): summary and entries
 - payment_qr: payment QR codes (Swiss QR-bill, GiroCode) on the pages of a document
 """
 import base64
@@ -23,7 +22,7 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-OPS = ("check", "read", "thumbnail", "page", "page_png", "statement", "csv_preview", "payment_qr")
+OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr")
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
 PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading"]
 
@@ -58,15 +57,9 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
     if op == "page_png":
         png, pages = page_png(data, content_type, n)
         return {"png": base64.b64encode(png).decode(), "pages": pages}
-    if op == "statement":
-        import json
-        from . import banking
-        return banking.encode_statement(*banking.parse_local(data, filename, json.loads(opt) if opt else None))
-    if op == "csv_preview":
-        import json
-        from . import csvimport
-        o = json.loads(opt) if opt else {}
-        return csvimport.preview(data, o.get("mapping"), o.get("preset"))
+    if op == "bankfile":
+        from . import bankfiles
+        return {"file": bankfiles.read(data, filename)}
     if op == "payment_qr":
         from . import qrbill
         return {"codes": qrbill.read_document(data, content_type)}

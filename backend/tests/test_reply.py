@@ -317,9 +317,9 @@ def test_reminder_to_a_space_default_and_rights(client, people, monkeypatch):
     assert p.status_code == 202 and p.json()["space_id"] == firm["id"]
 
 
-def test_workflow_and_contract_reminders_with_to(client, people, monkeypatch):
+def test_workflow_reminders_with_to(client, people, monkeypatch):
     from datetime import datetime
-    from app import db, workflows, contracts
+    from app import db, workflows
     got = _channels(client, people, monkeypatch)
     login(client, "me")
     firm = client.post(f"{API}/entities", json={"name": "Firma"}).json()
@@ -342,20 +342,12 @@ def test_workflow_and_contract_reminders_with_to(client, people, monkeypatch):
     with db.SessionLocal() as s:
         workflows.daily(s, datetime.combine(date.today(), datetime.min.time()).replace(hour=1))
     assert sorted(u for u, _ in got) == sorted([people["me"], people["bob"]])
-    # contracts: deadline reminders to the group instead of the writers
-    got.clear()
-    c = client.post(f"{API}/contracts", json={"name": "Wartung", "space_id": firm["id"], "notice_until": (date.today() + timedelta(days=10)).isoformat(),
-                                              "remind_to": [{"type": "group", "id": team["id"]}]}).json()
-    assert c["remind_to"] == [{"type": "group", "id": team["id"]}]
-    with db.SessionLocal() as s:
-        assert contracts.daily(s) == 1
-    assert [u for u, _ in got] == [people["bob"]]
 
 
 def test_reminders_reach_each_person_in_their_own_language(client, people, monkeypatch):
     """Subject and text in the recipient's app language; without one the installation's (DOCS_LANGUAGE)."""
     from datetime import datetime
-    from app import db, reminders, workflows, contracts
+    from app import db, reminders, workflows
     got = _channels(client, people, monkeypatch)
     monkeypatch.setenv("DOCS_LANGUAGE", "it")
     for who, lang in (("bob", "de"), ("carol", "fr")):
@@ -390,10 +382,3 @@ def test_reminders_reach_each_person_in_their_own_language(client, people, monke
     assert by[people["carol"]].subject == "Rappeler avant l’échéance" and by[people["carol"]].lines[0] == "Cette facture arrive bientôt à échéance ou est en retard."
     assert by[people["bob"]].subject == "Erinnern vor Fälligkeit" and any("88,20 EUR" in x for x in by[people["bob"]].lines)
     assert by[people["anna"]].subject == "Ricorda prima della scadenza"
-    # contract deadlines too
-    got.clear()
-    client.post(f"{API}/contracts", json={"name": "Wartung", "space_id": firm["id"], "notice_until": (date.today() + timedelta(days=10)).isoformat()})
-    with db.SessionLocal() as s:
-        assert contracts.daily(s) == 1
-    by = {u: n for u, n in got}
-    assert by[people["bob"]].subject == "Vertrag: Kündigungsfrist" and by[people["carol"]].subject.startswith("Contrat : ")

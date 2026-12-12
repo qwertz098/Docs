@@ -1,5 +1,6 @@
-"""European banking: IBANs of all countries with the bank directory, CSV column mappings and presets, currencies,
-Swiss QR-bill (make and read), country and tax year, server texts in English and German."""
+"""European banking: IBANs of all countries with the bank directory, CSV statements of European banks kept as
+documents (recognised layouts), currencies, Swiss QR-bill (make and read), country and tax year, server texts in
+English and German."""
 import io
 from datetime import date, timedelta
 
@@ -55,23 +56,6 @@ def test_iban_directory_all_countries(client):
 
 # --- CSV -----------------------------------------------------------------------------------------------------------
 
-def _account(client, iban="DE89370400440532013000", currency="EUR", name="Konto"):
-    r = client.post(f"{API}/accounts", json={"name": name, "iban": iban, "currency": currency})
-    assert r.status_code == 200, r.text
-    return r.json()
-
-
-def _import(client, acc, name, data: bytes, mapping=None, headers=None):
-    import json
-    form = {"mapping": json.dumps(mapping)} if mapping else {}
-    return client.post(f"{API}/accounts/{acc['id']}/import", files={"file": (name, data, "text/csv")}, data=form, headers=headers or {})
-
-
-def _rows(client, acc):
-    return sorted((b["booking_date"], b["amount"], b["currency"], b["name"], b["purpose"])
-                  for b in client.get(f"{API}/accounts/{acc['id']}/bookings").json()["items"])
-
-
 SWISS = ("Buchungsdatum;Valuta;Buchungstext;Belastung;Gutschrift;Währung\n"
          "03.12.2026;03.12.2026;Migros Zürich;45.20;;CHF\n05.12.2026;05.12.2026;Lohn Dezember;;5'200.00;CHF\n").encode("cp1252")
 DUTCH = ('"Datum","Naam / Omschrijving","Rekening","Tegenrekening","Code","Af Bij","Bedrag (EUR)","Mutatiesoort","Mededelingen"\n'
@@ -88,96 +72,57 @@ UNKNOWN = b"when|what|value\n2026-12-03|coffee|-3.50\n2026-12-04|refund|10.00\n"
 def test_csv_presets_of_european_exports():
     from decimal import Decimal
 
-    from app import csvimport
+    from app import bankcsv
     expect = {"ch": (SWISS, [Decimal("-45.20"), Decimal("5200.00")]), "nl": (DUTCH, [Decimal("-23.45"), Decimal("2500.00")]),
               "fr": (FRENCH, [Decimal("-54.30"), Decimal("2100.00")]), "it": (ITALIAN, [Decimal("-12.50"), Decimal("100.00")]),
               "es": (SPANISH, [Decimal("-15.20")]), "at": (AUSTRIAN, [Decimal("-1012.30")])}
     for preset, (data, amounts) in expect.items():
-        m = csvimport.detect(data)
+        m = bankcsv.detect(data)
         assert m and m["preset"] == preset, (preset, m)
-        acct, rows = csvimport.parse(data, m)
+        acct, rows = bankcsv.parse(data, m)
         assert [r["amount"] for r in rows] == amounts, preset
         assert rows[0]["booking_date"] == date(2026, 12, 3)
-    _, rows = csvimport.parse(DUTCH, csvimport.detect(DUTCH))
+    _, rows = bankcsv.parse(DUTCH, bankcsv.detect(DUTCH))
     assert rows[1]["iban"] == "NL20INGB0001234567" and rows[0]["purpose"] == "Pasvolgnr: 001"
-    assert csvimport.detect(UNKNOWN) is None
-    assert csvimport.parse(SWISS, csvimport.detect(SWISS))[1][0]["currency"] == "CHF"
+    assert bankcsv.detect(UNKNOWN) is None
+    assert bankcsv.parse(SWISS, bankcsv.detect(SWISS))[1][0]["currency"] == "CHF"
 
 
-def test_csv_unknown_layout_asks_then_remembers(client):
-    acc = _account(client)
-    r = _import(client, acc, "export.csv", UNKNOWN, headers=DE)
-    assert r.status_code == 409 and r.json()["code"] == "csv_mapping_needed", r.text
-    assert "Spalten zuordnen" in r.json()["detail"]
-    pre = r.json()["preview"]
-    assert pre["header"] == ["when", "what", "value"] and pre["mapping"]["delimiter"] == "|" and not pre["complete"]
-    mapping = {**pre["mapping"], "decimal": ".", "date_format": "YYYY-MM-DD",
-               "columns": {"booking_date": "when", "amount": "value", "purpose": ["what"]}}
-    shown = client.post(f"{API}/accounts/{acc['id']}/csv-preview", files={"file": ("export.csv", UNKNOWN, "text/csv")},
-                        data={"mapping": __import__("json").dumps(mapping)}).json()
-    assert shown["complete"] and shown["parsed"][0]["amount"] == "-3.50" and shown["parsed"][0]["purpose"] == "coffee"
-    bad = client.post(f"{API}/accounts/{acc['id']}/csv-preview", files={"file": ("export.csv", UNKNOWN, "text/csv")},
-                      data={"mapping": __import__("json").dumps({**mapping, "date_format": "DD.MM.YYYY"})}, headers=DE).json()
-    assert not bad["complete"] and "ist kein Datum" in bad["parsed"][0]["error"]
-    r = _import(client, acc, "export.csv", UNKNOWN, mapping)
-    assert r.status_code == 200 and r.json()["new"] == 2, r.text
-    saved = client.get(f"{API}/accounts").json()["items"][0]["csv_mapping"]
-    assert saved["columns"]["booking_date"] == "when" and saved["delimiter"] == "|"
-    # the next statement of the same bank: no question
-    nxt = b"when|what|value\n2026-12-05|bakery|-4.10\n"
-    r = _import(client, acc, "export2.csv", nxt)
-    assert r.status_code == 200 and r.json()["new"] == 1
-    # forget it: the next import asks again
-    client.post(f"{API}/accounts/{acc['id']}/csv-mapping", json={"mapping": None})
-    assert _import(client, acc, "export3.csv", b"when|what|value\n2026-12-06|x|-1.00\n").status_code == 409
-
-
-def test_csv_known_layouts_import_and_currency(client):
-    ch = _account(client, make_iban("CH", "09000000123456789"), "CHF", "PostFinance")
-    r = _import(client, ch, "ch.csv", SWISS)
-    assert r.status_code == 200 and r.json()["new"] == 2 and r.json()["mapping"]["preset"] == "ch", r.text
-    assert _rows(client, ch)[0][1:3] == (-45.2, "CHF")
-    nl = _account(client, "NL91ABNA0417164300", name="ING")
-    assert _import(client, nl, "ing.csv", DUTCH).json()["new"] == 2
-    other = _account(client, "DE75512108001245126199", name="Andere")
-    r = _import(client, other, "ing.csv", DUTCH, headers=DE)
-    assert r.status_code == 409 and r.json()["code"] == "other_account" and "gehört zu NL91" in r.json()["detail"]
-    fr = _account(client, "FR1420041010050500013M02606", name="Banque")
-    assert _import(client, fr, "releve.csv", FRENCH).json()["new"] == 2
+def test_csv_statements_of_european_banks_become_documents(client):
+    for name, data, currency, total in (("ch.csv", SWISS, "CHF", 5154.8), ("ing.csv", DUTCH, None, 2476.55), ("releve.csv", FRENCH, None, 2045.7),
+                                        ("estratto.csv", ITALIAN, "EUR", 87.5), ("extracto.csv", SPANISH, None, -15.2),
+                                        ("george.csv", AUSTRIAN, "EUR", -1012.3)):
+        r = client.post(f"{API}/documents/upload", files={"files": (name, data, "text/csv")}).json()
+        d = client.get(f"{API}/documents/{r['added'][0]['id']}").json()
+        assert d["doc_type"] == "statement" and d["fields"]["bank_format"] == "csv", (name, d["fields"])
+        assert d["fields"].get("currency") == currency and d["fields"]["total"] == total and d["currency"] == currency, name
+    nl = next(x for x in client.get(f"{API}/documents", params={"q": "Werkgever"}).json()["items"])
+    rows = client.get(f"{API}/documents/{nl['id']}/bank-file").json()["rows"]
+    assert rows[1]["name"] == "Werkgever BV" and rows[1]["iban"] == "NL20INGB0001234567" and rows[1]["amount"] == 2500.0
+    # a layout no preset reads without doubt stays a CSV document: Docs asks nothing, keeps no column mapping
+    r = client.post(f"{API}/documents/upload", files={"files": ("export.csv", UNKNOWN, "text/csv")}).json()
+    assert "bank_format" not in client.get(f"{API}/documents/{r['added'][0]['id']}").json()["fields"]
     broken = FRENCH.replace(b"-54,30", b"abc")
-    r = _import(client, fr, "releve2.csv", broken, headers=DE)
-    assert r.status_code == 400 and "CSV-Zeile 2" in r.json()["detail"] and "kein Betrag" in r.json()["detail"]
+    r = client.post(f"{API}/documents/upload", files={"files": ("releve2.csv", broken, "text/csv")}).json()
+    assert "bank_format" not in client.get(f"{API}/documents/{r['added'][0]['id']}").json()["fields"]
 
 
 # --- currencies ------------------------------------------------------------------------------------------------------
 
 def test_currencies_and_euro_only_standards(client):
-    r = client.post(f"{API}/accounts", json={"name": "X", "iban": "DE89370400440532013000", "currency": "XYZ"}, headers=DE)
-    assert r.status_code == 400 and "Unbekannte Währung XYZ" in r.json()["detail"]
-    chf = _account(client, make_iban("CH", "09000000123456789"), "chf", "PostFinance")
-    assert chf["currency"] == "CHF"
-    contract = next(x for x in client.get(f"{API}/contracts").json()["items"] if x["account_id"] == chf["id"])
-    assert contract["currency"] == "CHF"
-    c = client.post(f"{API}/contracts", json={"kind": "insurance", "name": "Police", "amount": 30, "currency": "GBP"}).json()
-    assert c["currency"] == "GBP"
-    assert client.post(f"{API}/contracts", json={"kind": "insurance", "name": "P", "currency": "EURO"}).status_code == 400
-    # SEPA transfer files: euro only
-    item = {"name": "Müller", "iban": "DE75512108001245126199", "amount": 10, "purpose": "x"}
-    r = client.post(f"{API}/transfers", json={"account_id": chf["id"], "items": [item]})
-    assert r.status_code == 400 and r.json()["code"] == "not_euro" and "euro only" in r.json()["detail"]
-    eur = _account(client)
-    r = client.post(f"{API}/transfers", json={"account_id": eur["id"], "items": [{**item, "currency": "CHF"}]}, headers=DE)
-    assert r.status_code == 400 and "nur in Euro" in r.json()["detail"]
     # an invoice in CHF: no GiroCode, the Swiss QR-bill instead
     inv = _swiss_invoice(client)
-    r = client.get(f"{API}/documents/{inv['id']}/girocode.svg")
-    assert r.status_code == 409 and "Swiss QR-bill" in r.json()["detail"]
-    r = client.get(f"{API}/documents/{inv['id']}/girocode.svg", headers=DE)
+    r = client.get(f"{API}/documents/{inv['id']}/payment-code", params={"kind": "girocode"})
+    assert r.status_code == 409 and r.json()["code"] == "not_euro" and "Swiss QR-bill" in r.json()["detail"]
+    r = client.get(f"{API}/documents/{inv['id']}/payment-code", params={"kind": "girocode"}, headers=DE)
     assert "Schweizer QR-Rechnung" in r.json()["detail"]
     pay = client.get(f"{API}/documents/{inv['id']}/payment").json()["data"]
     assert pay["currency"] == "CHF" and pay["qrbill"] and not pay["girocode"]
-    r = client.post(f"{API}/transfers", json={"account_id": eur["id"], "items": [{**item, "document_id": inv["id"]}]})
-    assert r.status_code == 400 and r.json()["code"] == "not_euro"
+    gbp = upload(client, "invoice-uk.pdf", pdf_with_text("Invoice 7\nTotal 30.00 GBP"))
+    client.patch(f"{API}/documents/{gbp['id']}", json={"amount": 30, "currency": "GBP", "correspondent": "Acme Ltd",
+                                                     "fields": {"iban": "GB29NWBK60161331926819"}})
+    r = client.get(f"{API}/documents/{gbp['id']}/payment-code", headers=DE)
+    assert r.status_code == 409 and "nur für Zahlungen in Euro" in r.json()["detail"]
 
 
 # --- Swiss QR-bill ---------------------------------------------------------------------------------------------------
@@ -243,15 +188,16 @@ def test_qrbill_for_an_invoice_and_read_from_a_scan(client):
     pytest.importorskip("zxingcpp")
     from app import qrbill
     inv = _swiss_invoice(client)
-    r = client.get(f"{API}/documents/{inv['id']}/qrbill.svg", headers=DE)
+    r = client.get(f"{API}/documents/{inv['id']}/payment-code", headers=DE)
     assert r.status_code == 409 and "Postleitzahl, Ort und Land" in r.json()["detail"]
     client.post(f"{API}/documents/{inv['id']}/payee", json={"street": "Rue du Lac", "number": "1268", "postal_code": "2501", "town": "Biel",
                                                             "country": "CH", "reference": "21 00000 00003 13947 14300 09017"})
-    r = client.get(f"{API}/documents/{inv['id']}/qrbill.svg")
-    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg"), r.text
+    r = client.get(f"{API}/documents/{inv['id']}/payment-code")
+    assert r.status_code == 200 and r.json()["kind"] == "qrbill" and r.json()["svg"].startswith("<svg"), r.text
+    assert r.json()["payload"].split("\n")[:4] == ["SPC", "0200", "1", QR_IBAN]
     pay = client.get(f"{API}/documents/{inv['id']}/payment").json()["data"]
     assert pay["reference"] == QRR and pay["address"]["town"] == "Biel"
-    assert client.get(f"{API}/documents/{inv['id']}/qrbill.svg", params={"reference": ""}).json()["code"] == "qrbill_invalid"
+    assert client.get(f"{API}/documents/{inv['id']}/payment-code", params={"reference": ""}).json()["code"] == "qrbill_invalid"
     # a scanned bill: the QR code is read, its data fills the payment box
     text = qrbill.payload(iban=QR_IBAN, name="Robert Schneider AG", street="Rue du Lac", number="1268", postal_code="2501", town="Biel",
                           country="CH", amount=199.95, currency="CHF", reference=QRR, message="Rechnung 4711")
@@ -261,29 +207,13 @@ def test_qrbill_for_an_invoice_and_read_from_a_scan(client):
     assert out["qr_read"]["kind"] == "qrbill" and out["iban"] == QR_IBAN and out["amount"] == 199.95 and out["currency"] == "CHF"
     assert out["reference"] == QRR and out["address"]["postal_code"] == "2501" and out["name"] == "Robert Schneider AG"
     assert out["purpose"] == "Rechnung 4711" and out["qrbill"]
-    assert client.get(f"{API}/documents/{doc['id']}/qrbill.svg").status_code == 200
+    assert client.get(f"{API}/documents/{doc['id']}/payment-code").json()["kind"] == "qrbill"
     # a GiroCode on a scan is read as well
     from app import banking
     giro = banking.girocode_payload("Stadtwerke", "DE02120300000000202051", 88.2, "Rechnung SW-4711")
     r = client.post(f"{API}/documents/upload", files={"files": ("giro.pdf", _qr_pdf(giro), "application/pdf")}).json()
     out = client.post(f"{API}/documents/{r['added'][0]['id']}/payment-qr").json()["data"]
     assert out["qr_read"]["kind"] == "girocode" and out["iban"] == "DE02120300000000202051" and out["amount"] == 88.2
-
-
-def test_matching_respects_currency_and_payment_reference():
-    from decimal import Decimal
-    from types import SimpleNamespace
-
-    from app import banking
-    t = SimpleNamespace(amount=Decimal("-1949.75"), currency="CHF", purpose="Zahlung 210000000003139471430009017", iban=None, name=None,
-                        reference=None, booking_date=date(2026, 12, 3))
-    d = SimpleNamespace(amount=Decimal("1949.75"), currency="CHF", fields={"payment_reference": QRR}, correspondent=None, due_date=None,
-                        doc_date=date(2026, 12, 1))
-    pts, why = banking.score(t, d)
-    assert pts == 90 and {"code": "reference", "args": [QRR]} in why
-    assert banking.reason_text(why, "de")[:2] == ["Betrag gleich", f"Zahlungsreferenz {QRR} in der Buchung"]
-    assert banking.score(SimpleNamespace(**{**t.__dict__, "currency": "EUR"}), d) == (0, [])
-    assert banking.reason_text(["von Hand"], "en") == ["von Hand"]  # older entries stay as they were
 
 
 # --- country and tax year ----------------------------------------------------------------------------------------------
@@ -323,15 +253,11 @@ def test_country_and_tax_year(client):
 
 def test_second_person_must_not(client, multi):  # noqa: F811
     login(client, "p1")
-    acc = _account(client, name="P1 Konto")
     inv = _swiss_invoice(client)
     login(client, "p2")
-    assert client.post(f"{API}/accounts/{acc['id']}/csv-mapping", json={"mapping": None}).status_code in (403, 404)
-    assert client.post(f"{API}/accounts/{acc['id']}/csv-preview", files={"file": ("x.csv", UNKNOWN, "text/csv")}).status_code in (403, 404)
-    assert _import(client, acc, "x.csv", UNKNOWN).status_code in (403, 404)
     assert client.post(f"{API}/documents/{inv['id']}/payment-qr").status_code in (403, 404)
     assert client.post(f"{API}/documents/{inv['id']}/payee", json={"town": "Bern"}).status_code in (403, 404)
-    assert client.get(f"{API}/documents/{inv['id']}/qrbill.svg").status_code in (403, 404)
+    assert client.get(f"{API}/documents/{inv['id']}/payment-code").status_code in (403, 404)
     r = client.post(f"{API}/settings/region", json={"country": "AT"})
     assert r.status_code == 403 and r.json()["code"] == "admin_required"
     assert client.get(f"{API}/settings/region").status_code == 200

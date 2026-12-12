@@ -31,13 +31,14 @@ def _tool(cmd: commands.Command):
             if request is None and settings.auth != "none":
                 return {"error": "Sign in first: send a session token as Authorization: Bearer.", "status": 401}
             try:
-                user = auth.who(session, request).user
+                w = auth.who(session, request)
+                user = w.user
             except CommandError as exc:
                 return {"error": "Sign in first: send a session token as Authorization: Bearer." if exc.status == 401 else str(exc),
                         "status": exc.status}
             if user is None or not user.active:
                 return {"error": "Sign in first.", "status": 401}
-            out = commands.run(Context(session=session, actor=f"agent for {user.login}", via="mcp", user_id=user.id), cmd.name, kwargs)
+            out = commands.run(Context(session=session, actor=f"agent for {user.login}", via="mcp", user_id=user.id, how=w.how), cmd.name, kwargs)
             return out.model_dump(mode="json")
         except CommandError as exc:
             session.rollback()
@@ -56,13 +57,15 @@ def _tool(cmd: commands.Command):
     return fn
 
 
+def tool_name(command_name: str) -> str:
+    return command_name.replace(".", "_")
+
+
 def build() -> MCPServer:
     server = MCPServer(name="docs", title="Docs", instructions=INSTRUCTIONS)
-    for cmd in REGISTRY.values():
-        if cmd.name == "proposal.decide":
-            continue  # people only
+    for cmd in REGISTRY.values():  # every command, also those only a person may run: the tool says so and refuses (same rights as REST)
         hint = ToolAnnotations(readOnlyHint=cmd.kind == "read", destructiveHint=cmd.kind == "propose")
-        server.add_tool(_tool(cmd), name=cmd.name.replace(".", "_"), description=cmd.summary + (
-            " (agents: recorded as a proposal that a person confirms)" if cmd.kind == "propose" else ""), annotations=hint,
-            structured_output=False)
+        note = (" (agents: recorded as a proposal that a person confirms)" if cmd.kind == "propose" else "") + \
+            (" (only a person can do this, not an agent: refused here)" if cmd.people_only else "")
+        server.add_tool(_tool(cmd), name=tool_name(cmd.name), description=cmd.summary + note, annotations=hint, structured_output=False)
     return server

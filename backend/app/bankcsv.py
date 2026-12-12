@@ -1,10 +1,9 @@
-"""CSV statements: every bank exports its own layout. A column mapping says which column is the booking date, value
-date, amount (or debit and credit, or an amount with a debit/credit mark), currency, name, IBAN, purpose and
-reference, and how dates and amounts are written, the encoding, the delimiter and the header line. It is remembered
-per account. Presets describe the conventions of common European exports (column names, date and number format);
-a layout they do not resolve is shown to the person with a preview of the first rows, who assigns the columns once.
+"""CSV bank statements kept as documents (bankfiles.py): every bank exports its own layout. A layout is recognised
+when the column names of one of the presets (common European exports: column names, date and number format) find the
+booking date and the amount and every row reads without doubt; then the statement is shown as a table. Docs keeps no
+column mapping and imports nothing: a CSV whose layout is not recognised stays an ordinary CSV document.
 
-Runs where statements are parsed (in the sandbox when one is set up); nothing here touches the database.
+Runs where bank files are read (in the sandbox when one is set up); nothing here touches the database.
 """
 import csv
 import io
@@ -419,41 +418,6 @@ def _is_footer(r: list[str], idx: dict) -> bool:
     return not re.search(r"\d{1,4}[./-]\d{1,2}", cell or "")
 
 
-def preview(data: bytes, mapping: dict | None = None, preset: str | None = None, limit: int = 8) -> dict:
-    """What the import page shows: the mapping (given or guessed), the header, the first rows raw and as read."""
-    m = dict(mapping) if mapping else suggest(data, preset)
-    header, body, _ = _table(data, m)
-    idx = _index(header, m)
-    ok = complete(m, header)
-    parsed: list[dict | None] = []
-    errors = 0
-    first_error: str | None = None
-    filled = [x for x in body if any(c.strip() for c in x)]
-    amounts = [c for r in filled for c in _raw(r, idx, ("amount", "debit", "credit"))]
-    dates = [c for r in filled for c in _raw(r, idx, DATE_FIELDS)]
-    problems = issues(m, amounts, dates) if ok else []
-    for r in filled[:limit]:
-        try:
-            row = _row(r, idx, m) if ok else None
-            out = {k: (str(v) if isinstance(v, Decimal | date) else v) for k, v in row.items()} if row else None
-            flag = issues(m, _raw(r, idx, ("amount", "debit", "credit")), _raw(r, idx, DATE_FIELDS)) if out is not None and problems else []
-            if out is not None and flag:
-                out["flag"] = flag[0]  # this row shows the problem the whole file has
-            parsed.append(out)
-        except ValueError as exc:
-            errors += 1
-            parsed.append({"error": str(exc)})
-    if ok:
-        try:
-            parse(data, m)
-        except ValueError as exc:
-            ok, first_error = False, str(exc)
-    else:
-        first_error = "CSV: the columns for date and amount were not found – please assign the columns."
-    guess = {"decimal": _guess_decimal(amounts[:200], m.get("decimal") or "."),
-             "date_format": _guess_date(dates[:200], m.get("date_format") or "DD.MM.YYYY")}
-    return {"mapping": m, "header": header, "rows": filled[:limit], "parsed": parsed, "complete": ok, "error": first_error,
-            "issues": problems, "guess": guess}
 
 
 def detect(data: bytes) -> dict | None:
@@ -467,35 +431,3 @@ def detect(data: bytes) -> dict | None:
     except ValueError:
         return None
     return m
-
-
-def clean(mapping: dict) -> dict:
-    """A mapping from outside, limited to known keys and values."""
-    m = mapping or {}
-    cols = {}
-    for f, v in (m.get("columns") or {}).items():
-        if f not in FIELDS or v in (None, "", []):
-            continue
-        cols[f] = [str(x)[:120] for x in v][:6] if isinstance(v, list) else str(v)[:120]
-    return {"preset": m.get("preset") if m.get("preset") in PRESETS else None,
-            "encoding": m.get("encoding") if m.get("encoding") in ENCODINGS else "auto",
-            "delimiter": m.get("delimiter") if m.get("delimiter") in DELIMITERS else ";",
-            "header_row": max(0, min(int(m.get("header_row") or 0), 100)),
-            "decimal": "," if m.get("decimal") == "," else ".",
-            "date_format": m.get("date_format") if m.get("date_format") in DATE_FORMATS else "DD.MM.YYYY",
-            "columns": cols,
-            "debit_marks": [str(x)[:20] for x in (m.get("debit_marks") or DEBIT_MARKS)][:12],
-            "confirmed": sorted({x for x in (m.get("confirmed") or []) if x in ("decimal", "date_format")})}
-
-
-def cell(value):
-    """A value for a CSV file people open in a spreadsheet: text that starts like a formula (= + - @, tab, carriage
-    return) gets a leading apostrophe so it is never run (CSV/formula injection). Numbers stay numbers."""
-    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
-        return "'" + value
-    return value
-
-
-def presets() -> list[dict]:
-    return [{"key": k, "label": p["label"], "delimiter": p["delimiter"], "decimal": p["decimal"], "date_format": p["date_format"]}
-            for k, p in PRESETS.items()]

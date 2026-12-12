@@ -6,7 +6,8 @@ The accuracy table is printed at the end of the run (conftest.pytest_terminal_su
    learned in one space shows in another.
 2. Shared-inbox recipients: learned from the recipient's address block only, sure only after SURE_AFTER identical
    assignments, "wrong recipient" unlearns, deleting a variant on the Learned page works, mentions never decide.
-3. CSV: the column mapping is remembered per account; decimal sign and date format are inferred on several layouts.
+3. Cost categories of objects: learned per space from the confirmed costs, nothing learned in one space shows in
+   another, deleting the entry on the Learned page removes it.
 4. Mail markers (@name, #tag) teach nothing wrong."""
 import pytest
 
@@ -228,49 +229,83 @@ def test_shared_inbox_recipient_learning(client, people, tmp_path):
     assert all(x["space_id"] != sp["verein"] for x in client.get(f"{API}/shared-inbox/variants").json()["items"])
 
 
-# --- 3. CSV ------------------------------------------------------------------------------------------------------------
+# --- 3. cost categories of objects ---------------------------------------------------------------------------------------
 
-LAYOUTS = [  # (name, bytes, decimal, date format, columns, amounts)
-    ("semicolon, decimal comma", "Datum;Text;Wert\n03.12.2026;Miete;-1.044,70\n04.12.2026;Gehalt;2.500,00\n05.12.2026;Bäcker;-55,10\n".encode(),
-     ",", "DD.MM.YYYY", {"booking_date": "Datum", "amount": "Wert", "purpose": ["Text"]}, [-1044.7, 2500.0, -55.1]),
-    ("comma, decimal point, ISO", b"when,what,value\n2026-12-03,coffee,-3.50\n2026-12-04,refund,1,210.00\n",
-     ".", "YYYY-MM-DD", {"booking_date": "when", "amount": "value", "purpose": ["what"]}, None),
-    ("pipe, decimal point, ISO", b"when|what|value\n2026-12-03|coffee|-3.50\n2026-12-04|refund|10.00\n",
-     ".", "YYYY-MM-DD", {"booking_date": "when", "amount": "value", "purpose": ["what"]}, [-3.5, 10.0]),
-    ("tab, Swiss apostrophe", "Tag\tVorgang\tBetrag CHF\n03.12.2026\tMiete\t-1'850.00\n04.12.2026\tLohn\t6'200.50\n".encode(),
-     ".", "DD.MM.YYYY", {"booking_date": "Tag", "amount": "Betrag CHF", "purpose": ["Vorgang"]}, [-1850.0, 6200.5]),
-    ("semicolon, US dates", b"Posted;Memo;Amt\n12/03/2026;Grocer;-23.45\n12/14/2026;Payroll;1,500.00\n",
-     ".", "MM/DD/YYYY", {"booking_date": "Posted", "amount": "Amt", "purpose": ["Memo"]}, [-23.45, 1500.0]),
-    ("semicolon, French spaces", "Jour;Objet;Somme\n03/12/2026;CB;-54,30\n15/12/2026;Salaire;2 100,00\n".encode(),
-     ",", "DD/MM/YYYY", {"booking_date": "Jour", "amount": "Somme", "purpose": ["Objet"]}, [-54.3, 2100.0]),
+COST_SENDERS = [  # (key, sender, words of its letters – none of them a word of the category presets, category)
+    ("kreiswerke", "Kreiswerke Nordheide", "Verbrauchsabrechnung Kubikmeter Zählerstand Grundpreis Hausanschluss", "water"),
+    ("gemeinde", "Gemeindekasse Bad Bramstedt", "Abgabenbescheid Hebesatz Messbetrag Steuerbescheid Flurstück", "property_tax"),
+    ("entsorgung", "Ostholsteiner Entsorgungsbetriebe", "Gefäßgebühr Leerungen Tonnenvolumen Behälter Abfuhrkalender", "waste"),
+    ("hausmeister", "Hausmeisterservice Krüger", "Rasenmähen Heckenschnitt Arbeitsstunden Gartenpflege Laubbeseitigung", "repair"),
 ]
 
 
-def test_csv_mapping_remembered_and_inferred(client):
-    from app import csvimport
-    from test_banking_intl import _account, _import, _rows
-    dec_ok = date_ok = 0
-    for i, (name, data, dec, fmt, cols, amounts) in enumerate(LAYOUTS):
-        guess = csvimport.suggest(data)
-        dec_ok += guess["decimal"] == dec
-        date_ok += guess["date_format"] == fmt
-        if amounts is None:  # "1,210.00" in a comma-separated file splits the column: the import refuses it
-            continue
-        acc = _account(client, iban=["DE89370400440532013000", "DE75512108001245126199", "AT611904300234573201",
-                                     "CH9300762011623852957", "FR1420041010050500013M02606", "NL91ABNA0417164300"][i], name=name)
-        assert _import(client, acc, "a.csv", data).status_code == 409  # unknown layout: asks once
-        mapping = {**guess, "columns": cols}
-        r = _import(client, acc, "a.csv", data, mapping)
-        assert r.status_code == 200, (name, r.text)
-        assert [x[1] for x in _rows(client, acc)] == sorted(amounts) or sorted(x[1] for x in _rows(client, acc)) == sorted(amounts), name
-        again = data.replace(b"2026", b"2025")  # the next statement of the same bank: no question
-        assert _import(client, acc, "b.csv", again).status_code == 200, name
-    REPORT.add("csv", "decimal sign inferred", dec_ok, len(LAYOUTS))
-    REPORT.add("csv", "date format inferred", date_ok, len(LAYOUTS))
-    assert dec_ok == len(LAYOUTS) and date_ok >= len(LAYOUTS) - 1
-    # another account does not share the mapping
-    other = _account(client, iban="BE68539007547034", name="Other")
-    assert _import(client, other, "c.csv", LAYOUTS[0][1]).status_code == 409
+def cost_letter(key: str, n: int) -> str:
+    _, who, words, _ = next(c for c in COST_SENDERS if c[0] == key)
+    return (f"{who}\nPostfach {100 + n}\n\nRechnung Nr. {key.upper()}-{n}\nKundennummer 4711-{n}\n{words}\n"
+            f"Abrechnungszeitraum 01.01.2025 - 31.12.2025\nGesamtbetrag {100 + n},50 EUR\nVielen Dank.")
+
+
+def _cost_of(client, obj_id: str, doc_id: str) -> dict:
+    return next(c for c in client.get(f"{API}/objects/{obj_id}").json()["costs"] if c["document_id"] == doc_id)
+
+
+def _measure_costs(client, obj: dict, space_id: str | None, n: int) -> dict:
+    hits, learned = 0, 0
+    for key, _, _, cat in COST_SENDERS:
+        d = _up(client, f"cost-{key}-{n}.txt", cost_letter(key, n), space_id)
+        client.post(f"{API}/documents/{d['id']}/tags", json={"add": [obj["tag"]]})
+        sug = _cost_of(client, obj["id"], d["id"])["suggested"]["category"] or {}
+        hits += sug.get("key") == cat
+        learned += sug.get("by") == "learned"
+        client.delete(f"{API}/documents/{d['id']}")
+    return {"right": hits, "learned": learned}
+
+
+def test_cost_categories_are_learned_per_space(client, people):
+    sp = _setup_spaces(client, people)
+    login(client, "anna")
+    kinds = {k["code"]: k["id"] for k in client.get(f"{API}/object-kinds").json()["items"]}
+    flat = client.post(f"{API}/objects", json={"name": "Ferienwohnung Ostsee", "kind_id": kinds["property"], "area": 62}).json()
+    for i in range(4):  # some unrelated documents, as in every real space
+        _up(client, f"misc{i}.txt", f"Notiz {i}\nEinkaufsliste Brot Milch Äpfel Termin {i}\n")
+    before = _measure_costs(client, flat, None, 50)
+    for key, _, _, cat in COST_SENDERS:
+        for n in range(1, TRAIN + 1):
+            d = _up(client, f"train-cost-{key}-{n}.txt", cost_letter(key, n))
+            client.post(f"{API}/documents/{d['id']}/tags", json={"add": [flat["tag"]]})
+            c = _cost_of(client, flat["id"], d["id"])
+            assert c["amount"] == 100 + n + 0.5 and c["period_from"] == "2025-01-01" and c["period_to"] == "2025-12-31", c
+            r = client.post(f"{API}/object-costs/{c['id']}", json={"category": cat, "state": "confirmed"})
+            assert r.status_code == 200, r.text
+    after = _measure_costs(client, flat, None, 60)
+    REPORT.add("cost categories", f"right before {TRAIN} confirmations", before["right"], len(COST_SENDERS))
+    REPORT.add("cost categories", f"right after {TRAIN} confirmations", after["right"], len(COST_SENDERS))
+    assert before["right"] <= 1 and before["learned"] == 0
+    assert after["right"] == len(COST_SENDERS) and after["learned"] == len(COST_SENDERS), after
+    table = client.get(f"{API}/objects/{flat['id']}").json()["table"]
+    assert table["years"] == [2025] and set(table["categories"]) == {c[3] for c in COST_SENDERS}
+    assert table["per_unit"]["2025"] == round(table["totals"]["2025"] / 62, 2)
+    # bob's space (an object of the same kind) and the group space learned nothing of anna's
+    login(client, "bob")
+    for space, name in ((sp["bob"], "bob"), (sp["haus"], "group")):
+        other = client.post(f"{API}/objects", json={"name": f"Haus {name}", "kind_id": kinds["property"], "space_id": space}).json()
+        out = _measure_costs(client, other, space, 80)
+        REPORT.add("cost categories", f"leaks into {name} space (must be 0)", out["learned"], len(COST_SENDERS))
+        assert out["learned"] == 0, (name, out)
+    # the Learned page shows the entries; deleting one removes its effect
+    login(client, "anna")
+    page = next(s_ for s_ in client.get(f"{API}/learned").json()["spaces"] if s_["space_id"] == sp["anna"])
+    entry = next(e for e in page["costs"] if e["category"] == "water")
+    assert entry["key"] == "cost:property:water" and entry["documents"] == TRAIN and "kubikmeter" in entry["words"]
+    assert client.post(f"{API}/learned/forget", json={"space_id": sp["anna"], "key": entry["key"]}).status_code == 200
+    d = _up(client, "cost-after-forget.txt", cost_letter("kreiswerke", 97))
+    client.post(f"{API}/documents/{d['id']}/tags", json={"add": [flat["tag"]]})
+    gone = (_cost_of(client, flat["id"], d["id"])["suggested"]["category"] or {}).get("by") != "learned"
+    REPORT.add("cost categories", "deleted entry still suggested (must be 0)", int(not gone), 1)
+    assert gone
+    assert client.post(f"{API}/learned/reset", json={"space_id": sp["anna"], "section": "costs"}).status_code == 200
+    page = next(s_ for s_ in client.get(f"{API}/learned").json()["spaces"] if s_["space_id"] == sp["anna"])
+    assert page["costs"] == []
 
 
 # --- 4. mail markers -----------------------------------------------------------------------------------------------------

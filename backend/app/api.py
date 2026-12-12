@@ -1,7 +1,8 @@
 """HTTP API: one typed route per command (generated from the registry, operation id = command name, so Swagger at /docs
-shows every function with its schema), plus the routes that carry files or set cookies, each area in its own router:
-documents and files (api_documents), sign-in and passwords (api_auth), banking files (api_banking), and the intake
-port with the own mail receiver (api_intake).
+shows every function with its schema). The few routes that are not commands (NOT_COMMANDS: they set or clear the
+browser's sign-in cookie, carry file streams, or are reached by something that is not a signed-in person) are in their
+own routers: documents and files (api_documents), sign-in (api_auth), the desktop app (api_devices), the intake port
+with the own mail receiver (api_intake); main.py has the rest.
 
 Errors are JSON `{"detail": str, "code"?: str}` (main.py turns every CommandError into that). Routes that read files or
 check, read and store documents are plain `def` routes: FastAPI runs them in its thread pool, so the event loop (and
@@ -25,6 +26,51 @@ from .db import get_session
 
 # The command routes (build() fills it from the registry).
 router = APIRouter(prefix="/api/v1")
+
+# Every route that is not a command, and why (Kristian 2026-12-12: „Alles immer über api und mcp.“ – exceptions only where
+# it cannot be otherwise). README "Not commands, and why" lists them; tests/test_api_surface.py checks that the app has
+# no other route, that the web app calls nothing else, and that every command is an MCP tool.
+NOT_COMMANDS: list[tuple[str, str, str]] = [
+    ("POST", "/api/v1/auth/login", "sets the browser's sign-in cookie (HttpOnly); the caller has no credential yet"),
+    ("POST", "/api/v1/auth/logout", "clears the browser's sign-in cookie (API clients end a token with it too)"),
+    ("GET", "/api/v1/auth/return", "a browser navigation back from the sign-in service's portal (redirect past the service worker)"),
+    ("GET", "/api/v1/auth/local", "desktop app, only this computer: turns the one-time ticket of auth.local_ticket into the sign-in "
+                                  "cookie (redirect)"),
+    ("POST", "/api/v1/device/claim", "desktop app: fetches its device token once after the approval; before that it has no credential"),
+    ("POST", "/api/v1/device/upload", "desktop app: file upload (multipart stream) with the device token, which reaches nothing else"),
+    ("POST", "/api/v1/documents/upload", "file upload (multipart stream); the command document.upload takes a file as base64"),
+    ("POST", "/api/v1/capture", "scan upload: the PDF and the unchanged camera images (multipart stream)"),
+    ("GET", "/api/v1/files/{file_id}", "file download (stream)"),
+    ("GET", "/api/v1/documents/{id}/original", "file download (stream)"),
+    ("GET", "/api/v1/documents/{id}/thumbnail", "picture (stream)"),
+    ("GET", "/api/v1/documents/{id}/page/{n}", "page picture (stream); the command document.page_image answers it as base64"),
+    ("GET", "/api/v1/views/{id}/export", "ZIP download (stream)"),
+    ("GET", "/api/v1/export", "ZIP download (stream)"),
+    ("GET", "/api/v1/paper/labels.pdf", "PDF download (stream)"),
+    ("GET", "/api/v1/intake/{code}", "intake port (internal socket): the intake container asks for the person of an intake link; "
+                                     "keyed by the link and the internal token, not by a sign-in"),
+    ("POST", "/api/v1/intake/{code}", "intake port (internal socket): files for the person of an intake link (multipart stream)"),
+    ("POST", "/api/v1/intake/{code}/capture", "intake port (internal socket): a scan for the person of an intake link (multipart stream)"),
+    ("POST", "/api/v1/inbox/receive", "own mail receiver (internal socket): the raw mail (stream), from the mail container, not a person"),
+    ("POST", "/share", "Web Share Target of the installed app: a browser form post with files, answered with a redirect"),
+    ("GET", "/act/{token}", "button link of a reminder mail: a confirmation page for a browser without sign-in (signed link)"),
+    ("POST", "/act/{token}", "button link of a reminder mail: the confirmation runs the workflow button (document.press)"),
+    ("GET", "/calendar/{token}.ics", "calendar subscription: iCalendar stream behind a signed link (calendar apps cannot sign in)"),
+    ("GET", "/health", "health check"),
+    ("GET", "/health/proof", "desktop app, only this computer: proves this Docs knows the app's token before the app sends it"),
+    ("GET", "/.well-known/krischan.json", "manifest for the suite's chat (static)"),
+    ("GET", "/openapi.json", "the API description itself"),
+    ("GET", "/docs", "Swagger UI: the API description to read and try (signed in)"),
+    ("GET", "/docs/oauth2-redirect", "part of the Swagger UI"),
+    ("GET", "/redoc", "ReDoc: the API description to read (signed in)"),
+    ("*", "/mcp", "the MCP endpoint: every command is a tool there"),
+    ("GET", "/{path:path}", "the web app: index.html, assets, service worker, manifest (static files)"),
+    # the intake port (its own container, intake_server.py): what the intake app on a phone calls
+    ("GET", "/i/{code}/who", "intake port: whose link this is (forwarded over the internal socket)"),
+    ("POST", "/i/{code}", "intake port: files (multipart stream, forwarded)"),
+    ("POST", "/i/{code}/capture", "intake port: a scan (multipart stream, forwarded)"),
+    ("POST", "/i/{code}/share", "intake port: shared files from the intake app (multipart stream, forwarded)"),
+]
 
 # Paths a person who has to choose a new password may still use.
 _PASSWORD_FREE = {("GET", "/api/v1/me"), ("POST", "/api/v1/account/password"), ("POST", "/api/v1/auth/logout")}
@@ -53,6 +99,9 @@ def _ctx(session: Session, request: Request) -> Context:
     if user.must_change_password and auth.passwords_here() and (request.method, request.url.path) not in _PASSWORD_FREE:
         raise CommandError("Please choose a new password first.", 403, code="password_change_required")
     ip = client_ip(request)
+    loc["token"] = w.token  # type: ignore[assignment]
+    if w.how == "proxy":
+        loc["proxy_digest"] = auth.proxy_cookie_digest(request)  # type: ignore[assignment]
     if w.how == "service":
         name = (request.headers.get("X-Docs-Actor") or "service").strip()[:120] or "service"
         return Context(session=session, actor=name, via="api", user_id=user.id, how=w.how, ip=ip, **loc)
@@ -118,12 +167,31 @@ def build() -> None:
 
 
 
+def routes(app) -> list[tuple[str, str, str | None]]:
+    """(method, path, operation id) of every HTTP route of an app, routers included (for the API surface test)."""
+    from starlette.routing import Mount, Route
+    out: list[tuple[str, str, str | None]] = []
+
+    def walk(items, prefix: str = "") -> None:
+        for r in items:
+            inner = getattr(r, "original_router", None)
+            if inner is not None:
+                walk(inner.routes, prefix)
+            elif isinstance(r, Mount):
+                out.append(("*", prefix + r.path, None))
+            elif isinstance(r, Route):
+                for method in sorted((r.methods or {"GET"}) - {"HEAD"}):
+                    out.append((method, prefix + r.path, getattr(r, "operation_id", None)))
+    walk(app.routes)
+    return out
+
+
 def include(app: FastAPI) -> None:
     """All routes of the main app: the file routes of each area first, then the command routes, then the intake routes
     (refused by the guard when the internal listener serves them)."""
-    from . import api_auth, api_banking, api_devices, api_documents, api_intake
+    from . import api_auth, api_devices, api_documents, api_intake
     build()
-    for r in (api_documents.router, api_auth.router, api_banking.router, api_devices.router, router, api_intake.router):
+    for r in (api_documents.router, api_auth.router, api_devices.router, router, api_intake.router):
         app.include_router(r)
 
 

@@ -1,11 +1,12 @@
 """What Docs has learned, visible and correctable (Kristian 2026-12-11: „Erlerntes einsehbar.“).
 
-Docs learns in three places, all per space:
+Docs learns in these places, all per space:
 - suggestions: the words a tag, correspondent or document type is recognised by, learned from the documents of a
   space that carry it (masterdata.pool). Deleting such an entry makes it no longer learn from the documents it had
   learned from (documents tagged later teach it anew); resetting a space does that for every entry.
 - shared-inbox recipient variants: how a recipient was written on letters (routing.RecipientVariant).
-- CSV column mappings: per account (banking.Account.csv_mapping).
+- cost categories of objects: the words a category is recognised by, learned from the confirmed costs of the
+  space's objects of one kind (objects.py; entries `cost:<kind>:<category>`), forgotten and reset like suggestions.
 Filing rules are never learned: matching rules are set by a person in Settings › Filing.
 
 Per space, a Setting row `learned:<space id>` keeps the deleted words (`forgot`, shown) and the documents an entry no
@@ -22,7 +23,7 @@ from . import schemas as s
 from .commands import CommandError, Context, command
 
 PREFIX = "learned:"
-SECTIONS = ("suggestions", "variants", "csv")
+SECTIONS = ("suggestions", "variants", "costs")
 KINDS = ("tag", "correspondent", "doc_type")
 
 
@@ -118,14 +119,16 @@ class Entry(s.BaseModel):
     forgotten: int = s.Field(0, description="Words deleted before (no longer learned)")
 
 
-class CsvEntry(s.BaseModel):
-    account_id: str
-    name: str
-    preset: str | None = None
-    delimiter: str = ""
-    decimal: str = ""
-    date_format: str = ""
-    columns: dict = {}
+class CostEntry(s.BaseModel):
+    key: str = s.Field(description="cost:<kind code>:<category key>")
+    kind: str = s.Field(description="Object kind code (property, vehicle, …)")
+    kind_name: str
+    category: str = s.Field(description="Category key")
+    name: str = s.Field(description="Category name")
+    words: list[str] = s.Field(description="The words it is recognised by in this space")
+    documents: int = s.Field(description="Confirmed costs of this category it learned from")
+    corrected: int = s.Field(0, description="How often a person changed such a suggestion")
+    forgotten: int = 0
 
 
 class SpaceLearned(s.BaseModel):
@@ -134,7 +137,7 @@ class SpaceLearned(s.BaseModel):
     kind: str
     suggestions: list[Entry]
     variants: list[dict] = s.Field(description="Shared-inbox recipient variants pointing to this space")
-    csv: list[CsvEntry]
+    costs: list[CostEntry] = s.Field([], description="Cost categories of objects learned in this space")
 
 
 class LearnedOut(s.BaseModel):
@@ -145,12 +148,12 @@ class LearnedOut(s.BaseModel):
 
 class ForgetIn(s.BaseModel):
     space_id: str
-    key: str = s.Field(description="The entry: tag:<id>, correspondent:<id> or doc_type:<id>")
+    key: str = s.Field(description="The entry: tag:<id>, correspondent:<id>, doc_type:<id> or cost:<kind>:<category>")
 
 
 class ResetIn(s.BaseModel):
     space_id: str
-    section: str = s.Field(description="suggestions | variants | csv")
+    section: str = s.Field(description="suggestions | variants | costs")
 
 
 def _spaces(ctx: Context) -> list:
@@ -188,21 +191,41 @@ def _variants(session, space_ids: set[str] | None) -> list[dict]:
     return [v.model_dump() for v in out if space_ids is None or v.space_id in space_ids]
 
 
-@command("learned.list", "What Docs has learned for the spaces I may write: suggestion words, shared-inbox recipient variants, CSV "
-         "column mappings", input=s.Empty, output=LearnedOut, method="GET", path="/learned")
+def _cost_docs(session, space_id: str, kind: str, category: str):
+    """Documents a cost category learned from: confirmed costs of that category, objects of that kind in the space."""
+    from .objects import Obj, ObjectCost, ObjectKind
+    return (select(ObjectCost.document_id).join(Obj, Obj.id == ObjectCost.object_id).join(ObjectKind, ObjectKind.id == Obj.kind_id)
+            .where(Obj.space_id == space_id, ObjectKind.code == kind, ObjectCost.category == category, ObjectCost.state == "confirmed"))
+
+
+def _cost_entries(session, space_id: str) -> list[CostEntry]:
+    from .masterdata import _pool
+    from .objects import ObjectKind
+    st = state(session, space_id)
+    kinds = {k.code: k for k in session.scalars(select(ObjectKind))}
+    out = []
+    for code, cats in (_pool(session, space_id).get("costs") or {}).items():
+        k = kinds.get(code)
+        names = {c["key"]: c.get("name") or c["key"] for c in (k.categories if k else []) or []}
+        for cat, words in cats.items():
+            key = f"cost:{code}:{cat}"
+            n = session.scalar(select(func.count()).select_from(_cost_docs(session, space_id, code, cat).subquery())) or 0
+            out.append(CostEntry(key=key, kind=code, kind_name=k.name if k else code, category=cat, name=names.get(cat, cat), words=words,
+                                 documents=n, corrected=int(st["corrected"].get(key) or 0), forgotten=len(st["forgot"].get(key) or [])))
+    return out
+
+
+@command("learned.list", "What Docs has learned for the spaces I may write: suggestion words, shared-inbox recipient variants, "
+         "cost categories of objects", input=s.Empty, output=LearnedOut, method="GET", path="/learned")
 def list_learned(ctx: Context, p: s.Empty) -> LearnedOut:
-    from . import auth, banking
+    from . import auth
     spaces = _spaces(ctx)
     ids = {sp.id for sp in spaces}
     variants = _variants(ctx.session, ids)
-    accounts = list(ctx.session.scalars(select(banking.Account).where(banking.Account.space_id.in_(ids), banking.Account.csv_mapping.is_not(None))))
     out = []
     for sp in spaces:
-        csv = [CsvEntry(account_id=a.id, name=a.name, **{k: (a.csv_mapping or {}).get(k) or ("" if k != "columns" else {})
-                                                         for k in ("delimiter", "decimal", "date_format", "columns")},
-                        preset=(a.csv_mapping or {}).get("preset")) for a in accounts if a.space_id == sp.id]
         out.append(SpaceLearned(space_id=sp.id, name=sp.name, kind=sp.kind, suggestions=_entries(ctx.session, sp.id),
-                                variants=[v for v in variants if v["space_id"] == sp.id], csv=csv))
+                                variants=[v for v in variants if v["space_id"] == sp.id], costs=_cost_entries(ctx.session, sp.id)))
     admin = not ctx.user_id or auth.is_admin(ctx.session, ctx.user_id)
     return LearnedOut(spaces=out, all_variants=_variants(ctx.session, None) if admin else None)
 
@@ -210,6 +233,8 @@ def list_learned(ctx: Context, p: s.Empty) -> LearnedOut:
 def _forget(session, space_id: str, key: str) -> int:
     from .masterdata import _pool, forget_pool
     kind, _, item = key.partition(":")
+    if kind == "cost":
+        return _forget_cost(session, space_id, key, item)
     if kind not in KINDS or not item:
         raise CommandError("Unknown entry.", 404, code="not_found")
     p = _pool(session, space_id)
@@ -228,6 +253,22 @@ def _forget(session, space_id: str, key: str) -> int:
     return len(words)
 
 
+def _forget_cost(session, space_id: str, key: str, item: str) -> int:
+    from .masterdata import _pool, forget_pool
+    code, _, cat = item.partition(":")
+    if not code or not cat:
+        raise CommandError("Unknown entry.", 404, code="not_found")
+    words = ((_pool(session, space_id).get("costs") or {}).get(code) or {}).get(cat) or []
+    st = state(session, space_id)
+    st["forgot"][key] = sorted({*(st["forgot"].get(key) or []), *words})
+    st["skip"][key] = sorted({*(st["skip"].get(key) or []), *session.scalars(_cost_docs(session, space_id, code, cat))})
+    st["used"].pop(key, None)
+    st["corrected"].pop(key, None)
+    _save(session, space_id, st)
+    forget_pool(space_id)
+    return len(words)
+
+
 @command("learned.forget", "Delete a learned suggestion entry of a space (its current words are no longer learned)", input=ForgetIn,
          output=s.Ok, method="POST", path="/learned/forget", kind="propose")
 def forget(ctx: Context, p: ForgetIn) -> s.Ok:
@@ -239,13 +280,13 @@ def forget(ctx: Context, p: ForgetIn) -> s.Ok:
     return s.Ok()
 
 
-@command("learned.reset", "Reset what was learned for a space: suggestions, shared-inbox recipient variants or CSV column mappings",
+@command("learned.reset", "Reset what was learned for a space: suggestions, shared-inbox recipient variants or cost categories of objects",
          input=ResetIn, output=s.Ok, method="POST", path="/learned/reset", kind="propose")
 def reset(ctx: Context, p: ResetIn) -> s.Ok:
-    from . import auth, banking, routing
+    from . import auth, routing
     from .auditlog import audit
     if p.section not in SECTIONS:
-        raise CommandError("section: suggestions, variants or csv.")
+        raise CommandError("section: suggestions, variants or costs.")
     auth.require(ctx, p.space_id, write=True)
     n = 0
     if p.section == "suggestions":
@@ -256,10 +297,8 @@ def reset(ctx: Context, p: ResetIn) -> s.Ok:
             ctx.session.delete(row)
             n += 1
     else:
-        for a in ctx.session.scalars(select(banking.Account).where(banking.Account.space_id == p.space_id)):
-            if a.csv_mapping is not None:
-                a.csv_mapping = None
-                n += 1
+        for c in _cost_entries(ctx.session, p.space_id):
+            n += _forget_cost(ctx.session, p.space_id, c.key, c.key.removeprefix("cost:"))
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "learned_reset", None, {"space": p.space_id, "section": p.section, "count": n})
     return s.Ok()

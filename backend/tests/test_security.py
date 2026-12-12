@@ -246,7 +246,7 @@ def test_authelia_managed_users_file_and_same_password(client, two, monkeypatch,
     assert yaml.safe_load(users_file.read_text())["users"]["bob"]["disabled"] is True
     notes.write_text("Date: 2026-12-11 10:00:00 +0000 UTC\nRecipient: { Bob bob@example.org }\nSubject: Confirm your identity\n"
                      "Body: Your code is 123456\n\nDate: 2026-12-11 11:00:00 +0000 UTC\nRecipient: { Me me@x }\nSubject: Second\nBody: 654321\n")
-    got = client.get(f"{API}/auth/notifications").json()
+    got = client.get(f"{API}/auth/notifications").json()["items"]
     assert got[0]["subject"] == "Second" and "123456" in got[1]["body"] and got[1]["recipient"].startswith("{ Bob")
     with db.SessionLocal() as s:
         assert authelia.render(s).startswith("# Written by Docs") and auth.first_admin(s).authelia_digest
@@ -598,18 +598,6 @@ def test_quarantine_list_release_discard(client, monkeypatch):
 
 # --- S6, S18, W6, W7, W11, B9, P1, P2, P3, N7 and the smaller items ------------------------------------------------
 
-def test_contract_reminder_recorded_once_with_long_names(client, monkeypatch):
-    from datetime import date, timedelta
-    from app import contracts, db, notify
-    sent = []
-    monkeypatch.setattr(notify, "send", lambda *a, **k: sent.append(a) or [])
-    client.post(f"{API}/contracts", json={"name": "Lebensversicherung " + "x" * 120, "kind": "insurance",
-                                          "notice_until": (date.today() + timedelta(days=10)).isoformat()})
-    with db.SessionLocal() as s:
-        assert contracts.daily(s) == 1 and contracts.daily(s) == 0
-    assert len(sent) == 1
-
-
 def test_backup_readme_names_what_the_database_copy_holds(client, tmp_path, monkeypatch):
     monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "b"))
     r = client.post(f"{API}/backups", json={"label": ""}).json()
@@ -671,19 +659,10 @@ def test_errors_follow_accept_language_and_carry_codes(client):
     assert i18n.detail("Please check: IBAN x", "needs_review", "de") == "Bitte prüfen: IBAN x"
 
 
-def test_transfer_warnings_are_machine_readable(client, monkeypatch):
-    from app import banking
-    monkeypatch.setattr(banking, "iban_report", lambda *a, **k: {"warnings": ["Neue IBAN für diesen Empfänger."]})
-    acc = client.post(f"{API}/accounts", json={"name": "Giro", "iban": "DE89370400440532013000"}).json()
-    r = client.post(f"{API}/transfers", json={"account_id": acc["id"], "items": [{"name": "Stadtwerke", "iban": "DE02120300000000202051",
-                                                                                     "amount": 10, "purpose": "R1"}]})
-    assert r.status_code == 409 and r.json()["needs_review"] is True and r.json()["code"] == "needs_review"
-
-
 def test_upload_routes_do_not_block_the_event_loop():
     import inspect
-    from app import api_banking, api_documents, api_intake
-    for fn in (api_documents.upload, api_documents.capture, api_banking.import_statement, api_intake.intake_upload, api_intake.intake_capture):
+    from app import api_devices, api_documents, api_intake
+    for fn in (api_documents.upload, api_documents.capture, api_devices.upload, api_intake.intake_upload, api_intake.intake_capture):
         assert not inspect.iscoroutinefunction(fn), fn.__name__  # run in the thread pool (P1)
 
 

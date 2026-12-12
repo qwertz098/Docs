@@ -147,7 +147,9 @@ def _pool(session, space_id: str | None) -> dict:
             item["learned"] = keep(f"doc_type:{dt.id}", [r[0] for r in session.execute(select(m.Document.id).where(m.Document.doc_type_id == dt.id))
                                                          if r[0] in docs_words])
         types.append(item)
-    return {"tags": tags, "correspondents": corrs, "doc_types": types}
+    from . import objects  # cost categories of objects: learned from the confirmed costs of the space (objects.py)
+    costs = objects.learned_words(session, space_id, learned_from, keep)
+    return {"tags": tags, "correspondents": corrs, "doc_types": types, "costs": costs}
 
 
 def suggest_for(session, text: str, space_id: str | None) -> dict:

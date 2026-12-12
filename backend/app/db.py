@@ -36,7 +36,7 @@ def init(url: str | None = None) -> None:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = make_engine(url)
     SessionLocal.configure(bind=engine)
-    from . import auth, devices, models, reminders, reply, routing, sources  # noqa: F401
+    from . import auth, devices, models, objects, reminders, reply, routing, sources  # noqa: F401
     migrate(engine)
     from . import search
     search.ensure_index(engine)
@@ -55,8 +55,96 @@ def _baseline(conn) -> None:
     """Version 1: nothing beyond create_all and the added columns (they run before every step)."""
 
 
+# Contracts and accounts left Docs (Kristian 2026-12-12: contracts and money belong to the ERP). Their tables, children
+# first (the order they are dropped in), and the JSON columns among them.
+REMOVED_TABLES = ("payment_link", "bank_txn", "transfer_batch", "contract_value", "contract_doc", "contract_reminder", "contract",
+                  "bank_account")
+_REMOVED_JSON = {"csv_mapping", "items", "reasons", "remind_to"}
+REMOVED_FILE = "removed-contracts-accounts-{date}.json"
+
+
+def _plain(value, column: str, kind=None):
+    """A value of a removed row for JSON: dates and times ISO 8601, decimals as text, bytes base64, JSON as JSON – the
+    same on SQLite (which answers numbers as floats and times as text) and PostgreSQL. `kind`: the column's type."""
+    import base64
+    import json
+    from datetime import date, datetime
+    from decimal import Decimal
+    from sqlalchemy import DateTime, Float, Numeric
+    if value is None:
+        return None
+    if isinstance(kind, Numeric) and not isinstance(kind, Float) and isinstance(value, int | float | Decimal):
+        d = Decimal(str(value))
+        return str(d.quantize(Decimal(1).scaleb(-kind.scale)) if kind.scale is not None else d)
+    if isinstance(kind, DateTime) and isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value).isoformat()
+        except ValueError:
+            return value
+    if isinstance(value, str) and column in _REMOVED_JSON:
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    if isinstance(value, datetime | date):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, bytes | bytearray | memoryview):
+        return base64.b64encode(bytes(value)).decode()
+    return value
+
+
+def removed_file_path():
+    """Where step 2 writes the rows of the removed tables: the data folder, one file per day (a second run on the
+    same day gets -2, -3 …)."""
+    from datetime import date
+    base = settings.data_dir / REMOVED_FILE.format(date=date.today().isoformat())
+    n, path = 2, base
+    while path.exists():
+        path = base.with_name(f"{base.stem}-{n}.json")
+        n += 1
+    return path
+
+
+def _remove_contracts_accounts(conn) -> None:
+    """Version 2: contracts, value history, contract reminders, accounts, bookings, payment links and transfer files
+    are no longer part of Docs. Their rows are written to `removed-contracts-accounts-<date>.json` in the data folder
+    (format docs-removed/1: per table its columns and rows, values as in a backup set's data/), which the next backup
+    sets carry along (backup.py, `removed/`), so MiniERP can take them over; then the tables are dropped. No file when
+    every one of them is empty."""
+    import json
+    import os
+    from datetime import datetime, timezone
+    from sqlalchemy import inspect, text
+    insp = inspect(conn)
+    present = [t for t in REMOVED_TABLES if insp.has_table(t)]
+    if not present:
+        return
+    tables, total = {}, 0
+    for t in reversed(present):  # parents first in the file: easier to read
+        types = {c["name"]: c["type"] for c in insp.get_columns(t)}
+        cols = list(types)
+        rows = conn.execute(text(f'SELECT * FROM "{t}"')).mappings().all()
+        tables[t] = {"columns": cols, "rows": [[_plain(r[c], c, types[c]) for c in cols] for r in rows]}
+        total += len(rows)
+    if total:
+        out = {"format": "docs-removed/1", "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+               "why": "Contracts and accounts left Docs (decision of 2026-12-12: contracts and money belong to the ERP). "
+                      "These are the rows of the removed tables at the update, for MiniERP or another program to take over.",
+               "tables": tables}
+        path = removed_file_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, path)
+    for t in present:
+        conn.execute(text(f'DROP TABLE "{t}"'))
+
+
 MIGRATIONS: list[tuple[int, str, object]] = [
     (1, "baseline: schema of 0.1.0 (create_all; prototype databases get their missing nullable columns)", _baseline),
+    (2, "contracts and accounts removed: rows to removed-contracts-accounts-<date>.json, tables dropped", _remove_contracts_accounts),
 ]
 
 
