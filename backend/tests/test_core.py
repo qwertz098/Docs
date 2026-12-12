@@ -148,7 +148,8 @@ def test_tagging_from_pool_rules_learned_and_erp_source(client):
     client.post(f"{API}/tags", json={"name": "Lieferschein", "group": "ERP", "matching": "none"})
     d = upload(client, "kfz.txt", b"HDI Versicherung KFZ-Haftpflicht fuer Ihr Fahrzeug", "text/plain")
     sug = d["suggestions"]["tags"]
-    assert {"name": "Auto", "group": "Bereich", "existing": True, "source": "rule"} in sug
+    assert {"name": "Auto", "group": "Bereich", "existing": True, "source": "rule"} in [{k: v for k, v in t.items() if k != "why"} for t in sug]
+    assert next(t for t in sug if t["name"] == "Auto")["why"] == {"kind": "tag", "id": tags["id"], "name": "Auto", "by": "rule"}
     r = client.post(f"{API}/documents/{d['id']}/apply-suggestions", json={"keys": ["tag:Auto"]}).json()
     assert [(t["name"], t["source"]) for t in r["tags"]] == [("Auto", "rule")]
     # learned: two documents of a correspondent teach its words
@@ -157,6 +158,7 @@ def test_tagging_from_pool_rules_learned_and_erp_source(client):
         client.patch(f"{API}/documents/{x['id']}", json={"correspondent": "Sparkasse"})
     y = upload(client, "spk3.txt", b"Kontoauszug Girokonto Saldo Buchungen Dezember", "text/plain")
     assert y["suggestions"]["correspondent"]["value"] == "Sparkasse"
+    assert y["suggestions"]["correspondent"]["why"]["by"] == "learned"  # "why this suggestion?" names the learned words
     # the ERP tags over the API; Docs shows where it came from
     # the ERP tags over the API with its service token (S11: the actor header counts only with that token)
     import os

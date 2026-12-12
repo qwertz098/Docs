@@ -7,12 +7,12 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 
 from . import models as m
-from . import reading, schemas as s, search, storage, suggest
+from . import reading, schemas as s, search, storage
 from .auditlog import audit
 from .commands import CommandError, Context, command
 from .config import settings
 from .filing import _kept, add_document, main_file, process_text
-from .masterdata import _correspondent, _doc_type, _tag, _tag_by_name, forget_pool, pool
+from .masterdata import _correspondent, _doc_type, _tag, _tag_by_name, forget_pool, suggest_for
 
 def _doc_tags(d: m.Document) -> list[s.TagOut]:
     from sqlalchemy.orm import object_session
@@ -131,6 +131,10 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     changes = p.model_dump(exclude_unset=True, exclude={"id", "clear"})
     before = {k: str(getattr(d, k, None)) for k in changes if k not in ("doc_type", "correspondent", "fields")}
+    from . import learned
+    for k in ("doc_type", "correspondent"):
+        if k in changes:  # a learned suggestion corrected by a person: counted on the Learned page
+            learned.note_corrected(ctx.session, d.space_id, d.suggestions, k, changes[k])
     for k, v in changes.items():
         if k == "doc_type":
             d.doc_type_id = _doc_type(ctx.session, v).id if v else None
@@ -239,6 +243,8 @@ def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
         t = _tag_by_name(ctx.session, name, create=False)
         if t is not None and t in d.tags:
             d.tags.remove(t)
+            from . import learned
+            learned.note_tag_removed(ctx.session, d.space_id, d.suggestions, t.id)
     forget_pool(d.space_id)
     if "done" in [n.lower() for n in p.add]:
         todo = _tag_by_name(ctx.session, "todo", create=False)
@@ -302,7 +308,7 @@ def reread_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
          output=s.DocumentDetail, method="POST", path="/documents/{id}/suggest", kind="write")
 def suggest_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
-    d.suggestions = {**suggest.suggest(d.text or "", pool(ctx.session, d.space_id)), **_kept(d)}
+    d.suggestions = {**suggest_for(ctx.session, d.text or "", d.space_id), **_kept(d)}
     return detail(d)
 
 
@@ -327,7 +333,7 @@ def page_image(ctx: Context, p: s.PageIn) -> s.PageOut:
 def set_text(ctx: Context, p: s.SetTextIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     d.text, d.text_source = p.text[:1_000_000], p.source[:20]
-    d.suggestions = suggest.suggest(d.text, pool(ctx.session, d.space_id))
+    d.suggestions = suggest_for(ctx.session, d.text, d.space_id)
     audit(ctx.session, ctx.actor, "set_text", d.id, {"source": p.source, "chars": len(p.text), "via": ctx.via})
     search.index(ctx.session, d)
     from . import semantic

@@ -98,46 +98,66 @@ def regex_problem(pattern: str) -> str | None:
     return None
 
 
-def matches(item: dict, text_folded: str, text_words: set[str]) -> bool:
-    """item: {name, match, matching}. `auto` uses the learned words of the item (`learned`), else its name."""
+def why(item: dict, text_folded: str, text_words: set[str]) -> dict | None:
+    """Why an item fits a text: {"by": "rule" (its matching rule) | "name" (its name occurs) | "learned" (words learned from
+    the documents of the space that carry it), "words": the learned words found}; None when it does not fit."""
     how, pattern = item.get("matching") or "auto", (item.get("match") or "").strip()
     if how == "none":
-        return False
+        return None
     if how == "regex":
         if not pattern or regex_problem(pattern):
-            return False
+            return None
         try:  # length-limited pattern on a length-limited text: one slow rule cannot stall every new document
-            return re.search(pattern, text_folded[:REGEX_TEXT], re.I) is not None
+            return {"by": "rule"} if re.search(pattern, text_folded[:REGEX_TEXT], re.I) is not None else None
         except re.error:
-            return False
+            return None
     if how == "exact":
-        return bool(pattern) and _fold(pattern) in text_folded
+        return {"by": "rule"} if pattern and _fold(pattern) in text_folded else None
     terms = [w for w in _fold(pattern).split() if w] if pattern else []
     if how == "any":
-        return any(w in text_words or w in text_folded for w in terms)
+        return {"by": "rule"} if any(w in text_words or w in text_folded for w in terms) else None
     if how == "all":
-        return bool(terms) and all(w in text_words or w in text_folded for w in terms)
+        return {"by": "rule"} if terms and all(w in text_words or w in text_folded for w in terms) else None
     # auto: the name itself, or enough of the words learned from documents that carry it
     name = _fold(item["name"])
-    if len(name) >= 3 and re.search(r"(?<![a-zäöüß0-9])" + re.escape(name) + r"(?![a-zäöüß0-9])", text_folded):
-        return True
+    if item.get("code") is None and len(name) >= 3 and re.search(r"(?<![a-zäöüß0-9])" + re.escape(name) + r"(?![a-zäöüß0-9])", text_folded):
+        return {"by": "name"}
     learned = item.get("learned") or []
-    return len(learned) >= 3 and len(text_words & set(learned)) >= max(3, len(learned) // 3)
+    hit = text_words & set(learned)
+    if len(learned) >= 3 and len(hit) >= max(3, len(learned) // 3):
+        return {"by": "learned", "words": sorted(hit)[:12]}
+    return None
+
+
+def matches(item: dict, text_folded: str, text_words: set[str]) -> bool:
+    """item: {name, match, matching}. `auto` uses the learned words of the item (`learned`), else its name."""
+    return why(item, text_folded, text_words) is not None
+
+
+def _why(kind: str, item: dict, w: dict) -> dict:
+    return {"kind": kind, "id": item.get("id"), "name": item["name"], **w}
 
 
 def from_pool(text: str, pool: dict) -> dict:
-    """Pick tags, correspondent and type from the pool by their rules."""
+    """Pick tags, correspondent and type from the pool by their rules; each pick says why (`why`)."""
     folded, ws = _fold(text), words(text)
     out: dict = {}
-    tags = [{"name": t["name"], "group": t.get("group"), "existing": True, "source": "rule"} for t in pool.get("tags", []) if matches(t, folded, ws)]
+    tags = []
+    for t in pool.get("tags", []):
+        if (w := why(t, folded, ws)) is not None:
+            tags.append({"name": t["name"], "group": t.get("group"), "existing": True, "source": "rule", "why": _why("tag", t, w)})
     if tags:
         out["tags"] = tags
-    corr = [c for c in pool.get("correspondents", []) if matches(c, folded, ws)]
-    if corr:
-        out["correspondent"] = corr[0]["name"]
-    types = [d for d in pool.get("doc_types", []) if (d.get("matching") or "auto") != "auto" and matches(d, folded, ws)]
-    if types:
-        out["doc_type"] = types[0]["code"]
+    for c in pool.get("correspondents", []):
+        if (w := why(c, folded, ws)) is not None:
+            out["correspondent"], out["correspondent_why"] = c["name"], _why("correspondent", c, w)
+            break
+    for d in pool.get("doc_types", []):
+        if (d.get("matching") or "auto") == "auto" and not d.get("learned"):
+            continue
+        if (w := why(d, folded, ws)) is not None:
+            out["doc_type"], out["doc_type_why"] = d["code"], _why("doc_type", d, w)
+            break
     return out
 
 
@@ -211,7 +231,7 @@ def suggest(text: str, pool: dict | None = None) -> dict:
     picked = from_pool(text or "", pool)
     for k in ("correspondent", "doc_type"):
         if k in picked:
-            out[k] = {"value": picked[k], "source": "rule", "check": "found"}
+            out[k] = {"value": picked[k], "source": "rule", "check": "found", "why": picked[f"{k}_why"]}
     tags: list[dict] = picked.get("tags", [])
     existing = {_fold(t["name"]): t for t in pool.get("tags", [])}
     notes = []

@@ -322,11 +322,10 @@ def _target_space(session, space_id: str):
 
 
 def _move(ctx: Context, d: m.Document, space_id: str) -> None:
-    from . import suggest
-    from .masterdata import pool
+    from .masterdata import suggest_for
     keep = {k: v for k, v in (d.suggestions or {}).items() if k == "_recipient"}
     d.space_id = space_id
-    d.suggestions = {**suggest.suggest(d.text or "", pool(ctx.session, space_id)), **keep}
+    d.suggestions = {**suggest_for(ctx.session, d.text or "", space_id), **keep}
     ctx.session.flush()
     from . import contracts
     contracts.propose_from(ctx.session, d)  # out of the shared inbox: now the recipient's contracts may use it
@@ -413,6 +412,27 @@ def recipients(ctx: Context, p: s.Empty) -> RecipientList:
     if sp is None or (ctx.user_id and not auth.sees_shared_inbox(ctx.session, ctx.user_id)):
         raise CommandError("Not allowed.", 403, code="forbidden")
     return RecipientList(items=[Recipient(space_id=t["space_id"], name=t["name"], kind=t["kind"]) for t in _targets(ctx.session)])
+
+
+class InboxItem(s.DocumentSummary):
+    recipient: dict | None = s.Field(None, description="The recipient read from the address block (candidates, sure, held)")
+
+
+class InboxList(s.BaseModel):
+    items: list[InboxItem]
+
+
+@command("shared_inbox.list", "The documents waiting in the shared inbox with their recipient suggestions, in one answer; for "
+         "those who see the shared inbox", input=s.Empty, output=InboxList, method="GET", path="/shared-inbox")
+def list_inbox(ctx: Context, p: s.Empty) -> InboxList:
+    from . import auth
+    from .documents import summary
+    sp = inbox_space(ctx.session)
+    if sp is None or (ctx.user_id and not auth.sees_shared_inbox(ctx.session, ctx.user_id)):
+        raise CommandError("Not allowed.", 403, code="forbidden")
+    docs = ctx.session.scalars(select(m.Document).where(m.Document.space_id == sp.id, m.Document.deleted_at.is_(None))
+                               .order_by(m.Document.created_at.desc()).limit(200))
+    return InboxList(items=[InboxItem(**summary(d).model_dump(), recipient=(d.suggestions or {}).get("_recipient")) for d in docs])
 
 
 @command("shared_inbox.assign", "Assign a document of the shared inbox to its recipient (a person or an entity); Docs learns "

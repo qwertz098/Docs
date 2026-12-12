@@ -8,7 +8,7 @@ from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, agent, ai, api, auditlog, authelia, banking, contracts, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, mail, masterdata, mcp_server, net, notify, paper, proposals, quarantine, questions, region, routing, sources, views, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, auditlog, authelia, banking, contracts, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, learned, mail, masterdata, mcp_server, net, notify, paper, proposals, quarantine, questions, region, routing, sources, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from .commands import CommandError, Context
 from .config import settings

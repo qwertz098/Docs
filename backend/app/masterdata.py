@@ -113,24 +113,45 @@ def _pool(session, space_id: str | None) -> dict:
         need = max(2, int(len(doc_ids) * 0.6))
         return [w for w, n in c.most_common(400) if n >= need and doc_freq[w] <= max(3, total * 0.5)][:30]
 
+    from . import learned as learned_state
+    forgot = learned_state.forgotten(session, space_id)
+
+    def keep(key: str, ws: list[str]) -> list[str]:  # words deleted on the Learned page stay out
+        gone = set(forgot.get(key, []))
+        return [w for w in ws if w not in gone]
+
     tags = []
     for t in session.scalars(select(m.Tag)):
-        item = {"name": t.name, "group": t.group, "kind": t.kind, "match": t.match, "matching": t.matching or "auto"}
+        item = {"id": t.id, "name": t.name, "group": t.group, "kind": t.kind, "match": t.match, "matching": t.matching or "auto"}
         if t.kind == "status":
             item["matching"] = t.matching if t.matching != "auto" else "none"
         elif item["matching"] == "auto":
-            item["learned"] = learned([r[0] for r in session.execute(select(m.DocumentTag.document_id).where(m.DocumentTag.tag_id == t.id))
-                                       if r[0] in docs_words])
+            item["learned"] = keep(f"tag:{t.id}", learned([r[0] for r in session.execute(select(m.DocumentTag.document_id).where(m.DocumentTag.tag_id == t.id))
+                                                         if r[0] in docs_words]))
         tags.append(item)
     corrs = []
     for c in session.scalars(select(m.Correspondent)):
-        item = {"name": c.name, "match": c.match, "matching": c.matching or "auto"}
+        item = {"id": c.id, "name": c.name, "match": c.match, "matching": c.matching or "auto"}
         if item["matching"] == "auto":
-            item["learned"] = learned([r[0] for r in session.execute(select(m.Document.id).where(m.Document.correspondent_id == c.id))
-                                       if r[0] in docs_words])
+            item["learned"] = keep(f"correspondent:{c.id}", learned([r[0] for r in session.execute(select(m.Document.id).where(m.Document.correspondent_id == c.id))
+                                                                    if r[0] in docs_words]))
         corrs.append(item)
-    types = [{"code": d.code, "name": d.code, "match": d.match, "matching": d.matching or "auto"} for d in session.scalars(select(m.DocType))]
+    types = []
+    for dt in session.scalars(select(m.DocType)):
+        item = {"id": dt.id, "code": dt.code, "name": dt.code, "match": dt.match, "matching": dt.matching or "auto"}
+        if item["matching"] == "auto":  # learned like tags (the code itself is no word of a letter)
+            item["learned"] = keep(f"doc_type:{dt.id}", learned([r[0] for r in session.execute(select(m.Document.id).where(m.Document.doc_type_id == dt.id))
+                                                                if r[0] in docs_words]))
+        types.append(item)
     return {"tags": tags, "correspondents": corrs, "doc_types": types}
+
+
+def suggest_for(session, text: str, space_id: str | None) -> dict:
+    """Suggestions for a text in a space (the pool of that space), noting which learned entries were used."""
+    from . import learned
+    out = suggest.suggest(text, pool(session, space_id))
+    learned.note_used(session, space_id, out)
+    return out
 
 
 def _readable(ctx: Context):

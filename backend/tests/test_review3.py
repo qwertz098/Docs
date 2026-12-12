@@ -293,3 +293,60 @@ def test_h2_strict_thousands_and_ambiguous_values_block_until_confirmed(client):
     # a confirmation never overrules a contradiction
     against = {**m, "decimal": ".", "confirmed": ["decimal", "date_format"]}
     assert not _preview(client, acc, dates, against)["complete"]
+
+
+# --- shared inbox in one request (small UI item) ------------------------------------------------------------------------------
+
+def test_shared_inbox_list_in_one_answer(client, people, tmp_path):
+    login(client, "me")
+    sid, folder = _scanner(client, tmp_path)
+    _scan(client, sid, folder, "b1.txt", SENDER_BLOCK.format(to="Familie B", n=1))
+    items = client.get(f"{API}/shared-inbox").json()["items"]
+    assert [d["title"] for d in items] == ["b1"] and items[0]["recipient"]["sure"] is False
+    login(client, "bob")  # second person (no administrator) must not
+    assert client.get(f"{API}/shared-inbox").status_code == 403
+
+
+# --- Learned page: visible, deletable, resettable; per space ---------------------------------------------------------------
+
+def _teach(client, n=3, space_id=None):
+    from test_core import upload
+    ids = []
+    for i, other in enumerate(("Arztrechnung Praxis Weiss Befund", "Stromabschlag Stadtwerke Zaehler", "Kfz Versicherung Police Beitrag",
+                               "Mietvertrag Wohnung Nebenkosten", "Zeugnis Schule Halbjahr Noten")):
+        upload(client, f"other{i}.txt", other.encode(), "text/plain")
+    for i in range(n):
+        d = upload(client, f"spk{i}.txt", f"Sparkasse Kontoauszug Girokonto Nummer {i} Saldo Buchungen Monat".encode(), "text/plain")
+        client.patch(f"{API}/documents/{d['id']}", json={"correspondent": "Hausbank"})
+        ids.append(d["id"])
+    return ids
+
+
+def test_learned_entries_visible_deletable_resettable(client, people):
+    from test_core import upload
+    login(client, "anna")
+    _teach(client)
+    y = upload(client, "neu.txt", b"Kontoauszug Girokonto Saldo Buchungen Dezember", "text/plain")
+    why = y["suggestions"]["correspondent"]["why"]
+    assert y["suggestions"]["correspondent"]["value"] == "Hausbank" and why["by"] == "learned"
+    out = client.get(f"{API}/learned").json()
+    mine = next(sp for sp in out["spaces"] if sp["kind"] == "personal")
+    entry = next(e for e in mine["suggestions"] if e["name"] == "Hausbank")
+    assert entry["key"] == f"correspondent:{why['id']}" and entry["documents"] == 3 and entry["used"] >= 1 and "girokonto" in entry["words"]
+    assert out["all_variants"] is None  # not an administrator
+    # a correction is counted
+    client.patch(f"{API}/documents/{y['id']}", json={"correspondent": "Andere Bank"})
+    entry = next(e for e in client.get(f"{API}/learned").json()["spaces"][0]["suggestions"] if e["name"] == "Hausbank")
+    assert entry["corrected"] == 1
+    # bob (second person) sees nothing of anna's space and cannot delete or reset it
+    login(client, "bob")
+    assert all(sp["space_id"] != mine["space_id"] for sp in client.get(f"{API}/learned").json()["spaces"])
+    assert client.post(f"{API}/learned/forget", json={"space_id": mine["space_id"], "key": entry["key"]}).status_code in (403, 404)
+    assert client.post(f"{API}/learned/reset", json={"space_id": mine["space_id"], "section": "suggestions"}).status_code in (403, 404)
+    # deleting the entry removes its effect
+    login(client, "anna")
+    assert client.post(f"{API}/learned/forget", json={"space_id": mine["space_id"], "key": entry["key"]}).status_code == 200
+    z = upload(client, "neu2.txt", b"Kontoauszug Girokonto Saldo Buchungen Januar", "text/plain")
+    assert (z["suggestions"].get("correspondent") or {}).get("value") != "Hausbank"
+    assert all(e["name"] != "Hausbank" for e in client.get(f"{API}/learned").json()["spaces"][0]["suggestions"])
+    assert client.post(f"{API}/learned/reset", json={"space_id": mine["space_id"], "section": "bogus"}).status_code == 400
