@@ -257,6 +257,7 @@
   "paperLabel": "Imprimer l’étiquette",
   "paperPlace": "Emplacement",
   "paperDestroy": "Peut être détruit après le",
+  "paperRetentionReason": "Avancer la date de destruction ou la supprimer ? Sinon la conservation est seulement prolongée. Motif (gardé dans l’historique) :",
   "paper": "Papier (ASN)",
   "paperHint": "Les originaux papier sont rangés strictement dans l’ordre des ASN (classeur 1 : ASN 1–500, …) ; le classement par thème se fait dans Docs. Une étiquette sur la première page avant de numériser : Docs lit le numéro. Ou « Garder le papier » sur un document attribue le prochain numéro libre.",
   "paperPrefix": "Préfixe",
@@ -1104,6 +1105,7 @@
   "errCode_cost_incomplete": "Un coût confirmé a besoin d’un montant et d’une catégorie.",
   "errCode_bad_period": "La période se termine avant de commencer.",
   "errCode_bad_currency": "Une devise est un code ISO 4217 comme EUR, CHF, USD ou GBP.",
+  "errCode_retention_shorten": "L’enregistrement ne fait que prolonger la conservation : la date de destruction peut reculer, pas avancer ni disparaître. Une date plus tôt ou aucune est une correction avec un motif.",
   "errCode_inbox_space": "Les objets ne peuvent pas être placés dans la boîte de réception commune.",
   "errCode_not_bank_file": "Ce document n’est pas un fichier bancaire (camt.053/052, MT940, relevé CSV d’un format connu, pain.001).",
   "errCode_not_blz": "Ce n’est pas le fichier des codes bancaires de la Bundesbank (texte à largeur fixe, un code par ligne)."

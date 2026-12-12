@@ -257,6 +257,7 @@
   "paperLabel": "打印标签",
   "paperPlace": "存放位置",
   "paperDestroy": "可销毁日期",
+  "paperRetentionReason": "要提前或删除销毁日期吗？否则保管期只会延长。理由（记录在历史中）：",
   "paper": "纸质件（ASN）",
   "paperHint": "纸质原件严格按 ASN 顺序存放（文件夹 1：ASN 1–500，…）；按主题的整理在 Docs 中完成。扫描前在第一页贴上标签：Docs 会读取编号。或者在文档上点“保留纸质件”，分配下一个空闲编号。",
   "paperPrefix": "前缀",
@@ -1104,6 +1105,7 @@
   "errCode_cost_incomplete": "已确认的费用需要金额和类别。",
   "errCode_bad_period": "期间的结束早于开始。",
   "errCode_bad_currency": "货币须为 ISO 4217 代码，例如 EUR、CHF、USD 或 GBP。",
+  "errCode_retention_shorten": "保存时只能延长保管期：销毁日期只能推后，不能提前或删除。提前或删除销毁日期属于需要说明理由的更正。",
   "errCode_inbox_space": "对象不能放在共享收件箱中。",
   "errCode_not_bank_file": "此文档不是银行文件（camt.053/052、MT940、已知格式的 CSV 对账单、pain.001）。",
   "errCode_not_blz": "这不是德国联邦银行的银行代码文件（定宽文本，每行一个银行代码）。"

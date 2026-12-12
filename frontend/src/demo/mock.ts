@@ -569,7 +569,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (method === 'GET') return json(d)
     if (method === 'DELETE') { d.deleted_at = now(); return json({ ok: true }) }
     if (method === 'PATCH') {
-      for (const k of ['title', 'correspondent', 'doc_type', 'doc_date', 'due_date', 'amount', 'asn', 'note']) if (k in b) d[k] = b[k] === '' ? null : b[k]
+      for (const k of ['title', 'correspondent', 'doc_type', 'doc_date', 'due_date', 'amount', 'asn', 'note', 'paper_location', 'destroy_after']) if (k in b) d[k] = b[k] === '' ? null : b[k]
       for (const k of (b.clear ?? []) as string[]) d[k] = null
       if (d.correspondent) corrs.add(d.correspondent)
       return json(d)
@@ -582,6 +582,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (act === 'press') { d.tags = d.tags.filter((x: Tag) => !['unpaid', 'todo'].includes(x.name)); addTags(d, ['paid'], null); d.fields = { ...d.fields, paid_on: new Date().toISOString().slice(0, 10) } }
     if (act === 'file') { d.status = 'filed'; if (d.doc_type === 'invoice' && d.amount && !d.tags.some((x: Tag) => ['paid', 'unpaid'].includes(x.name))) addTags(d, ['unpaid', 'todo'], null, 'rule') }
     if (act === 'unfile') d.status = 'inbox'
+    if (act === 'retention') d.destroy_after = b.destroy_after ?? null
     if (act === 'move') { if (!SPACES.some(x => x.id === b.space_id && x.kind !== 'inbox')) return json({ detail: 'Not allowed for this space.' }, 403); d.space_id = b.space_id }
     if (act === 'restore') d.deleted_at = null
     if (act === 'tags') { addTags(d, b.add ?? [], b.group ?? null); d.tags = d.tags.filter((x: Tag) => !(b.remove ?? []).includes(x.name)) }

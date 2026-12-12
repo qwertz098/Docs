@@ -112,10 +112,11 @@ for scanner profiles such as "Scan to Anna". Mail to `eingang@your-domain` works
 
 **Reminders** by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook – to a person, everyone (or only the
 writers) of a space, or a group, worked out when they are sent, each person in their own language. Also: paper
-originals by archive serial number (ASN) with boxes and labels; **text recognition** in German and English, more
-languages loaded on demand (`DOCS_OCR_LANGS` or Settings › Administration), each document read in its own language;
-help in every language; **every function over the API and MCP** with the same rights as in the app – the few routes
-that cannot be commands are listed under [Not commands, and why](#not-commands-and-why).
+originals by archive serial number (ASN) with boxes, labels and a destroy date that saving only moves later (earlier
+or none is a correction with a reason, `document.retention`, for agents a proposal); **text recognition** in German
+and English, more languages loaded on demand (`DOCS_OCR_LANGS` or Settings › Administration), each document read in
+its own language; help in every language; **every function over the API and MCP** with the same rights as in the app
+– the few routes that cannot be commands are listed under [Not commands, and why](#not-commands-and-why).
 
 ## Quick start
 
@@ -444,10 +445,11 @@ flowchart LR
   not only in the desktop app, independent of `DOCS_AUTH` and `DOCS_REQUIRE_TOKEN`. It is accepted only on `/mcp`
   (refused on every REST route, `/docs`, uploads and the device routes) and acts there as the **first administrator**
   through MCP, i.e. as an agent: people-only tools (passwords, sign-in, devices, imports, restores, settings such as
-  AI and mail-in) are refused; tools of kind `propose` (deleting, moving, merging, sharing and rights, mailboxes,
-  sources, workflows, reminders, users and groups – their description says "recorded as a proposal") become
-  proposals a person confirms; **every other write tool runs directly** (`document.update`, `document.set_text`,
-  tagging, `tag.create`, `entity.save`, `object.save`, `object.cost_save`, `object.kind_save`, `backup.plan_run` …).
+  AI and mail-in) are refused; tools of kind `propose` (deleting, moving, merging, sharing and rights, correcting
+  retention, mailboxes, sources, workflows, reminders, users and groups – their description says "recorded as a
+  proposal") become proposals a person confirms; **every other write tool runs directly** (`document.update`,
+  `document.set_text`, tagging, `tag.create`, `entity.save`, `object.save`, `object.cost_save`, `object.kind_save`,
+  `backup.plan_run` …).
   On a server with several people it is therefore an administrator-level key for AI tools: set it only when that is
   wanted, and keep it like a password.
 

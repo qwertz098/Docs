@@ -257,6 +257,7 @@
   "paperLabel": "Stampa etichetta",
   "paperPlace": "Posizione",
   "paperDestroy": "Può essere distrutto dopo il",
+  "paperRetentionReason": "Anticipare la data di distruzione o toglierla? Altrimenti la conservazione viene solo prolungata. Motivo (resta nella cronologia):",
   "paper": "Carta (ASN)",
   "paperHint": "Gli originali cartacei sono conservati rigorosamente in ordine di ASN (raccoglitore 1: ASN 1–500, …); l'ordine per argomento sta in Docs. Un'etichetta sulla prima pagina prima della scansione: Docs legge il numero. Oppure “Conserva il foglio” su un documento assegna il prossimo numero libero.",
   "paperPrefix": "Prefisso",
@@ -1104,6 +1105,7 @@
   "errCode_cost_incomplete": "Un costo confermato richiede un importo e una categoria.",
   "errCode_bad_period": "Il periodo finisce prima di iniziare.",
   "errCode_bad_currency": "Una valuta è un codice ISO 4217 come EUR, CHF, USD o GBP.",
+  "errCode_retention_shorten": "Salvando, la conservazione viene solo prolungata: la data di distruzione può spostarsi più avanti, non prima né sparire. Una data precedente o nessuna è una correzione con un motivo.",
   "errCode_inbox_space": "Gli oggetti non possono stare nella posta in arrivo condivisa.",
   "errCode_not_bank_file": "Questo documento non è un file bancario (camt.053/052, MT940, estratto CSV di formato noto, pain.001).",
   "errCode_not_blz": "Non è il file dei codici bancari della Bundesbank (testo a larghezza fissa, un codice per riga)."

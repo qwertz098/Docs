@@ -257,6 +257,7 @@
   "paperLabel": "Etikett drucken",
   "paperPlace": "Ablageort",
   "paperDestroy": "Darf vernichtet werden ab",
+  "paperRetentionReason": "Vernichtungsdatum vorziehen oder entfernen? Sonst wird die Aufbewahrung nur verlängert. Begründung (bleibt im Verlauf):",
   "paper": "Papier (ASN)",
   "paperHint": "Papier-Originale liegen streng nach ASN (Ordner 1: ASN 1–500, …); die Ordnung nach Thema steckt in Docs. Ein Etikett vor dem Scannen auf die erste Seite: Docs liest die Nummer. Oder „Papier aufheben“ am Dokument vergibt die nächste freie Nummer.",
   "paperPrefix": "Kürzel",
@@ -1104,6 +1105,7 @@
   "errCode_cost_incomplete": "Eine bestätigte Kostenposition braucht einen Betrag und eine Kostenart.",
   "errCode_bad_period": "Der Zeitraum endet, bevor er beginnt.",
   "errCode_bad_currency": "Die Währung ist ein ISO-4217-Code wie EUR, CHF, USD oder GBP.",
+  "errCode_retention_shorten": "Beim Speichern wird die Aufbewahrung nur verlängert: Das Vernichtungsdatum darf später werden, nicht früher und nicht leer. Ein früheres Datum oder keines ist eine Korrektur mit Begründung.",
   "errCode_inbox_space": "Objekte können nicht im gemeinsamen Eingang liegen.",
   "errCode_not_bank_file": "Dieses Dokument ist keine Bankdatei (camt.053/052, MT940, CSV-Kontoauszug in bekanntem Format, pain.001).",
   "errCode_not_blz": "Das ist nicht die Bankleitzahlendatei der Bundesbank (Text mit fester Breite, eine Bankleitzahl je Zeile)."

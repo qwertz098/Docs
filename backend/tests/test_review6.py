@@ -3,6 +3,7 @@ from pathlib import Path
 
 from conftest import pdf_with_text
 from test_core import API, upload
+from test_spaces import multi  # noqa: F401  (fixture)
 
 ROOT = Path(__file__).resolve().parents[2]
 LANGS = ("en", "de", "fr", "es", "it", "zh", "ja")
@@ -379,3 +380,70 @@ def test_6_an_older_database_gets_the_new_column(tmp_path):
     assert db.migrate(eng) == [] and db.schema_version(eng) == 2  # added as a nullable column, no numbered step
     assert "detached_at" in {x["name"] for x in inspect(eng).get_columns("object_cost")}
     eng.dispose()
+
+
+# --- 7: retention is extended, never shortened, except by the correction --------------------------------------------
+
+def test_7_document_update_only_moves_the_destroy_date_later(client):
+    d = upload(client, "brief.pdf", pdf_with_text("Brief"))
+    url = f"{API}/documents/{d['id']}"
+    assert client.patch(url, json={"clear": ["destroy_after"]}).status_code == 200  # nothing to clear: fine
+    assert client.patch(url, json={"destroy_after": "2030-12-31"}).json()["destroy_after"] == "2030-12-31"  # the first date
+    assert client.patch(url, json={"destroy_after": "2031-12-31"}).json()["destroy_after"] == "2031-12-31"  # later
+    assert client.patch(url, json={"destroy_after": "2031-12-31", "title": "Gleich"}).status_code == 200  # the same
+    for body in ({"destroy_after": "2030-01-01"}, {"clear": ["destroy_after"]}, {"title": "x", "clear": ["destroy_after", "note"]}):
+        r = client.patch(url, json=body)
+        assert r.status_code == 409 and r.json()["code"] == "retention_shorten", (body, r.text)
+        assert r.json()["use"] == "document.retention" and "document.retention" in r.json()["detail"]
+    got = client.get(url).json()
+    assert got["destroy_after"] == "2031-12-31" and got["title"] == "Gleich"  # a refused change changes nothing
+
+
+def test_7_the_correction_sets_it_earlier_or_removes_it_with_a_reason(client):
+    d = upload(client, "brief.pdf", pdf_with_text("Brief"))
+    url = f"{API}/documents/{d['id']}"
+    client.patch(url, json={"destroy_after": "2031-12-31"})
+    assert client.post(f"{url}/retention", json={"destroy_after": "2028-12-31"}).status_code == 422  # no reason
+    r = client.post(f"{url}/retention", json={"destroy_after": "2028-12-31", "reason": "Frist war falsch berechnet"})
+    assert r.status_code == 200 and r.json()["destroy_after"] == "2028-12-31"
+    assert client.post(f"{url}/retention", json={"destroy_after": None, "reason": "Original behalten"}).json()["destroy_after"] is None
+    history = client.get(f"{API}/audit", params={"document_id": d["id"]}).json()["items"]
+    assert [h["action"] for h in history].count("retention") == 2
+
+
+def test_7_an_agent_only_proposes_the_correction(client):
+    client.get(f"{API}/me")
+    d = upload(client, "brief.pdf", pdf_with_text("Brief"))
+    url = f"{API}/documents/{d['id']}"
+    client.patch(url, json={"destroy_after": "2031-12-31"})
+    head = {"Authorization": f"Bearer {_agent_token()}"}
+    r = client.patch(url, json={"destroy_after": "2027-01-01"}, headers=head)  # update: refused for agents too
+    assert r.status_code == 409 and r.json()["code"] == "retention_shorten"
+    assert client.patch(url, json={"destroy_after": "2032-12-31"}, headers=head).status_code == 200  # later: runs
+    r = client.post(f"{url}/retention", json={"destroy_after": "2027-01-01", "reason": "Agent"}, headers=head)
+    assert r.status_code == 202 and r.json()["status"] == "open"
+    assert client.get(url).json()["destroy_after"] == "2032-12-31"
+    proposal = r.json()["id"]
+    assert client.post(f"{API}/proposals/{proposal}/decide", json={"accept": True}).status_code == 200  # a person confirms
+    assert client.get(url).json()["destroy_after"] == "2027-01-01"
+
+
+def test_7_the_paper_settings_never_shorten_a_date(client):
+    from app import paper
+    d = upload(client, "brief.pdf", pdf_with_text("Brief"))
+    client.patch(f"{API}/documents/{d['id']}", json={"destroy_after": "2040-12-31", "doc_date": "2026-01-01"})
+    client.post(f"{API}/paper", json={**{k: v for k, v in client.get(f"{API}/paper").json().items()
+                                          if k in paper.DEFAULTS}, "keep_years": 2})
+    assert client.post(f"{API}/documents/{d['id']}/asn", json={}).json()["destroy_after"] == "2040-12-31"
+
+
+def test_7_a_second_person_must_not_correct_it(client, multi):  # noqa: F811
+    from test_spaces import login
+    login(client, "p1")
+    d = upload(client, "brief.pdf", pdf_with_text("Brief"))
+    client.patch(f"{API}/documents/{d['id']}", json={"destroy_after": "2031-12-31"})
+    login(client, "p2")
+    r = client.post(f"{API}/documents/{d['id']}/retention", json={"destroy_after": None, "reason": "fremd"})
+    assert r.status_code in (403, 404)
+    login(client, "p1")
+    assert client.get(f"{API}/documents/{d['id']}").json()["destroy_after"] == "2031-12-31"

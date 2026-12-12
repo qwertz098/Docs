@@ -45,9 +45,10 @@ More detail, loaded only when needed (read the file next to this one, or – wit
 8. **Nothing goes outside.** Do not send document content, names, addresses, IBANs or other contact data to any
    service outside Docs (web search, other tools, other MCP servers). Docs' own language models are configured by
    an administrator; that is not your channel.
-9. **Retention only grows.** `destroy_after` is the day after which a kept paper original may be destroyed. Move it
-   later if asked, never earlier and never clear it unless the person explicitly says so – Docs does not stop you.
-   Nothing is ever deleted automatically when it passes.
+9. **Retention only grows.** `destroy_after` is the day after which a kept paper original may be destroyed.
+   `document_update` sets it where there is none or moves it later; earlier or clearing answers 409
+   `retention_shorten`. A correction (earlier, or none) is `document_retention` with a `reason` – a proposal a person
+   confirms; propose it only when the person asked. Nothing is ever deleted automatically when it passes.
 10. **Docs books nothing.** Contracts, accounts, bookings and payment matching belong to the ERP. Docs stores the
     files and ties documents to a contract by a tag. Never claim you booked, paid or reconciled anything.
 
@@ -76,7 +77,7 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
 |---|---|---|
 | `read` | runs | `document_list`, `document_get`, `ask`, `object_get` |
 | `write` | **runs directly** with the person's rights, logged as "agent for <login>" | `document_update`, `document_tag`, `document_set_text`, `tag_create`, `object_save`, `object_cost_save` |
-| `propose` | recorded as a **proposal**; nothing changes until a person confirms it in Docs | `document_delete`, `document_move`, `tag_merge`, `space_member`, `reminder_save`, `reply_save`, `shared_inbox_assign`, `learned_forget`, `workflow_save` |
+| `propose` | recorded as a **proposal**; nothing changes until a person confirms it in Docs | `document_delete`, `document_move`, `tag_merge`, `space_member`, `reminder_save`, `reply_save`, `shared_inbox_assign`, `learned_forget`, `workflow_save`, `document_retention` |
 | people only | refused: 403, `code: "people_only"` | `proposal_decide`, `account_password`, `import_start`, `backup_restore`, `ai_save`, `inbox_save` |
 
 - A proposal answers with `status: "open"` and the message "Proposal recorded; a person confirms it in Docs." (over
@@ -197,6 +198,7 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 403 `password_change_required` | the person must choose a new password | stop; only `me` works |
 | 404 `not_found`, `object_not_found` | does not exist **or** not readable for this person | do not guess other ids |
 | 409 (e.g. `asn_taken`, `no_iban`, `not_euro`, "already stored") | conflict with the current state | read again, report |
+| 409 `retention_shorten` | the destroy date only moves later with `document_update` | if the person wants it earlier or gone: propose `document_retention` with a reason |
 | 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete` | invalid value | fix the value, never round it away |
 | 202 `quarantined` | a file was held by the security check | tell the person; an administrator decides |
 | 422 `bank_file_unreadable`, `no_page` | the file cannot be read that way | report; do not retry blindly |

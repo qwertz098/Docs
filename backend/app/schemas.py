@@ -117,6 +117,12 @@ class ListIn(BaseModel):
     offset: int = Field(0, ge=0)
 
 
+class RetentionIn(BaseModel):
+    id: str
+    destroy_after: date | None = Field(None, description="The new destroy date of the paper original; empty: none (keep the paper)")
+    reason: str = Field(min_length=3, max_length=500, description="Why the retention is corrected (kept in the history)")
+
+
 class UpdateIn(BaseModel):
     id: str
     title: str | None = None
@@ -128,10 +134,12 @@ class UpdateIn(BaseModel):
     due_date: date | None = None
     asn: int | None = None
     paper_location: str | None = None
-    destroy_after: date | None = None
+    destroy_after: date | None = Field(None, description="Destroy date of the paper original: set where there is none, or move "
+                                                         "it later; earlier or clearing: 409 retention_shorten (use document.retention)")
     note: str | None = None
     fields: dict | None = None
-    clear: list[str] = Field([], description="Fields to clear: doc_date, amount, currency, due_date, asn, paper_location, note, destroy_after")
+    clear: list[str] = Field([], description="Fields to clear: doc_date, amount, currency, due_date, asn, paper_location, note "
+                                             "(destroy_after only while there is none)")
 
 
 class ApplyIn(BaseModel):

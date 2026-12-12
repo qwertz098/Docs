@@ -103,6 +103,7 @@ export const api = {
   list: (q: Record<string, unknown>) => http.get<{ total: number; items: DocSummary[] }>('/documents', q),
   get: (id: string) => http.get<DocDetail>(`/documents/${id}`),
   update: (id: string, body: Record<string, unknown>) => http.patch<DocDetail>(`/documents/${id}`, body),
+  retention: (id: string, destroy_after: string | null, reason: string) => http.post<DocDetail>(`/documents/${id}/retention`, { destroy_after, reason }),
   apply: (id: string, keys: string[] = []) => http.post<DocDetail>(`/documents/${id}/apply-suggestions`, { keys }),
   file: (id: string) => http.post<DocDetail>(`/documents/${id}/file`),
   unfile: (id: string) => http.post<DocDetail>(`/documents/${id}/unfile`),

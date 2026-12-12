@@ -43,7 +43,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 
 | Tool | Kind | Limits | What |
 |---|---|---|---|
-| `document_update` | write | – | Change title, type, correspondent, dates, amount, ASN, note, own fields |
+| `document_update` | write | – | Change title, type, correspondent, dates, amount, currency, ASN, note, own fields; the destroy date only later |
 | `document_apply_suggestions` | write | – | Apply suggestions (all or chosen keys) to the document |
 | `document_suggest` | write | – | Renew the suggestions from the stored text (rules and language model) |
 | `document_reread` | write | – | Read the text again (text layer, OCR or AI-OCR) and renew the suggestions |
@@ -146,6 +146,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `paper_settings` | read | – | Paper originals: ASN format, folders, label sheet, next free number |
 | `paper_save_settings` | write | – | Change the ASN format, folder size, place pattern, label sheet |
 | `paper_boxes` | read | – | Boxes and folders with the number of papers and their ASN range |
+| `document_retention` | propose | – | Correct the destroy date of a paper original: earlier or none, with a `reason` kept in the history |
 
 ## Workflows
 

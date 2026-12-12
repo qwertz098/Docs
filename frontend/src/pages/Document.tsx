@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fileUrl, type DocDetail, type Recipient, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
 import { DocLinks, DocReminders } from '../components/DocReminders'
+import { promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { SuggestChip, TagEditor } from '../components/Tags'
@@ -53,16 +54,27 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const amountBad = Number.isNaN(parseAmount(form.amount ?? ''))
   useUnsaved(differs(form, formOf(d)))
   const set = (x: DocDetail, refill = false) => { setD(x); if (refill) setForm(formOf(x)) }
-  const save = () => run(async () => {
-    const body: Record<string, unknown> = { title: form.title, correspondent: form.correspondent, doc_type: form.doc_type, note: form.note }
-    const clear: string[] = []
-    for (const k of ['doc_date', 'due_date', 'paper_location', 'destroy_after']) { if (form[k]) body[k] = form[k]; else clear.push(k) }
-    const amount = parseAmount(form.amount ?? '')
-    if (amount === null) clear.push('amount'); else body.amount = amount
-    if (form.asn) body.asn = Number(form.asn); else clear.push('asn')
-    body.clear = clear
-    set(await api.update(d.id, body), true); changed('docs')
-  }, t('saved'))
+  const save = async () => {
+    // Retention is only extended by saving; an earlier destroy date or none is a correction with a reason (kept in the
+    // history), asked first – cancelling it saves nothing.
+    const was = d.destroy_after ?? '', now = form.destroy_after ?? ''
+    const shorter = !!was && (!now || now < was)
+    const reason = shorter ? await promptDialog(t('paperRetentionReason')) : null
+    if (shorter && !reason) return
+    await run(async () => {
+      const body: Record<string, unknown> = { title: form.title, correspondent: form.correspondent, doc_type: form.doc_type, note: form.note }
+      const clear: string[] = []
+      for (const k of ['doc_date', 'due_date', 'paper_location']) { if (form[k]) body[k] = form[k]; else clear.push(k) }
+      if (now && now !== was && !shorter) body.destroy_after = now
+      const amount = parseAmount(form.amount ?? '')
+      if (amount === null) clear.push('amount'); else body.amount = amount
+      if (form.asn) body.asn = Number(form.asn); else clear.push('asn')
+      body.clear = clear
+      let saved = await api.update(d.id, body)
+      if (shorter && reason) saved = await api.retention(d.id, now || null, reason)
+      set(saved, true); changed('docs')
+    }, t('saved'))
+  }
   const field = (k: string, label: string, type = 'text', extra: Record<string, unknown> = {}) => (
     <label className="f">{label}<input className="field" type={type} value={form[k] ?? ''} onChange={e => setForm({ ...form, [k]: e.target.value })} {...extra} /></label>
   )
@@ -104,7 +116,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
         <div className="col">
           <DocLinks id={d.id} />
           {(d.tags.some(x => x.name === 'unpaid') || (d.doc_type === 'invoice' && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}
-          <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad && !readOnly) save() }}>
+          <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad && !readOnly) void save() }}>
             <fieldset disabled={readOnly} className="col plain">
             {field('title', t('title'))}
             <div className="kv">

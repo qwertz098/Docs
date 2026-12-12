@@ -257,6 +257,7 @@
   "paperLabel": "Print label",
   "paperPlace": "Place",
   "paperDestroy": "May be destroyed after",
+  "paperRetentionReason": "Set the destroy date earlier or remove it? Retention is otherwise only extended. Reason (kept in the history):",
   "paper": "Paper (ASN)",
   "paperHint": "Paper originals are kept strictly in ASN order (folder 1: ASN 1–500, …); the order by topic lives in Docs. A label on the first page before scanning: Docs reads the number. Or “Keep paper” on a document gives the next free number.",
   "paperPrefix": "Prefix",
@@ -1104,6 +1105,7 @@
   "errCode_cost_incomplete": "A confirmed cost needs an amount and a category.",
   "errCode_bad_period": "The period ends before it starts.",
   "errCode_bad_currency": "A currency is an ISO 4217 code such as EUR, CHF, USD or GBP.",
+  "errCode_retention_shorten": "Retention is only extended by saving: the destroy date may move later, not earlier and not away. An earlier date or none is a correction with a reason.",
   "errCode_inbox_space": "Objects cannot be kept in the shared inbox.",
   "errCode_not_bank_file": "This document is not a bank file (camt.053/052, MT940, CSV statement of a known layout, pain.001).",
   "errCode_not_blz": "This is not the Bundesbank bank code file (fixed-width text, one bank code per line)."

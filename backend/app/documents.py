@@ -125,7 +125,22 @@ def get_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     return detail(_doc(ctx, p.id, deleted=None, write=False))
 
 
-@command("document.update", "Change title, type, correspondent, dates, amount, ASN, note, own fields",
+RETENTION_HINT = ("Retention is only extended here: the destroy date may move later, not earlier and not away. To correct it, "
+                  "use document.retention (POST /api/v1/documents/{id}/retention, MCP tool document_retention) with a reason; "
+                  "for an agent that is a proposal a person confirms.")
+
+
+def _only_later(d: m.Document, new, clear: bool) -> None:
+    """The ground rule "retention can be extended, never shortened" for every way that is not the correction itself
+    (sixth review, 7): a destroy date may be set where there is none and moved later; earlier or away is refused."""
+    if d.destroy_after is None:
+        return
+    if (new is not None and new < d.destroy_after) or (clear and new is None):
+        raise CommandError(RETENTION_HINT, 409, code="retention_shorten", use="document.retention", destroy_after=d.destroy_after.isoformat())
+
+
+@command("document.update", "Change title, type, correspondent, dates, amount, ASN, note, own fields; the destroy date of a paper "
+         "original only later (earlier or none: document.retention)",
          input=s.UpdateIn, output=s.DocumentDetail, method="PATCH", path="/documents/{id}", kind="write")
 def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
@@ -136,6 +151,7 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
     if changes.get("currency") is not None:  # an ISO 4217 code, never a symbol or free text (sixth review, 2)
         from .money import required
         changes["currency"] = required(changes["currency"])
+    _only_later(d, changes.get("destroy_after"), "destroy_after" in p.clear)
     before = {k: str(getattr(d, k, None)) for k in changes if k not in ("doc_type", "correspondent", "fields")}
     from . import learned
     for k in ("doc_type", "correspondent"):
@@ -167,6 +183,18 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
         forget_pool(d.space_id)  # learned words of names and types come from the documents that carry them
     audit(ctx.session, ctx.actor, "update", d.id, {"changes": {k: str(v) for k, v in changes.items()}, "before": before, "clear": p.clear})
     search.index(ctx.session, d)
+    return detail(d)
+
+
+@command("document.retention", "Correct the destroy date of a paper original: also earlier, or none, with a reason kept in the "
+         "history. Retention is otherwise only extended (document.update); agents: recorded as a proposal a person confirms",
+         input=s.RetentionIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/retention", kind="propose")
+def correct_retention(ctx: Context, p: s.RetentionIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id)
+    before, d.destroy_after = d.destroy_after, p.destroy_after
+    audit(ctx.session, ctx.actor, "retention", d.id, {"before": before.isoformat() if before else None,
+                                                     "after": p.destroy_after.isoformat() if p.destroy_after else None,
+                                                     "reason": p.reason.strip()})
     return detail(d)
 
 
