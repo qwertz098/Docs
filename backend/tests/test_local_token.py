@@ -67,3 +67,9 @@ def test_desktop_app_offers_no_compose_ai(local, monkeypatch):
     assert {"anthropic", "openai", "custom", "agent", "off"} <= set(presets)
     r = local.post(f"{API}/ai", headers=bearer(), json={"job": "chat", "preset": "local", "protocol": "openai", "url": "http://llm:8080/v1", "model": "local"})
     assert r.status_code == 400 and r.json()["code"] == "no_compose"
+    # the same for the jobs of replies and questions (feat/reply): no Compose service there either
+    jobs = {j["job"] for j in local.get(f"{API}/ai", headers=bearer()).json()["jobs"]}
+    assert {"reply", "ask"} <= jobs
+    for job in ("reply", "ask"):
+        r = local.post(f"{API}/ai", headers=bearer(), json={"job": job, "preset": "ollama", "protocol": "openai", "url": "http://ollama:11434/v1", "model": "x"})
+        assert r.status_code == 400 and r.json()["code"] == "no_compose", job
