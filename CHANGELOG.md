@@ -178,7 +178,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Security
 
-Five reviews of the prototype were worked through before the release; in short:
+Six reviews of the prototype were worked through before the release; in short:
 
 - Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
   errors carry a machine-readable `code` and a text in the reader's language.
@@ -217,6 +217,14 @@ Five reviews of the prototype were worked through before the release; in short:
   re-reading); amounts NaN, Infinity and beyond the column are refused; object costs in different currencies get a
   total each; the period of a bill is its accounting period ("Vorjahr 2023" is no year of the bill); a migration step
   is one transaction on SQLite too; the texts say exactly what the AI token may do.
+- Sixth review: the texts say what an agent's short-lived token does (propose tools propose, other writes run, people
+  only refused); a document's and a cost's currency is an ISO 4217 code (`bad_currency`; an empty cost currency is the
+  object's main one); a bank file has one total per currency (`total_others`); the rules read English, Swiss and
+  French amounts, know EUR, CHF, USD and GBP on word boundaries, and no longer call reminders and credit notes
+  invoices or tax and insurance letters plain letters; an object's confirmed cost is set aside, never deleted, when its
+  document loses the tag, and comes back with it, and reading objects writes nothing; retention is only extended by
+  saving (`retention_shorten`), earlier or none is the correction `document.retention` with a reason (for agents a
+  proposal); the objects CSV and a restore's notes are in the reader's language.
 
 ### Operation
 
