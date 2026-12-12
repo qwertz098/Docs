@@ -1,5 +1,4 @@
 """Sixth review: regressions for its findings (numbers as in the review)."""
-import json
 from pathlib import Path
 
 from conftest import pdf_with_text
@@ -166,3 +165,73 @@ def test_4_entries_without_a_currency_count_in_the_main_one():
             {"amount": Decimal("7"), "currency": "GBP"}, {"amount": Decimal("1"), "currency": "EUR"}]
     assert bankfiles.totals(rows) == ("EUR", Decimal("16"), {"GBP": Decimal("7")})
     assert bankfiles.totals([{"amount": Decimal("3"), "currency": None}]) == (None, Decimal("3"), {})  # no currency at all: the plain sum
+
+
+# --- 5: rule-based recognition: amounts, currencies, document types --------------------------------------------------
+
+def test_5_amounts_in_german_english_swiss_and_french_writing():
+    from app.suggest import _amount, rules
+    for written, value in (("1.234,56", 1234.56), ("1,234.56", 1234.56), ("1'234.56", 1234.56), ("1’234.56", 1234.56),
+                           ("1 234,56", 1234.56), ("1\u00a0234,56", 1234.56), ("1\u202f234,56", 1234.56), ("1234,56", 1234.56),
+                           ("1234.56", 1234.56), ("1.234.567,89", 1234567.89), ("1,234,567.89", 1234567.89), ("12,50", 12.5),
+                           ("-50,00", -50.0)):
+        assert _amount(written) == value, written
+        assert rules(f"Rechnung\nGesamtbetrag {written} EUR")["amount"] == value, written
+    # ambiguous: one separator before exactly three digits is a thousands separator (amounts have two decimals at most)
+    assert _amount("1,234") == 1234.0 and _amount("1.234") == 1234.0
+    assert rules("Invoice\nTotal 1,234 USD")["amount"] == 1234.0 and rules("Rechnung\nSumme 1.234 €")["amount"] == 1234.0
+    for wrong in ("0.234", "1.234.56", "1,234,56", "1.234'567,00", "12.3456"):
+        assert _amount(wrong) is None, wrong
+    # a date is no amount, also right after a total word (it was read as 12.03)
+    assert "amount" not in rules("Rechnung\nBetrag vom 12.03.2025")
+    assert rules("Rechnung\nBetrag vom 12.03.2025: 80,00 EUR").get("amount") != 12.03
+
+
+def test_5_the_suggested_amount_is_found_in_the_text(client):
+    from app.suggest import suggest
+    for text in ("Invoice\nTotal 1,234.56 USD", "Rechnung\nTotal CHF 1’234.50", "Facture\nTotal 1 234,56 EUR", "Rechnung\nSumme 1.234 €"):
+        sug = suggest(text)
+        assert sug["amount"]["check"] == "found", (text, sug)
+
+
+def test_5_currencies_by_code_and_symbol_on_word_boundaries():
+    from app.suggest import currency_of, rules
+    cases = {"Gesamt 120,00 €": "EUR", "Total 120.00 EUR": "EUR", "Total CHF 120.00": "CHF", "Total Fr. 120.00": "CHF",
+             "Total 120.00 Fr.": "CHF", "Total SFr. 120.00": "CHF", "Total $120.00": "USD", "Amount due 120.00 USD": "USD",
+             "Total £120.00": "GBP", "Total 120.00 GBP": "GBP", "Betrag 120,00 Euro": "EUR"}
+    for text, cur in cases.items():
+        assert rules(f"Rechnung\n{text}").get("currency") == cur, text
+    # "eur" inside a word is no currency, nor is "Fr." away from the amount (Frau, Freitag)
+    for text in ("Neuregelung der Gebühren\nGesamt 120,00", "Europa-Reisen\nSumme 50,00", "Fr. Müller\nGesamt 80,00",
+                 "Termin Fr. 12.03.\nBetrag 80,00"):
+        assert rules(text).get("currency") is None, text
+    # the currency next to the amount wins; elsewhere the one named most, none when two are named equally
+    assert rules("Kurs 1 EUR = 0,94 CHF\nGesamt CHF 500.00")["currency"] == "CHF"
+    assert currency_of("Preise in CHF. Versand CHF. Rabatt EUR.") == "CHF"
+    assert currency_of("Preise in CHF oder EUR.") is None
+
+
+def test_5_reminders_credit_notes_tax_notices_and_insurance_letters():
+    from app.suggest import doc_type_of
+    have = {"invoice", "contract", "letter", "receipt", "insurance", "tax", "payslip", "statement", "other"}
+    from app.masterdata import DOC_TYPES
+    assert {c for c, _ in DOC_TYPES} == have  # no type for reminders or credit notes: the rules suggest none
+    cases = {
+        "Mahnung\nSehr geehrte Frau Muster,\nzu unserer Rechnung 2026-17 haben wir keine Zahlung erhalten.": None,
+        "Zahlungserinnerung\nunsere Rechnung vom 01.03.2026 ist noch offen.": None,
+        "Payment reminder\nDear customer, our invoice 77 is overdue.": None,
+        "Gutschrift Nr. 5\nzur Rechnung 2026-17 schreiben wir Ihnen 20,00 EUR gut.": None,
+        "Credit note 12\nfor invoice 77": None,
+        "Finanzamt Musterstadt\nBescheid für 2025 über Einkommensteuer\nSehr geehrte Frau Muster,\nBerechnung der Steuer": "tax",
+        "Einkommensteuerbescheid 2025\nSehr geehrter Herr Muster,": "tax",
+        "Sicher & Gut Versicherung AG\nSehr geehrter Herr Muster,\nIhr Versicherungsvertrag Nr. 7 bleibt bestehen.": "insurance",
+        "Your insurance policy\nDear Mr Smith,": "insurance",
+        "Stadtwerke\nStromrechnung\nBei Zahlungsverzug erfolgt eine Mahnung." + " " * 1600 + "Mahnung": "invoice",
+        "Rechnung 2026-17\nSehr geehrte Frau Muster,": "invoice",
+        "Mietvertrag\nzwischen A und B": "contract",
+        "Sehr geehrte Frau Muster,\nwir laden Sie ein.": "letter",
+        "Verrechnung mit Ihrem Guthaben\nSehr geehrte Frau Muster,": "letter",
+        "Entgeltabrechnung März 2026\nRechnung": "payslip",
+    }
+    for text, want in cases.items():
+        assert doc_type_of(text) == want, (text[:40], doc_type_of(text))

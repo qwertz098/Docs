@@ -124,8 +124,8 @@ named `keys` (e.g. `["doc_type", "doc_date"]`, `tag:<name>` for one tag) or set 
   symbol). Clear a field with `clear`, not with an empty value.
 
 Pitfalls the rules fall into (details and more in `references/classification.md`): a payment reminder or a credit
-note that mentions "Rechnung" is suggested as `invoice`; amounts written `1,234.56` are read as 1.23; only EUR is
-recognised as a currency by the rules (and "eur" inside a word counts); the first date in the text becomes
+note gets no type suggestion (Docs has no type for them – ask the person); an amount written `1,234` or `1.234`
+(no decimals) is read as 1234; the rules know EUR, CHF, USD and GBP only; the first date in the text becomes
 `doc_date`; the largest total wins (gross, or a sum of earlier payments). Same letter scanned twice is not detected
 (only byte-identical files are refused with 409): compare correspondent, number, date and amount.
 

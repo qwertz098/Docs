@@ -33,19 +33,24 @@ Codes that come with Docs: `invoice`, `contract`, `letter`, `receipt`, `insuranc
 `other`; bank files get `statement` or `payment_file` (exact, not a guess). An administrator may add more
 (`doc_type_create`). `document_update` with an unknown code **creates** a new type – use `doc_type_list`.
 
-The rules pick the first of these whose word occurs anywhere in the text: invoice ("rechnung", "invoice"), contract,
-letter ("sehr geehrte", "dear "), receipt, insurance, tax, payslip. So:
+The rules go through these in order and take the first that fits: payslip ("Entgeltabrechnung", "Lohnabrechnung",
+"payslip"); tax notice ("Steuerbescheid", "Bescheid für 2025 über", "tax assessment"); a payment reminder or credit
+note named at the start of a line near the top ("Mahnung", "2. Mahnung", "Zahlungserinnerung", "Gutschrift",
+"payment reminder", "credit note") – **no type** then; invoice ("Rechnung" – not "Berechnung", "Verrechnung",
+"Anrechnung", "Umrechnung" –, "invoice"); insurance named near the top ("Versicherung", "insurance"); contract;
+receipt; insurance anywhere; tax office ("Finanzamt"); letter ("sehr geehrte", "dear"). So:
 
 | Document | Rules suggest | Usually right |
 |---|---|---|
-| Payment reminder / Mahnung / Zahlungserinnerung "zu unserer Rechnung" | `invoice` | the reminder of an invoice, not a new invoice: no new cost, no second payment |
-| Credit note / Gutschrift "zur Rechnung" | `invoice` | money back: a negative amount where costs are counted |
+| Payment reminder / Mahnung / Zahlungserinnerung | nothing | the reminder of an invoice, not a new invoice: no new cost, no second payment |
+| Credit note / Gutschrift | nothing | money back: a negative amount where costs are counted |
+| Invoice with "Mahnung" only in its small print | `invoice` | `invoice` |
 | Contract or offer that mentions "Rechnung" | `invoice` | `contract` / `letter` |
-| Tax assessment or insurance letter with a salutation | `letter` | `tax` / `insurance` |
+| Insurer's invoice ("Beitragsrechnung") | `invoice` | `invoice` or `insurance`, as the person files them |
 | Annual utility statement | `invoice` | `invoice`; the cost is the period total (see objects-and-costs.md) |
 
-There is no built-in type for reminders or credit notes: ask the person how they file them (a tag, `letter`, or a
-type an administrator creates). Learned or rule matches of a type (`why`) beat the plain word rule.
+There is no built-in type for reminders or credit notes: ask the person how they file them (a tag, `letter`,
+`invoice`, or a type an administrator creates). Learned or rule matches of a type (`why`) beat the plain word rule.
 
 ## Dates
 
@@ -66,17 +71,21 @@ type an administrator creates). Learned or rule matches of a type (`why`) beat t
 - Gross, net, VAT: Docs keeps one `amount` per document – the amount of the document as the person pays it (gross).
   Net and VAT are not separate columns; put them into `fields` only when the person asks, and never compute VAT
   yourself without saying so.
-- **English thousands separators are misread**: `1,234.56` becomes 1.23 (and is even marked `found`). `1'234.50`
-  (Swiss) is not read at all. Always compare a suggested amount with the text.
+- Written forms the rules read: `1.234,56` (German), `1,234.56` (English), `1'234.56` / `1’234.56` (Swiss),
+  `1 234,56` (French, also with a no-break space), `1234,56`, `1234.56`. An amount needs two decimals or thousands
+  groups. One separator before exactly three digits and nothing after (`1,234`, `1.234`) is read as **thousands**
+  (1234), since amounts have at most two decimals; check such a value against the text. A date is never an amount.
 - A minus sign is kept (`-50,00`), but a credit note usually prints a positive amount: the sign is yours to decide
   with the person.
 - Amounts must be finite and below 10^12 (`bad_amount`); Docs keeps two decimals.
 
 ## Currency
 
-- The rules recognise **only EUR**: "€" or the letters "eur" anywhere (also inside "Europa" or "Neuregelung"). A CHF,
-  USD or GBP invoice gets no currency from the rules, or a wrong EUR. The model, a payment QR code
-  (`document_payment_qr`) and bank files bring other currencies.
+- The rules recognise **EUR, CHF, USD and GBP** by code (`EUR`, `CHF` …), symbol (€, $, £, "Fr.", "SFr.") or name
+  ("Euro", "Franken", "Dollar"), as whole words only ("eur" inside "Neuregelung" is none). The currency written next
+  to the amount wins; else the one the text names most; two named equally often give none. "Fr." counts only next to
+  the amount (it also means Frau or Freitag), and "$" is read as USD. Other currencies come from the model, a payment
+  QR code (`document_payment_qr`) or bank files.
 - Write ISO 4217 codes (`EUR`, `CHF`, `USD`). `document_update` takes a known code in any case (`chf` becomes `CHF`)
   and refuses a symbol, a name or an unknown code with 400 `bad_currency`; clear the currency with `clear`.
 - A document without currency is "currency unknown". `document_payment` assumes EUR then (CHF for a Swiss or

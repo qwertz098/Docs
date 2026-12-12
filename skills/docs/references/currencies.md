@@ -76,8 +76,8 @@ of 31.03.2026: 1 EUR = 0.9412 CHF"). Then:
 - In text: `1.234,56` (German), `1,234.56` (English), `1'234.56` (Swiss), `1 234,56` (French). Read the convention
   of the document's country and language; when a value can be read two ways ("1.234", "2,500") and nothing on the
   page decides, ask.
-- Docs' rules read `1.234,56` and `1234.56` correctly but misread `1,234.56` as 1.23 and do not read `1'234.56` at
-  all – compare suggested amounts with the text.
+- Docs' rules read all of these; `1,234` and `1.234` without decimals are taken as 1234 (thousands) – compare such
+  a suggested amount with the text.
 - Bank CSV: the layout's preset fixes the decimal sign (German, Austrian, French, Italian, Spanish, Dutch: comma;
   Swiss and generic: point). A row whose amount contradicts it, or would get more than two decimals, means the file
   is not taken as a statement at all (it stays an ordinary CSV document) instead of showing a wrong amount. MT940
