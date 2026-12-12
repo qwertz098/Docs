@@ -34,6 +34,7 @@ class DeviceMe(BaseModel):
     device: str | None = Field(None, description="Name of this connected desktop app (None without sign-in)")
     space: str = Field(description="Name of the personal space uploads go to")
     version: str
+    max_upload_mb: int = Field(description="Largest file Docs takes (DOCS_MAX_UPLOAD_MB): the app checks the size before it uploads")
 
 
 def _device_ctx(session: Session, request: Request):
@@ -68,7 +69,8 @@ def me(request: Request, session: Session = Depends(get_session)):
     dev = devices.find(session, auth.bearer(request)) if ctx.how == "device" else None
     sp = auth.personal_space(session, u)
     session.commit()
-    return DeviceMe(login=u.login, name=u.name, device=dev.name if dev else None, space=sp.name, version=__version__)
+    return DeviceMe(login=u.login, name=u.name, device=dev.name if dev else None, space=sp.name, version=__version__,
+                    max_upload_mb=settings.max_upload_mb)
 
 
 @router.post("/upload", response_model=UploadResult, operation_id="device.upload", tags=["device"],

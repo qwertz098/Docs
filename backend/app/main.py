@@ -480,6 +480,22 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     def health():
         return {"ok": True, "version": __version__}
 
+    @app.get("/health/proof", tags=["system"], operation_id="system.health_proof", include_in_schema=False)
+    def health_proof(nonce: str = ""):
+        """Desktop app, only this computer (fourth review D1): before the app hands its token to whatever answers on its
+        port, Docs proves it knows that token: HMAC-SHA256 over the app's fresh nonce, keyed with DOCS_SERVICE_TOKEN.
+        Another program that took the port cannot answer this, and the nonce makes a recorded answer useless."""
+        import hashlib
+        import hmac
+        import os
+        key = os.environ.get("DOCS_SERVICE_TOKEN", "").strip()
+        if not settings.require_token or len(key) < 20:
+            return JSONResponse({"detail": "Not found", "code": "not_found"}, status_code=404)
+        if not (16 <= len(nonce) <= 128) or not nonce.isascii() or not nonce.isalnum():
+            return JSONResponse({"detail": "Bad nonce.", "code": "bad_nonce"}, status_code=400)
+        proof = hmac.new(key.encode(), f"docs-health:{nonce}".encode(), hashlib.sha256).hexdigest()
+        return {"ok": True, "version": __version__, "proof": proof}
+
     @app.get("/.well-known/krischan.json", tags=["system"], operation_id="system.krischan_manifest")
     def krischan_manifest():
         return {"name": "Docs", "description": "Documents, unsorted stack, labels, folders, tasks, mail, full text and semantic search",

@@ -462,8 +462,9 @@ def several_people(session) -> bool:
 
 class Who:
     """The person behind a request and how they came: `session` (cookie/bearer), `agent` (agent token: proposals only),
-    `service` (DOCS_SERVICE_TOKEN, another app such as the ERP), `proxy` (forward-auth headers), `device` (a connected
-    desktop app: only devices.DEVICE_PATHS) or `none`."""
+    `service` (DOCS_SERVICE_TOKEN, another app such as the ERP), `aitools` (DOCS_AI_TOKEN: AI tools, only /mcp, writes
+    become proposals), `proxy` (forward-auth headers), `device` (a connected desktop app: only devices.DEVICE_PATHS) or
+    `none`."""
 
     def __init__(self, user: User, how: str, token: str | None = None, row: AuthSession | None = None):
         self.user, self.how, self.token, self.row = user, how, token, row
@@ -478,6 +479,23 @@ def service_token_ok(token: str | None) -> bool:
     from .tokens import ascii_equal
     want = os.environ.get("DOCS_SERVICE_TOKEN", "").strip()
     return bool(want) and len(want) >= 20 and ascii_equal(token, want)
+
+
+def ai_token_ok(token: str | None) -> bool:
+    """DOCS_AI_TOKEN (fourth review D5): the token for AI tools (MCP clients such as Claude Code) of the desktop app's own
+    Docs. Separate from DOCS_SERVICE_TOKEN (the app's own key) and renewable on its own; it is valid ONLY for /mcp,
+    where every command runs as an agent (changes become proposals a person confirms)."""
+    from .tokens import ascii_equal
+    want = os.environ.get("DOCS_AI_TOKEN", "").strip()
+    return bool(want) and len(want) >= 20 and ascii_equal(token, want)
+
+
+def is_mcp_path(request: Request) -> bool:
+    """Is this a request to the MCP endpoint (also seen from inside the mounted MCP app)?"""
+    path = request.scope.get("path", "") or ""
+    root = request.scope.get("root_path", "") or ""
+    full = path if path.startswith(root) else root + path
+    return full == "/mcp" or full.startswith("/mcp/")
 
 
 def _trusted_nets() -> list:
@@ -647,6 +665,7 @@ def cookies_here() -> bool:
 def who(session, request: Request | None) -> Who:
     """Who is asking:
     1. DOCS_SERVICE_TOKEN as bearer: another app (the ERP), acting for the first administrator
+    1a. DOCS_AI_TOKEN as bearer: AI tools, only on /mcp (agent semantics), refused everywhere else
     1b. a device token (dsk_…) of a connected desktop app: only the device routes (devices.py)
     2. a bearer session token (the agent's short-lived token, API clients)
     3. the forward-auth headers, when a service is in front (DOCS_AUTH_PROXY) and the request comes from one of
@@ -660,6 +679,10 @@ def who(session, request: Request | None) -> Who:
     tok = bearer(request)
     if tok and service_token_ok(tok):
         return Who(_first_admin(session), "service")
+    if tok and ai_token_ok(tok):
+        if not is_mcp_path(request):
+            raise CommandError("This token is only for AI tools (MCP at /mcp).", 403, code="ai_token_scope")
+        return Who(_first_admin(session), "aitools")
     from . import devices
     if tok and devices.is_device_token(tok):  # a connected desktop app: only the device routes, only its own space
         dev = devices.find(session, tok)

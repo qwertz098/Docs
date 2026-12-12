@@ -10,9 +10,11 @@ expires, or the sign-in service in front with its second factor). Instead it hol
   (POST /api/v1/device/claim); an approval not fetched within 10 minutes lapses.
 - Rights: a device token reaches only the device routes (`DEVICE_PATHS`): who it belongs to, and upload into the
   person's own personal space. No reading, no searching, no other space, no MCP. It is refused everywhere else.
-- Revocable: the person removes it under Settings (`device.revoke`), the app ends its own token when its profile is
-  removed (POST /api/v1/device/disconnect); "sign out everywhere", a password reset and
-  switching the person off end it too. Only the SHA-256 of the token is stored.
+- Revocable: the person removes it under Settings (`device.revoke`), an administrator removes any person's device
+  (`device.admin_list`, `device.admin_remove`), the app ends its own token when its profile is removed or connected
+  again (POST /api/v1/device/disconnect); "sign out everywhere", a password reset and switching the person off end it
+  too. Only the SHA-256 of the token is stored.
+- Expiry (fourth review): a token not used for TOKEN_DAYS (one year) ends; every use renews it.
 With DOCS_AUTH=none (one person, no sign-in) the app needs no token: the device routes answer without one."""
 import hashlib
 import re
@@ -35,6 +37,7 @@ KEY_RE = re.compile(r"[0-9a-f]{64}")
 SECRET_RE = re.compile(r"[A-Za-z0-9_-]{43,128}")
 PAIR_SECONDS = 10 * 60
 MAX_DEVICES = 20
+TOKEN_DAYS = 365  # a device token ends after a year without use; every use renews it
 # The only routes a device token may use (exact paths; everything else answers 403 device_scope).
 DEVICE_PATHS = frozenset({"/api/v1/device/me", "/api/v1/device/upload", "/api/v1/device/disconnect"})
 
@@ -74,10 +77,28 @@ def find(session, token: str | None) -> Device | None:
     d = session.scalars(select(Device).where(Device.token_hash == _sha(token))).first()
     if d is None:
         return None
+    if expired(d):
+        session.delete(d)
+        session.flush()
+        return None
     if d.last_used_at is None or _aware(d.last_used_at) < now() - timedelta(minutes=5):
         d.last_used_at = now()
         session.flush()
     return d
+
+
+def expires_at(d: Device) -> datetime | None:
+    """When the token ends unless it is used before (None while the approval waits)."""
+    from .auth import _aware
+    if d.token_hash is None:
+        return None
+    last = _aware(d.last_used_at or d.created_at)
+    return last + timedelta(days=TOKEN_DAYS) if last is not None else None
+
+
+def expired(d: Device) -> bool:
+    end = expires_at(d)
+    return end is not None and end < now()
 
 
 def claim(session, secret: str) -> tuple[Device, str] | None:
@@ -112,6 +133,9 @@ class DeviceOut(BaseModel):
     code: str | None = Field(None, description="Check code of a waiting approval")
     created_at: datetime
     last_used_at: datetime | None = None
+    expires_at: datetime | None = Field(None, description="The token ends then unless the app uses it before (every use renews it)")
+    login: str | None = Field(None, description="Whose device (administrators' list only)")
+    person: str | None = Field(None, description="Name of that person (administrators' list only)")
 
 
 class DeviceList(BaseModel):
@@ -127,9 +151,18 @@ class DeviceIdIn(BaseModel):
     id: str
 
 
-def _out(d: Device) -> DeviceOut:
+def _out(d: Device, user=None) -> DeviceOut:
     return DeviceOut(id=d.id, name=d.name, connected=d.token_hash is not None, code=code_of(d.pair_key) if d.pair_key else None,
-                     created_at=d.created_at, last_used_at=d.last_used_at)
+                     created_at=d.created_at, last_used_at=d.last_used_at, expires_at=expires_at(d),
+                     login=user.login if user is not None else None, person=user.name if user is not None else None)
+
+
+def purge_expired(session) -> None:
+    """Tokens a year without use: gone (also from the lists)."""
+    for d in session.scalars(select(Device).where(Device.token_hash.is_not(None))).all():
+        if expired(d):
+            session.delete(d)
+    session.flush()
 
 
 def _person(ctx: Context) -> str:
@@ -144,6 +177,7 @@ def _person(ctx: Context) -> str:
          tag="device", people_only=True)
 def list_devices(ctx: Context, p: s.Empty) -> DeviceList:
     uid = _person(ctx)
+    purge_expired(ctx.session)
     rows = ctx.session.scalars(select(Device).where(Device.user_id == uid).order_by(Device.created_at)).all()
     return DeviceList(items=[_out(d) for d in rows])
 
@@ -178,4 +212,31 @@ def revoke(ctx: Context, p: DeviceIdIn) -> s.Ok:
         raise CommandError("Device not found.", 404, code="not_found")
     ctx.session.delete(d)
     auditlog.audit(ctx.session, ctx.actor, "device_revoke", None, {"device": d.id, "name": d.name})
+    return s.Ok()
+
+
+# --- administrators: every person's devices (fourth review) ---------------------------------------------------------
+
+@command("device.admin_list", "Every person's connected desktop apps (administrators only)", input=s.Empty, output=DeviceList,
+         method="GET", path="/admin/devices", tag="device", admin=True, people_only=True)
+def admin_list(ctx: Context, p: s.Empty) -> DeviceList:
+    from .auth import User
+    _person(ctx)
+    purge_expired(ctx.session)
+    rows = ctx.session.execute(select(Device, User).join(User, User.id == Device.user_id).order_by(User.login, Device.created_at)).all()
+    return DeviceList(items=[_out(d, u) for d, u in rows])
+
+
+@command("device.admin_remove", "Disconnect any person's desktop app (administrators only; its token stops working at once)",
+         input=DeviceIdIn, output=s.Ok, method="DELETE", path="/admin/devices/{id}", kind="write", tag="device", admin=True,
+         people_only=True)
+def admin_remove(ctx: Context, p: DeviceIdIn) -> s.Ok:
+    from .auth import User
+    _person(ctx)
+    d = ctx.session.get(Device, p.id)
+    if d is None:
+        raise CommandError("Device not found.", 404, code="not_found")
+    owner = ctx.session.get(User, d.user_id)
+    ctx.session.delete(d)
+    auditlog.audit(ctx.session, ctx.actor, "device_revoke", None, {"device": d.id, "name": d.name, "login": owner.login if owner else None})
     return s.Ok()
