@@ -7,7 +7,7 @@
 // service worker the intake port takes the share and answers ?stored=n&refused=m.
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { flush, setTarget } from './capture/queue'
+import { flush, rememberLimits, setTarget } from './capture/queue'
 import { http } from './lib/http'
 import { initI18n, t } from './i18n'
 import { CapturePage } from './pages/Capture'
@@ -27,13 +27,14 @@ function Intake() {
   const [who, setWho] = useState('')
   useEffect(() => {
     document.title = `${t('intakeApp')} · Docs`
-    http.get<{ name?: string }>(`${base}/who`, undefined, { auth: false }).then(j => setWho(j.name ?? '')).catch(() => undefined)
+    http.get<{ name?: string; max_upload_mb?: number }>(`${base}/who`, undefined, { auth: false })
+      .then(j => { setWho(j.name ?? ''); rememberLimits(j.max_upload_mb) }).catch(() => undefined)
     const q = new URLSearchParams(location.search)
     const stored = Number(q.get('stored') ?? 0), refused = Number(q.get('refused') ?? 0)
     if (q.size) history.replaceState(null, '', location.pathname)
-    if (stored) toast(t('uploaded', stored))
+    if (stored) toast(t('rv4IntakeSent', stored))
     if (refused) toastError(t('shareInRefused', refused))
-    const up = () => flush().then(r => { if (r.sent) toast(t('uploaded', r.sent)) }).catch(() => undefined)
+    const up = () => flush().then(r => { if (r.sent) toast(t('rv4IntakeSent', r.sent)) }).catch(() => undefined)
     up()
     window.addEventListener('online', up)
     return () => window.removeEventListener('online', up)

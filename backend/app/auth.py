@@ -859,6 +859,7 @@ class MeOut(s.BaseModel):
     groups: list[str] = s.Field([], description="Names of the groups the person is in")
     drop_folder: str | None = s.Field(None, description="Personal drop folder (when switched on): files put there land in the personal space")
     lang: str | None = s.Field(None, description="The person's app language (reminders and notifications use it); null: not chosen yet")
+    max_upload_mb: int = s.Field(100, description="Largest file Docs takes (DOCS_MAX_UPLOAD_MB): the phone checks shared files against it")
 
 
 class UserIn(s.BaseModel):
@@ -922,7 +923,8 @@ def me_out(session, user: User, via: str = "none") -> MeOut:
     return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces, via=via,
                  must_change_password=bool(user.must_change_password) and passwords_here(),
                  auth_provider=authelia.provider(), auth_portal_url=authelia.portal_url() if authelia.provider() else None,
-                 several_people=several_people(session), groups=groups, drop_folder=routing.drop_folder_shown(session, user), lang=user.lang)
+                 several_people=several_people(session), groups=groups, drop_folder=routing.drop_folder_shown(session, user), lang=user.lang,
+                 max_upload_mb=settings.max_upload_mb)
 
 
 def passwords_here() -> bool:

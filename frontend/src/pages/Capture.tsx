@@ -13,7 +13,8 @@ import { changed } from '../lib/events'
 import { NetworkError } from '../lib/http'
 import { usePageTitle } from '../lib/hooks'
 import { getMe } from '../lib/session'
-import { targetSpace } from '../lib/space'
+import { targetSpace, targetSpaceName } from '../lib/space'
+import { uploadedText } from '../lib/uploaded'
 import { TargetSpacePicker } from '../components/SpacePicker'
 import { toast, toastError } from '../lib/toast'
 import { t } from '../i18n'
@@ -137,7 +138,7 @@ async function uploadOthers(files: File[]) {
   toast(t('uploading'))
   try {
     const r = await api.upload(files, targetSpace(getMe()?.spaces))
-    if (r.added.length) toast(t('uploaded', r.added.length))
+    if (r.added.length) toast(uploadedText(r.added.length, targetSpaceName(getMe()?.spaces)))
     if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? t('quarantinedFile') : e.message}`).join('; ')}`)
     changed('docs', 'counts')
   } catch (e) {

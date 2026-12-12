@@ -2,7 +2,8 @@
 // shares waiting for the dialog, closing without an answer (nothing is sent), and sending. No sign-in code here: the
 // intake app uses it too.
 import { useEffect, useRef, useState } from 'react'
-import { asking, currentOwner, flush, pending, postpone, update, type Pending } from '../capture/queue'
+import { asking, currentOwner, flush, pending, postpone, release, remove, update, uploadLimitMb, type Pending } from '../capture/queue'
+import { shareCheck, type Refusal } from '../capture/share-check'
 import { t } from '../i18n'
 import { changed } from './events'
 import { toast } from './toast'
@@ -11,6 +12,13 @@ import { toast } from './toast'
 export async function sendShares() {
   const r = await flush()
   if (r.sent) { toast(t('uploaded', r.sent)); changed('docs', 'counts') } else if (!r.failed) toast(t('shareInQueued'))
+}
+
+/** Why Docs would not take a shared file: what the service worker found, else checked here (type, the upload limit). */
+export function refusalOf(p: Pending): Refusal {
+  if (!p.share || p.share.note) return ''
+  if (p.share.refused) return p.share.refused
+  return shareCheck(p.share.name, p.share.type, p.share.blob.size, uploadLimitMb() * 1024 * 1024)
 }
 
 /** Closing without an answer: nothing is sent, the shares wait unsent in the list of waiting scans. */
@@ -38,4 +46,14 @@ export function useAsking(who: string | null, before?: () => Promise<void>): [Pe
     return () => window.removeEventListener('docs:queue', look)
   }, [who, before])
   return [open, () => setOpen([])]
+}
+
+/** Sends what Docs takes; what it would refuse is deleted from the phone (it never goes up). */
+export async function sendOrDrop(items: Pending[], changes: (p: Pending) => Partial<Pending>) {
+  let dropped = 0
+  for (const p of items) {
+    if (refusalOf(p)) { await remove(p.id); dropped++ } else await update(release(p, changes(p)))
+  }
+  if (dropped) toast(t('rv4ShareDropped', dropped))
+  return items.length - dropped
 }

@@ -6,13 +6,13 @@
 // (components/IntakeShareIn.tsx: Send / Delete). Without a connection a sent share waits and goes up later, only under
 // the owner's account.
 import { useCallback, useState } from 'react'
-import { claimable, pending, release, remove, update, type Pending } from '../capture/queue'
+import { claimable, pending, remove, update, type Pending } from '../capture/queue'
 import { t } from '../i18n'
 import { useMe, type Me } from '../lib/session'
-import { keepShares, sendShares, useAsking } from '../lib/shares'
+import { keepShares, refusalOf, sendOrDrop, sendShares, useAsking } from '../lib/shares'
 import { toastError } from '../lib/toast'
 import { chooseDialog, Dialog } from './Dialog'
-import { SharedFiles } from './IntakeShareIn'
+import { SharedFiles, ShareOrigin } from './IntakeShareIn'
 
 /** Writable spaces besides the own personal one (that is the default: the stack). */
 const otherSpaces = (me: Me | null) => (me?.spaces ?? []).filter(s => (s.access === 'write' || s.access === 'owner') && !(s.kind === 'personal' && s.access === 'owner'))
@@ -50,11 +50,9 @@ function ShareDialog({ items, me, onDone }: { items: Pending[]; me: Me | null; o
   const finish = async (how: 'details' | 'asis' | 'later') => {
     try {
       if (how === 'later') { await keepShares(items); onDone(); return }
-      for (const p of items) {
-        await update(release(p, how === 'details' ? { title: one ? title.trim() : p.title, tags: tags.trim(), space: space || undefined } : {}))
-      }
+      const sending = await sendOrDrop(items, p => (how === 'details' ? { title: one ? title.trim() : p.title, tags: tags.trim(), space: space || undefined } : {}))
       onDone()
-      await sendShares()
+      if (sending) await sendShares()
     } catch (e) { onDone(); toastError(e) }
   }
   return (
@@ -62,6 +60,7 @@ function ShareDialog({ items, me, onDone }: { items: Pending[]; me: Me | null; o
       <form className="col" style={{ gap: 10 }} onSubmit={e => { e.preventDefault(); finish('details') }}>
         <h2 id="share-in-title" style={{ margin: 0 }}>{t('shareInTitle', items.length)}</h2>
         <SharedFiles items={items} />
+        <ShareOrigin items={items} />
         {one && <label className="f">{t('title')}<input className="field" value={title} onChange={e => setTitle(e.target.value)} /></label>}
         <label className="f">{t('tags')}<input className="field" value={tags} placeholder={t('tagsExample')} onChange={e => setTags(e.target.value)} /></label>
         {spaces.length > 0 && (
@@ -75,8 +74,9 @@ function ShareDialog({ items, me, onDone }: { items: Pending[]; me: Me | null; o
         <p className="small muted" style={{ margin: 0 }}>{t('shareInHint')}</p>
         <div className="row dlg-actions">
           <button type="button" className="btn ghost" onClick={() => { finish('later') }}>{t('shareInLater')}</button>
-          <button type="button" className="btn" onClick={() => { finish('asis') }}>{t('shareInAsIs')}</button>
-          <button className="btn primary">{t('shareInSend')}</button>
+          {items.every(p => refusalOf(p)) ? <button type="button" className="btn danger" onClick={() => { finish('asis') }}>{t('delete')}</button> : <>
+            <button type="button" className="btn" onClick={() => { finish('asis') }}>{t('shareInAsIs')}</button>
+            <button className="btn primary">{t('shareInSend')}</button></>}
         </div>
       </form>
     </Dialog>

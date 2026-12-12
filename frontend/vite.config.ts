@@ -16,6 +16,8 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    // the share handler (public/share-sw.js) checks shared files against the same list on the phone (fourth review)
+    !demo && { name: 'share-accept', generateBundle() { this.emitFile({ type: 'asset', fileName: 'share-accept.json', source: JSON.stringify(shareAccept) }) } },
     !demo && VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],

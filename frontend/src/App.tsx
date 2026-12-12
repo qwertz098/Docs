@@ -10,7 +10,8 @@ import { ApiError, http } from './lib/http'
 import { changed, useChanged } from './lib/events'
 import { useStored } from './lib/hooks'
 import { gateDone, getMe, loadMe, reauth, useGate, useMe, useReachable, viaService } from './lib/session'
-import { targetSpace } from './lib/space'
+import { targetSpace, targetSpaceName, useTargetSpace } from './lib/space'
+import { uploadedText } from './lib/uploaded'
 import { toast, toastError } from './lib/toast'
 import { useLeaveGuard } from './lib/unsaved'
 import { confirmDialog, Dialog, DialogHost } from './components/Dialog'
@@ -46,11 +47,20 @@ async function uploadFiles(files: File[]) {
   if (!files.length) return
   toast(t('uploading'))
   try {
-    const r = await api.upload(files, targetSpace(getMe()?.spaces))
-    if (r.added.length) toast(t('uploaded', r.added.length))
+    const spaces = getMe()?.spaces
+    const r = await api.upload(files, targetSpace(spaces))
+    if (r.added.length) toast(uploadedText(r.added.length, targetSpaceName(spaces)))
     if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? t('quarantinedFile') : e.message}`).join('; ')}`)
     changed('docs', 'counts')
   } catch (e) { toastError(e) }
+}
+
+/** The space new files go to, next to every upload button and on the drop zone (nothing when it is the own one). */
+function UploadTarget({ className }: { className?: string }) {
+  const me = useMe()
+  useTargetSpace()
+  const name = targetSpaceName(me?.spaces)
+  return name ? <span className={className ?? 'upload-target'}>{t('rv4UploadInto', name)}</span> : null
 }
 
 function UploadButton() {
@@ -70,9 +80,10 @@ function UploadButton() {
     <>
       <label className="btn primary upload" title={t('uploadHint')}>
         {t('upload')}
+        <UploadTarget />
         <input type="file" multiple className="sr-only" onChange={e => { uploadFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
       </label>
-      {over && <div className="dropzone">{t('dropHere')}</div>}
+      {over && <div className="dropzone">{t('dropHere')}<UploadTarget className="upload-target big" /></div>}
     </>
   )
 }
@@ -328,7 +339,7 @@ function Shell() {
               <NavLink key={to} to={to} onClick={() => setMore(false)} className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={d} /><span>{t(label)}</span></NavLink>
             ))}
             <label className="sheet-item">
-              <Icon d={ICON.upload} /><span>{t('uploadFiles')}</span>
+              <Icon d={ICON.upload} /><span>{t('uploadFiles')} <UploadTarget /></span>
               <input type="file" multiple className="sr-only" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; setMore(false); uploadFiles(f) }} />
             </label>
             {waiting.length > 0 && (

@@ -166,7 +166,7 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .toasts { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 50; }
 .toast { background: var(--fg); color: var(--panel); border-radius: 10px; padding: 10px 16px; display: flex; gap: 16px; align-items: center; box-shadow: var(--shadow); max-width: 90vw; }
 .toast .link { color: var(--panel); text-decoration: underline; }
-.dropzone { position: fixed; inset: 0; background: var(--accent-soft); border: 3px dashed var(--accent); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; color: var(--accent); z-index: 40; pointer-events: none; }
+.dropzone { position: fixed; inset: 0; background: var(--accent-soft); border: 3px dashed var(--accent); display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; color: var(--accent); z-index: 40; pointer-events: none; }
 
 /* capture */
 .cap { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
@@ -467,3 +467,7 @@ fieldset.plain:disabled .field { opacity: .75; }
 .csvmap .f, .csvmap select.field, .csvmap input.field { max-width: 100%; min-width: 0; }
 .csvmap .row > .f { flex: 1 1 140px; }
 .csvmap .table-wrap { max-width: 100%; overflow-x: auto; }
+
+/* Where new files go when it is not the own space (fourth review F1): on the upload button and the drop zone. */
+.upload-target { display: block; font-size: 11px; font-weight: 500; opacity: .9; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-target.big { font-size: 16px; max-width: 80vw; }

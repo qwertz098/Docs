@@ -1,7 +1,7 @@
 // Who is signed in (GET /me), whether Docs answers at all, and the gate in front of the app: the sign-in after an
 // expired session, the forced new password. The HTTP client calls into here; the shell shows what is needed.
 import { useSyncExternalStore } from 'react'
-import { setOwner } from '../capture/queue'
+import { rememberLimits, setOwner } from '../capture/queue'
 import { type ApiError, http, setHttpHandlers } from './http'
 import { getLang, setLang } from '../i18n'
 
@@ -22,6 +22,8 @@ export type Me = {
   drop_folder?: string | null
   /** The app language stored for the person: reminders and notifications reach them in it. */
   lang?: string | null
+  /** The largest file Docs takes (MB): shared files are checked against it on the phone already. */
+  max_upload_mb?: number
 }
 
 function store<T>(initial: T) {
@@ -53,6 +55,7 @@ export async function loadMe(): Promise<Me> {
   const m = await http.get<Me>('/me', undefined, { auth: false })
   me.set(m)
   setOwner(m.id)
+  rememberLimits(m.max_upload_mb)
   try { localStorage.setItem(VIA_KEY, m.via ?? '') } catch { /* private mode */ }
   if (!m.must_change_password) syncLang(m)
   return m

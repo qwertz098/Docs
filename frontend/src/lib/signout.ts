@@ -5,6 +5,7 @@ import { chooseDialog, confirmDialog } from '../components/Dialog'
 import { flush, forgetDevice, loadDraft, ownPending, remove } from '../capture/queue'
 import { t } from '../i18n'
 import { logout } from './session'
+import { resetTargetSpace } from './space'
 import { toast } from './toast'
 
 export async function signOut(all = false): Promise<void> {
@@ -27,5 +28,6 @@ export async function signOut(all = false): Promise<void> {
   const draft = await loadDraft()
   if (draft?.pages.length && !(await confirmDialog(t('rv3SignOutDraft', draft.pages.length), { text: t('rv3SignOutDraftHint'), ok: t('signOut') }))) return
   await forgetDevice()
+  resetTargetSpace() // the next person starts in their own space (fourth review F1)
   await logout(all)
 }

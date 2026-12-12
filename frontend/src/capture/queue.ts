@@ -10,6 +10,7 @@
 // waiting scans (`ask` until then; closing the dialog keeps them unsent, `later`), then the normal upload path; a
 // share made while nobody was known on this device has no owner and is offered to the next person who signs in
 // (`claimable`).
+import { resetTargetSpace } from '../lib/space'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ApiError, NetworkError, send as httpSend } from '../lib/http'
 
@@ -19,8 +20,10 @@ export type Pending = {
   pdf?: Blob
   /** A shared file (or shared text/link as a note); `group`: the files of one share; `ask`: not sent until the person
    *  says so; `later`: the dialog was closed (it waits in the list, the dialog does not come back); `declined`: people
-   *  who said it is not theirs. */
-  share?: { name: string; type: string; blob: Blob; group: string; ask?: boolean; later?: boolean; note?: boolean; declined?: string[] }
+   *  who said it is not theirs; `refused`: Docs would not take it ('type', 'size': only deleting is offered); `from`: the
+   *  app it came from (Android package; '' when unknown: another app or a page that hid itself). */
+  share?: { name: string; type: string; blob: Blob; group: string; ask?: boolean; later?: boolean; note?: boolean; declined?: string[]
+    refused?: 'type' | 'size'; from?: string }
   /** Why the last attempt failed (server detail), its status (0 = no answer), number of attempts. */
   error?: string; status?: number; tries?: number; lastTry?: number
   /** The signed-in person who made it (id); none in the intake app. */
@@ -83,7 +86,10 @@ const storeMetaOwner = (id: string | null) => {
   (id ? tx<IDBValidKey>(META, 'readwrite', s => s.put(id, 'owner')) : tx<undefined>(META, 'readwrite', s => s.delete('owner'))).catch(() => undefined)
 }
 export const setOwner = (id: string | null) => {
-  if (id && owner && id !== owner) rememberIntake(null)  // another person: the previous person's link is not theirs
+  if (id && owner && id !== owner) {  // another person: the previous person's link and upload target are not theirs
+    rememberIntake(null)
+    resetTargetSpace()
+  }
   store(OWNER_KEY, id)
   storeMetaOwner(id)
   if (id !== owner) { owner = id; notify() }
@@ -96,11 +102,23 @@ export function rememberIntake(link: string | null) {
   setFallback(link ? `${link}/capture` : null)
 }
 
-/** Signing out: this device forgets the person, their intake link and the scan being worked on. */
+/** The upload limit for the service worker's check of shared files (meta `limits`). */
+let limitMb = 0
+/** The upload limit (MB) Docs told this page; 0: not known. */
+export const uploadLimitMb = () => limitMb
+export const rememberLimits = (maxMb: number | null | undefined) => {
+  if (!maxMb) return
+  limitMb = maxMb
+  if (typeof indexedDB === 'undefined') return
+  tx<IDBValidKey>(META, 'readwrite', s => s.put({ max_mb: maxMb }, 'limits')).catch(() => undefined)
+}
+
+/** Signing out: this device forgets the person, their intake link and the scan being worked on. The service worker
+ *  keeps the last person (meta `owner`): a share made after signing out stays theirs, it is never offered to the next
+ *  person who signs in (fourth review); only that person sends it, or it is deleted. */
 export async function forgetDevice() {
   rememberIntake(null)
   store(OWNER_KEY, null)
-  storeMetaOwner(null)
   owner = null
   await clearDraft()
   notify()
@@ -109,7 +127,7 @@ export const currentOwner = () => owner
 
 /** Waiting scans this device may send now: in the intake app all (one link, one person), in the app only the
  *  signed-in person's own. Scans without an owner (made before owners were recorded) are shown, not sent by themselves. */
-export const sendable = (p: Pending, who: string | null, intake = isIntake()) => (intake || (!!who && p.owner === who)) && !p.share?.ask
+export const sendable = (p: Pending, who: string | null, intake = isIntake()) => (intake || (!!who && p.owner === who)) && !p.share?.ask && !p.share?.refused
 /** A share made while nobody was known on this device, that this person has not said is not theirs. */
 export const claimable = (p: Pending, who: string | null) => !!who && !!p.share && !p.owner && !p.share.declined?.includes(who)
 /** Shares waiting for the share dialog: in the app one's own, in the intake app all (one link, one person). */

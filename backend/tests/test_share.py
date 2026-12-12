@@ -143,6 +143,20 @@ def test_intake_serves_the_share_handler_from_the_web_build(intake, tmp_path, mo
     r = ic.get("/share-sw.js")
     assert r.status_code == 200 and r.text == "self.docsShare = {}" and r.headers["cache-control"] == "no-cache"
     assert r.headers["x-content-type-options"] == "nosniff"
+    # fourth review: the share handler checks shared files against the same list on the phone
+    (tmp_path / "web" / "share-accept.json").write_text('[".pdf"]')
+    r = ic.get("/share-accept.json")
+    assert r.status_code == 200 and r.json() == [".pdf"] and r.headers["cache-control"] == "no-cache"
+
+
+def test_the_phone_knows_the_upload_limit(client, intake, monkeypatch):
+    """Shared files are checked against the limit on the phone already (fourth review); the server refuses anyway."""
+    from app.config import settings
+    monkeypatch.setattr(settings, "max_upload_mb", 7)
+    monkeypatch.setenv("DOCS_MAX_UPLOAD_MB", "7")
+    assert client.get(f"{API}/me").json()["max_upload_mb"] == 7
+    ic, code = intake
+    assert ic.get(f"/i/{code}/who").json()["max_upload_mb"] == 7
 
 
 def test_intake_share_without_service_worker_goes_the_upload_way(client, intake):

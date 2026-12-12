@@ -197,7 +197,7 @@ def page(code: str, request: Request):
 @app.get("/i/{code}/who")
 def who(code: str, request: Request):
     _limit(request.client.host if request.client else "?")
-    return {"name": _who(code)}
+    return {"name": _who(code), "max_upload_mb": int(os.environ.get("DOCS_MAX_UPLOAD_MB", "100"))}
 
 
 @app.get("/i/{code}/manifest.webmanifest")
@@ -328,6 +328,14 @@ def _static(name: str):
 @app.get("/assets/{name}")
 def assets(name: str):
     return _static(f"assets/{name}")
+
+
+@app.get("/share-accept.json")
+def share_accept():
+    """The file types the share handler checks shared files against (the same list as the main app's)."""
+    resp = _static("share-accept.json")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @app.get("/share-sw.js")

@@ -3,6 +3,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError } from '../lib/http'
 import shareSw from '../../public/share-sw.js?raw'
+import accept from '../../share-accept.json'
+import { shareCheck } from './share-check'
 
 const sendMock = vi.fn()
 vi.mock('../lib/http', async orig => ({ ...(await orig<typeof import('../lib/http')>()), send: (...a: unknown[]) => sendMock(...a) }))
@@ -13,9 +15,12 @@ type Pending = import('./queue').Pending
 // The service worker's share handler, loaded the way the browser does (a classic script on `self`).
 type Share = {
   noteName: (title?: string, text?: string, url?: string) => string
-  entries: (form: FormData, o: { owner?: string; ask: boolean; now: number; newId: () => string }) => Pending[]
+  entries: (form: FormData, o: { owner?: string; ask: boolean; now: number; newId: () => string; accept?: string[] | null; maxBytes?: number; from?: string }) => Pending[]
+  check: (name: string, type: string, size: number, accept: string[] | null, maxBytes: number) => string
+  origin: (referrer: string) => string
+  isShare: (req: { mode: string; referrer: string; headers: Headers }) => boolean
 }
-const fakeSelf: { docsShare?: Share; addEventListener: ReturnType<typeof vi.fn> } = { addEventListener: vi.fn() }
+const fakeSelf: { docsShare?: Share; addEventListener: ReturnType<typeof vi.fn>; location: { origin: string } } = { addEventListener: vi.fn(), location: { origin: 'https://docs.example' } }
 new Function('self', shareSw)(fakeSelf)
 const sw = fakeSelf.docsShare!
 let n = 0
@@ -168,5 +173,45 @@ describe('sending a share', () => {
     expect([url, opts.auth]).toEqual(['/i/CODE', false])
     const f = opts.form as FormData
     expect([f.get('title'), f.get('tags'), f.get('space_id')]).toEqual(['Bill', null, null])
+  })
+})
+
+describe('fourth review F2: only a share from the share menu, and what Docs would not take', () => {
+  const req = (mode: string, referrer = '', site?: string) => ({ mode, referrer, headers: new Headers(site ? { 'sec-fetch-site': site } : {}) })
+  it('takes only navigations, never a form of another site or a fetch', () => {
+    expect(sw.isShare(req('navigate'))).toBe(true)                                  // the share menu (no referrer)
+    expect(sw.isShare(req('navigate', 'android-app://com.google.android.gm/'))).toBe(true)
+    expect(sw.isShare(req('navigate', '', 'none'))).toBe(true)
+    expect(sw.isShare(req('navigate', '', 'same-origin'))).toBe(true)
+    expect(sw.isShare(req('navigate', '', 'cross-site'))).toBe(false)              // a foreign page, referrer hidden
+    expect(sw.isShare(req('navigate', '', 'same-site'))).toBe(false)
+    expect(sw.isShare(req('navigate', 'https://evil.example/form'))).toBe(false)
+    expect(sw.isShare(req('cors'))).toBe(false)                                     // fetch() of a page
+    expect(sw.isShare(req('no-cors'))).toBe(false)
+  })
+  it('records where a share came from for the dialog', () => {
+    expect(sw.origin('android-app://com.whatsapp/')).toBe('com.whatsapp')
+    expect(sw.origin('')).toBe('')
+    const f = new FormData()
+    f.append('files', new File(['%PDF'], 'a.pdf', { type: 'application/pdf' }))
+    expect(sw.entries(f, { ask: true, now: 1, newId, from: 'com.whatsapp' })[0].share?.from).toBe('com.whatsapp')
+  })
+  it('marks files Docs would not take, by type and size, the same way as the app', () => {
+    const f = new FormData()
+    f.append('files', new File(['MZ'], 'setup.exe', { type: 'application/x-msdownload' }))
+    f.append('files', new File(['x'.repeat(2048)], 'big.pdf', { type: 'application/pdf' }))
+    f.append('files', new File(['%PDF'], 'ok.pdf', { type: 'application/pdf' }))
+    const list = sw.entries(f, { ask: true, now: 1, newId, accept, maxBytes: 1024 })
+    expect(list.map(p => p.share?.refused ?? '')).toEqual(['type', 'size', ''])
+    const cases: [string, string, number][] = [['a.PDF', '', 10], ['x.exe', 'application/octet-stream', 10], ['photo', 'image/jpeg', 10], ['noext', 'application/octet-stream', 10],
+      ['scan.heic', 'image/heic', 10], ['macro.docm', 'application/vnd.ms-word.document.macroEnabled.12', 10], ['big.png', 'image/png', 5000], ['x.txt', 'text/plain; charset=utf-8', 1]]
+    for (const [name, type, size] of cases) expect(sw.check(name, type, size, accept, 4096), name).toBe(shareCheck(name, type, size, 4096))
+    expect(shareCheck('x.exe', '', 1, 0)).toBe('type')
+    expect(shareCheck('x.pdf', '', 10 * 1024 * 1024 + 1, 10 * 1024 * 1024)).toBe('size')
+    expect(sw.check('x.exe', '', 1, null, 0)).toBe('')  // no list (offline): the dialog and the server check
+  })
+  it('never sends a refused share', () => {
+    expect(q.sendable(shared({ owner: 'anna' }, { refused: 'type' }), 'anna', false)).toBe(false)
+    expect(q.sendable(shared({ owner: 'anna' }), 'anna', false)).toBe(true)
   })
 })
