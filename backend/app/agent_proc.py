@@ -98,6 +98,58 @@ tool_suggest = false
 [agents]
 enabled = false
 """
+# Codex managed requirements: /etc/codex/requirements.toml, which Codex enforces over every config.toml and session
+# setting (keys of ConfigRequirementsToml in codex-rs/config/src/config_requirements.rs at
+# https://raw.githubusercontent.com/openai/codex/rust-v0.176.1/; the path is a fixed system path in @openai/codex
+# 0.176.1, with no environment variable to move it). The agent image writes it from this text, root-owned and
+# read-only; Settings › AI checks it there. Checked on 2026-12-11 with that binary as root: codex-acp 2.14.0 then
+# offers the session mode "read-only" only (also with INITIAL_AGENT_MODE=agent-full-access), and these features stay
+# off against a config.toml that switches them on. Multi-agent tools follow `[agents] enabled` of config.toml, which
+# requirements cannot pin. Without the container (in-process fallback) there is no such file: Codex is then held only
+# by the config.toml written before every start, the read-only session mode Docs sets and Docs' refusals.
+CODEX_REQUIREMENTS_PATH = Path("/etc/codex/requirements.toml")
+CODEX_REQUIREMENTS = """\
+# Written into the agent image by Docs (root-owned, read-only). Codex enforces it over every other setting.
+allowed_sandbox_modes = ["read-only"]
+allowed_approval_policies = ["on-request"]
+allowed_approvals_reviewers = ["user"]
+allowed_web_search_modes = ["disabled"]
+allow_login_shell = false
+allow_browser_and_computer_use = false
+
+[features]
+shell_tool = false
+unified_exec = false
+view_image = false
+multi_agent = false
+multi_agent_v2 = false
+image_generation = false
+apps = false
+plugins = false
+memories = false
+hooks = false
+goals = false
+sleep_tool = false
+tool_suggest = false
+"""
+_REQUIREMENTS_OWNER = 0  # root; tests run as someone else
+
+
+def codex_requirements_problem() -> str:
+    """"" when the agent image's requirements file is there, unchanged, root's and not writable by others; else
+    "missing" or "modified"."""
+    try:
+        st = CODEX_REQUIREMENTS_PATH.lstat()
+        text = CODEX_REQUIREMENTS_PATH.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "modified"
+    if CODEX_REQUIREMENTS_PATH.is_symlink() or st.st_uid != _REQUIREMENTS_OWNER or st.st_mode & 0o022 or text != CODEX_REQUIREMENTS:
+        return "modified"
+    return ""
+
+
 # OpenCode: ~/.config/opencode/opencode.json and the same rules in OPENCODE_CONFIG_CONTENT (merged last). `permission`
 # from https://opencode.ai/config.json; rules are evaluated last match first and a tool whose last rule for pattern "*"
 # is "deny" is removed from the model's tools (opencode v1.19.6 packages/opencode/src/permission/index.ts: evaluate,
@@ -322,7 +374,8 @@ _checked: dict = {}
 def check(agent: str, home: Path) -> dict:
     """Whether the restrictions of `agent` hold here: `restricted`, and else `restriction_note` (custom, not_installed,
     version, check_failed, tools) with `restriction_detail` (the version or the tools still open). Codex and OpenCode
-    are asked with their own debug commands what the model would get under the written configuration."""
+    are asked with their own debug commands what the model would get under the written configuration; in the agent
+    container Codex's requirements file must be there unchanged (note `requirements`, detail missing/modified)."""
     if custom_command():
         return {"restricted": False, "restriction_note": "custom", "restriction_detail": custom_command()[0]}
     if agent not in VERIFIED:
@@ -333,8 +386,18 @@ def check(agent: str, home: Path) -> dict:
         return {"restricted": False, "restriction_note": "not_installed", "restriction_detail": ""}
     st = os.stat(exe)
     key = (agent, exe, st.st_mtime_ns, st.st_size)
-    if key in _checked:
-        return dict(_checked[key])
+    out = dict(_checked[key]) if key in _checked else _probe(agent, home, run)
+    if out["restriction_note"] != "check_failed":  # a failed check is tried again next time
+        _checked[key] = dict(out)
+    if agent == "codex" and run_as() is not None and out["restricted"]:  # the agent container: its requirements file
+        problem = codex_requirements_problem()
+        if problem:
+            out = {"restricted": False, "restriction_note": "requirements", "restriction_detail": problem}
+    return out
+
+
+def _probe(agent: str, home: Path, run: str) -> dict:
+    """The part of `check` that asks the installed agent (cached per executable)."""
     try:
         write_restrictions(home)
     except OSError as exc:  # e.g. the agent replaced a configuration folder: its commands do not start either
@@ -355,8 +418,7 @@ def check(agent: str, home: Path) -> dict:
             out = {"restricted": False, "restriction_note": "version", "restriction_detail": version}
         else:
             out = {"restricted": True, "restriction_note": "", "restriction_detail": version}
-    _checked[key] = out
-    return dict(out)
+    return out
 
 
 def info(agent: str, home: Path) -> dict:

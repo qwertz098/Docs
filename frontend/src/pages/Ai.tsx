@@ -21,6 +21,7 @@ function restrictionReason(note: string, detail: string): string {
     case 'tools': return t('agentRestrictionTools', detail)
     case 'mode': return t('agentRestrictionMode', detail)
     case 'custom': return t('agentRestrictionCustom', detail)
+    case 'requirements': return t('agentRestrictionRequirements')
     default: return t('agentRestrictionCheckFailed')
   }
 }

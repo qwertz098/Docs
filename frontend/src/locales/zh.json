@@ -420,6 +420,7 @@
   "agentRestrictionMode": "Codex 以“{0}”模式运行，而不是只读模式（read-only）",
   "agentRestrictionCustom": "Compose 中设置了自定义代理命令（{0}），Docs 不了解其工具",
   "agentRestrictionCheckFailed": "检查其设置失败",
+  "agentRestrictionRequirements": "代理容器中 Codex 受保护的策略文件（/etc/codex/requirements.toml）缺失或已被更改",
   "aiUpdate": "更新",
   "aiInstall": "安装",
   "aiLogin": "登录",

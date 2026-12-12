@@ -420,6 +420,7 @@
   "agentRestrictionMode": "Codex funciona en el modo «{0}» en lugar de solo lectura (read-only)",
   "agentRestrictionCustom": "en Compose hay un comando de agente propio ({0}) cuyas herramientas Docs no conoce",
   "agentRestrictionCheckFailed": "la comprobación de sus ajustes ha fallado",
+  "agentRestrictionRequirements": "falta o se ha modificado el archivo de directivas protegido de Codex en el contenedor del agente (/etc/codex/requirements.toml)",
   "aiUpdate": "Actualizar",
   "aiInstall": "Instalar",
   "aiLogin": "Iniciar sesión",

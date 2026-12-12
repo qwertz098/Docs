@@ -66,6 +66,11 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && mkdir -p /agent/home /agent/npm && chown -R agent:agent /agent && chmod 2775 /agent /agent/home /agent/npm
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/docs/
 COPY backend/app/__init__.py backend/app/agent_proc.py backend/app/agent_relay.py /app/app/
+# Codex's managed requirements (read-only mode only, no shell/web features; app.agent_proc.CODEX_REQUIREMENTS): root's
+# and read-only, so neither the relay nor an agent can change them; Settings › AI checks the file.
+RUN mkdir -p /etc/codex \
+ && python -c "import sys; sys.path.insert(0, '/app'); from app.agent_proc import CODEX_REQUIREMENTS as r; open('/etc/codex/requirements.toml', 'w').write(r)" \
+ && chown -R root:root /etc/codex && chmod 0755 /etc/codex && chmod 0444 /etc/codex/requirements.toml
 # Two uids: the relay (10001, like Docs: the socket folder is only theirs) and the agents (10002, their home in /agent).
 # The image starts as root only for that: the relay continues as 10001 with CAP_SETUID/CAP_SETGID alone and starts
 # every agent command as 10002 (app.agent_relay.become_relay; Compose adds exactly these capabilities, plus CAP_CHOWN

@@ -127,7 +127,9 @@ Two reviews of the prototype were worked through before the release; in short:
   imitates one), and Settings › AI warns where it cannot confirm the restriction (version, tools offered, own command).
 - In the agent container the agents run under their own uid 10002, the relay as 10001 (like Docs) with only
   CAP_SETUID/CAP_SETGID: an agent can neither talk to the relay nor replace its socket, and nothing it installs runs
-  as the relay; an existing agent home is handed over on the first start. Without the container, Settings › AI shows
+  as the relay; an existing agent home is handed over on the first start. The agent image also carries Codex's
+  managed requirements (`/etc/codex/requirements.toml`, root-owned, read-only: read-only mode only, no web search,
+  shell features pinned off); Settings › AI warns when that file is missing or changed. Without the container, Settings › AI shows
   the in-process agent as a warning.
 
 ### Operation

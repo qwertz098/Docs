@@ -420,6 +420,7 @@
   "agentRestrictionMode": "Codex が読み取り専用（read-only）ではなく「{0}」モードで動いています",
   "agentRestrictionCustom": "Compose で独自のエージェントコマンド（{0}）が設定されており、Docs はそのツールを把握していません",
   "agentRestrictionCheckFailed": "設定の確認に失敗しました",
+  "agentRestrictionRequirements": "エージェントコンテナー内の Codex の保護されたポリシーファイル（/etc/codex/requirements.toml）が見つからないか、変更されています",
   "aiUpdate": "更新",
   "aiInstall": "インストール",
   "aiLogin": "サインイン",

@@ -353,7 +353,10 @@ The agents get no shell, files, web or sub-agents of their own, only Docs' MCP t
 Codex and OpenCode Docs writes fixed settings into their home before every start (Codex `~/.codex/config.toml`:
 shell, image, sub-agent and app tools off, web search disabled, started read-only; OpenCode
 `~/.config/opencode/opencode.json`: every tool denied except `docs_*`), and it refuses every permission request that
-is not for one of its own tools. Settings › AI asks the installed agent what it would offer the model and warns where
+is not for one of its own tools. In the agent container Codex also gets a root-owned, read-only
+`/etc/codex/requirements.toml` (managed requirements: read-only mode and user approvals only, no web search, shell
+and image features pinned off), which Codex enforces over every other setting; Codex 0.176 has no way to move that
+file, so without the container Codex relies on the settings above and Docs' refusals. Settings › AI asks the installed agent what it would offer the model and warns where
 that cannot be confirmed (an adapter version Docs has not checked, a tool still offered, an own agent command).
 
 ## Configuration

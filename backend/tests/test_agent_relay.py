@@ -598,3 +598,47 @@ def test_write_restrictions_follows_no_links(tmp_path, monkeypatch):
     agent_proc.write_restrictions(tmp_path)  # the planted link is removed, not written through
     assert not (target / "victim").exists() and (tmp_path / "home" / ".codex" / "config.toml").read_text() == agent_proc.CODEX_CONFIG
     assert oct((tmp_path / "home" / ".codex").stat().st_mode & 0o7777) == "0o2775"
+
+
+def test_codex_requirements_file_of_the_agent_image(tmp_path, monkeypatch, client):
+    """The agent image carries Codex's managed requirements (read-only mode only, approvals by the user, no web
+    search, shell and image features pinned off), root's and read-only; in the container Settings › AI reports a
+    missing or changed file. Without the container (in-process) there is no such file and nothing to check."""
+    from app import agent, agent_proc
+    r = agent_proc.CODEX_REQUIREMENTS
+    for line in ('allowed_sandbox_modes = ["read-only"]', 'allowed_approval_policies = ["on-request"]', 'allowed_approvals_reviewers = ["user"]',
+                 'allowed_web_search_modes = ["disabled"]', "shell_tool = false", "unified_exec = false", "view_image = false", "multi_agent = false"):
+        assert line in r, line
+    dockerfile = (Path(__file__).resolve().parents[2] / "Dockerfile").read_text()
+    assert "from app.agent_proc import CODEX_REQUIREMENTS" in dockerfile and "chmod 0444 /etc/codex/requirements.toml" in dockerfile
+    path = tmp_path / "etc" / "codex" / "requirements.toml"
+    monkeypatch.setattr(agent_proc, "CODEX_REQUIREMENTS_PATH", path)
+    monkeypatch.setattr(agent_proc, "_REQUIREMENTS_OWNER", os.getuid())
+    monkeypatch.delenv("DOCS_AGENT_COMMAND", raising=False)
+    monkeypatch.setattr(agent, "MODE_NOTE", {})
+    home = agent.home()
+    _fake_install(home, "codex-acp", "codex-acp 2.14.0", json.dumps(CODEX_PROBE))
+    client.post(f"{API}/ai", json={"job": "chat", "protocol": "agent", "agent": "codex", "external_ok": True})
+    note = lambda: {k: client.get(f"{API}/agent").json()[k] for k in ("restricted", "restriction_note", "restriction_detail")}
+    monkeypatch.setattr(agent_proc, "_checked", {})
+    assert note()["restricted"] is True  # in-process: no file expected
+    monkeypatch.setattr(agent_proc, "run_as", lambda: (os.getuid(), os.getgid()))  # as in the agent container
+    monkeypatch.setattr(agent_proc, "popen_ids", lambda: {})  # (no uid switch: the test may not run as root)
+    assert note() == {"restricted": False, "restriction_note": "requirements", "restriction_detail": "missing"}
+    path.parent.mkdir(parents=True)
+    path.write_text(r)
+    path.chmod(0o444)
+    assert note()["restricted"] is True
+    for spoil in ("content", "mode", "link"):
+        path.unlink()
+        if spoil == "link":
+            (tmp_path / "other.toml").write_text(r)
+            path.symlink_to(tmp_path / "other.toml")
+        else:
+            path.write_text(r.replace('["read-only"]', '["read-only", "danger-full-access"]') if spoil == "content" else r)
+            path.chmod(0o666 if spoil == "mode" else 0o444)
+        assert note() == {"restricted": False, "restriction_note": "requirements", "restriction_detail": "modified"}, spoil
+    monkeypatch.setattr(agent_proc, "_REQUIREMENTS_OWNER", os.getuid() + 1)  # not root's
+    path.unlink()
+    path.write_text(r)
+    assert note()["restriction_note"] == "requirements"
