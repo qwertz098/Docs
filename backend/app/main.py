@@ -365,6 +365,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
         views.seed_views(session)
         auth.seed(session)
         workflows.seed(session)
+        batch.recover(session)
     mcp = mcp_server.build()
     # The host check for /mcp is the Guard's (mcp_hosts: real names, IP addresses, suffixes); the SDK's own list
     # knows only exact names and answered 421 under every real host name (M2).

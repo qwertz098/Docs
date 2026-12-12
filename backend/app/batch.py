@@ -802,6 +802,15 @@ def _undo_one(ctx: Context, b: Batch, it: BatchItem, d: m.Document | None, right
     return "undone"
 
 
+def recover(session) -> None:
+    """At the start: a batch the last run of Docs left in the background stops where it was (its done documents stay
+    and can be undone); an undo left halfway can be run again."""
+    for b in session.scalars(select(Batch).where(Batch.status.in_(("running", "undoing")))):
+        b.result = {**(b.result or {}), "message": "Stopped by a restart of Docs."}
+        b.status, b.finished_at = ("failed", _now()) if b.status == "running" else ("done", b.finished_at)
+    session.commit()
+
+
 # --- commands ------------------------------------------------------------------------------------------------------------
 
 def target(ctx: Context, name: str, values: dict) -> tuple[str | None, None]:

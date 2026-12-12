@@ -285,3 +285,18 @@ def test_pdf_reread_in_batch(client):
     d = upload(client, "r.pdf", pdf_with_text("Rechnung Nr. RE-9 Gesamtbetrag 10,00 EUR"))
     r = _batch(client, ids=[d["id"]], actions=[{"type": "reread"}]).json()
     assert r["change"] == 1 and r["not_undoable"] == ["reread"]
+
+
+def test_a_restart_stops_a_running_batch_and_its_done_part_can_be_undone(client):
+    from app import batch, db
+    ids = [d["id"] for d in _docs(client, 2)]
+    r = _batch(client, ids=ids, actions=[{"type": "tag", "add": ["Halb"]}]).json()
+    with db.SessionLocal() as session:  # as if Docs stopped in the middle of a background run
+        session.get(batch.Batch, r["id"]).status = "running"
+        session.commit()
+        batch.recover(session)
+        assert session.get(batch.Batch, r["id"]).status == "failed"
+    st = client.get(f"{API}/batches/{r['id']}").json()
+    assert st["status"] == "failed" and st["message"] == "Stopped by a restart of Docs."
+    assert client.post(f"{API}/batches/{r['id']}/undo", json={}).json()["change"] == 2
+    assert all("Halb" not in _tags(client, i) for i in ids)
