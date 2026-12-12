@@ -37,7 +37,7 @@ Before every backup Docs reads every original again and compares it with the che
 
 ## Restoring
 
-- **In the app:** "Restore" next to a set brings back every document that is missing here – same ids, tags, text and trash state. Nothing is overwritten or removed.
+- **In the app:** "Restore" next to a set brings back every document that is missing here – same ids, tags, text and trash state. Nothing is overwritten or removed. What a newly started installation already has (built-in tags, document types and object kinds, the first administrator) is matched by name instead of doubled; rows that cannot be restored are listed after the restore.
 - **Back to a state completely** (replace everything): stop Docs, empty the data volume, then `docker compose run --rm docs python -m app.backup restore /backups/<set>`. With SQLite the database copy is used; with PostgreSQL everything is rebuilt from `docs.json`. For a differential set name the differential set; its full set must lie next to it.
 - **Somewhere else:** `docs.json` and `SPEC.md` describe everything another program (or an AI) needs to take the documents over.
 

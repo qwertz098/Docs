@@ -92,6 +92,7 @@ class Result:
     new: int = 0
     skipped: int = 0
     errors: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # restore: what the person should know (nothing went wrong)
 
 
 class Source:
@@ -133,10 +134,20 @@ class DocsBackup(Source):
     label = "Docs backup"
 
     def __init__(self, root: Path):
+        from .backup_tables import RestoreState
         self.root = Path(root)
         if not (self.root / "docs.json").is_file():
             raise CommandError(f"{self.root} is not a Docs backup set (docs.json missing).")
         self.data = json.loads((self.root / "docs.json").read_text(encoding="utf-8"))
+        self.state = RestoreState()  # filled by prepare(): ids matched to rows here, rows not restored, notes
+
+    @property
+    def problems(self) -> list[str]:
+        return self.state.problems
+
+    @property
+    def notes(self) -> list[str]:
+        return self.state.notes
 
     def summary(self) -> dict:
         return {"documents": len(self.data["documents"]), "tags": len(self.data["tags"]), "kind": (self.data.get("backup") or {}).get("kind", "full")}
@@ -147,7 +158,7 @@ class DocsBackup(Source):
         spaces, memberships and groups that are not there yet."""
         from . import auth, backup_tables
         if (self.root / "data").is_dir():
-            self._settings_now = backup_tables.restore_before(session, self.root / "data")
+            self.state = backup_tables.restore_before(session, self.root / "data")
             return
         now = datetime.now(timezone.utc)
         logins = {u.login for u in session.scalars(select(auth.User))}
@@ -197,12 +208,17 @@ class DocsBackup(Source):
             name = (old_names.get(kind) or {}).get(old)
             return f"{kind}:{now_ids[kind][name]}" if kind in now_ids and name in now_ids[kind] else (key if not old_names else None)
 
+        from .backup_tables import swap_ids
+        flat = self.state.flat()  # people and spaces matched to the ones here (`learned:<space>`, addresses per person)
         for key, value in (learned.get("settings") or {}).items():
             if not (key in ("inbox", "shared_inbox", "personal_folders") or key.startswith("learned:")):
                 continue
             value = {k: v for k, v in (value or {}).items() if k != "secret"}
             if key.startswith("learned:"):
                 value = {part: {nk: v for k, v in (value.get(part) or {}).items() if (nk := rekey(k))} for part in ("forgot", "skip", "used", "corrected")}
+            else:
+                value = swap_ids(value, flat)
+            key = swap_ids(key, flat)
             row = session.get(m.Setting, key)
             if row is None:
                 session.add(m.Setting(key=key, value=value))
@@ -216,13 +232,14 @@ class DocsBackup(Source):
                     merged[part] = both
                 row.value = {**value, **cur, **merged}
         for v in learned.get("recipient_variants") or []:
-            if session.get(auth.Space, v["space_id"]) and not session.scalars(select(routing.RecipientVariant).where(
-                    routing.RecipientVariant.variant == v["variant"], routing.RecipientVariant.space_id == v["space_id"])).first():
-                session.add(routing.RecipientVariant(variant=v["variant"], space_id=v["space_id"], count=int(v["count"])))
+            sid = flat.get(v["space_id"], v["space_id"])
+            if session.get(auth.Space, sid) and not session.scalars(select(routing.RecipientVariant).where(
+                    routing.RecipientVariant.variant == v["variant"], routing.RecipientVariant.space_id == sid)).first():
+                session.add(routing.RecipientVariant(variant=v["variant"], space_id=sid, count=int(v["count"])))
         session.commit()
         if (self.root / "data").is_dir():
             from . import backup_tables
-            backup_tables.restore_after(session, self.root / "data", new_ids or set(), getattr(self, "_settings_now", []))
+            backup_tables.restore_after(session, self.root / "data", new_ids or set(), self.state)
             backup_tables.restore_quarantine_files(self.root)
         from .masterdata import forget_pool
         forget_pool(all_spaces=True)
@@ -243,7 +260,8 @@ class DocsBackup(Source):
                       tags=[TagRec(t["name"], tags.get(t["name"].lower(), {}).get("color"), tags.get(t["name"].lower(), {}).get("match"),
                                    tags.get(t["name"].lower(), {}).get("matching"), t.get("group"), t.get("kind", "label")) for t in d["tags"]],
                       inbox=d["status"] == "inbox", deleted=bool(d.get("deleted_at")), origin=f"docs:{d['id']}", doc_id=d["id"],
-                      space=d["space_id"] if d["space_id"] else None, added=_when(d.get("created_at")),
+                      space=self.state.ids.get("space", {}).get(d["space_id"], d["space_id"]) if d["space_id"] else None,
+                      added=_when(d.get("created_at")),
                       extra={"amount": d.get("amount"), "currency": d.get("currency"), "due_date": d.get("due_date"),
                              "space_name": spaces.get(d["space_id"]),
                              "sources": [(f["filename"], f["content_type"], file_path(self.root, f)) for f in sources]})
@@ -680,6 +698,8 @@ def run(session, source: Source, actor: str = "import", space_id: str | None = N
     session.commit()
     if keep_ids and hasattr(source, "finish"):
         source.finish(session, new_ids)
+        res.errors.extend(getattr(source, "problems", []))  # rows of data/ that could not be restored, named
+        res.notes.extend(getattr(source, "notes", []))
     return res
 
 
@@ -835,7 +855,8 @@ def start_cmd(ctx: Context, p: ImportIn) -> ImportJobOut:
                     _save_job()
                 return not JOB.get("stop")
             r = run(session, src, actor=actor, space_id=p.space_id, keep_ids=p.keep_ids, progress=progress)
-            JOB.update(state="stopped" if JOB.get("stop") else "done", total=r.total, new=r.new, skipped=r.skipped, errors=r.errors[-50:])
+            JOB.update(state="stopped" if JOB.get("stop") else "done", total=r.total, new=r.new, skipped=r.skipped, errors=r.errors[-50:],
+                       message=" ".join(r.notes)[:2000])
         except Exception as exc:  # noqa: BLE001
             log.warning("import failed: %s", exc)
             JOB.update(state="failed", message=str(exc)[:500])

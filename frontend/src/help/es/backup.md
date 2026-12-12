@@ -37,7 +37,7 @@ Antes de cada copia de seguridad, Docs vuelve a leer cada original y lo compara 
 
 ## Restaurar
 
-- **En la app:** «Restaurar» junto a un conjunto recupera todos los documentos que faltan aquí, con los mismos ids, etiquetas, texto y estado de papelera. No se sobrescribe ni se elimina nada.
+- **En la app:** «Restaurar» junto a un conjunto recupera todos los documentos que faltan aquí, con los mismos ids, etiquetas, texto y estado de papelera. No se sobrescribe ni se elimina nada. Lo que una instalación recién iniciada ya tiene (etiquetas, tipos de documento y tipos de objeto integrados, el primer administrador) se asocia por su nombre en lugar de duplicarse; las filas que no se pueden restaurar se enumeran después de la restauración.
 - **Volver por completo a un estado** (sustituirlo todo): detén Docs, vacía el volumen de datos y ejecuta `docker compose run --rm docs python -m app.backup restore /backups/<set>`. Con SQLite se usa la copia de la base de datos; con PostgreSQL todo se reconstruye a partir de `docs.json`. Para un conjunto diferencial, indica el conjunto diferencial; su conjunto completo debe estar al lado.
 - **En otro sitio:** `docs.json` y `SPEC.md` describen todo lo que otro programa (o una IA) necesita para hacerse cargo de los documentos.
 

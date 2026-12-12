@@ -271,7 +271,8 @@ def restore(root: Path) -> str:
         with db.SessionLocal() as session:
             r = importer.run(session, importer.DocsBackup(root), actor="restore", keep_ids=True)
             session.commit()
-        return f"restored from docs.json: {r.new} documents, {r.skipped} already there, {len(r.errors)} errors"
+        return "\n".join([f"restored from docs.json: {r.new} documents, {r.skipped} already there, {len(r.errors)} errors",
+                          *r.errors, *r.notes])
     for d in data["documents"]:
         for f in d["files"]:
             dest = storage._path(f["storage_key"])  # the key from docs.json must stay inside the file storage
@@ -448,6 +449,10 @@ service), `schema_migration` (the restoring installation keeps its own), `stored
 - Docs: stop it, then `python -m app.backup restore <set>` into an empty data folder (checks every checksum first).
   With SQLite the database copy is used; with PostgreSQL, or without a copy, the documents are rebuilt from `docs.json`
   (same ids). For a differential set name the differential set; its full set must lie next to it.
+- Into an installation that was started before (it made its built-in tags, document types, object kinds, views,
+  workflow templates and first administrator under ids of its own): such rows are matched by login, name or code
+  instead of doubled and every reference is rewritten to them; rows that still cannot be restored are named in the
+  result.
 - Another system: read `docs.json`, take each document's `files[].backup_path`, map `tags`, `correspondent`, `doc_type`,
   `doc_date`, `amount` to its fields. Paperless-ngx: tags → tags, correspondent → correspondent, doc_type → document type,
   `asn` → archive serial number.

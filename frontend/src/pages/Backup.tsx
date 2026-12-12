@@ -147,6 +147,12 @@ export function BackupSettings() {
       </div>
 
       {job && job.state === 'running' && <div className="card small">{t('restoring', job.total, job.new, job.skipped)}</div>}
+      {job && job.state !== 'running' && (job.message || job.errors.length > 0) && (
+        <div className="card small col" style={{ gap: 4 }}>
+          {job.message && <div className="warn-text">{job.message}</div>}
+          {job.errors.length > 0 && <details><summary>{t('impErrors')}</summary><ul className="problems">{job.errors.map(e => <li key={e}>{e}</li>)}</ul></details>}
+        </div>
+      )}
       <div className="col" style={{ gap: 8 }}>
         <b>{t('backupSets')}</b>
         {sets.length === 0 && <div className="small muted">{t('empty')}</div>}

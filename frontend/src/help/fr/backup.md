@@ -37,7 +37,7 @@ Avant chaque sauvegarde, Docs relit chaque original et le compare à la somme de
 
 ## Restaurer
 
-- **Dans l’app :** « Restaurer » à côté d’un jeu ramène chaque document qui manque ici – mêmes identifiants, étiquettes, texte et état de corbeille. Rien n’est écrasé ni supprimé.
+- **Dans l’app :** « Restaurer » à côté d’un jeu ramène chaque document qui manque ici – mêmes identifiants, étiquettes, texte et état de corbeille. Rien n’est écrasé ni supprimé. Ce qu’une installation tout juste démarrée possède déjà (étiquettes, types de documents et types d’objets intégrés, le premier administrateur) est rattaché par son nom au lieu d’être doublé ; les lignes qui ne peuvent pas être restaurées sont listées après la restauration.
 - **Revenir entièrement à un état** (tout remplacer) : arrêtez Docs, videz le volume de données, puis `docker compose run --rm docs python -m app.backup restore /backups/<set>`. Avec SQLite, la copie de la base de données est utilisée ; avec PostgreSQL, tout est reconstruit à partir de `docs.json`. Pour un jeu différentiel, indiquez le jeu différentiel ; son jeu complet doit se trouver à côté.
 - **Ailleurs :** `docs.json` et `SPEC.md` décrivent tout ce dont un autre programme (ou une IA) a besoin pour reprendre les documents.
 

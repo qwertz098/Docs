@@ -37,7 +37,7 @@ Vor jeder Sicherung liest Docs jedes Original neu und vergleicht es mit der Prü
 
 ## Wiederherstellen
 
-- **In der App:** „Wiederherstellen“ neben einem Satz holt jedes Dokument zurück, das hier fehlt – mit denselben IDs, Schlagworten, Text und Papierkorb-Stand. Nichts wird überschrieben oder gelöscht.
+- **In der App:** „Wiederherstellen“ neben einem Satz holt jedes Dokument zurück, das hier fehlt – mit denselben IDs, Schlagworten, Text und Papierkorb-Stand. Nichts wird überschrieben oder gelöscht. Was eine neu gestartete Installation schon hat (eingebaute Schlagworte, Dokumenttypen und Objektarten, der erste Administrator), wird über den Namen zugeordnet statt verdoppelt; Zeilen, die sich nicht wiederherstellen lassen, stehen nach der Wiederherstellung in einer Liste.
 - **Ganz auf einen Stand zurück** (alles ersetzen): Docs stoppen, Daten-Volume leeren, dann `docker compose run --rm docs python -m app.backup restore /backups/<satz>`. Mit SQLite wird die Datenbankkopie genommen, mit PostgreSQL wird aus `docs.json` neu aufgebaut. Bei einem differenziellen Satz den differenziellen nennen; die Vollsicherung muss daneben liegen.
 - **Woanders hin:** `docs.json` und `SPEC.md` beschreiben alles, was ein anderes Programm (oder eine KI) zum Übernehmen braucht.
 

@@ -70,13 +70,14 @@ def _behaviour(space: str) -> dict:
                 "costs": masterdata.pool(s, space)["costs"]}
 
 
-def _secrets() -> dict:
+def _secrets(kept: tuple[str, ...] = ()) -> dict:
+    """`kept`: people the restoring installation had already (matched by login, they stay as they are there)."""
     from sqlalchemy import select
     from app import auth, db, inbox, models as m
     with db.SessionLocal() as s:
         return {"sessions": len(list(s.scalars(select(auth.AuthSession)))), "intake": s.get(m.Setting, "intake_codes") is not None,
                 "secret": bool(inbox.settings_of(s).get("secret")),
-                "since": all(u.sessions_valid_since is not None for u in s.scalars(select(auth.User)))}
+                "since": all(u.sessions_valid_since is not None for u in s.scalars(select(auth.User)) if u.login not in kept)}
 
 
 @pytest.mark.parametrize("path", ["database_copy", "docs_json"])
@@ -114,14 +115,17 @@ def test_backup_restore_round_trip_keeps_what_was_learned(client, people, tmp_pa
             from conftest import database_url
             url = database_url(tmp_path)  # PostgreSQL: the same database, wiped
         monkeypatch.setattr(settings, "database_url", url)
-        db.init(url)
+        from app.main import create_app
+        monkeypatch.setenv("DOCS_ADMIN_LOGIN", "me")  # a new server with sign-in, started once before the restore
+        monkeypatch.setenv("DOCS_ADMIN_PASSWORD", "new-server-admin-pw")
+        create_app(url, jobs=False)
         with db.SessionLocal() as s:
             res = importer.run(s, importer.DocsBackup(root), keep_ids=True)
             assert res.errors == [] and res.new == len(data["documents"]), res
     after = _behaviour(ids["space"])
     assert after == before
-    sec = _secrets()
-    assert sec["sessions"] == 0 and not sec["intake"] and not sec["secret"] and sec["since"]
+    sec = _secrets(kept=("me",) if path == "docs_json" else ())
+    assert sec["sessions"] == 0 and not sec["intake"] and not sec["secret"] and sec["since"], sec
     assert os.path.isdir(other / "files")
 
 

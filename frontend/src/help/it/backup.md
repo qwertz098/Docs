@@ -37,7 +37,7 @@ Prima di ogni backup Docs rilegge ogni originale e lo confronta con il checksum 
 
 ## Ripristino
 
-- **Nell'app:** "Ripristina" accanto a un set riporta ogni documento che qui manca – con gli stessi id, tag, testo e stato del cestino. Nulla viene sovrascritto o rimosso.
+- **Nell'app:** "Ripristina" accanto a un set riporta ogni documento che qui manca – con gli stessi id, tag, testo e stato del cestino. Nulla viene sovrascritto o rimosso. Ciò che un’installazione appena avviata ha già (tag, tipi di documento e tipi di oggetto integrati, il primo amministratore) viene abbinato per nome invece di essere duplicato; le righe che non si possono ripristinare vengono elencate dopo il ripristino.
 - **Tornare completamente a uno stato** (sostituire tutto): ferma Docs, svuota il volume dei dati, poi `docker compose run --rm docs python -m app.backup restore /backups/<set>`. Con SQLite viene usata la copia del database; con PostgreSQL tutto viene ricostruito da `docs.json`. Per un set differenziale indica il set differenziale; il suo set completo deve trovarsi accanto.
 - **Altrove:** `docs.json` e `SPEC.md` descrivono tutto ciò che serve a un altro programma (o a un'IA) per prendere in carico i documenti.
 

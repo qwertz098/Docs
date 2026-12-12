@@ -528,7 +528,9 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
   mailbox, source and AI passwords have to be entered again. Sessions, agent and device tokens, intake links,
   calendar feeds and secret mail-in addresses never come back as valid.
 - **Restore:** in Settings › Backup "Restore" brings back every missing document of a set (same ids, nothing
-  overwritten). Back to an older state completely: `docker compose run --rm docs python -m app.backup restore
+  overwritten); what the installation made on its first start (built-in tags, document types, object kinds, views,
+  workflow templates, the first administrator with a personal space) is matched by name, login or code instead of
+  doubled, and rows that cannot be restored are listed in the result. Back to an older state completely: `docker compose run --rm docs python -m app.backup restore
   /backups/<set>` into an empty data volume (SQLite: database copy; PostgreSQL: rebuilt from the set). Moving from
   SQLite to PostgreSQL, or from the desktop app to a server, is a backup set and a restore.
 - **Contracts and accounts removed (2026-12-12):** on the first start after this update the schema step 2 writes every
