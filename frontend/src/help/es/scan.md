@@ -18,12 +18,12 @@ Docs acepta todos los tipos de archivo que guarda: PDF, imágenes (también HEIC
 
 **App completa (*Compartir › Docs*):**
 
-- Los archivos compartidos se guardan primero en el móvil y luego Docs se abre con un breve diálogo: **título** (para un solo archivo), **etiquetas**, **espacio** (por defecto: la bandeja de tu espacio personal). *Enviar* envía con estos datos; *Enviar tal cual* o cerrar el diálogo envía sin ellos.
+- Los archivos compartidos se guardan primero en el móvil y luego Docs se abre con un breve diálogo: **título** (para un solo archivo), **etiquetas**, **espacio** (por defecto: la bandeja de tu espacio personal). *Enviar* envía con estos datos; *Enviar tal cual*, sin ellos. **Cerrar el diálogo (o *Más tarde*) no envía nada:** lo compartido se queda en **Escaneos en espera** como «Compartido – aún no enviado», con *Enviar* y *Eliminar*.
 - **Sin conexión** (VPN apagada, sin red): lo compartido espera en **Escaneos en espera** en la página [Escanear](/scan) y se sube en cuanto Docs vuelve a estar accesible. No se pierde nada.
 - **Sesión cerrada o caducada:** lo compartido también espera y se sube tras iniciar sesión, solo con la cuenta de la última persona que inició sesión en este móvil, nunca con otra. Si nadie había iniciado sesión, a la siguiente persona que lo haga se le pregunta si los archivos son suyos: *Sí, mío*, *No, no es mío* (se quedan para la siguiente persona) o *Eliminar*.
 - **Un texto o un enlace compartido** sin archivo (por ejemplo con *Compartir* del navegador) se convierte en una **nota**: un pequeño documento de texto con el texto y el enlace, que se puede buscar como cualquier documento. El texto que acompaña a archivos (por ejemplo el asunto de un correo) no se guarda; pon un título al documento en el diálogo.
 
-**App de entrada (*Compartir › Docs intake*):** el enlace de entrada personal instalado es un destino propio de compartir, útil fuera de casa cuando solo está abierto el puerto de entrada. Los archivos esperan en la app de entrada del móvil y se suben a tu espacio personal en cuanto hay conexión; allí no hay diálogo (ni etiquetas ni espacio). El texto compartido también se convierte en una nota.
+**App de entrada (*Compartir › Docs intake*):** el enlace de entrada personal instalado es un destino propio de compartir, útil fuera de casa cuando solo está abierto el puerto de entrada. Un breve diálogo nombra los archivos: *Enviar* los sube a tu espacio personal (en cuanto hay conexión; sin etiquetas ni espacio), *Eliminar* los quita del móvil; cerrar no envía nada: se quedan en **Escaneos en espera**, aún sin enviar, con *Enviar* y *Eliminar*. El texto compartido también se convierte en una nota.
 
 ### iPhone y iPad: tu propio atajo
 

@@ -836,7 +836,7 @@
   "grpWrongRecipientHint": "Retour dans la boîte commune ; Docs ne vous enverra plus de telles lettres automatiquement.",
   "grpReturnedToast": "« {0} » renvoyé dans la boîte commune",
   "shareInShared": "Partagé",
-  "shareInAsk": "Attend tes indications (titre, étiquettes, espace).",
+  "shareInAsk": "Partagé – pas encore envoyé.",
   "shareInUnclaimed": "Partagé alors que personne n’était connecté : sera envoyé dès que quelqu’un dit que c’est à lui.",
   "shareInSave": "Enregistrer le fichier",
   "shareInQueued": "Partagé – attend sur cet appareil et sera envoyé dès que Docs est joignable.",
@@ -848,9 +848,12 @@
   "shareInNote": "Note",
   "shareInSpace": "Espace",
   "shareInSpaceStack": "Pile (espace personnel)",
-  "shareInHint": "Tout est vérifié comme un envoi de fichier. Fermer envoie tel quel ; sans connexion, cela attend sur cet appareil.",
+  "shareInHint": "Tout est vérifié comme un envoi de fichier. Sans connexion, cela attend sur cet appareil. Fermer n’envoie rien : cela reste sous Numérisations en attente, pas encore envoyé.",
   "shareInAsIs": "Envoyer tel quel",
   "shareInSend": "Envoyer",
   "shareInLogin": "Tes fichiers partagés attendent sur cet appareil. Connecte-toi – ils seront alors envoyés sous ton compte.",
-  "shareInRefused": "{0, plural, one {# fichier partagé n’a pas été accepté.} other {# fichiers partagés n’ont pas été acceptés.}}"
+  "shareInRefused": "{0, plural, one {# fichier partagé n’a pas été accepté.} other {# fichiers partagés n’ont pas été acceptés.}}",
+  "shareInLater": "Plus tard",
+  "shareInKept": "Pas envoyé – cela attend sous Numérisations en attente.",
+  "shareInIntakeHint": "Arrive sur votre pile dans Docs et est vérifié comme tout envoi. Fermer n’envoie rien : cela reste sous Numérisations en attente, pas encore envoyé."
 }

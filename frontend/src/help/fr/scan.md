@@ -18,12 +18,12 @@ Docs accepte tous les types de fichiers qu’il range : PDF, images (aussi HEIC)
 
 **App complète (*Partager › Docs*) :**
 
-- Les fichiers partagés sont d’abord gardés sur le téléphone, puis Docs s’ouvre avec une courte boîte de dialogue : **titre** (pour un seul fichier), **étiquettes**, **espace** (par défaut : la pile de votre espace personnel). *Envoyer* envoie avec ces indications, *Envoyer tel quel* ou la fermeture de la boîte de dialogue envoie sans elles.
+- Les fichiers partagés sont d’abord gardés sur le téléphone, puis Docs s’ouvre avec une courte boîte de dialogue : **titre** (pour un seul fichier), **étiquettes**, **espace** (par défaut : la pile de votre espace personnel). *Envoyer* envoie avec ces indications, *Envoyer tel quel* sans elles. **Fermer la boîte de dialogue (ou *Plus tard*) n’envoie rien :** le partage reste sous **Numérisations en attente** comme « Partagé – pas encore envoyé », avec *Envoyer* et *Supprimer*.
 - **Sans connexion** (VPN coupé, pas de réseau) : le partage attend sous **Numérisations en attente** sur la page [Numériser](/scan) et part dès que Docs est de nouveau joignable. Rien n’est perdu.
 - **Déconnecté ou connexion expirée :** le partage attend aussi et part après la connexion – uniquement sous le compte de la dernière personne connectée sur ce téléphone, jamais sous un autre. Si personne n’était connecté, la prochaine personne qui se connecte est interrogée : *Oui, à moi*, *Non, pas à moi* (ils restent pour la personne suivante) ou *Supprimer*.
 - **Un texte ou un lien partagé** sans fichier (par exemple via *Partager* du navigateur) devient une **note** : un petit document texte avec le texte et le lien, consultable dans la recherche comme tout document. Le texte qui accompagne des fichiers (par exemple l’objet d’un mail) n’est pas rangé ; donnez plutôt un titre au document dans la boîte de dialogue.
 
-**App de dépôt (*Partager › Docs intake*) :** le lien de dépôt personnel installé est une cible de partage à part – pratique en déplacement quand seul le port de dépôt est ouvert. Les fichiers attendent dans l’app de dépôt sur le téléphone et partent dans votre espace personnel dès qu’il y a une connexion ; il n’y a pas de boîte de dialogue (ni étiquettes, ni espace). Un texte partagé y devient aussi une note.
+**App de dépôt (*Partager › Docs intake*) :** le lien de dépôt personnel installé est une cible de partage à part – pratique en déplacement quand seul le port de dépôt est ouvert. Une courte boîte de dialogue nomme les fichiers : *Envoyer* les envoie dans votre espace personnel (dès qu’il y a une connexion ; ni étiquettes, ni espace), *Supprimer* les retire du téléphone ; fermer n’envoie rien – ils restent sous **Numérisations en attente**, pas encore envoyés, avec *Envoyer* et *Supprimer*. Un texte partagé y devient aussi une note.
 
 ### iPhone et iPad : votre propre raccourci
 

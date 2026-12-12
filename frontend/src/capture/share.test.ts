@@ -78,10 +78,11 @@ describe('the service worker takes a share into the queue', () => {
     expect(sw.noteName('x'.repeat(100))).toBe(`${'x'.repeat(80)}.txt`)
   })
 
-  it('does not ask in the intake app (it sends as it is)', () => {
+  it('marks every share as not to be sent before the person says so', () => {
     const f = new FormData()
     f.append('files', new File(['x'], 'x.pdf', { type: 'application/pdf' }))
-    expect(sw.entries(f, { ask: false, now: 1, newId })[0].share?.ask).toBeUndefined()
+    expect(sw.entries(f, { ask: true, now: 1, newId })[0].share?.ask).toBe(true)
+    expect(shareSw).toMatch(/entries\(form, \{ owner: owner \|\| undefined, ask: true,/)  // in both apps
   })
 })
 
@@ -92,7 +93,8 @@ describe('who may send a share', () => {
     expect(q.sendable(shared({ owner: 'a' }), 'b', false)).toBe(false)
     expect(q.sendable(shared({ owner: 'a' }), null, false)).toBe(false)
     expect(q.sendable(shared(), 'a', false)).toBe(false)  // unclaimed: only after the question
-    expect(q.sendable(shared({}, { ask: true }), null, true)).toBe(true)  // intake app: one link, one person
+    expect(q.sendable(shared({}, { ask: true }), null, true)).toBe(false)  // intake app: also only after "Send"
+    expect(q.sendable(shared(), null, true)).toBe(true)  // intake app: one link, one person
   })
   it('offers an unclaimed share to whoever signs in, unless they said it is not theirs', () => {
     expect(q.claimable(shared(), 'a')).toBe(true)
@@ -102,11 +104,23 @@ describe('who may send a share', () => {
     expect(q.claimable(shared(), null)).toBe(false)
     expect(q.claimable({ ...shared(), share: undefined, pdf: new Blob(['%PDF']) }, 'a')).toBe(false)  // an old scan without owner is not offered
   })
-  it('asks only the owner about their shares', () => {
-    expect(q.asking(shared({ owner: 'a' }, { ask: true }), 'a')).toBe(true)
-    expect(q.asking(shared({ owner: 'a' }, { ask: true }), 'b')).toBe(false)
-    expect(q.asking(shared({ owner: 'a' }), 'a')).toBe(false)
-    expect(q.asking(shared({}, { ask: true }), 'a')).toBe(false)
+  it('asks only the owner about their shares, and not again once the dialog was closed', () => {
+    expect(q.asking(shared({ owner: 'a' }, { ask: true }), 'a', false)).toBe(true)
+    expect(q.asking(shared({ owner: 'a' }, { ask: true }), 'b', false)).toBe(false)
+    expect(q.asking(shared({ owner: 'a' }), 'a', false)).toBe(false)
+    expect(q.asking(shared({}, { ask: true }), 'a', false)).toBe(false)
+    expect(q.asking(shared({ owner: 'a' }, { ask: true, later: true }), 'a', false)).toBe(false)
+    expect(q.asking(shared({}, { ask: true }), null, true)).toBe(true)  // intake app
+  })
+  it('closing the dialog keeps a share unsent; only "Send" releases it', () => {
+    const kept = q.postpone(shared({ owner: 'a' }, { ask: true }))
+    expect(kept.share?.later).toBe(true)
+    expect(q.sendable(kept, 'a', false)).toBe(false)
+    expect(q.sendable(kept, null, true)).toBe(false)
+    const sent = q.release(kept, { title: 'Bill', tags: 'Tax' })
+    expect([sent.share?.ask, sent.share?.later, sent.title, sent.tags]).toEqual([false, false, 'Bill', 'Tax'])
+    expect(q.sendable(sent, 'a', false)).toBe(true)
+    expect(q.sendable(q.release(shared({}, { ask: true })), 'a', false)).toBe(false)  // unclaimed: still only after the question
   })
   it('shows unclaimed shares, not another person’s', () => {
     expect(q.visible(shared(), 'a', false)).toBe(true)

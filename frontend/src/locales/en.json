@@ -836,7 +836,7 @@
   "grpWrongRecipientHint": "Back to the shared inbox; Docs will no longer send such letters to you automatically.",
   "grpReturnedToast": "„{0}“ back to the shared inbox",
   "shareInShared": "Shared",
-  "shareInAsk": "Waits for your details (title, tags, space).",
+  "shareInAsk": "Shared – not sent yet.",
   "shareInUnclaimed": "Shared while nobody was signed in: goes up once someone says it is theirs.",
   "shareInSave": "Save file",
   "shareInQueued": "Shared – it waits on this device and goes up as soon as Docs can be reached.",
@@ -848,9 +848,12 @@
   "shareInNote": "Note",
   "shareInSpace": "Space",
   "shareInSpaceStack": "Stack (personal space)",
-  "shareInHint": "Everything is checked like an upload. Closing sends it as it is; without a connection it waits on this device.",
+  "shareInHint": "Everything is checked like an upload. Without a connection it waits on this device. Closing sends nothing: it stays under Waiting scans, not sent yet.",
   "shareInAsIs": "Send as it is",
   "shareInSend": "Send",
   "shareInLogin": "Your shared files wait on this device. Sign in – then they go up under your account.",
-  "shareInRefused": "{0, plural, one {# shared file was not accepted.} other {# shared files were not accepted.}}"
+  "shareInRefused": "{0, plural, one {# shared file was not accepted.} other {# shared files were not accepted.}}",
+  "shareInLater": "Later",
+  "shareInKept": "Not sent – it waits under Waiting scans.",
+  "shareInIntakeHint": "Goes onto your stack in Docs and is checked like any upload. Closing sends nothing: it stays under Waiting scans, not sent yet."
 }

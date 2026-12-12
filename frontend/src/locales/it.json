@@ -836,7 +836,7 @@
   "grpWrongRecipientHint": "Di nuovo nella posta comune; Docs non ti invierà più lettere simili automaticamente.",
   "grpReturnedToast": "«{0}» di nuovo nella posta comune",
   "shareInShared": "Condiviso",
-  "shareInAsk": "Attende i tuoi dati (titolo, etichette, spazio).",
+  "shareInAsk": "Condiviso – non ancora inviato.",
   "shareInUnclaimed": "Condiviso mentre nessuno era connesso: viene caricato quando qualcuno dice che è suo.",
   "shareInSave": "Salva file",
   "shareInQueued": "Condiviso – attende su questo dispositivo e viene caricato appena Docs è raggiungibile.",
@@ -848,9 +848,12 @@
   "shareInNote": "Nota",
   "shareInSpace": "Spazio",
   "shareInSpaceStack": "Pila (spazio personale)",
-  "shareInHint": "Tutto viene controllato come un caricamento. Chiudere invia così com’è; senza connessione attende su questo dispositivo.",
+  "shareInHint": "Tutto viene controllato come un caricamento. Senza connessione attende su questo dispositivo. Chiudere non invia nulla: resta in Scansioni in attesa, non ancora inviato.",
   "shareInAsIs": "Invia così",
   "shareInSend": "Invia",
   "shareInLogin": "I tuoi file condivisi attendono su questo dispositivo. Accedi: verranno caricati con il tuo account.",
-  "shareInRefused": "{0, plural, one {# file condiviso non è stato accettato.} other {# file condivisi non sono stati accettati.}}"
+  "shareInRefused": "{0, plural, one {# file condiviso non è stato accettato.} other {# file condivisi non sono stati accettati.}}",
+  "shareInLater": "Più tardi",
+  "shareInKept": "Non inviato – attende in Scansioni in attesa.",
+  "shareInIntakeHint": "Va nella tua pila in Docs e viene controllato come ogni caricamento. Chiudere non invia nulla: resta in Scansioni in attesa, non ancora inviato."
 }

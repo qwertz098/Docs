@@ -836,7 +836,7 @@
   "grpWrongRecipientHint": "De vuelta a la bandeja común; Docs ya no le enviará estas cartas automáticamente.",
   "grpReturnedToast": "«{0}» de vuelta a la bandeja común",
   "shareInShared": "Compartido",
-  "shareInAsk": "Espera tus datos (título, etiquetas, espacio).",
+  "shareInAsk": "Compartido – aún no enviado.",
   "shareInUnclaimed": "Compartido sin nadie con sesión iniciada: se sube cuando alguien diga que es suyo.",
   "shareInSave": "Guardar archivo",
   "shareInQueued": "Compartido: espera en este dispositivo y se sube en cuanto Docs esté accesible.",
@@ -848,9 +848,12 @@
   "shareInNote": "Nota",
   "shareInSpace": "Espacio",
   "shareInSpaceStack": "Pila (espacio personal)",
-  "shareInHint": "Todo se comprueba como una subida. Cerrar lo envía tal cual; sin conexión espera en este dispositivo.",
+  "shareInHint": "Todo se comprueba como una subida. Sin conexión espera en este dispositivo. Cerrar no envía nada: se queda en Escaneos en espera, aún sin enviar.",
   "shareInAsIs": "Enviar tal cual",
   "shareInSend": "Enviar",
   "shareInLogin": "Tus archivos compartidos esperan en este dispositivo. Inicia sesión y se subirán con tu cuenta.",
-  "shareInRefused": "{0, plural, one {# archivo compartido no fue aceptado.} other {# archivos compartidos no fueron aceptados.}}"
+  "shareInRefused": "{0, plural, one {# archivo compartido no fue aceptado.} other {# archivos compartidos no fueron aceptados.}}",
+  "shareInLater": "Más tarde",
+  "shareInKept": "No enviado: espera en Escaneos en espera.",
+  "shareInIntakeHint": "Va a tu bandeja en Docs y se comprueba como cualquier subida. Cerrar no envía nada: se queda en Escaneos en espera, aún sin enviar."
 }

@@ -18,12 +18,12 @@ Docs accepts every file type it stores: PDF, images (also HEIC), Office and Open
 
 **Full app (*Share › Docs*):**
 
-- The shared files are first kept on the phone, then Docs opens with a short dialog: **title** (for a single file), **tags**, **space** (default: the stack of your personal space). *Send* sends with these details, *Send as it is* or closing the dialog sends without them.
+- The shared files are first kept on the phone, then Docs opens with a short dialog: **title** (for a single file), **tags**, **space** (default: the stack of your personal space). *Send* sends with these details, *Send as it is* without them. **Closing the dialog (or *Later*) sends nothing:** the share stays under **Waiting scans** as "Shared – not sent yet", with *Send* and *Delete*.
 - **Without a connection** (VPN off, no network): the share waits under **Waiting scans** on the [Scan](/scan) page and goes up as soon as Docs can be reached again. Nothing is lost.
 - **Signed out or the sign-in has expired:** the share waits as well and goes up after you sign in – only under the account of the person last signed in on this phone, never under someone else's. If nobody was signed in, the next person who signs in is asked whether the shared files are theirs: *Yes, mine*, *No, not mine* (they stay for the next person) or *Delete*.
 - **Shared text or a link** without a file (for example from the browser's *Share*) becomes a **note**: a small text document with the text and the link, searchable like any document. Text that comes along with files (for example a mail subject) is not stored; give the document a title in the dialog instead.
 
-**Intake app (*Share › Docs intake*):** the installed personal intake link is a share target of its own – useful on the road when only the intake port is open. The files wait in the intake app on the phone and go up into your personal space as soon as there is a connection; there is no dialog (no tags, no space). Shared text becomes a note here too.
+**Intake app (*Share › Docs intake*):** the installed personal intake link is a share target of its own – useful on the road when only the intake port is open. A short dialog names the files: *Send* sends them into your personal space (as soon as there is a connection; no tags, no space), *Delete* removes them from the phone; closing sends nothing – they stay under **Waiting scans**, not sent yet, with *Send* and *Delete*. Shared text becomes a note here too.
 
 ### iPhone and iPad: your own shortcut
 

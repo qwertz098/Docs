@@ -836,7 +836,7 @@
   "grpWrongRecipientHint": "Zurück in den gemeinsamen Eingang; Docs schickt dir solche Briefe nicht mehr von selbst.",
   "grpReturnedToast": "„{0}“ zurück in den gemeinsamen Eingang",
   "shareInShared": "Geteilt",
-  "shareInAsk": "Wartet auf deine Angaben (Titel, Schlagworte, Bereich).",
+  "shareInAsk": "Geteilt – noch nicht gesendet.",
   "shareInUnclaimed": "Geteilt, als niemand angemeldet war: geht hoch, sobald jemand sagt, dass es seins ist.",
   "shareInSave": "Datei speichern",
   "shareInQueued": "Geteilt – wartet auf diesem Gerät und geht hoch, sobald Docs erreichbar ist.",
@@ -848,9 +848,12 @@
   "shareInNote": "Notiz",
   "shareInSpace": "Bereich",
   "shareInSpaceStack": "Stapel (persönlicher Bereich)",
-  "shareInHint": "Alles wird geprüft wie beim Hochladen. Schließen sendet es so, wie es ist; ohne Verbindung wartet es auf diesem Gerät.",
+  "shareInHint": "Alles wird geprüft wie beim Hochladen. Ohne Verbindung wartet es auf diesem Gerät. Schließen sendet nichts: es bleibt unter Wartende Scans, noch nicht gesendet.",
   "shareInAsIs": "So senden",
   "shareInSend": "Senden",
   "shareInLogin": "Deine geteilten Dateien warten auf diesem Gerät. Melde dich an – dann gehen sie unter deinem Konto hoch.",
-  "shareInRefused": "{0, plural, one {# geteilte Datei wurde nicht angenommen.} other {# geteilte Dateien wurden nicht angenommen.}}"
+  "shareInRefused": "{0, plural, one {# geteilte Datei wurde nicht angenommen.} other {# geteilte Dateien wurden nicht angenommen.}}",
+  "shareInLater": "Später",
+  "shareInKept": "Nicht gesendet – es wartet unter Wartende Scans.",
+  "shareInIntakeHint": "Kommt auf deinen Stapel in Docs und wird geprüft wie jedes Hochladen. Schließen sendet nichts: es bleibt unter Wartende Scans, noch nicht gesendet."
 }

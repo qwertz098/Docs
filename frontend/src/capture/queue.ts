@@ -6,9 +6,10 @@
 // Every waiting scan belongs to the person who made it (M5): it is sent only while that person is signed in, never
 // under someone else's account; signing out asks what to do with one's own waiting scans.
 // Shares from the phone's share menu wait here too (written by the service worker, public/share-sw.js): one entry per
-// file, with `share` set. In the app they first wait for the short share dialog (`ask`) and then go up the normal
-// upload path; a share made while nobody was known on this device has no owner and is offered to the next person who
-// signs in (`claimable`).
+// file, with `share` set. They go up only after the person said so in the short share dialog or in the list of
+// waiting scans (`ask` until then; closing the dialog keeps them unsent, `later`), then the normal upload path; a
+// share made while nobody was known on this device has no owner and is offered to the next person who signs in
+// (`claimable`).
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ApiError, NetworkError, send as httpSend } from '../lib/http'
 
@@ -16,9 +17,10 @@ export type Pending = {
   id: string; title: string; tags: string; keepMetadata: boolean; images: { name: string; blob: Blob }[]; created: number
   /** The scan as a PDF (not for shares). */
   pdf?: Blob
-  /** A shared file (or shared text/link as a note); `group`: the files of one share; `ask`: the share dialog has not
-   *  been answered yet; `declined`: people who said it is not theirs. */
-  share?: { name: string; type: string; blob: Blob; group: string; ask?: boolean; note?: boolean; declined?: string[] }
+  /** A shared file (or shared text/link as a note); `group`: the files of one share; `ask`: not sent until the person
+   *  says so; `later`: the dialog was closed (it waits in the list, the dialog does not come back); `declined`: people
+   *  who said it is not theirs. */
+  share?: { name: string; type: string; blob: Blob; group: string; ask?: boolean; later?: boolean; note?: boolean; declined?: string[] }
   /** Space chosen in the share dialog (none: the stack of one's personal space). */
   space?: string
   /** Why the last attempt failed (server detail), its status (0 = no answer), number of attempts. */
@@ -107,11 +109,15 @@ export const currentOwner = () => owner
 
 /** Waiting scans this device may send now: in the intake app all (one link, one person), in the app only the
  *  signed-in person's own. Scans without an owner (made before owners were recorded) are shown, not sent by themselves. */
-export const sendable = (p: Pending, who: string | null, intake = isIntake()) => intake || (!!who && p.owner === who && !p.share?.ask)
+export const sendable = (p: Pending, who: string | null, intake = isIntake()) => (intake || (!!who && p.owner === who)) && !p.share?.ask
 /** A share made while nobody was known on this device, that this person has not said is not theirs. */
 export const claimable = (p: Pending, who: string | null) => !!who && !!p.share && !p.owner && !p.share.declined?.includes(who)
-/** Own shares waiting for the share dialog. */
-export const asking = (p: Pending, who: string | null) => !!who && !!p.share?.ask && p.owner === who
+/** Shares waiting for the share dialog: in the app one's own, in the intake app all (one link, one person). */
+export const asking = (p: Pending, who: string | null, intake = isIntake()) => !!p.share?.ask && !p.share.later && (intake || (!!who && p.owner === who))
+/** "Send" for a share that waits unsent (the dialog or the list): from now on it goes up like any waiting scan. */
+export const release = (p: Pending, changes: Partial<Pending> = {}): Pending => ({ ...p, ...changes, ...(p.share ? { share: { ...p.share, ask: false, later: false } } : {}) })
+/** Closing the dialog: the share stays unsent in the list. */
+export const postpone = (p: Pending): Pending => (p.share ? { ...p, share: { ...p.share, later: true } } : p)
 /** Shown in "Waiting scans": the person's own and those without an owner. */
 export const visible = (p: Pending, who: string | null, intake = isIntake()) => intake || !p.owner || p.owner === who
 

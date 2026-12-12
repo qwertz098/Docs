@@ -1,6 +1,7 @@
 // End-to-end check of sharing from an Android phone (Chromium with an emulated Pixel 7, service workers on): a share
 // is simulated as the share menu does it – a navigating multipart POST to the manifest's share action from a page in
-// scope – for the full app and the intake app, online and offline, signed out and with nobody known on the device.
+// scope – for the full app and the intake app, online and offline, signed out and with nobody known on the device;
+// closing the share dialog sends nothing.
 //
 // Needs the built app (`npm run build`), Docs and the intake port running with it, and the pre-installed Playwright:
 //   Docs:   DOCS_AUTH=local DOCS_ADMIN_LOGIN=anna DOCS_ADMIN_PASSWORD=anna-secret-pw DOCS_INSECURE_COOKIE=1 DOCS_OCR=off \
@@ -146,6 +147,29 @@ try {
     await docByTitle(`share-offline-${run}`)
     await poll(async () => (await queued(page)).length === 0, 'queue empty after reconnect')
 
+    step('app: closing the dialog sends nothing; the share waits unsent until "Send" in Waiting scans')
+    {
+      const k = pdf(`share-kept-${run}`)
+      await share(page, '/share', { files: [k] })
+      await dlg.waitFor()
+      await page.keyboard.press('Escape')
+      await dlg.waitFor({ state: 'detached' })
+      await poll(async () => (await queued(page)).some(p => p.name === k.name && p.ask), 'kept unsent')
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))  // a flush must not take it
+      await new Promise(r => setTimeout(r, 1500))
+      assert.ok(!(await docs()).some(d => d.title === `share-kept-${run}`), 'not sent by closing')
+      await page.reload()
+      await page.waitForSelector('nav.bottom')
+      assert.equal(await dlg.count(), 0, 'the dialog does not come back')
+      await page.click('nav.bottom a.scan')
+      const item = page.locator('.waiting-list li', { hasText: k.name })
+      await item.getByText('Shared – not sent yet.').waitFor()
+      await shot(page, 'app-kept')
+      await item.getByRole('button', { name: 'Send', exact: true }).click()
+      await docByTitle(`share-kept-${run}`)
+      await page.click('nav.bottom a[href="/"]')
+    }
+
     step('app: shared text and link become a note')
     await share(page, '/share', { fields: { title: `Note ${run}`, text: `Parcel ${run} at the post office`, url: 'https://example.org/parcel' } })
     await dlg.waitFor()
@@ -218,9 +242,14 @@ try {
     assert.equal(manifest.share_target.action, `/i/${code}/share`)
 
     step('intake app online: queued by its service worker, sent by the page')
+    const idlg = page.locator('dialog.share-in')
     const f = pdf(`intake-online-${run}`)
     await share(page, `/i/${code}/share`, { files: [f] })
     await page.waitForURL(u => u.pathname === `/i/${code}`)
+    await idlg.waitFor()
+    assert.deepEqual((await queued(page)).map(p => [p.name, p.ask]), [[f.name, true]])
+    await shot(page, 'intake-dialog')
+    await idlg.getByRole('button', { name: 'Send', exact: true }).click()
     await docByTitle(`intake-online-${run}`)
     await poll(async () => (await queued(page)).length === 0, 'intake queue empty')
 
@@ -229,12 +258,27 @@ try {
     const g = pdf(`intake-offline-${run}`)
     await share(page, `/i/${code}/share`, { files: [g] })
     await page.waitForSelector('.intake')
-    await poll(async () => (await queued(page)).some(p => p.name === g.name), 'intake share waits offline')
+    await idlg.waitFor()
+    await idlg.getByRole('button', { name: 'Send', exact: true }).click()
+    await poll(async () => (await queued(page)).some(p => p.name === g.name && !p.ask), 'intake share waits offline')
     await shot(page, 'intake-offline')
     assert.ok(!(await docs()).some(d => d.title === `intake-offline-${run}`))
     await ctx.setOffline(false)
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
     await docByTitle(`intake-offline-${run}`)
+
+    step('intake app: closing sends nothing; Delete in Waiting scans removes it from the phone')
+    const k = pdf(`intake-kept-${run}`)
+    await share(page, `/i/${code}/share`, { files: [k] })
+    await idlg.waitFor()
+    await page.keyboard.press('Escape')
+    await idlg.waitFor({ state: 'detached' })
+    const item = page.locator('.waiting-list li', { hasText: k.name })
+    await item.getByText('Shared – not sent yet.').waitFor()
+    await item.getByRole('button', { name: 'Delete' }).click()
+    await page.locator('dialog.ask').getByRole('button', { name: 'Delete' }).click()
+    await poll(async () => (await queued(page)).length === 0, 'deleted from the phone')
+    assert.ok(!(await docs()).some(d => d.title === `intake-kept-${run}`), 'never sent')
     await ctx.close()
   }
 

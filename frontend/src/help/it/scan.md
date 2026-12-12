@@ -18,12 +18,12 @@ Docs accetta tutti i tipi di file che archivia: PDF, immagini (anche HEIC), file
 
 **App completa (*Condividi › Docs*):**
 
-- I file condivisi vengono prima trattenuti sul telefono, poi Docs si apre con una breve finestra: **titolo** (per un solo file), **etichette**, **spazio** (predefinito: la pila del tuo spazio personale). *Invia* invia con questi dati, *Invia così* o la chiusura della finestra invia senza.
+- I file condivisi vengono prima trattenuti sul telefono, poi Docs si apre con una breve finestra: **titolo** (per un solo file), **etichette**, **spazio** (predefinito: la pila del tuo spazio personale). *Invia* invia con questi dati, *Invia così* senza. **Chiudere la finestra (o *Più tardi*) non invia nulla:** la condivisione resta in **Scansioni in attesa** come "Condiviso – non ancora inviato", con *Invia* ed *Elimina*.
 - **Senza connessione** (VPN spenta, nessuna rete): la condivisione attende in **Scansioni in attesa** nella pagina [Scansiona](/scan) e viene caricata appena Docs è di nuovo raggiungibile. Non si perde nulla.
 - **Disconnesso o accesso scaduto:** la condivisione attende anch'essa e viene caricata dopo l'accesso, solo con l'account dell'ultima persona che ha effettuato l'accesso su questo telefono, mai con quello di altri. Se nessuno aveva effettuato l'accesso, alla prossima persona che accede viene chiesto se i file sono suoi: *Sì, mio*, *No, non è mio* (restano per la persona successiva) o *Elimina*.
 - **Un testo o un link condiviso** senza file (per esempio con *Condividi* del browser) diventa una **nota**: un piccolo documento di testo con il testo e il link, ricercabile come ogni documento. Il testo che accompagna dei file (per esempio l'oggetto di una email) non viene archiviato; dai piuttosto un titolo al documento nella finestra.
 
-**App di invio (*Condividi › Docs intake*):** il link di invio personale installato è una destinazione di condivisione a sé, utile fuori casa quando è aperta solo la porta di invio. I file attendono nell'app di invio sul telefono e vanno nel tuo spazio personale appena c'è connessione; lì non c'è finestra (né etichette né spazio). Anche qui il testo condiviso diventa una nota.
+**App di invio (*Condividi › Docs intake*):** il link di invio personale installato è una destinazione di condivisione a sé, utile fuori casa quando è aperta solo la porta di invio. Una breve finestra nomina i file: *Invia* li manda nel tuo spazio personale (appena c'è connessione; né etichette né spazio), *Elimina* li toglie dal telefono; chiudere non invia nulla – restano in **Scansioni in attesa**, non ancora inviati, con *Invia* ed *Elimina*. Anche qui il testo condiviso diventa una nota.
 
 ### iPhone e iPad: il tuo comando rapido
 

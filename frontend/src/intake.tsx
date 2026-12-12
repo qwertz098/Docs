@@ -3,7 +3,8 @@
 // back; the list of waiting scans shows what has not arrived and why. The intake port's small service worker
 // (/i/<code>/sw.js) keeps the page, so the link also opens without network (W10). It is also a target of the phone's
 // share menu: its service worker puts shared files into the same waiting queue and opens this page with ?shared=n
-// (public/share-sw.js); without the service worker the intake port takes the share and answers ?stored=n&refused=m.
+// (public/share-sw.js), where a short dialog asks Send / Delete (closing keeps them unsent in the list); without the
+// service worker the intake port takes the share and answers ?stored=n&refused=m.
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flush, setTarget } from './capture/queue'
@@ -11,6 +12,7 @@ import { http } from './lib/http'
 import { initI18n, t } from './i18n'
 import { CapturePage } from './pages/Capture'
 import { DialogHost } from './components/Dialog'
+import { IntakeShareIn } from './components/IntakeShareIn'
 import { Toasts } from './components/Toasts'
 import { toast, toastError } from './lib/toast'
 import './styles.css'
@@ -27,16 +29,11 @@ function Intake() {
     document.title = `${t('intakeApp')} · Docs`
     http.get<{ name?: string }>(`${base}/who`, undefined, { auth: false }).then(j => setWho(j.name ?? '')).catch(() => undefined)
     const q = new URLSearchParams(location.search)
-    const shared = Number(q.get('shared') ?? 0), stored = Number(q.get('stored') ?? 0), refused = Number(q.get('refused') ?? 0)
+    const stored = Number(q.get('stored') ?? 0), refused = Number(q.get('refused') ?? 0)
     if (q.size) history.replaceState(null, '', location.pathname)
     if (stored) toast(t('uploaded', stored))
     if (refused) toastError(t('shareInRefused', refused))
-    let first = !!shared
-    const up = () => flush().then(r => {
-      if (r.sent) toast(t('uploaded', r.sent))
-      else if (first && !r.failed) toast(t('shareInQueued'))
-      first = false
-    }).catch(() => undefined)
+    const up = () => flush().then(r => { if (r.sent) toast(t('uploaded', r.sent)) }).catch(() => undefined)
     up()
     window.addEventListener('online', up)
     return () => window.removeEventListener('online', up)
@@ -45,6 +42,7 @@ function Intake() {
     <div className="intake">
       <header className="top"><span className="brand">Docs · {t('intakeApp')}</span><span className="muted small">{who}</span></header>
       <main className="main" id="main"><CapturePage keepDefault={true} /><p className="small muted">{t('intakeHint')}</p></main>
+      <IntakeShareIn />
       <DialogHost />
       <Toasts />
     </div>

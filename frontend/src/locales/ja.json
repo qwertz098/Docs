@@ -836,7 +836,7 @@
   "grpWrongRecipientHint": "共有受信箱に戻します。Docs は今後このような手紙を自動であなたに送りません。",
   "grpReturnedToast": "「{0}」を共有受信箱に戻しました",
   "shareInShared": "共有",
-  "shareInAsk": "入力待ち（タイトル、タグ、スペース）。",
+  "shareInAsk": "共有済み – まだ送信していません。",
   "shareInUnclaimed": "誰もサインインしていない間に共有：誰かが自分のものと答えるとアップロードされます。",
   "shareInSave": "ファイルを保存",
   "shareInQueued": "共有しました。この端末で待機し、Docs に接続でき次第アップロードします。",
@@ -848,9 +848,12 @@
   "shareInNote": "メモ",
   "shareInSpace": "スペース",
   "shareInSpaceStack": "スタック（個人スペース）",
-  "shareInHint": "すべてアップロードと同じように検査されます。閉じるとそのまま送信します。接続がない場合はこの端末で待機します。",
+  "shareInHint": "すべてアップロードと同じように検査されます。接続がない場合はこの端末で待機します。閉じても何も送信されません: 「待機中のスキャン」に未送信のまま残ります。",
   "shareInAsIs": "そのまま送信",
   "shareInSend": "送信",
   "shareInLogin": "共有したファイルがこの端末で待機しています。サインインすると、あなたのアカウントでアップロードされます。",
-  "shareInRefused": "{0, plural, other {# 件の共有ファイルが受け付けられませんでした。}}"
+  "shareInRefused": "{0, plural, other {# 件の共有ファイルが受け付けられませんでした。}}",
+  "shareInLater": "後で",
+  "shareInKept": "送信していません – 「待機中のスキャン」で待機しています。",
+  "shareInIntakeHint": "Docs のスタックに入り、ほかのアップロードと同じように検査されます。閉じても何も送信されません: 「待機中のスキャン」に未送信のまま残ります。"
 }

@@ -19,10 +19,12 @@ First release.
 - **Sharing from the phone:** on Android (Chrome, Edge, Samsung Internet; Firefox cannot be a share target) the
   installed app takes every file type Docs stores (the list comes from the server's file check) plus shared text or
   links, which become a note. The service worker keeps each share in the waiting queue on the phone first, so nothing
-  is lost without network or with an expired sign-in; a short dialog asks for title, tags and space, closing it sends
-  as it is; the share goes the normal upload path and only under the account of the person last signed in on the
-  device – a share made while nobody was known is offered to the next person who signs in. The installed intake app
-  is a share target of its own (queue in the intake app, also when only the intake port is open); without a service
+  is lost without network or with an expired sign-in; nothing is sent before the person says so: a short dialog asks
+  for title, tags and space ("Send", "Send as it is"), closing it leaves the share unsent under "Waiting scans" with
+  Send and Delete; the share goes the normal upload path and only under the account of the person last signed in on
+  the device – a share made while nobody was known is offered to the next person who signs in. The installed intake
+  app is a share target of its own (queue in the intake app, also when only the intake port is open; its dialog names
+  the files with Send and Delete); without a service
   worker both servers take the share themselves (`/share`, `/i/<code>/share`, same limits and checks). The upload
   takes an optional title and tags. iPhone: a step-by-step guide in the help to build one's own shortcut with the
   personal intake link (no ready-made shortcut).

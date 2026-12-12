@@ -1,22 +1,21 @@
 // Shares from the phone's share menu (Android), taken into the waiting queue by the service worker (public/share-sw.js).
-// In the shell: a share made while nobody was known on this device is offered to the person who signs in, with a clear
-// question (theirs / not theirs / delete); then a short dialog asks for title, tags and space and sends. Closing the
-// dialog sends the share as it is. Without a connection it waits and goes up later, only under the owner's account.
-import { useEffect, useRef, useState } from 'react'
-import { asking, claimable, currentOwner, flush, pending, remove, update, type Pending } from '../capture/queue'
-import { fmtBytes, t } from '../i18n'
-import { changed } from '../lib/events'
+// Nothing is sent before the person says so. In the app: a share made while nobody was known on this device is
+// offered to the person who signs in, with a clear question (theirs / not theirs / delete); then a short dialog asks
+// for title, tags and space – "Send" or "Send as it is". Closing the dialog sends nothing: the share stays under
+// "Waiting scans" as not sent yet, with Send and Delete there. In the intake app the dialog only names the files
+// (components/IntakeShareIn.tsx: Send / Delete). Without a connection a sent share waits and goes up later, only under
+// the owner's account.
+import { useCallback, useState } from 'react'
+import { claimable, pending, release, remove, update, type Pending } from '../capture/queue'
+import { t } from '../i18n'
 import { useMe, type Me } from '../lib/session'
-import { toast, toastError } from '../lib/toast'
+import { keepShares, sendShares, useAsking } from '../lib/shares'
+import { toastError } from '../lib/toast'
 import { chooseDialog, Dialog } from './Dialog'
+import { SharedFiles } from './IntakeShareIn'
 
 /** Writable spaces besides the own personal one (that is the default: the stack). */
 const otherSpaces = (me: Me | null) => (me?.spaces ?? []).filter(s => (s.access === 'write' || s.access === 'owner') && !(s.kind === 'personal' && s.access === 'owner'))
-
-async function send() {
-  const r = await flush()
-  if (r.sent) { toast(t('uploaded', r.sent)); changed('docs', 'counts') } else if (!r.failed) toast(t('shareInQueued'))
-}
 
 /** Unclaimed shares: asked once per sign-in and session; a person alone without sign-in takes them without a question. */
 const asked = new Set<string>()
@@ -36,26 +35,10 @@ async function offer(list: Pending[], me: Me) {
 
 export function ShareIn() {
   const me = useMe()
-  const [open, setOpen] = useState<Pending[]>([])
-  const busy = useRef(false)
-  useEffect(() => {
-    const look = async () => {
-      if (busy.current) return
-      busy.current = true
-      try {
-        const all = await pending()
-        if (me) await offer(all.filter(p => claimable(p, me.id)), me)
-        const who = me?.id ?? currentOwner()
-        const mine = (await pending()).filter(p => asking(p, who))
-        setOpen(o => (o.length ? o : mine))
-      } catch { /* no IndexedDB: nothing was shared into it */ } finally { busy.current = false }
-    }
-    look()
-    window.addEventListener('docs:queue', look)
-    return () => window.removeEventListener('docs:queue', look)
-  }, [me])
+  const claim = useCallback(async () => { if (me) await offer((await pending()).filter(p => claimable(p, me.id)), me) }, [me])
+  const [open, done] = useAsking(me?.id ?? null, claim)
   if (!open.length) return null
-  return <ShareDialog key={open.map(p => p.id).join()} items={open} me={me} onDone={() => setOpen([])} />
+  return <ShareDialog key={open.map(p => p.id).join()} items={open} me={me} onDone={done} />
 }
 
 function ShareDialog({ items, me, onDone }: { items: Pending[]; me: Me | null; onDone: () => void }) {
@@ -64,24 +47,21 @@ function ShareDialog({ items, me, onDone }: { items: Pending[]; me: Me | null; o
   const [tags, setTags] = useState('')
   const [space, setSpace] = useState('')
   const spaces = otherSpaces(me)
-  const finish = async (edit: boolean) => {
+  const finish = async (how: 'details' | 'asis' | 'later') => {
     try {
+      if (how === 'later') { await keepShares(items); onDone(); return }
       for (const p of items) {
-        if (!p.share) continue
-        const keep = edit ? { title: one ? title.trim() : p.title, tags: tags.trim(), space: space || undefined } : {}
-        await update({ ...p, ...keep, share: { ...p.share, ask: false } })
+        await update(release(p, how === 'details' ? { title: one ? title.trim() : p.title, tags: tags.trim(), space: space || undefined } : {}))
       }
       onDone()
-      await send()
+      await sendShares()
     } catch (e) { onDone(); toastError(e) }
   }
   return (
-    <Dialog labelledBy="share-in-title" onClose={() => { finish(false) }} className="share-in">
-      <form className="col" style={{ gap: 10 }} onSubmit={e => { e.preventDefault(); finish(true) }}>
+    <Dialog labelledBy="share-in-title" onClose={() => { finish('later') }} className="share-in">
+      <form className="col" style={{ gap: 10 }} onSubmit={e => { e.preventDefault(); finish('details') }}>
         <h2 id="share-in-title" style={{ margin: 0 }}>{t('shareInTitle', items.length)}</h2>
-        <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>
-          {items.map(p => <li key={p.id} className="ellipsis">{p.share?.note ? `${t('shareInNote')}: ` : ''}{p.share?.name} · {fmtBytes(p.share?.blob.size ?? 0)}</li>)}
-        </ul>
+        <SharedFiles items={items} />
         {one && <label className="f">{t('title')}<input className="field" value={title} onChange={e => setTitle(e.target.value)} /></label>}
         <label className="f">{t('tags')}<input className="field" value={tags} placeholder={t('tagsExample')} onChange={e => setTags(e.target.value)} /></label>
         {spaces.length > 0 && (
@@ -94,7 +74,8 @@ function ShareDialog({ items, me, onDone }: { items: Pending[]; me: Me | null; o
         )}
         <p className="small muted" style={{ margin: 0 }}>{t('shareInHint')}</p>
         <div className="row dlg-actions">
-          <button type="button" className="btn ghost" onClick={() => { finish(false) }}>{t('shareInAsIs')}</button>
+          <button type="button" className="btn ghost" onClick={() => { finish('later') }}>{t('shareInLater')}</button>
+          <button type="button" className="btn" onClick={() => { finish('asis') }}>{t('shareInAsIs')}</button>
           <button className="btn primary">{t('shareInSend')}</button>
         </div>
       </form>

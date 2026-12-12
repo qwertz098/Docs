@@ -18,12 +18,12 @@ Docs nimmt jede Dateiart, die es ablegt: PDF, Bilder (auch HEIC), Office- und Op
 
 **Volle App (*Teilen › Docs*):**
 
-- Die geteilten Dateien werden zuerst auf dem Telefon festgehalten, dann öffnet sich Docs mit einem kurzen Dialog: **Titel** (bei einer einzelnen Datei), **Schlagworte**, **Bereich** (Voreinstellung: der Stapel deines persönlichen Bereichs). *Senden* schickt mit diesen Angaben, *So senden* oder Schließen des Dialogs schickt ohne sie.
+- Die geteilten Dateien werden zuerst auf dem Telefon festgehalten, dann öffnet sich Docs mit einem kurzen Dialog: **Titel** (bei einer einzelnen Datei), **Schlagworte**, **Bereich** (Voreinstellung: der Stapel deines persönlichen Bereichs). *Senden* schickt mit diesen Angaben, *So senden* ohne sie. **Schließen des Dialogs (oder *Später*) sendet nichts:** das Geteilte bleibt unter **Wartende Scans** als „Geteilt – noch nicht gesendet“, mit *Senden* und *Löschen*.
 - **Ohne Verbindung** (VPN aus, kein Netz): das Geteilte wartet unter **Wartende Scans** auf der Seite [Scannen](/scan) und geht hoch, sobald Docs wieder erreichbar ist. Nichts geht verloren.
 - **Abgemeldet oder Anmeldung abgelaufen:** das Geteilte wartet ebenso und geht nach der Anmeldung hoch – nur unter dem Konto der Person, die zuletzt auf diesem Telefon angemeldet war, nie unter einem fremden. War niemand angemeldet, wird die nächste Person, die sich anmeldet, gefragt, ob die geteilten Dateien ihre sind: *Ja, meine*, *Nein, nicht meine* (sie bleiben für die nächste Person) oder *Löschen*.
 - **Geteilter Text oder ein Link** ohne Datei (z. B. über *Teilen* im Browser) wird eine **Notiz**: ein kleines Textdokument mit Text und Link, durchsuchbar wie jedes Dokument. Text, der mit Dateien mitkommt (z. B. ein Mail-Betreff), wird nicht abgelegt; gib dem Dokument stattdessen im Dialog einen Titel.
 
-**Einwurf-App (*Teilen › Docs Einwurf*):** der installierte persönliche Einwurf-Link ist ein eigenes Teilen-Ziel – praktisch unterwegs, wenn nur der Einwurf-Port offen ist. Die Dateien warten in der Einwurf-App auf dem Telefon und gehen in deinen persönlichen Bereich, sobald Verbindung besteht; einen Dialog gibt es dort nicht (keine Schlagworte, kein Bereich). Geteilter Text wird auch hier eine Notiz.
+**Einwurf-App (*Teilen › Docs Einwurf*):** der installierte persönliche Einwurf-Link ist ein eigenes Teilen-Ziel – praktisch unterwegs, wenn nur der Einwurf-Port offen ist. Ein kurzer Dialog nennt die Dateien: *Senden* schickt sie in deinen persönlichen Bereich (sobald Verbindung besteht; keine Schlagworte, kein Bereich), *Löschen* entfernt sie vom Telefon; Schließen sendet nichts – sie bleiben unter **Wartende Scans**, noch nicht gesendet, mit *Senden* und *Löschen*. Geteilter Text wird auch hier eine Notiz.
 
 ### iPhone und iPad: dein eigener Kurzbefehl
 
