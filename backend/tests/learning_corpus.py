@@ -1,4 +1,4 @@
-"""A small synthetic corpus for the learning tests (no real people, firms or addresses): letters and invoices from eight
+"""A small synthetic corpus for the learning tests (no real people, firms or addresses): letters and invoices from ten
 senders to four recipients (two people, an entity and an entity shared with a group), German and English, in fixed
 variants. Deterministic: the same call always gives the same texts."""
 from dataclasses import dataclass, field
@@ -49,6 +49,15 @@ SENDERS = [
            ("Bescheid über Einkommensteuer und Solidaritätszuschlag für das Jahr 202{n}.", "Steuernummer 123/456/{n}789 Veranlagung.",
             "Die Erstattung von {a} Euro wird überwiesen.", "Rechtsbehelfsbelehrung Einspruch innerhalb eines Monats"),
            "Steuer-Unterlagen", "Steuerbehoerde", "tax"),
+    # payment reminder and credit note (built-in types since 2026-12-12): the rules know them from the subject line
+    Sender("gasversorgung", ("Gasversorgung Talblick GmbH", "Brunnenweg 5", "34568 Talblick"), "2. Mahnung zur Rechnung GT-{n}",
+           ("Leider ist unsere Rechnung GT-{n} über {a} Euro noch nicht beglichen.", "Wir berechnen eine Mahngebühr von 5 Euro.",
+            "Bitte zahlen Sie innerhalb von sieben Tagen auf das bekannte Konto.", "Zählpunkt Gasanschluss Heizperiode Brennwert"),
+           "Haushalt-Gas", "Gasversorger", "reminder"),
+    Sender("bluebell", ("Bluebell Outdoor Ltd", "3 Meadow Row", "Leeds LS1 2AB"), "Credit note BO-{n}",
+           ("We have credited {a} GBP for the returned tent and sleeping bag.", "Original order BO-{n}61, returned by courier.",
+            "The amount will be refunded to your card within five days.", "Camping gear rucksack hiking boots"),
+           "Freizeit", "Outdoorladen", "credit_note", True),
 ]
 CUSTOM_TYPES = {"abschlag": "Abschlag", "utility_bill": "Utility bill", "kontoauszug": "Kontoauszug"}
 
