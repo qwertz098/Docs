@@ -32,8 +32,9 @@ More detail, loaded only when needed (read the file next to this one, or – wit
 3. **Read before you write.** Get the document (`document_get`) or object (`object_get`) right before changing it,
    and change only what the person asked for.
 4. **Show, then change.** Before any change tell the person what will change (document, field, old → new). For more
-   than a handful of documents, or anything that teaches Docs (section 6), get an explicit yes first and work in
-   small batches (about 10), checking the result of each.
+   than a handful of documents, or anything that teaches Docs (section 6), get an explicit yes first – and use
+   `document_batch` instead of a loop (section 5a): `dry_run` first, show its counts and skipped documents, then run
+   the `preview_id`.
 5. **Never delete on your own.** `document_delete` and every other `propose` tool only record a proposal (section 3);
    propose deleting, moving, merging or sharing only when the person asked for exactly that. A confirmed delete
    moves the document to the trash, which is emptied for good after 30 days.
@@ -76,7 +77,7 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
 | Kind | Over MCP (any token) | Examples |
 |---|---|---|
 | `read` | runs | `document_list`, `document_get`, `ask`, `object_get` |
-| `write` | **runs directly** with the person's rights, logged as "agent for <login>" | `document_update`, `document_tag`, `document_set_text`, `tag_create`, `object_save`, `object_cost_save` |
+| `write` | **runs directly** with the person's rights, logged as "agent for <login>" | `document_update`, `document_tag`, `document_batch`, `document_set_text`, `tag_create`, `object_save`, `object_cost_save` |
 | `propose` | recorded as a **proposal**; nothing changes until a person confirms it in Docs | `document_delete`, `document_move`, `tag_merge`, `space_member`, `reminder_save`, `reply_save`, `shared_inbox_assign`, `learned_forget`, `workflow_save`, `document_retention` |
 | people only | refused: 403, `code: "people_only"` | `proposal_decide`, `account_password`, `import_start`, `backup_restore`, `ai_save`, `inbox_save` |
 
@@ -124,6 +125,23 @@ named `keys` (e.g. `["doc_type", "doc_date"]`, `tag:<name>` for one tag) or set 
 - **Dates and amount**: `doc_date`, `due_date`, `amount`, `currency` (ISO 4217 code such as `EUR`, `CHF`, never a
   symbol). Clear a field with `clear`, not with an empty value.
 
+### 5a. Many documents: `document_batch`
+
+- Never loop over single tools for a group. `document_batch` takes `ids`, or the `filter` that `document_list` takes
+  (all pages, at most 5000, else 400 `batch_too_large`), and `actions` in order: `tag` (`add`, `remove`), `doc_type`
+  / `correspondent` (`value`, `''` clears), `object` (`object_id`; only documents of the object's space), `move`
+  (`space_id`), `retention` (`destroy_after`, only later), `reread`, `delete`.
+- **Preview first:** `dry_run: true` answers `total`, `change`, `same`, `skip`, `reasons` (`no_right`, `not_found`,
+  `retention_shorten`, `in_trash`, …), `per_action`, the documents, `not_undoable` (a re-read)
+  and `for_agents` (`propose`: running it records one proposal). Tell the person ("37 documents, 3 without the right
+  to change them"), then run with `preview_id` only – it changes exactly the previewed documents (kept two hours,
+  then 409 `preview_gone`).
+- A document one action refuses is skipped whole, with its reason; the others run. More than 200 run in the
+  background: `document_batch_status` until `status` is `done`.
+- With `delete` or `move` the whole batch becomes **one proposal**; a person confirms it once. `document_batch_undo`
+  (`dry_run` first) puts back what the batch changed on documents nobody changed since.
+- `workflow_apply_existing` applies a workflow to the documents already there, with the same preview, run and undo.
+
 Pitfalls the rules fall into (details and more in `references/classification.md`): a payment reminder or a credit
 note gets no type suggestion (Docs has no type for them – ask the person); an amount written `1,234` or `1.234`
 (no decimals) is read as 1234; the rules know EUR, CHF, USD and GBP only; the first date in the text becomes
@@ -139,8 +157,11 @@ note gets no type suggestion (Docs has no type for them – ask the person); an 
   `shared_inbox_assign` and `shared_inbox_return` (wrong recipient, unlearns) are proposals for you.
 - **Cost categories** of objects learn from confirmed costs; a document counts once, also when it belongs to two
   objects; trashed documents teach nothing.
+- **A batch is one decision:** `document_batch` teaches only from its first document per space (a tag, type or
+  correspondent it set) and counts a recipient's way of writing once, so one batch never makes a recipient sure. One
+  by one, every document teaches – another reason not to loop.
 - So: confirm with the person before tagging, typing or assigning more than a few documents the same way; never
-  "try" a tag; undo a mistake at once (`document_tag` with `remove`). `learned_list` shows what was learned per
+  "try" a tag; undo a mistake at once (`document_batch_undo`, or `document_tag` with `remove`). `learned_list` shows what was learned per
   space; `learned_forget` and `learned_reset` are proposals.
 
 ## 7. Reminders and replies
@@ -200,6 +221,7 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 404 `not_found`, `object_not_found` | does not exist **or** not readable for this person | do not guess other ids |
 | 409 (e.g. `asn_taken`, `no_iban`, `not_euro`, "already stored") | conflict with the current state | read again, report |
 | 409 `retention_shorten` | the destroy date only moves later with `document_update` | if the person wants it earlier or gone: propose `document_retention` with a reason |
+| 400 `batch_too_large`, 409 `preview_gone`, `already_undone` | a batch over 5000 documents; a preview older than two hours or run; an undo done | narrow the filter; preview again; nothing to do |
 | 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete` | invalid value | fix the value, never round it away |
 | 202 `quarantined` | a file was held by the security check | tell the person; an administrator decides |
 | 422 `bank_file_unreadable`, `no_page` | the file cannot be read that way | report; do not retry blindly |

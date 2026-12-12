@@ -59,6 +59,18 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_restore` | write | – | Restore a document from the trash |
 | `document_move` | propose | – | Move a document to another space (needs write access to both; agents: proposal only) |
 
+## Many documents at once
+
+One command for a group instead of a loop: the same checks and rights per document, one group in the history, one
+undo, one proposal for an agent's batch that deletes or moves, and it teaches Docs as one decision.
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `document_batch` | write | – | Tags, type, correspondent, object, move, retention (only later), read again, delete for many documents by `ids`, a `document_list` `filter` or a `preview_id`; `dry_run` first. With `delete` or `move`: one proposal for the whole group |
+| `document_batch_status` | read | – | One batch: progress (`done` of `total`, large batches run in the background) and the result per document |
+| `document_batch_list` | read | – | My recent batches, newest first |
+| `document_batch_undo` | write | – | Undo a batch on every document not changed since (`dry_run` first); undoing a move or a destroy date is a proposal for agents |
+
 ## Master data (tags, correspondents, document types)
 
 | Tool | Kind | Limits | What |
@@ -155,6 +167,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `workflow_list` | read | – | Workflows (trigger, conditions, actions) |
 | `workflow_save` | propose | – | Create or change a workflow |
 | `workflow_delete` | propose | – | Delete a workflow |
+| `workflow_apply_existing` | write | – | Apply a workflow to the documents already there that meet its conditions: `dry_run`, then `preview_id`; undo with `document_batch_undo`; notify steps only set their task tag |
 
 ## This skill
 
