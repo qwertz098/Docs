@@ -23,3 +23,7 @@ Su dirección para cartas se indica por espacio en [Ajustes › General](/settin
 - **IA:** Docs usa la IA de la tarea *Respuestas a cartas* (Ajustes › IA; sin ajustes propios, la de las sugerencias). Sin IA, el borrador sale de plantillas con los datos encontrados.
 - Una IA **fuera de su red** solo se usa si un administrador la confirmó en Ajustes › IA, y entonces Docs vuelve a preguntar en cada carta antes de enviar su texto.
 - Solo pueden responder quienes pueden leer la carta **y** escribir en su espacio. Los agentes pueden preparar y redactar respuestas; archivarlas es una propuesta que confirma una persona.
+
+## Espacios
+
+Cada documento está en un espacio. La página del documento lo muestra; si puede escribir en más de un espacio, elija otro allí para mover el documento. **Guardar documentos nuevos en** (Documentos y Escanear) fija adónde van las subidas, los escaneos y lo compartido; este dispositivo lo recuerda. **Filtros › Espacios** muestra los documentos de un espacio. Con acceso de solo lectura, la página muestra el documento sin formulario y sin los botones que lo cambian.

@@ -12,11 +12,12 @@ import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { canSignOut, chooseLang, loadMe, managesPasswords, proxyMode, useMe, viaSession, type Space } from '../lib/session'
 import { signOut } from '../lib/signout'
 import { useUnsaved } from '../lib/unsaved'
-import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
+import { toast, toastError, useHidden } from '../lib/toast'
 import { fmtDate, getLang, LANGUAGES, languageName, t, tMaybe, type Key } from '../i18n'
 import { DesktopDevices } from './Devices'
 import { FilingPage } from './Filing'
 import { GroupsSettings } from './Groups'
+import { LearnedPage } from './Learned'
 import { RemindersPage } from './Reminders'
 import { SourcesPage } from './Sources'
 import { WorkflowsPage } from './Workflows'
@@ -28,11 +29,11 @@ const QuarantinePage = lazy(() => import('./Quarantine').then(m => ({ default: m
 const BankCodes = lazy(() => import('./Accounts').then(m => ({ default: m.BankCodes })))
 const OcrLanguages = lazy(() => import('./OcrLanguages').then(m => ({ default: m.OcrLanguages })))
 
-const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders']]
+const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['learned', 'rv3Learned']]
 // Only for the administrator role.
 const ADMIN_TABS: [string, Key][] = [['people', 'people'], ['ai', 'ai'], ['backup', 'backups'], ['import', 'importNav'], ['quarantine', 'quarantine'], ['bank-codes', 'bankCodes'], ['ocr-languages', 'ocrLangNav']]
 // The help topic that explains each tab (General has one "?" per section instead).
-const HELP: Record<string, string> = { sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', people: 'people', ai: 'ai', backup: 'backup', import: 'import', quarantine: 'security', 'bank-codes': 'accounts', 'ocr-languages': 'languages' }
+const HELP: Record<string, string> = { learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', people: 'people', ai: 'ai', backup: 'backup', import: 'import', quarantine: 'security', 'bank-codes': 'accounts', 'ocr-languages': 'languages' }
 
 export function SettingsPage() {
   const { tab = '' } = useParams()
@@ -56,6 +57,7 @@ export function SettingsPage() {
                 : tab === 'workflows' ? <WorkflowsPage />
                   : tab === 'reminders' ? <RemindersPage />
                     : tab === 'sources' ? <SourcesPage mailAllowed={true} />
+                      : tab === 'learned' ? <LearnedPage />
                       : tab === 'ai' ? <AiPage /> : <GeneralSettings />
   return (
     <section className="col" style={{ gap: 18, maxWidth: 1100 }}>
@@ -102,9 +104,9 @@ function PeopleSettings() {
       </>}</Load>
       {!external && (
         <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveUser({ name: nu.name, login: nu.login, password: nu.password || undefined, admin_password: nu.password ? nu.admin_password : undefined, email: nu.email || undefined }); setNu({ name: '', login: '', password: '', email: '', admin_password: '' }); users.reload() }, t('saved')) }}>
-          <input className="field" style={{ width: 160 }} placeholder={t('name')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} aria-label={t('name')} />
-          <input className="field" style={{ width: 140 }} placeholder={t('user')} value={nu.login} onChange={e => setNu({ ...nu, login: e.target.value })} aria-label={t('user')} />
-          <input className="field" style={{ width: 200 }} type="email" required={authelia} placeholder={authelia ? `${t('email')} *` : t('email')} title={authelia ? t('rvEmailForAuthelia') : undefined} value={nu.email} onChange={e => setNu({ ...nu, email: e.target.value })} aria-label={t('email')} />
+          <input className="field" style={{ width: 160 }} autoComplete="off" placeholder={t('name')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} aria-label={t('name')} />
+          <input className="field" style={{ width: 140 }} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={t('user')} value={nu.login} onChange={e => setNu({ ...nu, login: e.target.value })} aria-label={t('user')} />
+          <input className="field" style={{ width: 200 }} type="email" autoComplete="off" required={authelia} placeholder={authelia ? `${t('email')} *` : t('email')} title={authelia ? t('rvEmailForAuthelia') : undefined} value={nu.email} onChange={e => setNu({ ...nu, email: e.target.value })} aria-label={t('email')} />
           {managed && <input className="field" style={{ width: 180 }} type="password" autoComplete="new-password" placeholder={t('passwordOneTimeNew')} title={t('passwordOneTimeNew')} value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} aria-label={t('password')} />}
           {managed && nu.password && <input className="field" style={{ width: 180 }} type="password" autoComplete="current-password" placeholder={t('yourPassword')} title={t('rvAdminPasswordHint')} value={nu.admin_password} onChange={e => setNu({ ...nu, admin_password: e.target.value })} aria-label={t('yourPassword')} />}
           <button className="btn" disabled={busy || !nu.name || !nu.login || (authelia && !nu.email) || (!!nu.password && !nu.admin_password)}>{t('create')}</button>
@@ -259,8 +261,11 @@ function GeneralSettings() {
             <div className="row small">
               {s.members.filter(mm => !hidden.has(`${s.id}:${mm.user_id}`)).map(mm => (
                 <span key={mm.user_id} className="chip">{mm.name}: {tMaybe(`acc_${mm.access}`) ?? mm.access}
-                  <button className="x" aria-label={t('removeMember', mm.name, s.name)} title={t('remove')}
-                    onClick={() => afterUndo(t('memberRemovedToast', mm.name, s.name), `${s.id}:${mm.user_id}`, async () => { await http.post(`/spaces/${s.id}/members`, { user_id: mm.user_id, access: 'none' }); reloadMe() })}>×</button>
+                  {(s.kind === 'personal' ? s.access === 'owner' : s.access === 'write' || me.is_admin) && <button className="x" aria-label={t('removeMember', mm.name, s.name)} title={t('remove')}
+                    onClick={() => run(async () => {  // the right ends at once; undo gives it back
+                      await http.post(`/spaces/${s.id}/members`, { user_id: mm.user_id, access: 'none' }); reloadMe()
+                      toast(t('memberRemovedToast', mm.name, s.name), () => { http.post(`/spaces/${s.id}/members`, { user_id: mm.user_id, access: mm.access }).then(reloadMe).catch(toastError) })
+                    })}>×</button>}
                 </span>
               ))}
               {(s.access === 'owner' || s.access === 'write' || me.is_admin) && s.kind !== 'inbox' && (users.data ?? []).length > 0 && (
@@ -320,7 +325,10 @@ function SpaceGroups({ space, groups, mayShare, onChange }: { space: Space; grou
       {have.map(g => (
         <span key={g.group_id} className="chip">{t('grpChip', g.name)}: {tMaybe(`acc_${g.access}`) ?? g.access}
           {mayShare && <button className="x" aria-label={t('grpRemoveSpace', space.name, g.name)} title={t('remove')}
-            onClick={() => afterUndo(t('grpSpaceRemovedToast', space.name, g.name), `sg:${space.id}:${g.group_id}`, async () => { await api.spaceGroup(space.id, g.group_id, 'none'); onChange() })}>×</button>}
+            onClick={() => run(async () => {
+              await api.spaceGroup(space.id, g.group_id, 'none'); onChange()
+              toast(t('grpSpaceRemovedToast', space.name, g.name), () => { api.spaceGroup(space.id, g.group_id, g.access as 'read' | 'write').then(onChange).catch(toastError) })
+            })}>×</button>}
         </span>
       ))}
       {mayShare && groups.length > 0 && (

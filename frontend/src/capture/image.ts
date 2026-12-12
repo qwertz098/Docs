@@ -55,21 +55,37 @@ function getWorker(): Worker | null {
 
 type Request = WorkerRequest extends infer R ? R extends WorkerRequest ? Omit<R, 'id'> : never : never
 
-/** Send to the worker; null when there is none or it failed (the caller then works on the main thread). */
-async function ask(msg: Request, transfer: Transferable[]): Promise<WorkerReply | null> {
+/** How long a page may take in the worker before the scan gives up on it and works on the main thread (third review
+ *  M7: a worker that never answers – crashed without an error event, killed by the browser – must not hang the scan). */
+export const WORKER_TIMEOUT_MS = { quad: 8000, render: 30000 }
+
+/** A promise that rejects after `ms`. */
+export function withTimeout<T>(p: Promise<T>, ms: number, what = 'worker'): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} did not answer within ${ms} ms`)), ms) })
+  return Promise.race([p, late]).finally(() => clearTimeout(timer))
+}
+
+/** Tests: put a fake worker in place (null: none). */
+export function setWorkerForTests(w: Worker | null | undefined) { worker = w; pending.clear() }
+
+/** Send to the worker; null when there is none, it failed or it did not answer in time (the caller then works on the
+ *  main thread; a silent worker is dropped for the rest of the session). */
+export async function ask(msg: Request, transfer: Transferable[]): Promise<WorkerReply | null> {
   const w = getWorker()
   if (!w) return null
   const id = ++nextId
   try {
-    const reply = await new Promise<WorkerReply>((resolve, reject) => {
+    const reply = await withTimeout(new Promise<WorkerReply>((resolve, reject) => {
       pending.set(id, { resolve, reject })
       w.postMessage({ ...msg, id }, transfer)
-    })
+    }), WORKER_TIMEOUT_MS[msg.op === 'quad' ? 'quad' : 'render'], 'scan worker')
     if (!reply.ok) throw new Error(reply.error)
     return reply
   } catch (e) {
     console.warn('scan: worker failed, working on the main thread', e)
-    if (worker) failAll(String(e))
+    pending.delete(id)
+    if (worker) failAll(String(e))  // the rest of the scan runs on the main thread
     return null
   }
 }

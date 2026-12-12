@@ -33,6 +33,11 @@ def _setup(client, monkeypatch, people):
         login(client, who)
         r = client.post(f"{API}/inbox/senders", json={"own": [f"{who}@example.org"], "allowed": ["@stadtwerke.de"]})
         assert r.status_code == 200, r.text  # every person keeps their own lists (not only administrators)
+        assert r.json()["pending"] == [f"{who}@example.org"] and r.json()["own"] == []  # counts once confirmed (M3)
+    login(client, "me")
+    for who in ("anna", "bob"):
+        r = client.post(f"{API}/inbox/own/approve", json={"user_id": people[who], "address": f"{who}@example.org"})
+        assert r.json()["own"] == [f"{who}@example.org"], r.text
 
 
 def _shared(client):
@@ -44,13 +49,15 @@ def _shared(client):
 def test_own_addresses_are_unique_and_each_person_keeps_their_lists(client, monkeypatch, people):
     _setup(client, monkeypatch, people)
     login(client, "bob")
-    r = client.post(f"{API}/inbox/senders", json={"own": ["anna@example.org"], "allowed": []})
-    assert r.status_code == 409 and r.json()["code"] == "own_address_taken" and "Anna" not in r.text
+    r = client.post(f"{API}/inbox/senders", json={"own": ["bob@example.org", "anna@example.org"], "allowed": ["@stadtwerke.de"]})
+    # never confirmed for bob, and the answer does not say the address is taken (M3)
+    assert r.status_code == 200 and r.json()["own"] == ["bob@example.org"] and r.json()["pending"] == ["anna@example.org"]
     assert client.post(f"{API}/inbox/senders", json={"user_id": people["anna"], "own": ["x@example.org"]}).status_code == 403
     assert client.post(f"{API}/inbox/senders", json={"own": ["@example.org"]}).json()["code"] == "bad_address"
     assert client.post(f"{API}/inbox", json={"domain": "evil.example"}).status_code == 403  # the domain stays admin-only
     mine = client.get(f"{API}/inbox").json()
     assert mine["own"] == {people["bob"]: ["bob@example.org"]} and mine["allowed"] == {people["bob"]: ["@stadtwerke.de"]}
+    assert mine["pending"] == {people["bob"]: ["anna@example.org"]}
     login(client, "me")  # administrators edit everyone's
     r = client.post(f"{API}/inbox/senders", json={"user_id": people["anna"], "own": ["anna@example.org", "a.schmidt@example.org"],
                                                   "allowed": ["rechnung@stadtwerke.de", "@stadtwerke.de"]})
@@ -95,13 +102,15 @@ def test_bob_cannot_route_into_annas_space(client, monkeypatch, people):
     assert r.status_code == 200, r.text
     login(client, "anna")
     assert titles(client) == []
+    # the address (bob's) wins over the forbidden @name, never the shared inbox (third review M1)
     login(client, "bob")
-    assert titles(client) == []
-    assert _shared(client) == ["rechnung"]  # held in the shared inbox for an administrator, never with anna
-    # without a shared-inbox address the mail is refused
-    client.post(f"{API}/inbox", json={"domain": "docs.example.com", "shared_addresses": []})
-    r = _send(client, "bob@example.org", "bob@docs.example.com", "Fwd: Rechnung 2 @anna", attachment="Rechnung 4712")
-    assert r.status_code == 403 and r.json()["code"] == "marker_refused"
+    d = client.get(f"{API}/documents").json()["items"]
+    assert [x["title"] for x in d] == ["rechnung"]
+    assert "Not assigned to @anna" in client.get(f"{API}/documents/{d[0]['id']}").json()["note"]
+    assert _shared(client) == []
+    # sent to the shared-inbox address, a forbidden @name holds the mail there for an administrator
+    r = _send(client, "bob@example.org", "eingang@docs.example.com", "Fwd: Rechnung 2 @anna", attachment="Rechnung 4712")
+    assert r.status_code == 200 and _shared(client) == ["rechnung"]
     # with a group's write right on anna's space, bob may
     login(client, "me")
     g = client.post(f"{API}/groups", json={"name": "Familie"}).json()
@@ -122,10 +131,15 @@ def test_markers_only_from_own_addresses_and_unclear_names_go_to_the_shared_inbo
     assert r.status_code == 200
     login(client, "anna")
     assert titles(client) == ["rechnung"]
-    # unknown or two different @names: shared inbox
+    # unknown or two different @names sent to her own address: anna keeps them, with a note; never the shared inbox
     _send(client, "anna@example.org", "anna@docs.example.com", "Fwd: X @niemandhier", attachment="Brief X")
     _send(client, "anna@example.org", "anna@docs.example.com", "Fwd: Y @anna @bob", attachment="Brief Y")
-    assert len(_shared(client)) == 2
+    login(client, "anna")
+    assert titles(client) == ["rechnung", "rechnung", "rechnung"]
+    assert _shared(client) == []
+    # to the shared-inbox address: held there
+    _send(client, "anna@example.org", "eingang@docs.example.com", "Fwd: Z @niemandhier", attachment="Brief Z1")
+    assert len(_shared(client)) == 1
     # strangers cannot use the shared-inbox address
     r = _send(client, "fremd@example.net", "eingang@docs.example.com", "Hallo", attachment="Brief Z")
     assert r.status_code == 403

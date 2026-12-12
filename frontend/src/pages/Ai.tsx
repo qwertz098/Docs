@@ -6,7 +6,7 @@ import { http } from '../lib/http'
 import { isExternal } from '../lib/net'
 import { useBusy, useLoad, usePoll } from '../lib/hooks'
 import { toast } from '../lib/toast'
-import { t, type Key } from '../i18n'
+import { t, tMaybe, type Key } from '../i18n'
 import { differs, useUnsaved } from '../lib/unsaved'
 
 type Job = { job: string; protocol: string; url: string; model: string; has_key: boolean; external: boolean; external_ok: boolean; ready: boolean; source: string; preset: string; agent: string; agent_mcp: boolean; agent_ocr: string }
@@ -73,7 +73,7 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
       <div className="row">
         <select className="field" style={{ width: 280 }} value={x.preset} onChange={e => pick(e.target.value)} aria-label={t('aiProvider')}>
           <option value="">{t('aiProvider')}…</option>
-          {usable.map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
+          {usable.map(([k, p]) => <option key={k} value={k}>{tMaybe(`revPreset_${k}`) ?? p.label}</option>)}
         </select>
         {x.protocol !== 'agent' && <select className="field" style={{ width: 170 }} value={x.protocol} onChange={e => setX({ ...x, protocol: e.target.value })} aria-label={t('aiProtocol')}>
           <option value="openai">{t('aiOpenAiCompatible')}</option>

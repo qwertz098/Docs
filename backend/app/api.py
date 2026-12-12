@@ -146,9 +146,11 @@ def capture_sources(images: list[UploadFile]) -> list[tuple[str, str, bytes]]:
 
 
 def store_files(session: Session, files: list[UploadFile], actor: str, space_id: str, source: str = "upload",
-                fallback: str = "document", title: str | None = None) -> tuple[list[m.Document], list[dict]]:
+                fallback: str = "document", title: str | None = None, lang: str = "en") -> tuple[list[m.Document], list[dict]]:
     """Every file a document of its own, committed one by one: one refused file does not stop the others. `title`
-    is meant for a single file (the caller decides)."""
+    is meant for a single file (the caller decides). Messages in the reader's language (`lang`), like the errors of
+    every other request."""
+    from . import i18n
     added, errors = [], []
     for f in files:
         try:
@@ -158,5 +160,5 @@ def store_files(session: Session, files: list[UploadFile], actor: str, space_id:
             added.append(d)
         except CommandError as exc:
             session.rollback()
-            errors.append({"filename": f.filename, "message": str(exc), "status": exc.status, "code": exc.code})
+            errors.append({"filename": f.filename, "message": i18n.detail(str(exc), exc.code, lang), "status": exc.status, "code": exc.code})
     return added, errors

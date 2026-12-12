@@ -29,3 +29,7 @@ Ogni banca scrive il suo CSV in modo diverso. Docs riconosce i formati comuni di
 ## Paese e anno fiscale
 
 In [Impostazioni](/settings) › Paese indichi dove presenti la dichiarazione dei redditi (senza impostazione Docs lo ricava dalla lingua). Le viste «Tasse anno scorso» e «Tasse quest’anno» seguono il suo **anno fiscale**: Regno Unito dal 6 aprile, Australia dal 1° luglio, Nuova Zelanda, India e Hong Kong dal 1° aprile, Sudafrica dal 1° marzo, altrove l’anno solare.
+
+## Separatore decimale e formato della data
+
+Docs legge il separatore decimale e il formato della data dai dati, anche per un formato sconosciuto, e li inserisce. Un importo deve corrispondere al separatore decimale: l'altro segno può solo raggruppare le migliaia a tre a tre (`1.044,70` con virgola decimale, `1,044.70` con punto decimale); tutto il resto viene rifiutato, così un'impostazione sbagliata non salva mai un importo sbagliato. I valori leggibili in due modi (`1.044` da solo) e le date che corrispondono a due formati (`01/02/2026`) sono segnalati nell'anteprima, e l'importazione attende che tu confermi il separatore decimale o il formato della data; un modello di paese li decide.

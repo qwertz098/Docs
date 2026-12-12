@@ -74,21 +74,27 @@ def test_assign_teaches_and_wrong_recipient_unteaches(client, people, tmp_path):
     r = client.post(f"{API}/shared-inbox/{doc['id']}/assign", json={"space_id": targets["Anna Schmidt"]["space_id"]}).json()
     assert r["learned"] == ["familie s"]
     assert _inbox(client) == [] and client.get(f"{API}/documents/{doc['id']}").status_code == 404  # gone for the admin
-    # the next letter written the same way goes to anna directly
+    # one assignment makes anna the first candidate, not yet sure (H1, third review)
     _scan(client, sid, folder, "f2.txt", FAMILY.format(n=2))
+    waiting = _inbox(client)
+    rec = client.get(f"{API}/documents/{waiting[0]['id']}").json()["suggestions"]["_recipient"]
+    assert [d["title"] for d in waiting] == ["f2"] and rec["sure"] is False and rec["name"] == "Anna Schmidt"
+    client.post(f"{API}/shared-inbox/{waiting[0]['id']}/assign", json={"space_id": targets["Anna Schmidt"]["space_id"]})
+    # after the second identical assignment the next letter written the same way goes to anna directly
+    _scan(client, sid, folder, "f2b.txt", FAMILY.format(n=22))
     assert _inbox(client) == []
     login(client, "anna")
-    assert titles(client) == ["f1", "f2"]
+    assert titles(client) == ["f1", "f2", "f2b"]
     # anna: wrong recipient, back to the shared inbox; such letters are no longer sure for anna
-    f2 = next(d for d in client.get(f"{API}/documents").json()["items"] if d["title"] == "f2")
+    f2 = next(d for d in client.get(f"{API}/documents").json()["items"] if d["title"] == "f2b")
     assert client.post(f"{API}/shared-inbox/{f2['id']}/return").status_code == 200
-    assert titles(client) == ["f1"]
+    assert titles(client) == ["f1", "f2"]
     login(client, "bob")  # bob cannot send anna's document anywhere
     assert client.post(f"{API}/shared-inbox/{f2['id']}/return").status_code == 404
     login(client, "me")
-    assert [d["title"] for d in _inbox(client)] == ["f2"]
+    assert [d["title"] for d in _inbox(client)] == ["f2b"]
     _scan(client, sid, folder, "f3.txt", FAMILY.format(n=3))
-    assert sorted(d["title"] for d in _inbox(client)) == ["f2", "f3"]
+    assert sorted(d["title"] for d in _inbox(client)) == ["f2b", "f3"]
     # assigning an already assigned document is refused
     login(client, "anna")
     f1 = client.get(f"{API}/documents").json()["items"][0]

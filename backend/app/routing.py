@@ -26,6 +26,7 @@ from .db import Base
 log = logging.getLogger("docs.routing")
 INBOX_NAME = "Shared inbox"
 WINDOW_LINES = 40  # the address block sits in the upper part of a letter
+SURE_AFTER = 2  # a learned way of writing a recipient decides alone only after this many identical assignments
 LEGAL = {"gmbh", "ag", "kg", "se", "eg", "ug", "mbh", "ev", "gbr", "ohg", "co", "kgaa", "ltd", "inc", "llc", "sarl", "sas", "spa", "srl",
          "bv", "nv", "plc"}
 TITLES = {"herr", "herrn", "frau", "mr", "mrs", "ms", "miss", "dr", "prof", "an", "z", "hd", "zhd", "attn", "c", "o", "m", "mme", "sig",
@@ -95,21 +96,110 @@ def _lines(text: str) -> list[list[str]]:
     return out
 
 
+def _window(text: str) -> list[list[str]]:
+    """The upper part of the letter line by line; an empty list stands for an empty line (it separates blocks)."""
+    out: list[list[str]] = []
+    filled = 0
+    for line in (text or "").splitlines():
+        toks = _tokens(line)
+        out.append(toks)
+        filled += bool(toks)
+        if filled >= WINDOW_LINES:
+            break
+    return out
+
+
+def _postcode(toks: list[str]) -> str | None:
+    """How a line carries a postcode: "start" ("12345 Stadt", "D 12345 Stadt", "Springfield IL 62704", "London SW1A 1AA"),
+    "inline" (a one-line address such as the sender's return line "Hauptstr. 1, 12345 Stadt") or None."""
+    for i, w in enumerate(toks):
+        if re.fullmatch(r"\d{4,5}", w) and i + 1 < len(toks) and toks[i + 1].isalpha():
+            return "start" if i <= 1 else "inline"
+        if re.fullmatch(r"\d{3}", w) and i + 1 < len(toks) and re.fullmatch(r"\d{4}", toks[i + 1]) and i <= 1:
+            return "start"  # 〒100-0001
+    if len(toks) >= 2:
+        us = re.fullmatch(r"\d{5}", toks[-1]) and len(toks[-2]) == 2 and toks[-2].isalpha()
+        uk = re.fullmatch(r"[a-z]{1,2}\d[a-z\d]?", toks[-2]) and re.fullmatch(r"\d[a-z]{2}", toks[-1])
+        if us or uk:
+            return "start" if len(toks) <= 5 else "inline"
+    return None
+
+
+CONTACT = {"tel", "telefon", "phone", "fax", "email", "mail", "www", "iban", "bic", "ust", "steuernr", "web", "mobil", "hotline"}
+# words that open a recipient's address ("Frau", "Herrn", "Familie", "z. Hd.", "Attn"); not "Dr" or "Prof", which a sender has too
+RECIPIENT_WORDS = {"herr", "herrn", "frau", "familie", "eheleute", "an", "zhd", "hd", "mr", "mrs", "ms", "miss", "attn", "family",
+                   "mme", "madame", "monsieur", "famille", "sig", "signora", "signor", "famiglia", "sra", "sr", "senor", "senora", "familia"}
+
+
+def _blocks(text: str) -> list[dict]:
+    """The address blocks of a letter: the lines right above a postcode line, up to an empty line, another address or
+    five lines. Each block knows whether it looks like the recipient's (a title such as "Frau" or "Familie", or the
+    sender's one-line return address right above it) or like the sender's (at the very top with contact data below)."""
+    win = _window(text)
+    first = next((i for i, t in enumerate(win) if t), -1)
+    out = []
+    for i, toks in enumerate(win):
+        if _postcode(toks) != "start":
+            continue
+        rows: list[list[str]] = []
+        j = i - 1
+        while j >= 0 and len(rows) < 5 and win[j] and _postcode(win[j]) is None:
+            rows.insert(0, win[j])
+            j -= 1
+        if not rows:
+            continue
+        k = j
+        while k >= 0 and not win[k]:
+            k -= 1
+        after_return = k >= 0 and _postcode(win[k]) == "inline"
+        titled = any(r[0] in RECIPIENT_WORDS or r[:2] == ["z", "hd"] for r in rows)
+        below = []
+        for t in win[i + 1:i + 4]:
+            if not t:
+                break
+            below.append(t)
+        contact = any(set(t) & CONTACT for t in below)
+        out.append({"rows": rows, "recipient": titled or after_return, "contact": contact and not titled,
+                    "sender": (j + 1 == first and not titled and not after_return) or (contact and not titled)})
+    return out
+
+
+def recipient_block(text: str) -> tuple[list[list[str]], bool]:
+    """The lines of the recipient's address block and whether that block is clear. Clear: the one block that looks like a
+    recipient's, or the one block left besides the sender's. Unclear: all blocks that are not the sender's (names
+    there are read, but not learned blindly). Never the sender's block, never the letter's body."""
+    blocks = _blocks(text)
+    hinted = [b for b in blocks if b["recipient"]]
+    if len(hinted) == 1:
+        return hinted[0]["rows"], True
+    rest = [b for b in blocks if not b["sender"]]
+    if not hinted and len(rest) == 1 and len(blocks) > 1:
+        return rest[0]["rows"], True
+    pool = hinted or rest or [b for b in blocks if len(blocks) == 1 and not b["contact"]]
+    return [r for b in pool for r in b["rows"]], False
+
+
 def _has(line: list[str], seq: list[str]) -> bool:
     n = len(seq)
     return n > 0 and any(line[i:i + n] == seq for i in range(len(line) - n + 1))
 
 
+ARTICLES = {"die", "der", "den", "dem", "the", "le", "la", "les", "el", "il", "lo"}
+# role words that name no one ("An die Patientin", "An alle Haushalte"): never learned as a way of writing a recipient
+GENERIC = {"patientin", "patient", "kunde", "kundin", "mieter", "mieterin", "alle", "haushalte", "haushalt", "bewohner", "anwohner",
+           "eigentuemer", "customer", "tenant", "resident", "occupant", "client", "cliente", "kunden", "mitglied", "member"}
+
+
 def _clean(toks: list[str]) -> list[str]:
     i = 0
-    while i < len(toks) and toks[i] in TITLES:
+    while i < len(toks) and (toks[i] in TITLES or toks[i] in ARTICLES):
         i += 1
     return toks[i:]
 
 
 def _name_like(toks: list[str]) -> bool:
     return 1 <= len(toks) <= 6 and not any(any(c.isdigit() for c in w) for w in toks) and not (set(toks) & LEGAL) \
-        and any(len(w) >= 3 for w in toks)
+        and any(len(w) >= 3 for w in toks) and not set(toks) <= GENERIC | ARTICLES
 
 
 def _targets(session) -> list[dict]:
@@ -138,15 +228,24 @@ def _targets(session) -> list[dict]:
 
 def decide(session, text: str) -> dict:
     """The recipient of a letter: {space_id, name, kind, score, sure, candidates}. Sure only when one target is named
-    clearly (full name, entity name or a learned variant) and no other target comes close."""
+    clearly (full name, entity name or a variant learned from at least SURE_AFTER assignments) inside the recipient's
+    address block and no other target comes close. A name anywhere else (the sender's block, the body: "your doctor Bob
+    Meier will be informed") makes a target a candidate at most."""
     lines = _lines(text)
+    block, _clear = recipient_block(text)
     targets = {t["space_id"]: t for t in _targets(session)}
     score: dict[str, int] = {}
     blocked: set[str] = set()
+
+    def hit(sid: str, strength: int, toks: list[str]) -> None:
+        if any(_has(line, toks) for line in block):
+            score[sid] = max(score.get(sid, 0), strength)
+        elif any(_has(line, toks) for line in lines):
+            score[sid] = max(score.get(sid, 0), 1)
+
     for sid, t in targets.items():
         for toks, strength in t["names"]:
-            if any(_has(line, toks) for line in lines):
-                score[sid] = max(score.get(sid, 0), strength)
+            hit(sid, strength, toks)
     rows = [r for r in session.scalars(select(RecipientVariant)) if r.space_id in targets and r.count]
     positive: dict[str, set[str]] = {}
     for r in rows:
@@ -158,7 +257,8 @@ def decide(session, text: str) -> dict:
         if r.count < 0:
             blocked.add(r.space_id)
         else:
-            score[r.space_id] = max(score.get(r.space_id, 0), 3 if len(positive.get(r.variant, ())) == 1 else 2)
+            sure = r.count >= SURE_AFTER and len(positive.get(r.variant, ())) == 1
+            hit(r.space_id, 3 if sure else 2, r.variant.split())
     for sid in blocked:  # sent back before for such a letter: never sure again, only a candidate
         if sid in score:
             score[sid] = min(score[sid], 1)
@@ -172,21 +272,16 @@ def decide(session, text: str) -> dict:
 
 
 def _learnable(text: str, target_names: list[list[str]]) -> list[str]:
-    """Name lines of the address block worth remembering for a target: lines that share a word with its names; without
-    such a line, the name lines right above a postcode line (the address field)."""
-    lines = _lines(text)
+    """Name lines of the recipient's address block worth remembering for a target: lines that share a word with its
+    names; without such a line, the name lines of the block, but only when the block is clear. Never the sender's
+    block or line, never the body."""
+    block, clear = recipient_block(text)
     words = {w for toks in target_names for w in toks if len(w) >= 3}
-    near = [" ".join(_clean(t)) for t in lines if _name_like(_clean(t)) and set(_clean(t)) & words]
+    names = [" ".join(_clean(t)) for t in block if _name_like(_clean(t))]
+    near = [" ".join(_clean(t)) for t in block if _name_like(_clean(t)) and set(_clean(t)) & words]
     if near:
         return list(dict.fromkeys(near))[:3]
-    out = []
-    for i, toks in enumerate(lines):
-        if any(re.fullmatch(r"\d{4,5}", w) for w in toks[:2]) and i:  # "12345 Stadt": the lines above are the address
-            for prev in lines[max(0, i - 3):i]:
-                c = _clean(prev)
-                if _name_like(c):
-                    out.append(" ".join(c))
-    return list(dict.fromkeys(out))[:3]
+    return list(dict.fromkeys(names))[:3] if clear else []
 
 
 def learn(session, text: str, space_id: str, positive: bool = True) -> list[str]:
@@ -228,11 +323,10 @@ def _target_space(session, space_id: str):
 
 
 def _move(ctx: Context, d: m.Document, space_id: str) -> None:
-    from . import suggest
-    from .masterdata import pool
+    from .masterdata import suggest_for
     keep = {k: v for k, v in (d.suggestions or {}).items() if k == "_recipient"}
     d.space_id = space_id
-    d.suggestions = {**suggest.suggest(d.text or "", pool(ctx.session, space_id)), **keep}
+    d.suggestions = {**suggest_for(ctx.session, d.text or "", space_id), **keep}
     ctx.session.flush()
     from . import contracts
     contracts.propose_from(ctx.session, d)  # out of the shared inbox: now the recipient's contracts may use it
@@ -288,7 +382,7 @@ def _settings_out(session) -> ScanSettingsOut:
     from .sources import consume_root
     sp = inbox_space(session)
     return ScanSettingsOut(inbox_visibility=inbox_visibility(session), personal_folders=folders_on(session),
-                           shared_inbox_space_id=sp.id if sp else None, personal_root=str(consume_root() / "personal"))
+                           shared_inbox_space_id=sp.id if sp else None, personal_root=shown_path(consume_root() / "personal"))
 
 
 @command("scan.settings", "Shared inbox (who sees it) and personal drop folders; administrators", input=s.Empty,
@@ -319,6 +413,27 @@ def recipients(ctx: Context, p: s.Empty) -> RecipientList:
     if sp is None or (ctx.user_id and not auth.sees_shared_inbox(ctx.session, ctx.user_id)):
         raise CommandError("Not allowed.", 403, code="forbidden")
     return RecipientList(items=[Recipient(space_id=t["space_id"], name=t["name"], kind=t["kind"]) for t in _targets(ctx.session)])
+
+
+class InboxItem(s.DocumentSummary):
+    recipient: dict | None = s.Field(None, description="The recipient read from the address block (candidates, sure, held)")
+
+
+class InboxList(s.BaseModel):
+    items: list[InboxItem]
+
+
+@command("shared_inbox.list", "The documents waiting in the shared inbox with their recipient suggestions, in one answer; for "
+         "those who see the shared inbox", input=s.Empty, output=InboxList, method="GET", path="/shared-inbox")
+def list_inbox(ctx: Context, p: s.Empty) -> InboxList:
+    from . import auth
+    from .documents import summary
+    sp = inbox_space(ctx.session)
+    if sp is None or (ctx.user_id and not auth.sees_shared_inbox(ctx.session, ctx.user_id)):
+        raise CommandError("Not allowed.", 403, code="forbidden")
+    docs = ctx.session.scalars(select(m.Document).where(m.Document.space_id == sp.id, m.Document.deleted_at.is_(None))
+                               .order_by(m.Document.created_at.desc()).limit(200))
+    return InboxList(items=[InboxItem(**summary(d).model_dump(), recipient=(d.suggestions or {}).get("_recipient")) for d in docs])
 
 
 @command("shared_inbox.assign", "Assign a document of the shared inbox to its recipient (a person or an entity); Docs learns "
@@ -361,6 +476,63 @@ def send_back(ctx: Context, p: s.IdIn) -> AssignOut:
     return AssignOut(id=d.id, space_id=src.id, learned=unlearned)
 
 
+class VariantOut(s.BaseModel):
+    id: int
+    variant: str = s.Field(description="How the recipient was written on letters (lower case, without titles)")
+    space_id: str
+    name: str = s.Field(description="The person or entity it points to")
+    count: int = s.Field(description="> 0: assignments that taught it; < 0: sent back (\"not this one\")")
+    sure: bool = s.Field(description="Decides alone (learned from at least SURE_AFTER identical assignments, unique)")
+
+
+class VariantList(s.BaseModel):
+    items: list[VariantOut]
+    sure_after: int = SURE_AFTER
+
+
+class VariantIdIn(s.BaseModel):
+    id: int = s.Field(description="Id of a learned variant")
+
+
+def _variant_scope(ctx: Context) -> set[str] | None:
+    """Which learned variants a person may see and forget: administrators all (None), others those pointing into
+    spaces they may write (their own space, entities, groups)."""
+    from . import auth
+    if not ctx.user_id or auth.is_admin(ctx.session, ctx.user_id):
+        return None
+    return set(auth.writable(ctx.session, ctx.user_id))
+
+
+@command("shared_inbox.variants", "Learned ways of writing recipients on letters (from assignments in the shared inbox); "
+         "administrators see all, others those pointing to their spaces", input=s.Empty, output=VariantList, method="GET",
+         path="/shared-inbox/variants")
+def variants(ctx: Context, p: s.Empty) -> VariantList:
+    scope = _variant_scope(ctx)
+    names = {t["space_id"]: t["name"] for t in _targets(ctx.session)}
+    rows = [r for r in ctx.session.scalars(select(RecipientVariant).order_by(RecipientVariant.variant, RecipientVariant.id))
+            if scope is None or r.space_id in scope]
+    positive: dict[str, set[str]] = {}
+    for r in rows:
+        if r.count > 0:
+            positive.setdefault(r.variant, set()).add(r.space_id)
+    return VariantList(items=[VariantOut(id=r.id, variant=r.variant, space_id=r.space_id, name=names.get(r.space_id, "?"), count=r.count,
+                                         sure=r.count >= SURE_AFTER and len(positive.get(r.variant, ())) == 1) for r in rows])
+
+
+@command("shared_inbox.variant_delete", "Forget a learned way of writing a recipient (letters written so are no longer assigned "
+         "by it)", input=VariantIdIn, output=s.Ok, method="DELETE", path="/shared-inbox/variants/{id}", kind="propose")
+def forget_variant(ctx: Context, p: VariantIdIn) -> s.Ok:
+    from .auditlog import audit
+    row = ctx.session.get(RecipientVariant, p.id)
+    scope = _variant_scope(ctx)
+    if row is None or (scope is not None and row.space_id not in scope):
+        raise CommandError("Not found.", 404, code="not_found")
+    audit(ctx.session, ctx.actor, "variant_forget", None, {"variant": row.variant, "count": row.count})
+    ctx.session.delete(row)
+    ctx.session.flush()
+    return s.Ok()
+
+
 # --- personal drop folders -------------------------------------------------------------------------------------------
 
 def _folder_name(login: str) -> str:
@@ -370,6 +542,22 @@ def _folder_name(login: str) -> str:
     if clean and clean == login:
         return clean
     return f"{clean or 'user'}-{hashlib.sha256((login or '').encode()).hexdigest()[:8]}"
+
+
+def shown_path(path: Path | str) -> str:
+    """A path below the consume root as people know it on their network (DOCS_CONSUME_DISPLAY, e.g. \\\\nas\\scan or
+    smb://nas/scan); without that setting the path inside the container."""
+    import os
+    from .sources import consume_root
+    display = os.environ.get("DOCS_CONSUME_DISPLAY", "").strip().rstrip("/\\")
+    if not display:
+        return str(path)
+    try:
+        rel = Path(path).resolve().relative_to(consume_root())
+    except ValueError:
+        return str(path)
+    sep = "\\" if "\\" in display else "/"
+    return display + "".join(sep + part for part in rel.parts)
 
 
 def personal_root() -> Path:
@@ -407,7 +595,7 @@ def drop_folder_shown(session, user) -> str | None:
     if not folders_on(session) or not user.active:
         return None
     path = ensure_drop_folder(session, user)
-    return str(path) if path else None
+    return shown_path(path) if path else None
 
 
 def run_personal(session) -> dict:

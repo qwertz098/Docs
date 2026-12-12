@@ -51,7 +51,7 @@ Postfächer, Cloud-Ordner, Webhooks, ntfy und Importe erreichen Adressen im Inte
 
 Unter [Einstellungen › Quellen](/settings/sources) pflegt jede Person zwei Listen (Administratoren können die aller bearbeiten):
 
-- **Eigene Mailadressen** – die Adressen, von denen du schreibst (z. B. `anna@gmx.de`, `anna.schmidt@gmail.com`). Jede gehört nur einer Person; Docs lehnt eine Adresse ab, die schon jemand anderem gehört. Sie sagen Docs, wer eine Mail weiterleitet.
+- **Eigene Mailadressen** – die Adressen, von denen du schreibst (z. B. `anna@gmx.de`, `anna.schmidt@gmail.com`). Jede gehört nur einer Person. Eine neue zählt erst, wenn sie bestätigt ist: Docs schickt einen Link an sie (wenn Mailversand eingerichtet ist – angemeldet öffnen), sonst bestätigt sie eine Administratorin oder ein Administrator. Deine Konto-Mailadresse ist immer deine. Bis dahin steht sie als *noch nicht bestätigt* da; Docs verrät nie, wem eine Adresse gehört. Sie sagen Docs, wer eine Mail weiterleitet.
 - **Erlaubte Absender** – andere, deren Mails für dich ankommen dürfen, etwa `rechnung@stadtwerke.de` oder eine ganze Domain als `@stadtwerke.de`. Mehrere Personen dürfen denselben Absender eintragen.
 
 ## Adresse des gemeinsamen Eingangs
@@ -65,8 +65,12 @@ Wenn du eine Mail von einer **deiner eigenen Adressen** weiterleitest, schreib `
 - Betreff `Fwd: Stromrechnung @kristian #steuer` – geht in Kristians Bereich mit dem Schlagwort *Steuer*.
 - `@haushalt` – in die Entität Haushalt; `#auto #versicherung` – zwei Schlagworte.
 
-`@name` ist ein Zugangsname, ein Name oder eine Entität (kleine Tippfehler werden verziehen) und wirkt nur für einen Bereich, in den du **schreiben** darfst (deinen eigenen, eine Entität, in der du schreibst, oder einen persönlichen Bereich, den jemand dir oder deiner Gruppe freigegeben hat). Unklar, unbekannt oder nicht erlaubt: die Mail wartet im gemeinsamen Eingang (ohne ihn wird sie abgelehnt) – sie landet nie bei der falschen Person. Markierungen anderer Absender werden ignoriert. Docs entfernt die Markierungen aus Titel und Notiz. Sie wirken an jeder Adresse, auch in einem einfachen Postfach per IMAP (dort bleibt die Mail bei einem abgelehnten `@name` im Bereich des Postfachs).
+`@name` ist ein Zugangsname, ein Name oder eine Entität (kleine Tippfehler werden verziehen) und wirkt nur für einen Bereich, in den du **schreiben** darfst (deinen eigenen, eine Entität, in der du schreibst, oder einen persönlichen Bereich, den jemand dir oder deiner Gruppe freigegeben hat). Unklar, unbekannt oder nicht erlaubt: der `@name` entscheidet nichts – die Mail geht an die Person in der Adresse, mit einem Hinweis am Dokument; nur eine Mail an die Adresse des gemeinsamen Eingangs wartet dort. Sie landet nie bei der falschen Person. Markierungen anderer Absender werden ignoriert. Docs entfernt die Markierungen aus Titel und Notiz. Sie wirken an jeder Adresse, auch in einem einfachen Postfach per IMAP (dort bleibt die Mail bei einem abgelehnten `@name` im Bereich des Postfachs).
 
 - **GMX / WEB.DE:** *Weiterleiten*, `@name #schlagwort` ans Ende des Betreffs, an deine Docs-Adresse senden.
 - **Gmail:** *Weiterleiten*, `@name #schlagwort` in die erste Zeile über „---------- Forwarded message ---------“ schreiben.
 - **Outlook / Apple Mail / Thunderbird:** genauso – im Betreff oder in der ersten Zeile.
+
+## Geheime persönliche Adresse
+
+Absenderadressen lassen sich fälschen: eine Mail beweist nicht, wer sie geschickt hat. Unter [Einstellungen › Quellen](/settings/sources) kannst du eine **geheime persönliche Adresse** wie `anna.k7x2m9q4@docs.example.com` anlegen, die nur du kennst, und an sie weiterleiten wie an deine normale Adresse. Mit **@name und #tag nur bei Mails an diese Adresse beachten** zählen deine Markierungen nur dort; eine gefälschte Mail an deine normale Adresse kann dann nichts zuordnen. **Neu erzeugen** legt eine neue an; die alte funktioniert nicht mehr.

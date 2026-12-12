@@ -30,7 +30,7 @@ def upload(request: Request, files: list[UploadFile] = File(...), space_id: str 
     from . import auth
     ctx = _ctx(session, request)
     added, errors = store_files(session, files, ctx.actor, auth.default_space(ctx, space_id),
-                                title=title.strip()[:300] if title and title.strip() and len(files) == 1 else None)
+                                title=title.strip()[:300] if title and title.strip() and len(files) == 1 else None, lang=ctx.lang)
     names = [t.strip() for t in (tags or "").split(",") if t.strip()]
     if names:
         for d in added:

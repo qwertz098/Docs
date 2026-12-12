@@ -51,7 +51,7 @@ Los buzones, carpetas en la nube, webhooks, ntfy e importaciones llegan a direcc
 
 En [Ajustes › Fuentes](/settings/sources) cada persona mantiene dos listas (los administradores pueden editar las de todos):
 
-- **Direcciones de correo propias**: las direcciones desde las que escribe (por ejemplo `anna@gmx.de`, `anna.schmidt@gmail.com`). Cada una pertenece a una sola persona; Docs rechaza una dirección que ya es de otra persona. Indican a Docs quién reenvía un correo.
+- **Direcciones de correo propias**: las direcciones desde las que escribe (por ejemplo `anna@gmx.de`, `anna.schmidt@gmail.com`). Cada una pertenece a una sola persona. Una nueva solo cuenta cuando está confirmada: Docs le envía un enlace (si el envío de correo está configurado; ábralo con la sesión iniciada); si no, la confirma un administrador. El correo de su cuenta siempre es suyo. Hasta entonces aparece como *aún sin confirmar*; Docs nunca dice de quién es una dirección. Indican a Docs quién reenvía un correo.
 - **Remitentes permitidos**: otros cuyos correos pueden llegar para usted, como `rechnung@stadtwerke.de` o un dominio entero `@stadtwerke.de`. Varias personas pueden indicar el mismo remitente.
 
 ## Dirección de la bandeja común
@@ -65,8 +65,12 @@ Cuando reenvía un correo desde una de **sus direcciones propias**, escriba `@no
 - Asunto `Fwd: Stromrechnung @kristian #steuer`: va al espacio de Kristian con la etiqueta *Steuer*.
 - `@haushalt`: a la entidad Hogar; `#auto #versicherung`: dos etiquetas.
 
-`@nombre` es un usuario, un nombre o una entidad (se perdonan pequeñas erratas) y solo vale para un espacio en el que pueda **escribir** (el suyo, una entidad en la que escribe o un espacio personal que alguien le abrió a usted o a su grupo). Dudoso, desconocido o no permitido: el correo espera en la bandeja común (sin ella se rechaza); nunca llega a la persona equivocada. Las marcas de otros remitentes se ignoran. Docs quita las marcas del título y de la nota. Funcionan en cualquier dirección, también en un buzón normal leído por IMAP (allí un `@nombre` rechazado deja el correo en el espacio del buzón).
+`@nombre` es un usuario, un nombre o una entidad (se perdonan pequeñas erratas) y solo vale para un espacio en el que pueda **escribir** (el suyo, una entidad en la que escribe o un espacio personal que alguien le abrió a usted o a su grupo). Dudoso, desconocido o no permitido: el `@nombre` no decide nada; el correo va a la persona de la dirección, con una nota en el documento; solo un correo enviado a la dirección de la bandeja común espera allí. Nunca llega a la persona equivocada. Las marcas de otros remitentes se ignoran. Docs quita las marcas del título y de la nota. Funcionan en cualquier dirección, también en un buzón normal leído por IMAP (allí un `@nombre` rechazado deja el correo en el espacio del buzón).
 
 - **GMX / WEB.DE:** *Weiterleiten*, añada `@nombre #etiqueta` al final del asunto y envíelo a su dirección de Docs.
 - **Gmail:** *Reenviar*, escriba `@nombre #etiqueta` en la primera línea encima de «---------- Forwarded message ---------».
 - **Outlook / Apple Mail / Thunderbird:** igual, en el asunto o en la primera línea.
+
+## Dirección personal secreta
+
+Las direcciones de remitente se pueden falsificar: un correo no demuestra quién lo envió. En [Ajustes › Fuentes](/settings/sources) puede crear una **dirección personal secreta** como `anna.k7x2m9q4@docs.example.com` que solo usted conoce, y reenviar a ella como a su dirección normal. Con **Tener en cuenta @nombre y #etiqueta solo en correos a esta dirección**, sus marcas solo cuentan allí; un correo falsificado a su dirección normal no puede asignar nada. **Renovar** crea una nueva; la anterior deja de funcionar.

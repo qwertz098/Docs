@@ -2,6 +2,7 @@
 // Microsoft 365: OneDrive and SharePoint with the owner's app registration, device-code sign-in, folder picker).
 // Mailboxes take a port and the encryption (SSL/TLS, STARTTLS or none); the port follows the encryption unless set.
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, type M365Browse, type Mailbox, type MailFolders, type Source } from '../api'
 import { ErrorBox, Load } from '../components/Load'
 import { changed } from '../lib/events'
@@ -9,7 +10,7 @@ import { fmtDate } from '../lib/docs'
 import { ApiError, http } from '../lib/http'
 import { useBusy, useLoad } from '../lib/hooks'
 import { loadMe, useMe } from '../lib/session'
-import { afterUndo, toast } from '../lib/toast'
+import { afterUndo, toast, toastError } from '../lib/toast'
 import { t } from '../i18n'
 import { differs, useUnsaved } from '../lib/unsaved'
 
@@ -306,14 +307,15 @@ function ScanSettingsCard() {
           <option value="admins">{t('grpVisibilityAdmins')}</option><option value="all">{t('grpVisibilityAll')}</option>
         </select>
       </label>
+      {cur.inbox_visibility === 'all' && <span className="small warnbox" role="note">{t('rv3InboxAllHint')}</span>}
       <b>{t('grpDropFolders')}</b>
       <label className="check"><input type="checkbox" checked={cur.personal_folders} disabled={busy} onChange={e => save({ personal_folders: e.target.checked })} />{t('grpDropFoldersOn')}</label>
-      <span className="small muted">{t('grpDropFoldersHint', `${cur.personal_root ?? '/consume/personal'}/<login>/`)}</span>
+      <span className="small muted">{t('grpDropFoldersHint', (r => r.includes('\\') ? `${r}\\<login>\\` : `${r}/<login>/`)(cur.personal_root ?? '/consume/personal'))}</span>
     </div>
   )
 }
 
-type Inbox = { domain: string; require_sender: boolean; shared_addresses: string[]; own: Record<string, string[]>; allowed: Record<string, string[]> }
+type Inbox = { domain: string; require_sender: boolean; shared_addresses: string[]; own: Record<string, string[]>; allowed: Record<string, string[]>; pending?: Record<string, string[]> }
 type Tried = { user: string | null; space?: string | null; tags: string[]; unknown: string[]; corrected: Record<string, string> }
 
 const split = (v: string) => v.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean)
@@ -333,14 +335,26 @@ function MailIn() {
   const [addr, setAddr] = useState('')
   const [tried, setTried] = useState<Tried | null>(null)
   const [busy, run] = useBusy()
+  const [params, setParams] = useSearchParams()
+  const token = params.get('confirm')
+  useEffect(() => {  // the link from the confirmation mail: /settings/sources?confirm=…
+    if (!token) return
+    setParams(p => { p.delete('confirm'); return p }, { replace: true })
+    api.confirmOwn(token).then(() => { toast(t('rv3OwnConfirmed')); state.reload() }).catch(toastError)
+  }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
   const person = who || state.data?.me.id || ''
   if (state.error) return <ErrorBox error={state.error} onRetry={state.reload} />
   if (!state.data || !cfg) return null
+  const pending = cfg.pending?.[person] ?? []
   const { link, me, users } = state.data
   // what is typed for the chosen person, else their saved lists
-  const lists = draft && draft.person === person ? draft : { person, own: (cfg.own[person] ?? []).join(', '), allowed: (cfg.allowed[person] ?? []).join(', ') }
+  const lists = draft && draft.person === person ? draft : { person, own: [...(cfg.own[person] ?? []), ...(cfg.pending?.[person] ?? [])].join(', '), allowed: (cfg.allowed[person] ?? []).join(', ') }
   const setLists = (v: { own: string; allowed: string }) => setDraft({ ...v, person })
-  const saveLists = () => run(async () => { await api.saveSenders({ user_id: person, own: split(lists.own), allowed: split(lists.allowed) }); setDraft(null); state.reload() }, t('saved'))
+  const saveLists = () => run(async () => {
+    const r = await api.saveSenders({ user_id: person, own: split(lists.own), allowed: split(lists.allowed) })
+    setDraft(null); state.reload()
+    if (r.pending.length) toast(t(r.confirm_by === 'mail' ? 'rv3OwnPendingMail' : 'rv3OwnPendingAdmin', r.pending.join(', ')))
+  }, t('saved'))
   const saveDomain = () => run(async () => { await http.post('/inbox', { domain: cfg.domain, require_sender: cfg.require_sender, shared_addresses: split(shared) }); state.reload() }, t('saved'))
   const example = `versicherung+auto+${me.login}@${cfg.domain || 'docs.example.com'}`
   return (
@@ -371,7 +385,15 @@ function MailIn() {
             <button className="btn primary" disabled={busy}>{t('save')}</button>
           </div>
           <div className="small muted">{t('grpOwnAddressesHint')}</div>
+          {pending.length > 0 && <div className="col small" style={{ gap: 4 }} role="note">
+            {pending.map(a => <div key={a} className="row">
+              <span className="chip warn">{a}</span><span className="muted grow">{t('rv3OwnPending')}</span>
+              {admin && <button type="button" className="btn sm" disabled={busy} onClick={() => run(async () => { await api.approveOwn(person, a, true); state.reload() }, t('saved'))}>{t('rv3OwnApprove')}</button>}
+              {admin && <button type="button" className="btn sm ghost" disabled={busy} onClick={() => run(async () => { await api.approveOwn(person, a, false); state.reload() }, t('saved'))}>{t('rv3OwnDrop')}</button>}
+            </div>)}
+          </div>}
         </form>
+        {(!who || who === me.id) && <SecretAddress domain={cfg.domain} />}
         <div className="small muted">{t('mailInExample')} <code className="break">{example}</code></div>
         {cfg.shared_addresses.length > 0 && <div className="small muted">{t('grpSharedAddressHint', `${cfg.shared_addresses[0]}@${cfg.domain || 'docs.example.com'}`)}</div>}
         <div className="small muted">{t('grpMarkersHint')} <code className="break">Fwd: Stromrechnung @{me.login} #steuer</code></div>
@@ -386,6 +408,30 @@ function MailIn() {
           {tried.unknown.map(x => <span key={x} className="chip small warn">{x}? ({t('mailInSuggested')})</span>)}
         </div>}
       </div>
+    </div>
+  )
+}
+
+/** S15 mitigation: a secret personal mail-in address (sender addresses can be forged); optionally @name/#tag markers count
+ *  only on mails to it. */
+function SecretAddress({ domain }: { domain: string }) {
+  const state = useLoad(() => api.secret(), [])
+  const [busy, run] = useBusy()
+  if (!state.data) return null
+  const sec = state.data
+  const save = (b: { enabled: boolean; only: boolean; rotate?: boolean }) => run(async () => { await api.saveSecret(b); state.reload() }, t('saved'))
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <b className="small">{t('rv3SecretTitle')}</b>
+      <span className="small muted">{t('rv3SecretHint')}</span>
+      {sec.local ? <>
+        <div className="row">
+          <input className="field grow mono" readOnly value={sec.address ?? `${sec.local}@${domain || '…'}`} aria-label={t('rv3SecretTitle')} onFocus={e => e.target.select()} />
+          <button type="button" className="btn sm ghost" disabled={busy} onClick={() => afterUndo(t('rv3SecretRotateToast'), 'secret-rotate', async () => { await api.saveSecret({ enabled: true, only: sec.only, rotate: true }); state.reload() })}>{t('intakeRotate')}</button>
+          <button type="button" className="btn sm ghost" disabled={busy} onClick={() => save({ enabled: false, only: false })}>{t('rv3SecretOff')}</button>
+        </div>
+        <label className="check small"><input type="checkbox" checked={sec.only} disabled={busy} onChange={e => save({ enabled: true, only: e.target.checked })} />{t('rv3SecretOnly')}</label>
+      </> : <div><button type="button" className="btn sm" disabled={busy} onClick={() => save({ enabled: true, only: false })}>{t('rv3SecretMake')}</button></div>}
     </div>
   )
 }

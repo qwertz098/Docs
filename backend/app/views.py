@@ -127,6 +127,7 @@ def export_query(ctx: Context, query: dict, name: str) -> tuple[bytes, str, bool
     docs = [d for d in (ctx.session.get(m.Document, i) for i in ids) if d is not None]
     buf = io.BytesIO()
     rows = io.StringIO()
+    from .csvimport import cell
     w = csv.writer(rows, delimiter=";")
     w.writerow(["file", "title", "date", "correspondent", "type", "amount", "tags", "sha256", "document_id"])
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -134,8 +135,9 @@ def export_query(ctx: Context, query: dict, name: str) -> tuple[bytes, str, bool
             mf = main_file(d)
             fname = f"{n:03d}_{_safe_name(d.title)}{PurePath(mf.filename).suffix}"
             z.writestr(fname, storage.get(mf.storage_key))
-            w.writerow([fname, d.title, d.doc_date or "", d.correspondent.name if d.correspondent else "", d.doc_type.code if d.doc_type else "",
-                        d.amount if d.amount is not None else "", ",".join(t.name for t in d.tags), mf.sha256, d.id])
+            w.writerow([cell(x) for x in (fname, d.title, d.doc_date or "", d.correspondent.name if d.correspondent else "",
+                                          d.doc_type.code if d.doc_type else "", d.amount if d.amount is not None else "",
+                                          ",".join(t.name for t in d.tags), mf.sha256, d.id)])
         z.writestr("index.csv", rows.getvalue())
     audit(ctx.session, ctx.actor, "export", None, {"name": name, "query": query, "documents": len(docs), "truncated": truncated})
     ctx.session.commit()

@@ -29,3 +29,7 @@ Every bank writes its CSV differently. Docs recognises common layouts from Germa
 ## Country and tax year
 
 Under [Settings](/settings) › Country you set where you file your taxes (without a setting Docs takes it from your language). The views "Tax last year" and "Tax this year" follow its **tax year**: United Kingdom from 6 April, Australia from 1 July, New Zealand, India and Hong Kong from 1 April, South Africa from 1 March, everywhere else the calendar year.
+
+## Decimal sign and date format
+
+Docs reads the decimal sign and the date format from the data, also for an unknown layout, and fills them in. An amount must fit the decimal sign: the other sign may only group thousands in threes (`1.044,70` with a decimal comma, `1,044.70` with a decimal point); anything else is refused, so a wrong setting never stores a wrong amount. Values that can be read two ways (`1.044` alone) and dates that fit two formats (`01/02/2026`) are marked in the preview, and the import waits until you confirm the decimal sign or the date format; a country preset settles them.

@@ -58,7 +58,9 @@ def _sha(path: Path) -> str:
 def collect(session) -> dict:
     """Everything except passwords, keys and derived files."""
     from . import auth
-    users = [{"id": u.id, "name": u.name, "login": u.login, "is_admin": u.is_admin, "active": u.active} for u in session.scalars(select(auth.User))]
+    users = [{"id": u.id, "name": u.name, "login": u.login, "is_admin": u.is_admin, "active": u.active, "email": u.email,
+              "password_hash": u.password_hash, "must_change_password": bool(u.must_change_password)}
+             for u in session.scalars(select(auth.User))]
     spaces = [{"id": x.id, "name": x.name, "kind": x.kind, "owner_id": x.owner_id} for x in session.scalars(select(auth.Space))]
     members = [{"space_id": x.space_id, "user_id": x.user_id, "access": x.access} for x in session.scalars(select(auth.Membership))]
     groups = [{"id": g.id, "name": g.name, "description": g.description, "sync": bool(g.sync),
@@ -84,12 +86,57 @@ def collect(session) -> dict:
                        "size_bytes": f.size_bytes, "sha256": f.sha256, "storage_key": f.storage_key, "created_at": f.created_at.isoformat()}
                       for f in d.files if f.role in ("main", "source")]})
     return {"format": FORMAT, "docs_version": __version__, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "users": users, "spaces": spaces, "memberships": members, "groups": groups, "tags": tags, "views": views, "documents": docs}
+            "users": users, "spaces": spaces, "memberships": members, "groups": groups, "tags": tags, "views": views, "documents": docs,
+            "learned": learned_data(session)}
+
+
+# Settings that belong to what Docs learned or was told about mail-in; never tokens (intake codes, calendar feeds,
+# secret mail-in addresses) or sessions: those are not restored as valid.
+LEARNED_SETTINGS = ("inbox", "shared_inbox", "personal_folders")
+
+
+def learned_data(session) -> dict:
+    """What Docs learned (Settings › Learned) and the mail-in lists, for docs.json."""
+    from . import banking, routing
+    settings_rows = {}
+    for row in session.scalars(select(m.Setting)):
+        if row.key in LEARNED_SETTINGS or row.key.startswith("learned:"):
+            value = dict(row.value or {})
+            if row.key == "inbox":
+                value.pop("secret", None)
+            settings_rows[row.key] = value
+    variants = [{"variant": v.variant, "space_id": v.space_id, "count": v.count}
+                for v in session.scalars(select(routing.RecipientVariant).order_by(routing.RecipientVariant.id))]
+    csv = [{"account_id": a.id, "iban": a.iban, "name": a.name, "space_id": a.space_id, "currency": a.currency, "bic": a.bic,
+            "holder": a.holder, "mapping": a.csv_mapping} for a in session.scalars(select(banking.Account)) if a.csv_mapping]
+    names = {"tag": {t.id: t.name for t in session.scalars(select(m.Tag))},
+             "correspondent": {c.id: c.name for c in session.scalars(select(m.Correspondent))},
+             "doc_type": {d.id: d.code for d in session.scalars(select(m.DocType))}}
+    return {"settings": settings_rows, "recipient_variants": variants, "csv_mappings": csv, "names": names}
+
+
+def invalidate_secrets(session) -> None:
+    """After a restore: no session, agent or device token, intake code, calendar feed or secret mail-in address of the
+    old installation stays valid (each person signs in again and makes new links)."""
+    from . import auth
+    now = datetime.now(timezone.utc)
+    for model in (auth.AuthSession, auth.LoginThrottle, auth.ProxySeen):
+        for row in session.scalars(select(model)):
+            session.delete(row)
+    for u in session.scalars(select(auth.User)):
+        u.sessions_valid_since = now
+    for row in session.scalars(select(m.Setting)):
+        if row.key == "intake_codes" or row.key.startswith("calendar:"):
+            session.delete(row)
+        elif row.key == "inbox" and (row.value or {}).get("secret"):
+            row.value = {k: v for k, v in row.value.items() if k != "secret"}
+    session.commit()
 
 
 def create(session, target: Path | None = None, label: str = "", base_set: dict | None = None) -> Path:
     """A full set, or with `base_set` ({"name": set name, "files": {file id: backup path}}) a differential set: only files
     that are not in the base set are copied; the others are referenced as ../<base set>/files/... ."""
+    session.commit()  # the database copy (another connection) and data/ (this session) show the same state
     data = collect(session)
     data["backup"] = {"kind": "differential", "base": base_set["name"]} if base_set else {"kind": "full"}
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
@@ -135,11 +182,17 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
                      "tags": ", ".join(STATUS_NAMES.get(t["name"], t["name"]) if t["kind"] == "status" else t["name"] for t in d["tags"]), "status": d["status"],
                      "trash": "yes" if d["deleted_at"] else "", "file": main.get("backup_path", "") if main else "", "sha256": main["sha256"] if main else "",
                      "document_id": d["id"]})
+    from . import backup_tables
+    data["tables"] = backup_tables.dump(session, root / "data")  # every table with user data (SPEC.md › data/)
+    data.setdefault("problems", []).extend(f"quarantine file {p['quarantine']}: {p['problem']}" for p in backup_tables.quarantine_files(session, root))
+    if not data["problems"]:
+        data.pop("problems")
     (root / "docs.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     with open(root / "index.csv", "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()) if rows else ["title"], delimiter=";")
         w.writeheader()
-        w.writerows(rows)
+        from .csvimport import cell
+        w.writerows({k: cell(v) for k, v in r.items()} for r in rows)  # no formulas from titles or tags in a spreadsheet
     (root / "index.html").write_text(_index_html(data, rows), encoding="utf-8")
     (root / "SPEC.md").write_text(SPEC, encoding="utf-8")
     (root / "README.txt").write_text(README, encoding="utf-8")
@@ -228,6 +281,11 @@ def restore(root: Path) -> str:
         raise RuntimeError(f"{target} exists; restore only into an empty data folder.")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(db_copy, target)
+    from . import backup_tables, db
+    backup_tables.restore_quarantine_files(root)
+    db.init()
+    with db.SessionLocal() as session:
+        invalidate_secrets(session)
     return "database and files restored"
 
 
@@ -245,7 +303,19 @@ This folder is a complete backup and can be read without Docs.
 - checksums.sha256: check that nothing changed with `sha256sum -c checksums.sha256`.
 - SPEC.md: the exact format, for developers and language models.
 
-docs.json, index.* and files/ contain no passwords and no keys. The database copy (database/, SQLite only) is the
+docs.json also holds what Docs learned (suggestion words per space, shared-inbox recipient variants, CSV column
+mappings per account, Settings › Learned) and the mail-in lists, so suggestions and the shared inbox work as before
+after a restore. Sign-ins, agent and device tokens, intake links, calendar feeds and secret mail-in addresses are never
+restored as valid: each person signs in again and makes new links.
+
+data/ holds every table with user data, one JSON file per table (SPEC.md), so a restore without the database copy is
+complete. It contains the people's password hashes (scrypt, as stored: people sign in with their passwords after a
+restore). Stored secrets (mailbox, source and backup passwords, AI keys, notification channels) stay encrypted with
+the installation's key (DOCS_SECRET_KEY or secret.key in the data folder), which is NOT in this set: keep it apart;
+without it those secrets have to be entered again. quarantine/ holds files held in the quarantine (unchecked files from
+outside – do not open them).
+
+docs.json, index.* and files/ contain no keys. The database copy (database/, SQLite only) is the
 whole database: it holds the password hashes (scrypt) of the people, the intake codes and the encrypted mailbox,
 source and AI-key secrets (useless without the installation's secret key, which is not in this set). Keep this
 folder as protected as the server itself.
@@ -265,6 +335,8 @@ recovery).
 | `index.csv` | One row per document, `;` separated, UTF-8 with BOM. Columns: `title; space; date; correspondent; type; amount; currency; due; tags; status; trash; file; sha256; document_id`. `tags` is a `, ` separated list. |
 | `index.html` | Offline viewer (search, filters) generated from the same data; no network access. |
 | `files/<space>/<year>/<date>_<title>[_camera-n][_n].<ext>` | The stored files, bit for bit. `<date>` is the document date, else the storage date. Trashed documents are in `<space> (trash)`. |
+| `data/<table>.json` | Every table with user data, one file per table (see "Tables" below). With them a restore needs no database copy. |
+| `quarantine/<id>.bin` | Files held in the quarantine (unchecked files from outside; no extension on purpose – do not open). |
 | `database/docs.sqlite3` | Exact copy of the SQLite database (only for SQLite installations). |
 | `checksums.sha256` | `sha256  relative/path` for every file of the set except itself (`sha256sum -c` format). |
 | `README.txt` | Short note on what the folder is. |
@@ -284,7 +356,9 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
   "docs_version": "0.1.0",
   "backup":      {"kind": "full|differential", "base": "2026-12-07_023000_full (differential only)"},
   "created_at": "2026-12-11T21:05:00+00:00",
-  "users":       [{"id": "uuid", "name": "P1", "login": "p1", "is_admin": false, "active": true}],
+  "users":       [{"id": "uuid", "name": "P1", "login": "p1", "is_admin": false, "active": true, "email": "p1@example.org|null",
+                   "password_hash": "scrypt$…|null", "must_change_password": false}],
+  "tables":      {"app_user": 3, "document": 120, "…": 0},
   "spaces":      [{"id": "uuid", "name": "P1", "kind": "personal|entity|inbox", "owner_id": "uuid|null"}],
   "memberships": [{"space_id": "uuid", "user_id": "uuid", "access": "read|write"}],
   "groups":      [{"id": "uuid", "name": "Buchhaltung", "description": "text|null", "sync": false, "members": ["user uuid"],
@@ -292,6 +366,12 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
   "tags":        [{"id": "uuid", "name": "Auto", "kind": "label|status", "group": "Bereich|null", "color": "#2E7D32",
                    "match": "kfz fahrzeug|null", "matching": "none|any|all|exact|regex|auto"}],
   "views":       [{"id": "uuid", "name": "Steuer 2026", "query": {"tags": ["tax"], "q": "..."}, "owner_id": "uuid|null"}],
+  "learned":     {"settings": {"learned:<space uuid>": {"forgot": {"tag:<uuid>": ["word"]}, "skip": {"tag:<uuid>": ["document uuid"]}, "used": {}, "corrected": {}},
+                               "inbox": {"domain": "...", "own": {}, "allowed": {}, "pending": {}, "shared_addresses": []},
+                               "shared_inbox": {"visibility": "admins|all"}, "personal_folders": {"enabled": false}},
+                  "recipient_variants": [{"variant": "familie b", "space_id": "uuid", "count": 2}],
+                  "names": {"tag": {"uuid": "Auto"}, "correspondent": {"uuid": "HDI"}, "doc_type": {"uuid": "invoice"}},
+                  "csv_mappings": [{"account_id": "uuid", "iban": "DE…", "name": "Konto", "space_id": "uuid", "mapping": {"delimiter": ";", "decimal": ",", "...": "..."}}]},
   "documents": [{
     "id": "uuid", "space_id": "uuid", "title": "HDI Beitragsrechnung Kfz", "status": "inbox|filed",
     "doc_type": "invoice|null", "correspondent": "HDI|null", "doc_date": "YYYY-MM-DD|null",
@@ -317,10 +397,48 @@ Meaning:
   (`todo`, `done`, `important`, `paid`, `tax`). `source` says who set a tag.
 - **Files**: `role: main` is the document (versions by `version`), `role: source` are the unchanged camera images behind a
   capture. Files are never re-encoded; `sha256` is of the exact bytes.
+- **Learned** (`learned`): what Docs learned and shows in Settings › Learned. Suggestion words are learned from the
+  documents of a space that carry a tag, correspondent or type (so they come back with the documents); `learned:<space>`
+  keeps the words a person deleted (`forgot`), the documents such an entry no longer learns from (`skip`) and usage counts;
+  its keys name entries by id (`tag:<uuid>`), `names` gives each id's name or code (ids may change on a restore). `recipient_variants` are the ways a recipient was written
+  on letters of the shared inbox (`count` > 0: assignments, < 0: sent back, "not this one"). `csv_mappings` are the column
+  mappings of the bank accounts' CSV exports. `inbox` holds the mail-in domain, own addresses (confirmed and pending) and
+  allowed senders per person. Users carry `email`; no password, session, token, intake code or secret mail-in address.
 - **Text** is for search only; `text_source` tells whether it is exact (`textlayer`) or recognised (`ocr`, `ai_ocr`).
-- Not in `docs.json`: passwords, keys, mailbox and source credentials, derived files (thumbnails, search index, embeddings).
+- Not in `docs.json`: keys and derived files (thumbnails, search index, embeddings); passwords only as the hashes in
+  `users` and `data/app_user.json`.
   The SQLite copy in `database/` is the complete database: password hashes, intake codes and encrypted secrets
   (decryptable only with the installation's secret key, which no set contains). Protect the set like the server.
+
+## Tables (`data/`)
+
+`data/<table>.json` is `{"table": "<name>", "columns": ["id", …], "rows": [[…], …]}`: one row per list, values in
+the order of `columns` – text, numbers, booleans and JSON as they are, dates and times ISO 8601, decimals as text,
+bytes base64. `docs.json` › `tables` gives the row count per table. The tables:
+
+| Table | Content |
+|---|---|
+| `app_user` | people: login, name, e-mail, administrator, active, `password_hash` (scrypt as stored), `must_change_password`, `sessions_valid_since` (set anew on restore) |
+| `space`, `membership`, `access_group`, `group_member`, `group_access` | spaces (personal, entity, shared inbox), who may read or write, groups and their rights |
+| `document`, `document_tag` | every stored value of the documents (also suggestions, paper place, destroy date) and the tags with who set them |
+| `tag`, `correspondent`, `doc_type` | the order with matching rules |
+| `saved_view` | own views |
+| `workflow`, `contract_reminder` | workflows with their state; contract reminders already sent |
+| `contract`, `contract_value`, `contract_doc` | contracts, their value history (proposed and confirmed) and documents |
+| `bank_account`, `bank_txn`, `payment_link`, `transfer_batch` | accounts (with the CSV column mapping), bookings from statements, payment decisions, transfer files (pain.001 XML) |
+| `notify_channel` | reminder channels; `config` is `{"encrypted": "…"}` (Fernet, installation key) |
+| `mailbox`, `mail_ref`, `source` | IMAP mailboxes and folder/WebDAV sources (`password_enc` encrypted as stored), which mail went to which document |
+| `proposal` | agents' proposals and what was decided |
+| `quarantine` | quarantine records (the held files under `quarantine/`) |
+| `recipient_variant` | shared-inbox recipient variants (count > 0 assignments, < 0 "not this one") |
+| `audit_log` | the log with its hash chain (restored only into an installation without a log) |
+| `setting` | every setting: mail-in, paper/ASN boxes and rules, backup plan, region, AI (keys encrypted), Learned page state … |
+
+Left out on purpose: `auth_session` (sign-ins and agent tokens), `login_throttle`, `proxy_seen` (sessions of a sign-in
+service), `schema_migration` (the restoring installation keeps its own), `stored_file` (the originals are in
+`documents[].files`, derived files are made again), `chunk` (embeddings, made again), and the settings
+`intake_codes`, `calendar:*` (tokens) and `import_job` (running state); secret mail-in addresses are removed from
+`inbox`.
 
 ## Restore
 

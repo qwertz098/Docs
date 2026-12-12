@@ -13,7 +13,10 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close()
   const d = event.notification.data || {}
-  const url = (event.action && d.actions && d.actions[event.action]) || d.url || '/'
+  // only pages of this Docs (third review): a link to another origin opens the start page instead
+  const wanted = (event.action && d.actions && d.actions[event.action]) || d.url || '/'
+  let url = '/'
+  try { const u = new URL(wanted, self.location.origin); if (u.origin === self.location.origin) url = u.href } catch { /* not a URL */ }
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     const same = list.find(c => c.url === url)
     return same ? same.focus() : self.clients.openWindow(url)

@@ -43,6 +43,13 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
             raise CommandError("Only the owner of a personal space, or a writing member or an administrator for an entity, may share "
                                "it with a group.", 403, code="forbidden")
         return sp.id, None
+    if cmd.name == "shared_inbox.variant_delete":
+        from . import routing
+        row = ctx.session.get(routing.RecipientVariant, values["id"])
+        scope = routing._variant_scope(ctx)
+        if row is None or (scope is not None and row.space_id not in scope):
+            raise CommandError("Not found.", 404, code="not_found")
+        return row.space_id, None
     if cmd.name.startswith("shared_inbox."):
         d = _doc(ctx, values["id"])
         return d.space_id, d.id

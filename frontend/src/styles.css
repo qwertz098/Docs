@@ -457,3 +457,13 @@ input.field, select.field { min-width: 0; }
 .csvmap table { border-collapse: collapse; width: 100%; }
 .csvmap th, .csvmap td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .qrbill .kv { grid-template-columns: 2fr 1fr; }
+/* third review: a form locked for readers, and "why this suggestion?" */
+fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+fieldset.plain:disabled .field { opacity: .75; }
+.why summary { cursor: pointer; color: var(--muted); }
+.why ul { margin: 4px 0 0; padding-left: 18px; }
+/* the CSV column mapping fits a phone (third review: +268 px at 390 px): long preset names never widen the card */
+.csvmap { max-width: 100%; min-width: 0; box-sizing: border-box; }
+.csvmap .f, .csvmap select.field, .csvmap input.field { max-width: 100%; min-width: 0; }
+.csvmap .row > .f { flex: 1 1 140px; }
+.csvmap .table-wrap { max-width: 100%; overflow-x: auto; }

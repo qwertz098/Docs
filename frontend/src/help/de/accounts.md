@@ -25,3 +25,7 @@ Jede Bank schreibt ihr CSV anders. Docs erkennt übliche Formate aus Deutschland
 
 ## Land und Steuerjahr
 Unter [Einstellungen](/settings) › Land legst du fest, wo du deine Steuern erklärst (ohne Einstellung nimmt Docs es aus deiner Sprache). Die Ansichten „Steuer letztes Jahr“ und „Steuer dieses Jahr“ folgen seinem **Steuerjahr**: Großbritannien ab 6. April, Australien ab 1. Juli, Neuseeland, Indien und Hongkong ab 1. April, Südafrika ab 1. März, überall sonst das Kalenderjahr.
+
+## Dezimalzeichen und Datumsformat
+
+Docs liest Dezimalzeichen und Datumsformat aus den Daten, auch bei einem unbekannten Format, und trägt sie ein. Ein Betrag muss zum Dezimalzeichen passen: das andere Zeichen darf nur Tausender in Dreiergruppen trennen (`1.044,70` mit Dezimalkomma, `1,044.70` mit Dezimalpunkt); alles andere wird abgelehnt, damit eine falsche Einstellung nie einen falschen Betrag speichert. Werte, die sich zweifach lesen lassen (`1.044` allein), und Daten, die zu zwei Formaten passen (`01/02/2026`), sind in der Vorschau markiert; der Import wartet, bis du Dezimalzeichen oder Datumsformat bestätigst. Eine Länder-Vorlage entscheidet sie.

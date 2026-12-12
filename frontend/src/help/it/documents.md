@@ -23,3 +23,7 @@ Il proprio indirizzo per le lettere si imposta per spazio in [Impostazioni › G
 - **IA:** Docs usa l'IA dell'attività *Risposte alle lettere* (Impostazioni › IA; senza impostazioni proprie, quella dei suggerimenti). Senza IA la bozza nasce da modelli con i dati trovati.
 - Un'IA **fuori dalla propria rete** viene usata solo se un amministratore l'ha confermata in Impostazioni › IA, e Docs chiede di nuovo per ogni lettera prima di inviarne il testo.
 - Può rispondere solo chi può leggere la lettera **e** scrivere nel suo spazio. Gli agenti possono preparare e redigere risposte; l'archiviazione è una proposta che una persona conferma.
+
+## Spazi
+
+Ogni documento si trova in uno spazio. La pagina del documento lo mostra; se puoi scrivere in più spazi, scegline un altro lì per spostare il documento. **Archiviare i nuovi documenti in** (Documenti e Scansione) stabilisce dove vanno caricamenti, scansioni e condivisioni; questo dispositivo lo ricorda. **Filtri › Spazi** mostra i documenti di uno spazio. Con il solo diritto di lettura la pagina mostra il documento senza modulo e senza i pulsanti che lo modificano.

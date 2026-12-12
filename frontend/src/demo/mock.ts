@@ -18,7 +18,14 @@ const SPACES = [
 const GROUPS: Doc[] = [{ id: 'g-acc', name: 'Buchhaltung', description: 'Rechnungen und Belege der Firma', sync: false,
   members: [{ user_id: 'u-me', name: 'Kristian', login: 'kristian', active: true }], spaces: [{ space_id: 's-firm', name: '2K technology', kind: 'entity', access: 'write' }] }]
 const scanSettings = { inbox_visibility: 'admins', personal_folders: true, shared_inbox_space_id: 's-inbox', personal_root: '/consume/personal' }
-const inboxCfg: Doc = { domain: 'docs.example.com', require_sender: true, shared_addresses: ['eingang', 'inbox'], own: { 'u-me': ['kristian@example.org'] }, allowed: { 'u-me': ['@stadtwerke-hannover.de'] } }
+const inboxCfg: Doc = { domain: 'docs.example.com', require_sender: true, shared_addresses: ['eingang', 'inbox'], own: { 'u-me': ['kristian@example.org'] }, allowed: { 'u-me': ['@stadtwerke-hannover.de'] }, pending: {} }
+// What Docs learned (Settings › Learned) and the secret mail-in address of the demo person.
+let secret: Doc = { local: null, address: null, only: false }
+const variants: Doc[] = [{ id: 1, variant: 'familie k', space_id: 's-me', name: 'Kristian', count: 2, sure: true }, { id: 2, variant: 'haushalt hannover', space_id: 's-home', name: 'Haushalt', count: 1, sure: false }]
+const learnedEntries: Record<string, Doc[]> = {
+  's-me': [{ key: 'correspondent:c-swh', kind: 'correspondent', id: 'c-swh', name: 'Stadtwerke Hannover', words: ['abschlag', 'zählernummer', 'kilowattstunden', 'grundversorgung'], documents: 3, used: 4, last_used: '2026-12-10T09:12:00+00:00', corrected: 0, forgotten: 0 },
+    { key: 'tag:t-auto', kind: 'tag', id: 't-auto', name: 'Auto', words: ['kfz', 'fahrzeug', 'haftpflicht', 'teilkasko'], documents: 2, used: 1, last_used: '2026-12-08T17:40:00+00:00', corrected: 1, forgotten: 0 }],
+}
 const tags: Tag[] = [
   ['todo', 'status', '#A86400'], ['done', 'status', '#2E7D32'], ['important', 'status', '#C62828'], ['unpaid', 'status', '#C62828'], ['paid', 'status', '#1F6FD1'], ['tax', 'status', '#6A1B9A'], ['reply', 'status', '#00838F'],
   ['Auto', 'Bereich', '#2E7D32', 'kfz fahrzeug kennzeichen'], ['Haus', 'Bereich', '#1F6FD1', 'strom miete grundsteuer garage'], ['Versicherung', 'Bereich', '#A86400', 'versicherung police beitrag'],
@@ -271,7 +278,23 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/intake-link') return json({ link: `${location.origin}/i/demo-link`, code: 'demo-link', mail_domain: 'docs.example.com' })
   if (path === '/inbox' && method === 'GET') return json(inboxCfg)
   if (path === '/inbox' && method === 'POST') { Object.assign(inboxCfg, { domain: b.domain, shared_addresses: b.shared_addresses ?? inboxCfg.shared_addresses }); return json(inboxCfg) }
-  if (path === '/inbox/senders') { const u = String(b.user_id ?? 'u-me'); inboxCfg.own[u] = b.own ?? []; inboxCfg.allowed[u] = b.allowed ?? []; return json({ user_id: u, own: inboxCfg.own[u], allowed: inboxCfg.allowed[u] }) }
+  if (path === '/inbox/senders') {
+    const u = String(b.user_id ?? 'u-me'), had: string[] = inboxCfg.own[u] ?? []
+    inboxCfg.own[u] = (b.own ?? []).filter((a: string) => had.includes(a) || u === 'u-me'); inboxCfg.pending[u] = (b.own ?? []).filter((a: string) => !inboxCfg.own[u].includes(a)); inboxCfg.allowed[u] = b.allowed ?? []
+    return json({ user_id: u, own: inboxCfg.own[u], allowed: inboxCfg.allowed[u], pending: inboxCfg.pending[u], confirm_by: 'admin' })
+  }
+  if (path === '/inbox/own/approve') { const u = String(b.user_id); inboxCfg.pending[u] = (inboxCfg.pending[u] ?? []).filter((a: string) => a !== b.address); if (b.accept) inboxCfg.own[u] = [...(inboxCfg.own[u] ?? []), b.address]; return json({ user_id: u, own: inboxCfg.own[u] ?? [], allowed: inboxCfg.allowed[u] ?? [], pending: inboxCfg.pending[u], confirm_by: 'admin' }) }
+  if (path === '/inbox/own/confirm') return json({ detail: 'This confirmation link is not valid (any more).', code: 'confirm_invalid' }, 400)
+  if (path === '/inbox/secret') {
+    if (method === 'POST') secret = b.enabled ? { local: !secret.local || b.rotate ? `kristian.${uid().slice(0, 8)}` : secret.local, only: !!b.only } : { local: null, only: false }
+    return json({ ...secret, address: secret.local ? `${secret.local}@${inboxCfg.domain}` : null })
+  }
+  if (path === '/learned' && method === 'GET') return json({ spaces: SPACES.filter(x => x.kind !== 'inbox').map(x => ({ space_id: x.id, name: x.name, kind: x.kind, suggestions: learnedEntries[x.id] ?? [], variants: variants.filter(v => v.space_id === x.id), csv: [] })), all_variants: variants, filing_rules: [] })
+  if (path === '/learned/forget') { learnedEntries[b.space_id] = (learnedEntries[b.space_id] ?? []).filter(e => e.key !== b.key); return json({ ok: true }) }
+  if (path === '/learned/reset') { if (b.section === 'suggestions') learnedEntries[b.space_id] = []; if (b.section === 'variants') variants.splice(0, variants.length, ...variants.filter(v => v.space_id !== b.space_id)); return json({ ok: true }) }
+  { const vm = path.match(/^\/shared-inbox\/variants\/(\d+)$/); if (vm) { const i = variants.findIndex(v => v.id === Number(vm[1])); if (i >= 0) variants.splice(i, 1); return json({ ok: true }) } }
+  if (path === '/shared-inbox/variants') return json({ items: variants, sure_after: 2 })
+  if (path === '/shared-inbox' && method === 'GET') return json({ items: docs.filter(d => d.space_id === 's-inbox' && !d.deleted_at).map(d => ({ ...d, recipient: d.suggestions?._recipient ?? null })) })
   if (path === '/devices' && method === 'GET') return json({ items: devices })
   if (path === '/devices' && method === 'POST') {
     const key = String(b.key ?? '')
@@ -427,6 +450,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (act === 'press') { d.tags = d.tags.filter((x: Tag) => !['unpaid', 'todo'].includes(x.name)); addTags(d, ['paid'], null); d.fields = { ...d.fields, paid_on: new Date().toISOString().slice(0, 10) } }
     if (act === 'file') { d.status = 'filed'; if (d.doc_type === 'invoice' && d.amount && !d.tags.some((x: Tag) => ['paid', 'unpaid'].includes(x.name))) addTags(d, ['unpaid', 'todo'], null, 'rule') }
     if (act === 'unfile') d.status = 'inbox'
+    if (act === 'move') { if (!SPACES.some(x => x.id === b.space_id && x.kind !== 'inbox')) return json({ detail: 'Not allowed for this space.' }, 403); d.space_id = b.space_id }
     if (act === 'restore') d.deleted_at = null
     if (act === 'tags') { addTags(d, b.add ?? [], b.group ?? null); d.tags = d.tags.filter((x: Tag) => !(b.remove ?? []).includes(x.name)) }
     if (act === 'apply-suggestions') {

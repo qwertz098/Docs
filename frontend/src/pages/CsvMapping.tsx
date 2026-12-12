@@ -7,12 +7,10 @@ import { fmtDate } from '../lib/docs'
 import { fmtAmount } from '../lib/format'
 import { useBusy, useLoad } from '../lib/hooks'
 import { t, type Key } from '../i18n'
+import { applyGuess, type CsvMap, type CsvPreview } from '../lib/csv'
 
-export type CsvMap = {
-  preset?: string | null; encoding: string; delimiter: string; header_row: number; decimal: string; date_format: string
-  columns: Record<string, string | string[]>; debit_marks?: string[]
-}
-export type CsvPreview = { mapping: CsvMap; header: string[]; rows: string[][]; parsed: (Record<string, string | null> | null)[]; complete: boolean; error?: string | null }
+export type { CsvMap, CsvPreview }
+
 type Options = { presets: { key: string; label: string }[]; fields: string[]; date_formats: string[]; encodings: string[]; delimiters: string[] }
 
 const DELIM: Record<string, string> = { ';': ';', ',': ',', '\t': 'Tab', '|': '|' }
@@ -24,6 +22,7 @@ export function CsvMapping({ accountId, file, first, currency, onImported, onCan
   const [preview, setPreview] = useState<CsvPreview | null>(first ?? null)
   const [map, setMap] = useState<CsvMap | null>(first?.mapping ?? null)
   const [preset, setPreset] = useState<string | null>(null)
+  const [touched] = useState(() => new Set<string>())
   const [busy, run] = useBusy()
   // a new preview whenever the mapping changes (or the preset: then the server guesses the columns again)
   useEffect(() => {
@@ -36,13 +35,17 @@ export function CsvMapping({ accountId, file, first, currency, onImported, onCan
         const p = await http.form<CsvPreview>(`/accounts/${accountId}/csv-preview`, fd, { signal: ctl.signal })
         setPreview(p)
         if (preset) { setPreset(null); setMap(p.mapping) }
+        else if (map) { const next = applyGuess(map, p.guess, touched); if (next) setMap(next) }
       } catch (e) { if ((e as Error).name !== 'AbortError') setPreview(p => p && { ...p, complete: false, error: (e as Error).message }) }
     }, 300)
     return () => { clearTimeout(id); ctl.abort() }
-  }, [accountId, file, map, preset])
+  }, [accountId, file, map, preset, touched])
   if (!map) return <p className="muted loading" role="status">{t('loading')}</p>
   const header = preview?.header ?? []
   const set = (patch: Partial<CsvMap>) => setMap({ ...map, ...patch })
+  const choose = (patch: Partial<CsvMap>) => { Object.keys(patch).forEach(k => touched.add(k)); set(patch) }
+  const confirmed = map.confirmed ?? []
+  const confirm = (what: string, on: boolean) => set({ confirmed: on ? [...confirmed.filter(x => x !== what), what] : confirmed.filter(x => x !== what) })
   const setCol = (field: string, value: string | string[]) => {
     const columns = { ...map.columns }
     if (!value || (Array.isArray(value) && !value.length)) delete columns[field]; else columns[field] = value
@@ -79,12 +82,12 @@ export function CsvMapping({ accountId, file, first, currency, onImported, onCan
           <input className="field" type="number" min={0} max={100} style={{ width: 90 }} value={map.header_row} onChange={e => set({ header_row: Math.max(0, Number(e.target.value) || 0) })} />
         </label>
         <label className="f">{t('bankCsvDecimal')}
-          <select className="field" value={map.decimal} onChange={e => set({ decimal: e.target.value })}>
+          <select className="field" value={map.decimal} onChange={e => choose({ decimal: e.target.value })}>
             <option value=",">{t('bankCsvComma')}</option><option value=".">{t('bankCsvPoint')}</option>
           </select>
         </label>
         <label className="f">{t('bankCsvDate')}
-          <select className="field" value={map.date_format} onChange={e => set({ date_format: e.target.value })}>
+          <select className="field" value={map.date_format} onChange={e => choose({ date_format: e.target.value })}>
             {(o?.date_formats ?? [map.date_format]).map(x => <option key={x} value={x}>{x}</option>)}
           </select>
         </label>
@@ -118,7 +121,7 @@ export function CsvMapping({ accountId, file, first, currency, onImported, onCan
                   <tr key={i}>
                     {p && !p.error ? <>
                       <td className="mono">{fmtDate(p.booking_date)}</td>
-                      <td className="mono">{p.amount != null ? fmtAmount(Number(p.amount), p.currency || currency) : ''}</td>
+                      <td className={`mono${p.flag ? ' warn-text' : ''}`} title={p.flag ?? undefined}>{p.flag ? '⚠ ' : ''}{p.amount != null ? fmtAmount(Number(p.amount), p.currency || currency) : ''}</td>
                       <td>{p.name}</td><td>{p.purpose}</td>
                     </> : <td colSpan={4} className="warn">{p?.error ?? '—'}</td>}
                     <td className="mono muted ellipsis" style={{ maxWidth: 260 }}>{r.join(' | ')}</td>
@@ -127,6 +130,11 @@ export function CsvMapping({ accountId, file, first, currency, onImported, onCan
               })}</tbody>
             </table>
           </div>
+          {(preview.issues ?? []).map(x => <div key={x} className="small warnbox" role="alert">{x}</div>)}
+          {((preview.issues ?? []).length > 0 || confirmed.length > 0) && <div className="row small">
+            <label className="check"><input type="checkbox" checked={confirmed.includes('decimal')} onChange={e => confirm('decimal', e.target.checked)} />{t('rv3CsvConfirmDecimal', map.decimal === ',' ? '1.234,56' : '1,234.56')}</label>
+            <label className="check"><input type="checkbox" checked={confirmed.includes('date_format')} onChange={e => confirm('date_format', e.target.checked)} />{t('rv3CsvConfirmDate', map.date_format)}</label>
+          </div>}
           <div className={`small ${preview.complete ? 'ok' : 'warn'}`} role="status">{preview.complete ? `✓ ${t('bankCsvOk')}` : preview.error}</div>
         </div>
       )}

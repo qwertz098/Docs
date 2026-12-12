@@ -51,7 +51,7 @@ Les boîtes mail, dossiers cloud, webhooks, ntfy et imports joignent les adresse
 
 Dans [Paramètres › Sources](/settings/sources), chaque personne tient deux listes (les administrateurs peuvent modifier celles de tous) :
 
-- **Adresses mail personnelles** – les adresses depuis lesquelles vous écrivez (par exemple `anna@gmx.de`, `anna.schmidt@gmail.com`). Chacune n'appartient qu'à une personne ; Docs refuse une adresse qui est déjà celle de quelqu'un d'autre. Elles indiquent à Docs qui transfère un mail.
+- **Adresses mail personnelles** – les adresses depuis lesquelles vous écrivez (par exemple `anna@gmx.de`, `anna.schmidt@gmail.com`). Chacune n'appartient qu'à une personne. Une nouvelle adresse ne compte qu'une fois confirmée : Docs y envoie un lien (si l'envoi de mails est configuré – à ouvrir en étant connecté), sinon un administrateur la confirme. L'adresse mail de votre compte est toujours la vôtre. D'ici là, elle apparaît comme *pas encore confirmée* ; Docs ne dit jamais à qui appartient une adresse. Elles indiquent à Docs qui transfère un mail.
 - **Expéditeurs autorisés** – d'autres dont les mails peuvent arriver pour vous, comme `rechnung@stadtwerke.de` ou un domaine entier `@stadtwerke.de`. Plusieurs personnes peuvent indiquer le même expéditeur.
 
 ## Adresse de la boîte commune
@@ -65,8 +65,12 @@ Quand vous transférez un mail depuis une de **vos adresses personnelles**, écr
 - Objet `Fwd: Stromrechnung @kristian #steuer` – va dans l'espace de Kristian avec l'étiquette *Steuer*.
 - `@haushalt` – dans l'entité Foyer ; `#auto #versicherung` – deux étiquettes.
 
-`@nom` est un identifiant, un nom ou une entité (les petites fautes de frappe sont tolérées) et ne vaut que pour un espace où vous pouvez **écrire** (le vôtre, une entité où vous écrivez, ou un espace personnel qu'on vous a ouvert, à vous ou à votre groupe). Ambigu, inconnu ou non autorisé : le mail attend dans la boîte commune (sans elle, il est refusé) – il n'arrive jamais chez la mauvaise personne. Les marques d'autres expéditeurs sont ignorées. Docs retire les marques du titre et de la note. Elles fonctionnent à toutes les adresses, y compris dans une simple boîte relevée par IMAP (là, un `@nom` refusé laisse le mail dans l'espace de la boîte).
+`@nom` est un identifiant, un nom ou une entité (les petites fautes de frappe sont tolérées) et ne vaut que pour un espace où vous pouvez **écrire** (le vôtre, une entité où vous écrivez, ou un espace personnel qu'on vous a ouvert, à vous ou à votre groupe). Ambigu, inconnu ou non autorisé : le `@nom` ne décide rien – le mail va à la personne de l'adresse, avec une note sur le document ; seul un mail envoyé à l'adresse de la boîte commune y attend. Il n'arrive jamais chez la mauvaise personne. Les marques d'autres expéditeurs sont ignorées. Docs retire les marques du titre et de la note. Elles fonctionnent à toutes les adresses, y compris dans une simple boîte relevée par IMAP (là, un `@nom` refusé laisse le mail dans l'espace de la boîte).
 
 - **GMX / WEB.DE :** *Weiterleiten*, ajoutez `@nom #étiquette` à la fin de l'objet, envoyez à votre adresse Docs.
 - **Gmail :** *Transférer*, écrivez `@nom #étiquette` sur la première ligne au-dessus de « ---------- Forwarded message --------- ».
 - **Outlook / Apple Mail / Thunderbird :** pareil – dans l'objet ou la première ligne.
+
+## Adresse personnelle secrète
+
+Les adresses d'expéditeur peuvent être falsifiées : un mail ne prouve pas qui l'a envoyé. Sous [Paramètres › Sources](/settings/sources), vous pouvez créer une **adresse personnelle secrète** comme `anna.k7x2m9q4@docs.example.com` que vous seul connaissez, et y transférer comme à votre adresse habituelle. Avec **Ne tenir compte de @nom et #tag que pour les mails à cette adresse**, vos marques ne comptent que là ; un mail falsifié envoyé à votre adresse habituelle ne peut alors rien attribuer. **Renouveler** en crée une nouvelle ; l'ancienne ne fonctionne plus.

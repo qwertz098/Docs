@@ -7,12 +7,12 @@ from pathlib import PurePath
 
 from sqlalchemy import select
 
-from . import filecheck, search, storage, suggest
+from . import filecheck, search, storage
 from . import models as m
 from .auditlog import audit, audit_now
 from .commands import CommandError, Context
 from .config import settings
-from .masterdata import pool
+from .masterdata import suggest_for
 
 KIND_MIME = {"pdf": "application/pdf", "png": "image/png", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp",
              "tiff": "image/tiff", "text": "text/plain", "zip": "application/zip"}
@@ -82,7 +82,7 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     from . import reading, sandbox
     r = sandbox.read(data, filename, ctype, lang=reading.hint_for(session))
     doc.text, doc.text_source = (r["text"] or None), r["source"]
-    doc.suggestions = {**suggest.suggest(doc.text or "", pool(session, doc.space_id)), **_kept(doc)}
+    doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id), **_kept(doc)}
     from . import paper
     note = paper.take_asn_from_text(session, doc)
     if note:
@@ -146,7 +146,7 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
         notes = process_text(session, doc, data, filename, ctype)
     else:
         doc.text, doc.text_source, notes = (text or None), text_source, []
-        doc.suggestions = suggest.suggest(doc.text or "", pool(session, space_id))
+        doc.suggestions = suggest_for(session, doc.text or "", space_id)
     if route or recipient:
         from . import routing
         rec = recipient or routing.decide(session, doc.text or "")
@@ -154,7 +154,7 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
             rec = {**rec, "sure": False, "held": True}
         if rec.get("sure") and rec.get("space_id"):
             doc.space_id = rec["space_id"]
-            doc.suggestions = suggest.suggest(doc.text or "", pool(session, doc.space_id))
+            doc.suggestions = suggest_for(session, doc.text or "", doc.space_id)
         doc.suggestions = {**(doc.suggestions or {}), "_recipient": rec}
         session.flush()
     sug = doc.suggestions or {}

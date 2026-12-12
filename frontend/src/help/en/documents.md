@@ -23,3 +23,7 @@ Your address for letters is set per space under [Settings › General](/settings
 - **AI:** Docs uses the AI of the job *Replies to letters* (Settings › AI; without settings of its own the one for suggestions). Without AI the draft comes from templates with the values Docs found.
 - An AI **outside your own network** is used only when an administrator confirmed it under Settings › AI, and then Docs asks again for each letter before its text goes there.
 - Only people who may read the letter **and** write in its space can reply. Agents may prepare and draft replies; filing one is a proposal a person confirms.
+
+## Spaces
+
+Every document lies in one space. The document page shows it; if you may write in more than one space, choose another one there to move the document. **Store new documents in** (Documents and Scan) sets where uploads, scans and shared files go; this device remembers it. **Filters › Spaces** shows the documents of one space. With read access only, the page shows the document without the form and without the buttons that change it.

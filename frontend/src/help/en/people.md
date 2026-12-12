@@ -32,3 +32,5 @@ Groups make access easier to organise when there are many people: under [Setting
 
 - A **personal space** is opened to a group only by its owner: [Settings › General](/settings) › the space › *Share with a group*.
 - **Sign-in service in front:** with `DOCS_AUTH_PROXY=external` (for example Authentik) a group can *take its members from the sign-in service*: whoever is in the group of the same name there is a member in Docs, checked at every sign-in. With `authelia` Docs is the source of truth and writes the group names into Authelia's user file (usable in Authelia's access rules).
+- **Rights end at once:** removing a person from a group, a group from a space or a member from a space takes effect immediately; *Undo* gives the right back.
+- **Limit with a sign-in service in front:** after *Sign out everywhere* or a password reset Docs refuses the service's sessions it has seen before. A session Docs has never seen (signed in at the service, Docs not opened yet) stays valid until it expires at the service (Authelia: `session.expiration` and `inactivity`).

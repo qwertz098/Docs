@@ -23,3 +23,7 @@ Votre adresse pour les courriers se règle par espace dans [Paramètres › Gén
 - **IA :** Docs utilise l'IA de la tâche *Réponses aux courriers* (Paramètres › IA ; sans réglage propre, celle des suggestions). Sans IA, le brouillon vient de modèles avec les valeurs trouvées.
 - Une IA **hors de votre réseau** n'est utilisée que si un administrateur l'a confirmée dans Paramètres › IA, et Docs redemande alors pour chaque courrier avant d'y envoyer son texte.
 - Seules les personnes qui peuvent lire le courrier **et** écrire dans son espace peuvent répondre. Les agents peuvent préparer et rédiger des réponses ; le classement est une proposition qu'une personne confirme.
+
+## Espaces
+
+Chaque document se trouve dans un espace. La page du document l'affiche ; si vous pouvez écrire dans plusieurs espaces, choisissez-en un autre pour y déplacer le document. **Ranger les nouveaux documents dans** (Documents et Numériser) définit où vont les envois, les numérisations et les partages ; cet appareil s'en souvient. **Filtres › Espaces** montre les documents d'un espace. Avec un accès en lecture seule, la page affiche le document sans formulaire et sans les boutons qui le modifient.

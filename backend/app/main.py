@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
-from . import __version__, agent, ai, api, auditlog, authelia, banking, contracts, devices, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, m365_mail, mail, masterdata, mcp_server, net, notify, pain_check, paper, proposals, quarantine, questions, region, routing, sources, tessdata, views, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, auditlog, authelia, banking, contracts, devices, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, pain_check, paper, proposals, quarantine, questions, region, routing, sources, tessdata, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from . import reminders, reply  # noqa: F401  (replies to letters; reminders with "to")
 from .commands import CommandError, Context
@@ -229,9 +229,11 @@ class Guard:
                 request = Request(scope)
                 with db.SessionLocal() as session:
                     try:
-                        auth.who(session, request)
+                        w = auth.who(session, request)
                     except CommandError:
                         return await refuse(401, "Please sign in.", "unauthenticated")
+                    if w.user.must_change_password and auth.passwords_here():  # third review: the API description too
+                        return await refuse(403, "Please choose a new password first.", "password_change_required")
         shell = not path.startswith(("/api/", "/mcp", "/share", "/calendar/")) and path not in DOC_PATHS and not path.startswith("/docs")
 
         async def send_with_headers(message):
@@ -416,7 +418,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
             # duplicates and rejected files are reported in the stack later
             one = (title or "").strip()[:300] or None
             added, _ = api.store_files(session, parts, ctx.actor, auth.default_space(ctx), fallback=notify.text("name_shared", lang),
-                                       title=one if len(parts) == 1 else None)
+                                       title=one if len(parts) == 1 else None, lang=ctx.lang)
         finally:
             session.close()
         return RedirectResponse(f"/?stored={len(added)}", status_code=303)

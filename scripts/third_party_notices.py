@@ -4,6 +4,11 @@ the licence texts (each different text once).
 
     backend/.venv/bin/python scripts/third_party_notices.py            # write THIRD_PARTY_NOTICES
     backend/.venv/bin/python scripts/third_party_notices.py --check    # exit 1 if the file is out of date
+    ... --check --warn                                                  # only warn (the publish workflow)
+    ... --out /licences/THIRD_PARTY_NOTICES                             # write elsewhere (the image build)
+
+The image build GENERATES the notices for the packages it installs (Python dependencies have open lower bounds, so a
+new release must not break the build); the file in the repository is compared only as a warning.
 
 Sources:
 - Python: the packages backend/requirements.txt needs at run time (with their dependencies), read from the installed
@@ -356,6 +361,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--python", default=None, help="Python of the backend environment (default: this one, or backend/.venv)")
     ap.add_argument("--check", action="store_true", help="only compare with the file; exit 1 when it is out of date")
+    ap.add_argument("--warn", action="store_true", help="with --check: print a warning instead of failing")
+    ap.add_argument("--out", default=None, help="write the notices to this file instead of THIRD_PARTY_NOTICES")
     ap.add_argument("--dump-python", metavar="REQUIREMENTS", help=argparse.SUPPRESS)
     a = ap.parse_args()
     if a.dump_python:
@@ -365,12 +372,17 @@ def main() -> None:
     text = render(python_packages(python), npm_packages(), desktop_data())
     if a.check:
         if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
+            if a.warn:  # GitHub Actions shows it as a warning annotation
+                print("::warning::THIRD_PARTY_NOTICES differs from the installed packages: run scripts/third_party_notices.py and commit it")
+                return
             print("THIRD_PARTY_NOTICES is out of date: run scripts/third_party_notices.py", file=sys.stderr)
             sys.exit(1)
         print("THIRD_PARTY_NOTICES is up to date")
         return
-    OUT.write_text(text, encoding="utf-8")
-    print(f"wrote {OUT.relative_to(ROOT)}: {text.count(chr(10))} lines")
+    out = Path(a.out) if a.out else OUT
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(f"wrote {out}: {text.count(chr(10))} lines")
 
 
 if __name__ == "__main__":

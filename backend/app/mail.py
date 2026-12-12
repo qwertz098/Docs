@@ -418,14 +418,12 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
     if planned["how"] in ("refuse", "none"):
         # catch-all or a plain mailbox: unknown senders and refused markers are filed plainly in the
         # mailbox's own space, the address or the @name decides nothing (never with someone else)
-        if planned["markers"]:
-            for d, _ in docs:
-                d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(planned['markers'])}: unclear or not allowed for this sender."] if x)
         route = None
     elif planned["how"] == "shared" and planned["route"] == "hold":
         route = {**planned, "how": "kept"}  # a refused @name in a mailbox: it stays in the mailbox's space
+    if (why := inbox.marker_note(planned)) is not None:
         for d, _ in docs:
-            d.note = "\n\n".join(x for x in [d.note, f"Not assigned to @{', @'.join(planned['markers'])}: unclear or not allowed for this sender."] if x)
+            d.note = "\n\n".join(x for x in [d.note, why] if x)
     subject = (route["subject"] if route else subject) or subject
     for d, part in docs:
         if route:

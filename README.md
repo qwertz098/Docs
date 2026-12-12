@@ -339,6 +339,12 @@ takes the data over. It opens without Docs.
 - **Integrity:** before every backup (and on its own rhythm if wanted) every original is read again and compared with
   its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
   is removed; administrators get a message.
+- **Complete without a database copy:** `data/<table>.json` holds every table with user data (also bookings,
+  contracts, workflows, channels, settings and everything Docs learned; people with their password hashes), so the
+  restore from the set brings everything back on PostgreSQL too. Stored secrets stay encrypted with the installation
+  key (`DOCS_SECRET_KEY` or `secret.key` in the data volume) – keep that key apart from the backups; without it
+  mailbox, source and AI passwords have to be entered again. Sessions, agent and device tokens, intake links,
+  calendar feeds and secret mail-in addresses never come back as valid.
 - **Restore:** in Settings › Backup "Restore" brings back every missing document of a set (same ids, nothing
   overwritten). Back to an older state completely: `docker compose run --rm docs python -m app.backup restore
   /backups/<set>` into an empty data volume (SQLite: database copy; PostgreSQL: rebuilt from `docs.json`).
@@ -464,6 +470,8 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 | `DOCS_SANDBOX_URL` / `DOCS_SANDBOX_TOKEN` | – | check every file from outside in the sandbox |
 | `DOCS_INBOX_TOKEN` / `DOCS_INBOX_DOMAIN` / `DOCS_INTAKE_URL` | – | intake port and mail receiver |
 | `DOCS_BACKUP_PATH` / `DOCS_CONSUME_DIR` | `./backups` / `./consume` | host folders, writable for uid 10001 |
+| `DOCS_CONSUME_DISPLAY` | – | how people know the consume folder on the network (`\\nas\scan`, `smb://nas/scan`): drop folders are shown so |
+| `DOCS_SMTP_HOST` (`_PORT`, `_USER`, `_PASSWORD`, `_FROM`) | – | outgoing mail: reminders and the confirmation links of own mail addresses |
 | `PAPERLESS_IMPORT_DIR` / `PAPRA_IMPORT_DIR` | – | folders to import from (read-only) |
 | `DOCS_MEM_LIMIT` / `DOCS_PIDS_LIMIT` / `DOCS_TMP_SIZE` | `4g` / `512` / `1g` | limits of the docs container (intake and mx have their own) |
 | `DOCS_TRUSTED_PROXIES` | Caddy and NPM of this stack | only for a reverse proxy outside the stack |
@@ -475,20 +483,35 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 
 ```sh
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # 237 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL;
+.venv/bin/python -m pytest -q                      # all tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL;
                                                    #  DOCS_TEST_PAIN_XSD_DIR=<official XSDs> for the 16 schema comparisons)
+.venv/bin/python -m pytest -q -m learning          # only the learning tests (accuracy table at the end)
 ruff check app tests && .venv/bin/python -m mypy   # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
 cd frontend && npm ci && npm run dev               # http://localhost:5173, proxies /api to :8765
 npm run check-i18n                                 # every language against English
-npm test && npm run lint                           # 24 unit tests (vitest) and lint
+npm test && npm run lint                           # unit tests (vitest) and lint
 VITE_DEMO=1 npx vite build --outDir dist-demo      # demo without a server, data in the browser
 ```
 
 Licences: `npm run licenses` (also part of `npm run build`) checks the web app's production packages,
 `backend/.venv/bin/python scripts/check_licenses.py` the server's Python packages – both fail on anything outside the
 allowed list; the image build and the publish workflow run both. After a dependency changes, `backend/.venv/bin/python scripts/third_party_notices.py` writes
-[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) anew (`--check` tells whether it is up to date).
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) anew (`--check` tells whether it is up to date). The image build does
+not compare it: it generates the notices for exactly the packages it installs; the publish workflow only warns.
+
+**Learning tests:** `tests/test_learning.py` runs with every `pytest` (marker `learning`) on a synthetic corpus
+(`tests/learning_corpus.py`: letters and invoices of eight invented senders to two people, an entity and a group
+space). It checks with fixed thresholds that tag, correspondent and document-type suggestions get better after three
+corrections and never leak into another space, that the shared inbox learns recipients only from the recipient's
+address block and decides alone only after two identical assignments, that CSV mappings are remembered per account
+and decimal sign and date format are inferred, and that mail markers teach nothing; deleting an entry on Settings ›
+Learned must remove its effect. Without AI (one variant with a fake model). The accuracy table is printed at the end
+of the run. Make it part of every review and final test.
+
+**Database schema:** `backend/app/db.py` keeps a version table (`schema_migration`). Version 1 is the baseline of
+0.1.0; new tables and new nullable columns are added on start, everything else is a numbered step appended to
+`MIGRATIONS` (runs once, in order, in one transaction) with a test on SQLite and PostgreSQL.
 
 Backend: Python 3.13, FastAPI, SQLAlchemy (SQLite or PostgreSQL). Frontend: React, Vite, TypeScript, PWA. Every
 command is a REST route (Swagger at `/docs`, for signed-in people) and an MCP tool at `/mcp`. Languages: one JSON file per language in

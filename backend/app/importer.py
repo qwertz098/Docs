@@ -141,6 +141,101 @@ class DocsBackup(Source):
     def summary(self) -> dict:
         return {"documents": len(self.data["documents"]), "tags": len(self.data["tags"]), "kind": (self.data.get("backup") or {}).get("kind", "full")}
 
+    def prepare(self, session) -> None:
+        """Restore (keep_ids): with `data/` (sets since the third review) every table that does not hang on a document,
+        with its ids and the people's password hashes (backup_tables.py). Older sets: people (without password),
+        spaces, memberships and groups that are not there yet."""
+        from . import auth, backup_tables
+        if (self.root / "data").is_dir():
+            self._settings_now = backup_tables.restore_before(session, self.root / "data")
+            return
+        now = datetime.now(timezone.utc)
+        logins = {u.login for u in session.scalars(select(auth.User))}
+        for u in self.data.get("users") or []:
+            if session.get(auth.User, u["id"]) is None and u["login"] not in logins:
+                session.add(auth.User(id=u["id"], name=u["name"], login=u["login"], is_admin=bool(u.get("is_admin")), active=bool(u.get("active", True)),
+                                      email=u.get("email"), sessions_valid_since=now))
+                logins.add(u["login"])
+        session.flush()
+        for sp in self.data.get("spaces") or []:
+            owner_ok = sp.get("owner_id") is None or session.get(auth.User, sp["owner_id"]) is not None
+            taken = sp["kind"] in ("personal", "inbox") and session.scalars(select(auth.Space).where(
+                auth.Space.kind == sp["kind"], *([auth.Space.owner_id == sp["owner_id"]] if sp["kind"] == "personal" else []))).first()
+            if session.get(auth.Space, sp["id"]) is None and owner_ok and not taken:
+                session.add(auth.Space(id=sp["id"], name=sp["name"], kind=sp["kind"], owner_id=sp.get("owner_id")))
+        session.flush()
+        for x in self.data.get("memberships") or []:
+            if session.get(auth.Space, x["space_id"]) and session.get(auth.User, x["user_id"]) and not session.scalars(select(auth.Membership).where(
+                    auth.Membership.space_id == x["space_id"], auth.Membership.user_id == x["user_id"])).first():
+                session.add(auth.Membership(space_id=x["space_id"], user_id=x["user_id"], access=x["access"]))
+        for g in self.data.get("groups") or []:
+            if session.get(auth.Group, g["id"]) is not None or session.scalars(select(auth.Group).where(auth.Group.name == g["name"])).first():
+                continue
+            session.add(auth.Group(id=g["id"], name=g["name"], description=g.get("description"), sync=bool(g.get("sync"))))
+            session.flush()
+            for uid in g.get("members") or []:
+                if session.get(auth.User, uid):
+                    session.add(auth.GroupMember(group_id=g["id"], user_id=uid))
+            for a in g.get("spaces") or []:
+                if session.get(auth.Space, a["space_id"]):
+                    session.add(auth.GroupAccess(group_id=g["id"], space_id=a["space_id"], access=a["access"]))
+        session.commit()
+
+    def finish(self, session, new_ids: set[str] | None = None) -> None:
+        """Restore (keep_ids): what Docs learned (backup.learned_data). Settings that are already there are merged
+        (deleted words: both lists), recipient variants are added where missing, CSV mappings go to the account with
+        the same id or IBAN when it has none."""
+        from . import auth, banking, routing
+        learned = self.data.get("learned") or {}
+        old_names = learned.get("names") or {}
+        now_ids = {"tag": {t.name: t.id for t in session.scalars(select(m.Tag))},
+                   "correspondent": {c.name: c.id for c in session.scalars(select(m.Correspondent))},
+                   "doc_type": {d.code: d.id for d in session.scalars(select(m.DocType))}}
+
+        def rekey(key: str) -> str | None:  # "tag:<old id>" → "tag:<id here>" by name (ids may differ after a restore)
+            kind, _, old = key.partition(":")
+            name = (old_names.get(kind) or {}).get(old)
+            return f"{kind}:{now_ids[kind][name]}" if kind in now_ids and name in now_ids[kind] else (key if not old_names else None)
+
+        for key, value in (learned.get("settings") or {}).items():
+            if not (key in ("inbox", "shared_inbox", "personal_folders") or key.startswith("learned:")):
+                continue
+            value = {k: v for k, v in (value or {}).items() if k != "secret"}
+            if key.startswith("learned:"):
+                value = {part: {nk: v for k, v in (value.get(part) or {}).items() if (nk := rekey(k))} for part in ("forgot", "skip", "used", "corrected")}
+            row = session.get(m.Setting, key)
+            if row is None:
+                session.add(m.Setting(key=key, value=value))
+            elif key.startswith("learned:"):
+                cur = dict(row.value or {})
+                merged = {}
+                for part in ("forgot", "skip"):
+                    both = dict(cur.get(part) or {})
+                    for k, items in (value.get(part) or {}).items():
+                        both[k] = sorted({*both.get(k, []), *items})
+                    merged[part] = both
+                row.value = {**value, **cur, **merged}
+        for v in learned.get("recipient_variants") or []:
+            if session.get(auth.Space, v["space_id"]) and not session.scalars(select(routing.RecipientVariant).where(
+                    routing.RecipientVariant.variant == v["variant"], routing.RecipientVariant.space_id == v["space_id"])).first():
+                session.add(routing.RecipientVariant(variant=v["variant"], space_id=v["space_id"], count=int(v["count"])))
+        for c in learned.get("csv_mappings") or []:
+            acc = session.get(banking.Account, c["account_id"]) or session.scalars(select(banking.Account).where(banking.Account.iban == c.get("iban"))).first()
+            if acc is None and c.get("space_id") and session.get(auth.Space, c["space_id"]):
+                # the account itself (no bookings: those come back by importing its statements again)
+                acc = banking.Account(id=c["account_id"], space_id=c["space_id"], name=c.get("name") or c["iban"], iban=c["iban"],
+                                      currency=c.get("currency") or "EUR", bic=c.get("bic"), holder=c.get("holder"))
+                session.add(acc)
+            if acc is not None and not acc.csv_mapping:
+                acc.csv_mapping = c["mapping"]
+        session.commit()
+        if (self.root / "data").is_dir():
+            from . import backup_tables
+            backup_tables.restore_after(session, self.root / "data", new_ids or set(), getattr(self, "_settings_now", []))
+            backup_tables.restore_quarantine_files(self.root)
+        from .masterdata import forget_pool
+        forget_pool(all_spaces=True)
+
     def records(self) -> Iterator[Rec]:
         from .backup import file_path
         spaces = {x["id"]: x["name"] for x in self.data["spaces"]}
@@ -574,12 +669,17 @@ def run(session, source: Source, actor: str = "import", space_id: str | None = N
         progress: Callable[[Result], bool] | None = None) -> Result:
     """Import every record, one commit per document. `progress` may return False to stop."""
     res = Result()
+    new_ids: set[str] = set()
+    if keep_ids and hasattr(source, "prepare"):
+        source.prepare(session)
     for rec in source.records():
         res.total += 1
         try:
             state = store(session, rec, actor, space_id, keep_ids)
             session.commit()
             res.new += state == "new"
+            if state == "new" and rec.doc_id:
+                new_ids.add(rec.doc_id)
             res.skipped += state == "skipped"
         except Exception as exc:  # noqa: BLE001  one bad document does not stop the import
             session.rollback()
@@ -587,6 +687,8 @@ def run(session, source: Source, actor: str = "import", space_id: str | None = N
         if progress and progress(res) is False:
             break
     session.commit()
+    if keep_ids and hasattr(source, "finish"):
+        source.finish(session, new_ids)
     return res
 
 

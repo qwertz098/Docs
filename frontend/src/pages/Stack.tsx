@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom'
 import { api, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
 import { Preview } from '../components/Preview'
 import { SuggestChip, TagEditor } from '../components/Tags'
+import { WhyList } from '../components/Why'
 import { ErrorBox } from '../components/Load'
 import { changed, useChanged } from '../lib/events'
 import { fmtDate, shortcutAllowed, typeName } from '../lib/docs'
@@ -229,6 +230,7 @@ export function StackCard({ doc, pool, onDone, onBack }: { doc: DocDetail; pool:
             {tagSugs.slice(0, 9).map((s, i) => <SuggestChip key={s.name} s={s} index={i + 1} onTake={() => takeTag(s)} />)}
           </div>
         )}
+        <WhyList sug={sug} />
         <div className="grow" />
         <div className="row stack-actions">
           <button className="btn primary big" disabled={busy} onClick={() => decide('file')} title={`${t('fileWithSuggestions')} (→)`}><Svg d={ICON_FILE} /><span className="label">{t('fileWithSuggestions')}</span><span className="label-short">{t('fileIt')}</span></button>

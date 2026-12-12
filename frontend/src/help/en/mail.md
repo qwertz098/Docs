@@ -51,7 +51,7 @@ Mailboxes, cloud folders, webhooks, ntfy and imports reach addresses on the inte
 
 Under [Settings › Sources](/settings/sources) every person keeps two lists (administrators can edit everyone's):
 
-- **Own mail addresses** – the addresses you write from (for example `anna@gmx.de`, `anna.schmidt@gmail.com`). Each belongs to one person only; Docs refuses an address that is already someone else's. They tell Docs who forwards a mail.
+- **Own mail addresses** – the addresses you write from (for example `anna@gmx.de`, `anna.schmidt@gmail.com`). Each belongs to one person only. A new one counts only once it is confirmed: Docs sends a link to it (when outgoing mail is set up – open it while signed in), otherwise an administrator confirms it. Your account e-mail is always yours. Until then it shows as *not confirmed yet*; Docs never says whose an address is. They tell Docs who forwards a mail.
 - **Allowed senders** – others whose mail may come in for you, such as `rechnung@stadtwerke.de` or a whole domain as `@stadtwerke.de`. Several people may list the same sender.
 
 ## Shared inbox address
@@ -65,8 +65,12 @@ When you forward a mail from one of **your own addresses**, write `@name` and `#
 - Subject `Fwd: Stromrechnung @kristian #steuer` – goes to Kristian's space with the tag *Steuer*.
 - `@haushalt` – into the household entity; `#auto #versicherung` – two tags.
 
-`@name` is a login, a name or an entity (small typos are forgiven) and works only for a space you may **write** to (your own, an entity you write in, or a personal space someone opened to you or your group). Unclear, unknown or not allowed: the mail waits in the shared inbox (without one it is refused) – it never lands with the wrong person. Markers from other senders are ignored. Docs removes the markers from the title and the note. They work at every address, also in a plain mailbox fetched over IMAP (there a refused `@name` keeps the mail in the mailbox's space).
+`@name` is a login, a name or an entity (small typos are forgiven) and works only for a space you may **write** to (your own, an entity you write in, or a personal space someone opened to you or your group). Unclear, unknown or not allowed: the `@name` decides nothing – the mail goes to the person in the address, with a note on the document; only a mail sent to the shared-inbox address waits in the shared inbox. It never lands with the wrong person. Markers from other senders are ignored. Docs removes the markers from the title and the note. They work at every address, also in a plain mailbox fetched over IMAP (there a refused `@name` keeps the mail in the mailbox's space).
 
 - **GMX / WEB.DE:** *Weiterleiten*, add `@name #tag` at the end of the subject, send to your Docs address.
 - **Gmail:** *Forward*, write `@name #tag` in the first line above "---------- Forwarded message ---------".
 - **Outlook / Apple Mail / Thunderbird:** the same – in the subject or the first line.
+
+## Secret personal address
+
+Sender addresses can be forged: a mail does not prove who sent it. Under [Settings › Sources](/settings/sources) you can make a **secret personal address** such as `anna.k7x2m9q4@docs.example.com` that only you know, and forward to it like to your normal address. With **Honour @name and #tag only on mails to this address** your markers count only there, so a forged mail to your normal address cannot route anything. **Renew** makes a new one; the old one stops working.

@@ -9,7 +9,8 @@ import { flush, rememberedIntake, rememberIntake, useFallbackState, usePending, 
 import { ApiError, http } from './lib/http'
 import { changed, useChanged } from './lib/events'
 import { useStored } from './lib/hooks'
-import { gateDone, loadMe, reauth, useGate, useMe, useReachable, viaService } from './lib/session'
+import { gateDone, getMe, loadMe, reauth, useGate, useMe, useReachable, viaService } from './lib/session'
+import { targetSpace } from './lib/space'
 import { toast, toastError } from './lib/toast'
 import { useLeaveGuard } from './lib/unsaved'
 import { confirmDialog, Dialog, DialogHost } from './components/Dialog'
@@ -45,9 +46,9 @@ async function uploadFiles(files: File[]) {
   if (!files.length) return
   toast(t('uploading'))
   try {
-    const r = await api.upload(files)
+    const r = await api.upload(files, targetSpace(getMe()?.spaces))
     if (r.added.length) toast(t('uploaded', r.added.length))
-    if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? `${t('quarantinedFile')} – ` : ''}${e.message}`).join('; ')}`)
+    if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? t('quarantinedFile') : e.message}`).join('; ')}`)
     changed('docs', 'counts')
   } catch (e) { toastError(e) }
 }

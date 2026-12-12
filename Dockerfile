@@ -14,22 +14,17 @@ COPY backend/requirements.txt ./
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
-# Licences (Konventionen): every Python package the server needs has an allowed licence, and THIRD_PARTY_NOTICES
-# matches the packages this image ships (Python from the build venv, web packages from the web stage). A failure here
-# stops the build; run scripts/third_party_notices.py and commit the file.
+# Licences (Konventionen): every Python package the server needs has an allowed licence (a failure stops the build),
+# and THIRD_PARTY_NOTICES is generated for exactly the packages this image ships (Python from the build venv, web
+# packages from the web stage), so a new package release never breaks the build (third review M5).
 FROM python:3-slim AS licences
 WORKDIR /src
 COPY --from=build /opt/venv /opt/venv
 COPY --from=web /web /src/frontend
 COPY scripts ./scripts
 COPY backend/requirements.txt ./backend/requirements.txt
-COPY THIRD_PARTY_NOTICES ./
-# the desktop app's part of THIRD_PARTY_NOTICES (no Rust toolchain needed here)
-COPY desktop/third-party.json ./desktop/third-party.json
-COPY desktop/scripts/build_server.py ./desktop/scripts/build_server.py
 RUN /opt/venv/bin/python scripts/check_licenses.py /opt/venv/bin/python \
- && /opt/venv/bin/python scripts/third_party_notices.py --check --python /opt/venv/bin/python \
- && touch /licences-checked
+ && /opt/venv/bin/python scripts/third_party_notices.py --python /opt/venv/bin/python --out /licences/THIRD_PARTY_NOTICES
 
 FROM python:3-slim AS runtime
 # Tesseract (Apache-2.0) for light OCR on small machines; German and English data. More languages are loaded at run
@@ -41,10 +36,10 @@ RUN apt-get update \
  && useradd --system --uid 10001 --home /data docs \
  && mkdir -p /data /backups /import /tessdata && chown docs /data /backups /tessdata
 COPY --from=build /opt/venv /opt/venv
-# Licence of Docs and the notices of every third-party component (scripts/third_party_notices.py)
-COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/docs/
-# (also makes the build wait for the licence check above)
-COPY --from=licences /licences-checked /usr/share/doc/docs/
+# Licence of Docs and the notices of every third-party component, generated above for this image (also makes the
+# build wait for the licence check)
+COPY LICENSE NOTICE /usr/share/doc/docs/
+COPY --from=licences /licences/THIRD_PARTY_NOTICES /usr/share/doc/docs/
 COPY backend/app /app/app
 COPY --from=web /web/dist /app/web
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 DOCS_DATA_DIR=/data DOCS_WEB_DIR=/app/web DOCS_TESSDATA_DIR=/tessdata

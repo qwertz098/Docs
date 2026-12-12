@@ -11,8 +11,10 @@ export type OcrLang = { lang: string; size: number; builtin: boolean; installed:
 export type OcrLanguages = { builtin: string[]; installed: OcrLang[]; available: OcrLang[]; folder: string; writable: boolean; source: string
   job: { state: string; langs: string[]; current?: string | null; done_bytes: number; total_bytes: number; fetched: string[]; failed: Record<string, string> } }
 export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null }
-export type Suggestion = { value: unknown; source: string; check: 'found' | 'check'; existing?: boolean }
-export type TagSug = { name: string; group?: string | null; existing: boolean; source: string }
+/** Why a suggestion was made: a matching rule, the name occurring, or words learned in this space (Settings › Learned). */
+export type Why = { kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; by: 'rule' | 'name' | 'learned'; words?: string[] }
+export type Suggestion = { value: unknown; source: string; check: 'found' | 'check'; existing?: boolean; why?: Why }
+export type TagSug = { name: string; group?: string | null; existing: boolean; source: string; why?: Why }
 export type DocSummary = {
   id: string; space_id?: string | null; title: string; status: 'inbox' | 'filed'; doc_type?: string | null; correspondent?: string | null; doc_date?: string | null
   amount?: number | null; currency?: string | null; due_date?: string | null; asn?: number | null; paper_location?: string | null; destroy_after?: string | null; tags: Tag[]
@@ -60,6 +62,12 @@ export type DraftOut = Draft & { ai: ReplyAi; ai_model: string; ai_note?: string
 export type Letterhead = { id: string; name: string; street: string; postal_code: string; city: string; country: string; email: string; phone: string; signature: string; stored: boolean; may_edit: boolean }
 /** A connected desktop app (Settings › Desktop app); `code` while the approval waits for the app. */
 export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null }
+export type Variant = { id: number; variant: string; space_id: string; name: string; count: number; sure: boolean }
+export type LearnedEntry = { key: string; kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; words: string[]; documents: number; used: number; last_used?: string | null; corrected: number; forgotten: number }
+export type LearnedSpace = { space_id: string; name: string; kind: string; suggestions: LearnedEntry[]; variants: Variant[]; csv: { account_id: string; name: string; preset?: string | null; delimiter: string; decimal: string; date_format: string; columns: Record<string, string | string[]> }[] }
+export type Learned = { spaces: LearnedSpace[]; all_variants?: Variant[] | null; filing_rules: string[] }
+export type Senders = { user_id: string; own: string[]; allowed: string[]; pending: string[]; confirm_by: 'mail' | 'admin' }
+export type Secret = { local?: string | null; address?: string | null; only: boolean }
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
 
 export const api = {
@@ -141,8 +149,19 @@ export const api = {
   saveScanSettings: (b: { inbox_visibility: string; personal_folders: boolean }) => http.post<ScanSettings>('/scan-settings', b),
   recipients: () => http.get<{ items: { space_id: string; name: string; kind: string }[] }>('/shared-inbox/recipients'),
   assign: (id: string, space_id: string) => http.post<{ id: string; space_id: string; learned: string[] }>(`/shared-inbox/${id}/assign`, { space_id }),
+  move: (id: string, space_id: string) => http.post<DocDetail>(`/documents/${id}/move`, { space_id }),
   sendBack: (id: string) => http.post<{ id: string; space_id: string }>(`/shared-inbox/${id}/return`),
-  saveSenders: (b: { user_id?: string; own: string[]; allowed: string[] }) => http.post<{ user_id: string; own: string[]; allowed: string[] }>('/inbox/senders', b),
+  saveSenders: (b: { user_id?: string; own: string[]; allowed: string[] }) => http.post<Senders>('/inbox/senders', b),
+  confirmOwn: (token: string) => http.post<Senders>('/inbox/own/confirm', { token }),
+  approveOwn: (user_id: string, address: string, accept: boolean) => http.post<Senders>('/inbox/own/approve', { user_id, address, accept }),
+  secret: () => http.get<Secret>('/inbox/secret'),
+  saveSecret: (b: { enabled: boolean; only: boolean; rotate?: boolean }) => http.post<Secret>('/inbox/secret', b),
+  sharedInbox: () => http.get<{ items: (DocSummary & { recipient?: Recipient | null })[] }>('/shared-inbox'),
+  learned: () => http.get<Learned>('/learned'),
+  forgetLearned: (space_id: string, key: string) => http.post('/learned/forget', { space_id, key }),
+  resetLearned: (space_id: string, section: 'suggestions' | 'variants' | 'csv') => http.post('/learned/reset', { space_id, section }),
+  forgetVariant: (id: number) => http.del(`/shared-inbox/variants/${id}`),
+  forgetCsvMapping: (account_id: string) => http.post(`/accounts/${account_id}/csv-mapping`, { mapping: null }),
   reminders: (q: { document_id?: string; open?: boolean }) => http.get<{ items: Reminder[] }>('/reminders', q),
   saveReminder: (b: { id?: string; document_id: string; day: string; hour?: number; message?: string; to: Target[] }) => http.post<Reminder>('/reminders', b),
   deleteReminder: (id: string) => http.del(`/reminders/${id}`),
@@ -155,9 +174,10 @@ export const api = {
   letterhead: (space: string) => http.get<Letterhead>(`/spaces/${space}/letterhead`),
   saveLetterhead: (b: Omit<Letterhead, 'stored' | 'may_edit'>) => http.post<Letterhead>(`/spaces/${b.id}/letterhead`, b),
   changePassword: (current: string, next: string) => http.post('/account/password', { current, new: next }),
-  upload(files: File[]) {
+  upload(files: File[], space_id?: string) {
     const form = new FormData()
     files.forEach(f => form.append('files', f, f.name))
+    if (space_id) form.append('space_id', space_id)
     return http.form<UploadResult>('/documents/upload', form)
   },
   /** The export as a file: the same filters as the list; `truncated` when the server capped it. */

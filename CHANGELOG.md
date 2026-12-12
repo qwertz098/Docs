@@ -81,15 +81,35 @@ First release.
   (lists, search, questions, counts, log, export, proposals, MCP, notifications) follows groups, and a removal counts
   at once. With `DOCS_AUTH_PROXY=external` a group can take its members from the sign-in service (same name); with
   `authelia` Docs writes the group names into Authelia's user file.
-- **Central scanner:** a folder source can be the **shared inbox**: the recipient is read from the address block
-  (people, entities, name variants learned from assignments); sure goes straight into the recipient's space, unsure
-  waits in the shared inbox (administrators only by default, or all members). One-click assign with undo teaches the
-  matcher; "wrong recipient" sends a document back and unteaches. **Personal drop folders**
-  `/consume/personal/<login>/` for every active person, filed into the personal space, sub-folders as tags.
-- **Mail-in:** per person own addresses (unique, say who forwards) and allowed senders, each kept by the person
-  themselves; a shared-inbox address (`eingang@`, `inbox@`) where the letter decides the recipient; forwarding markers
-  `@name` and `#tag` in the subject or the first lines (only from an own address, `@name` only into a space that
-  person may write; unclear or not allowed goes to the shared inbox, never to someone else), also in IMAP mailboxes.
+- **Central scanner:** a folder source can be the **shared inbox**: the recipient is read from the recipient's
+  address block only (the lines above the recipient's postcode line – never the sender's letterhead or return line,
+  never the body; a name in the text makes a candidate at most), matched against people, entities and name variants
+  learned from assignments; sure goes straight into the recipient's space, unsure waits in the shared inbox
+  (administrators only by default, or all members – the setting says that then everyone may assign anything). One-click
+  assign with undo teaches the matcher; a learned variant decides alone only after two identical assignments; "wrong
+  recipient" sends a document back and unteaches. The shared inbox loads in one request. **Personal drop folders**
+  `/consume/personal/<login>/` for every active person, filed into the personal space, sub-folders as tags;
+  `DOCS_CONSUME_DISPLAY` shows them as the scanner share people know (`\\nas\scan`).
+- **Mail-in:** per person own addresses and allowed senders, each kept by the person themselves; a new own address
+  counts only once confirmed (a link sent to it when outgoing mail is set up, else an administrator), the account
+  e-mail is always the person's, and no answer reveals whose an address is. Optional **secret personal mail-in
+  address** (`anna.k7x2m9q4@…`), and markers honoured only on mails to it (forged senders, S15). A shared-inbox address
+  (`eingang@`, `inbox@`) where the letter decides the recipient; forwarding markers `@name` and `#tag` in the subject
+  or the first lines (only from a confirmed own address, `@name` only into a space that person may write; unclear or
+  not allowed decides nothing – the person in the address keeps the mail with a note; only mail to the shared-inbox
+  address waits there), also in IMAP mailboxes.
+- **Learned, visible and correctable:** Settings › Learned lists per space what Docs learned – the words tags,
+  correspondents and document types are recognised by (with the documents they come from, uses, last use and
+  corrections), shared-inbox recipient variants and CSV column mappings; every entry deletable, every section
+  resettable per space, with undo; administrators also see every recipient variant. Document types learn like tags.
+  "Why these suggestions?" on the stack card names the rule, the name or the learned words with a link to the entry.
+- **Spaces in the web app:** the document page shows the space and moves the document to another space the person
+  may write in; readers get a locked page; uploads, scans and shared files go to the space chosen under "Store new
+  documents in"; documents filter by space.
+- **CSV statements without wrong amounts:** the decimal sign and the date format are inferred from the data (also for
+  unknown layouts); an amount must fit the decimal sign (the other sign only groups thousands in threes); values that
+  read two ways and dates that fit two formats block the import until the person confirms (or a country preset
+  settles them).
 - **Backup:** readable backup sets (index.html, CSV, JSON, originals, checksums), scheduled full or differential and
   rolling, to a folder, WebDAV or any rclone remote; integrity check of every original before each backup; restore
   in the app or completely from the command line.
@@ -158,7 +178,7 @@ First release.
 
 ### Security
 
-Two reviews of the prototype were worked through before the release; in short:
+Three reviews of the prototype were worked through before the release; in short:
 
 - Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
   missing sessions answer 401; errors carry a machine-readable `code` and a text in the reader's language (English or
@@ -178,6 +198,12 @@ Two reviews of the prototype were worked through before the release; in short:
   address of a source needs the password again.
 - Counts, the audit log and proposals show each person only what they may read or decide; letters waiting in the
   shared inbox stay out of banking and contracts until they are assigned.
+- Third review: the shared inbox never learns the sender as recipient; own mail addresses are confirmed before they
+  count; CSV/spreadsheet formulas in `index.csv` (export and backup set) are neutralised; `/docs` and `/openapi.json`
+  wait for a forced password change like the API; removing a right takes effect at once (undo gives it back);
+  notification clicks open pages of this Docs only; signing out asks before an unfinished scan is deleted; a scan
+  whose Web Worker stays silent continues on the main thread. Known limit: a session of the sign-in service that Docs
+  never saw before a reset stays valid until it expires there (help: People).
 - Containers read-only as uid 10001 without capabilities, with memory, process and `/tmp` limits; AI reader and virus
   scanner without internet.
 - The agent (subscription) runs in its own container (profile `agent`): no `/data`, no database, no `.env`, no
@@ -207,11 +233,25 @@ Two reviews of the prototype were worked through before the release; in short:
   `exposed-caddy.env` and `exposed-npm.env` (app on the internet behind Authelia).
 - Images `ghcr.io/qwertz098/docs-api:0.1.0` (amd64, arm64) and `0.1.0-agent` (the agent container: relay and
   Node.js, none of Docs' code or libraries), built by hand; `start.bat` for Windows without Docker.
+- Schema versions: a small own migration table (`schema_migration`) with the baseline of 0.1.0; prototype databases
+  made by create_all are brought to it on the first start. Later changes come as numbered steps (each once, in its
+  own transaction); a database newer than the program is refused.
+- The readable backup set is complete: `data/<table>.json` holds every table with user data (people with their
+  password hashes, spaces and groups, accounts, bookings, payment decisions, transfers, contracts with value history
+  and reminders, workflows, views, notification channels, mailboxes, sources, proposals, quarantine records with
+  their held files, the audit log, all settings incl. what Docs learned), so the restore without a database copy
+  (PostgreSQL) brings everything back with the same ids; people sign in with their passwords afterwards. Stored
+  secrets stay encrypted with the installation key (not in the set). Sessions, agent and device tokens, intake
+  links, calendar feeds and secret mail-in addresses never come back as valid; embeddings and derived files are made
+  again. SPEC.md lists every table and what is left out.
+- The image build generates `THIRD_PARTY_NOTICES` for the packages it installs (the licence check still stops it);
+  the publish workflow only warns when the committed file differs.
 
 ### Development
 
 - Backend tests (pytest) on SQLite and PostgreSQL, ruff, and a type check (mypy) over every module; web unit tests
-  (vitest) and oxlint. The backend's core is split by area (filing, documents, master data, views, proposals, audit
+  (vitest) and oxlint. A learning test suite (marker `learning`, part of every run) measures on a synthetic corpus how
+  suggestions, shared-inbox recipients, CSV inference and mail markers learn, and prints an accuracy table. The backend's core is split by area (filing, documents, master data, views, proposals, audit
   log, questions; the HTTP routes per area), with one command registry behind REST and MCP.
 
 ### Licence

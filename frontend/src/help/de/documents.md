@@ -23,3 +23,7 @@ Die eigene Anschrift für Briefe steht je Bereich unter [Einstellungen › Allge
 - **KI:** Docs nutzt die KI der Aufgabe *Antworten auf Schreiben* (Einstellungen › KI; ohne eigene Einstellung die für Vorschläge). Ohne KI entsteht der Entwurf aus Vorlagen mit den gefundenen Angaben.
 - Eine KI **außerhalb des eigenen Netzes** wird nur genutzt, wenn ein Administrator sie unter Einstellungen › KI bestätigt hat, und dann fragt Docs bei jedem Schreiben noch einmal, bevor dessen Text dorthin geht.
 - Antworten kann nur, wer das Schreiben lesen **und** in seinem Bereich schreiben darf. Agenten dürfen Antworten vorbereiten und entwerfen; das Ablegen ist ein Vorschlag, den eine Person bestätigt.
+
+## Bereiche
+
+Jedes Dokument liegt in einem Bereich. Die Dokumentseite zeigt ihn; darfst du in mehreren Bereichen schreiben, wählst du dort einen anderen und verschiebst das Dokument. **Neue Dokumente ablegen in** (Dokumente und Scannen) legt fest, wohin Hochgeladenes, Scans und Geteiltes gehen; dieses Gerät merkt es sich. **Filter › Bereiche** zeigt die Dokumente eines Bereichs. Mit nur Leserecht zeigt die Seite das Dokument ohne Formular und ohne die Knöpfe, die es ändern.

@@ -21,12 +21,12 @@ export type Pending = {
    *  says so; `later`: the dialog was closed (it waits in the list, the dialog does not come back); `declined`: people
    *  who said it is not theirs. */
   share?: { name: string; type: string; blob: Blob; group: string; ask?: boolean; later?: boolean; note?: boolean; declined?: string[] }
-  /** Space chosen in the share dialog (none: the stack of one's personal space). */
-  space?: string
   /** Why the last attempt failed (server detail), its status (0 = no answer), number of attempts. */
   error?: string; status?: number; tries?: number; lastTry?: number
   /** The signed-in person who made it (id); none in the intake app. */
   owner?: string
+  /** The space it goes to (chosen on the scan page or in the share dialog); none: the person's own space. */
+  space?: string
 }
 export type DraftPage = { id: string; file: Blob; name: string; type: string; quad: { x: number; y: number }[]; turns: number; filter: string }
 export type Draft = { title: string; tags: string; keep: boolean; filter: string; pages: DraftPage[] }
@@ -153,6 +153,7 @@ function form(p: Pending): FormData {
   if (p.title) f.append('title', p.title)
   if (p.tags) f.append('tags', p.tags)
   f.append('keep_metadata', String(p.keepMetadata))
+  if (p.space) f.append('space_id', p.space)
   return f
 }
 
