@@ -457,3 +457,8 @@ def test_m5_notices_are_generated_in_the_build_and_only_warned_about(tmp_path, m
     docker = (root / "Dockerfile").read_text()
     assert "third_party_notices.py --python /opt/venv/bin/python --out /licences/THIRD_PARTY_NOTICES" in docker
     assert "--check --python" not in docker and "COPY --from=licences /licences/THIRD_PARTY_NOTICES" in docker
+
+
+def test_upload_errors_in_the_readers_language(client):
+    r = client.post(f"{API}/documents/upload", files=[("files", ("leer.txt", b"", "text/plain"))], headers={"Accept-Language": "de"}).json()
+    assert r["errors"][0]["message"] == "Die Datei ist leer."
