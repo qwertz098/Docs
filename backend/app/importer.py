@@ -208,6 +208,8 @@ class DocsBackup(Source):
 
         def rekey(key: str) -> str | None:  # "tag:<old id>" → "tag:<id here>" by name (ids may differ after a restore)
             kind, _, old = key.partition(":")
+            if kind == "cost":  # "cost:<kind code>:<category>" names no id: it stays as it is (fifth review, 9)
+                return key
             name = (old_names.get(kind) or {}).get(old)
             return f"{kind}:{now_ids[kind][name]}" if kind in now_ids and name in now_ids[kind] else (key if not old_names else None)
 

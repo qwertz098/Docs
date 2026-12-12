@@ -338,3 +338,22 @@ def test_8_period_and_year_of_realistic_bills():
     miete = "Garagenmiete vom 01.03.2025 bis 31.03.2025\nBetrag 60,00 EUR"
     assert read_period(miete) == (date(2025, 3, 1), date(2025, 3, 31))  # a bare range still counts without a named one
     assert read_period("Rechnung Nr. 17\nZahlbar vom 01.02.2025 bis 15.02.2025\nBaujahr 2019, Vorjahr 2023, seit dem Jahr 2020") is None
+
+
+# --- 9: forgotten cost-category words stay forgotten when learned state is merged on restore ------------------------
+
+def test_9_merged_learned_state_keeps_cost_entries(client, tmp_path, monkeypatch):
+    from app import db, importer, learned
+    space = client.get(f"{API}/me").json()["spaces"][0]["id"]
+    key = "cost:property:water"
+    with db.SessionLocal() as s:
+        learned._save(s, space, {"forgot": {key: ["kreiswerke"]}, "skip": {key: ["d1"]}, "used": {}, "corrected": {key: 2}})
+        s.commit()
+    root = _backup(client, tmp_path, monkeypatch)
+    with db.SessionLocal() as s:  # the installation has its own learned state for the space: the set's is merged into it
+        learned._save(s, space, {"forgot": {}, "skip": {}, "used": {}, "corrected": {}})
+        s.commit()
+        importer.run(s, importer.DocsBackup(root), keep_ids=True)
+    with db.SessionLocal() as s:
+        st = learned.state(s, space)
+    assert st["forgot"].get(key) == ["kreiswerke"] and st["skip"].get(key) == ["d1"], st
