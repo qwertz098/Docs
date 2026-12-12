@@ -6,3 +6,4 @@ I flussi di lavoro sono una cassetta degli attrezzi: **quando** succede qualcosa
 - **Azioni:** aggiungere o rimuovere tag, impostare un campo (ad esempio today, today+14, il suggerimento), ricordare (con un campo **A**: persone, uno spazio, un gruppo o lo spazio del documento, vedi [Promemoria](/help/reminders)), scrivere nel registro.
 - **Pulsanti** (ad esempio "Pagato") compaiono su ogni documento a cui si adattano le loro condizioni – anche come link nei promemoria.
 - Modelli già pronti: *Riconosci fattura, Ricorda prima della scadenza, Pagato*; disattivati *Documenti non elaborati* e *Distruggi il foglio*.
+- **Applica ai documenti esistenti** (su un flusso salvato) esegue le sue azioni sui documenti già presenti che soddisfano le sue condizioni: prima un’anteprima, poi un lotto che si può annullare; per i documenti vecchi non partono messaggi, un passo di promemoria imposta solo la sua etichetta di attività.

@@ -1,11 +1,15 @@
 // Documents: one place to search, filter and ask. Without a search it opens with view tiles (built-in and own);
 // a search or a tile shows the hits with filters on the left (phone: a sheet), and a question gets an answer card
 // with sources above the hits. Hits come page by page ("Load more"); the export takes the same filters.
-// Editing tags, correspondents and types lives in Settings › Filing.
+// Editing tags, correspondents and types lives in Settings › Filing. Every hit has a tick box: ticked documents (or all
+// matches of the filter) are changed together through the bar at the bottom (document.batch, preview first).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
+import { BatchBar, BatchDialog } from '../components/Batch'
+import type { BatchKind } from '../lib/batch'
 import { DocTile } from '../components/DocTile'
+import { NONE, batchTarget, isSelected, keepShown, offerMatches, selectMatches, selectShown, selectedCount, toggle, type Selection } from '../lib/selection'
 import { TargetSpacePicker } from '../components/SpacePicker'
 import { useMe } from '../lib/session'
 import { Dialog, promptDialog } from '../components/Dialog'
@@ -109,6 +113,9 @@ export function DocumentsPage() {
   const [more, setMore] = useState(false)
   const [sheet, setSheet] = useState(false)
   const [askAnyway, setAskAnyway] = useState(false)
+  // the selection belongs to one filter: another filter starts with nothing ticked; gone documents drop out
+  const [picks, setPicks] = useState<{ key: string; sel: Selection }>({ key: '', sel: NONE })
+  const [batch, setBatch] = useState<BatchKind | null>(null)
   const [exporting, runExport] = useBusy()
   const corr = params.get('correspondent') ?? '', q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
   const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', type = params.get('doc_type') ?? '', all = params.get('all') === '1'
@@ -140,6 +147,16 @@ export function DocumentsPage() {
     setRes(null)
     load().catch(setError)
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sel = useMemo(() => (picks.key === key && res ? keepShown(picks.sel, res.items) : NONE), [picks, key, res])
+  const setSel = (next: Selection | ((x: Selection) => Selection)) => setPicks(p => ({ key, sel: typeof next === 'function' ? next(p.key === key ? p.sel : NONE) : next }))
+  const order = useMemo(() => res?.items.map(d => d.id) ?? [], [res])
+  const picked = selectedCount(sel, res?.total ?? 0)
+  useEffect(() => {
+    if (!picked) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) setPicks(p => ({ ...p, sel: NONE })) }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [picked])
   useChanged(() => { if (!home && (!viewId || view)) load().catch(setError) }, ['docs'])
   const saveView = async () => {
     const name = await promptDialog(t('saveView'), [q, corr, ...chosen].filter(Boolean).join(' + ') || t('views'))
@@ -212,14 +229,19 @@ export function DocumentsPage() {
         {error ? <ErrorBox error={error} onRetry={() => load().catch(setError)} /> : null}
         {!res && !error && <p className="muted loading" role="status">{t('loading')}</p>}
         {res && res.items.length === 0 && <p className="muted">{t('empty')}</p>}
-        <div className="grid">{res?.items.map(d => <DocTile key={d.id} d={d} />)}</div>
+        <div className={`grid ${picked ? 'selecting' : ''}`}>{res?.items.map(d => <DocTile key={d.id} d={d} selected={isSelected(sel, d.id)} onSelect={trash ? undefined : range => setSel(x => toggle(x, order, d.id, range))} />)}</div>
         {res && res.items.length < res.total && (
           <div className="row" style={{ justifyContent: 'center' }}>
             <span className="small muted">{t('shownOf', res.items.length, res.total)}</span>
             <button className="btn" disabled={more} onClick={async () => { setMore(true); try { await load(res.items.length) } catch (e) { toastError(e) } finally { setMore(false) } }}>{more ? t('loading') : t('loadMore')}</button>
           </div>
         )}
+        {picked > 0 && res && (
+          <BatchBar count={picked} total={res.total} allSelected={sel.all} offerAll={offerMatches(sel, order, res.total)} onShown={() => setSel(selectShown(order))}
+            onAll={() => setSel(selectMatches(sel))} onClear={() => setSel(NONE)} onAction={setBatch} />
+        )}
       </div>
+      {batch && <BatchDialog kind={batch} count={picked} target={batchTarget(sel, query())} onClose={() => setBatch(null)} onDone={() => setSel(NONE)} />}
       {sheet && (
         <Dialog label={t('filters')} onClose={() => setSheet(false)} className="sheet-dlg">
           <div className="sheet filters-sheet">

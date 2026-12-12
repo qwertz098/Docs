@@ -6,3 +6,4 @@ Workflows are a toolbox: **when** something happens **and** conditions hold, **t
 - **Actions:** add or remove tags, set a field (for example today, today+14, the suggestion), remind (with a **To** field: people, a space, a group or the document's space, see [Reminders](/help/reminders)), write to the log.
 - **Buttons** (for example "Paid") appear on every document their conditions fit – also as a link in reminders.
 - Templates out of the box: *Detect invoice, Remind before due date, Paid*; switched off *Unprocessed documents* and *Destroy paper*.
+- **Apply to existing documents** (on a saved workflow) runs its actions on the documents already there that meet its conditions: first a preview, then one batch that can be undone; no messages go out for old documents, a remind step only sets its task tag.

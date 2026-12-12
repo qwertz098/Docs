@@ -27,3 +27,13 @@ Votre adresse pour les courriers se règle par espace dans [Paramètres › Gén
 ## Espaces
 
 Chaque document se trouve dans un espace. La page du document l'affiche ; si vous pouvez écrire dans plusieurs espaces, choisissez-en un autre pour y déplacer le document. **Ranger les nouveaux documents dans** (Documents et Numériser) définit où vont les envois, les numérisations et les partages ; chaque bouton d’envoi, la zone de dépôt et le message après l’envoi l’indiquent ; le choix ne vaut que pour cette session et revient à votre propre espace à la déconnexion. **Filtres › Espaces** montre les documents d'un espace. Avec un accès en lecture seule, la page affiche le document sans formulaire et sans les boutons qui le modifient.
+
+## Plusieurs documents à la fois
+
+Cochez des documents dans la liste (la case dans le coin d’une vignette ; **Maj** coche tout jusqu’à la dernière case cochée, aussi avec Maj+Espace ; Échap annule). Quand tout l’affichage est coché, **Sélectionner les N résultats** prend chaque résultat de la recherche ou du filtre, même ceux pas encore chargés.
+
+- La barre en bas les modifie ensemble : **Étiquettes** (ajouter ou retirer), **Type**, **Correspondant**, **Bien** (seuls les documents de l’espace du bien reçoivent son étiquette), **Déplacer**, **Prolonger la conservation** (seulement plus tard), **Relire**, **Supprimer** (dans la corbeille).
+- D’abord Docs montre ce qui change : combien de documents changent, lesquels sont déjà ainsi, lesquels sont ignorés et pourquoi (pas le droit, raccourcirait la conservation, …). Puis **Modifier N documents** modifie exactement ceux-là.
+- Chaque modification figure dans l’historique de son document, marquée *lot*. **Annuler** dans le message, ou **Annuler le lot** dans l’historique d’un document, rétablit chaque document du lot qui n’a pas été modifié depuis ; la nouvelle lecture du texte reste. Les grands lots tournent en arrière-plan avec leur avancement.
+- Un lot compte comme une seule décision pour l’apprentissage : étiqueter 40 lettres d’un coup apprend comme une lettre, pas comme 40.
+- Un agent IA utilise la même commande ; supprimer ou déplacer devient une seule proposition pour tout le groupe sous [Tâches](/tasks).

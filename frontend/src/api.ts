@@ -26,7 +26,20 @@ export type DocDetail = DocSummary & {
 }
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
 export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string; ocr_languages?: string[]; ocr_languages_missing?: string[] }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
-export type Proposal = { id: string; command: string; payload: Record<string, unknown>; actor: string; created_at: string; document_id?: string | number | null; document_title?: string | null }
+export type Proposal = { id: string; command: string; payload: Record<string, unknown>; actor: string; created_at: string; document_id?: string | number | null; document_title?: string | null
+  /** document.batch / document.batch_undo: one proposal for a whole group of documents. */
+  batch?: { count: number; actions: BatchAction[]; titles: string[]; undo: boolean } | null
+  /** After deciding a batch: the batch that ran. */
+  result?: { batch_id: string; status: string; change: number; skip: number } | null }
+/** One action of a batch (document.batch); the server checks each document as one by one. */
+export type BatchAction = { type: 'tag' | 'doc_type' | 'correspondent' | 'object' | 'move' | 'retention' | 'reread' | 'delete' | 'workflow' | string
+  add?: string[]; remove?: string[]; value?: string; object_id?: string; space_id?: string; destroy_after?: string; workflow_id?: string }
+export type BatchDoc = { id: string; title?: string | null; outcome: string; reason?: string | null; changes: string[] }
+/** A batch: its preview, its run (with progress while it runs in the background) or its undo. */
+export type BatchOut = { id: string; command: string; status: 'preview' | 'running' | 'done' | 'failed' | 'undoing' | 'undone' | 'undo_preview' | string
+  actions: BatchAction[]; workflow_id?: string | null; total: number; done: number; change: number; same: number; skip: number; reasons: Record<string, number>
+  per_action: { type: string; change: number; same: number; skip: number }[]; items: BatchDoc[]; truncated: boolean; not_undoable: string[]; for_agents: string
+  undo?: { undone: number; same: number; left: number; reasons: Record<string, number> } | null; message?: string | null }
 export type Mailbox = {
   id: string; name: string; host: string; port: number | null; security: 'ssl' | 'starttls' | 'none' | string; username?: string | null; has_password: boolean; folder: string
   only_keyword?: string | null; interval_min: number; read_only: boolean; sync_tags: boolean; store_mail: boolean; mark_filed: boolean
@@ -148,9 +161,14 @@ export const api = {
   runSource: (id: string) => http.post<{ found: number; documents: number; failed: number; errors: string[] }>(`/sources/${id}/run`),
   tasks: () => http.get<{ total: number; items: DocSummary[] }>('/tasks'),
   proposals: () => http.get<{ items: Proposal[] }>('/proposals'),
-  decide: (id: string, accept: boolean) => http.post(`/proposals/${id}/decide`, { id, accept }),
+  decide: (id: string, accept: boolean) => http.post<Proposal>(`/proposals/${id}/decide`, { id, accept }),
   ask: (question: string) => http.post<{ answer?: string | null; model: boolean; sources: { n: number; id: string; title: string; snippet?: string | null }[] }>('/ask', { question }),
-  audit: (document_id: string) => http.get<{ items: { id: number; at: string; actor: string; action: string }[]; chain_ok: boolean }>('/audit', { document_id }),
+  audit: (document_id: string) => http.get<{ items: { id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]; chain_ok: boolean }>('/audit', { document_id }),
+  /** Many documents at once: `dry_run` previews, `preview_id` runs exactly that preview. */
+  batch: (b: { ids?: string[]; filter?: Record<string, unknown>; preview_id?: string; actions?: BatchAction[]; dry_run?: boolean }) => http.post<BatchOut>('/documents/batch', b),
+  batchStatus: (id: string) => http.get<BatchOut>(`/batches/${id}`),
+  batchUndo: (id: string, dry_run = false) => http.post<BatchOut>(`/batches/${id}/undo`, { id, dry_run }),
+  applyWorkflow: (id: string, b: { dry_run?: boolean; preview_id?: string }) => http.post<BatchOut>(`/workflows/${id}/apply`, { id, ...b }),
   mailboxes: () => http.get<{ items: Mailbox[]; m365_defaults?: { client_id: string; tenant: string; cloud: string } }>('/mailboxes'),
   saveM365Mailbox: (b: Record<string, unknown>) => http.post<Mailbox>('/mailboxes/m365', b),
   m365MailFolders: (id: string, folder_id?: string | null) => http.post<MailFolders>(`/mailboxes/${id}/m365/folders`, { id, folder_id: folder_id ?? null }),

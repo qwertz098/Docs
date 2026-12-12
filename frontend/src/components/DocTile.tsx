@@ -2,11 +2,13 @@ import { Link } from 'react-router-dom'
 import { originalUrl, thumbUrl, type DocSummary } from '../api'
 import { dragOut, fmtDate, tagLabel } from '../lib/docs'
 import { fmtAmount } from '../lib/format'
+import { t } from '../i18n'
 
-/** A document in a grid: preview, title, partner, date, amount, tags. */
-export function DocTile({ d }: { d: DocSummary }) {
-  return (
-    <Link to={`/documents/${d.id}`} className="tile" onDragStart={e => dragOut(e, originalUrl(d.id), `${d.title}.pdf`)}>
+/** A document in a grid: preview, title, partner, date, amount, tags; with `onSelect` a tick box for batch editing
+ * (Shift extends the selection from the last tick, also with the keyboard: Shift+Space). */
+export function DocTile({ d, selected, onSelect }: { d: DocSummary; selected?: boolean; onSelect?: (range: boolean) => void }) {
+  const tile = (
+    <Link to={`/documents/${d.id}`} className={`tile ${selected ? 'selected' : ''}`} onDragStart={e => dragOut(e, originalUrl(d.id), `${d.title}.pdf`)}>
       <div className="thumb"><img src={thumbUrl(d.id)} alt="" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} /></div>
       <div className="meta">
         <div className="t" title={d.title}>{d.title}</div>
@@ -15,5 +17,16 @@ export function DocTile({ d }: { d: DocSummary }) {
         {d.snippet && <div className="snippet">{d.snippet}</div>}
       </div>
     </Link>
+  )
+  if (!onSelect) return tile
+  return (
+    <div className="tile-wrap">
+      {tile}
+      <label className="tile-check" title={t('btSelect', d.title)}>
+        <input type="checkbox" checked={!!selected} aria-label={t('btSelect', d.title)}
+          onClick={e => onSelect(e.shiftKey)}
+          onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onSelect(e.shiftKey) } }} onChange={() => undefined} />
+      </label>
+    </div>
   )
 }

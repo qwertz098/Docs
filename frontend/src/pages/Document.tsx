@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fileUrl, type DocDetail, type Recipient, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
+import { BatchUndoButton } from '../components/Batch'
 import { DocLinks, DocReminders } from '../components/DocReminders'
 import { promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
@@ -43,9 +44,10 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [pool, setPool] = useState<Tag[]>([])
   const [types, setTypes] = useState<{ id: string; name: string; code?: string | null }[]>([])
   const [form, setForm] = useState<Record<string, string>>(() => formOf(initial))
-  const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string }[]>([])
+  const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]>([])
   const [busy, run] = useBusy()
-  const readOnly = readOnlyIn(useMe()?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
+  const me = useMe()
+  const readOnly = readOnlyIn(me?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
   useEffect(() => {
     api.tags().then(r => setPool(r.items)).catch(() => undefined)
     api.docTypes().then(r => setTypes(r.items)).catch(() => undefined)
@@ -174,7 +176,13 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           </div>
           <div className="card col">
             <div className="small muted">{t('history')}</div>
-            {history.map(h => <div key={h.id} className="small"><span className="mono">{fmtDate(h.at)}</span> · {h.action} · <span className="muted">{h.actor}</span></div>)}
+            {history.map((h, i) => (
+              <div key={h.id} className="small row" style={{ gap: 4 }}><span className="mono">{fmtDate(h.at)}</span> · {h.action} · <span className="muted">{h.actor}</span>
+                {/* a change of a batch: marked as such; its newest entry offers the undo of the whole batch */}
+                {h.detail?.batch && <span className="chip mini" title={h.detail.batch}>{h.detail.undo ? t('histUndo') : t('histBatch')}</span>}
+                {h.detail?.batch && !h.detail.undo && !readOnly && (me?.is_admin || h.actor === me?.login) && !history.slice(0, i).some(x => x.detail?.batch === h.detail?.batch) && <BatchUndoButton id={h.detail.batch} />}
+              </div>
+            ))}
           </div>
           <Link to="/documents" className="small">← {t('documents')}</Link>
         </div>

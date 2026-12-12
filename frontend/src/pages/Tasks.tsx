@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type DocSummary, type Proposal } from '../api'
+import { actionText, doneToast, follow } from '../lib/batch'
 import { confirmDialog } from '../components/Dialog'
 import { Load } from '../components/Load'
 import { WorkflowButtons } from '../components/WorkflowButtons'
@@ -10,17 +11,19 @@ import { changed } from '../lib/events'
 import { fmtDate } from '../lib/docs'
 import { fmtAmount } from '../lib/format'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
+import { useMe } from '../lib/session'
 import { toast, toastError } from '../lib/toast'
 import { t, tMaybe } from '../i18n'
 import { GiroCode } from './Payment'
 
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : String(v))
 // Commands whose proposal needs a second "yes": they remove something or change access.
-const RISKY = ['document.delete', 'document.trash', 'document.move', 'space.member', 'user.save', 'quarantine.release', 'tag.delete', 'correspondent.delete', 'doc_type.delete', 'workflow.delete', 'space.group', 'group.member', 'group.delete', 'shared_inbox.assign', 'shared_inbox.return', 'scan.settings_save', 'document.retention']
+const RISKY = ['document.delete', 'document.trash', 'document.move', 'space.member', 'user.save', 'quarantine.release', 'tag.delete', 'correspondent.delete', 'doc_type.delete', 'workflow.delete', 'space.group', 'group.member', 'group.delete', 'shared_inbox.assign', 'shared_inbox.return', 'scan.settings_save', 'document.retention', 'document.batch', 'document.batch_undo']
 
 /** A sentence for a proposal, in the chosen language; unknown commands are named with their details. */
-function proposalText(p: Proposal): string {
+function proposalText(p: Proposal, names: Parameters<typeof actionText>[1] = {}): string {
   const x = p.payload ?? {}
+  if (p.batch) return p.batch.undo ? t('prop_batch_undo', p.batch.count) : t('prop_batch', p.batch.count, p.batch.actions.map(a => actionText(a, names)).join('; '))
   const doc = p.document_title ? t('quoted', p.document_title) : t('propSomeDoc')
   const changes = Object.entries(x).filter(([k]) => !['id', 'document_id', 'clear'].includes(k)).map(([k, v]) => `${k}: ${list(v)}`).join(', ')
   switch (p.command) {
@@ -42,17 +45,32 @@ function proposalText(p: Proposal): string {
 
 function ProposalCard({ p, onDone }: { p: Proposal; onDone: () => void }) {
   const [busy, run] = useBusy()
+  const me = useMe()
+  const names = { spaces: Object.fromEntries((me?.spaces ?? []).map(s => [s.id, s.name])) }
   const risky = RISKY.includes(p.command)
+  const text = proposalText(p, names)
   const decide = async (accept: boolean) => {
-    if (accept && risky && !(await confirmDialog(t('propConfirmTitle'), { text: proposalText(p), ok: t('accept'), danger: true }))) return
-    run(async () => { await api.decide(p.id, accept); toast(accept ? t('propAccepted') : t('rejected')); onDone(); changed('docs', 'counts') })
+    if (accept && risky && !(await confirmDialog(t('propConfirmTitle'), { text, ok: t('accept'), danger: true }))) return
+    run(async () => {
+      const r = await api.decide(p.id, accept)
+      if (accept && r?.result?.batch_id && p.command === 'document.batch') {  // one batch for the whole group: its result, with Undo
+        doneToast(r.result.status === 'running' ? await follow(await api.batchStatus(r.result.batch_id)) : { id: r.result.batch_id, ...r.result })
+      } else toast(accept ? t('propAccepted') : t('rejected'))
+      onDone(); changed('docs', 'counts')
+    })
   }
   return (
     <li className={`card col proposal-card ${risky ? 'risky' : ''}`} style={{ gap: 6 }}>
       <div className="row" style={{ gap: 8 }}>
-        <span className="grow">{risky && <span aria-hidden="true">⚠ </span>}{proposalText(p)}</span>
+        <span className="grow">{risky && <span aria-hidden="true">⚠ </span>}{text}</span>
         {p.document_id != null && <Link className="btn sm ghost" to={`/documents/${p.document_id}`}>{t('open')}</Link>}
       </div>
+      {p.batch && p.batch.titles.length > 0 && (
+        <details className="small"><summary>{t('btDocsOf', p.batch.count)}</summary>
+          <ul className="plain-list batch-items">{p.batch.titles.map((x, i) => <li key={i} className="batch-item ellipsis">{x}</li>)}
+            {p.batch.count > p.batch.titles.length && <li className="muted">{t('btMore', p.batch.count - p.batch.titles.length)}</li>}</ul>
+        </details>
+      )}
       <div className="small muted">{t('propBy', p.actor, fmtDate(p.created_at))}</div>
       <details className="small muted"><summary>{t('details')}</summary><code className="mono" style={{ wordBreak: 'break-all' }}>{p.command} {JSON.stringify(p.payload)}</code></details>
       <div className="row">

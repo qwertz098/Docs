@@ -6,3 +6,4 @@ Los flujos de trabajo son una caja de herramientas: **cuando** ocurre algo **y**
 - **Acciones:** añadir o quitar etiquetas, rellenar un campo (por ejemplo today, today+14, la sugerencia), recordar (con un campo **Para**: personas, un espacio, un grupo o el espacio del documento, ver [Recordatorios](/help/reminders)), escribir en el registro.
 - Los **botones** (por ejemplo «Pagado») aparecen en cada documento al que se ajustan sus condiciones, también como enlace en los recordatorios.
 - Plantillas de serie: *Detectar factura, Recordar antes del vencimiento, Pagado*; desactivadas *Documentos sin procesar* y *Destruir papel*.
+- **Aplicar a los documentos existentes** (en un flujo guardado) ejecuta sus acciones en los documentos ya presentes que cumplen sus condiciones: primero una vista previa, luego un lote que se puede deshacer; no se envían mensajes por documentos antiguos, un paso de recordatorio solo pone su etiqueta de tarea.

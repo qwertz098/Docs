@@ -27,3 +27,13 @@ Die eigene Anschrift für Briefe steht je Bereich unter [Einstellungen › Allge
 ## Bereiche
 
 Jedes Dokument liegt in einem Bereich. Die Dokumentseite zeigt ihn; darfst du in mehreren Bereichen schreiben, wählst du dort einen anderen und verschiebst das Dokument. **Neue Dokumente ablegen in** (Dokumente und Scannen) legt fest, wohin Hochgeladenes, Scans und Geteiltes gehen; jeder Knopf zum Hochladen, die Ablagefläche und die Meldung danach nennen ihn; die Wahl gilt nur für diese Sitzung und springt beim Abmelden auf deinen eigenen Bereich zurück. **Filter › Bereiche** zeigt die Dokumente eines Bereichs. Mit nur Leserecht zeigt die Seite das Dokument ohne Formular und ohne die Knöpfe, die es ändern.
+
+## Viele Dokumente auf einmal
+
+Dokumente in der Liste anhaken (das Kästchen in der Ecke einer Kachel; **Umschalt** hakt alles bis zum letzten Haken an, auch mit Umschalt+Leertaste; Esc hebt die Auswahl auf). Sind alle angezeigten angehakt, nimmt **Alle N Treffer auswählen** jeden Treffer der Suche oder des Filters, auch noch nicht geladene.
+
+- Die Leiste unten ändert sie gemeinsam: **Schlagworte** (hinzufügen oder entfernen), **Belegart**, **Korrespondent**, **Objekt** (nur Dokumente aus dem Bereich des Objekts bekommen sein Schlagwort), **Verschieben**, **Aufbewahrung verlängern** (nur später), **Erneut erkennen**, **Löschen** (in den Papierkorb).
+- Zuerst zeigt Docs, was sich ändert: wie viele Dokumente sich ändern, welche schon so sind, welche übersprungen werden und warum (kein Recht, würde die Aufbewahrung verkürzen, …). Dann ändert **N Dokumente ändern** genau diese.
+- Jede Änderung steht im Verlauf ihres Dokuments, markiert als *Stapel*. **Rückgängig** in der Meldung oder **Stapel rückgängig** im Verlauf eines Dokuments setzt jedes Dokument des Stapels zurück, das seitdem nicht geändert wurde; das erneute Erkennen bleibt. Große Stapel laufen im Hintergrund mit Fortschritt.
+- Ein Stapel ist für das Lernen eine Entscheidung: 40 Briefe auf einmal verschlagworten lehrt wie ein Brief, nicht wie 40.
+- Ein KI-Agent nutzt denselben Befehl; Löschen oder Verschieben wird ein Vorschlag für die ganze Gruppe unter [Aufgaben](/tasks).

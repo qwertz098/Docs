@@ -27,3 +27,13 @@ Il proprio indirizzo per le lettere si imposta per spazio in [Impostazioni › G
 ## Spazi
 
 Ogni documento si trova in uno spazio. La pagina del documento lo mostra; se puoi scrivere in più spazi, scegline un altro lì per spostare il documento. **Archiviare i nuovi documenti in** (Documenti e Scansione) stabilisce dove vanno caricamenti, scansioni e condivisioni; ogni pulsante di caricamento, l’area di rilascio e il messaggio successivo lo indicano; la scelta vale solo per questa sessione e torna al tuo spazio quando esci. **Filtri › Spazi** mostra i documenti di uno spazio. Con il solo diritto di lettura la pagina mostra il documento senza modulo e senza i pulsanti che lo modificano.
+
+## Molti documenti insieme
+
+Spunta i documenti nell’elenco (la casella nell’angolo di una scheda; **Maiusc** spunta tutto fino all’ultima spunta, anche con Maiusc+Spazio; Esc annulla). Con tutti quelli mostrati spuntati, **Seleziona tutti gli N risultati** prende ogni risultato della ricerca o del filtro, anche quelli non ancora caricati.
+
+- La barra in basso li modifica insieme: **Etichette** (aggiungere o rimuovere), **Tipo**, **Corrispondente**, **Bene** (solo i documenti dello spazio del bene ricevono la sua etichetta), **Sposta**, **Prolunga la conservazione** (solo più tardi), **Rileggi**, **Elimina** (nel cestino).
+- Prima Docs mostra cosa cambia: quanti documenti cambiano, quali sono già così, quali vengono saltati e perché (nessun diritto, accorcerebbe la conservazione, …). Poi **Modifica N documenti** modifica esattamente quelli.
+- Ogni modifica è nella cronologia del suo documento, segnata come *lotto*. **Annulla** nel messaggio, o **Annulla il lotto** nella cronologia di un documento, ripristina ogni documento del lotto non modificato nel frattempo; la nuova lettura del testo resta. I lotti grandi girano in background con il loro avanzamento.
+- Un lotto è una sola decisione per ciò che Docs impara: etichettare 40 lettere insieme insegna come una lettera, non come 40.
+- Un agente IA usa lo stesso comando; eliminare o spostare diventa una sola proposta per tutto il gruppo in [Attività](/tasks).

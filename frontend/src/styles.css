@@ -150,6 +150,30 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .tile .meta { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
 .tile .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile .dots { display: flex; gap: 4px; flex-wrap: wrap; }
+/* batch editing: a tick box on every tile (shown on hover or focus, always once something is ticked or without a
+   mouse), and the bar under the list */
+.tile-wrap { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.tile-wrap > .tile { flex: 1; }
+.tile.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.tile-check { position: absolute; top: 6px; left: 6px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; opacity: 0; transition: opacity .12s; }
+.tile-check input { width: 20px; height: 20px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.tile-wrap:hover .tile-check, .tile-check:focus-within, .grid.selecting .tile-check, .tile.selected + .tile-check { opacity: 1; }
+@media (hover: none) { .tile-check { opacity: 1; } }
+.batch-bar { position: sticky; bottom: 0; z-index: 15; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-top: 4px;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; box-shadow: var(--shadow); }
+.batch-bar .batch-actions { gap: 6px; }
+.batch-bar .batch-head { flex-wrap: nowrap; }
+.batch-bar .batch-head b { white-space: nowrap; }
+.batch-bar .batch-head .btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) {  /* phone: one row of actions that scrolls sideways inside the bar, not the page */
+  .batch-bar { padding: 8px; gap: 6px; }
+  .batch-bar .batch-actions { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px; }
+  .batch-bar .batch-actions .btn { flex: none; }
+}
+.batch-items { max-height: 240px; overflow: auto; margin: 6px 0 0; }
+.batch-item { padding: 3px 0; border-bottom: 1px solid var(--line); }
+.batch-item.skip { color: var(--muted); }
 .snippet { font-size: 12px; color: var(--muted); }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
 .filters select, .filters input { height: 34px; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; background: var(--panel); }

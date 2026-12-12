@@ -27,3 +27,13 @@ Your address for letters is set per space under [Settings › General](/settings
 ## Spaces
 
 Every document lies in one space. The document page shows it; if you may write in more than one space, choose another one there to move the document. **Store new documents in** (Documents and Scan) sets where uploads, scans and shared files go; every upload button, the drop zone and the message after an upload name it; the choice lasts only for this session and goes back to your own space when you sign out. **Filters › Spaces** shows the documents of one space. With read access only, the page shows the document without the form and without the buttons that change it.
+
+## Many documents at once
+
+Tick documents in the list (the box in a tile's corner; **Shift** ticks everything up to the last tick, also with Shift+Space; Esc clears). With everything shown ticked, **Select all N matches** takes every hit of the search or filter, also those not loaded yet.
+
+- The bar at the bottom changes them together: **Tags** (add or remove), **Type**, **Correspondent**, **Object** (only documents of the object's space get its tag), **Move**, **Keep paper longer** (only later), **Read again**, **Delete** (into the trash).
+- First Docs shows what changes: how many documents change, which are already so, which are skipped and why (no right, would shorten the retention, …). Then **Change N documents** changes exactly those.
+- Each change is in the history of its document, marked *batch*. **Undo** in the message, or **Undo batch** in a document's history, puts back every document of the batch that was not changed since; reading the text again stays. Large batches run in the background with progress.
+- A batch is one decision for what Docs learns: tagging 40 letters at once teaches like one letter, not like 40.
+- An AI agent uses the same command; deleting or moving becomes one proposal for the whole group under [Tasks](/tasks).

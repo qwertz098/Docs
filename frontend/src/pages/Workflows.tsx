@@ -3,6 +3,7 @@
 // that are not saved yet stay while another one is saved.
 import { useState } from 'react'
 import { api, type Action, type Cond, type Target, type Targets, type Workflow } from '../api'
+import { WorkflowApplyDialog } from '../components/Batch'
 import { Load } from '../components/Load'
 import { RecipientsField } from '../components/Recipients'
 import { useTargets } from '../lib/recipients'
@@ -90,6 +91,7 @@ function ActionEditor({ a, set, remove, targets, made }: { a: Action; set: (x: A
 function WorkflowCard({ wf, onSaved, edit, onDiscard, targets }: { wf: Workflow; onSaved: (saved: Workflow) => void; edit: boolean; onDiscard?: () => void; targets?: Targets }) {
   const [w, setW] = useState(wf)
   const [busy, run] = useBusy()
+  const [applying, setApplying] = useState(false)
   const dirty = JSON.stringify(w) !== JSON.stringify(wf) || !wf.id
   useUnsaved(differs(w, wf))
   const setCond = (i: number, c: Cond | null) => setW({ ...w, conditions: c ? w.conditions.map((x, j) => (j === i ? c : x)) : w.conditions.filter((_, j) => j !== i) })
@@ -120,7 +122,10 @@ function WorkflowCard({ wf, onSaved, edit, onDiscard, targets }: { wf: Workflow;
       {edit && <div className="row" style={{ paddingLeft: 68 }}>
         <button type="button" className="btn ghost" onClick={() => setW({ ...w, conditions: [...w.conditions, { field: 'tag', op: 'has', value: '' }] })}>{t('addCondition')}</button>
         <button type="button" className="btn ghost" onClick={() => setW({ ...w, actions: [...w.actions, { type: 'add_tags', tags: [] }] })}>{t('addAction')}</button>
+        <div className="grow" />
+        {wf.id && <button type="button" className="btn sm" disabled={dirty} title={dirty ? t('btSaveFirst') : undefined} onClick={() => setApplying(true)}>{t('btApplyExisting')}</button>}
       </div>}
+      {applying && wf.id && <WorkflowApplyDialog id={wf.id} name={wfName(wf.name)} onClose={() => setApplying(false)} />}
     </fieldset>
   )
 }

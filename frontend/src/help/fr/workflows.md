@@ -6,3 +6,4 @@ Les automatisations sont une boîte à outils : **quand** quelque chose se prod
 - **Actions :** ajouter ou retirer des étiquettes, renseigner un champ (par exemple today, today+14, la suggestion), rappeler (avec un champ **À** : personnes, un espace, un groupe ou l'espace du document, voir [Rappels](/help/reminders)), noter dans le journal.
 - Les **boutons** (par exemple « Payé ») apparaissent sur chaque document auquel leurs conditions s’appliquent – aussi sous forme de lien dans les rappels.
 - Modèles d’origine : *Reconnaître une facture, Rappeler avant l’échéance, Payé* ; désactivés : *Documents non traités* et *Détruire le papier*.
+- **Appliquer aux documents existants** (sur un flux enregistré) exécute ses actions sur les documents déjà présents qui remplissent ses conditions : d’abord un aperçu, puis un lot que l’on peut annuler ; aucun message n’est envoyé pour les anciens documents, une étape de rappel pose seulement son étiquette de tâche.

@@ -27,3 +27,13 @@ Su dirección para cartas se indica por espacio en [Ajustes › General](/settin
 ## Espacios
 
 Cada documento está en un espacio. La página del documento lo muestra; si puede escribir en más de un espacio, elija otro allí para mover el documento. **Guardar documentos nuevos en** (Documentos y Escanear) fija adónde van las subidas, los escaneos y lo compartido; cada botón de subida, la zona para soltar y el mensaje posterior lo nombran; la elección vale solo para esta sesión y vuelve a su propio espacio al cerrar sesión. **Filtros › Espacios** muestra los documentos de un espacio. Con acceso de solo lectura, la página muestra el documento sin formulario y sin los botones que lo cambian.
+
+## Muchos documentos a la vez
+
+Marca documentos en la lista (la casilla en la esquina de una tarjeta; **Mayús** marca todo hasta la última marca, también con Mayús+Espacio; Esc quita la selección). Con todo lo mostrado marcado, **Seleccionar los N resultados** toma cada resultado de la búsqueda o del filtro, también los aún no cargados.
+
+- La barra de abajo los cambia juntos: **Etiquetas** (añadir o quitar), **Tipo**, **Remitente**, **Objeto** (solo los documentos del espacio del objeto reciben su etiqueta), **Mover**, **Conservar más tiempo** (solo más tarde), **Leer de nuevo**, **Eliminar** (a la papelera).
+- Primero Docs muestra qué cambia: cuántos documentos cambian, cuáles ya están así, cuáles se omiten y por qué (sin derecho, acortaría la conservación, …). Después **Cambiar N documentos** cambia exactamente esos.
+- Cada cambio queda en el historial de su documento, marcado como *lote*. **Deshacer** en el mensaje, o **Deshacer el lote** en el historial de un documento, restablece cada documento del lote que no se cambió desde entonces; la nueva lectura del texto se queda. Los lotes grandes se ejecutan en segundo plano con su avance.
+- Un lote es una sola decisión para lo que aprende Docs: etiquetar 40 cartas a la vez enseña como una carta, no como 40.
+- Un agente de IA usa el mismo comando; eliminar o mover se convierte en una sola propuesta para todo el grupo en [Tareas](/tasks).
