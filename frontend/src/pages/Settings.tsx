@@ -26,14 +26,14 @@ const AiPage = lazy(() => import('./Ai').then(m => ({ default: m.AiPage })))
 const BackupSettings = lazy(() => import('./Backup').then(m => ({ default: m.BackupSettings })))
 const ImportSection = lazy(() => import('./Import').then(m => ({ default: m.ImportSection })))
 const QuarantinePage = lazy(() => import('./Quarantine').then(m => ({ default: m.QuarantinePage })))
-const BankCodes = lazy(() => import('./Accounts').then(m => ({ default: m.BankCodes })))
+const BankCodes = lazy(() => import('./BankCodes').then(m => ({ default: m.BankCodes })))
 const OcrLanguages = lazy(() => import('./OcrLanguages').then(m => ({ default: m.OcrLanguages })))
 
 const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['learned', 'rv3Learned']]
 // Only for the administrator role.
 const ADMIN_TABS: [string, Key][] = [['people', 'people'], ['ai', 'ai'], ['backup', 'backups'], ['import', 'importNav'], ['quarantine', 'quarantine'], ['bank-codes', 'bankCodes'], ['ocr-languages', 'ocrLangNav']]
 // The help topic that explains each tab (General has one "?" per section instead).
-const HELP: Record<string, string> = { learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', people: 'people', ai: 'ai', backup: 'backup', import: 'import', quarantine: 'security', 'bank-codes': 'accounts', 'ocr-languages': 'languages' }
+const HELP: Record<string, string> = { learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', people: 'people', ai: 'ai', backup: 'backup', import: 'import', quarantine: 'security', 'bank-codes': 'pay', 'ocr-languages': 'languages' }
 
 export function SettingsPage() {
   const { tab = '' } = useParams()
@@ -159,7 +159,7 @@ function ResetPassword({ user, onClose }: { user: User; onClose: () => void }) {
 
 /** Without mail the sign-in service writes its messages (confirmation codes) to a file; administrators pass them on. */
 function SignInMessages() {
-  const msgs = useLoad(() => http.get<{ time: string; recipient: string; subject: string; body: string }[]>('/auth/notifications'), [])
+  const msgs = useLoad(async () => (await api.signInMessages()).items, [])
   return (
     <div className="col">
       <div className="row"><h2 className="grow">{t('signInMessages')}</h2><button className="btn sm ghost" onClick={msgs.reload}>{t('refresh')}</button></div>
@@ -196,7 +196,7 @@ function CountrySetting() {
               {[...COUNTRIES].sort((a, b) => name(a).localeCompare(name(b))).map(c => <option key={c} value={c}>{name(c)}</option>)}
             </select>
           </label>
-          <HelpLink topic="accounts" />
+          <HelpLink topic="pay" />
         </div>
         <div className="small muted">{t('countryHint')} {t('taxYear', fmtDate(r.current[0]), fmtDate(r.current[1]))}</div>
       </div>

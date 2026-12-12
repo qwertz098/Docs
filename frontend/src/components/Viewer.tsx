@@ -1,10 +1,12 @@
 // Large view of a document inside the app (a click on a preview): every page, zoom, open in a new tab, download.
 // Pages are pictures rendered by the server, so it works the same on phones; the original stays one click away.
 // Browsers show JPEG, PNG, GIF and WebP directly; other pictures (TIFF, HEIF, SVG …) come as server-rendered pages,
-// and if even that fails the view offers the original to open or download instead of an empty frame.
+// and if even that fails the view offers the original to open or download instead of an empty frame. A bank file
+// (statement, payment file) is shown as a table of its entries instead of XML or CSV.
 import { useEffect, useRef, useState } from 'react'
 import { fileUrl, pageUrl, thumbUrl, type DocDetail } from '../api'
-import { dragOut } from '../lib/docs'
+import { dragOut, isBankFile } from '../lib/docs'
+import { BankFileTable } from './BankFile'
 import { Dialog } from './Dialog'
 import { t } from '../i18n'
 
@@ -46,7 +48,9 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
           <button className="btn sm" onClick={onClose} aria-label={t('close')} title={t('close')}>✕</button>
         </div>
         <div className="viewer-pages" ref={box} tabIndex={-1} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-          {(pdf || image) && !broken
+          {isBankFile(doc)
+            ? <div className="viewer-table"><BankFileTable id={doc.id} /></div>
+            : (pdf || image) && !broken
             ? Array.from({ length: pages }, (_, i) => (
               <img key={`${i}-${width}`} src={INLINE.includes(main.content_type) ? fileUrl(main.id) : pageUrl(doc.id, i + 1, width)}
                 alt={t('pageOf', i + 1, doc.title)} loading={i < 2 ? 'eager' : 'lazy'} style={{ width: `min(${zoom}%, ${10 * zoom}px)` }}

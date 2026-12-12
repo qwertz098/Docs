@@ -67,10 +67,30 @@ export type Device = { id: string; name: string; connected: boolean; code?: stri
   expires_at?: string | null; login?: string | null; person?: string | null }
 export type Variant = { id: number; variant: string; space_id: string; name: string; count: number; sure: boolean }
 export type LearnedEntry = { key: string; kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; words: string[]; documents: number; used: number; last_used?: string | null; corrected: number; forgotten: number }
-export type LearnedSpace = { space_id: string; name: string; kind: string; suggestions: LearnedEntry[]; variants: Variant[]; csv: { account_id: string; name: string; preset?: string | null; delimiter: string; decimal: string; date_format: string; columns: Record<string, string | string[]> }[] }
+export type CostEntry = { key: string; kind: string; kind_name: string; category: string; name: string; words: string[]; documents: number; corrected: number; forgotten: number }
+export type LearnedSpace = { space_id: string; name: string; kind: string; suggestions: LearnedEntry[]; variants: Variant[]; costs: CostEntry[] }
 export type Learned = { spaces: LearnedSpace[]; all_variants?: Variant[] | null; filing_rules: string[] }
 export type Senders = { user_id: string; own: string[]; allowed: string[]; pending: string[]; confirm_by: 'mail' | 'admin' }
 export type Secret = { local?: string | null; address?: string | null; only: boolean }
+/** An object kind (property, vehicle, …) with its cost categories; built-in categories are translated by key. */
+export type ObjCategory = { key: string; name: string; match?: string | null; builtin: boolean }
+export type ObjKind = { id: string; code: string; name: string; reference?: 'area' | 'odometer' | null; builtin: boolean; categories: ObjCategory[] }
+export type Obj = { id: string; name: string; kind_id: string; kind: string; kind_name: string; reference?: 'area' | 'odometer' | null; space_id: string
+  address?: string | null; plate?: string | null; area?: number | null; note?: string | null; tag_id?: string | null; tag?: string | null
+  documents: number; proposed: number; this_year?: number | null; last_year?: number | null; writable: boolean }
+export type CostWhy = { key: string; by: 'learned' | 'rule' | 'name'; words: string[] }
+export type Cost = { id: string; document_id: string; title: string; doc_date?: string | null; amount?: number | null; currency?: string | null
+  period_from?: string | null; period_to?: string | null; category?: string | null; odometer?: number | null; state: 'proposed' | 'confirmed' | 'ignored'
+  suggested?: { category?: CostWhy | null; period?: string } | null }
+export type CostTable = { years: number[]; categories: string[]; values: Record<string, Record<string, number>>; totals: Record<string, number>
+  per_unit: Record<string, number>; km: Record<string, number>; currency?: string | null }
+export type ObjDetail = Obj & { costs: Cost[]; documents_list: DocSummary[]; table: CostTable }
+/** A bank exchange file kept as a document, read as a table (statement or payment file). */
+export type BankRow = { date?: string | null; value_date?: string | null; amount?: number | null; currency?: string | null; name?: string | null; iban?: string | null; purpose?: string | null; reference?: string | null }
+export type BankFile = { document_id: string; kind: 'statement' | 'payment'; format: string; account_iban?: string | null; holder?: string | null; currency?: string | null
+  period_from?: string | null; period_to?: string | null; execution_date?: string | null; total?: number | null; count: number
+  closing_balance?: number | null; closing_date?: string | null; rows: BankRow[]; truncated: boolean }
+export type BankDirectory = { iban_countries: string[]; bank_countries: string[]; national_check: string[]; source?: string | null; bundesbank_file: boolean }
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
 
 export const api = {
@@ -165,9 +185,8 @@ export const api = {
   sharedInbox: () => http.get<{ items: (DocSummary & { recipient?: Recipient | null })[] }>('/shared-inbox'),
   learned: () => http.get<Learned>('/learned'),
   forgetLearned: (space_id: string, key: string) => http.post('/learned/forget', { space_id, key }),
-  resetLearned: (space_id: string, section: 'suggestions' | 'variants' | 'csv') => http.post('/learned/reset', { space_id, section }),
+  resetLearned: (space_id: string, section: 'suggestions' | 'variants' | 'costs') => http.post('/learned/reset', { space_id, section }),
   forgetVariant: (id: number) => http.del(`/shared-inbox/variants/${id}`),
-  forgetCsvMapping: (account_id: string) => http.post(`/accounts/${account_id}/csv-mapping`, { mapping: null }),
   reminders: (q: { document_id?: string; open?: boolean }) => http.get<{ items: Reminder[] }>('/reminders', q),
   saveReminder: (b: { id?: string; document_id: string; day: string; hour?: number; message?: string; to: Target[] }) => http.post<Reminder>('/reminders', b),
   deleteReminder: (id: string) => http.del(`/reminders/${id}`),
@@ -180,6 +199,18 @@ export const api = {
   letterhead: (space: string) => http.get<Letterhead>(`/spaces/${space}/letterhead`),
   saveLetterhead: (b: Omit<Letterhead, 'stored' | 'may_edit'>) => http.post<Letterhead>(`/spaces/${b.id}/letterhead`, b),
   changePassword: (current: string, next: string) => http.post('/account/password', { current, new: next }),
+  signInMessages: () => http.get<{ items: { time: string; recipient: string; subject: string; body: string }[] }>('/auth/notifications'),
+  objectKinds: () => http.get<{ items: ObjKind[] }>('/object-kinds'),
+  saveObjectKind: (b: { id?: string; name: string; reference?: string | null; categories: { key?: string; name: string; match?: string | null }[] }) => http.post<ObjKind>('/object-kinds', b),
+  objects: () => http.get<{ items: Obj[] }>('/objects'),
+  object: (id: string) => http.get<ObjDetail>(`/objects/${id}`),
+  saveObject: (b: { id?: string; name: string; kind_id: string; space_id?: string | null; address?: string | null; plate?: string | null; area?: number | null; note?: string | null; tag?: string | null }) => http.post<ObjDetail>('/objects', b),
+  deleteObject: (id: string) => http.del(`/objects/${id}`),
+  saveCost: (id: string, b: { state?: string; amount?: number | null; currency?: string; period_from?: string; period_to?: string; category?: string; odometer?: number | null; clear?: string[] }) => http.post<Cost>(`/object-costs/${id}`, b),
+  exportObject: (id: string, detail: boolean) => http.get<{ filename: string; csv: string }>(`/objects/${id}/export`, { detail }),
+  bankFile: (id: string, limit = 500) => http.get<BankFile>(`/documents/${id}/bank-file`, { limit }),
+  bankDirectory: () => http.get<BankDirectory>('/banking/directory'),
+  uploadBankCodes: (content_base64: string) => http.post<{ banks: number }>('/banking/blz', { content_base64 }),
   upload(files: File[], space_id?: string) {
     const form = new FormData()
     files.forEach(f => form.append('files', f, f.name))

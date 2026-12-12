@@ -120,6 +120,7 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .viewer-pages { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px; outline: none; touch-action: pan-x pan-y pinch-zoom; }
 .viewer-pages img { max-width: none; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .35); border-radius: 2px; }
 .viewer-other { align-items: center; gap: 12px; margin-top: 10vh; }
+.viewer-table { width: min(1100px, 100%); margin: 0 auto; text-align: left; }
 @media (max-width: 760px) { .viewer-bar .label, .viewer-zoom { display: none; } .viewer-pages { padding: 8px; } }
 .preview img, .preview iframe { max-width: 100%; max-height: 100%; border: 0; border-radius: 4px; box-shadow: 0 2px 10px rgba(27,35,48,.15); background: #fff; }
 .preview iframe { width: 100%; height: 100%; }
@@ -221,10 +222,6 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .card.acc.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .card.acc .balance { font-size: 20px; font-weight: 700; margin-top: auto; }
 .card.acc.add { align-items: center; justify-content: center; border-style: dashed; color: var(--accent); font-weight: 600; background: transparent; }
-.booking { gap: 8px; padding: 12px 14px; }
-.proposal { border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
-.proposal.open { background: color-mix(in srgb, var(--warn, #A86400) 8%, transparent); border: 1px solid color-mix(in srgb, var(--warn, #A86400) 35%, transparent); }
-.reasons { display: flex; flex-wrap: wrap; gap: 4px; }
 @media (max-width: 700px) { .card.acc { min-height: 0; } .card.acc.add { padding: 12px; } }
 
 .scan-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; min-height: 340px; padding: 28px 18px; border: 2px dashed var(--line); border-radius: 16px; background: var(--panel); color: var(--muted); }
@@ -290,8 +287,6 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .sheet a.active { color: var(--accent); outline: 1px solid var(--accent); }
 @media (min-width: 761px) { .sheet-bg.more { display: none; } }
 .sheet.filters-sheet { display: flex; flex-direction: column; gap: 6px; max-height: 80vh; overflow: auto; padding-bottom: 20px; }
-.chart { width: 100%; height: 160px; }
-.spark { width: 100%; height: 34px; }
 
 /* Stack card: buttons with symbols; on narrow cards (phone, small window) the document fills the card and the details
    float over it, translucent, folded to title and buttons with the handle. */
@@ -450,23 +445,33 @@ input.field, select.field { min-width: 0; }
 .tag-input { max-width: min(380px, 100%); }
 .tag-input input { min-width: 0; }
 
-/* CSV column mapping (bank statements) */
-.csvmap { flex-basis: 100%; }
-.csvmap fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
-.csvmap .table-wrap { overflow-x: auto; max-width: 100%; }
-.csvmap table { border-collapse: collapse; width: 100%; }
-.csvmap th, .csvmap td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+/* tables of data: a bank file's entries, an object's costs (scroll sideways inside the card on a phone) */
+.table-wrap { overflow-x: auto; max-width: 100%; }
+.data-table { border-collapse: collapse; width: 100%; }
+.data-table th, .data-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.data-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.data-table td.num, .data-table th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.data-table tr.sum td { font-weight: 700; border-top: 2px solid var(--line); }
+.data-table .out { color: var(--danger, #C62828); }
+.bank-file { min-width: 0; }
+.bank-file .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 14px; }
+/* objects: the bars of the cost chart (one per year), the cost cards to confirm */
+.cost-bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; padding: 4px 0; }
+.cost-bars .bar { flex: 1 1 0; max-width: 64px; display: flex; flex-direction: column-reverse; border-radius: 6px 6px 0 0; overflow: hidden; min-height: 2px; }
+.cost-bars .bar span { display: block; }
+.cost-bars-x { display: flex; gap: 10px; }
+.cost-bars-x span { flex: 1 1 0; max-width: 64px; text-align: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.cost-row { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.cost-row.proposed { background: color-mix(in srgb, var(--warn, #A86400) 6%, transparent); border-radius: 8px; padding: 8px; border: 1px solid color-mix(in srgb, var(--warn, #A86400) 30%, transparent); }
+.cost-row .row > .field { flex: 1 1 120px; min-width: 0; }
 .qrbill .kv { grid-template-columns: 2fr 1fr; }
 /* third review: a form locked for readers, and "why this suggestion?" */
 fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 fieldset.plain:disabled .field { opacity: .75; }
 .why summary { cursor: pointer; color: var(--muted); }
 .why ul { margin: 4px 0 0; padding-left: 18px; }
-/* the CSV column mapping fits a phone (third review: +268 px at 390 px): long preset names never widen the card */
-.csvmap { max-width: 100%; min-width: 0; box-sizing: border-box; }
-.csvmap .f, .csvmap select.field, .csvmap input.field { max-width: 100%; min-width: 0; }
-.csvmap .row > .f { flex: 1 1 140px; }
-.csvmap .table-wrap { max-width: 100%; overflow-x: auto; }
 
 /* Where new files go when it is not the own space (fourth review F1): on the upload button and the drop zone. */
 .upload-target { display: block; font-size: 11px; font-weight: 500; opacity: .9; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fileUrl, type DocDetail, type Recipient, type Tag, type TagSug } from '../api'
+import { BankFileTable } from '../components/BankFile'
 import { DocLinks, DocReminders } from '../components/DocReminders'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
@@ -10,7 +11,7 @@ import { WorkflowButtons } from '../components/WorkflowButtons'
 import { DocSpace } from '../components/SpacePicker'
 import { readOnlyIn } from '../lib/space'
 import { changed } from '../lib/events'
-import { fmtDate, typeName } from '../lib/docs'
+import { fmtDate, isBankFile, typeName } from '../lib/docs'
 import { editAmount, parseAmount } from '../lib/format'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { useMe } from '../lib/session'
@@ -97,10 +98,12 @@ function DocumentView({ initial }: { initial: DocDetail }) {
         </div>
       </div>
       <div className="doc">
-        <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>
+        {isBankFile(d)
+          ? <div className="col" style={{ minWidth: 0 }}><BankFileTable id={d.id} version={String(d.fields.bank_format) + (d.fields.entries ?? '')} /></div>
+          : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
         <div className="col">
           <DocLinks id={d.id} />
-          {(d.tags.some(x => x.name === 'unpaid') || (d.doc_type === 'invoice' && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join() + (d.fields?.transfer_prepared ?? '')} />}
+          {(d.tags.some(x => x.name === 'unpaid') || (d.doc_type === 'invoice' && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}
           <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad && !readOnly) save() }}>
             <fieldset disabled={readOnly} className="col plain">
             {field('title', t('title'))}

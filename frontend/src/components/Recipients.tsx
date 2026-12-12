@@ -1,4 +1,4 @@
-// The "To" field of reminders, workflow steps and contract deadlines: people, the people of a space (everyone who may
+// The "To" field of reminders and workflow steps: people, the people of a space (everyone who may
 // read it, or only who may write), groups, and for workflows the people of the document's own space. Docs works out
 // who that is when the reminder is sent, so a later change of a group or a space counts; each person is told once.
 import type { Target, Targets } from '../api'

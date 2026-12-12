@@ -56,16 +56,6 @@ const workflows: Doc[] = [
   { id: 'wf-3', name: 'Unbearbeitete Dokumente', enabled: false, position: 2, trigger: { type: 'schedule', every: 'weekly', weekday: 1, hour: 8 }, conditions: [{ field: 'status', op: 'is', value: 'inbox' }], actions: [{ type: 'notify', message: 'Diese Dokumente liegen noch auf dem Stapel.', channels: ['push'] }] },
   { id: 'wf-paid', name: 'Bezahlt', enabled: true, position: 3, trigger: { type: 'button' }, conditions: [{ field: 'tag', op: 'has', value: 'unpaid' }], actions: [{ type: 'remove_tags', tags: ['unpaid', 'todo'] }, { type: 'add_tags', tags: ['paid'] }, { type: 'set_field', field: 'fields.paid_on', value: 'today' }] },
 ]
-const val = (id: string, at: string, label: string, value: number, state = 'confirmed') => ({ id, at, label, value, state })
-const CONTRACTS: Doc[] = [
-  { id: 'k-giro', kind: 'account', name: 'Girokonto Sparkasse', provider: 'Sparkasse Hannover', iban: 'DE89370400440532013000', account_id: 'acc1', documents: 3,
-    history: [val('g1', '2026-09-30', 'Kontostand', 1984.2), val('g2', '2026-10-31', 'Kontostand', 2211.9), val('g3', '2026-11-30', 'Kontostand', 2380.16)] },
-  { id: 'k-bau', kind: 'loan', name: 'Baufinanzierung', provider: 'Sparkasse Hannover', number: 'DA 7788 99', amount: 980, notice_until: '2027-01-15', documents: 3,
-    history: [val('b1', '2023-12-31', 'Restschuld', 212400), val('b2', '2024-12-31', 'Restschuld', 198900), val('b3', '2025-12-31', 'Restschuld', 184950)] },
-  { id: 'k-rente', kind: 'pension', name: 'Riester-Rente', provider: 'Allianz', number: 'RV 12-345 678', amount: 162.5, documents: 5,
-    history: [val('r1', '2022-07-01', 'Voraussichtliche Rente', 355.1), val('r2', '2023-07-01', 'Voraussichtliche Rente', 378.4), val('r3', '2024-07-01', 'Voraussichtliche Rente', 395.7), val('r4', '2025-07-01', 'Voraussichtliche Rente', 412.5), val('r5', '2026-07-01', 'Voraussichtliche Rente', 431.2, 'proposed')] },
-  { id: 'k-kfz', kind: 'insurance', name: 'KFZ-Versicherung', provider: 'HDI', number: 'KR-445566', amount: 45.9, notice_until: '2026-11-30', documents: 1, history: [] },
-]
 const channels: Doc[] = [
   { id: 'c-1', kind: 'mail', name: 'kristian@example.org', config: { address: 'kristian@example.org' }, minimal: false, enabled: true, external: false },
   { id: 'c-2', kind: 'push', name: 'Telefon', config: { endpoint_host: 'fcm.googleapis.com' }, minimal: false, enabled: true, external: false },
@@ -118,6 +108,161 @@ const docs: Doc[] = [
   const tuv = docs.find(d => d.title === 'TÜV Bericht')!, hdi = docs[0]
   proposals.push({ id: 'p1', command: 'document.delete', payload: { id: tuv.id }, actor: 'agent (claude)', created_at: '2026-12-11T09:30:00', status: 'open', document_id: tuv.id, document_title: tuv.title })
   proposals.push({ id: 'p2', command: 'document.tag', payload: { id: hdi.id, add: ['Versicherung', 'tax'] }, actor: 'agent (claude)', created_at: '2026-12-11T09:31:00', status: 'open', document_id: hdi.id, document_title: hdi.title })
+}
+
+// --- objects (a house, a car) with their costs, a bank statement kept as a document ---------------------------------------
+const CATS: Record<string, [string, string][]> = {
+  property: [['electricity', 'Electricity'], ['gas', 'Gas'], ['water', 'Water / sewage'], ['heating', 'Heating'], ['waste', 'Waste'], ['street_cleaning', 'Street cleaning'],
+    ['property_tax', 'Property tax'], ['insurance', 'Insurance'], ['repair', 'Repair / maintenance']],
+  vehicle: [['fuel', 'Fuel / charging'], ['insurance', 'Insurance'], ['vehicle_tax', 'Vehicle tax'], ['workshop', 'Workshop / maintenance'], ['inspection', 'MOT / inspection'],
+    ['tyres', 'Tyres'], ['parking', 'Parking / tolls'], ['financing', 'Financing / leasing']],
+}
+const KINDS: Doc[] = [
+  { id: 'k-property', code: 'property', name: 'Property', reference: 'area', builtin: true, categories: CATS.property.map(([key, name]) => ({ key, name, builtin: true })) },
+  { id: 'k-vehicle', code: 'vehicle', name: 'Vehicle', reference: 'odometer', builtin: true, categories: CATS.vehicle.map(([key, name]) => ({ key, name, builtin: true })) },
+]
+const OBJECTS: Doc[] = [
+  { id: 'o-house', name: 'Haus Lindenweg', kind_id: 'k-property', space_id: 's-home', address: 'Lindenweg 3, 30159 Hannover', plate: null, area: 140, note: null, tag: 'Haus' },
+  { id: 'o-car', name: 'VW Golf', kind_id: 'k-vehicle', space_id: 's-me', address: null, plate: 'H-KK 2026', area: null, note: 'Baujahr 2019', tag: 'Auto' },
+]
+const COSTS: Doc[] = []
+{
+  const cost = (o: string, title: string, corr: string, text: string, date: string, amount: number, category: string, state = 'confirmed', extra: Doc = {}) => {
+    const obj = OBJECTS.find(x => x.id === o)!
+    const d = docs.find(x => x.title === title) ?? sample(title, corr, text, { amount, tags: [obj.tag], space: obj.space_id, date, type: 'invoice' })
+    if (!docs.includes(d)) docs.push(d)
+    COSTS.push({ id: uid(), object_id: o, document_id: d.id, amount, currency: 'EUR', period_from: extra.from ?? date, period_to: extra.to ?? date, category, odometer: extra.odo ?? null, state,
+      suggested: { category: { key: category, by: extra.by ?? 'rule', words: extra.words ?? [] }, period: extra.from ? 'letter' : 'date' } })
+  }
+  const y = (n: number) => ({ from: `${n}-01-01`, to: `${n}-12-31` })
+  cost('o-house', 'Stromabrechnung 2026', '', '', '2026-12-01', 1044.7, 'electricity', 'proposed', { ...y(2026), words: ['strom'] })
+  cost('o-house', 'Grundsteuerbescheid 2027', '', '', '2026-11-20', 212, 'property_tax', 'proposed', { words: ['grundsteuer'] })
+  cost('o-house', 'Stromabrechnung 2025', 'Stadtwerke Hannover', 'Jahresabrechnung Strom 2025\nAbrechnungszeitraum 01.01.2025 – 31.12.2025\nGesamtbetrag 1.122,40 EUR', '2025-12-03', 1122.4, 'electricity', 'confirmed', y(2025))
+  cost('o-house', 'Stromabrechnung 2024', 'Stadtwerke Hannover', 'Jahresabrechnung Strom 2024\nGesamtbetrag 1.198,10 EUR', '2024-12-04', 1198.1, 'electricity', 'confirmed', y(2024))
+  cost('o-house', 'Wasser und Abwasser 2025', 'enercity', 'Verbrauchsabrechnung Wasser/Abwasser 2025\nKubikmeter 96\nGesamtbetrag 512,30 EUR', '2026-01-20', 512.3, 'water', 'confirmed', { ...y(2025), by: 'learned', words: ['kubikmeter', 'verbrauchsabrechnung', 'enercity'] })
+  cost('o-house', 'Wasser und Abwasser 2024', 'enercity', 'Verbrauchsabrechnung Wasser/Abwasser 2024\nGesamtbetrag 488,00 EUR', '2025-01-18', 488, 'water', 'confirmed', y(2024))
+  cost('o-house', 'Abfallgebühren 2026', 'aha Zweckverband', 'Abfallgebühren 2026\nRestabfall 120 l, Bioabfall\nBetrag 286,80 EUR', '2026-01-10', 286.8, 'waste', 'confirmed', y(2026))
+  cost('o-house', 'Abfallgebühren 2025', 'aha Zweckverband', 'Abfallgebühren 2025\nBetrag 279,60 EUR', '2025-01-09', 279.6, 'waste', 'confirmed', y(2025))
+  cost('o-house', 'Grundsteuer 2026', 'Stadt Hannover', 'Grundsteuerbescheid 2026\nJahresbetrag 848,00 EUR', '2026-01-25', 848, 'property_tax', 'confirmed', y(2026))
+  cost('o-house', 'Grundsteuer 2025', 'Stadt Hannover', 'Grundsteuerbescheid 2025\nJahresbetrag 812,00 EUR', '2025-01-24', 812, 'property_tax', 'confirmed', y(2025))
+  cost('o-house', 'Wohngebäudeversicherung 2026', 'VHV', 'Wohngebäudeversicherung\nBeitrag 2026: 655,20 EUR', '2025-12-15', 655.2, 'insurance', 'confirmed', y(2026))
+  cost('o-house', 'Wohngebäudeversicherung 2025', 'VHV', 'Wohngebäudeversicherung\nBeitrag 2025: 618,90 EUR', '2024-12-12', 618.9, 'insurance', 'confirmed', y(2025))
+  cost('o-house', 'Schornsteinfeger 2026', 'Bezirksschornsteinfeger Meier', 'Feuerstättenschau\nBetrag 96,50 EUR', '2026-05-07', 96.5, 'repair')
+  cost('o-house', 'Mietvertrag Garage', '', '', '2025-04-01', 60, 'repair', 'ignored')
+  cost('o-car', 'TÜV Bericht', '', '', '2026-11-12', 139, 'inspection', 'confirmed', { odo: 61450, words: ['hauptuntersuchung'] })
+  cost('o-car', 'Inspektion März 2026', 'Autohaus Meier', 'Werkstatt\nInspektion mit Ölwechsel\nKilometerstand: 54.300 km\nGesamtbetrag 412,80 EUR', '2026-03-10', 412.8, 'workshop', 'confirmed', { odo: 54300 })
+  cost('o-car', 'Inspektion Februar 2025', 'Autohaus Meier', 'Werkstatt\nInspektion\nKilometerstand: 41.200 km\nGesamtbetrag 389,00 EUR', '2025-02-14', 389, 'workshop', 'confirmed', { odo: 41200 })
+  cost('o-car', 'Winterreifen', 'Reifen Schulze', 'Reifenwechsel, 4 Winterreifen\nKm-Stand 47.900\nBetrag 640,00 EUR', '2025-10-20', 640, 'tyres', 'confirmed', { odo: 47900 })
+  cost('o-car', 'Kfz-Steuer 2026', 'Hauptzollamt Hannover', 'Kraftfahrzeugsteuer 2026\nBetrag 142,00 EUR', '2026-04-02', 142, 'vehicle_tax', 'confirmed', y(2026))
+  cost('o-car', 'Kfz-Steuer 2025', 'Hauptzollamt Hannover', 'Kraftfahrzeugsteuer 2025\nBetrag 142,00 EUR', '2025-04-03', 142, 'vehicle_tax', 'confirmed', y(2025))
+}
+const learnedCosts: Record<string, Doc[]> = {
+  's-home': [{ key: 'cost:property:water', kind: 'property', kind_name: 'Property', category: 'water', name: 'Water / sewage', words: ['kubikmeter', 'verbrauchsabrechnung', 'enercity', 'zählerstand'], documents: 2, corrected: 0, forgotten: 0 }],
+}
+const statement = sample('Kontoauszug November camt.053', 'Sparkasse Hannover', '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">…', {
+  type: 'statement', space: 's-me', date: '2026-11-30', tags: ['Bank'],
+  fields: { bank_format: 'camt', account_iban: 'DE89370400440532013000', period_from: '2026-11-01', period_to: '2026-11-30', total: 1408.85, currency: 'EUR', entries: 5, closing_balance: 3218.4, closing_date: '2026-11-30' } })
+statement.files[0] = { ...statement.files[0], filename: 'camt053_2026-11.xml', content_type: 'text/plain', pages: null }
+docs.push(statement)
+const BANK_FILE = { document_id: statement.id, kind: 'statement', format: 'camt', account_iban: 'DE89370400440532013000', holder: null, currency: 'EUR', period_from: '2026-11-01', period_to: '2026-11-30',
+  execution_date: null, total: 1408.85, count: 5, closing_balance: 3218.4, closing_date: '2026-11-30', truncated: false, rows: [
+    { date: '2026-11-28', amount: -45.9, currency: 'EUR', name: 'HDI Versicherung AG', iban: 'DE44500105175407324931', purpose: 'KFZ-Versicherung 2027 Vertrag KR-445566' },
+    { date: '2026-11-27', amount: 2500, currency: 'EUR', name: 'Arbeitgeber GmbH', iban: 'DE75512108001245126199', purpose: 'Gehalt 11/2026' },
+    { date: '2026-11-15', amount: -980, currency: 'EUR', name: 'Sparkasse Hannover', iban: null, purpose: 'Darlehen DA 7788 99 Rate 11/2026' },
+    { date: '2026-11-05', amount: -60, currency: 'EUR', name: 'Garagen Krause GbR', iban: 'DE02120300000000202051', purpose: 'Miete Garage November' },
+    { date: '2026-11-02', amount: -5.25, currency: 'EUR', name: 'Bäckerei Lindenweg', iban: null, purpose: 'Kartenzahlung' }] }
+
+/** A picture that looks like a payment QR code (the demo has no code generator). */
+function demoCode(seed: string): string {
+  let h = 0
+  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  const cells: string[] = []
+  for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) {
+    const finder = (x < 7 && y < 7) || (x > 17 && y < 7) || (x < 7 && y > 17)
+    const on = finder ? (x % 6 === 0 || y % 6 === 0 || (x % 6 >= 2 && x % 6 <= 4 && y % 6 >= 2 && y % 6 <= 4) || (x > 17 && ((x - 18) % 6 === 0))) : ((h >>> ((x * 7 + y * 13) % 31)) ^ (x * y)) & 1
+    if (on) cells.push(`<rect x="${x + 2}" y="${y + 2}" width="1" height="1"/>`)
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="190" height="190"><rect width="29" height="29" fill="#fff"/><g fill="#000">${cells.join('')}</g></svg>`
+}
+
+function objectOut(o: Doc): Doc {
+  const kind = KINDS.find(k => k.id === o.kind_id)!
+  const docsOf = docs.filter(d => !d.deleted_at && d.space_id === o.space_id && d.tags.some((t: Tag) => t.name === o.tag))
+  const costs = COSTS.filter(c => c.object_id === o.id && docsOf.some(d => d.id === c.document_id))
+  const total = (year: number) => { const v = costs.filter(c => c.state === 'confirmed' && Number(String(c.period_to).slice(0, 4)) === year); return v.length ? v.reduce((a, c) => a + c.amount, 0) : null }
+  return { ...o, kind: kind.code, kind_name: kind.name, reference: kind.reference, tag_id: tag(o.tag)?.id ?? null, documents: docsOf.length, proposed: costs.filter(c => c.state === 'proposed').length,
+    this_year: total(2026), last_year: total(2025), writable: true, _docs: docsOf, _costs: costs }
+}
+
+function objectDetail(o: Doc): Doc {
+  const { _docs, _costs, ...out } = objectOut(o)
+  const values: Record<string, Record<string, number>> = {}, km: Record<string, number> = {}, per: Record<string, number> = {}
+  for (const c of _costs as Doc[]) {
+    if (c.state !== 'confirmed') continue
+    const y = String(c.period_to).slice(0, 4)
+    values[y] = values[y] ?? {}
+    values[y][c.category] = Math.round(((values[y][c.category] ?? 0) + c.amount) * 100) / 100
+  }
+  const years = Object.keys(values).map(Number).sort((a, b) => b - a)
+  const totals = Object.fromEntries(years.map(y => [y, Math.round(Object.values(values[y]).reduce((a, b) => a + b, 0) * 100) / 100]))
+  const readings = (_costs as Doc[]).filter(c => c.state === 'confirmed' && c.odometer).map(c => [String(c.period_to), c.odometer as number] as [string, number]).sort()
+  for (const y of years) {
+    const inside = readings.filter(([d]) => d.startsWith(String(y))).map(([, n]) => n), before = readings.filter(([d]) => d < `${y}`).map(([, n]) => n)
+    if (inside.length && Math.max(...inside) > (before.at(-1) ?? inside[0])) km[y] = Math.max(...inside) - (before.at(-1) ?? inside[0])
+    if (out.reference === 'area' && o.area) per[y] = Math.round(totals[y] / o.area * 100) / 100
+    if (out.reference === 'odometer' && km[y]) per[y] = Math.round(totals[y] / km[y] * 10000) / 100
+  }
+  const cats = [...new Set(years.flatMap(y => Object.keys(values[y])))]
+  const order = KINDS.find(k => k.id === o.kind_id)!.categories.map((c: Doc) => c.key)
+  cats.sort((a, b) => order.indexOf(a) - order.indexOf(b))
+  return { ...out, documents_list: _docs, costs: (_costs as Doc[]).map(c => ({ ...c, title: docs.find(d => d.id === c.document_id)?.title ?? '', doc_date: docs.find(d => d.id === c.document_id)?.doc_date })),
+    table: { years, categories: cats, values, totals, per_unit: per, km, currency: 'EUR' } }
+}
+
+function objectRoutes(method: string, path: string, q: URLSearchParams, b: Doc): Response | null {
+  let m: RegExpMatchArray | null
+  if (path === '/object-kinds' && method === 'GET') return json({ items: KINDS })
+  if (path === '/object-kinds' && method === 'POST') {
+    const k = KINDS.find(x => x.id === b.id) ?? { id: uid(), code: String(b.name).toLowerCase(), name: b.name, reference: b.reference ?? null, builtin: false, categories: [] }
+    k.categories = [...k.categories.filter((c: Doc) => c.builtin), ...(b.categories ?? []).map((c: Doc) => ({ key: c.key ?? String(c.name).toLowerCase(), name: c.name, match: c.match ?? null, builtin: false }))]
+    if (!KINDS.includes(k)) KINDS.push(k)
+    return json(k)
+  }
+  if (path === '/objects' && method === 'GET') return json({ items: OBJECTS.map(o => { const { _docs, _costs, ...x } = objectOut(o); void _docs; void _costs; return x }) })
+  if (path === '/objects' && method === 'POST') {
+    let o = OBJECTS.find(x => x.id === b.id)
+    if (!o) {
+      const name = String(b.tag || b.name)
+      if (!tags.some(t => t.name === name)) tags.push({ id: uid(), name, kind: 'label', group: 'Objekte', color: '#00796B', matching: 'auto', match: null })
+      o = { id: uid(), kind_id: b.kind_id, space_id: b.space_id || 's-me', tag: name }
+      OBJECTS.push(o)
+    }
+    Object.assign(o, { name: b.name, address: b.address ?? null, plate: b.plate ? String(b.plate).toUpperCase() : null, area: b.area ?? null, note: b.note ?? null })
+    return json(objectDetail(o))
+  }
+  if ((m = path.match(/^\/objects\/([^/]+)\/export$/))) {
+    const o = OBJECTS.find(x => x.id === m![1])
+    if (!o) return json({ detail: 'Object not found.', code: 'object_not_found' }, 404)
+    const d = objectDetail(o), t = d.table
+    const rows = q.get('detail') === 'true'
+      ? [['document_id', 'title', 'period_from', 'period_to', 'category', 'amount', 'currency', 'odometer', 'state'], ...d.costs.map((c: Doc) => [c.document_id, c.title, c.period_from, c.period_to, c.category, c.amount, c.currency, c.odometer ?? '', c.state])]
+      : [['category', ...t.years], ...t.categories.map((k: string) => [k, ...t.years.map((y: number) => t.values[y][k] ?? '')]), ['total', ...t.years.map((y: number) => t.totals[y])]]
+    return json({ filename: `${o.name}_${q.get('detail') === 'true' ? 'costs' : 'table'}.csv`, csv: rows.map(r => r.join(';')).join('\n') + '\n' })
+  }
+  if ((m = path.match(/^\/objects\/([^/]+)$/))) {
+    const i = OBJECTS.findIndex(x => x.id === m![1])
+    if (i < 0) return json({ detail: 'Object not found.', code: 'object_not_found' }, 404)
+    if (method === 'DELETE') { OBJECTS.splice(i, 1); return json({ ok: true }) }
+    return json(objectDetail(OBJECTS[i]))
+  }
+  if ((m = path.match(/^\/object-costs\/([^/]+)$/))) {
+    const c = COSTS.find(x => x.id === m![1])
+    if (!c) return json({ detail: 'Not found' }, 404)
+    for (const k of ['amount', 'period_from', 'period_to', 'category', 'odometer', 'state']) if (b[k] !== undefined) c[k] = b[k]
+    for (const k of b.clear ?? []) c[k] = null
+    return json({ ...c, title: docs.find(d => d.id === c.document_id)?.title ?? '' })
+  }
+  return null
 }
 
 function pagePicture(d: Doc): string {
@@ -252,7 +397,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     docs.unshift(d)
     return json({ document_id: d.id, readable: true, space_name: ME.name })
   }
-  if (path === '/auth/notifications') return json(notifications)
+  if (path === '/auth/notifications') return json({ items: notifications })
   if ((m = path.match(/^\/proposals\/([^/]+)\/decide$/))) {
     const i = proposals.findIndex(x => x.id === m![1])
     if (i < 0) return json({ detail: 'Not found' }, 404)
@@ -263,7 +408,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     return json({ ok: true })
   }
   const notHere = () => json({ detail: 'Not available in the demo.' }, 400)
-  // --- newer pages: AI, agent, accounts, paper (read-only sample data) ---
+  // --- newer pages: AI, agent, objects, paper (read-only sample data) ---
   if (path === '/ai' && method === 'GET') {
     const job = (j: string, x: Doc = {}) => ({ job: j, protocol: 'openai', url: '', model: '', has_key: false, external: false, external_ok: false, ready: false, source: 'off', preset: '', agent: '', agent_mcp: false, agent_ocr: 'weak', ...x })
     return json({ jobs: [job('chat', { url: 'http://llm:8080/v1', model: 'local', ready: true, source: 'compose' }), job('ask', { url: 'http://llm:8080/v1', model: 'local', ready: true, source: 'chat' }), job('ocr'), job('embed', { url: 'http://embed:8080/v1', model: 'embed', ready: true, source: 'compose' })],
@@ -273,12 +418,6 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if (path === '/agent' && method === 'GET') return json({ agent: 'claude', node: true, installed: false, version: null, isolated: true, reachable: true, restricted: true, restriction_note: '', restriction_detail: '', terminal: { action: '', running: false, output: '' },
     agents: { claude: { label: 'Claude Code (Claude-Abo)', models: ['', 'haiku', 'sonnet', 'opus'], installed: false }, codex: { label: 'Codex (ChatGPT-Abo)', models: [''], installed: false } } })
-  if (path === '/contracts' && method === 'GET') return json({ labels: {}, items: CONTRACTS.map(c => ({ ...c, proposals: c.history.filter((v: Doc) => v.state === 'proposed').length, latest: [...c.history].reverse().find((v: Doc) => v.state === 'confirmed') ?? null })) })
-  if ((m = path.match(/^\/contracts\/([^/]+)$/)) && method === 'GET') {
-    const c = CONTRACTS.find(x => x.id === m![1])
-    return c ? json({ ...c, proposals: c.history.filter((v: Doc) => v.state === 'proposed').length, latest: [...c.history].reverse().find((v: Doc) => v.state === 'confirmed') ?? null, docs: [] }) : json({ detail: 'Not found' }, 404)
-  }
-  if ((m = path.match(/^\/contract-values\/([^/]+)\/decide$/))) { for (const c of CONTRACTS) for (const v of c.history) if (v.id === m![1]) v.state = b.accept ? 'confirmed' : 'rejected'; return json({ ok: true }) }
   if (path === '/intake-link') return json({ link: `${location.origin}/i/demo-link`, code: 'demo-link', mail_domain: 'docs.example.com' })
   if (path === '/inbox' && method === 'GET') return json(inboxCfg)
   if (path === '/inbox' && method === 'POST') { Object.assign(inboxCfg, { domain: b.domain, shared_addresses: b.shared_addresses ?? inboxCfg.shared_addresses }); return json(inboxCfg) }
@@ -293,9 +432,9 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (method === 'POST') secret = b.enabled ? { local: !secret.local || b.rotate ? `kristian.${uid().slice(0, 8)}` : secret.local, only: !!b.only } : { local: null, only: false }
     return json({ ...secret, address: secret.local ? `${secret.local}@${inboxCfg.domain}` : null })
   }
-  if (path === '/learned' && method === 'GET') return json({ spaces: SPACES.filter(x => x.kind !== 'inbox').map(x => ({ space_id: x.id, name: x.name, kind: x.kind, suggestions: learnedEntries[x.id] ?? [], variants: variants.filter(v => v.space_id === x.id), csv: [] })), all_variants: variants, filing_rules: [] })
-  if (path === '/learned/forget') { learnedEntries[b.space_id] = (learnedEntries[b.space_id] ?? []).filter(e => e.key !== b.key); return json({ ok: true }) }
-  if (path === '/learned/reset') { if (b.section === 'suggestions') learnedEntries[b.space_id] = []; if (b.section === 'variants') variants.splice(0, variants.length, ...variants.filter(v => v.space_id !== b.space_id)); return json({ ok: true }) }
+  if (path === '/learned' && method === 'GET') return json({ spaces: SPACES.filter(x => x.kind !== 'inbox').map(x => ({ space_id: x.id, name: x.name, kind: x.kind, suggestions: learnedEntries[x.id] ?? [], variants: variants.filter(v => v.space_id === x.id), costs: learnedCosts[x.id] ?? [] })), all_variants: variants, filing_rules: [] })
+  if (path === '/learned/forget') { learnedEntries[b.space_id] = (learnedEntries[b.space_id] ?? []).filter(e => e.key !== b.key); learnedCosts[b.space_id] = (learnedCosts[b.space_id] ?? []).filter(e => e.key !== b.key); return json({ ok: true }) }
+  if (path === '/learned/reset') { if (b.section === 'suggestions') learnedEntries[b.space_id] = []; if (b.section === 'variants') variants.splice(0, variants.length, ...variants.filter(v => v.space_id !== b.space_id)); if (b.section === 'costs') learnedCosts[b.space_id] = []; return json({ ok: true }) }
   { const vm = path.match(/^\/shared-inbox\/variants\/(\d+)$/); if (vm) { const i = variants.findIndex(v => v.id === Number(vm[1])); if (i >= 0) variants.splice(i, 1); return json({ ok: true }) } }
   if (path === '/shared-inbox/variants') return json({ items: variants, sure_after: 2 })
   if (path === '/shared-inbox' && method === 'GET') return json({ items: docs.filter(d => d.space_id === 's-inbox' && !d.deleted_at).map(d => ({ ...d, recipient: d.suggestions?._recipient ?? null })) })
@@ -345,30 +484,9 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       return json({ id: d.id, space_id: d.space_id, learned: [] })
     } }
   if (path === '/inbox/try') { const parts = String(b.address ?? '').split('@')[0].split('+'); const known = tags.map(x => x.name.toLowerCase()); return json({ user: 'me', space: null, tags: parts.filter(x => known.includes(x.toLowerCase())), unknown: parts.filter(x => !known.includes(x.toLowerCase()) && x !== 'me'), corrected: {} }) }
-  if (path === '/accounts' && method === 'GET') return json({ blz_list: false, items: [{ id: 'acc1', name: 'Girokonto Sparkasse', iban: 'DE89370400440532013000', holder: 'Kristian', currency: 'EUR', balance: 2380.16, bookings: 3, unlinked: 2, proposals: 1, csv_mapping: null }] })
   if (path === '/banking/directory') return json({ source: 'schwifty (MIT)', iban_countries: Array.from({ length: 127 }, (_, i) => `C${i}`), national_check: ['BE', 'CZ', 'EE', 'ES', 'FI', 'FR', 'IS', 'IT', 'MC', 'NO', 'PL', 'SK', 'SM'],
     bank_countries: ['AT', 'BE', 'CH', 'CZ', 'DE', 'DK', 'ES', 'FI', 'FR', 'GB', 'HU', 'IE', 'IT', 'LI', 'LU', 'NL', 'NO', 'PL', 'PT', 'SE', 'SI', 'SK'], bundesbank_file: false })
-  if (path === '/banking/csv-presets') return json({ fields: ['booking_date', 'value_date', 'amount', 'debit', 'credit', 'sign', 'currency', 'name', 'iban', 'purpose', 'reference', 'account'],
-    date_formats: ['DD.MM.YYYY', 'DD.MM.YY', 'DD/MM/YYYY', 'YYYY-MM-DD', 'YYYYMMDD'], encodings: ['auto', 'utf-8', 'cp1252', 'latin-1', 'utf-16'], delimiters: [';', ',', '\t', '|'],
-    presets: [['de', 'Deutschland'], ['at', 'Österreich'], ['ch', 'Schweiz / Suisse'], ['fr', 'France'], ['nl', 'Nederland'], ['it', 'Italia'], ['es', 'España'], ['generic', 'Generic']].map(([key, label]) => ({ key, label })) })
   if (path === '/settings/region') return json({ country: b.country ?? 'DE', stored: !!b.country, tax_year_start: '01-01', current: ['2026-01-01', '2026-12-31'], last: ['2025-01-01', '2025-12-31'], special: { GB: '04-06', AU: '07-01' } })
-  if (path.startsWith('/accounts/acc1/bookings')) {
-    const strom = docs.find(d => d.title.startsWith('Stromabrechnung'))
-    const all = [
-      { id: 'b1', booking_date: '2026-12-10', amount: -1044.70, currency: 'EUR', name: 'Stadtwerke Hannover', iban: 'DE02120300000000202051', purpose: 'Jahresabrechnung Strom 2026 Kd 4711', status: 'open',
-        links: strom ? [{ id: 'l1', state: 'proposed', score: 90, reasons: ['Betrag gleich', 'Name passt (Stadtwerke Hannover)', 'Datum passt'], document_id: strom.id, title: strom.title }] : [] },
-      { id: 'b2', booking_date: '2026-12-03', amount: -45.90, currency: 'EUR', name: 'HDI Versicherung AG', iban: 'DE44500105175407324931', purpose: 'KFZ-Versicherung 2027', status: 'open', links: [] },
-      { id: 'b3', booking_date: '2026-12-01', amount: 2500, currency: 'EUR', name: 'Arbeitgeber GmbH', purpose: 'Gehalt 11/2026', status: 'ignored', links: [] }]
-    const f = q.get('filter')
-    return json({ total: 3, items: all.filter(x => f === 'proposed' ? x.links.length : f === 'unlinked' ? x.status === 'open' : f === 'out' ? x.amount < 0 : f === 'in' ? x.amount > 0 : true) })
-  }
-  if (path === '/transfers/candidates') return json({ items: docs.filter(d => !d.deleted_at && d.tags.some((x: Tag) => x.name === 'unpaid')).map(d => ({ document_id: d.id, title: d.title, name: d.correspondent ?? '', iban: 'DE02120300000000202051', amount: d.amount, currency: d.currency ?? 'EUR', girocode: true, qrbill: false, purpose: d.title, due_date: d.due_date,
-    report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [d.correspondent ?? ''], warnings: [] } })) })
-  if (path === '/transfers' && method === 'GET') return json({ items: [] })
-  if (path === '/transfers/schemas') return json({ folder: '/data/xsd', files: [], links: [
-    { id: 'iso', label: 'ISO 20022', url: 'https://www.iso20022.org/iso-20022-message-definitions' },
-    { id: 'epc-sct', label: 'EPC', url: 'https://www.europeanpaymentscouncil.eu/what-we-do/sepa-credits-transfer/sepa-credit-transfer-rulebook' },
-    { id: 'dk', label: 'DK', url: 'https://www.ebics.de/de/datenformate' }] })
   if (path === '/paper' && method === 'GET') return json({ prefix: 'ASN', digits: 5, per_folder: 500, location: 'Ordner {n}', layout: 'avery-l4731', keep_years: 0, next_asn: 13, papers: 12, mode: 'year', box_year: 'Karton {year}', box_type: 'Karton {type}', rules: [], fallback: 'Sammelkarton',
     layouts: { 'avery-l4731': 'Avery L4731REV, 25,4 × 10 mm, 189 je Bogen', 'a4-70x37': '70 × 37 mm, 24 je Bogen' } })
   if (path === '/paper/boxes') return json({ items: [{ place: 'Karton 2025', papers: 7, first_asn: 1, last_asn: 7 }, { place: 'Karton 2026', papers: 5, first_asn: 8, last_asn: 12 }] })
@@ -433,9 +551,15 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/documents\/([^/]+)\/payment$/))) {
     const d = docs.find(x => x.id === m![1])
     return json({ data: { name: d?.correspondent ?? '', iban: 'DE02120300000000202051', amount: d?.amount ?? null, currency: d?.currency ?? 'EUR', purpose: d?.title ?? '', address: {}, girocode: (d?.currency ?? 'EUR') === 'EUR', qrbill: false,
-      report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [], warnings: [] } }, bookings: [] })
+      report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [], warnings: [] } } })
   }
-  if (path.endsWith('/girocode.svg') || path.endsWith('/qrbill.svg') || path.endsWith('/payment-qr') || path.endsWith('/payee') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/accounts') || path.startsWith('/transfers') || path.startsWith('/payments') || path.startsWith('/bookings') || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || /\/asn$/.test(path)) return notHere()
+  if ((m = path.match(/^\/documents\/([^/]+)\/payment-code$/))) return json({ kind: q.get('kind') === 'qrbill' ? 'qrbill' : 'girocode', payload: 'BCD\n002\n1\nSCT', svg: demoCode(m[1]) })
+  if ((m = path.match(/^\/documents\/([^/]+)\/bank-file$/))) {
+    const d = docs.find(x => x.id === m![1])
+    return d?.fields?.bank_format ? json(BANK_FILE) : json({ detail: 'This document is not a bank file.', code: 'not_bank_file' }, 404)
+  }
+  { const r = objectRoutes(method, path, q, b); if (r) return r }
+  if (path.endsWith('/payment-qr') || path.endsWith('/payee') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || path === '/banking/blz' || /\/asn$/.test(path)) return notHere()
   if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true, llm_name: 'qwen3.5:4b · Ollama', embed_name: 'qwen3-embedding:0.6b · Ollama', ocr_languages: [...ocrInstalled].filter(l => l !== 'osd').sort() }, assistant: false, keep_capture_metadata: true, counts: counts() })
   if (path === '/documents' && method === 'GET') return json(list(q))
   if (path === '/export') return json({ detail: 'Not available in the demo.' }, 400)
@@ -594,7 +718,7 @@ export function install() {
     if (!navigator.onLine) throw new TypeError('Failed to fetch')  // like a real request without network
     if (init?.body instanceof FormData) {
       if (path === '/capture' || path === '/documents/upload') return store(init.body, path === '/capture')
-      return json({ detail: 'Not available in the demo (statements and lists are imported by the server).' }, 400)
+      return json({ detail: 'Not available in the demo.' }, 400)
     }
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     return handle(method, path, url.searchParams, body)

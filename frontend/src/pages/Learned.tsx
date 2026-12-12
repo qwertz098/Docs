@@ -1,5 +1,6 @@
 // Settings › Learned: everything Docs learned, per space the person may write – the words suggestions are recognised
-// by, the ways recipients are written on letters of the shared inbox, the CSV column mappings of the accounts. Each entry
+// by, the ways recipients are written on letters of the shared inbox, the words the cost categories of objects are
+// recognised by. Each entry
 // can be deleted, each section of a space reset (with undo: the step runs when the undo time is over).
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -7,9 +8,10 @@ import { api, type LearnedSpace, type Variant } from '../api'
 import { Load } from '../components/Load'
 import { changed } from '../lib/events'
 import { fmtDate, typeName } from '../lib/docs'
+import { kindName } from '../lib/objects'
 import { useLoad } from '../lib/hooks'
 import { afterUndo, useHidden } from '../lib/toast'
-import { t, type Key } from '../i18n'
+import { t, tMaybe, type Key } from '../i18n'
 import { Link } from 'react-router-dom'
 
 const KIND: Record<string, Key> = { tag: 'rv3LearnedKindTag', correspondent: 'rv3LearnedKindCorrespondent', doc_type: 'rv3LearnedKindType' }
@@ -33,10 +35,11 @@ function Variants({ items, onForget, hidden }: { items: Variant[]; onForget: (v:
 
 function SpaceCard({ sp, reload, hidden }: { sp: LearnedSpace; reload: () => void; hidden: Set<string> }) {
   const later = (text: string, key: string, fn: () => Promise<unknown>) => afterUndo(text, key, async () => { await fn(); changed('docs'); reload() })
-  const reset = (section: 'suggestions' | 'variants' | 'csv') => later(t('rv3LearnedResetToast', sp.name), `lr:${sp.space_id}:${section}`, () => api.resetLearned(sp.space_id, section))
+  const reset = (section: 'suggestions' | 'variants' | 'costs') => later(t('rv3LearnedResetToast', sp.name), `lr:${sp.space_id}:${section}`, () => api.resetLearned(sp.space_id, section))
   const gone = (section: string) => hidden.has(`lr:${sp.space_id}:${section}`)
   const entries = gone('suggestions') ? [] : sp.suggestions.filter(e => !hidden.has(`le:${sp.space_id}:${e.key}`))
-  const csv = gone('csv') ? [] : sp.csv.filter(c => !hidden.has(`lc:${c.account_id}`))
+  const costs = gone('costs') ? [] : sp.costs.filter(c => !hidden.has(`le:${sp.space_id}:${c.key}`))
+  const costName = (c: { kind: string; category: string; name: string }) => tMaybe(`obCat_${c.category}`) ?? c.name
   return (
     <div className="card col" style={{ gap: 10 }}>
       <h3 style={{ margin: 0 }}>{sp.name} <span className="small muted">{t(sp.kind === 'personal' ? 'rv3LearnedPersonal' : 'rv3LearnedEntity')}</span></h3>
@@ -59,15 +62,22 @@ function SpaceCard({ sp, reload, hidden }: { sp: LearnedSpace; reload: () => voi
       )}
       <div className="row"><b className="grow">{t('rv3LearnedVariants')}</b>{sp.variants.length > 0 && !gone('variants') && <button className="btn sm ghost" onClick={() => reset('variants')}>{t('rv3LearnedReset')}</button>}</div>
       <Variants items={gone('variants') ? [] : sp.variants} hidden={hidden} onForget={v => later(t('rv3LearnedForgotToast', v.variant), `lv:${v.id}`, () => api.forgetVariant(v.id))} />
-      <div className="row"><b className="grow">{t('rv3LearnedCsv')}</b>{csv.length > 0 && <button className="btn sm ghost" onClick={() => reset('csv')}>{t('rv3LearnedReset')}</button>}</div>
-      {csv.length === 0 ? <div className="small muted">{t('rv3LearnedNone')}</div> : (
-        <ul className="plain-list">{csv.map(c => (
-          <li key={c.account_id} className="row small">
-            <span className="grow break"><b>{c.name}</b> · {c.delimiter === '\t' ? 'Tab' : c.delimiter} · {c.decimal === ',' ? '1.234,56' : '1,234.56'} · {c.date_format}</span>
-            <button className="btn sm ghost danger" aria-label={`${t('remove')}: ${c.name}`} title={t('remove')}
-              onClick={() => later(t('rv3LearnedForgotToast', c.name), `lc:${c.account_id}`, () => api.forgetCsvMapping(c.account_id))}>×</button>
-          </li>
-        ))}</ul>
+      <div className="row"><b className="grow">{t('obLearned')}</b>{costs.length > 0 && <button className="btn sm ghost" onClick={() => reset('costs')}>{t('rv3LearnedReset')}</button>}</div>
+      {costs.length === 0 ? <div className="small muted">{t('rv3LearnedNone')}</div> : (
+        <div className="table-wrap">
+          <table className="small">
+            <thead><tr><th>{t('obCategory')}</th><th>{t('rv3LearnedWords')}</th><th>{t('rv3LearnedCounts')}</th><th /></tr></thead>
+            <tbody>{costs.map(c => (
+              <tr key={c.key} id={c.key}>
+                <td><b>{costName(c)}</b><div className="muted">{kindName(c.kind, c.kind_name)}</div></td>
+                <td className="break">{c.words.join(', ')}</td>
+                <td>{t('obLearnedFrom', c.documents)}<br />{t('rv3LearnedCorrected', c.corrected)}</td>
+                <td><button className="btn sm ghost danger" aria-label={`${t('remove')}: ${costName(c)}`} title={t('remove')}
+                  onClick={() => later(t('rv3LearnedForgotToast', costName(c)), `le:${sp.space_id}:${c.key}`, () => api.forgetLearned(sp.space_id, c.key))}>×</button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
       )}
     </div>
   )

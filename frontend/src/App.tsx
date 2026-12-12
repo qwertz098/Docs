@@ -24,10 +24,11 @@ import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
 import { TasksPage } from './pages/Tasks'
 
-// Loaded when first opened: the scanner (with the PDF library), settings, contracts & accounts, help.
+// Loaded when first opened: the scanner (with the PDF library), settings, objects, help.
 const CapturePage = lazy(() => import('./pages/Capture').then(m => ({ default: m.CapturePage })))
 const SettingsPage = lazy(() => import('./pages/Settings').then(m => ({ default: m.SettingsPage })))
-const ContractsPage = lazy(() => import('./pages/Contracts').then(m => ({ default: m.ContractsPage })))
+const ObjectsPage = lazy(() => import('./pages/Objects').then(m => ({ default: m.ObjectsPage })))
+const ObjectPage = lazy(() => import('./pages/Objects').then(m => ({ default: m.ObjectPage })))
 const HelpPage = lazy(() => import('./pages/Help').then(m => ({ default: m.HelpPage })))
 const SharedInboxPage = lazy(() => import('./pages/SharedInbox').then(m => ({ default: m.SharedInboxPage })))
 const ReplyPage = lazy(() => import('./pages/Reply').then(m => ({ default: m.ReplyPage })))
@@ -104,13 +105,13 @@ const Icon = ({ d, size = 22 }: { d: string; size?: number }) => <svg width={siz
 // Symbols of the main menu (sidebar and phone bar share them).
 const ICON = {
   stack: 'M4 7h16v13H4zM7 3h10', documents: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4', tasks: 'M4 7h16M4 12h16M4 17h10',
-  contracts: 'M3 10h18M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18M12 3l9 5H3z', scan: 'M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0',
+  objects: 'M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-5h4v5', scan: 'M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0',
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z',
   help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01',
   info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01', collapse: 'M15 6l-6 6 6 6', expand: 'M9 6l6 6-6 6',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', shared: 'M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z', waiting: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
 }
-const MORE: [string, Key, string][] = [['/accounts', 'contractsNav', ICON.contracts], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
+const MORE: [string, Key, string][] = [['/objects', 'obNav', ICON.objects], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
 
 // Docs at home is reached over the VPN; on the road without it the installed app still opens. Then a banner says so,
 // scans go over the personal intake link (remembered on the device, capture/queue.ts), else they wait in the queue.
@@ -190,7 +191,7 @@ function OfflineBanner() {
   )
 }
 
-const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/accounts/, 'contractsNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/help/, 'help'], [/^\/shared-inbox/, 'grpSharedInbox']]
+const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/objects/, 'obNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/help/, 'help'], [/^\/shared-inbox/, 'grpSharedInbox']]
 
 function Shell() {
   useLang()  // a new language re-renders everything; nothing is remounted, so open input stays
@@ -249,7 +250,7 @@ function Shell() {
   const me = useMe()
   const items: [string, string, string, number?][] = [
     ['/', t('stack'), ICON.stack, c.stack], ['/documents', t('documents'), ICON.documents], ['/tasks', t('tasks'), ICON.tasks, (c.tasks ?? 0) + (c.proposals ?? 0)],
-    ['/accounts', t('contractsNav'), ICON.contracts], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
+    ['/objects', t('obNav'), ICON.objects], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
     // the shared inbox of a central scanner: only for who may see it (the count is there only then)
     ...(c.shared_inbox !== undefined ? [['/shared-inbox', t('grpSharedInbox'), ICON.shared, c.shared_inbox] as [string, string, string, number?]] : []),
   ]
@@ -314,7 +315,9 @@ function Shell() {
               <Route path="/settings/:tab" element={<SettingsPage />} />
               <Route path="/tasks" element={<TasksPage />} />
               <Route path="/ask" element={<Navigate to="/documents" replace />} />
-              <Route path="/accounts" element={<ContractsPage />} />
+              <Route path="/objects" element={<ObjectsPage />} />
+              <Route path="/objects/:id" element={<ObjectPage />} />
+              <Route path="/accounts" element={<Navigate to="/objects" replace />} />
               <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
               <Route path="/sources" element={<Navigate to="/settings/sources" replace />} />
               <Route path="/shared-inbox" element={<SharedInboxPage />} />

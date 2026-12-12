@@ -45,3 +45,6 @@ export function shortcutAllowed(e: KeyboardEvent, zone?: HTMLElement | null): bo
   // After a page change the focus sits on the page heading or the main area: that counts as "the page itself".
   return el.matches('main#main, main#main h1')
 }
+
+/** Docs recognised the document's file as a bank file (statement, payment file; fields set when it was stored or read again). */
+export const isBankFile = (d: { fields?: Record<string, unknown> }) => typeof d.fields?.bank_format === 'string'
