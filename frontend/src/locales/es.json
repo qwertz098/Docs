@@ -435,8 +435,6 @@
   "pagesCount": "{0, plural, one {# página} other {# páginas}}",
   "close": "Cerrar",
   "status": "Estado",
-  "showDetails": "Mostrar detalles",
-  "hideDetails": "Plegar los detalles",
   "dt_invoice": "Factura",
   "dt_contract": "Contrato",
   "dt_letter": "Carta",
@@ -1187,5 +1185,13 @@
   "errCode_batch_too_large": "Un lote admite como máximo 5.000 documentos; acota el filtro.",
   "errCode_preview_gone": "La vista previa ha caducado; vuelve a mirarla.",
   "errCode_already_undone": "Este lote ya se deshizo.",
-  "btUndoing": "Deshaciendo en segundo plano …"
+  "btUndoing": "Deshaciendo en segundo plano …",
+  "stackDetails": "Detalles",
+  "stackNoValues": "No se encontraron valores",
+  "stackMoreTags": "{0} etiquetas más",
+  "stackTagSugs": "{0} sugerida(s)",
+  "tagShort": "Etiqueta",
+  "tagRemovedToast": "Etiqueta quitada: {0}",
+  "stackHint": "Revise los valores y luego Archivar. Cada paso se puede deshacer.",
+  "stackHintWide": "Revise los valores (un clic toma o cambia uno) y luego Archivar. Cada paso se puede deshacer."
 }

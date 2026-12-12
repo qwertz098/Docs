@@ -1,8 +1,11 @@
 // Tag chips, suggestion chips, and the tag editor: a combobox (type to filter the pool, ↓/↑ to choose, Enter to add,
 // Esc to close), so it works with the keyboard and screen readers alike.
+// One rule everywhere (list, document, stack): a tag's name is a label and does nothing when tapped; the × on an
+// editable chip removes the tag (with Undo in the message), "+" adds one. Long names end in "…" (the full name is the
+// tooltip), so a chip never grows over its neighbours.
 import { useId, useMemo, useRef, useState } from 'react'
 import type { Tag } from '../api'
-import { groupTags, tagLabel } from '../lib/docs'
+import { groupTags, removeTag, tagLabel } from '../lib/docs'
 import { t, tMaybe } from '../i18n'
 
 const SOURCE_MARK: Record<string, string> = { rule: '⚙', rules: '⚙', llm: '✦', ai: '✦', erp: 'ERP', mail: '✉', user: '' }
@@ -17,11 +20,11 @@ export function SourceMark({ source }: { source?: string | null }) {
 export function TagChip({ tag, onRemove }: { tag: Tag & { source?: string | null }; onRemove?: () => void }) {
   const label = tagLabel(tag)
   return (
-    <span className={`chip ${tag.kind === 'status' ? 'status' : ''}`} style={{ ['--c' as string]: tag.color }}>
+    <span className={`chip ${tag.kind === 'status' ? 'status' : ''} ${onRemove ? 'editable' : ''}`} style={{ ['--c' as string]: tag.color }} title={label}>
       <i className="dot" />
-      {label}
+      <span className="name">{label}</span>
       <SourceMark source={tag.source} />
-      {onRemove && <button type="button" className="x" aria-label={t('removeTag', label)} title={t('remove')} onClick={onRemove}>×</button>}
+      {onRemove && <button type="button" className="x" aria-label={t('removeTag', label)} title={t('removeTag', label)} onClick={onRemove}><span aria-hidden="true">×</span></button>}
     </span>
   )
 }
@@ -40,9 +43,9 @@ type PoolTag = Tag & { group?: string | null }
 type Option = { key: string; name: string; group?: string | null; color?: string; label: string; isNew?: boolean }
 
 /** Tag editor: chips of the document by group, typing completes from the pool, Enter adds (new tags in the group). */
-export function TagEditor({ tags, pool, onAdd, onRemove, disabled }: {
+export function TagEditor({ tags, pool, onAdd, onRemove, disabled, autoFocus }: {
   tags: (Tag & { source?: string | null; group?: string | null })[]; pool: PoolTag[]
-  onAdd: (name: string, group?: string | null) => void; onRemove: (name: string) => void; disabled?: boolean
+  onAdd: (name: string, group?: string | null) => void; onRemove: (name: string) => void; disabled?: boolean; autoFocus?: boolean
 }) {
   const id = useId()
   const [q, setQ] = useState('')
@@ -66,11 +69,11 @@ export function TagEditor({ tags, pool, onAdd, onRemove, disabled }: {
       {groups.map(([g, list]) => (
         <div key={g} className="tag-row">
           <span className="group">{g}</span>
-          {list.map(x => <TagChip key={x.id} tag={x} onRemove={disabled ? undefined : () => onRemove(x.name)} />)}
+          {list.map(x => <TagChip key={x.id} tag={x} onRemove={disabled ? undefined : () => removeTag(x, onRemove, onAdd)} />)}
         </div>
       ))}
       {!disabled && <div className="tag-input">
-        <input ref={input} value={q} placeholder={t('addTag')} aria-label={t('addTag')}
+        <input ref={input} value={q} placeholder={t('addTag')} aria-label={t('addTag')} data-autofocus={autoFocus || undefined} enterKeyHint="done"
           role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={`${id}-list`}
           aria-activedescendant={shown && active >= 0 ? `${id}-o${active}` : undefined}
           onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}

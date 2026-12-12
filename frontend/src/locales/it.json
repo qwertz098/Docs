@@ -435,8 +435,6 @@
   "pagesCount": "{0, plural, one {# pagina} other {# pagine}}",
   "close": "Chiudi",
   "status": "Stato",
-  "showDetails": "Mostra i dettagli",
-  "hideDetails": "Comprimi i dettagli",
   "dt_invoice": "Fattura",
   "dt_contract": "Contratto",
   "dt_letter": "Lettera",
@@ -1187,5 +1185,13 @@
   "errCode_batch_too_large": "Un lotto accetta al massimo 5.000 documenti; restringi il filtro.",
   "errCode_preview_gone": "L’anteprima è scaduta; guardala di nuovo.",
   "errCode_already_undone": "Questo lotto è già stato annullato.",
-  "btUndoing": "Annullamento in background …"
+  "btUndoing": "Annullamento in background …",
+  "stackDetails": "Dettagli",
+  "stackNoValues": "Nessun valore trovato",
+  "stackMoreTags": "altri {0} tag",
+  "stackTagSugs": "{0} suggeriti",
+  "tagShort": "Tag",
+  "tagRemovedToast": "Tag rimosso: {0}",
+  "stackHint": "Controlla i valori, poi Archivia. Ogni passo si può annullare.",
+  "stackHintWide": "Controlla i valori (un clic ne prende o cambia uno), poi Archivia. Ogni passo si può annullare."
 }

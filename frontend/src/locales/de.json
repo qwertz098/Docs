@@ -435,8 +435,6 @@
   "pagesCount": "{0, plural, one {# Seite} other {# Seiten}}",
   "close": "Schließen",
   "status": "Status",
-  "showDetails": "Angaben einblenden",
-  "hideDetails": "Angaben wegklappen",
   "dt_invoice": "Rechnung",
   "dt_contract": "Vertrag",
   "dt_letter": "Brief",
@@ -1187,5 +1185,13 @@
   "errCode_batch_too_large": "Ein Stapel nimmt höchstens 5.000 Dokumente; bitte den Filter enger fassen.",
   "errCode_preview_gone": "Die Vorschau ist abgelaufen; bitte noch einmal ansehen.",
   "errCode_already_undone": "Dieser Stapel wurde schon rückgängig gemacht.",
-  "btUndoing": "Wird im Hintergrund rückgängig gemacht …"
+  "btUndoing": "Wird im Hintergrund rückgängig gemacht …",
+  "stackDetails": "Angaben",
+  "stackNoValues": "Keine Werte gefunden",
+  "stackMoreTags": "{0} weitere Schlagworte",
+  "stackTagSugs": "{0} vorgeschlagen",
+  "tagShort": "Schlagwort",
+  "tagRemovedToast": "Schlagwort entfernt: {0}",
+  "stackHint": "Werte prüfen, dann Ablegen. Jeder Schritt lässt sich rückgängig machen.",
+  "stackHintWide": "Werte prüfen (ein Klick übernimmt oder ändert einen), dann Ablegen. Jeder Schritt lässt sich rückgängig machen."
 }

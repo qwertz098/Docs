@@ -435,8 +435,6 @@
   "pagesCount": "{0, plural, other {# 页}}",
   "close": "关闭",
   "status": "状态",
-  "showDetails": "显示详细信息",
-  "hideDetails": "收起详细信息",
   "dt_invoice": "发票",
   "dt_contract": "合同",
   "dt_letter": "信函",
@@ -1187,5 +1185,13 @@
   "errCode_batch_too_large": "一个批量最多 5,000 个文档；请缩小筛选范围。",
   "errCode_preview_gone": "预览已过期，请重新查看。",
   "errCode_already_undone": "此批量操作已撤销。",
-  "btUndoing": "正在后台撤销 …"
+  "btUndoing": "正在后台撤销 …",
+  "stackDetails": "详情",
+  "stackNoValues": "未找到数值",
+  "stackMoreTags": "另外 {0} 个标签",
+  "stackTagSugs": "{0} 个建议",
+  "tagShort": "标签",
+  "tagRemovedToast": "已移除标签：{0}",
+  "stackHint": "先核对数值，再点“归档”。每一步都可以撤销。",
+  "stackHintWide": "先核对数值（单击即可采用或修改），再点“归档”。每一步都可以撤销。"
 }

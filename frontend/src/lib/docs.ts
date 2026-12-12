@@ -1,6 +1,7 @@
 // Names and small helpers around documents that several pages need.
 import type { Tag } from '../api'
 import { fmtDate as i18nDate, t, tMaybe, type Key } from '../i18n'
+import { toast } from './toast'
 
 export const fmtDate = (d?: string | null) => i18nDate(d)
 
@@ -48,3 +49,9 @@ export function shortcutAllowed(e: KeyboardEvent, zone?: HTMLElement | null): bo
 
 /** Docs recognised the document's file as a bank file (statement, payment file; fields set when it was stored or read again). */
 export const isBankFile = (d: { fields?: Record<string, unknown> }) => typeof d.fields?.bank_format === 'string'
+
+/** Remove a tag and offer to put it back (the message's Undo, or Z / Ctrl+Z). */
+export function removeTag(tag: Pick<Tag, 'kind' | 'name'> & { group?: string | null }, remove: (name: string) => void, add: (name: string, group?: string | null) => void) {
+  remove(tag.name)
+  toast(t('tagRemovedToast', tagLabel(tag)), () => add(tag.name, tag.group))
+}

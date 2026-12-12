@@ -435,8 +435,6 @@
   "pagesCount": "{0, plural, one {# page} other {# pages}}",
   "close": "Close",
   "status": "Status",
-  "showDetails": "Show details",
-  "hideDetails": "Fold details away",
   "dt_invoice": "Invoice",
   "dt_contract": "Contract",
   "dt_letter": "Letter",
@@ -1187,5 +1185,13 @@
   "errCode_batch_too_large": "A batch takes at most 5,000 documents; narrow the filter.",
   "errCode_preview_gone": "The preview has expired; please look again.",
   "errCode_already_undone": "This batch was undone already.",
-  "btUndoing": "Undoing in the background …"
+  "btUndoing": "Undoing in the background …",
+  "stackDetails": "Details",
+  "stackNoValues": "No values found",
+  "stackMoreTags": "{0} more tags",
+  "stackTagSugs": "{0} suggested",
+  "tagShort": "Tag",
+  "tagRemovedToast": "Tag removed: {0}",
+  "stackHint": "Check the values, then File. Every step can be undone.",
+  "stackHintWide": "Check the values (a click takes or changes one), then File. Every step can be undone."
 }
