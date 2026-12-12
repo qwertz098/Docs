@@ -31,6 +31,7 @@ stehen in `decisions.md`.
 | TWAIN in der Desktop-App | verworfen | das einzige Paket bringt LGPL-DLLs mit; WIA deckt dieselben Geräte ab |
 | Signierte Installer der Desktop-App (Windows, macOS) | offen | braucht ein Code-Signing-Zertifikat und ein Apple-Entwicklerkonto (Plätze im Workflow beschrieben); bis dahin unsigniert |
 | Native Apps für Android und iPhone (Teilen-Ziel auch auf dem iPhone und in Firefox, Kamera-Scan nativ, Hintergrund-Upload) | später | ausdrücklich nach dem ersten Release; bis dahin PWA, Einwurf-App und iPhone-Kurzbefehl |
+| Vermieter-App (Mieter, Mieten, Nebenkostenabrechnung) auf Basis der Objekte in Docs, wie das ERP über die Schnittstelle | Werkbank | Docs bleibt einfach (Objekte bündeln, Kosten grob), die Fach-App macht mehr |
 | Eine Desktop-App als Client für die ganze 2K Werkbank (ohne Browser, Umschalter zwischen den Programmen, lokale Extras wie überwachter Ordner) | Werkbank | eigenständiger Desktop-Client der Werkbank (geplante gemeinsame Desktop-Hülle in `IDEE.md`), unabhängig von Docs; hier nur als Idee weitergegeben |
 
 ## Ordnung und Finden
