@@ -837,7 +837,7 @@
   "grpWrongRecipientHint": "De vuelta a la bandeja común; Docs ya no le enviará estas cartas automáticamente.",
   "grpReturnedToast": "«{0}» de vuelta a la bandeja común",
   "dskTitle": "Aplicación de escritorio",
-  "dskHint": "La aplicación de escritorio para Windows y Linux sube archivos desde una carpeta vigilada, desde «Enviar a › Docs» y desde un escáner. Una aplicación conectada solo puede dejar archivos en tu propio espacio: no puede leer, buscar ni borrar nada.",
+  "dskHint": "La aplicación de escritorio para Windows, Linux y macOS sube archivos desde una carpeta vigilada, desde «Enviar a › Docs» y desde un escáner. Una aplicación conectada solo puede dejar archivos en tu propio espacio: no puede leer, buscar ni borrar nada.",
   "dskNone": "Ninguna aplicación de escritorio conectada.",
   "dskConnectedOn": "conectada el {0}",
   "dskLastUsed": "último uso {0}",

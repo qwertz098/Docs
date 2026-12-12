@@ -837,7 +837,7 @@
   "grpWrongRecipientHint": "Back to the shared inbox; Docs will no longer send such letters to you automatically.",
   "grpReturnedToast": "„{0}“ back to the shared inbox",
   "dskTitle": "Desktop app",
-  "dskHint": "The desktop app for Windows and Linux uploads from a watched folder, from “Send to › Docs” and from a scanner. A connected app may only put files into your own space – it cannot read, search or delete anything.",
+  "dskHint": "The desktop app for Windows, Linux and macOS uploads from a watched folder, from “Send to › Docs” and from a scanner. A connected app may only put files into your own space – it cannot read, search or delete anything.",
   "dskNone": "No desktop app connected.",
   "dskConnectedOn": "connected {0}",
   "dskLastUsed": "last used {0}",

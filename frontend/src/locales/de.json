@@ -837,7 +837,7 @@
   "grpWrongRecipientHint": "Zurück in den gemeinsamen Eingang; Docs schickt dir solche Briefe nicht mehr von selbst.",
   "grpReturnedToast": "„{0}“ zurück in den gemeinsamen Eingang",
   "dskTitle": "Desktop-App",
-  "dskHint": "Die Desktop-App für Windows und Linux lädt aus einem beobachteten Ordner, über „Senden an › Docs“ und vom Scanner hoch. Eine verbundene App darf nur Dateien in deinen eigenen Bereich legen – lesen, suchen oder löschen kann sie nichts.",
+  "dskHint": "Die Desktop-App für Windows, Linux und macOS lädt aus einem beobachteten Ordner, über „Senden an › Docs“ und vom Scanner hoch. Eine verbundene App darf nur Dateien in deinen eigenen Bereich legen – lesen, suchen oder löschen kann sie nichts.",
   "dskNone": "Keine Desktop-App verbunden.",
   "dskConnectedOn": "verbunden {0}",
   "dskLastUsed": "zuletzt genutzt {0}",
