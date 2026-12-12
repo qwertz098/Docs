@@ -2,13 +2,14 @@
 
 Docs learns in three places, all per space:
 - suggestions: the words a tag, correspondent or document type is recognised by, learned from the documents of a
-  space that carry it (masterdata.pool). Deleting such an entry puts its current words on a list the space no longer
-  learns from; resetting a space does that for every entry.
+  space that carry it (masterdata.pool). Deleting such an entry makes it no longer learn from the documents it had
+  learned from (documents tagged later teach it anew); resetting a space does that for every entry.
 - shared-inbox recipient variants: how a recipient was written on letters (routing.RecipientVariant).
 - CSV column mappings: per account (banking.Account.csv_mapping).
 Filing rules are never learned: matching rules are set by a person in Settings › Filing.
 
-Per space, a Setting row `learned:<space id>` keeps the deleted words (`forgot`), how often an entry was used for a
+Per space, a Setting row `learned:<space id>` keeps the deleted words (`forgot`, shown) and the documents an entry no
+longer learns from (`skip`: those it had learned from when it was deleted), how often an entry was used for a
 suggestion and when last (`used`), and how often a person corrected such a suggestion (`corrected`). A person sees and
 changes only what was learned for spaces they may write; administrators also every recipient variant (they come from
 the shared inbox). Nothing here shows text of a space the person cannot read."""
@@ -32,7 +33,8 @@ def _row(session, space_id: str | None):
 def state(session, space_id: str | None) -> dict:
     row = _row(session, space_id)
     v = dict(row.value or {}) if row is not None else {}
-    return {"forgot": dict(v.get("forgot") or {}), "used": dict(v.get("used") or {}), "corrected": dict(v.get("corrected") or {})}
+    return {"forgot": dict(v.get("forgot") or {}), "skip": dict(v.get("skip") or {}), "used": dict(v.get("used") or {}),
+            "corrected": dict(v.get("corrected") or {})}
 
 
 def _save(session, space_id: str | None, value: dict) -> None:
@@ -45,8 +47,13 @@ def _save(session, space_id: str | None, value: dict) -> None:
 
 
 def forgotten(session, space_id: str | None) -> dict:
-    """Entry key ("tag:<id>") → words the space no longer learns from."""
+    """Entry key ("tag:<id>") → words deleted on the Learned page (shown there)."""
     return state(session, space_id)["forgot"]
+
+
+def skipped(session, space_id: str | None) -> dict:
+    """Entry key → documents the entry no longer learns from (those it had learned from when it was deleted)."""
+    return state(session, space_id)["skip"]
 
 
 def _keys(sug: dict) -> list[str]:
@@ -208,8 +215,12 @@ def _forget(session, space_id: str, key: str) -> int:
     p = _pool(session, space_id)
     group = {"tag": p["tags"], "correspondent": p["correspondents"], "doc_type": p["doc_types"]}[kind]
     words = next((it.get("learned") or [] for it in group if it["id"] == item), [])
+    q = select(m.Document.id).where(m.Document.space_id == space_id)
+    q = q.join(m.DocumentTag, m.DocumentTag.document_id == m.Document.id).where(m.DocumentTag.tag_id == item) if kind == "tag" \
+        else q.where((m.Document.correspondent_id if kind == "correspondent" else m.Document.doc_type_id) == item)
     st = state(session, space_id)
     st["forgot"][key] = sorted({*(st["forgot"].get(key) or []), *words})
+    st["skip"][key] = sorted({*(st["skip"].get(key) or []), *session.scalars(q)})
     st["used"].pop(key, None)
     st["corrected"].pop(key, None)
     _save(session, space_id, st)

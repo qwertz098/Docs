@@ -114,11 +114,12 @@ def _pool(session, space_id: str | None) -> dict:
         return [w for w, n in c.most_common(400) if n >= need and doc_freq[w] <= max(3, total * 0.5)][:30]
 
     from . import learned as learned_state
-    forgot = learned_state.forgotten(session, space_id)
+    skip = learned_state.skipped(session, space_id)
+    learned_from = learned
 
-    def keep(key: str, ws: list[str]) -> list[str]:  # words deleted on the Learned page stay out
-        gone = set(forgot.get(key, []))
-        return [w for w in ws if w not in gone]
+    def keep(key: str, doc_ids: list[str]) -> list[str]:  # documents of an entry deleted on the Learned page teach it no more
+        gone = set(skip.get(key, []))
+        return learned_from([i for i in doc_ids if i not in gone])
 
     tags = []
     for t in session.scalars(select(m.Tag)):
@@ -126,22 +127,22 @@ def _pool(session, space_id: str | None) -> dict:
         if t.kind == "status":
             item["matching"] = t.matching if t.matching != "auto" else "none"
         elif item["matching"] == "auto":
-            item["learned"] = keep(f"tag:{t.id}", learned([r[0] for r in session.execute(select(m.DocumentTag.document_id).where(m.DocumentTag.tag_id == t.id))
-                                                         if r[0] in docs_words]))
+            item["learned"] = keep(f"tag:{t.id}", [r[0] for r in session.execute(select(m.DocumentTag.document_id).where(m.DocumentTag.tag_id == t.id))
+                                                   if r[0] in docs_words])
         tags.append(item)
     corrs = []
     for c in session.scalars(select(m.Correspondent)):
         item = {"id": c.id, "name": c.name, "match": c.match, "matching": c.matching or "auto"}
         if item["matching"] == "auto":
-            item["learned"] = keep(f"correspondent:{c.id}", learned([r[0] for r in session.execute(select(m.Document.id).where(m.Document.correspondent_id == c.id))
-                                                                    if r[0] in docs_words]))
+            item["learned"] = keep(f"correspondent:{c.id}", [r[0] for r in session.execute(select(m.Document.id).where(m.Document.correspondent_id == c.id))
+                                                             if r[0] in docs_words])
         corrs.append(item)
     types = []
     for dt in session.scalars(select(m.DocType)):
         item = {"id": dt.id, "code": dt.code, "name": dt.code, "match": dt.match, "matching": dt.matching or "auto"}
         if item["matching"] == "auto":  # learned like tags (the code itself is no word of a letter)
-            item["learned"] = keep(f"doc_type:{dt.id}", learned([r[0] for r in session.execute(select(m.Document.id).where(m.Document.doc_type_id == dt.id))
-                                                                if r[0] in docs_words]))
+            item["learned"] = keep(f"doc_type:{dt.id}", [r[0] for r in session.execute(select(m.Document.id).where(m.Document.doc_type_id == dt.id))
+                                                         if r[0] in docs_words])
         types.append(item)
     return {"tags": tags, "correspondents": corrs, "doc_types": types}
 
