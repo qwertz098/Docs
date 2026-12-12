@@ -882,5 +882,8 @@
   "rv3SecretRotateToast": "Nouvelle adresse secrète : l’ancienne ne fonctionne plus",
   "rv3SecretOff": "Désactiver",
   "rv3SecretOnly": "Ne tenir compte de @nom et #tag que pour les mails à cette adresse",
-  "rv3SecretMake": "Créer une adresse secrète"
+  "rv3SecretMake": "Créer une adresse secrète",
+  "rv3StoreIn": "Ranger les nouveaux documents dans",
+  "rv3MySpace": "Mon espace",
+  "rv3MoveTo": "Espace (déplacer le document)"
 }

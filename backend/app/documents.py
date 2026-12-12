@@ -286,6 +286,9 @@ def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
     from . import auth
     d = _doc(ctx, p.id)
     auth.require(ctx, p.space_id, write=True)
+    target = ctx.session.get(auth.Space, p.space_id)
+    if target is not None and target.kind == "inbox":  # the shared inbox is filled by the scanner and "wrong recipient" only
+        raise CommandError("Documents are not moved into the shared inbox.", 400, code="inbox_space")
     before, d.space_id = d.space_id, p.space_id
     audit(ctx.session, ctx.actor, "move", d.id, {"from": before, "to": p.space_id})
     return detail(d)

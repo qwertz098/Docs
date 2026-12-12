@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
 import { DocTile } from '../components/DocTile'
+import { TargetSpacePicker } from '../components/SpacePicker'
+import { useMe } from '../lib/session'
 import { Dialog, promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
 import { changed, useChanged } from '../lib/events'
@@ -110,6 +112,8 @@ export function DocumentsPage() {
   const [exporting, runExport] = useBusy()
   const corr = params.get('correspondent') ?? '', q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
   const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', type = params.get('doc_type') ?? '', all = params.get('all') === '1'
+  const space = params.get('space') ?? ''
+  const mySpaces = (useMe()?.spaces ?? []).filter(s => s.kind !== 'inbox')
   const facets = useLoad(async () => {
     const [a, b, c, v] = await Promise.all([api.tags(), api.correspondents(), api.docTypes(), api.views()])
     const boxes = await http.get<{ items?: Box[] }>('/paper/boxes').then(j => j.items ?? []).catch(() => [] as Box[])
@@ -117,14 +121,14 @@ export function DocumentsPage() {
   }, [], ['tags', 'views', 'counts'])
   const { tags = [], corrs = [], types = [], views = [], boxes = [] } = facets.data ?? {}
   const view = viewId ? views.find(v => v.id === viewId) ?? null : null
-  const home = !q && !viewId && !all && !corr && !status && !trash && !place && !type && chosen.length === 0
+  const home = !q && !viewId && !all && !corr && !status && !trash && !place && !type && !space && chosen.length === 0
   usePageTitle(view ? viewName(view) : q ? t('quoted', q) : t('documents'))
   const update = (fn: (p: URLSearchParams) => void) => { const p = new URLSearchParams(params); fn(p); p.delete('all'); if (![...p.keys()].length) p.set('all', '1'); setParams(p) }
   const setOne = (k: string, v: string) => update(p => { if (p.get(k) === v || !v) p.delete(k); else p.set(k, v); p.delete('view') })
   const toggleTag = (name: string) => update(p => { const list = p.getAll('tag'); const next = list.includes(name) ? list.filter(n => n !== name) : [...list, name]; p.delete('tag'); next.forEach(n => p.append('tag', n)); p.delete('view') })
   useEffect(() => setAskAnyway(false), [q])
-  const query = (): Record<string, unknown> => view ? { ...view.query } : { q, mode, status, trash, tags: chosen, correspondent: corr || undefined, doc_type: type || undefined, place: place || undefined }
-  const key = [home, q, mode, status, trash, corr, place, type, chosen.join('|'), viewId, view?.id].join('¦')
+  const query = (): Record<string, unknown> => view ? { ...view.query } : { q, mode, status, trash, tags: chosen, correspondent: corr || undefined, doc_type: type || undefined, place: place || undefined, space_id: space || undefined }
+  const key = [home, q, mode, status, trash, corr, place, type, space, chosen.join('|'), viewId, view?.id].join('¦')
   const load = async (offset = 0) => {
     const r = await api.list({ ...query(), limit: PAGE, offset })
     setRes(prev => (offset && prev ? { total: r.total, items: [...prev.items, ...r.items.filter(x => !prev.items.some(y => y.id === x.id))] } : r))
@@ -154,6 +158,7 @@ export function DocumentsPage() {
     ...(corr ? [[corr, () => setOne('correspondent', '')] as [string, () => void]] : []),
     ...(type ? [[typeName(type, types.find(x => x.code === type)?.name), () => setOne('doc_type', '')] as [string, () => void]] : []),
     ...(place ? [[`📦 ${place}`, () => setOne('place', '')] as [string, () => void]] : []),
+    ...(space ? [[mySpaces.find(s => s.id === space)?.name ?? t('spaces'), () => setOne('space', '')] as [string, () => void]] : []),
     ...(trash ? [[t('trash'), () => setOne('trash', '')] as [string, () => void]] : []),
   ]
   const groups = useMemo(() => groupTags(tags), [tags])
@@ -170,6 +175,7 @@ export function DocumentsPage() {
       ))}
       <Facet title={t('correspondent')} open={false} items={corrs.map(c => ({ key: c.id, label: c.name, count: c.count, on: corr === c.name, toggle: () => setOne('correspondent', c.name) }))} />
       <Facet title={t('type')} open={false} items={types.map(c => ({ key: c.id, label: typeName(c.code, c.name), count: c.count, on: type === c.code, toggle: () => setOne('doc_type', c.code ?? '') }))} />
+      {mySpaces.length > 1 && <Facet title={t('spaces')} open={false} items={mySpaces.map(s => ({ key: s.id, label: s.name, on: space === s.id, toggle: () => setOne('space', s.id) }))} />}
       {boxes.length > 0 && <Facet title={t('boxMode')} open={false} items={boxes.map(b => ({ key: b.place, label: `📦 ${b.place}`, count: b.papers, on: place === b.place, toggle: () => setOne('place', b.place) }))} />}
       <Link className="small" to="/settings/filing">{t('editInSettings')}</Link>
     </>
@@ -202,6 +208,7 @@ export function DocumentsPage() {
           {!view && (q || active.length > 0) && <button className="btn sm" onClick={saveView}>{t('saveView')}</button>}
           <button className="btn sm" disabled={exporting} onClick={doExport}>{exporting ? t('processing') : t('export')}</button>
         </div>
+        <TargetSpacePicker />
         {error ? <ErrorBox error={error} onRetry={() => load().catch(setError)} /> : null}
         {!res && !error && <p className="muted loading" role="status">{t('loading')}</p>}
         {res && res.items.length === 0 && <p className="muted">{t('empty')}</p>}

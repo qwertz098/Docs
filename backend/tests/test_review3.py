@@ -395,3 +395,34 @@ def test_drop_folder_shown_as_the_scanner_share(client, people, monkeypatch, tmp
     assert login(client, "anna")["drop_folder"] == "\\\\nas\\scan\\personal\\anna"
     monkeypatch.setenv("DOCS_CONSUME_DISPLAY", "smb://nas/scan/")
     assert login(client, "anna")["drop_folder"] == "smb://nas/scan/personal/anna"
+
+
+# --- M4: spaces: move only where one may write --------------------------------------------------------------------------
+
+def test_m4_move_between_spaces_and_readers_cannot(client, people, tmp_path):
+    from test_core import upload
+    login(client, "me")
+    verein = client.post(f"{API}/entities", json={"name": "Verein"}).json()["id"]
+    client.post(f"{API}/spaces/{verein}/members", json={"user_id": people["anna"], "access": "write"})
+    client.post(f"{API}/spaces/{verein}/members", json={"user_id": people["bob"], "access": "read"})
+    sid, folder = _scanner(client, tmp_path)
+    inbox = client.get(f"{API}/scan-settings").json()["shared_inbox_space_id"]
+    login(client, "anna")
+    d = upload(client, "beitrag.txt", b"Mitgliedsbeitrag", "text/plain")
+    moved = client.post(f"{API}/documents/{d['id']}/move", json={"space_id": verein})
+    assert moved.status_code == 200 and moved.json()["space_id"] == verein
+    assert client.post(f"{API}/documents/{d['id']}/move", json={"space_id": people["bob"]}).status_code in (403, 404)
+    # upload straight into the entity
+    r = client.post(f"{API}/documents/upload", files=[("files", ("b.txt", b"Protokoll", "text/plain"))], data={"space_id": verein}).json()
+    assert r["added"][0]["space_id"] == verein
+    # bob reads the entity, but neither moves nor changes its documents
+    login(client, "bob")
+    bob_space = next(sp["id"] for sp in login(client, "bob")["spaces"] if sp["access"] == "owner")
+    assert client.get(f"{API}/documents/{d['id']}").status_code == 200
+    assert client.post(f"{API}/documents/{d['id']}/move", json={"space_id": bob_space}).status_code in (403, 404)
+    assert client.patch(f"{API}/documents/{d['id']}", json={"title": "x"}).status_code in (403, 404)
+    # nobody moves a document into the shared inbox
+    login(client, "me")
+    x = upload(client, "y.txt", b"Admin", "text/plain")
+    assert client.post(f"{API}/documents/{x['id']}/move", json={"space_id": inbox}).json()["code"] == "inbox_space"
+    assert sid

@@ -12,6 +12,9 @@ import { api } from '../api'
 import { changed } from '../lib/events'
 import { NetworkError } from '../lib/http'
 import { usePageTitle } from '../lib/hooks'
+import { getMe } from '../lib/session'
+import { targetSpace } from '../lib/space'
+import { TargetSpacePicker } from '../components/SpacePicker'
 import { toast, toastError } from '../lib/toast'
 import { t } from '../i18n'
 
@@ -107,7 +110,7 @@ function Webcam({ onShot, onClose }: { onShot: (f: File) => void; onClose: () =>
   )
 }
 
-const pdfItem = (file: Blob, title: string): Pending => ({ id: crypto.randomUUID(), title, tags: '', keepMetadata: true, pdf: file, images: [], created: Date.now() })
+const pdfItem = (file: Blob, title: string): Pending => ({ id: crypto.randomUUID(), title, tags: '', keepMetadata: true, pdf: file, images: [], created: Date.now(), space: targetSpace(getMe()?.spaces) })
 
 /** Send a scan or a PDF; without network it waits on the device. Throws server errors (the pages stay). */
 async function sendOrQueue(item: Pending): Promise<'sent' | 'queued'> {
@@ -133,7 +136,7 @@ async function uploadOthers(files: File[]) {
   }
   toast(t('uploading'))
   try {
-    const r = await api.upload(files)
+    const r = await api.upload(files, targetSpace(getMe()?.spaces))
     if (r.added.length) toast(t('uploaded', r.added.length))
     if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? `${t('quarantinedFile')} – ` : ''}${e.message}`).join('; ')}`)
     changed('docs', 'counts')
@@ -239,7 +242,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
         const bytes = !keep && p.file.type === 'image/jpeg' ? stripJpegMetadata(raw) : raw
         return { name: p.file.name || `page${i + 1}.jpg`, blob: new Blob([bytes.slice().buffer as ArrayBuffer], { type: p.file.type || 'image/jpeg' }) }
       }))
-      const how = await sendOrQueue({ id: crypto.randomUUID(), title, tags, keepMetadata: keep, pdf: pdfBlob, images, created: Date.now() })
+      const how = await sendOrQueue({ id: crypto.randomUUID(), title, tags, keepMetadata: keep, pdf: pdfBlob, images, created: Date.now(), space: targetSpace(getMe()?.spaces) })
       toast(how === 'sent' ? t('sent') : t('queued'))
       if (how === 'sent') changed('docs', 'counts')
       setPages([]); setTitle(''); setTags(''); clearDraft()
@@ -255,6 +258,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     <section className="cap" onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
       onDrop={e => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]) }}>
       <div className="page-head"><h1>{t('scanTitle')}</h1>{busy && <span className="muted small" role="status">{busy}</span>}</div>
+      {!isIntake() && <TargetSpacePicker />}
       <WaitingScans />
       {cam && <Webcam onShot={f => add([f])} onClose={() => setCam(false)} />}
       {current && <CornerEditor page={current} onDone={async q => { setEditing(null); if (q) await update(current.id, { quad: q }) }} />}

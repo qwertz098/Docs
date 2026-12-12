@@ -882,5 +882,8 @@
   "rv3SecretRotateToast": "Nueva dirección secreta: la anterior deja de funcionar",
   "rv3SecretOff": "Desactivar",
   "rv3SecretOnly": "Tener en cuenta @nombre y #etiqueta solo en correos a esta dirección",
-  "rv3SecretMake": "Crear una dirección secreta"
+  "rv3SecretMake": "Crear una dirección secreta",
+  "rv3StoreIn": "Guardar documentos nuevos en",
+  "rv3MySpace": "Mi espacio",
+  "rv3MoveTo": "Espacio (mover el documento)"
 }

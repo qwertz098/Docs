@@ -882,5 +882,8 @@
   "rv3SecretRotateToast": "New secret address: the old one stops working",
   "rv3SecretOff": "Switch off",
   "rv3SecretOnly": "Honour @name and #tag only on mails to this address",
-  "rv3SecretMake": "Make a secret address"
+  "rv3SecretMake": "Make a secret address",
+  "rv3StoreIn": "Store new documents in",
+  "rv3MySpace": "My space",
+  "rv3MoveTo": "Space (move the document)"
 }

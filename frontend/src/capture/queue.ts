@@ -14,6 +14,8 @@ export type Pending = {
   error?: string; status?: number; tries?: number; lastTry?: number
   /** The signed-in person who made it (id); none in the intake app. */
   owner?: string
+  /** The space it goes to (chosen on the scan page); none: the person's own space. */
+  space?: string
 }
 export type DraftPage = { id: string; file: Blob; name: string; type: string; quad: { x: number; y: number }[]; turns: number; filter: string }
 export type Draft = { title: string; tags: string; keep: boolean; filter: string; pages: DraftPage[] }
@@ -114,6 +116,7 @@ function form(p: Pending): FormData {
   if (p.title) f.append('title', p.title)
   if (p.tags) f.append('tags', p.tags)
   f.append('keep_metadata', String(p.keepMetadata))
+  if (p.space) f.append('space_id', p.space)
   return f
 }
 

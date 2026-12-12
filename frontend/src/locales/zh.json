@@ -882,5 +882,8 @@
   "rv3SecretRotateToast": "新的秘密地址：旧地址失效",
   "rv3SecretOff": "关闭",
   "rv3SecretOnly": "仅在发往此地址的邮件中识别 @名称 和 #标签",
-  "rv3SecretMake": "创建秘密地址"
+  "rv3SecretMake": "创建秘密地址",
+  "rv3StoreIn": "新文档存放到",
+  "rv3MySpace": "我的空间",
+  "rv3MoveTo": "空间（移动文档）"
 }

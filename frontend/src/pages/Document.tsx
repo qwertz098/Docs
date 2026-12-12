@@ -6,6 +6,9 @@ import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
+import { DocSpace } from '../components/SpacePicker'
+import { useMe } from '../lib/session'
+import { readOnlyIn } from '../lib/space'
 import { changed } from '../lib/events'
 import { fmtDate, typeName } from '../lib/docs'
 import { editAmount, parseAmount } from '../lib/format'
@@ -39,6 +42,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [form, setForm] = useState<Record<string, string>>(() => formOf(initial))
   const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string }[]>([])
   const [busy, run] = useBusy()
+  const readOnly = readOnlyIn(useMe()?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
   useEffect(() => {
     api.tags().then(r => setPool(r.items)).catch(() => undefined)
     api.docTypes().then(r => setTypes(r.items)).catch(() => undefined)
@@ -73,6 +77,8 @@ function DocumentView({ initial }: { initial: DocDetail }) {
       <div className="page-head">
         <h1>{d.title}</h1>
         <div className="row">
+          <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
+          {!readOnly && <>
           {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}>{t('fileIt')}</button> : <span className="chip">{t('filed')}</span>}
           <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
           {main && <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>}
@@ -85,13 +91,15 @@ function DocumentView({ initial }: { initial: DocDetail }) {
               toast(t('trashToast', d.title), () => { api.restore(d.id).then(() => changed('docs', 'counts')).catch(toastError) })
               leave()
             })}>{t('toTrash')}</button>}
+          </>}
         </div>
       </div>
       <div className="doc">
         <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>
         <div className="col">
           {(d.tags.some(x => x.name === 'unpaid') || (d.doc_type === 'invoice' && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join() + (d.fields?.transfer_prepared ?? '')} />}
-          <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad) save() }}>
+          <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad && !readOnly) save() }}>
+            <fieldset disabled={readOnly} className="col plain">
             {field('title', t('title'))}
             <div className="kv">
               {field('correspondent', t('correspondent'))}
@@ -121,11 +129,12 @@ function DocumentView({ initial }: { initial: DocDetail }) {
               </div>
             </div>
             <label className="f">{t('note')}<textarea className="field" value={form.note ?? ''} onChange={e => setForm({ ...form, note: e.target.value })} /></label>
-            <div className="row"><button className="btn primary" disabled={busy || amountBad}>{t('save')}</button></div>
+            {!readOnly && <div className="row"><button className="btn primary" disabled={busy || amountBad}>{t('save')}</button></div>}
+            </fieldset>
           </form>
           <div className="card col">
-            <TagEditor tags={d.tags} pool={pool} onAdd={(n, g) => tagOp(() => api.tag(d.id, [n], [], g))} onRemove={n => tagOp(() => api.tag(d.id, [], [n]))} />
-            {tagSugs.length > 0 && <div className="tag-row"><span className="group">{t('suggestions')}</span>{tagSugs.map((s, i) => <SuggestChip key={s.name} s={s} index={i + 1} onTake={() => tagOp(() => api.tag(d.id, [s.name], [], s.group))} />)}</div>}
+            <TagEditor disabled={readOnly} tags={d.tags} pool={pool} onAdd={(n, g) => tagOp(() => api.tag(d.id, [n], [], g))} onRemove={n => tagOp(() => api.tag(d.id, [], [n]))} />
+            {tagSugs.length > 0 && !readOnly && <div className="tag-row"><span className="group">{t('suggestions')}</span>{tagSugs.map((s, i) => <SuggestChip key={s.name} s={s} index={i + 1} onTake={() => tagOp(() => api.tag(d.id, [s.name], [], s.group))} />)}</div>}
           </div>
           {Object.keys(d.fields ?? {}).filter(k => !k.startsWith('_')).length > 0 && (
             <div className="card"><div className="small muted">{t('fields')}</div>

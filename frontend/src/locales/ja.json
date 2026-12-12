@@ -882,5 +882,8 @@
   "rv3SecretRotateToast": "新しい秘密アドレス：古いものは使えなくなります",
   "rv3SecretOff": "オフにする",
   "rv3SecretOnly": "@名前 と #タグ はこのアドレス宛てのメールでのみ有効",
-  "rv3SecretMake": "秘密アドレスを作成"
+  "rv3SecretMake": "秘密アドレスを作成",
+  "rv3StoreIn": "新しい文書の保存先",
+  "rv3MySpace": "自分のスペース",
+  "rv3MoveTo": "スペース（文書を移動）"
 }

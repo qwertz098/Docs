@@ -113,6 +113,7 @@ export const api = {
   saveScanSettings: (b: { inbox_visibility: string; personal_folders: boolean }) => http.post<ScanSettings>('/scan-settings', b),
   recipients: () => http.get<{ items: { space_id: string; name: string; kind: string }[] }>('/shared-inbox/recipients'),
   assign: (id: string, space_id: string) => http.post<{ id: string; space_id: string; learned: string[] }>(`/shared-inbox/${id}/assign`, { space_id }),
+  move: (id: string, space_id: string) => http.post<DocDetail>(`/documents/${id}/move`, { space_id }),
   sendBack: (id: string) => http.post<{ id: string; space_id: string }>(`/shared-inbox/${id}/return`),
   saveSenders: (b: { user_id?: string; own: string[]; allowed: string[] }) => http.post<Senders>('/inbox/senders', b),
   confirmOwn: (token: string) => http.post<Senders>('/inbox/own/confirm', { token }),
@@ -126,9 +127,10 @@ export const api = {
   forgetVariant: (id: number) => http.del(`/shared-inbox/variants/${id}`),
   forgetCsvMapping: (account_id: string) => http.post(`/accounts/${account_id}/csv-mapping`, { mapping: null }),
   changePassword: (current: string, next: string) => http.post('/account/password', { current, new: next }),
-  upload(files: File[]) {
+  upload(files: File[], space_id?: string) {
     const form = new FormData()
     files.forEach(f => form.append('files', f, f.name))
+    if (space_id) form.append('space_id', space_id)
     return http.form<UploadResult>('/documents/upload', form)
   },
   /** The export as a file: the same filters as the list; `truncated` when the server capped it. */
