@@ -1,4 +1,4 @@
-"""Routes for documents and files: upload, mobile capture, file content, previews, ZIP export, ASN labels."""
+"""Routes for documents and files: upload, mobile capture, file content, previews, ZIP export, ASN labels, the agent skill as ZIP."""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
@@ -159,3 +159,12 @@ def paper_labels(request: Request, start: int | None = Query(None, ge=1), count:
     name = f"asn-{first:0{int(cfg['digits'])}d}-{first + count - 1:0{int(cfg['digits'])}d}.pdf"
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("inline", name)})
 
+
+
+@router.get("/agent/skill.zip", operation_id="agent.skill_zip", tags=["agent"],
+            summary="The skill for AI agents (skills/docs) as a ZIP for uploading to Claude or Claude Code; the command agent.skill "
+                    "answers it as base64 (zip=true)", responses={200: {"content": {"application/zip": {}}}})
+def agent_skill_zip(request: Request, session: Session = Depends(get_session)):
+    from . import skill
+    _ctx(session, request)  # signed in, like every command (the skill itself holds nothing of this installation)
+    return _zip_response(skill.zip_bytes(), f"{skill.NAME}-skill.zip", False)
