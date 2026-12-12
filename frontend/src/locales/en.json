@@ -885,5 +885,11 @@
   "rv3SecretMake": "Make a secret address",
   "rv3StoreIn": "Store new documents in",
   "rv3MySpace": "My space",
-  "rv3MoveTo": "Space (move the document)"
+  "rv3MoveTo": "Space (move the document)",
+  "rv3SignOutDraft": "{0, plural, one {An unfinished scan (# page) is on this device} other {An unfinished scan (# pages) is on this device}}. Sign out and delete it?",
+  "rv3SignOutDraftHint": "To keep it, cancel and finish or send the scan first.",
+  "revPreset_local": "Local (Compose: llama.cpp)",
+  "revPreset_custom": "Own service (OpenAI-compatible)",
+  "revPreset_agent": "Agent (subscription): Claude Code, Codex, OpenCode",
+  "revPreset_off": "Off"
 }

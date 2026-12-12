@@ -399,7 +399,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
             except CommandError:
                 return RedirectResponse("/?share=login", status_code=303)
             # duplicates and rejected files are reported in the stack later
-            api.store_files(session, files, ctx.actor, auth.default_space(ctx), fallback="shared")
+            api.store_files(session, files, ctx.actor, auth.default_space(ctx), fallback="shared", lang=ctx.lang)
         finally:
             session.close()
         return RedirectResponse("/", status_code=303)

@@ -138,7 +138,7 @@ async function uploadOthers(files: File[]) {
   try {
     const r = await api.upload(files, targetSpace(getMe()?.spaces))
     if (r.added.length) toast(t('uploaded', r.added.length))
-    if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? `${t('quarantinedFile')} – ` : ''}${e.message}`).join('; ')}`)
+    if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? t('quarantinedFile') : e.message}`).join('; ')}`)
     changed('docs', 'counts')
   } catch (e) {
     if (!(e instanceof NetworkError)) { toastError(e); return }

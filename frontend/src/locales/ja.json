@@ -885,5 +885,11 @@
   "rv3SecretMake": "秘密アドレスを作成",
   "rv3StoreIn": "新しい文書の保存先",
   "rv3MySpace": "自分のスペース",
-  "rv3MoveTo": "スペース（文書を移動）"
+  "rv3MoveTo": "スペース（文書を移動）",
+  "rv3SignOutDraft": "{0, plural, other {この端末に未完成のスキャン（# ページ）があります}}。サインアウトして削除しますか？",
+  "rv3SignOutDraftHint": "残す場合はキャンセルし、先にスキャンを完成させるか送信してください。",
+  "revPreset_local": "ローカル（Compose：llama.cpp）",
+  "revPreset_custom": "独自サービス（OpenAI 互換）",
+  "revPreset_agent": "エージェント（サブスクリプション）：Claude Code、Codex、OpenCode",
+  "revPreset_off": "オフ"
 }

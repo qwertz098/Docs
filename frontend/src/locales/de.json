@@ -885,5 +885,11 @@
   "rv3SecretMake": "Geheime Adresse anlegen",
   "rv3StoreIn": "Neue Dokumente ablegen in",
   "rv3MySpace": "Mein Bereich",
-  "rv3MoveTo": "Bereich (Dokument verschieben)"
+  "rv3MoveTo": "Bereich (Dokument verschieben)",
+  "rv3SignOutDraft": "{0, plural, one {Ein angefangener Scan (# Seite) liegt auf diesem Gerät} other {Ein angefangener Scan (# Seiten) liegt auf diesem Gerät}}. Abmelden und ihn löschen?",
+  "rv3SignOutDraftHint": "Um ihn zu behalten: abbrechen und den Scan zuerst fertigstellen oder senden.",
+  "revPreset_local": "Lokal (Compose: llama.cpp)",
+  "revPreset_custom": "Eigener Dienst (OpenAI-kompatibel)",
+  "revPreset_agent": "Agent (Abo): Claude Code, Codex, OpenCode",
+  "revPreset_off": "Aus"
 }

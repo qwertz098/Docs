@@ -885,5 +885,11 @@
   "rv3SecretMake": "Crear una dirección secreta",
   "rv3StoreIn": "Guardar documentos nuevos en",
   "rv3MySpace": "Mi espacio",
-  "rv3MoveTo": "Espacio (mover el documento)"
+  "rv3MoveTo": "Espacio (mover el documento)",
+  "rv3SignOutDraft": "{0, plural, one {Hay un escaneo sin terminar (# página) en este dispositivo} other {Hay un escaneo sin terminar (# páginas) en este dispositivo}}. ¿Cerrar sesión y eliminarlo?",
+  "rv3SignOutDraftHint": "Para conservarlo, cancele y termine o envíe primero el escaneo.",
+  "revPreset_local": "Local (Compose: llama.cpp)",
+  "revPreset_custom": "Servicio propio (compatible con OpenAI)",
+  "revPreset_agent": "Agente (suscripción): Claude Code, Codex, OpenCode",
+  "revPreset_off": "Desactivado"
 }

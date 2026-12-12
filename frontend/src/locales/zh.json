@@ -885,5 +885,11 @@
   "rv3SecretMake": "创建秘密地址",
   "rv3StoreIn": "新文档存放到",
   "rv3MySpace": "我的空间",
-  "rv3MoveTo": "空间（移动文档）"
+  "rv3MoveTo": "空间（移动文档）",
+  "rv3SignOutDraft": "{0, plural, other {此设备上有一份未完成的扫描（# 页）}}。退出并删除它？",
+  "rv3SignOutDraftHint": "如需保留，请取消并先完成或发送该扫描。",
+  "revPreset_local": "本地（Compose：llama.cpp）",
+  "revPreset_custom": "自有服务（兼容 OpenAI）",
+  "revPreset_agent": "代理（订阅）：Claude Code、Codex、OpenCode",
+  "revPreset_off": "关闭"
 }

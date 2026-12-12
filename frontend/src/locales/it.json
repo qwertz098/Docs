@@ -885,5 +885,11 @@
   "rv3SecretMake": "Crea un indirizzo segreto",
   "rv3StoreIn": "Archiviare i nuovi documenti in",
   "rv3MySpace": "Il mio spazio",
-  "rv3MoveTo": "Spazio (sposta il documento)"
+  "rv3MoveTo": "Spazio (sposta il documento)",
+  "rv3SignOutDraft": "{0, plural, one {Su questo dispositivo c’è una scansione non finita (# pagina)} other {Su questo dispositivo c’è una scansione non finita (# pagine)}}. Uscire ed eliminarla?",
+  "rv3SignOutDraftHint": "Per conservarla, annulli e completi o invii prima la scansione.",
+  "revPreset_local": "Locale (Compose: llama.cpp)",
+  "revPreset_custom": "Servizio proprio (compatibile OpenAI)",
+  "revPreset_agent": "Agente (abbonamento): Claude Code, Codex, OpenCode",
+  "revPreset_off": "Disattivato"
 }

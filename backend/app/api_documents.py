@@ -26,7 +26,7 @@ class UploadResult(BaseModel):
 def upload(request: Request, files: list[UploadFile] = File(...), space_id: str | None = Form(None), session: Session = Depends(get_session)):
     from . import auth
     ctx = _ctx(session, request)
-    added, errors = store_files(session, files, ctx.actor, auth.default_space(ctx, space_id))
+    added, errors = store_files(session, files, ctx.actor, auth.default_space(ctx, space_id), lang=ctx.lang)
     return UploadResult(added=[documents.detail(d) for d in added], errors=errors)
 
 

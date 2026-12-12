@@ -885,5 +885,11 @@
   "rv3SecretMake": "Créer une adresse secrète",
   "rv3StoreIn": "Ranger les nouveaux documents dans",
   "rv3MySpace": "Mon espace",
-  "rv3MoveTo": "Espace (déplacer le document)"
+  "rv3MoveTo": "Espace (déplacer le document)",
+  "rv3SignOutDraft": "{0, plural, one {Une numérisation inachevée (# page) se trouve sur cet appareil} other {Une numérisation inachevée (# pages) se trouve sur cet appareil}}. Se déconnecter et la supprimer ?",
+  "rv3SignOutDraftHint": "Pour la conserver, annulez et terminez ou envoyez d’abord la numérisation.",
+  "revPreset_local": "Local (Compose : llama.cpp)",
+  "revPreset_custom": "Service propre (compatible OpenAI)",
+  "revPreset_agent": "Agent (abonnement) : Claude Code, Codex, OpenCode",
+  "revPreset_off": "Désactivé"
 }
