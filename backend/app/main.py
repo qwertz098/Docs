@@ -218,7 +218,9 @@ class Guard:
             return await refuse(403, "Request from another web site refused.", "foreign_origin")
         if self.internal_only and path.startswith(INTAKE_PATHS):
             return await refuse(404, "Not found", "not_found")
-        if path in DOC_PATHS or path.startswith("/docs/"):
+        # Swagger needs a sign-in; with DOCS_REQUIRE_TOKEN (the desktop app's own Docs) MCP too, before the MCP app
+        # answers anything (also the list of tools)
+        if path in DOC_PATHS or path.startswith("/docs/") or (settings.require_token and path.startswith("/mcp")):
             if settings.auth != "none" or settings.require_token:
                 request = Request(scope)
                 with db.SessionLocal() as session:

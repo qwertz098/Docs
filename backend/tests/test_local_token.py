@@ -27,6 +27,8 @@ def test_nothing_without_the_token(local):
     assert local.post(f"{API}/documents/upload", files={"files": ("a.txt", b"x", "text/plain")}).status_code == 401
     assert local.post(f"{API}/auth/local-ticket").status_code == 401
     assert local.get(f"{API}/auth/local", params={"ticket": "x"}, follow_redirects=False).status_code == 401
+    mcp = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "Host": "localhost"}
+    assert local.post("/mcp/", headers=mcp, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).status_code == 401
 
 
 def test_token_for_api_and_the_app_window(local):
