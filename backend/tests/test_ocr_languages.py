@@ -167,7 +167,7 @@ def test_fetch_command_reads_the_environment(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("DOCS_TESSDATA_DIR", str(tmp_path / "t"))
     got = {}
 
-    def fake(langs, dest, base_url=tessdata.DEFAULT_URL, client=None, builtin=None):
+    def fake(langs, dest, base_url=tessdata.DEFAULT_URL, client=None, builtin=None, pinned_only=False, progress=None):
         got.update(langs=langs, dest=dest, url=base_url)
         return {"copied": [], "present": [], "fetched": langs, "failed": {"jpn": "HTTP 404"}}
 
@@ -247,3 +247,28 @@ def test_second_person_and_agents_must_not_change_languages(client, people, lang
     r = client.post(f"{API}/ocr/languages/remove", json={"langs": ["fra"]}, headers=agent)
     assert r.status_code == 403 and r.json()["code"] == "people_only"
     assert (langs[0] / "fra.traineddata").exists()
+
+
+def test_unchecked_languages_only_from_an_own_mirror(tmp_path, monkeypatch, capsys):
+    from app import tessdata
+    monkeypatch.setenv("DOCS_TESSDATA_DIR", str(tmp_path / "t"))
+    monkeypatch.setenv("DOCS_OCR_LANGS", "fra abc")
+    seen = {}
+    real = tessdata.fetch
+
+    def spy(langs, dest, base_url=tessdata.DEFAULT_URL, client=None, builtin=None, pinned_only=False, progress=None):
+        seen["pinned_only"], seen["url"] = pinned_only, base_url
+        log: list[str] = []
+        files = {"fra.traineddata": b"x", "abc.traineddata": _traineddata()}
+        return real(langs, dest, base_url, client=_server(files, log), builtin=tmp_path, pinned_only=pinned_only)
+
+    monkeypatch.setattr(tessdata, "fetch", spy)
+    monkeypatch.delenv("DOCS_TESSDATA_URL", raising=False)
+    assert tessdata.main(["fetch"]) == 0
+    out = capsys.readouterr().out
+    assert seen == {"pinned_only": True, "url": tessdata.DEFAULT_URL}
+    assert "abc not loaded: not in the list of checked languages" in out and not (tmp_path / "t" / "abc.traineddata").exists()
+    monkeypatch.setenv("DOCS_TESSDATA_URL", "https://mirror.example.org/tessdata_fast/4.1.0")
+    assert tessdata.main(["fetch", "abc"]) == 0
+    assert seen == {"pinned_only": False, "url": "https://mirror.example.org/tessdata_fast/4.1.0"}
+    assert (tmp_path / "t" / "abc.traineddata").exists()

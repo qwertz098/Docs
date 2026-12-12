@@ -401,7 +401,7 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 | `DOCS_PAIN_XSD_DIR` | `<data>/xsd` | official pain.001 XSD files to check transfer files against (not shipped) |
 | `DOCS_OCR_LANGS` | – | more Tesseract languages, loaded at the start (`fra spa ita chi_sim jpn` …; German and English are built in) |
 | `DOCS_OCR_LANGUAGES` | automatic | a fixed Tesseract language list for every page (`deu+fra`) |
-| `DOCS_TESSDATA_URL` / `DOCS_TESSDATA_HTTPS_PROXY` | tessdata_fast 4.1.0 | a mirror (https) / a proxy for that download |
+| `DOCS_TESSDATA_URL` / `DOCS_TESSDATA_HTTPS_PROXY` | tessdata_fast 4.1.0 | your own mirror (https; only then languages outside the checked list) / a proxy for that download |
 | `DOCS_LLM_URL` / `DOCS_EMBED_URL` | – | language model and embeddings |
 | `DOCS_SANDBOX_URL` / `DOCS_SANDBOX_TOKEN` | – | check every file from outside in the sandbox |
 | `DOCS_INBOX_TOKEN` / `DOCS_INBOX_DOMAIN` / `DOCS_INTAKE_URL` | – | intake port and mail receiver |

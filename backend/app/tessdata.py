@@ -19,7 +19,8 @@ and they recognise several times faster on a NAS or a Raspberry Pi with nearly t
 DOCS_TESSDATA_URL may point to a mirror (https only).
 
 Files already present are skipped. Every file of the list below is checked against its SHA-256 and size (taken from
-the tag 4.1.0); other languages are accepted only with a plausible traineddata header. A download that fails is
+the tag 4.1.0). Other languages are loaded only from an administrator's own mirror (DOCS_TESSDATA_URL set), and then
+only with a plausible traineddata header (Kristian 2026-12-12: "3 ok"). A download that fails is
 reported and the service still ends with 0, so Docs starts with the languages it has (Settings › Status shows the
 missing ones)."""
 import hashlib
@@ -171,7 +172,7 @@ def fetch(langs: list[str], dest: Path, base_url: str = DEFAULT_URL, client: htt
                 out["present"].append(lang)
                 continue
             if pinned_only and lang not in PINNED:
-                out["failed"][lang] = "not in the list of checked languages"
+                out["failed"][lang] = "not in the list of checked languages (set DOCS_TESSDATA_URL to your own mirror to load it)"
                 continue
             def step(n: int, lang: str = lang) -> None:
                 if progress:
@@ -365,7 +366,8 @@ def main(argv: list[str]) -> int:
         print(f"tessdata: '{bad}' is not a Tesseract language name (e.g. fra, chi_sim); skipped")
     langs = [x for x in requested(raw) if x not in ("osd",)]
     try:
-        out = fetch(langs, target_dir(), base_url())
+        mirror = bool(os.environ.get("DOCS_TESSDATA_URL", "").strip())
+        out = fetch(langs, target_dir(), base_url(), pinned_only=not mirror)
     except (OSError, ValueError) as exc:
         print(f"tessdata: {exc}")
         return 0
