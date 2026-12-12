@@ -51,7 +51,7 @@ stehen in `decisions.md`.
 | Alles über Schnittstelle und MCP; Test, dass die Oberfläche nur Befehle nutzt | gebaut | Ausnahmen (Browser-Anmeldung, Datei-Streams, Einwurf-Port, statische Dateien) mit Grund in der README |
 | Gelerntes einsehbar und korrigierbar (Einstellungen › Gelerntes, „Warum dieser Vorschlag?“) | gebaut | in jeder Sicherung; Lerntests mit festen Schwellen in jedem Testlauf |
 | Auf ein Schreiben antworten (Entwurf mit Fragen) | gebaut | Absender, Bezüge, Bitte, Frist, Sprache aus dem Brief; Rückfragen; Entwurf in der Sprache des Briefs mit eigener Anschrift je Bereich; PDF (lateinische Schrift) oder Text für die Mail; als Antwort verknüpft abgelegt, mit Erinnerung; KI optional |
-| Erinnerungen für Entitäten: Feld „An“ | gebaut | Person, Bereich (alle mit Leserecht oder nur Schreibende), Gruppe; Voreinstellung: wer sie anlegt; beim Senden ausgewertet; auch in Abläufen und bei Vertragsfristen |
+| Erinnerungen für Entitäten: Feld „An“ | gebaut | Person, Bereich (alle mit Leserecht oder nur Schreibende), Gruppe; Voreinstellung: wer sie anlegt; beim Senden ausgewertet; auch in Abläufen |
 | Erinnerungen und Server-Texte in der Sprache der Person | gebaut | sonst `DOCS_LANGUAGE`; Fehlertexte nach Accept-Language (Englisch, Deutsch) |
 
 ## Betrieb und Sicherheit
