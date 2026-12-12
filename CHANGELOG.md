@@ -65,6 +65,18 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   get a locked page; new documents go to the space chosen under "Store new documents in".
 - **Paper:** archive serial numbers, boxes, labels, destroy dates. **Workflows** as a toolbox (when – if – then,
   buttons).
+- **Batch editing** (owner, 2026-12-12: „Ja, Stapelbearbeitung so bauen“): tick documents in the list (Shift for a
+  range, the keyboard too, or every match of the filter) and set or remove tags, type, correspondent, object, move
+  them, keep the paper longer, read them again or delete them, from a bar that also fits a phone. One command,
+  `document.batch`, for the app, REST and MCP: a preview first (count, changes per action, skipped documents and why,
+  what cannot be undone), then exactly the previewed documents, each through its single command and rights; large
+  batches run in the background with progress. Every change is in the history with the batch's id; "Undo" in the
+  message or "Undo batch" in a document's history puts back every document not changed since (from the trash too,
+  letters back into the shared inbox). "Apply to existing documents" on a workflow uses the same preview, run and
+  undo (no messages for old documents). For an agent a batch that deletes or moves is one proposal, shown on Tasks
+  with its count and documents and confirmed once. A batch teaches Docs as one decision: only its first document per
+  space teaches a tag, type or correspondent, and a recipient's way of writing counts once (one batch never makes it
+  sure).
 - **Text recognition:** Tesseract with German and English in the image; more languages loaded on demand
   (`DOCS_OCR_LANGS` at the start through the one-shot service `tessdata-fetch`, or Settings › Administration › Text
   recognition languages, also for the desktop app) from the official `tesseract-ocr/tessdata_fast` 4.1.0 with pinned

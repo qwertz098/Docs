@@ -50,6 +50,14 @@ matching rule, the name in the text or the learned words. Tap to take, tap again
 trash, Z undo; on the phone swipe right to file, left for later. There the document fills the card and the details
 float over it.
 
+**Many documents at once** – tick documents in the list (Shift for a range, or every match of the current filter) and
+change them together: tags, type, correspondent, object, move, keep the paper longer, read again, delete. Docs first
+shows what changes and what is skipped and why ("37 documents, 3 without the right to change them"), then changes
+exactly those, each through the same command and checks as one by one. Every change stays in the document's history,
+marked as part of the batch, and the whole batch is undone in one step; a workflow is applied to the documents already
+there the same way. A batch teaches Docs as one decision, and for an AI agent a batch that deletes or moves is one
+proposal for the whole group.
+
 | | |
 |---|---|
 | ![Views](docs/screenshots/documents.png) | ![A question in the search](docs/screenshots/question.png) |
@@ -602,6 +610,19 @@ and image features pinned off), which Codex enforces over every other setting. S
 what it would offer the model and warns where that cannot be confirmed (an adapter version Docs has not checked, a
 tool still offered, an own agent command).
 
+**Batches for agents.** `document.batch` (MCP tool `document_batch`) changes many documents with one call: by ids, by
+the filter `document.list` takes (resolved on the server, at most 5,000) or by a preview. `dry_run: true` answers the
+count, what each action changes, the skipped documents with their reason and what an undo cannot take back, and keeps
+the resolved documents for two hours; running its `preview_id` changes exactly those. Each document goes through its
+single command (`document.tag`, `document.update`, `document.move` or `shared_inbox.assign`, `document.reread`,
+`document.delete`) with the asking person's rights; retention only moves later. Up to 200 documents run in the
+request, more in the background in chunks of 100 (`document.batch_status`). `document.batch_undo` puts back the
+values before the batch on every document not changed since; `workflow.apply_existing` applies a workflow to the
+documents already there with the same preview, run and undo. For an agent a batch that deletes or moves – and an undo
+that moves back or changes a destroy date – becomes one proposal for the whole group; a person confirms it once in
+Tasks. Measured with 2,000 documents: the preview takes under a second; tagging runs about 6 ms per document on SQLite
+(12 s) and 26 ms on PostgreSQL (52 s) – the single command over HTTP takes 12 and 33 ms – and the undo 4 and 18 ms.
+
 **Skill for AI agents.** `skills/docs/` is an [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview)
 (`SKILL.md` with `name` and `description`, details in `references/`: tools, classification, objects and costs, bank
 files, currencies) that teaches an agent to work with Docs: rights and what becomes a proposal, search, classifying
@@ -960,6 +981,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `agent_relay.py` | the relay in the agent container (relay socket, MCP pass-through) |
 | `proposals.py` | proposals of agents, decided by a person |
 | `auditlog.py` | the hash-chained audit log |
+| `batch.py` | batch editing: `document.batch` with preview, run (in the background above 200 documents) and undo, `workflow.apply_existing` |
 | `integrity.py` | integrity runs: originals, log chain, backups |
 | `backup.py` | readable backup sets and restore |
 | `backup_plan.py` | scheduled backups and targets (folder, WebDAV, rclone) |
@@ -1011,6 +1033,7 @@ VITE_DEMO=1 npx vite build --outDir dist-demo      # demo without a server, data
 NODE_PATH=$(npm root -g) node e2e/share.e2e.mjs    # Android sharing end to end (Playwright; setup in the file's header)
 NODE_PATH=$(npm root -g) node e2e/objects.e2e.mjs  # objects, bank files as tables, payment code (same setup)
 NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 320 px, share dialog, back button
+NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, preview, run, undo, phone, workflow, agent proposal (AI_TOKEN)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```
