@@ -18,6 +18,7 @@ DATE_FORMATS = {"DD.MM.YYYY": "%d.%m.%Y", "DD.MM.YY": "%d.%m.%y", "DD/MM/YYYY": 
 ENCODINGS = ("auto", "utf-8", "cp1252", "latin-1", "utf-16")
 DELIMITERS = (";", ",", "\t", "|")
 DEBIT_MARKS = ["af", "d", "s", "db", "dbit", "debit", "soll", "lastschrift", "-"]
+MAX_AMOUNT = Decimal("1e12")  # as bankfiles.MAX_AMOUNT
 
 # Column names per field. A preset lists its own names first; every other preset's names are tried after them.
 _DE = {
@@ -101,7 +102,10 @@ def decode(data: bytes, encoding: str = "auto") -> tuple[str, str]:
 
 
 def _rows(text: str, delimiter: str) -> list[list[str]]:
-    return [[c.strip() for c in r] for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
+    try:
+        return [[c.strip() for c in r] for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
+    except csv.Error as exc:  # e.g. a field over the size limit (an unbalanced quote): not a table we can read
+        raise ValueError(f"CSV: not readable ({exc}).") from exc
 
 
 def _sniff_delimiter(text: str) -> str:
@@ -190,6 +194,8 @@ def amount(text: str, decimal: str) -> Decimal:
         v = Decimal(t)
     except InvalidOperation as exc:
         raise ValueError(f"“{text}” is not an amount.") from exc
+    if abs(v) >= MAX_AMOUNT:  # no account books that much: a number column taken for the amount
+        raise ValueError(f"“{text}” is not an amount.")
     return -v if neg else v
 
 
@@ -421,12 +427,12 @@ def _is_footer(r: list[str], idx: dict) -> bool:
 
 
 def detect(data: bytes) -> dict | None:
-    """A mapping that reads every row of the file, or None (then the person assigns the columns)."""
-    m = suggest(data)
-    header, _, _ = _table(data, m)
-    if not complete(m, header):
-        return None
+    """A mapping that reads every row of the file, or None (not a statement of a recognised layout)."""
     try:
+        m = suggest(data)
+        header, _, _ = _table(data, m)
+        if not complete(m, header):
+            return None
         parse(data, m)
     except ValueError:
         return None

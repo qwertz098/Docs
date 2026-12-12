@@ -87,3 +87,65 @@ def test_1_restore_names_rows_it_could_not_restore(client, tmp_path, monkeypatch
         res = importer.run(s, importer.DocsBackup(root), keep_ids=True)
     assert any(e.startswith("docs_object ") for e in res.errors), res.errors
     assert any(e.startswith("object_cost ") for e in res.errors), res.errors  # and what hangs on it
+
+
+# --- 3: a bank-looking file never stops a document from being stored -------------------------------------------
+
+CAMT = b'''<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt><Acct><Id><IBAN>DE89370400440532013000</IBAN></Id></Acct>
+<Ntry><Amt Ccy="EUR">%s</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2025-01-02</Dt></BookgDt></Ntry></Stmt></BkToCstmrStmt></Document>'''
+PAIN = b'''<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.03"><CstmrCdtTrfInitn><GrpHdr><CtrlSum>%s</CtrlSum></GrpHdr>
+<PmtInf><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><ReqdExctnDt>2025-03-01</ReqdExctnDt>
+<CdtTrfTxInf><Amt><InstdAmt Ccy="EUR">%s</InstdAmt></Amt><Cdtr><Nm>Stadtwerke</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>'''
+
+
+def _store(client, name: str, data: bytes, ctype: str = "application/octet-stream") -> dict:
+    r = client.post(f"{API}/documents/upload", files={"files": (name, data, ctype)})
+    assert r.status_code == 200, r.text
+    added = r.json()["added"]
+    assert len(added) == 1, r.json()
+    return client.get(f"{API}/documents/{added[0]['id']}").json()
+
+
+def test_3_amounts_that_are_no_amounts_are_not_read_as_a_statement(client):
+    for i, amt in enumerate((b"NaN", b"sNaN", b"Infinity", b"-Infinity", b"1E+999999", b"1E+20")):
+        d = _store(client, f"a{i}.xml", CAMT % amt + b"<!-- %d -->" % i, "application/xml")
+        assert d["doc_type"] is None and "_bank_file_note" in d["fields"], (amt, d["fields"])
+        r = client.get(f"{API}/documents/{d['id']}/bank-file")
+        assert r.status_code == 422, (amt, r.status_code, r.text)
+    ok = _store(client, "ok.xml", CAMT % b"12.50", "application/xml")
+    assert ok["doc_type"] == "statement" and ok["fields"]["total"] == -12.5
+
+
+def test_3_a_control_sum_that_is_no_amount_falls_back_to_the_sum(client):
+    d = _store(client, "p.xml", PAIN % (b"Infinity", b"40.00"), "application/xml")
+    assert d["doc_type"] == "payment_file" and d["fields"]["total"] == 40.0
+    d = _store(client, "q.xml", PAIN % (b"40.00", b"NaN"), "application/xml")
+    assert d["doc_type"] is None and "_bank_file_note" in d["fields"]
+
+
+def test_3_csv_with_a_huge_field_is_stored_as_an_ordinary_document(client):
+    d = _store(client, "notes.csv", b'name;text\nfoo;"' + b"x" * 200_000 + b"\nbar;baz\n", "text/csv")
+    assert d["doc_type"] is None
+    from app import bankcsv
+    assert bankcsv.detect(b"Buchungstag;Betrag\n01.02.2025;123456789012345,00\n") is None  # beyond any account
+
+
+def test_3_any_error_of_the_reader_leaves_a_note_and_the_document_is_stored(client, monkeypatch):
+    from app import sandbox
+
+    def broken(data, filename):
+        raise RecursionError("maximum recursion depth exceeded")
+    monkeypatch.setattr(sandbox, "bank_file", broken)
+    d = _store(client, "s.xml", CAMT % b"12.50", "application/xml")
+    assert d["doc_type"] is None and "recursion" in d["fields"]["_bank_file_note"]
+
+
+def test_3_reading_again_keeps_what_a_person_corrected(client):
+    d = _store(client, "k.xml", CAMT % b"12.50", "application/xml")
+    assert d["doc_type"] == "statement" and d["doc_date"] == "2025-01-02" and d["currency"] == "EUR"
+    assert client.patch(f"{API}/documents/{d['id']}", json={"doc_type": "letter", "doc_date": "2025-02-01", "currency": "CHF"}).status_code == 200
+    again = client.post(f"{API}/documents/{d['id']}/reread").json()
+    assert (again["doc_type"], again["doc_date"], again["currency"]) == ("letter", "2025-02-01", "CHF")
+    assert again["fields"]["total"] == -12.5  # the file's own values are read again

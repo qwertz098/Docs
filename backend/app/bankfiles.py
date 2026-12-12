@@ -9,6 +9,8 @@ amount, counterparty, purpose), read again from the stored file (`document.bank_
 Docs books nothing and matches nothing: accounts, bookings and payments belong to the ERP (decision of 2026-12-12).
 The files are read where every file from outside is read: in the sandbox when one is set up (sandbox.bank_file).
 """
+import csv
+import logging
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -19,13 +21,31 @@ from . import bankcsv, i18n
 from . import schemas as s
 from .commands import CommandError, Context, command
 
+log = logging.getLogger("docs.bankfiles")
 DOC_TYPE = {"statement": "statement", "payment": "payment_file"}
 FIELDS = ("bank_format", "account_iban", "period_from", "period_to", "execution_date", "total", "currency", "entries",
           "closing_balance", "closing_date")
 MAX_ROWS = 5000
+MAX_AMOUNT = Decimal("1e12")  # beyond what any account books (and what Numeric(14, 2) holds): not an amount
 
 
 # --- reading ----------------------------------------------------------------------------------------------------
+
+def amount_of(text: str) -> Decimal:
+    """An amount as written in a camt or pain file (`<Amt>12.50</Amt>`): a finite number below MAX_AMOUNT, else
+    ValueError ("NaN", "Infinity", "1E+999999" are not amounts)."""
+    try:
+        v = Decimal((text or "").strip())
+    except InvalidOperation as exc:
+        raise ValueError(f"no amount: {text}") from exc
+    return checked(v, text)
+
+
+def checked(v: Decimal, text: str = "") -> Decimal:
+    if not v.is_finite() or abs(v) >= MAX_AMOUNT:
+        raise ValueError(f"no amount: {text or v}")
+    return v
+
 
 def _dec(text: str) -> Decimal:
     t = text.strip().replace(" ", "").replace("€", "").replace("EUR", "")
@@ -39,7 +59,7 @@ def _dec(text: str) -> Decimal:
         v = Decimal(t)
     except InvalidOperation as exc:
         raise ValueError(f"no amount: {text}") from exc
-    return -v if neg else v
+    return checked(-v if neg else v, text)
 
 
 def _date(text: str) -> date | None:
@@ -89,7 +109,7 @@ def parse_camt(data: bytes) -> tuple[str | None, list[dict], tuple[date | None, 
             amt_el = _find(ntry, "Amt")
             if amt_el is None or not amt_el.text:
                 continue
-            amount = Decimal(amt_el.text.strip())
+            amount = amount_of(amt_el.text)
             if _text(ntry, "CdtDbtInd") == "DBIT":
                 amount = -amount
             if _text(ntry, "RvslInd") == "true":
@@ -146,7 +166,7 @@ def closing_balance(data: bytes, fmt: str) -> tuple[date, Decimal] | None:
                 amt_text = _text(bal, "Amt")
                 if not amt_text:
                     continue
-                amt = Decimal(amt_text)
+                amt = amount_of(amt_text)
                 if _text(bal, "CdtDbtInd") == "DBIT":
                     amt = -amt
                 when = _date(_text(bal, "Dt", "Dt") or _text(bal, "Dt", "DtTm") or "")
@@ -181,14 +201,14 @@ def parse_pain001(data: bytes) -> dict:
             if amt_el is None or not amt_el.text:
                 continue
             purpose = " ".join(e.text.strip() for e in tx.iter() if _local(e.tag) == "Ustrd" and e.text)
-            rows.append({"booking_date": when, "value_date": None, "amount": Decimal(amt_el.text.strip()),
+            rows.append({"booking_date": when, "value_date": None, "amount": amount_of(amt_el.text),
                          "currency": amt_el.get("Ccy", "EUR"), "name": _text(tx, "Cdtr", "Nm"),
                          "iban": _text(tx, "CdtrAcct", "Id", "IBAN"), "purpose": purpose or None,
                          "reference": _text(tx, "PmtId", "EndToEndId")})
     ctrl = _text(root, "CstmrCdtTrfInitn", "GrpHdr", "CtrlSum")
     try:
-        total = Decimal(ctrl) if ctrl else sum((r["amount"] for r in rows), Decimal(0))
-    except InvalidOperation:
+        total = amount_of(ctrl) if ctrl else sum((r["amount"] for r in rows), Decimal(0))
+    except ValueError:  # a control sum that is no amount: the sum of the transfers
         total = sum((r["amount"] for r in rows), Decimal(0))
     return {"account": acct, "holder": holder, "execution": execution, "rows": rows, "total": total}
 
@@ -254,25 +274,25 @@ def read(data: bytes, filename: str) -> dict | None:
             p = parse_pain001(data)
             acct, rows, total, holder, execution = p["account"], p["rows"], p["total"], p["holder"], p["execution"]
             kind = "payment"
+        if total is None:
+            total = sum((r["amount"] for r in rows), Decimal(0))
+        dates = sorted(r["booking_date"] for r in rows if r.get("booking_date"))
+        start = period[0] or (dates[0] if dates else None)
+        end = period[1] or (dates[-1] if dates else None)
+        currencies = Counter((r.get("currency") or "").upper() for r in rows if r.get("currency"))
+        from .iban import norm
+        return {"kind": kind, "format": fmt, "account_iban": norm(acct) or None, "holder": holder,
+                "currency": currencies.most_common(1)[0][0] if currencies else None,
+                "period_from": start.isoformat() if kind == "statement" and start else None,
+                "period_to": end.isoformat() if kind == "statement" and end else None,
+                "execution_date": execution.isoformat() if execution else None,
+                "total": _num(checked(total)), "count": len(rows),
+                "closing_balance": _num(bal[1]) if bal else None, "closing_date": bal[0].isoformat() if bal else None,
+                "rows": [_row(r) for r in rows[:MAX_ROWS]]}
     except ET.ParseError as exc:
         raise ValueError(f"not readable XML: {exc}") from exc
-    except (InvalidOperation, KeyError, TypeError) as exc:
+    except (ArithmeticError, KeyError, TypeError, csv.Error) as exc:
         raise ValueError(f"not readable: {exc}") from exc
-    if total is None:
-        total = sum((r["amount"] for r in rows), Decimal(0))
-    dates = sorted(r["booking_date"] for r in rows if r.get("booking_date"))
-    start = period[0] or (dates[0] if dates else None)
-    end = period[1] or (dates[-1] if dates else None)
-    currencies = Counter((r.get("currency") or "").upper() for r in rows if r.get("currency"))
-    from .iban import norm
-    return {"kind": kind, "format": fmt, "account_iban": norm(acct) or None, "holder": holder,
-            "currency": currencies.most_common(1)[0][0] if currencies else None,
-            "period_from": start.isoformat() if kind == "statement" and start else None,
-            "period_to": end.isoformat() if kind == "statement" and end else None,
-            "execution_date": execution.isoformat() if execution else None,
-            "total": _num(total), "count": len(rows),
-            "closing_balance": _num(bal[1]) if bal else None, "closing_date": bal[0].isoformat() if bal else None,
-            "rows": [_row(r) for r in rows[:MAX_ROWS]]}
 
 
 # --- with a document ---------------------------------------------------------------------------------------------
@@ -280,19 +300,24 @@ def read(data: bytes, filename: str) -> dict | None:
 def recognise(session, doc, data: bytes, filename: str) -> bool:
     """Called when a file is read (stored, read again): a bank file gets its document type and fields. True when it
     was one. Values read from such a file are exact, so they are set, not suggested; the rules' guesses from the raw
-    file (an "amount" or a "correspondent" from XML tags) are dropped."""
-    if sniff(data, filename) is None:
-        return False
-    from . import sandbox
+    file (an "amount" or a "correspondent" from XML tags) are dropped. A document type, date or currency the document
+    has already (a person corrected it) stays. Never stops a file from being stored: a file that cannot be read as a
+    bank file gets a note and stays an ordinary document (fifth review, 3)."""
     try:
+        if sniff(data, filename) is None:
+            return False
+        from . import sandbox
         info = sandbox.bank_file(data, filename)
-    except ValueError as exc:
-        doc.fields = {**(doc.fields or {}), "_bank_file_note": str(exc)[:300]}
+    except Exception as exc:  # noqa: BLE001  whatever the reader runs into, the document is stored
+        if not isinstance(exc, ValueError):
+            log.warning("bank file %s not readable: %s: %s", filename, type(exc).__name__, str(exc)[:200])
+        doc.fields = {**(doc.fields or {}), "_bank_file_note": f"{exc}"[:300] or type(exc).__name__}
         return False
     if not info:
         return False
     from .masterdata import _doc_type
-    doc.doc_type_id = _doc_type(session, DOC_TYPE[info["kind"]]).id
+    if doc.doc_type_id is None:
+        doc.doc_type_id = _doc_type(session, DOC_TYPE[info["kind"]]).id
     values = {"bank_format": info["format"], "account_iban": info["account_iban"], "period_from": info["period_from"],
               "period_to": info["period_to"], "execution_date": info["execution_date"], "total": info["total"],
               "currency": info["currency"], "entries": info["count"], "closing_balance": info["closing_balance"],
@@ -300,9 +325,9 @@ def recognise(session, doc, data: bytes, filename: str) -> bool:
     kept = {k: v for k, v in (doc.fields or {}).items() if k not in FIELDS and k != "_bank_file_note"}
     doc.fields = {**kept, **{k: v for k, v in values.items() if v is not None}}
     when = info["period_to"] or info["execution_date"]
-    if when:
+    if when and doc.doc_date is None:
         doc.doc_date = date.fromisoformat(when)
-    if info["currency"]:
+    if info["currency"] and not doc.currency:
         doc.currency = info["currency"]
     doc.suggestions = {k: v for k, v in (doc.suggestions or {}).items() if k in ("tags", "title", "_recipient", "_notes")}
     return True
