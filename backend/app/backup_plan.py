@@ -224,7 +224,7 @@ def _notify(session, error: str) -> None:
     from . import auth, notify
     admins = [u.id for u in session.scalars(select(auth.User).where(auth.User.is_admin.is_(True), auth.User.active.is_(True)))]
     try:
-        notify.send(session, admins, notify.Note(subject="Docs: the scheduled backup failed", lines=[error], url=notify.base_url() + "/settings"))
+        notify.send(session, admins, lambda lang: notify.Note(subject=notify.text("backup_failed", lang), lines=[error], url=notify.base_url() + "/settings", lang=lang))
     except Exception as exc:  # noqa: BLE001
         log.warning("backup notification: %s", exc)
 

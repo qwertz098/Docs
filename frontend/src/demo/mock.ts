@@ -20,7 +20,7 @@ const GROUPS: Doc[] = [{ id: 'g-acc', name: 'Buchhaltung', description: 'Rechnun
 const scanSettings = { inbox_visibility: 'admins', personal_folders: true, shared_inbox_space_id: 's-inbox', personal_root: '/consume/personal' }
 const inboxCfg: Doc = { domain: 'docs.example.com', require_sender: true, shared_addresses: ['eingang', 'inbox'], own: { 'u-me': ['kristian@example.org'] }, allowed: { 'u-me': ['@stadtwerke-hannover.de'] } }
 const tags: Tag[] = [
-  ['todo', 'status', '#A86400'], ['done', 'status', '#2E7D32'], ['important', 'status', '#C62828'], ['unpaid', 'status', '#C62828'], ['paid', 'status', '#1F6FD1'], ['tax', 'status', '#6A1B9A'],
+  ['todo', 'status', '#A86400'], ['done', 'status', '#2E7D32'], ['important', 'status', '#C62828'], ['unpaid', 'status', '#C62828'], ['paid', 'status', '#1F6FD1'], ['tax', 'status', '#6A1B9A'], ['reply', 'status', '#00838F'],
   ['Auto', 'Bereich', '#2E7D32', 'kfz fahrzeug kennzeichen'], ['Haus', 'Bereich', '#1F6FD1', 'strom miete grundsteuer garage'], ['Versicherung', 'Bereich', '#A86400', 'versicherung police beitrag'],
   ['Bank', 'Bereich', '#6A1B9A', 'kontoauszug girokonto'], ['Gesundheit', 'Bereich', '#C62828', 'arzt rezept krankenkasse'],
 ].map(([name, g, color, match]) => ({ id: uid(), name: name!, kind: g === 'status' ? 'status' : 'label', group: g === 'status' ? null : g!, color: color!, matching: match ? 'any' : 'auto', match: match ?? null }))
@@ -65,6 +65,9 @@ const held: Doc[] = [
   { id: 'q2', filename: 'Scan_0042.pdf', size: 2_310_400, reason: 'Sandbox did not answer in time', source: 'intake', created_at: '2026-12-11T07:51:00', user: 'Anna' },
 ]
 const notifications: Doc[] = [{ time: '2026-12-11T08:02:00', recipient: 'anna@example.org', subject: 'Confirm your identity', body: 'Hi Anna,\n\nthe code to register your new authenticator is: 492 118\n\nIt is valid for 5 minutes.' }]
+const reminders: Doc[] = []
+const letterheads: Record<string, Doc> = { 's-me': { name: 'Kristian Krause', street: 'Lindenweg 3', postal_code: '30159', city: 'Hannover', email: 'kristian@example.org' } }
+const links: { from: string; to: string }[] = []
 const pictures = new Map<string, string>()
 const blobs = new Map<string, Blob>()
 
@@ -176,6 +179,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   const b = (body ?? {}) as Doc
   let m: RegExpMatchArray | null
   if (path === '/me') return json({ ...ME, spaces: SPACES })
+  if (path === '/account/language') { Object.assign(ME, { lang: b.lang }); return json({ ...ME, spaces: SPACES }) }
   // --- sign-in, passwords, people, quarantine, sign-in messages (contract B, H, W5) ---
   if (path === '/auth/login') return new Response(null, { status: 204 })
   if (path === '/auth/logout') return json({ ok: true, redirect: location.href.split('#')[0] })
@@ -304,6 +308,64 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/paper' && method === 'GET') return json({ prefix: 'ASN', digits: 5, per_folder: 500, location: 'Ordner {n}', layout: 'avery-l4731', keep_years: 0, next_asn: 13, papers: 12, mode: 'year', box_year: 'Karton {year}', box_type: 'Karton {type}', rules: [], fallback: 'Sammelkarton',
     layouts: { 'avery-l4731': 'Avery L4731REV, 25,4 × 10 mm, 189 je Bogen', 'a4-70x37': '70 × 37 mm, 24 je Bogen' } })
   if (path === '/paper/boxes') return json({ items: [{ place: 'Karton 2025', papers: 7, first_asn: 1, last_asn: 7 }, { place: 'Karton 2026', papers: 5, first_asn: 8, last_asn: 12 }] })
+  // --- replies to a letter and reminders with "To" (the server's rules in short; no language model in the demo) ---
+  if (path === '/reminders/targets') return json({ me: 'u-me', people: USERS.map(u => ({ id: u.id, name: u.name })), spaces: SPACES.filter(s => s.kind !== 'inbox').map(s => ({ id: s.id, name: s.name, kind: s.kind })), groups: GROUPS.map(g => ({ id: g.id, name: g.name })) })
+  if (path === '/reminders' && method === 'GET') return json({ items: reminders.filter(r => !q.get('document_id') || r.document_id === q.get('document_id')) })
+  if (path === '/reminders' && method === 'POST') {
+    const d = docs.find(x => x.id === b.document_id)
+    const r = { id: b.id ?? uid(), document_id: b.document_id, document_title: d?.title ?? '', day: b.day, hour: b.hour ?? 8, message: b.message ?? '', to: b.to ?? [], to_labels: [], created_by: 'u-me', created_by_name: ME.name, sent_at: null, told: null }
+    reminders.push(r)
+    return json(r)
+  }
+  if ((m = path.match(/^\/reminders\/([^/]+)$/))) { reminders.splice(reminders.findIndex(r => r.id === m![1]), 1); return json({ ok: true }) }
+  if ((m = path.match(/^\/spaces\/([^/]+)\/letterhead$/))) {
+    if (method === 'POST') letterheads[m[1]] = { ...b }
+    return json({ id: m[1], name: '', street: '', postal_code: '', city: '', country: '', email: '', phone: '', signature: '', ...letterheads[m[1]], stored: !!letterheads[m[1]], may_edit: true })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/links$/))) {
+    const id = m[1], out = links.filter(l => l.from === id || l.to === id).map(l => { const o = docs.find(x => x.id === (l.from === id ? l.to : l.from))!; return { kind: l.from === id ? 'reply_to' : 'reply', id: o.id, title: o.title, doc_date: o.doc_date } })
+    return json({ items: out })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/reply(?:\/(prepare|draft|render))?$/))) {
+    const d = docs.find(x => x.id === m![1])!
+    const head = letterheads[d.space_id] ?? {}
+    const sender = [head.name || SPACES.find(s => s.id === d.space_id)?.name || ME.name, head.street, [head.postal_code, head.city].filter(Boolean).join(' '), head.country].filter(Boolean)
+    const text = String(d.text ?? '')
+    if (m[2] === 'prepare') {
+      const inv = text.match(/Rechnung\s*(?:Nr\.?)?\s*([A-Z]{2}-?\d+)/)
+      return json({ language: 'de', recipient: [d.correspondent].filter(Boolean), references: inv ? { invoice_number: inv[1] } : {}, letter_date: d.doc_date, request: text.split('\n').find(l => /bitte|zahlbar|fällig/i.test(l)) ?? '',
+        deadline: d.due_date, questions: [{ key: 'stance', kind: 'choice', options: ['agree', 'object', 'partly', 'ack'] }, { key: 'reason', kind: 'text', options: [], when: { stance: ['object', 'partly'] } },
+          { key: 'date', kind: 'date', options: [], optional: true }, { key: 'note', kind: 'text', options: [], optional: true }, { key: 'confirm_receipt', kind: 'bool', options: [], optional: true }],
+        sender, own_address_missing: !letterheads[d.space_id], space_id: d.space_id, ai: 'off', ai_model: '', ai_note: null })
+    }
+    const deDate = (s?: string | null) => (s ? s.split('-').reverse().join('.') : '')
+    if (m[2] === 'draft') {
+      const a = (b.answers ?? {}) as Doc
+      const stance: Record<string, string> = { agree: 'Hiermit bestätige ich Ihnen mein Einverständnis.', object: 'Hiermit widerspreche ich Ihrem Schreiben.', partly: 'Ihrem Anliegen stimme ich nur teilweise zu.', ack: 'Ich habe Ihr Schreiben zur Kenntnis genommen.' }
+      const body = [b.letter_date ? `vielen Dank für Ihr Schreiben vom ${deDate(b.letter_date)}.` : 'vielen Dank für Ihr Schreiben.', (stance[a.stance] ?? '') + (a.reason && ['object', 'partly'].includes(a.stance) ? `\nBegründung: ${a.reason}` : ''),
+        a.date ? `Als Termin schlage ich den ${deDate(a.date)} vor.` : '', a.note ?? '', a.confirm_receipt ? 'Bitte bestätigen Sie mir den Eingang dieses Schreibens.' : ''].filter(Boolean).join('\n\n')
+      const refs = Object.entries((b.references ?? {}) as Record<string, string>).filter(([, v]) => v).map(([k, v]) => `${({ customer_number: 'Kundennummer', invoice_number: 'Rechnungsnummer', contract_number: 'Vertragsnummer', file_reference: 'Ihr Zeichen' } as Record<string, string>)[k]}: ${v}`).join(' · ')
+      const dr = { language: b.language ?? 'de', sender, recipient: b.recipient ?? [], place_date: [head.city, deDate(new Date().toISOString().slice(0, 10))].filter(Boolean).join(', '),
+        subject: b.letter_date ? `Ihr Schreiben vom ${deDate(b.letter_date)}` : 'Ihr Schreiben', references: refs, salutation: 'Sehr geehrte Damen und Herren,', body, closing: 'Mit freundlichen Grüßen', signature: head.signature || sender[0] }
+      return json({ ...dr, ai: 'off', ai_model: '', ai_note: null, text: '', mail_subject: dr.subject, mail_body: body, pdf_ok: true })
+    }
+    const dr = b.draft as Doc
+    if (m[2] === 'render') {
+      const { PDFDocument, StandardFonts } = await import('pdf-lib')
+      const pdf = await PDFDocument.create(), page = pdf.addPage([595.28, 841.89]), font = await pdf.embedFont(StandardFonts.Helvetica)
+      let y = 800
+      for (const line of [...dr.sender, '', ...dr.recipient, '', dr.place_date, '', dr.subject, dr.references, '', dr.salutation, '', ...String(dr.body).split('\n'), '', dr.closing, '', dr.signature]) { page.drawText(String(line ?? ''), { x: 70, y, size: 10.5, font }); y -= 15 }
+      const bytes = await pdf.save()
+      let bin = ''
+      bytes.forEach(c => { bin += String.fromCharCode(c) })
+      return json({ filename: `Antwort ${d.title}.pdf`, pdf_base64: btoa(bin), text: '', mail_subject: dr.subject, mail_body: dr.body })
+    }
+    const nd = sample(`Antwort: ${d.title}`, d.correspondent ?? '', String(dr.body), { space: d.space_id, type: 'letter', date: new Date().toISOString().slice(0, 10), tags: ['reply'], source: 'reply', fields: { _reply_draft: dr } })
+    docs.unshift(nd)
+    links.push({ from: nd.id, to: d.id })
+    if (b.remind_on) reminders.push({ id: uid(), document_id: nd.id, document_title: nd.title, day: b.remind_on, hour: 8, message: b.remind_message ?? '', to: b.remind_to ?? [], to_labels: [], created_by: 'u-me', created_by_name: ME.name, sent_at: null, told: null })
+    return json(nd)
+  }
   if ((m = path.match(/^\/documents\/([^/]+)\/payment$/))) {
     const d = docs.find(x => x.id === m![1])
     return json({ data: { name: d?.correspondent ?? '', iban: 'DE02120300000000202051', amount: d?.amount ?? null, currency: d?.currency ?? 'EUR', purpose: d?.title ?? '', address: {}, girocode: (d?.currency ?? 'EUR') === 'EUR', qrbill: false,

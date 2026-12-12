@@ -2,8 +2,10 @@
 // Shared workflows (no space) are changed by administrators only when more than one person uses Docs; new workflows
 // that are not saved yet stay while another one is saved.
 import { useState } from 'react'
-import { api, type Action, type Cond, type Workflow } from '../api'
+import { api, type Action, type Cond, type Target, type Targets, type Workflow } from '../api'
 import { Load } from '../components/Load'
+import { RecipientsField } from '../components/Recipients'
+import { useTargets } from '../lib/recipients'
 import { wfName } from '../lib/docs'
 import { useBusy, useLoad } from '../lib/hooks'
 import { canEditShared, useMe } from '../lib/session'
@@ -51,11 +53,13 @@ function TriggerEditor({ tr, set }: { tr: Record<string, unknown>; set: (x: Reco
   )
 }
 
-function ActionEditor({ a, set, remove }: { a: Action; set: (x: Action) => void; remove: () => void }) {
+// Who a notify step reaches: its "to"; without one the person who made the workflow, and for workflows nobody made
+// (the templates) the people who may write in the document's space.
+function ActionEditor({ a, set, remove, targets, made }: { a: Action; set: (x: Action) => void; remove: () => void; targets?: Targets; made: boolean }) {
   const list = (k: string) => (Array.isArray(a[k]) ? (a[k] as string[]) : [])
   return (
     <div className="row" style={{ paddingLeft: 68 }}>
-      {sel(a.type, ACTIONS.map(x => [x, t(`act_${x}` as Key)]), v => set({ type: v }), t('then'), 190)}
+      {sel(a.type, ACTIONS.map(x => [x, t(`act_${x}` as Key)]), v => set({ type: v, ...(v === 'notify' && targets ? { to: [{ type: 'person', id: targets.me }] } : {}) }), t('then'), 190)}
       {(a.type === 'add_tags' || a.type === 'remove_tags') && <input className="field grow" style={{ minWidth: 160 }} value={list('tags').join(', ')} placeholder={t('wfTagsExample')}
         onChange={e => set({ ...a, tags: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} aria-label={t('tags')} />}
       {a.type === 'set_field' && <>
@@ -72,6 +76,10 @@ function ActionEditor({ a, set, remove }: { a: Action; set: (x: Action) => void;
           ))}
           {list('channels').length === 0 && <span className="muted">({t('allChannels')})</span>}
         </span>
+        <div style={{ flexBasis: '100%', order: 1 }}>
+          <RecipientsField value={(a.to as Target[] | undefined) ?? []} onChange={to => set({ ...a, to })} targets={targets} docSpace
+            emptyLabel={made ? t('rmCreator') : t('rmDocSpaceWrite')} />
+        </div>
       </>}
       {a.type === 'log' && <input className="field grow" value={String(a.text ?? '')} onChange={e => set({ ...a, text: e.target.value })} aria-label={t('note')} />}
       <button type="button" className="btn ghost" aria-label={`${t('remove')}: ${t(`act_${a.type}` as Key)}`} onClick={remove}>×</button>
@@ -79,7 +87,7 @@ function ActionEditor({ a, set, remove }: { a: Action; set: (x: Action) => void;
   )
 }
 
-function WorkflowCard({ wf, onSaved, edit, onDiscard }: { wf: Workflow; onSaved: (saved: Workflow) => void; edit: boolean; onDiscard?: () => void }) {
+function WorkflowCard({ wf, onSaved, edit, onDiscard, targets }: { wf: Workflow; onSaved: (saved: Workflow) => void; edit: boolean; onDiscard?: () => void; targets?: Targets }) {
   const [w, setW] = useState(wf)
   const [busy, run] = useBusy()
   const dirty = JSON.stringify(w) !== JSON.stringify(wf) || !wf.id
@@ -108,7 +116,7 @@ function WorkflowCard({ wf, onSaved, edit, onDiscard }: { wf: Workflow; onSaved:
           <button type="button" className="btn ghost" aria-label={`${t('remove')}: ${t('andIf')} ${i + 1}`} onClick={() => setCond(i, null)}>×</button>
         </div>
       ))}
-      {w.actions.map((a, i) => <ActionEditor key={i} a={a} set={x => setAct(i, x)} remove={() => setAct(i, null)} />)}
+      {w.actions.map((a, i) => <ActionEditor key={i} a={a} set={x => setAct(i, x)} remove={() => setAct(i, null)} targets={targets} made={!w.id || !!w.created_by} />)}
       {edit && <div className="row" style={{ paddingLeft: 68 }}>
         <button type="button" className="btn ghost" onClick={() => setW({ ...w, conditions: [...w.conditions, { field: 'tag', op: 'has', value: '' }] })}>{t('addCondition')}</button>
         <button type="button" className="btn ghost" onClick={() => setW({ ...w, actions: [...w.actions, { type: 'add_tags', tags: [] }] })}>{t('addAction')}</button>
@@ -122,6 +130,7 @@ export function WorkflowsPage() {
   const me = useMe()
   const admin = canEditShared(me)
   const state = useLoad(async () => (await api.workflows()).items, [])
+  const targets = useTargets()
   // New workflows that are not saved yet live apart from the loaded list, so saving another one keeps them.
   const [drafts, setDrafts] = useState<{ key: string; wf: Workflow }[]>([])
   const mayEdit = (w: Workflow) => admin || !!w.space_id
@@ -130,8 +139,8 @@ export function WorkflowsPage() {
       <p className="small muted" style={{ margin: 0 }}>{t('workflowsHint')}</p>
       {!admin && <p className="small note" role="note" style={{ margin: 0 }}>{t('sharedAdminOnly')}</p>}
       <datalist id="wf-fields">{SET_FIELDS.map(f => <option key={f} value={f} />)}</datalist>
-      <Load state={state}>{items => items.filter(w => !w.id || !hidden.has(w.id)).map(w => <WorkflowCard key={w.id + JSON.stringify(w)} wf={w} edit={mayEdit(w)} onSaved={state.reload} />)}</Load>
-      {drafts.map(d => <WorkflowCard key={d.key} wf={d.wf} edit onSaved={() => { setDrafts(x => x.filter(y => y.key !== d.key)); state.reload() }} onDiscard={() => setDrafts(x => x.filter(y => y.key !== d.key))} />)}
+      <Load state={state}>{items => items.filter(w => !w.id || !hidden.has(w.id)).map(w => <WorkflowCard key={w.id + JSON.stringify(w)} wf={w} edit={mayEdit(w)} onSaved={state.reload} targets={targets.data} />)}</Load>
+      {drafts.map(d => <WorkflowCard key={d.key} wf={d.wf} edit targets={targets.data} onSaved={() => { setDrafts(x => x.filter(y => y.key !== d.key)); state.reload() }} onDiscard={() => setDrafts(x => x.filter(y => y.key !== d.key))} />)}
       {admin && <div className="row">
         <button className="btn" onClick={() => setDrafts([...drafts, { key: crypto.randomUUID(), wf: { name: t('newWorkflow'), enabled: true, position: (state.data?.length ?? 0) + drafts.length, trigger: { type: 'filed' }, conditions: [], actions: [] } }])}>+ {t('newWorkflow')}</button>
       </div>}

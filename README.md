@@ -62,7 +62,13 @@ accounts, bookings and contracts in their own currency; GiroCode for euro and th
 also read from a scanned invoice; IBAN check for all IBAN countries with a built-in bank directory (the Bundesbank
 file is optional); the tax views follow the country's tax year (UK from 6 April, Australia from 1 July …).
 
-Also: reminders by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook; paper originals by archive
+**Reply to a letter** – Docs reads the sender's address, the references (customer, invoice and contract number, file
+reference, date), what the letter asks for and its deadline, asks what it cannot know (agree or object? which date?)
+and writes the reply in the letter's language with your own address: editable, as a new PDF or as text for a mail,
+filed next to the letter with a reminder for the deadline. With an AI if one is set up, else from templates.
+
+Also: reminders by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook – to a person, everyone (or only
+the writers) of a space, or a group, worked out when they are sent; paper originals by archive
 serial number (ASN) with boxes and labels; people and spaces (personal, household, company) shared to read or write,
 also through **groups**; a **shared inbox** for a central scanner that hands each letter to the person or entity in its
 address (unsure ones wait for an administrator) and personal drop folders; help in every language; every function as a
@@ -335,11 +341,12 @@ stay bit for bit; what is already there is skipped, so a second run only adds wh
 
 ## AI
 
-Every job – suggestions, questions, text recognition, semantic search – can use its own service: local models in the
+Every job – suggestions, questions, replies to letters, text recognition, semantic search – can use its own service: local models in the
 stack (`ai`, `ocr-ai`: llama.cpp with Qwen3.5 4B, Qwen3-Embedding, OvisOCR2), Ollama, Claude, OpenAI, Mistral,
 Gemini, OpenRouter, your own OpenAI-compatible service, or a **coding agent with your subscription** (Claude Code,
 Codex, OpenCode over ACP, signed in right in Settings › AI). Services outside your network only run after you confirm
-that document contents go there. Without AI, rules and learned matching still suggest tags.
+that document contents go there; a reply to a letter asks again for each letter, and your own address never goes to a
+model. Without AI, rules and learned matching still suggest tags, and replies come from templates.
 
 The agent runs in its own container (profile `agent`, image tag suffix `-agent`): no `/data`, no database, no `.env`
 and no network to Docs, only its home volume with the agents' logins and the way to its provider. Docs asks a small
@@ -387,6 +394,7 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 | `DOCS_DATABASE_URL` | SQLite | `postgresql://docs:…@db:5432/docs` |
 | `DOCS_OCR` / `DOCS_OCR_URL` | `auto` | Tesseract, AI reader, or off |
 | `DOCS_LLM_URL` / `DOCS_EMBED_URL` | – | language model and embeddings |
+| `DOCS_ASK_URL` / `DOCS_REPLY_URL` (`_MODEL`, `_PROTOCOL`, `_API_KEY`, `_EXTERNAL_OK`) | – | own model for questions / replies to letters (else the one of `DOCS_LLM_URL`) |
 | `DOCS_SANDBOX_URL` / `DOCS_SANDBOX_TOKEN` | – | check every file from outside in the sandbox |
 | `DOCS_INBOX_TOKEN` / `DOCS_INBOX_DOMAIN` / `DOCS_INTAKE_URL` | – | intake port and mail receiver |
 | `DOCS_BACKUP_PATH` / `DOCS_CONSUME_DIR` | `./backups` / `./consume` | host folders, writable for uid 10001 |
@@ -395,12 +403,13 @@ Everything is in [`.env.example`](.env.example) with comments. The most used:
 | `DOCS_TRUSTED_PROXIES` | Caddy and NPM of this stack | only for a reverse proxy outside the stack |
 | `DOCS_PROXY_NET` / `DOCS_EDGE_NET` | `172.30.249` / `172.30.250` | the proxies' fixed networks, if those ranges are taken |
 | `DOCS_PUBLIC_URL` | – | the address people use (links in reminders) |
+| `DOCS_LANGUAGE` | `en` | language of reminders for people who have not chosen one in the app |
 
 ## Development
 
 ```sh
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-.venv/bin/python -m pytest -q                      # 176 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL)
+.venv/bin/python -m pytest -q                      # 183 tests (DOCS_TEST_DATABASE_URL=postgresql://… for PostgreSQL)
 ruff check app tests && .venv/bin/python -m mypy   # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
 cd frontend && npm ci && npm run dev               # http://localhost:5173, proxies /api to :8765

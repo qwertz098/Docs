@@ -80,6 +80,10 @@ BY_CODE = {
     "personal_folder": "Dieser Ordner liegt in den persönlichen Einwurf-Ordnern; die legt Docs selbst ab.",
     "inbox_space": "Konten und Verträge können nicht im gemeinsamen Eingang liegen.",
     "agent_down": "Der Agent-Container antwortet nicht. Mit dem Compose-Profil agent starten.",
+    "reply_empty": "Die Antwort hat keinen Text.",
+    "bad_target": "Unbekannter Empfänger im Feld „An“.",
+    "remind_cannot_read": "Diese Person darf das Dokument nicht lesen.",
+    "remind_group": "Nur Mitglieder einer Gruppe (oder Administratoren) erinnern diese Gruppe.",
 }
 BY_TEXT = [
     (r"Please sign in\.", "Bitte anmelden."),

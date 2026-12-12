@@ -28,7 +28,7 @@ export type Mailbox = {
 export type Named = { id: string; name: string; code?: string | null; match?: string | null; matching: string; count?: number | null }
 export type Cond = { field: string; op: string; value?: unknown }
 export type Action = { type: string; [k: string]: unknown }
-export type Workflow = { id?: string; name: string; enabled: boolean; position: number; trigger: Record<string, unknown>; conditions: Cond[]; actions: Action[]; space_id?: string | null }
+export type Workflow = { id?: string; name: string; enabled: boolean; position: number; trigger: Record<string, unknown>; conditions: Cond[]; actions: Action[]; space_id?: string | null; created_by?: string | null }
 export type Channel = { id: string; kind: string; name: string; config: Record<string, unknown>; minimal: boolean; enabled: boolean; external: boolean }
 export type Held = { id: string; filename: string; size: number; reason: string; source: string; created_at: string; user?: string | null }
 export type User = { id: string; name: string; login: string; email?: string | null; is_admin: boolean; active: boolean; has_password: boolean; must_change_password?: boolean }
@@ -37,6 +37,18 @@ export type Group = { id: string; name: string; description?: string | null; syn
 /** Where a shared-inbox document should go: from the address block of the letter, or set by hand. */
 export type Recipient = { space_id: string | null; name: string | null; kind: string | null; score: number; sure: boolean; held?: boolean; candidates: { space_id: string; name: string; kind: string; score: number }[] }
 export type ScanSettings = { inbox_visibility: 'admins' | 'all'; personal_folders: boolean; shared_inbox_space_id?: string | null; personal_root?: string }
+/** Whom a reminder or a workflow's notify step reaches ("To"); empty: the person who set it. */
+export type Target = { type: 'person' | 'space' | 'group' | 'doc_space'; id?: string; who?: 'read' | 'write' }
+export type Targets = { me: string; people: { id: string; name: string }[]; spaces: { id: string; name: string; kind: string }[]; groups: { id: string; name: string }[] }
+export type Reminder = { id: string; document_id: string; document_title: string; day: string; hour: number; message: string; to: Target[]; to_labels: string[]; created_by?: string | null; created_by_name?: string | null; sent_at?: string | null; told?: number | null }
+/** What Docs read in a letter for a reply. */
+export type Letter = { language: string; recipient: string[]; references: Record<string, string>; letter_date?: string | null; request: string; deadline?: string | null }
+export type ReplyQuestion = { key: string; kind: 'choice' | 'date' | 'text' | 'bool'; text?: string | null; options: string[]; when?: Record<string, string[]> | null; optional?: boolean }
+export type ReplyAi = 'off' | 'not_confirmed' | 'confirm' | 'used' | 'error'
+export type ReplyPrep = Letter & { questions: ReplyQuestion[]; sender: string[]; own_address_missing: boolean; space_id?: string | null; ai: ReplyAi; ai_model: string; ai_note?: string | null }
+export type Draft = { language: string; sender: string[]; recipient: string[]; place_date: string; subject: string; references: string; salutation: string; body: string; closing: string; signature: string }
+export type DraftOut = Draft & { ai: ReplyAi; ai_model: string; ai_note?: string | null; text: string; mail_subject: string; mail_body: string; pdf_ok: boolean }
+export type Letterhead = { id: string; name: string; street: string; postal_code: string; city: string; country: string; email: string; phone: string; signature: string; stored: boolean; may_edit: boolean }
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
 
 export const api = {
@@ -107,6 +119,17 @@ export const api = {
   assign: (id: string, space_id: string) => http.post<{ id: string; space_id: string; learned: string[] }>(`/shared-inbox/${id}/assign`, { space_id }),
   sendBack: (id: string) => http.post<{ id: string; space_id: string }>(`/shared-inbox/${id}/return`),
   saveSenders: (b: { user_id?: string; own: string[]; allowed: string[] }) => http.post<{ user_id: string; own: string[]; allowed: string[] }>('/inbox/senders', b),
+  reminders: (q: { document_id?: string; open?: boolean }) => http.get<{ items: Reminder[] }>('/reminders', q),
+  saveReminder: (b: { id?: string; document_id: string; day: string; hour?: number; message?: string; to: Target[] }) => http.post<Reminder>('/reminders', b),
+  deleteReminder: (id: string) => http.del(`/reminders/${id}`),
+  reminderTargets: (space_id?: string | null) => http.get<Targets>('/reminders/targets', space_id ? { space_id } : {}),
+  links: (id: string) => http.get<{ items: { kind: 'reply' | 'reply_to'; id: string; title: string; doc_date?: string | null }[] }>(`/documents/${id}/links`),
+  replyPrepare: (id: string, b: { use_ai?: boolean; allow_external?: boolean; ui_lang?: string }) => http.post<ReplyPrep>(`/documents/${id}/reply/prepare`, b),
+  replyDraft: (id: string, b: Letter & { answers: Record<string, unknown>; use_ai?: boolean; allow_external?: boolean }) => http.post<DraftOut>(`/documents/${id}/reply/draft`, b),
+  replyRender: (id: string, draft: Draft) => http.post<{ filename: string; pdf_base64?: string | null; text: string; mail_subject: string; mail_body: string }>(`/documents/${id}/reply/render`, { draft }),
+  replySave: (id: string, b: { draft: Draft; title?: string; remind_on?: string | null; remind_hour?: number; remind_message?: string; remind_to?: Target[] }) => http.post<DocDetail>(`/documents/${id}/reply`, b),
+  letterhead: (space: string) => http.get<Letterhead>(`/spaces/${space}/letterhead`),
+  saveLetterhead: (b: Omit<Letterhead, 'stored' | 'may_edit'>) => http.post<Letterhead>(`/spaces/${b.id}/letterhead`, b),
   changePassword: (current: string, next: string) => http.post('/account/password', { current, new: next }),
   upload(files: File[]) {
     const form = new FormData()

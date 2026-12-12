@@ -12,6 +12,7 @@ from starlette.datastructures import Headers
 
 from . import __version__, agent, ai, api, auditlog, authelia, banking, contracts, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, mail, masterdata, mcp_server, net, notify, paper, proposals, quarantine, questions, region, routing, sources, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
+from . import reminders, reply  # noqa: F401  (replies to letters; reminders with "to")
 from .commands import CommandError, Context
 from .config import settings
 
@@ -66,6 +67,7 @@ def _sources(session) -> None:
 JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", routing.run_personal), ("trash", documents.purge_trash), ("sessions", auth.purge_sessions),
         ("workflows", workflows.daily), ("contracts", contracts.daily), ("backup", backup_plan.scheduled),
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
+JOBS += [("reminders", reminders.due)]
 
 
 async def _jobs():

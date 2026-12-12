@@ -9,8 +9,10 @@ A workflow = trigger + conditions + actions, stored as data and edited by people
 - conditions (all must hold): field + operator + value; fields: doc_type, tag, correspondent, amount, text, space_id,
   source, status, due_date, any own field `fields.<name>`; operators: is, is_not, has, has_not, contains, gt, lt, set, unset
 - actions: add_tags, remove_tags, set_field (value: a literal, `today`, `today+N`, `suggestion`), notify (a task tag plus a
-  message to the channels of the people who may write in the space: mail, push, Telegram, WhatsApp, ntfy, webhook, see
-  notify.py; with links to the button workflows that match the document), log
+  message to the channels of the people in its "to" field (reminders.py: a person, the people of a space, a group;
+  default the creator of the workflow; workflows without a creator: the people who may write in the document's space)
+  over mail, push, Telegram, WhatsApp, ntfy, webhook, see notify.py; with links to the button workflows that match the
+  document), log
 
 Documents owned by an ERP are skipped: the ERP runs its own processes. "Invoice to pay" ships as a template of three
 workflows (recognise, remind, paid button) that people change, switch off or delete.
@@ -21,7 +23,7 @@ import smtplib
 import uuid
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from sqlalchemy import JSON, Boolean, Integer, String, select
 from sqlalchemy.orm import Mapped, mapped_column
@@ -51,6 +53,7 @@ class Workflow(Base):
     conditions: Mapped[list] = mapped_column(JSON, default=list)  # [{"field", "op", "value"}]
     actions: Mapped[list] = mapped_column(JSON, default=list)  # [{"type", ...}]
     space_id: Mapped[str | None] = mapped_column(String(36))  # None = all spaces
+    created_by: Mapped[str | None] = mapped_column(String(36))  # who made it: notify steps without "to" remind this person
 
 
 def _env(name: str, default: str = "") -> str:
@@ -261,22 +264,28 @@ def buttons_for(session, d: m.Document) -> list[Workflow]:
             if (wf.trigger or {}).get("type") == "button" and matches(wf, d)]
 
 
-def _note(session, wf: Workflow, a: dict, docs: list[m.Document]) -> "Note":
+def _note(session, wf: Workflow, a: dict, docs: list[m.Document]) -> "Callable[[str], Note]":
+    """The message of a notify step, made for each recipient's language (names and messages of the shipped workflows
+    are translated; what a person wrote stays as written)."""
     from . import notify
     base = notify.base_url()
-    lines = []
-    for d in docs[:20]:
-        amount = f", {float(d.amount):.2f} {d.currency or 'EUR'}".replace(".", ",") if d.amount is not None else ""
-        due = f", fällig {d.due_date:%d.%m.%Y}" if d.due_date else ""
-        lines.append(f"- {d.title}{amount}{due}")
-    if len(docs) > 20:
-        lines.append(f"… und {len(docs) - 20} weitere")
-    if a.get("message"):
-        lines.insert(0, a["message"])
     one = docs[0] if len(docs) == 1 else None
     buttons = [(b.name, f"{base}/act/{action_token(one.id, b.id)}") for b in buttons_for(session, one)] if one else []
-    return notify.Note(subject=a.get("subject") or wf.name, lines=lines, count=len(docs), buttons=buttons,
-                       url=f"{base}/documents/{one.id}" if one else f"{base}/{a.get('open', 'stack')}")
+
+    def make(lang: str) -> "Note":
+        lines = []
+        for d in docs[:20]:
+            amount = f", {notify.fmt_amount(float(d.amount), d.currency, lang)}" if d.amount is not None else ""
+            due = ", " + notify.text("due", lang, notify.fmt_date(d.due_date, lang)) if d.due_date else ""
+            lines.append(f"- {d.title}{amount}{due}")
+        if len(docs) > 20:
+            lines.append(notify.text("more", lang, len(docs) - 20))
+        if a.get("message"):
+            lines.insert(0, notify.shipped(a["message"], lang))
+        return notify.Note(subject=a.get("subject") or notify.shipped(wf.name, lang), lines=lines, count=len(docs),
+                           buttons=[(notify.shipped(label, lang), link) for label, link in buttons],
+                           url=f"{base}/documents/{one.id}" if one else f"{base}/{a.get('open', 'stack')}", lang=lang)
+    return make
 
 
 def notify(ctx: Context, wf: Workflow, d: m.Document, a: dict) -> str:
@@ -284,21 +293,31 @@ def notify(ctx: Context, wf: Workflow, d: m.Document, a: dict) -> str:
     from .documents import tag_document
     if a.get("task_tag", "todo"):
         tag_document(ctx, s.TagChangeIn(id=d.id, add=[a.get("task_tag", "todo")], source="rule"))
-    out = nt.send(ctx.session, nt.recipients(ctx.session, d.space_id), _note(ctx.session, wf, a, [d]), a.get("channels") or None)
+    out = nt.send(ctx.session, _people(ctx.session, wf, a, d), _note(ctx.session, wf, a, [d]), a.get("channels") or None)
     return "; ".join(out) or "task only"
 
 
-def digest(session, wf: Workflow, docs: list[m.Document]) -> list[str]:
-    """Schedule trigger: one message per person over all matching documents they may write."""
+def _people(session, wf: Workflow, a: dict, d: m.Document) -> list[str]:
+    """Whom a notify step tells about one document: its "to" targets, expanded now, each person once and only people
+    who may read the document. Steps from before the field on workflows nobody created: the space's writers as before."""
     from . import notify as nt
-    per: dict[str, list[m.Document]] = {}
-    for d in docs:
-        for uid in nt.recipients(session, d.space_id):
-            per.setdefault(uid, []).append(d)
+    from .reminders import resolve
+    if not a.get("to") and not wf.created_by:
+        return nt.recipients(session, d.space_id)
+    return resolve(session, a.get("to"), wf.created_by, d.space_id)
+
+
+def digest(session, wf: Workflow, docs: list[m.Document]) -> list[str]:
+    """Schedule trigger: one message per person (per notify step) over all matching documents they are told about."""
+    from . import notify as nt
     out = []
     for a in wf.actions or []:
         if a.get("type") != "notify":
             continue
+        per: dict[str, list[m.Document]] = {}
+        for d in docs:
+            for uid in _people(session, wf, a, d):
+                per.setdefault(uid, []).append(d)
         for uid, mine in per.items():
             out += nt.send(session, [uid], _note(session, wf, a, mine), a.get("channels") or None)
     return out
@@ -380,12 +399,13 @@ class WorkflowIn(s.BaseModel):
     position: int = 0
     trigger: dict = s.Field(description='{"type": "added|filed|tagged|date|schedule|button", "tag": "for tagged", "field": "due_date", "days": 3, "hour": 8, "every": "daily|weekly|monthly", "weekday": 1, "day": 1}')
     conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ...}]')
-    actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "...", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "..."}, {"type": "log", "text": "..."}]')
+    actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "...", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "...", "to": [{"type": "person", "id"}, {"type": "space", "id", "who": "read|write"}, {"type": "doc_space", "who": "read|write"}, {"type": "group", "id"}] (empty: the creator of the workflow)}, {"type": "log", "text": "..."}]')
     space_id: str | None = None
 
 
 class WorkflowOut(WorkflowIn):
     id: str
+    created_by: str | None = None
 
 
 class WorkflowList(s.BaseModel):
@@ -403,7 +423,7 @@ class ButtonList(s.BaseModel):
 
 def _out(w: Workflow) -> WorkflowOut:
     return WorkflowOut(id=w.id, name=w.name, enabled=w.enabled, position=w.position, trigger=w.trigger or {}, conditions=w.conditions or [],
-                       actions=w.actions or [], space_id=w.space_id)
+                       actions=w.actions or [], space_id=w.space_id, created_by=w.created_by)
 
 
 def _check(p: WorkflowIn) -> None:
@@ -450,8 +470,16 @@ def save_workflow(ctx: Context, p: WorkflowIn) -> WorkflowOut:
     if p.id:
         _may_edit(ctx, w.space_id)
     _may_edit(ctx, p.space_id)
+    from .reminders import check_targets, normalize
+    for a in p.actions:
+        if a.get("type") == "notify" and "to" in a:
+            a["to"] = normalize(a.get("to"))
+            check_targets(ctx, a["to"], p.space_id)
     for k in ("name", "enabled", "position", "trigger", "conditions", "actions", "space_id"):
         setattr(w, k, getattr(p, k))
+    if not p.id:
+        from . import auth
+        w.created_by = ctx.user_id or auth.seed(ctx.session).id
     ctx.session.add(w)
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "workflow_save", None, {"name": w.name, "enabled": w.enabled})

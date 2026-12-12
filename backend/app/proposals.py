@@ -14,7 +14,20 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
     """(space, document) a proposal touches, checked with the rights of `ctx` (the agent's person or the decider)."""
     from . import auth
     values = data.model_dump() if hasattr(data, "model_dump") else dict(data)
-    if cmd.name.startswith("document."):
+    if cmd.name.startswith(("reminder.save",)):
+        d = _doc(ctx, values["document_id"], write=False)
+        return d.space_id, d.id
+    if cmd.name == "reminder.delete":
+        from .reminders import Reminder
+        r = ctx.session.get(Reminder, values["id"])
+        if r is None:
+            raise CommandError("Reminder not found.", 404, code="not_found")
+        rd = _doc(ctx, r.document_id, deleted=None, write=False)
+        return rd.space_id, rd.id
+    if cmd.name == "space.letterhead_save":
+        auth.require(ctx, values["id"], write=False)
+        return values["id"], None
+    if cmd.name.startswith(("document.", "reply.")):
         d = _doc(ctx, values["id"], deleted=None)
         if values.get("space_id"):
             auth.require(ctx, values["space_id"], write=True)

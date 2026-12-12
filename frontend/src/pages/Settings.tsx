@@ -2,18 +2,18 @@
 // administration (people, AI, backup, import, quarantine, bank codes).
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
-import { api, type User } from '../api'
+import { api, type Letterhead, type User } from '../api'
 import { PasswordForm } from '../components/Auth'
 import { Dialog, confirmDialog } from '../components/Dialog'
 import { HelpLink } from '../components/HelpLink'
 import { ErrorBox, Load, NotFound } from '../components/Load'
 import { http } from '../lib/http'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
-import { canSignOut, loadMe, managesPasswords, proxyMode, useMe, viaSession, type Space } from '../lib/session'
+import { canSignOut, chooseLang, loadMe, managesPasswords, proxyMode, useMe, viaSession, type Space } from '../lib/session'
 import { signOut } from '../lib/signout'
 import { useUnsaved } from '../lib/unsaved'
 import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
-import { fmtDate, getLang, LANGUAGES, languageName, setLang, t, tMaybe, type Key } from '../i18n'
+import { fmtDate, getLang, LANGUAGES, languageName, t, tMaybe, type Key } from '../i18n'
 import { FilingPage } from './Filing'
 import { GroupsSettings } from './Groups'
 import { RemindersPage } from './Reminders'
@@ -214,7 +214,7 @@ function GeneralSettings() {
       <div className="row">
         <span className="muted small grow">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</span>
         <label className="row small">{t('language')}
-          <select className="field" style={{ width: 160 }} value={getLang()} onChange={e => void setLang(e.target.value)}>
+          <select className="field" style={{ width: 160 }} value={getLang()} onChange={e => void chooseLang(e.target.value)}>
             {LANGUAGES.map(code => <option key={code} value={code}>{languageName(code)}</option>)}
           </select>
         </label>
@@ -269,6 +269,7 @@ function GeneralSettings() {
               )}
             </div>
             <SpaceGroups space={s} groups={groups.data ?? []} mayShare={s.kind === 'personal' ? s.access === 'owner' : s.access === 'write' || me.is_admin} onChange={reloadMe} />
+            {(s.kind === 'personal' ? s.access === 'owner' : s.access === 'write') && <SpaceLetterhead space={s} />}
             </>}
           </div>
         ))}
@@ -278,6 +279,29 @@ function GeneralSettings() {
         </form>
       </div>
     </section>
+  )
+}
+
+const HEAD_FIELDS: [keyof Letterhead, Key, string][] = [['name', 'name', 'organization'], ['street', 'rpStreet', 'street-address'], ['postal_code', 'rpPostal', 'postal-code'],
+  ['city', 'rpCity', 'address-level2'], ['country', 'country', 'country-name'], ['email', 'email', 'email'], ['phone', 'phone', 'tel'], ['signature', 'rpSignature', 'name']]
+
+/** The address replies written in this space are signed with (own personal space, or an entity one may write in). */
+function SpaceLetterhead({ space }: { space: Space }) {
+  const [x, setX] = useState<Letterhead | null>(null)
+  const [start, setStart] = useState<Letterhead | null>(null)
+  const [busy, run] = useBusy()
+  useUnsaved(!!x && !!start && JSON.stringify(x) !== JSON.stringify(start))
+  if (!x) return <div className="row small"><button className="btn sm ghost" onClick={() => run(async () => { const h = await api.letterhead(space.id); setX(h); setStart(h) })}>✉ {t('rpAddress')}</button></div>
+  return (
+    <form className="col" style={{ gap: 6 }} onSubmit={e => { e.preventDefault(); run(async () => { const { stored: _s, may_edit: _m, ...b } = x; void _s; void _m; const h = await api.saveLetterhead(b); setX(null); setStart(h) }, t('saved')) }}>
+      <b className="small">✉ {t('rpAddress')}</b>
+      <div className="small muted">{t('rpAddressHint')}</div>
+      <div className="kv">{HEAD_FIELDS.map(([k, label, auto]) => (
+        <label key={k} className="f">{t(label)}<input className="field" autoComplete={auto} value={String(x[k] ?? '')} placeholder={k === 'name' ? space.name : k === 'signature' ? t('rpSignatureHint') : ''}
+          onChange={e => setX({ ...x, [k]: e.target.value })} /></label>
+      ))}</div>
+      <div className="row"><button className="btn primary sm" disabled={busy || !x.may_edit}>{t('save')}</button><button type="button" className="btn ghost sm" onClick={() => setX(null)}>{t('cancel')}</button></div>
+    </form>
   )
 }
 

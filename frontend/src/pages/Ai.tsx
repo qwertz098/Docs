@@ -29,8 +29,9 @@ type Term = { action: string; running: boolean; output: string }
 
 const call = <T,>(method: string, path: string, body?: unknown): Promise<T> => (method === 'GET' ? http.get<T>(path) : http.post<T>(path, body))
 
-const JOB_LABEL: Record<string, Key> = { chat: 'aiChat', ask: 'aiAsk', ocr: 'aiOcr', embed: 'aiEmbed' }
-const urlOf = (p: Preset, job: string) => (typeof p.url === 'string' ? p.url : p.url[job] ?? p.url[job === 'ask' ? 'chat' : job] ?? '')
+const JOB_LABEL: Record<string, Key> = { chat: 'aiChat', ask: 'aiAsk', reply: 'rpAiJob', ocr: 'aiOcr', embed: 'aiEmbed' }
+const LIKE_CHAT = ['ask', 'reply']  // without settings of their own they use the suggestions' model
+const urlOf = (p: Preset, job: string) => (typeof p.url === 'string' ? p.url : p.url[job] ?? p.url[LIKE_CHAT.includes(job) ? 'chat' : job] ?? '')
 
 /** Terminal text with links made clickable (the login page of the agent). */
 function TermText({ text }: { text: string }) {
@@ -52,7 +53,7 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
   const usable = Object.entries(presets).filter(([, p]) => !p.jobs || p.jobs.includes(job.job)).filter(([k, p]) => !(job.job === 'embed' && p.protocol === 'anthropic') || k === 'custom')
   const pick = (k: string) => {
     const p = presets[k]
-    setX({ ...x, preset: k, protocol: p.protocol, url: p.protocol === 'agent' ? '' : urlOf(p, job.job), model: p.model[job.job] ?? p.model[job.job === 'ask' ? 'chat' : job.job] ?? '', external_ok: false })
+    setX({ ...x, preset: k, protocol: p.protocol, url: p.protocol === 'agent' ? '' : urlOf(p, job.job), model: p.model[job.job] ?? p.model[LIKE_CHAT.includes(job.job) ? 'chat' : job.job] ?? '', external_ok: false })
   }
   const [busy, run] = useBusy()
   const save = (reset = false) => run(async () => {
@@ -110,7 +111,7 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
       <div className="row">
         <button className="btn primary" disabled={busy} onClick={() => save()}>{t('save')}</button>
         <button className="btn" disabled={busy} onClick={test}>{t('test')}</button>
-        {job.source === 'settings' && <button className="btn ghost" disabled={busy} onClick={() => save(true)}>{job.job === 'ask' ? t('aiLikeChat') : t('aiBackToCompose')}</button>}
+        {job.source === 'settings' && <button className="btn ghost" disabled={busy} onClick={() => save(true)}>{LIKE_CHAT.includes(job.job) ? t('aiLikeChat') : t('aiBackToCompose')}</button>}
       </div>
     </div>
   )

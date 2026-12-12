@@ -14,7 +14,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint, select
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from . import models as m
@@ -64,6 +64,7 @@ class Contract(Base):
     end: Mapped[date | None] = mapped_column(Date)
     notice_until: Mapped[date | None] = mapped_column(Date)  # last day to give notice
     note: Mapped[str | None] = mapped_column(Text)
+    remind_to: Mapped[list | None] = mapped_column(JSON)  # whom the deadline reminders reach (reminders.py); empty: the writers
 
 
 class ContractValue(Base):
@@ -215,9 +216,15 @@ def daily(session) -> int:
             continue
         session.add(m.ContractReminder(contract_id=c.id, what=what, day=when, sent_at=datetime.now(timezone.utc)))
         session.commit()
-        notify.send(session, notify.recipients(session, c.space_id),
-                    notify.Note(subject=f"Vertrag: {what}", lines=[f"{c.name} ({c.provider or ''}): {what} am {when:%d.%m.%Y}"],
-                                url=f"{notify.base_url()}/accounts?contract={c.id}"))
+        from .reminders import resolve
+        people = resolve(session, c.remind_to, None, c.space_id) if c.remind_to else notify.recipients(session, c.space_id)
+        key = "notice" if what == "Kündigungsfrist" else "end"  # the stored keys stay German (contract_reminder rows)
+
+        def make(lang: str, c=c, key=key, when=when) -> "notify.Note":
+            label = notify.text(key, lang)
+            return notify.Note(subject=notify.text("contract", lang, label), url=f"{notify.base_url()}/accounts?contract={c.id}", lang=lang,
+                               lines=[notify.text("contract_line", lang, c.name, c.provider or "", label, notify.fmt_date(when, lang))])
+        notify.send(session, people, make)
         n += 1
     session.commit()
     return n
@@ -240,6 +247,8 @@ class ContractIn(s.BaseModel):
     notice_until: date | None = s.Field(None, description="Last day to give notice")
     note: str | None = None
     space_id: str | None = None
+    remind_to: list[dict] | None = s.Field(None, description='Whom the deadline reminders reach, as the "to" of a reminder; empty: '
+                                                             'the people who may write in the space')
 
 
 class ValueOut(s.BaseModel):
@@ -307,7 +316,7 @@ def _out(session, c: Contract, with_docs: bool = False):
     docs = documents_of(session, c)
     base = dict(id=c.id, kind=c.kind, name=c.name, provider=c.provider, number=c.number, iban=c.iban, account_id=c.account_id,
                 amount=float(c.amount) if c.amount is not None else None, currency=c.currency or "EUR", interval=c.interval, start=c.start, end=c.end,
-                notice_until=c.notice_until, note=c.note, space_id=c.space_id, latest=_vout(confirmed[-1]) if confirmed else None,
+                notice_until=c.notice_until, note=c.note, space_id=c.space_id, remind_to=c.remind_to or None, latest=_vout(confirmed[-1]) if confirmed else None,
                 history=[_vout(v) for v in vals], proposals=sum(1 for v in vals if v.state == "proposed"), documents=len(docs))
     if with_docs:
         from .documents import summary
@@ -355,6 +364,11 @@ def save_contract(ctx: Context, p: ContractIn) -> ContractOut:
     c.amount = Decimal(str(p.amount)) if p.amount is not None else None
     if "currency" in p.model_fields_set or not c.currency:
         c.currency = currency
+    if "remind_to" in p.model_fields_set:
+        from .reminders import check_targets, normalize
+        targets = normalize(p.remind_to)
+        check_targets(ctx, targets, c.space_id)
+        c.remind_to = targets or None
     ctx.session.add(c)
     ctx.session.flush()
     for d in documents_of(ctx.session, c)[:300]:  # values in documents that are already there

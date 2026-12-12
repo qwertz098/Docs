@@ -5,6 +5,10 @@ Every person keeps their own channels. A reminder goes to the people who may wri
 Chat channels run over external servers (Telegram, Meta), so they send a short text by default: workflow name, count
 and a link, no title, amount or correspondent ("minimal"). A person can switch that off per channel.
 
+Every text a reminder carries is written in the recipient's own app language (stored per person when they choose it,
+else the installation's language, DOCS_LANGUAGE, default English): `send` takes a Note or a function that makes the
+Note for a language, and builds it once per language.
+
 Web Push is done here without extra packages: VAPID (RFC 8292) and aes128gcm encryption (RFC 8291) with `cryptography`.
 """
 import base64
@@ -14,7 +18,8 @@ import os
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from typing import Callable
 
 import httpx
 from cryptography.hazmat.primitives import hashes, serialization
@@ -54,10 +59,115 @@ class Note:
     url: str = ""
     buttons: list[tuple[str, str]] = field(default_factory=list)  # (label, link)
     count: int = 1
+    lang: str = "en"  # language of the fixed texts the senders add (mail footer, "Open" button)
 
 
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
+
+
+# --- texts in the recipient's language ----------------------------------------------------------------------------
+
+LANGS = ("en", "de", "fr", "es", "it", "zh", "ja")
+TEXTS: dict[str, dict[str, str]] = {
+    "reminder": {"en": "Reminder", "de": "Erinnerung", "fr": "Rappel", "es": "Recordatorio", "it": "Promemoria", "zh": "提醒", "ja": "リマインダー"},
+    "due": {"en": "due {0}", "de": "fällig {0}", "fr": "échéance {0}", "es": "vence el {0}", "it": "scadenza {0}", "zh": "到期 {0}", "ja": "期限 {0}"},
+    "more": {"en": "… and {0} more", "de": "… und {0} weitere", "fr": "… et {0} autres", "es": "… y {0} más", "it": "… e altri {0}",
+             "zh": "……还有 {0} 个", "ja": "…ほか {0} 件"},
+    "open": {"en": "Open", "de": "Öffnen", "fr": "Ouvrir", "es": "Abrir", "it": "Apri", "zh": "打开", "ja": "開く"},
+    "links": {"en": "The button links first show a confirmation page and are valid for 30 days.",
+              "de": "Die Knopf-Links zeigen erst eine Bestätigungsseite und gelten 30 Tage.",
+              "fr": "Les liens des boutons affichent d'abord une page de confirmation et sont valables 30 jours.",
+              "es": "Los enlaces de los botones muestran primero una página de confirmación y valen 30 días.",
+              "it": "I link dei pulsanti mostrano prima una pagina di conferma e valgono 30 giorni.",
+              "zh": "按钮链接会先显示确认页面，有效期 30 天。", "ja": "ボタンのリンクは最初に確認ページを表示し、30 日間有効です。"},
+    "test": {"en": "Test", "de": "Test", "fr": "Test", "es": "Prueba", "it": "Prova", "zh": "测试", "ja": "テスト"},
+    "test_line": {"en": "This is what reminders look like.", "de": "So sehen Erinnerungen aus.", "fr": "Voici à quoi ressemblent les rappels.",
+                  "es": "Así se ven los recordatorios.", "it": "Ecco come appaiono i promemoria.", "zh": "提醒就是这个样子。", "ja": "リマインダーはこのように届きます。"},
+    "calendar": {"en": "Calendar link expires", "de": "Kalender-Link läuft ab", "fr": "Le lien du calendrier expire", "es": "El enlace del calendario caduca",
+                 "it": "Il link del calendario scade", "zh": "日历链接即将过期", "ja": "カレンダーのリンクの期限が近づいています"},
+    "calendar_line": {"en": "The calendar link for the due dates is valid until {0}. Make a new one under Settings › Reminders and subscribe to it again in the calendar.",
+                      "de": "Der Kalender-Link für die Fristen gilt bis {0}. Unter Einstellungen › Erinnerungen einen neuen erzeugen und im Kalender neu abonnieren.",
+                      "fr": "Le lien du calendrier des échéances est valable jusqu'au {0}. Créez-en un nouveau dans Paramètres › Rappels et abonnez-vous-y à nouveau dans le calendrier.",
+                      "es": "El enlace del calendario de plazos vale hasta el {0}. Cree uno nuevo en Ajustes › Recordatorios y vuelva a suscribirse en el calendario.",
+                      "it": "Il link del calendario delle scadenze vale fino al {0}. Creane uno nuovo in Impostazioni › Promemoria e iscriviti di nuovo nel calendario.",
+                      "zh": "截止日期的日历链接有效期至 {0}。请在“设置 › 提醒”中生成新链接，并在日历中重新订阅。",
+                      "ja": "期限のカレンダーリンクは {0} まで有効です。「設定 › リマインダー」で新しいリンクを作成し、カレンダーで登録し直してください。"},
+    "contract": {"en": "Contract: {0}", "de": "Vertrag: {0}", "fr": "Contrat : {0}", "es": "Contrato: {0}", "it": "Contratto: {0}", "zh": "合同：{0}", "ja": "契約：{0}"},
+    "contract_line": {"en": "{0} ({1}): {2} on {3}", "de": "{0} ({1}): {2} am {3}", "fr": "{0} ({1}) : {2} le {3}", "es": "{0} ({1}): {2} el {3}",
+                      "it": "{0} ({1}): {2} il {3}", "zh": "{0}（{1}）：{2}于 {3}", "ja": "{0}（{1}）：{2} {3}"},
+    "notice": {"en": "notice period ends", "de": "Kündigungsfrist", "fr": "fin du délai de résiliation", "es": "fin del plazo de preaviso",
+               "it": "termine di disdetta", "zh": "解约期限", "ja": "解約期限"},
+    "end": {"en": "contract ends", "de": "Ende", "fr": "fin du contrat", "es": "fin del contrato", "it": "fine del contratto", "zh": "合同结束", "ja": "契約終了"},
+    "backup_failed": {"en": "Docs: the scheduled backup failed", "de": "Docs: Die geplante Sicherung ist fehlgeschlagen",
+                      "fr": "Docs : la sauvegarde planifiée a échoué", "es": "Docs: la copia de seguridad programada ha fallado",
+                      "it": "Docs: il backup pianificato non è riuscito", "zh": "Docs：计划备份失败", "ja": "Docs：予定されたバックアップに失敗しました"},
+    "integrity": {"en": "Docs: integrity check found problems", "de": "Docs: Die Integritätsprüfung hat Probleme gefunden",
+                  "fr": "Docs : le contrôle d'intégrité a trouvé des problèmes", "es": "Docs: la comprobación de integridad encontró problemas",
+                  "it": "Docs: il controllo di integrità ha trovato problemi", "zh": "Docs：完整性检查发现问题", "ja": "Docs：整合性チェックで問題が見つかりました"},
+    # the workflows Docs ships: their names and messages in the recipient's language while nobody changed them
+    "wf_Rechnung erkennen": {"en": "Detect invoice", "de": "Rechnung erkennen", "fr": "Détecter une facture", "es": "Detectar factura",
+                             "it": "Riconosci fattura", "zh": "识别发票", "ja": "請求書を認識"},
+    "wf_Erinnern vor Fälligkeit": {"en": "Remind before the due date", "de": "Erinnern vor Fälligkeit", "fr": "Rappeler avant l’échéance",
+                                   "es": "Recordar antes del vencimiento", "it": "Ricorda prima della scadenza", "zh": "到期前提醒", "ja": "期限前に通知"},
+    "wf_Unbearbeitete Dokumente": {"en": "Unprocessed documents", "de": "Unbearbeitete Dokumente", "fr": "Documents non traités",
+                                   "es": "Documentos sin procesar", "it": "Documenti non elaborati", "zh": "未处理的文档", "ja": "未処理の文書"},
+    "wf_Papier vernichten": {"en": "Destroy paper", "de": "Papier vernichten", "fr": "Détruire le papier", "es": "Destruir el papel",
+                             "it": "Distruggi la carta", "zh": "销毁纸质原件", "ja": "紙を廃棄"},
+    "wf_Bezahlt": {"en": "Paid", "de": "Bezahlt", "fr": "Payé", "es": "Pagado", "it": "Pagato", "zh": "已付款", "ja": "支払済み"},
+    "wf_Diese Rechnung ist bald fällig oder überfällig.": {
+        "en": "This invoice is due soon or overdue.", "de": "Diese Rechnung ist bald fällig oder überfällig.",
+        "fr": "Cette facture arrive bientôt à échéance ou est en retard.", "es": "Esta factura vence pronto o está vencida.",
+        "it": "Questa fattura scade a breve o è scaduta.", "zh": "此发票即将到期或已逾期。", "ja": "この請求書はまもなく期限、または期限切れです。"},
+    "wf_Diese Dokumente liegen noch auf dem Stapel.": {
+        "en": "These documents are still on the stack.", "de": "Diese Dokumente liegen noch auf dem Stapel.",
+        "fr": "Ces documents sont encore sur la pile.", "es": "Estos documentos siguen en la pila.", "it": "Questi documenti sono ancora nella pila.",
+        "zh": "这些文档仍在待处理堆中。", "ja": "これらの文書はまだスタックにあります。"},
+    "wf_Das Papier-Original darf vernichtet werden (Ablageort und ASN in Docs).": {
+        "en": "The paper original may be destroyed (place and ASN in Docs).", "de": "Das Papier-Original darf vernichtet werden (Ablageort und ASN in Docs).",
+        "fr": "L'original papier peut être détruit (emplacement et ASN dans Docs).", "es": "El original en papel puede destruirse (ubicación y ASN en Docs).",
+        "it": "L'originale cartaceo può essere distrutto (posizione e ASN in Docs).", "zh": "纸质原件可以销毁（位置和 ASN 见 Docs）。",
+        "ja": "紙の原本は廃棄できます（保管場所と ASN は Docs に記録）。"},
+}
+
+
+def text(key: str, lang: str, *args) -> str:
+    t = TEXTS[key]
+    return (t.get(lang) or t["en"]).format(*args)
+
+
+def shipped(value: str, lang: str) -> str:
+    """A name or message of a workflow Docs ships, in `lang`; anything a person wrote stays as written."""
+    return text(f"wf_{value}", lang) if f"wf_{value}" in TEXTS else value
+
+
+def default_lang() -> str:
+    """The installation's language (DOCS_LANGUAGE), for people who never chose one and for the .env fallback address."""
+    v = _env("DOCS_LANGUAGE", "en").lower()[:2]
+    return v if v in LANGS else "en"
+
+
+def lang_of(session, user_id: str | None) -> str:
+    from .auth import User
+    u = session.get(User, user_id) if user_id else None
+    return u.lang if u is not None and u.lang in LANGS else default_lang()
+
+
+def fmt_date(d: date, lang: str) -> str:
+    from .reply import fmt_date as letter_date
+    return letter_date(d, lang)
+
+
+def fmt_amount(v: float, currency: str | None, lang: str) -> str:
+    s = f"{float(v):,.2f}"
+    if lang in ("de", "es", "it"):
+        s = s.replace(",", "X").replace(".", ",").replace("X", ".")
+    elif lang == "fr":
+        s = s.replace(",", "\u202f").replace(".", ",")
+    return f"{s} {currency or 'EUR'}"
+
+
+NoteFor = Note | Callable[[str], Note]
 
 
 def base_url() -> str:
@@ -75,20 +185,33 @@ def recipients(session, space_id: str | None) -> list[str]:
     return sorted(i for i in ids if i)
 
 
-def send(session, user_ids: list[str], note: Note, only: list[str] | None = None) -> list[str]:
-    """Send to every enabled channel of these people (optionally only some kinds). Returns short notes for the audit log."""
+def send(session, user_ids: list[str], note: NoteFor, only: list[str] | None = None) -> list[str]:
+    """Send to every enabled channel of these people (optionally only some kinds), each in the person's own language
+    (`note` may be a function lang -> Note). Returns short notes for the audit log."""
     out = []
+    made: dict[str, Note] = {}
+
+    def for_lang(lang: str) -> Note:
+        if lang not in made:
+            n = note(lang) if callable(note) else note
+            n.lang = lang if callable(note) else n.lang
+            made[lang] = n
+        return made[lang]
+
+    langs: dict[str, str] = {}
     for ch in session.scalars(select(Channel).where(Channel.user_id.in_(user_ids), Channel.enabled.is_(True))):
         if only and ch.kind not in only:
             continue
+        if ch.user_id not in langs:
+            langs[ch.user_id] = lang_of(session, ch.user_id)
         try:
-            SENDERS[ch.kind](ch, note)
+            SENDERS[ch.kind](ch, for_lang(langs[ch.user_id]))
             out.append(f"{ch.kind}: ok")
         except Exception as exc:  # noqa: BLE001  one broken channel does not stop the others
             log.warning("channel %s %s: %s", ch.kind, ch.id, exc)
             out.append(f"{ch.kind}: {exc}")
     if not out and _env("DOCS_NOTIFY_EMAIL") and _env("DOCS_SMTP_HOST") and (not only or "mail" in only):
-        _mail(Channel(kind="mail", config={"address": _env("DOCS_NOTIFY_EMAIL")}, minimal=False), note)  # fallback from .env
+        _mail(Channel(kind="mail", config={"address": _env("DOCS_NOTIFY_EMAIL")}, minimal=False), for_lang(default_lang()))  # fallback from .env
         out.append("mail: ok")
     return out
 
@@ -108,15 +231,14 @@ def _text(ch: Channel, note: Note, links: bool = True) -> str:
 
 def _mail(ch: Channel, note: Note) -> None:
     from .workflows import send_mail
-    send_mail(ch.config["address"], f"Docs: {note.subject}", _text(ch, note) +
-              ("\n\nDie Knopf-Links zeigen erst eine Bestätigungsseite und gelten 30 Tage." if note.buttons else ""))
+    send_mail(ch.config["address"], f"Docs: {note.subject}", _text(ch, note) + ("\n\n" + text("links", note.lang) if note.buttons else ""))
 
 
 def _telegram(ch: Channel, note: Note) -> None:
     token = _env("DOCS_TELEGRAM_TOKEN")
     if not token:
         raise CommandError("DOCS_TELEGRAM_TOKEN is not set.")
-    kb = [[{"text": label, "url": url}] for label, url in note.buttons] + ([[{"text": "Öffnen", "url": note.url}]] if note.url else [])
+    kb = [[{"text": label, "url": url}] for label, url in note.buttons] + ([[{"text": text("open", note.lang), "url": note.url}]] if note.url else [])
     body = {"chat_id": ch.config["chat_id"], "text": _text(ch, note, links=False), "disable_web_page_preview": True}
     if kb and note.url.startswith("https://"):  # Telegram only takes https buttons
         body["reply_markup"] = {"inline_keyboard": kb}
@@ -308,11 +430,10 @@ def calendar_reminders(session) -> int:
         uid = row.key.split(":", 1)[1]
         row.value = {**st, "reminded": st.get("v")}
         session.commit()  # recorded before sending: never twice
-        day = datetime.fromtimestamp(ends, timezone.utc)
-        send(session, [uid], Note(subject="Kalender-Link läuft ab",
-                                  lines=[f"Der Kalender-Link für die Fristen gilt bis {day:%d.%m.%Y}. Unter Einstellungen › Erinnerungen "
-                                         "einen neuen erzeugen und im Kalender neu abonnieren."],
-                                  url=f"{base_url()}/settings/reminders"))
+        day = datetime.fromtimestamp(ends, timezone.utc).date()
+        def make(lang: str, day: date = day) -> Note:
+            return Note(subject=text("calendar", lang), lines=[text("calendar_line", lang, fmt_date(day, lang))], url=f"{base_url()}/settings/reminders", lang=lang)
+        send(session, [uid], make)
         n += 1
     return n
 
@@ -473,7 +594,8 @@ def test_channel(ctx: Context, p: s.IdIn) -> TestOut:
     if c is None or c.user_id != _user(ctx):
         raise CommandError("Channel not found.", 404)
     try:
-        SENDERS[c.kind](c, Note(subject="Test", lines=["So sehen Erinnerungen aus."], url=base_url()))
+        lang = lang_of(ctx.session, c.user_id)
+        SENDERS[c.kind](c, Note(subject=text("test", lang), lines=[text("test_line", lang)], url=base_url(), lang=lang))
         return TestOut(notes=["ok"])
     except Exception as exc:  # noqa: BLE001
         return TestOut(notes=[str(exc)])

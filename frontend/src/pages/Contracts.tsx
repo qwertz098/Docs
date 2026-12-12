@@ -3,9 +3,11 @@
 // the documents of the contract and, for accounts, the payment matching. A second tab makes SEPA transfer files.
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import type { DocSummary } from '../api'
+import type { DocSummary, Target } from '../api'
 import { DocTile } from '../components/DocTile'
 import { HelpLink } from '../components/HelpLink'
+import { RecipientsField } from '../components/Recipients'
+import { useTargets } from '../lib/recipients'
 import { ErrorBox, Load } from '../components/Load'
 import { fmtDate } from '../lib/docs'
 import { fmtAmount, parseAmount } from '../lib/format'
@@ -19,6 +21,7 @@ import { differs, useUnsaved } from '../lib/unsaved'
 type Value = { id: string; at: string; label: string; value: number; state: string; document_id?: string | null }
 type Contract = { id: string; kind: string; name: string; provider?: string | null; number?: string | null; iban?: string | null; account_id?: string | null
   amount?: number | null; currency?: string; interval?: string | null; start?: string | null; end?: string | null; notice_until?: string | null; note?: string | null
+  space_id?: string | null; remind_to?: Target[] | null
   latest?: Value | null; history: Value[]; proposals: number; documents: number; docs?: DocSummary[] }
 
 const KINDS = ['account', 'loan', 'pension', 'insurance', 'savings', 'other'] as const
@@ -57,6 +60,7 @@ function ContractForm({ c, onSaved, onCancel }: { c: Partial<Contract>; onSaved:
   const [start] = useState(x)
   useUnsaved(differs(x, start))
   const [busy, run] = useBusy()
+  const targets = useTargets(x.space_id)
   const amount = parseAmount(x.amountText ?? '')
   const f = (k: keyof Contract, label: string, type = 'text') => (
     <label className="f">{label}<input className="field" type={type} value={String(x[k] ?? '')} onChange={e => setX({ ...x, [k]: e.target.value || null })} /></label>
@@ -81,6 +85,7 @@ function ContractForm({ c, onSaved, onCancel }: { c: Partial<Contract>; onSaved:
         {f('notice_until', t('cNotice'), 'date')}
       </div>
       <div className="small muted">{t('cNumberHint')}</div>
+      {(x.notice_until || x.end) && <RecipientsField label={t('rmContractTo')} value={x.remind_to ?? []} onChange={to => setX({ ...x, remind_to: to })} targets={targets.data} emptyLabel={t('rmWriters')} />}
       <div className="row"><button className="btn primary" disabled={busy}>{t('save')}</button><button type="button" className="btn ghost" onClick={onCancel}>{t('back')}</button></div>
     </form>
   )

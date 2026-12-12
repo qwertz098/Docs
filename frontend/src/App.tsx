@@ -28,6 +28,7 @@ const SettingsPage = lazy(() => import('./pages/Settings').then(m => ({ default:
 const ContractsPage = lazy(() => import('./pages/Contracts').then(m => ({ default: m.ContractsPage })))
 const HelpPage = lazy(() => import('./pages/Help').then(m => ({ default: m.HelpPage })))
 const SharedInboxPage = lazy(() => import('./pages/SharedInbox').then(m => ({ default: m.SharedInboxPage })))
+const ReplyPage = lazy(() => import('./pages/Reply').then(m => ({ default: m.ReplyPage })))
 
 function useInfo() {
   const [info, setInfo] = useState<Info | null>(null)
@@ -291,6 +292,7 @@ function Shell() {
               <Route path="/" element={<StackPage />} />
               <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/documents/:id" element={<DocumentPage />} />
+              <Route path="/documents/:id/reply" element={<ReplyPage />} />
               <Route path="/tags" element={<Navigate to="/documents" replace />} />
               <Route path="/help" element={<HelpPage />} />
               <Route path="/help/:topic" element={<HelpPage />} />
