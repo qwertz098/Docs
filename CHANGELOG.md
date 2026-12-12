@@ -27,7 +27,8 @@ First release.
   the files with Send and Delete); without a service
   worker both servers take the share themselves (`/share`, `/i/<code>/share`, same limits and checks). The upload
   takes an optional title and tags. iPhone: a step-by-step guide in the help to build one's own shortcut with the
-  personal intake link (no ready-made shortcut).
+  personal intake link (no ready-made shortcut). Names Docs gives (a note without a usable title, a file without a
+  name) are in the person's own language.
 - **Stack:** suggestions for title, date, amount, due date, correspondent, type and tags, each marked "found in the
   text" or "please check"; filing takes only sure values; editable on the card; keys (→/↵ file, ← later, Del trash,
   Z undo, 1–9 tags) with the card or page focused; swipe left/right with a finger; on narrow screens the details
@@ -150,7 +151,9 @@ First release.
   tray and autostart; as a client of a Docs server (revocable device token, only uploads into the own space,
   confirmed under Settings › Desktop app) or "only this computer" with its own bundled Docs on 127.0.0.1 behind a
   per-install token (MCP address and snippets for local AI tools, configurable port). Installers from the manual
-  workflow `desktop.yml`; licences of the crates in THIRD_PARTY_NOTICES, section Desktop app.
+  workflow `desktop.yml`; licences of the crates in THIRD_PARTY_NOTICES, section Desktop app. Its "Text recognition
+  languages" button opens Settings › Administration › Text recognition languages; connected desktop apps are not in
+  backups and never come back from a restore.
 
 ### Sign-in
 
