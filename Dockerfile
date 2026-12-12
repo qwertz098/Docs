@@ -41,6 +41,8 @@ COPY --from=build /opt/venv /opt/venv
 COPY LICENSE NOTICE /usr/share/doc/docs/
 COPY --from=licences /licences/THIRD_PARTY_NOTICES /usr/share/doc/docs/
 COPY backend/app /app/app
+# The agent skill (skills/docs: SKILL.md and references), served over MCP and REST (app/skill.py)
+COPY skills/docs /app/skills/docs
 COPY --from=web /web/dist /app/web
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 DOCS_DATA_DIR=/data DOCS_WEB_DIR=/app/web DOCS_TESSDATA_DIR=/tessdata
 WORKDIR /app
@@ -53,7 +55,8 @@ CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port
 # The agent container (Compose service `agent`, tag suffix -agent): Python for the small relay and Node.js/npm for the
 # coding agents. Settings › AI installs Claude Code, Codex or OpenCode into /agent (its own volume) at the owner's
 # request; the agent packages themselves are never part of this image. It holds none of Docs' code, data or
-# libraries: only the relay (S4), which starts the fixed commands Docs asks for over a Unix socket.
+# libraries: only the relay (S4), which starts the fixed commands Docs asks for over a Unix socket, and the agent skill
+# (text), which the relay lays down in the agents' home before every start (app.agent_proc.write_skill).
 FROM python:3-slim AS agent
 COPY --from=node:lts-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:lts-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
@@ -64,7 +67,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && groupadd --system --gid 10002 agent && useradd --system --uid 10002 --gid 10002 --home /agent/home --no-create-home agent \
  && mkdir -p /agent/home /agent/npm && chown -R agent:agent /agent && chmod 2775 /agent /agent/home /agent/npm
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/docs/
-COPY backend/app/__init__.py backend/app/agent_proc.py backend/app/agent_relay.py /app/app/
+COPY backend/app/__init__.py backend/app/agent_proc.py backend/app/agent_relay.py backend/app/skill_files.py /app/app/
+COPY skills/docs /app/skills/docs
 # Codex's managed requirements (read-only mode only, no shell/web features; app.agent_proc.CODEX_REQUIREMENTS): root's
 # and read-only, so neither the relay nor an agent can change them; Settings › AI checks the file.
 RUN mkdir -p /etc/codex \

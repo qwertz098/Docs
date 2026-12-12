@@ -223,3 +223,47 @@ def test_mcp_tool_and_instructions_also_with_the_ai_token(mcp_client, monkeypatc
     assert out["content"] == _files()["references/currencies.md"]
     # the AI token stays on /mcp: the REST route refuses it
     assert mcp_client.get(f"{API}/agent/skill", headers={"Authorization": f"Bearer {token}"}).json()["code"] == "ai_token_scope"
+
+
+# --- the agents' home and the packages ---------------------------------------------------------------------------------
+
+def test_the_skill_is_laid_down_in_the_agents_home(tmp_path, monkeypatch):
+    from app import agent_proc, skill_files
+    monkeypatch.delenv("DOCS_AGENT_RUN_UID", raising=False)
+    assert agent_proc.write_skill(tmp_path) == []
+    home = tmp_path / "home"
+    for name, text in _files().items():
+        assert (home / ".claude" / "skills" / "docs" / name).read_text(encoding="utf-8") == text, name
+    body = skill_files.body(_files()["SKILL.md"])
+    for f in ("CLAUDE.md", "AGENTS.md"):
+        got = (home / f).read_text(encoding="utf-8")
+        assert got.endswith(body) and got.startswith("<!-- Written by Docs") and "agent_skill" in got.split("-->")[0]
+    assert "agent_skill" in (home / ".config" / "opencode" / "AGENTS.md").read_text(encoding="utf-8")
+    # written again before every start: an agent's change does not stay
+    (home / "AGENTS.md").write_text("changed", encoding="utf-8")
+    agent_proc.write_skill(tmp_path)
+    assert (home / "AGENTS.md").read_text(encoding="utf-8").endswith(body)
+
+
+def test_a_file_that_cannot_be_written_never_stops_the_agent(tmp_path, monkeypatch):
+    from app import agent_proc
+    monkeypatch.delenv("DOCS_AGENT_RUN_UID", raising=False)
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / ".claude").write_text("a file, not a folder", encoding="utf-8")
+    failed = agent_proc.write_skill(tmp_path)
+    assert failed and all(f.startswith(".claude/") for f in failed)
+    assert (tmp_path / "home" / "AGENTS.md").exists()
+
+
+def test_the_skill_ships_in_the_images_and_the_desktop_app():
+    docker = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    runtime = docker[docker.index("AS runtime"):docker.index("AS agent")]
+    agent = docker[docker.index("AS agent"):]
+    assert "COPY skills/docs /app/skills/docs" in runtime and "COPY skills/docs /app/skills/docs" in agent
+    assert "backend/app/skill_files.py" in agent
+    build = (ROOT / "desktop" / "scripts" / "build_server.py").read_text(encoding="utf-8")
+    assert 'shutil.copytree(ROOT / "skills" / "docs", out / "skills" / "docs")' in build
+    assert "skills" not in (ROOT / ".dockerignore").read_text(encoding="utf-8")
+    # and the layout those copies give is the one skill_files looks for: <app>/../skills/docs
+    from app import skill_files
+    assert skill_files.root() == SKILL

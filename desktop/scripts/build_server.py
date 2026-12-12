@@ -4,6 +4,7 @@ resource of the app and updated with it):
 
     server/python/      a relocatable CPython (python-build-standalone, install_only) with the backend's packages
     server/app/         backend/app
+    server/skills/docs/ the agent skill (skills/docs), served over MCP and REST (backend/app/skill.py)
     server/web/         the built web app (frontend/dist)
     server/tesseract/   Windows only: tesseract.exe with the DLLs it needs and tessdata deu+eng (--tesseract-dir)
     server/BUNDLE.json  what is inside (versions, components, licences) – read by scripts/desktop_licenses.py
@@ -309,6 +310,7 @@ def main() -> None:
         meta["python"]["components"] = components_of(present_modules(out, meta["python"]["audit"].get("builtin_all", [])))
     meta["removed_modules"] = {m: REMOVE_MODULES[m.split(".")[0]] for m in removed}
     shutil.copytree(ROOT / "backend" / "app", out / "app", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copytree(ROOT / "skills" / "docs", out / "skills" / "docs")
     shutil.copytree(a.web, out / "web")
     if a.tesseract_dir:
         meta["tesseract"] = {"source": "UB Mannheim build of Tesseract (MSYS2 libraries); sources: "
