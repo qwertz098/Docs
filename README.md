@@ -907,7 +907,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 
 | Folder | What |
 |---|---|
-| `backend/app/` | the server (Python 3.13, FastAPI, SQLAlchemy; SQLite or PostgreSQL) – modules below |
+| `backend/app/` | the server (Python 3.15, FastAPI, SQLAlchemy; SQLite or PostgreSQL) – modules below |
 | `backend/tests/` | pytest suite (SQLite by default, PostgreSQL with `DOCS_TEST_DATABASE_URL`), learning corpus |
 | `frontend/` | the web app (React, Vite, TypeScript, PWA): `src/pages`, `src/components`, `src/locales/<lang>.json`, `src/help/<lang>/*.md`, `src/demo` (demo without a server), `e2e/` |
 | `desktop/` | the desktop app (Tauri 2, Rust in `src-tauri/`, its UI in `ui/`, `scripts/build_server.py` for the bundled Docs) |
@@ -996,9 +996,9 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 ## Development and tests
 
 ```sh
-cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt   # newest CPython (3.15)
 .venv/bin/python -m pytest -q                      # all tests on SQLite
-DOCS_TEST_DATABASE_URL=postgresql://user:pw@127.0.0.1/docstest .venv/bin/python -m pytest -q   # the same on PostgreSQL
+DOCS_TEST_DATABASE_URL=postgresql://user:pw@host[:port]/docstest .venv/bin/python -m pytest -q   # the same on PostgreSQL 19
 .venv/bin/python -m pytest -q -m learning          # only the learning tests (accuracy table at the end)
 ruff check app tests && .venv/bin/python -m mypy     # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
@@ -1014,6 +1014,10 @@ NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 3
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```
+
+**PostgreSQL in tests:** the PostgreSQL run uses PostgreSQL 19, the newest major (the same as the Compose service
+`db`), never an older one. The test database must be UTF-8 (`createdb -E UTF8 -O user docstest`) and owned by the
+test role: every test recreates its schema `public`. Leave out `:port` for 5432.
 
 **Learning tests:** `tests/test_learning.py` runs with every `pytest` (marker `learning`) on a synthetic corpus
 (`tests/learning_corpus.py`: letters and invoices of eight invented senders to two people, an entity and a group
@@ -1066,8 +1070,9 @@ Decisions and ideas: [`docs/decisions.md`](docs/decisions.md), [`docs/ideas.md`]
   (no tag trigger); with the input *draft_release* it also makes a **draft** release `v<version>` that a person
   publishes: Windows x64 (`.exe`), Linux x64 and arm64 (`.deb`, `.rpm`), macOS Apple silicon and Intel (`.dmg`). There
   is no AppImage: the Linux packages depend on the system's WebKitGTK and GTK (LGPL-2.1-or-later), which are not
-  bundled. Every download of the build is pinned (actions by commit, Rust 1.97.0, python-build-standalone 20261124 and
-  the Tesseract installer and tessdata 4.1.0 with SHA-256). The installers are not signed yet: Windows SmartScreen asks
+  bundled. Every download of the build is pinned (actions by commit, Rust 1.100.1, python-build-standalone 20261211
+  with CPython 3.15.3, the Tesseract installer and tessdata 4.1.0 with SHA-256), always to the newest release. The
+  installers are not signed yet: Windows SmartScreen asks
   once (*More info › Run anyway*); on macOS open the app the first time with right-click › *Open* (or *System Settings
   › Privacy & Security › Open anyway*). Signing needs a code-signing certificate and an Apple developer account (slots
   described in the workflow).

@@ -2,7 +2,7 @@
 //! again (the old token must not keep working). When Docs cannot be reached, the token waits in the keychain (under
 //! its own key, never in the settings file) and the worker tries again every round until Docs answers.
 
-use crate::config::{random_hex, Config, Revocation};
+use crate::config::{Config, Revocation, random_hex};
 use crate::keychain::TokenStore;
 
 /// Ends `token` at `server`; if Docs cannot be reached now it is kept for later. Returns true when `cfg` changed (save

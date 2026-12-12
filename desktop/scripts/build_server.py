@@ -57,6 +57,7 @@ MODULE_COMPONENTS = {
     "_decimal": ("mpdecimal", "BSD-2-Clause"), "_uuid": ("libuuid", "BSD-3-Clause"),
     "_blake2": ("HACL*", "MIT OR Apache-2.0"), "_hmac": ("HACL*", "MIT OR Apache-2.0"), "_sha2": ("HACL*", "MIT OR Apache-2.0"),
     "_md5": ("HACL*", "MIT OR Apache-2.0"), "_sha1": ("HACL*", "MIT OR Apache-2.0"), "_sha3": ("HACL*", "MIT OR Apache-2.0"),
+    "_zstd": ("zstd", "BSD-3-Clause"),  # compression.zstd (Python 3.14+); zstd is BSD-3-Clause OR GPL-2.0, used as BSD
     # built into some interpreters (cannot be removed, audit_python notes them)
     "_bz2": ("bzip2", "bzip2-1.0.6"), "_curses": ("ncurses", "X11 (MIT-style)"), "readline": ("libedit", "BSD-3-Clause"),
 }
@@ -111,7 +112,7 @@ def present_modules(out: Path, builtin: list[str]) -> set[str]:
 
 def unknown_libraries(out: Path) -> list[str]:
     """Shared libraries of the distribution (not of the wheels) that are neither the interpreter nor a known part."""
-    roots = [out / "python" / "lib", out / "python"]
+    roots = [out / "python" / "lib", out / "python", out / "python" / "DLLs"]
     found = []
     for r in roots:
         if not r.is_dir():
@@ -165,11 +166,21 @@ def stdlib(out: Path) -> Path:
     return next((out / "python" / "lib").glob("python3.*"))
 
 
+def bundled_version(out: Path) -> str:
+    """The bundled CPython's version as pip wants it (e.g. "315"): from lib/python3.X, or python3XX.dll on Windows."""
+    if (out / "python" / "Lib").is_dir():
+        dll = next((m for f in (out / "python").glob("python3*.dll") if (m := re.fullmatch(r"python(3\d+)\.dll", f.name, re.I))), None)
+        if not dll:
+            raise SystemExit("the bundled Python has no python3XX.dll: pass --python-version")
+        return dll.group(1)
+    return stdlib(out).name.removeprefix("python").replace(".", "")
+
+
 def install_packages(out: Path, pip_platform: str | None, version: str | None) -> None:
     req = ROOT / "backend" / "requirements.txt"
     if pip_platform:  # another architecture that cannot run here: wheels only, with this machine's pip
         cmd = [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--only-binary=:all:", "--platform", pip_platform,
-               "--python-version", version or "313", "--implementation", "cp", "--target", str(site_packages(out)), "-r", str(req)]
+               "--python-version", version or bundled_version(out), "--implementation", "cp", "--target", str(site_packages(out)), "-r", str(req)]
     else:
         cmd = [str(python_exe(out)), "-m", "pip", "install", "--no-cache-dir", "--no-warn-script-location", "-r", str(req)]
     log(" ".join(cmd))
@@ -184,7 +195,8 @@ def prune_python(out: Path) -> list[str]:
         if p.exists():
             shutil.rmtree(p)
     for d in ("include", "share", "tcl", "lib/tcl8", "lib/tk8.6", "lib/tcl8.6", "lib/tcl9", "lib/tk9", "lib/itcl4", "lib/thread2",
-              "lib/thread3", "lib/libtcl", "lib/libtk", "lib/tdbc", "lib/sqlite3."):
+              "lib/thread3", "lib/libtcl", "lib/libtk", "lib/tdbc", "lib/sqlite3.",
+              "lib/libncurses"):  # ncurses: only for _curses and readline, which are removed (Linux, Python 3.15)
         for p in (out / "python").glob(d + "*"):
             shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink()
     dynload = [lib / "lib-dynload", out / "python" / "DLLs"]
@@ -193,7 +205,7 @@ def prune_python(out: Path) -> list[str]:
             continue
         for f in folder.iterdir():
             mod = f.name.split(".")[0]
-            if mod in REMOVE_MODULES or re.match(r"^(tcl|tk)\d", f.name, re.I):
+            if mod in REMOVE_MODULES or re.match(r"^((tcl|tk)\d|libtommath)", f.name, re.I):  # libtommath: Tcl 9 only
                 f.unlink()
                 removed.append(f.name)
     for name in ("pip", "setuptools", "wheel"):  # build tools, not needed at run time
@@ -270,7 +282,7 @@ def main() -> None:
     ap.add_argument("--python-archive", help="python-build-standalone *-install_only.tar.gz (URL or file)")
     ap.add_argument("--python-sha256", help="SHA-256 the archive must have (pinned in the workflow)")
     ap.add_argument("--pip-platform", help="wheel platform tag when the target architecture differs from this machine")
-    ap.add_argument("--python-version", help="with --pip-platform: e.g. 313")
+    ap.add_argument("--python-version", help="with --pip-platform: e.g. 315 (default: the bundled Python's)")
     ap.add_argument("--system-python", action="store_true", help="development only: a venv of this Python, not relocatable")
     ap.add_argument("--tesseract-dir", help="Windows: an extracted Tesseract (tesseract.exe, DLLs, tessdata)")
     ap.add_argument("--web", default=str(ROOT / "frontend" / "dist"), help="the built web app")

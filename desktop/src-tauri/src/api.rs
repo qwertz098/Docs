@@ -133,10 +133,10 @@ impl Client {
 
     /// The largest file this Docs takes, in bytes (None: unknown, Docs checks anyway).
     fn limit(&self, server: &str, token: Option<&str>) -> Option<u64> {
-        if let Some((v, at)) = self.limits.lock().unwrap().get(server) {
-            if at.elapsed() < Duration::from_secs(3600) {
-                return *v;
-            }
+        if let Some((v, at)) = self.limits.lock().unwrap().get(server)
+            && at.elapsed() < Duration::from_secs(3600)
+        {
+            return *v;
         }
         let v = self.me(server, token).ok().and_then(|m| m.max_upload_mb).map(|mb| mb * 1024 * 1024);
         self.limits.lock().unwrap().insert(server.to_string(), (v, Instant::now()));
@@ -202,14 +202,14 @@ impl Client {
     pub fn upload(&self, server: &str, token: Option<&str>, path: &Path, name: &str, tags: &[String]) -> Result<Outcome, Failure> {
         let file = std::fs::File::open(path).map_err(|e| Failure::Unreadable(format!("cannot read the file: {e}")))?;
         let len = file.metadata().map_err(|e| Failure::Unreadable(format!("cannot read the file: {e}")))?.len();
-        if let Some(max) = self.limit(server, token) {
-            if len > max {
-                return Ok(Outcome::Refused(format!(
-                    "too large: {} MB, Docs takes at most {} MB",
-                    len.div_ceil(1024 * 1024),
-                    max / 1024 / 1024
-                )));
-            }
+        if let Some(max) = self.limit(server, token)
+            && len > max
+        {
+            return Ok(Outcome::Refused(format!(
+                "too large: {} MB, Docs takes at most {} MB",
+                len.div_ceil(1024 * 1024),
+                max / 1024 / 1024
+            )));
         }
         let part = reqwest::blocking::multipart::Part::reader_with_length(file, len)
             .file_name(name.to_string())

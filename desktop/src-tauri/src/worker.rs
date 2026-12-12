@@ -149,11 +149,7 @@ impl Worker {
     /// Moves a file Docs has (or refused) out of the way; Err: it stays (and is remembered, see `uploaded`).
     fn put_away(&self, t: &Target, spool: &Spool, path: &Path, queued: bool, refused: bool) -> std::io::Result<()> {
         if queued {
-            if refused {
-                spool.refuse(path, &self.refused_dir(t)).map(|_| ())
-            } else {
-                spool.done(path)
-            }
+            if refused { spool.refuse(path, &self.refused_dir(t)).map(|_| ()) } else { spool.done(path) }
         } else {
             let folder = t.folder.as_deref().ok_or_else(|| std::io::Error::other("no folder"))?;
             watch::move_into(folder, path, if refused { REFUSED_DIR } else { &t.sent_dir }).map(|_| ())
@@ -198,10 +194,10 @@ impl Worker {
                 }
                 return;
             }
-            if let Some((at, _)) = self.retry_at.get(&t.id) {
-                if Instant::now() < *at {
-                    return;
-                }
+            if let Some((at, _)) = self.retry_at.get(&t.id)
+                && Instant::now() < *at
+            {
+                return;
             }
             for (path, name, tags, queued) in &items {
                 let before = match fingerprint(path) {
@@ -269,10 +265,10 @@ impl Worker {
                 }
             }
         })();
-        if let Some(s) = status.skipped.first() {
-            if status.error.is_none() {
-                status.error = Some(s.clone());
-            }
+        if let Some(s) = status.skipped.first()
+            && status.error.is_none()
+        {
+            status.error = Some(s.clone());
         }
         self.uploaded.retain(|p, _| p.exists());
         self.publish(&t.id, &status);
@@ -495,11 +491,7 @@ mod review4 {
         let up = Fake {
             calls: RefCell::new(vec![]),
             answer: Box::new(|_, n| {
-                if n == "locked.pdf" {
-                    Err(Failure::Unreadable("in use by another program".into()))
-                } else {
-                    Ok(Outcome::Stored)
-                }
+                if n == "locked.pdf" { Err(Failure::Unreadable("in use by another program".into())) } else { Ok(Outcome::Stored) }
             }),
         };
         w.tick(&[t.clone()], &up);

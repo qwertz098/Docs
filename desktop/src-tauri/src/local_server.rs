@@ -85,11 +85,7 @@ pub fn port_valid(port: u32) -> bool {
 
 /// The Python of the bundle (python-build-standalone layout).
 pub fn python(root: &Path) -> PathBuf {
-    if cfg!(windows) {
-        root.join("python").join("python.exe")
-    } else {
-        root.join("python").join("bin").join("python3")
-    }
+    if cfg!(windows) { root.join("python").join("python.exe") } else { root.join("python").join("bin").join("python3") }
 }
 
 pub fn bundled(root: &Path) -> bool {
@@ -588,11 +584,7 @@ pub mod lock {
             Ok(Some(f))
         } else {
             let e = std::io::Error::last_os_error();
-            if e.raw_os_error() == Some(libc::EWOULDBLOCK) {
-                Ok(None)
-            } else {
-                Err(e)
-            }
+            if e.raw_os_error() == Some(libc::EWOULDBLOCK) { Ok(None) } else { Err(e) }
         }
     }
 
@@ -671,8 +663,8 @@ mod win {
     use std::process::Child;
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JobObjectExtendedLimitInformation, SetInformationJobObject,
     };
 
     pub struct Job(HANDLE);
@@ -720,7 +712,9 @@ mod tests {
 
     #[test]
     fn command_has_the_tokens_and_no_inherited_settings() {
-        std::env::set_var("DOCS_AUTH", "local");
+        // SAFETY (edition 2024 marks set_var unsafe): std serializes its own environment reads and writes, and no
+        // test of this crate reads the environment from C code (getenv) while the tests run.
+        unsafe { std::env::set_var("DOCS_AUTH", "local") };
         let spec = Spec {
             root: "/srv/server".into(),
             data: "/home/u/.local/share/docs/local".into(),

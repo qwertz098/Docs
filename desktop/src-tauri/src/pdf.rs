@@ -2,8 +2,8 @@
 //! new PDF around scanned images: a JPEG goes in byte for byte (DCTDecode), every other format (BMP, PNG, TIFF, PNM
 //! from the scanner) is decoded and stored losslessly (FlateDecode). Page size follows the image's resolution.
 
-use flate2::write::ZlibEncoder;
 use flate2::Compression;
+use flate2::write::ZlibEncoder;
 use std::io::Write;
 
 pub struct Page {

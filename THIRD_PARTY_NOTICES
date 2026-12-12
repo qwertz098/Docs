@@ -88,7 +88,7 @@ docstring_parser 0.18.0
   Source:    https://github.com/rr-/docstring_parser
   Texts:     [T71]
 
-fastapi 0.167.0
+fastapi 0.168.0
   Licence:   MIT
   Copyright: Copyright (c) 2018 Sebastián Ramírez
   Source:    https://github.com/fastapi/fastapi
@@ -547,6 +547,7 @@ Its own Docs server ("only this computer", resources/server of the installed app
     mpdecimal: BSD-2-Clause
     libuuid: BSD-3-Clause
     HACL*: MIT OR Apache-2.0
+    zstd: BSD-3-Clause
     bzip2: bzip2-1.0.6
     ncurses: X11 (MIT-style)
     libedit: BSD-3-Clause
@@ -1612,7 +1613,7 @@ indexmap 1.9.3  [Rust crate]
   Source:    https://github.com/bluss/indexmap
   Texts:     [T176], [T122]
 
-indexmap 2.14.2  [Rust crate]
+indexmap 2.15.0  [Rust crate]
   Licence:   Apache-2.0 OR MIT
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) 2016--2017
@@ -2624,7 +2625,7 @@ tinyvec 1.13.3  [Rust crate]
   Source:    https://github.com/Lokathor/tinyvec
   Texts:     [T176], [T5], [T36]
 
-tokio 1.54.1  [Rust crate]
+tokio 1.54.2  [Rust crate]
   Licence:   MIT
   Copyright: Copyright (c) Tokio Contributors
   Source:    https://github.com/tokio-rs/tokio
@@ -2869,7 +2870,7 @@ window-vibrancy 0.8.1  [Rust crate]
   Source:    https://github.com/tauri-apps/tauri-plugin-vibrancy
   Texts:     [T176], [T319], [T320]
 
-windows 0.61.3  [Rust crate]
+windows 0.101.0  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -2885,7 +2886,7 @@ windows 0.62.2  [Rust crate]
   Source:    https://github.com/microsoft/windows-rs
   Texts:     [T321], [T322]
 
-windows-collections 0.2.0  [Rust crate]
+windows-collections 0.101.0  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -2901,7 +2902,7 @@ windows-collections 0.3.2  [Rust crate]
   Source:    https://github.com/microsoft/windows-rs
   Texts:     [T321], [T322]
 
-windows-core 0.61.2  [Rust crate]
+windows-core 0.101.0  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -2917,7 +2918,7 @@ windows-core 0.62.2  [Rust crate]
   Source:    https://github.com/microsoft/windows-rs
   Texts:     [T321], [T322]
 
-windows-future 0.2.1  [Rust crate]
+windows-future 0.101.0  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -2926,14 +2927,6 @@ windows-future 0.2.1  [Rust crate]
   Texts:     [T321], [T322]
 
 windows-future 0.3.2  [Rust crate]
-  Licence:   MIT OR Apache-2.0
-  Copyright: copyright license to reproduce, prepare Derivative Works of,
-             Copyright (c) Microsoft Corporation.
-             Copyright (c) Microsoft Corporation.
-  Source:    https://github.com/microsoft/windows-rs
-  Texts:     [T321], [T322]
-
-windows-link 0.1.3  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -2965,7 +2958,7 @@ windows-native-keyring-store 1.1.0  [Rust crate]
   Source:    https://github.com/open-source-cooperative/windows-native-keyring-store.git
   Texts:     [T19], [T20]
 
-windows-numerics 0.2.0  [Rust crate]
+windows-numerics 0.101.0  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -2981,6 +2974,14 @@ windows-numerics 0.3.1  [Rust crate]
   Source:    https://github.com/microsoft/windows-rs
   Texts:     [T321], [T322]
 
+windows-reference 0.101.0  [Rust crate]
+  Licence:   MIT OR Apache-2.0
+  Copyright: copyright license to reproduce, prepare Derivative Works of,
+             Copyright (c) Microsoft Corporation.
+             Copyright (c) Microsoft Corporation.
+  Source:    https://github.com/microsoft/windows-rs
+  Texts:     [T321], [T322]
+
 windows-registry 0.6.1  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
@@ -2989,7 +2990,7 @@ windows-registry 0.6.1  [Rust crate]
   Source:    https://github.com/microsoft/windows-rs
   Texts:     [T321], [T322]
 
-windows-result 0.3.4  [Rust crate]
+windows-result 0.101.0  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -3005,7 +3006,7 @@ windows-result 0.4.1  [Rust crate]
   Source:    https://github.com/microsoft/windows-rs
   Texts:     [T321], [T322]
 
-windows-strings 0.4.2  [Rust crate]
+windows-strings 0.101.0  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -3037,7 +3038,7 @@ windows-sys 0.61.2  [Rust crate]
   Source:    https://github.com/microsoft/windows-rs
   Texts:     [T321], [T322]
 
-windows-threading 0.1.0  [Rust crate]
+windows-threading 0.101.0  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -3046,6 +3047,14 @@ windows-threading 0.1.0  [Rust crate]
   Texts:     [T321], [T322]
 
 windows-threading 0.2.1  [Rust crate]
+  Licence:   MIT OR Apache-2.0
+  Copyright: copyright license to reproduce, prepare Derivative Works of,
+             Copyright (c) Microsoft Corporation.
+             Copyright (c) Microsoft Corporation.
+  Source:    https://github.com/microsoft/windows-rs
+  Texts:     [T321], [T322]
+
+windows-time 0.101.0  [Rust crate]
   Licence:   MIT OR Apache-2.0
   Copyright: copyright license to reproduce, prepare Derivative Works of,
              Copyright (c) Microsoft Corporation.
@@ -8463,7 +8472,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
-[T80] used by: fastapi 0.167.0 (licenses/LICENSE)
+[T80] used by: fastapi 0.168.0 (licenses/LICENSE)
 ====================================================================================================
 
 The MIT License (MIT)
@@ -10539,7 +10548,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
-[T122] used by: indexmap 1.9.3 (LICENSE-MIT); indexmap 2.14.2 (LICENSE-MIT)
+[T122] used by: indexmap 1.9.3 (LICENSE-MIT); indexmap 2.15.0 (LICENSE-MIT)
 ====================================================================================================
 
 Copyright (c) 2016--2017
@@ -14163,7 +14172,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ====================================================================================================
-[T176] used by: opentelemetry-api 1.46.1 (licenses/LICENSE); pypdfium2 5.15.2 (licenses/LICENSES/Apache-2.0.txt); python-multipart 0.0.34 (licenses/LICENSE.txt); sniffio 1.3.1 (LICENSE.APACHE2); tzdata 2026.6 (licenses/licenses/LICENSE_APACHE); aes 0.9.4 (LICENSE-APACHE); async-channel 2.5.0 (LICENSE-APACHE); async-executor 1.14.1 (LICENSE-APACHE); async-io 2.6.0 (LICENSE-APACHE); async-lock 3.5.0 (LICENSE-APACHE); async-process 2.6.0 (LICENSE-APACHE); async-signal 0.2.15 (LICENSE-APACHE); async-task 4.8.0 (LICENSE-APACHE); atomic-waker 1.1.2 (LICENSE-APACHE); base64 0.21.7 (LICENSE-APACHE); base64 0.23.1 (LICENSE-APACHE); bit-set 0.11.1 (LICENSE-APACHE); bit-vec 0.10.2 (LICENSE-APACHE); bitflags 2.13.2 (LICENSE-APACHE); block-buffer 0.12.2 (LICENSE-APACHE); block-padding 0.4.2 (LICENSE-APACHE); blocking 1.7.0 (LICENSE-APACHE); bs58 0.5.1 (LICENSE-APACHE); bytemuck 1.25.2 (LICENSE-APACHE); camino 1.2.6 (LICENSE-APACHE); cbc 0.2.1 (LICENSE-APACHE); cfg-if 1.0.5 (LICENSE-APACHE); cipher 0.5.2 (LICENSE-APACHE); cmov 0.5.4 (LICENSE-APACHE); concurrent-queue 2.5.0 (LICENSE-APACHE); const-oid 0.10.3 (LICENSE-APACHE); core-foundation 0.10.1 (LICENSE-APACHE); core-foundation-sys 0.8.7 (LICENSE-APACHE); core-graphics 0.25.0 (LICENSE-APACHE); core-graphics-types 0.2.0 (LICENSE-APACHE); cpubits 0.1.1 (LICENSE-APACHE); cpufeatures 0.3.2 (LICENSE-APACHE); crossbeam-channel 0.5.17 (LICENSE-APACHE); crossbeam-utils 0.8.23 (LICENSE-APACHE); crypto-common 0.2.2 (LICENSE-APACHE); ctutils 0.4.9 (LICENSE-APACHE); digest 0.11.3 (LICENSE-APACHE); embed_plist 1.2.2 (LICENSE-APACHE); equivalent 1.0.3 (LICENSE-APACHE); errno 0.3.15 (LICENSE-APACHE); event-listener 5.4.2 (LICENSE-APACHE); event-listener-strategy 0.5.4 (LICENSE-APACHE); fastrand 2.5.0 (LICENSE-APACHE); flate2 1.1.11 (LICENSE-APACHE); fnv 1.0.7 (LICENSE-APACHE); form_urlencoded 1.2.3 (LICENSE-APACHE); futures-lite 2.7.0 (LICENSE-APACHE); glob 0.3.4 (LICENSE-APACHE); hashbrown 0.12.3 (LICENSE-APACHE); hashbrown 0.17.2 (LICENSE-APACHE); heck 0.5.0 (LICENSE-APACHE); hkdf 0.13.0 (LICENSE-APACHE); hmac 0.13.0 (LICENSE-APACHE); html5ever 0.40.1 (LICENSE-APACHE); httparse 1.10.1 (LICENSE-APACHE); hybrid-array 0.4.16 (LICENSE-APACHE); hyper-tls 0.6.0 (LICENSE-APACHE); idna 1.1.0 (LICENSE-APACHE); idna_adapter 1.2.2 (LICENSE-APACHE); indexmap 1.9.3 (LICENSE-APACHE); indexmap 2.14.2 (LICENSE-APACHE); inout 0.2.6 (LICENSE-APACHE); keyboard-types 0.8.3 (LICENSE-APACHE); libappindicator 0.10.0 (LICENSE-APACHE); linux-raw-sys 0.12.1 (LICENSE-APACHE); lock_api 0.4.14 (LICENSE-APACHE); log 0.4.35 (LICENSE-APACHE); markup5ever 0.40.0 (LICENSE-APACHE); mime 0.3.18 (LICENSE-APACHE); muda 0.22.2 (LICENSE-APACHE); num 0.4.3 (LICENSE-APACHE); num-bigint 0.4.8 (LICENSE-APACHE); num-complex 0.4.6 (LICENSE-APACHE); num-integer 0.1.47 (LICENSE-APACHE); num-iter 0.1.46 (LICENSE-APACHE); num-rational 0.4.2 (LICENSE-APACHE); num-traits 0.2.19 (LICENSE-APACHE); once_cell 1.21.4 (LICENSE-APACHE); openssl-probe 0.2.2 (LICENSE-APACHE); ordered-stream 0.2.0 (LICENSE-APACHE); parking 2.2.1 (LICENSE-APACHE); parking_lot 0.12.5 (LICENSE-APACHE); parking_lot_core 0.9.12 (LICENSE-APACHE); percent-encoding 2.3.2 (LICENSE-APACHE); piper 0.2.5 (LICENSE-APACHE); png 0.18.1 (LICENSE-APACHE); polling 3.12.0 (LICENSE-APACHE); regex 1.13.2 (LICENSE-APACHE); regex-automata 0.4.19 (LICENSE-APACHE); regex-syntax 0.8.12 (LICENSE-APACHE); rustix 1.1.6 (LICENSE-APACHE); scopeguard 1.2.0 (LICENSE-APACHE); secret-service 5.2.0 (LICENSE-APACHE); security-framework 3.7.0 (LICENSE-APACHE); security-framework-sys 2.17.0 (LICENSE-APACHE); serde_with 3.25.0 (LICENSE-APACHE); serialize-to-javascript 0.1.2 (LICENSE-APACHE); servo_arc 0.5.0 (LICENSE-APACHE); sha2 0.11.3 (LICENSE-APACHE); signal-hook-registry 1.4.9 (LICENSE-APACHE); siphasher 1.0.5 (LICENSE-APACHE); smallvec 1.16.6 (LICENSE-APACHE); socket2 0.6.7 (LICENSE-APACHE); stable_deref_trait 1.2.1 (LICENSE-APACHE); string_cache 0.11.0 (LICENSE-APACHE); tempfile 3.27.0 (LICENSE-APACHE); tendril 0.5.1 (LICENSE-APACHE); tinyvec 1.13.3 (LICENSE-APACHE.md); tray-icon 0.27.0 (LICENSE-APACHE); unicase 2.10.0 (LICENSE-APACHE); unicode-segmentation 1.14.0 (LICENSE-APACHE); url 2.5.9 (LICENSE-APACHE); utf8_iter 1.1.0 (LICENSE-APACHE); utf_types 1.0.0 (LICENSE-APACHE); uuid 1.29.3 (LICENSE-APACHE); web_atoms 0.3.0 (LICENSE-APACHE); weezl 0.1.12 (LICENSE-APACHE); window-vibrancy 0.8.1 (LICENSE-APACHE); wry 0.58.2 (LICENSE-APACHE); zeroize 1.9.2 (LICENSE-APACHE); zune-core 0.5.4 (LICENSE-APACHE); zune-jpeg 0.5.15 (LICENSE-APACHE)
+[T176] used by: opentelemetry-api 1.46.1 (licenses/LICENSE); pypdfium2 5.15.2 (licenses/LICENSES/Apache-2.0.txt); python-multipart 0.0.34 (licenses/LICENSE.txt); sniffio 1.3.1 (LICENSE.APACHE2); tzdata 2026.6 (licenses/licenses/LICENSE_APACHE); aes 0.9.4 (LICENSE-APACHE); async-channel 2.5.0 (LICENSE-APACHE); async-executor 1.14.1 (LICENSE-APACHE); async-io 2.6.0 (LICENSE-APACHE); async-lock 3.5.0 (LICENSE-APACHE); async-process 2.6.0 (LICENSE-APACHE); async-signal 0.2.15 (LICENSE-APACHE); async-task 4.8.0 (LICENSE-APACHE); atomic-waker 1.1.2 (LICENSE-APACHE); base64 0.21.7 (LICENSE-APACHE); base64 0.23.1 (LICENSE-APACHE); bit-set 0.11.1 (LICENSE-APACHE); bit-vec 0.10.2 (LICENSE-APACHE); bitflags 2.13.2 (LICENSE-APACHE); block-buffer 0.12.2 (LICENSE-APACHE); block-padding 0.4.2 (LICENSE-APACHE); blocking 1.7.0 (LICENSE-APACHE); bs58 0.5.1 (LICENSE-APACHE); bytemuck 1.25.2 (LICENSE-APACHE); camino 1.2.6 (LICENSE-APACHE); cbc 0.2.1 (LICENSE-APACHE); cfg-if 1.0.5 (LICENSE-APACHE); cipher 0.5.2 (LICENSE-APACHE); cmov 0.5.4 (LICENSE-APACHE); concurrent-queue 2.5.0 (LICENSE-APACHE); const-oid 0.10.3 (LICENSE-APACHE); core-foundation 0.10.1 (LICENSE-APACHE); core-foundation-sys 0.8.7 (LICENSE-APACHE); core-graphics 0.25.0 (LICENSE-APACHE); core-graphics-types 0.2.0 (LICENSE-APACHE); cpubits 0.1.1 (LICENSE-APACHE); cpufeatures 0.3.2 (LICENSE-APACHE); crossbeam-channel 0.5.17 (LICENSE-APACHE); crossbeam-utils 0.8.23 (LICENSE-APACHE); crypto-common 0.2.2 (LICENSE-APACHE); ctutils 0.4.9 (LICENSE-APACHE); digest 0.11.3 (LICENSE-APACHE); embed_plist 1.2.2 (LICENSE-APACHE); equivalent 1.0.3 (LICENSE-APACHE); errno 0.3.15 (LICENSE-APACHE); event-listener 5.4.2 (LICENSE-APACHE); event-listener-strategy 0.5.4 (LICENSE-APACHE); fastrand 2.5.0 (LICENSE-APACHE); flate2 1.1.11 (LICENSE-APACHE); fnv 1.0.7 (LICENSE-APACHE); form_urlencoded 1.2.3 (LICENSE-APACHE); futures-lite 2.7.0 (LICENSE-APACHE); glob 0.3.4 (LICENSE-APACHE); hashbrown 0.12.3 (LICENSE-APACHE); hashbrown 0.17.2 (LICENSE-APACHE); heck 0.5.0 (LICENSE-APACHE); hkdf 0.13.0 (LICENSE-APACHE); hmac 0.13.0 (LICENSE-APACHE); html5ever 0.40.1 (LICENSE-APACHE); httparse 1.10.1 (LICENSE-APACHE); hybrid-array 0.4.16 (LICENSE-APACHE); hyper-tls 0.6.0 (LICENSE-APACHE); idna 1.1.0 (LICENSE-APACHE); idna_adapter 1.2.2 (LICENSE-APACHE); indexmap 1.9.3 (LICENSE-APACHE); indexmap 2.15.0 (LICENSE-APACHE); inout 0.2.6 (LICENSE-APACHE); keyboard-types 0.8.3 (LICENSE-APACHE); libappindicator 0.10.0 (LICENSE-APACHE); linux-raw-sys 0.12.1 (LICENSE-APACHE); lock_api 0.4.14 (LICENSE-APACHE); log 0.4.35 (LICENSE-APACHE); markup5ever 0.40.0 (LICENSE-APACHE); mime 0.3.18 (LICENSE-APACHE); muda 0.22.2 (LICENSE-APACHE); num 0.4.3 (LICENSE-APACHE); num-bigint 0.4.8 (LICENSE-APACHE); num-complex 0.4.6 (LICENSE-APACHE); num-integer 0.1.47 (LICENSE-APACHE); num-iter 0.1.46 (LICENSE-APACHE); num-rational 0.4.2 (LICENSE-APACHE); num-traits 0.2.19 (LICENSE-APACHE); once_cell 1.21.4 (LICENSE-APACHE); openssl-probe 0.2.2 (LICENSE-APACHE); ordered-stream 0.2.0 (LICENSE-APACHE); parking 2.2.1 (LICENSE-APACHE); parking_lot 0.12.5 (LICENSE-APACHE); parking_lot_core 0.9.12 (LICENSE-APACHE); percent-encoding 2.3.2 (LICENSE-APACHE); piper 0.2.5 (LICENSE-APACHE); png 0.18.1 (LICENSE-APACHE); polling 3.12.0 (LICENSE-APACHE); regex 1.13.2 (LICENSE-APACHE); regex-automata 0.4.19 (LICENSE-APACHE); regex-syntax 0.8.12 (LICENSE-APACHE); rustix 1.1.6 (LICENSE-APACHE); scopeguard 1.2.0 (LICENSE-APACHE); secret-service 5.2.0 (LICENSE-APACHE); security-framework 3.7.0 (LICENSE-APACHE); security-framework-sys 2.17.0 (LICENSE-APACHE); serde_with 3.25.0 (LICENSE-APACHE); serialize-to-javascript 0.1.2 (LICENSE-APACHE); servo_arc 0.5.0 (LICENSE-APACHE); sha2 0.11.3 (LICENSE-APACHE); signal-hook-registry 1.4.9 (LICENSE-APACHE); siphasher 1.0.5 (LICENSE-APACHE); smallvec 1.16.6 (LICENSE-APACHE); socket2 0.6.7 (LICENSE-APACHE); stable_deref_trait 1.2.1 (LICENSE-APACHE); string_cache 0.11.0 (LICENSE-APACHE); tempfile 3.27.0 (LICENSE-APACHE); tendril 0.5.1 (LICENSE-APACHE); tinyvec 1.13.3 (LICENSE-APACHE.md); tray-icon 0.27.0 (LICENSE-APACHE); unicase 2.10.0 (LICENSE-APACHE); unicode-segmentation 1.14.0 (LICENSE-APACHE); url 2.5.9 (LICENSE-APACHE); utf8_iter 1.1.0 (LICENSE-APACHE); utf_types 1.0.0 (LICENSE-APACHE); uuid 1.29.3 (LICENSE-APACHE); web_atoms 0.3.0 (LICENSE-APACHE); weezl 0.1.12 (LICENSE-APACHE); window-vibrancy 0.8.1 (LICENSE-APACHE); wry 0.58.2 (LICENSE-APACHE); zeroize 1.9.2 (LICENSE-APACHE); zune-core 0.5.4 (LICENSE-APACHE); zune-jpeg 0.5.15 (LICENSE-APACHE)
 ====================================================================================================
 
                                  Apache License
@@ -22839,7 +22848,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ====================================================================================================
-[T287] used by: tokio 1.54.1 (LICENSE); tokio-util 0.7.20 (LICENSE)
+[T287] used by: tokio 1.54.2 (LICENSE); tokio-util 0.7.20 (LICENSE)
 ====================================================================================================
 
 MIT License
@@ -24539,7 +24548,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/window-vibrancy.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ====================================================================================================
-[T321] used by: windows 0.61.3 (license-apache-2.0); windows 0.62.2 (license-apache-2.0); windows-collections 0.2.0 (license-apache-2.0); windows-collections 0.3.2 (license-apache-2.0); windows-core 0.61.2 (license-apache-2.0); windows-core 0.62.2 (license-apache-2.0); windows-future 0.2.1 (license-apache-2.0); windows-future 0.3.2 (license-apache-2.0); windows-link 0.1.3 (license-apache-2.0); windows-link 0.101.0 (license-apache-2.0); windows-link 0.2.1 (license-apache-2.0); windows-numerics 0.2.0 (license-apache-2.0); windows-numerics 0.3.1 (license-apache-2.0); windows-registry 0.6.1 (license-apache-2.0); windows-result 0.3.4 (license-apache-2.0); windows-result 0.4.1 (license-apache-2.0); windows-strings 0.4.2 (license-apache-2.0); windows-strings 0.5.1 (license-apache-2.0); windows-sys 0.101.0 (license-apache-2.0); windows-sys 0.61.2 (license-apache-2.0); windows-threading 0.1.0 (license-apache-2.0); windows-threading 0.2.1 (license-apache-2.0); windows-version 0.1.7 (license-apache-2.0)
+[T321] used by: windows 0.101.0 (license-apache-2.0); windows 0.62.2 (license-apache-2.0); windows-collections 0.101.0 (license-apache-2.0); windows-collections 0.3.2 (license-apache-2.0); windows-core 0.101.0 (license-apache-2.0); windows-core 0.62.2 (license-apache-2.0); windows-future 0.101.0 (license-apache-2.0); windows-future 0.3.2 (license-apache-2.0); windows-link 0.101.0 (license-apache-2.0); windows-link 0.2.1 (license-apache-2.0); windows-numerics 0.101.0 (license-apache-2.0); windows-numerics 0.3.1 (license-apache-2.0); windows-reference 0.101.0 (license-apache-2.0); windows-registry 0.6.1 (license-apache-2.0); windows-result 0.101.0 (license-apache-2.0); windows-result 0.4.1 (license-apache-2.0); windows-strings 0.101.0 (license-apache-2.0); windows-strings 0.5.1 (license-apache-2.0); windows-sys 0.101.0 (license-apache-2.0); windows-sys 0.61.2 (license-apache-2.0); windows-threading 0.101.0 (license-apache-2.0); windows-threading 0.2.1 (license-apache-2.0); windows-time 0.101.0 (license-apache-2.0); windows-version 0.1.7 (license-apache-2.0)
 ====================================================================================================
 
                                  Apache License
@@ -24745,7 +24754,7 @@ Creator: Person: Daniel Thompson-Yvetot
    limitations under the License.
 
 ====================================================================================================
-[T322] used by: windows 0.61.3 (license-mit); windows 0.62.2 (license-mit); windows-collections 0.2.0 (license-mit); windows-collections 0.3.2 (license-mit); windows-core 0.61.2 (license-mit); windows-core 0.62.2 (license-mit); windows-future 0.2.1 (license-mit); windows-future 0.3.2 (license-mit); windows-link 0.1.3 (license-mit); windows-link 0.101.0 (license-mit); windows-link 0.2.1 (license-mit); windows-numerics 0.2.0 (license-mit); windows-numerics 0.3.1 (license-mit); windows-registry 0.6.1 (license-mit); windows-result 0.3.4 (license-mit); windows-result 0.4.1 (license-mit); windows-strings 0.4.2 (license-mit); windows-strings 0.5.1 (license-mit); windows-sys 0.101.0 (license-mit); windows-sys 0.61.2 (license-mit); windows-threading 0.1.0 (license-mit); windows-threading 0.2.1 (license-mit); windows-version 0.1.7 (license-mit)
+[T322] used by: windows 0.101.0 (license-mit); windows 0.62.2 (license-mit); windows-collections 0.101.0 (license-mit); windows-collections 0.3.2 (license-mit); windows-core 0.101.0 (license-mit); windows-core 0.62.2 (license-mit); windows-future 0.101.0 (license-mit); windows-future 0.3.2 (license-mit); windows-link 0.101.0 (license-mit); windows-link 0.2.1 (license-mit); windows-numerics 0.101.0 (license-mit); windows-numerics 0.3.1 (license-mit); windows-reference 0.101.0 (license-mit); windows-registry 0.6.1 (license-mit); windows-result 0.101.0 (license-mit); windows-result 0.4.1 (license-mit); windows-strings 0.101.0 (license-mit); windows-strings 0.5.1 (license-mit); windows-sys 0.101.0 (license-mit); windows-sys 0.61.2 (license-mit); windows-threading 0.101.0 (license-mit); windows-threading 0.2.1 (license-mit); windows-time 0.101.0 (license-mit); windows-version 0.1.7 (license-mit)
 ====================================================================================================
 
     MIT License
