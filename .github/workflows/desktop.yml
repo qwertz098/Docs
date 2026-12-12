@@ -41,11 +41,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PYTHON_SERIES: '3.13'
-  RUST_TOOLCHAIN: '1.97.0'
+  PYTHON_SERIES: '3.15'
+  RUST_TOOLCHAIN: '1.100.1'
   # python-build-standalone: release and CPython version; the SHA-256 per archive is in the build matrix
-  PBS_RELEASE: '20261124'
-  PBS_PYTHON: '3.13.18'
+  PBS_RELEASE: '20261211'
+  PBS_PYTHON: '3.15.3'
   # Tesseract for Windows (UB Mannheim build) and tessdata_fast 4.1.0 (the same pins as backend/app/tessdata.py)
   TESSERACT_URL: 'https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-5.4.0.20240606.exe'
   TESSERACT_SHA256: 'c885fff6998e0608ba4bb8ab51436e1c6775c2bafc2559a19b423e18678b60c9'
@@ -70,10 +70,10 @@ jobs:
           v="$VERSION"
           if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then echo "not a version: $v"; exit 1; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_SERIES }}
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: lts/*
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master, 2026-12; toolchain pinned below
@@ -105,27 +105,29 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis
-            pbs_sha256: 9c22438c8f107dc88505394a87a61aab3504d33d1ce4e22eb177381e5e9b244f
+            pbs_sha256: 4566af6eac19d795c01edaec471969b99bf765ea7a25c15927c859ea62d9ee04
+          # Linux on the oldest Ubuntu runner on purpose: the packages then run on every distribution with glibc 2.35+
+          # and WebKitGTK 4.1 (Debian 12, Ubuntu 22.04 and newer); a newer runner would raise that floor.
           - name: linux-x64
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             bundles: deb,rpm
-            pbs_sha256: 86ed5fcc8f99d3d85dad7336af68e914d9ce3559dc760dd6cf1f2d06df6601d5
+            pbs_sha256: 26f40486b03841eb86fe056e5e8d264b6f54d9ce7f6159dd50f81e37b5a7684d
           - name: linux-arm64
             os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             bundles: deb,rpm
-            pbs_sha256: 5f1318c691661c0d65368c4dbc13cde8cb87757252cbc0c2d6fd828a23b8a522
+            pbs_sha256: 786cb313810cb278545221609c69a71f199291d39e3ffa34101d6d739fb9ac31
           - name: macos-arm64
-            os: macos-15
+            os: macos-26
             target: aarch64-apple-darwin
             bundles: app,dmg
-            pbs_sha256: ae7030747b3daddea6925f4e270918c5d977f0347fe5d03adae94ce3a630ed74
+            pbs_sha256: 6481800a99099ac2ec9fb995eb5ac4e44fd978d810219dfcce38a44e1cf20927
           - name: macos-x64
-            os: macos-15-intel
+            os: macos-26-intel
             target: x86_64-apple-darwin
             bundles: app,dmg
-            pbs_sha256: 0c3b06cbceff2c45077eb81718e604893401365a394f16a7ac380e92ce150e41
+            pbs_sha256: 8605476470d3fedd34330aa4f4180aed2a4202357148b50feb7827382e574c1f
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env:
@@ -135,10 +137,10 @@ jobs:
       VERSION: ${{ needs.licences.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_SERIES }}
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: lts/*
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master, 2026-12; toolchain pinned
@@ -201,7 +203,7 @@ jobs:
         run: |
           cd desktop && npm ci
           npx tauri build --target "$TARGET" --bundles "$BUNDLES" --config "{\"version\": \"$VERSION\"}"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: docs-desktop-${{ needs.licences.outputs.version }}-${{ matrix.name }}
           path: |
@@ -219,7 +221,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53  # v6.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: dist
           merge-multiple: true
