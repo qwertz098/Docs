@@ -31,6 +31,7 @@ from . import models as m
 from . import schemas as s
 from .commands import CommandError, Context, command
 from .config import settings
+from .i18n import Msg
 from .importer import ImportJobOut
 
 FORMAT = "docs-backup/1"
@@ -265,8 +266,8 @@ def restore_removed(root: Path, old_tables: bool = True) -> list[str]:
         if not dest.exists():
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dest)
-            notes.append(f"{src.name}: put back into the data folder ({dest.parent}); the rows of the contracts and accounts "
-                         "removed from Docs stay with every later backup set.")
+            notes.append(Msg("removed_back", "{0}: put back into the data folder ({1}); the rows of the contracts and accounts "
+                             "removed from Docs stay with every later backup set.", src.name, dest.parent))
     if not old_tables or not (root / "data").is_dir():
         return notes
     tables: dict[str, dict] = {}
@@ -280,7 +281,8 @@ def restore_removed(root: Path, old_tables: bool = True) -> list[str]:
         return notes
     have = db.removed_export_of(tables)  # restored before: not a second file
     if have is not None:
-        return notes + [f"{', '.join(tables)}: not imported (contracts and accounts left Docs); their rows are in {have}."]
+        return notes + [Msg("removed_there", "{0}: not imported (contracts and accounts left Docs); their rows are in {1}.",
+                            ", ".join(tables), have)]
     path = db.removed_file_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     out = {"format": "docs-removed/1", "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -291,8 +293,8 @@ def restore_removed(root: Path, old_tables: bool = True) -> list[str]:
     tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(path)
     rows = sum(len(t["rows"]) for t in tables.values())
-    return notes + [f"{', '.join(tables)}: not imported (contracts and accounts left Docs on 2026-12-12); their {rows} rows "
-                    f"from this set are in {path}."]
+    return notes + [Msg("removed_written", "{0}: not imported (contracts and accounts left Docs on 2026-12-12); their {1} rows "
+                        "from this set are in {2}.", ", ".join(tables), rows, path)]
 
 
 def restore(root: Path) -> str:

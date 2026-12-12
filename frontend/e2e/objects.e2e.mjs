@@ -82,7 +82,7 @@ step('documents with the tag are its costs; a confirmed one shows in the table a
 
 const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV (table)' }).click()])
 const csv = fs.readFileSync(await download.path(), 'utf8')
-assert.ok(csv.includes('category;') && csv.includes('total;'), csv)
+assert.ok(csv.includes('Cost category;') && csv.includes('Total;'), csv)  // in the person's language (English here)
 step('the CSV export downloads the table')
 
 await page.goto(`${DOCS}/objects`)

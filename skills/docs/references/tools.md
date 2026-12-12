@@ -118,7 +118,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `object_save` | write | – | Create an object (its tag is created with it) or change it: name, address or plate, living area, note |
 | `object_delete` | propose | – | Delete an object with the costs read for it (its documents and its tag stay) |
 | `object_cost_save` | write | – | Confirm, correct or set aside a cost read from a document of an object: amount, currency, period, category, odometer;… |
-| `object_export` | read | – | Costs of an object as CSV: the table (category × year, totals, per m² or per 100 km) or every cost with its document |
+| `object_export` | read | – | Costs of an object as CSV in the asking person's language: the table (category × year, totals, per m² or per 100 km) or every cost with its document |
 
 ## Bank files and paying
 

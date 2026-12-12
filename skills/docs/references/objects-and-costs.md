@@ -103,7 +103,10 @@ Judgement the code cannot make for you:
   in the first year). Per 100 km = total ÷ km × 100, only for years with km.
 - `object_list` gives each object's `documents`, `proposed` (costs to confirm), `this_year`, `last_year` (+ others).
 - `object_export`: CSV (`;`, UTF-8) of the table (`detail: false`; with several currencies each total row names its
-  currency, e.g. `total EUR`, `total CHF`, `per m² EUR`) or of every cost with its document (`detail: true`).
+  currency, e.g. `Total EUR`, `Total CHF`, `per m² EUR`) or of every cost with its document (`detail: true`). Headers,
+  row names, built-in category names and states are in the asking person's language (their app language, else the
+  installation's `DOCS_LANGUAGE`): in German `Kostenart`, `Summe EUR`, `Strom`, `bestätigt`. Read numbers by column
+  position, not by header text; `object_get` gives the same figures with fixed keys.
 
 ## Rights
 

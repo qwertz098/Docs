@@ -115,11 +115,11 @@ def test_a_vehicle_with_odometer_readings_and_the_csv_export(client):
     assert t["per_unit"]["2025"] == round(530 / 12500 * 100, 2) and t["per_unit"]["2026"] == round(90 / 8500 * 100, 2)
     table = client.get(f"{API}/objects/{car['id']}/export").json()
     rows = list(csv.reader(io.StringIO(table["csv"]), delimiter=";"))
-    assert table["filename"].startswith("Golf_table_") and rows[0] == ["category", "2026", "2025"]
-    assert ["total", "90.0", "530.0"] in rows and rows[-1] == ["km", "8500", "12500"]
+    assert table["filename"].startswith("Golf_table_") and rows[0] == ["Cost category", "2026", "2025"]
+    assert ["Total", "90.0", "530.0"] in rows and rows[-1] == ["Kilometres driven", "8500", "12500"]
     detail = client.get(f"{API}/objects/{car['id']}/export", params={"detail": True}).json()
     rows = list(csv.DictReader(io.StringIO(detail["csv"]), delimiter=";"))
-    assert len(rows) == 4 and {r["category"] for r in rows} == {"Workshop / maintenance", "Fuel / charging", "Tyres"}
+    assert len(rows) == 4 and {r["Cost category"] for r in rows} == {"Workshop / maintenance", "Fuel / charging", "Tyres"}
 
 
 def test_an_object_takes_over_an_existing_tag_and_its_documents(client):

@@ -33,6 +33,7 @@ from sqlalchemy import func, select
 from . import models as m
 from . import schemas as s
 from .commands import CommandError, Context, command
+from .i18n import Msg, msg_out
 
 log = logging.getLogger("docs.import")
 PAPERLESS_MATCHING = {0: "none", 1: "any", 2: "all", 3: "exact", 4: "regex", 5: "any", 6: "auto"}
@@ -697,7 +698,7 @@ def run(session, source: Source, actor: str = "import", space_id: str | None = N
             res.skipped += state == "skipped"
         except Exception as exc:  # noqa: BLE001  one bad document does not stop the import
             session.rollback()
-            res.errors.append(f"{rec.filename}: {exc}"[:300])
+            res.errors.append(Msg("doc_failed", "{0}: {1}", rec.filename, str(exc)[:280]))
         if progress and progress(res) is False:
             break
     session.commit()
@@ -736,7 +737,10 @@ def _load_job(session) -> dict:
     row = session.get(m.Setting, JOB_KEY)
     value = dict(row.value) if row is not None and row.value else {"state": "idle"}
     if value.get("state") == "running":
-        value.update(state="stopped", message=value.get("message") or "Docs was restarted during the import.")
+        if not value.get("message"):
+            value.update(message=Msg("restarted", "Docs was restarted during the import."))
+            value["notes"] = [msg_out(value["message"])]
+        value["state"] = "stopped"
     return value
 
 
@@ -757,6 +761,13 @@ class ImportCheckOut(s.BaseModel):
     message: str = ""
 
 
+class JobText(s.BaseModel):
+    code: str | None = s.Field(None, description="What it says, for a translation: removed_back, removed_there, removed_written, "
+                                                 "audit_kept, row_not_restored, doc_failed, restarted, failed; none: plain text")
+    args: list[str] = []
+    text: str = s.Field(description="In English")
+
+
 class ImportJobOut(s.BaseModel):
     state: str = s.Field(description="idle | running | done | failed | stopped")
     label: str = ""
@@ -767,6 +778,8 @@ class ImportJobOut(s.BaseModel):
     started: str | None = None
     finished: str | None = None
     message: str = ""
+    notes: list[JobText] = s.Field([], description="`message` in parts, each with a code the app translates (rs_<code>)")
+    problems: list[JobText] = s.Field([], description="`errors` with codes the app translates (rs_<code>)")
 
 
 class FoundOut(s.BaseModel):
@@ -847,7 +860,7 @@ def start_cmd(ctx: Context, p: ImportIn) -> ImportJobOut:
         if JOB.get("state") == "running":
             raise CommandError("An import is already running.", 409)
         JOB.clear()
-        JOB.update(state="running", label=src.label, total=0, new=0, skipped=0, errors=[], message="",
+        JOB.update(state="running", label=src.label, total=0, new=0, skipped=0, errors=[], message="", notes=[], problems=[],
                    started=datetime.now().isoformat(timespec="seconds"), finished=None, stop=False)
 
     def work():
@@ -855,16 +868,16 @@ def start_cmd(ctx: Context, p: ImportIn) -> ImportJobOut:
         session = db.SessionLocal()
         try:
             def progress(r: Result) -> bool:
-                JOB.update(total=r.total, new=r.new, skipped=r.skipped, errors=r.errors[-50:])
+                JOB.update(total=r.total, new=r.new, skipped=r.skipped, errors=r.errors[-50:], problems=[msg_out(e) for e in r.errors[-50:]])
                 if r.total % 20 == 0:
                     _save_job()
                 return not JOB.get("stop")
             r = run(session, src, actor=actor, space_id=p.space_id, keep_ids=p.keep_ids, progress=progress)
             JOB.update(state="stopped" if JOB.get("stop") else "done", total=r.total, new=r.new, skipped=r.skipped, errors=r.errors[-50:],
-                       message=" ".join(r.notes)[:2000])
+                       problems=[msg_out(e) for e in r.errors[-50:]], message=" ".join(r.notes)[:2000], notes=[msg_out(n) for n in r.notes])
         except Exception as exc:  # noqa: BLE001
             log.warning("import failed: %s", exc)
-            JOB.update(state="failed", message=str(exc)[:500])
+            JOB.update(state="failed", message=str(exc)[:500], notes=[msg_out(Msg("failed", "{0}", str(exc)[:500]))])
         finally:
             JOB["finished"] = datetime.now().isoformat(timespec="seconds")
             session.close()

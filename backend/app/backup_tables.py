@@ -23,6 +23,8 @@ from pathlib import Path
 
 from sqlalchemy import Date, DateTime, LargeBinary, Numeric, insert, select, text
 
+from .i18n import Msg
+
 log = logging.getLogger("docs.backup")
 
 EXCLUDED = {
@@ -291,7 +293,8 @@ def _insert_missing(session, table, rows: list[dict], state: RestoreState | None
         except Exception as exc:  # noqa: BLE001  e.g. what it points to was not restored either
             reason = str(exc).splitlines()[0][:200]
             log.warning("restore %s %s: skipped (%s)", table.name, _pk(table, row), reason)
-            state.problems.append(f"{table.name} {'/'.join(str(k) for k in _pk(table, row))}: not restored ({reason})")
+            state.problems.append(Msg("row_not_restored", "{0} {1}: not restored ({2})", table.name,
+                                      "/".join(str(k) for k in _pk(table, row)), reason))
     return n
 
 
@@ -329,8 +332,8 @@ def restore_before(session, folder: Path) -> RestoreState:
             rows = [{**r, "sessions_valid_since": now} for r in rows]  # no session of before the restore counts
         if t.name == "audit_log" and session.execute(select(t.c.id).limit(1)).first() is not None:
             if rows:
-                state.notes.append(f"audit_log: the {len(rows)} entries of the set were not restored; this installation "
-                                   "keeps its own log (hash chain). They stay readable in the set (data/audit_log.json).")
+                state.notes.append(Msg("audit_kept", "audit_log: the {0} entries of the set were not restored; this installation "
+                                       "keeps its own log (hash chain). They stay readable in the set (data/audit_log.json).", len(rows)))
             continue
         done = _insert_missing(session, t, rows, state)
         if t.name == "setting":

@@ -1,4 +1,5 @@
 """Sixth review: regressions for its findings (numbers as in the review)."""
+import json
 from pathlib import Path
 
 from conftest import pdf_with_text
@@ -447,3 +448,110 @@ def test_7_a_second_person_must_not_correct_it(client, multi):  # noqa: F811
     assert r.status_code in (403, 404)
     login(client, "p1")
     assert client.get(f"{API}/documents/{d['id']}").json()["destroy_after"] == "2031-12-31"
+
+
+# --- 8: the CSV export and the restore's notes in the reader's language ----------------------------------------------
+
+def _rows(text: str) -> list[list[str]]:
+    import csv
+    import io
+    return list(csv.reader(io.StringIO(text), delimiter=";"))
+
+
+def _flat_with_costs(client) -> dict:
+    flat = _flat(client)
+    for text, amount, cat in (("Stromrechnung Betrag 300,00 EUR", 300, "electricity"), ("Wasser Betrag 100,00 EUR", 100, "water")):
+        d = _tagged(client, "Wohnung", text, amount)
+        cost = _cost_by_doc(client.get(f"{API}/objects/{flat['id']}").json(), d["id"])
+        client.post(f"{API}/object-costs/{cost['id']}", json={"category": cat, "state": "confirmed"})
+    return flat
+
+
+def test_8_the_csv_export_is_in_the_persons_language(client):
+    flat = _flat_with_costs(client)
+    assert client.post(f"{API}/account/language", json={"lang": "de"}).status_code == 200
+    out = client.get(f"{API}/objects/{flat['id']}/export").json()
+    rows = _rows(out["csv"])
+    assert rows[0] == ["Kostenart", "2026"] and ["Strom", "300.0"] in rows and ["Wasser/Abwasser", "100.0"] in rows
+    assert ["Summe", "400.0"] in rows and ["je m²", "8.0"] in rows and out["filename"].startswith("Wohnung_Tabelle_")
+    detail = client.get(f"{API}/objects/{flat['id']}/export", params={"detail": True}).json()
+    rows = _rows(detail["csv"])
+    assert rows[0][:2] == ["Dokument-ID", "Titel"] and rows[0][-1] == "Status" and {r[-1] for r in rows[1:]} == {"bestätigt"}
+    assert {r[4] for r in rows[1:]} == {"Strom", "Wasser/Abwasser"}
+    client.post(f"{API}/account/language", json={"lang": "ja"})
+    assert _rows(client.get(f"{API}/objects/{flat['id']}/export").json()["csv"])[0][0] == "費用区分"
+
+
+def test_8_without_a_chosen_language_the_installation_language(client, monkeypatch):
+    flat = _flat_with_costs(client)
+    monkeypatch.setenv("DOCS_LANGUAGE", "fr")
+    rows = _rows(client.get(f"{API}/objects/{flat['id']}/export").json()["csv"])
+    assert rows[0][0] == "Catégorie de coût" and ["Électricité", "300.0"] in rows and ["Total", "400.0"] in rows
+    monkeypatch.delenv("DOCS_LANGUAGE")
+    rows = _rows(client.get(f"{API}/objects/{flat['id']}/export").json()["csv"])
+    assert rows[0][0] == "Cost category" and ["Electricity", "300.0"] in rows
+
+
+def test_8_categories_an_administrator_added_stay_as_written(client):
+    kind = next(k for k in client.get(f"{API}/object-kinds").json()["items"] if k["code"] == "property")
+    cats = [{"key": c["key"], "name": c["name"], "match": c["match"]} for c in kind["categories"]]
+    client.post(f"{API}/object-kinds", json={"id": kind["id"], "name": kind["name"], "categories": [*cats, {"name": "Gartenpflege"}]})
+    flat = _flat(client)
+    d = _tagged(client, "Wohnung", "Gärtnerei Betrag 50,00 EUR", 50)
+    cost = _cost_by_doc(client.get(f"{API}/objects/{flat['id']}").json(), d["id"])
+    client.post(f"{API}/object-costs/{cost['id']}", json={"category": "gartenpflege", "state": "confirmed"})
+    client.post(f"{API}/account/language", json={"lang": "it"})
+    assert ["Gartenpflege", "50.0"] in _rows(client.get(f"{API}/objects/{flat['id']}/export").json()["csv"])
+
+
+def test_8_the_server_words_are_the_apps_words():
+    from app import objects
+    loc = {lang: json.loads((ROOT / f"frontend/src/locales/{lang}.json").read_text(encoding="utf-8")) for lang in LANGS}
+    app_key = {"category": "obCategory", "total": "obTotal", "per_m2": "obPerM2", "per_100km": "obPer100km", "km": "obKm",
+               "title": "title", "period_from": "obFrom", "period_to": "obTo", "amount": "amount", "odometer": "obOdometer",
+               "proposed": "obStateProposed", "confirmed": "obStateConfirmed", "ignored": "obStateIgnored"}
+    for word, key in app_key.items():
+        assert objects.CSV_WORDS[word] == {lang: loc[lang][key] for lang in LANGS}, word
+    built_in = {key for k in objects.KINDS.values() for key, _, _ in k["categories"]}
+    assert set(objects.CATEGORY_NAMES) == built_in
+    for key in built_in:
+        assert objects.CATEGORY_NAMES[key] == {lang: loc[lang][f"obCat_{key}"] for lang in LANGS}, key
+    assert all(set(v) == set(LANGS) for v in objects.CSV_WORDS.values())
+
+
+def test_8_every_restore_message_code_has_its_text_in_every_language():
+    import re
+    codes = set()
+    for f in (ROOT / "backend/app").glob("*.py"):
+        codes |= set(re.findall(r"""\bMsg\(\s*["']([a-z_]+)["']""", f.read_text(encoding="utf-8")))
+    assert {"removed_back", "removed_there", "removed_written", "audit_kept", "row_not_restored", "doc_failed", "restarted",
+            "failed"} <= codes
+    for lang in LANGS:
+        loc = json.loads((ROOT / f"frontend/src/locales/{lang}.json").read_text(encoding="utf-8"))
+        assert not [c for c in codes if f"rs_{c}" not in loc], lang
+
+
+def test_8_the_restore_job_reports_its_notes_and_errors_with_codes(client):
+    import time
+    upload(client, "brief.pdf", pdf_with_text("Brief"))
+    name = client.post(f"{API}/backups", json={}).json()["name"]
+    job = client.post(f"{API}/backups/{name}/restore").json()
+    for _ in range(200):
+        if job["state"] != "running":
+            break
+        time.sleep(0.05)
+        job = client.get(f"{API}/import").json()
+    assert job["state"] == "done", job
+    codes = [n["code"] for n in job["notes"]]
+    assert "audit_kept" in codes, job  # this installation keeps its own audit log
+    note = job["notes"][codes.index("audit_kept")]
+    assert note["args"] and note["text"] in job["message"]
+
+
+def test_8_a_stopped_import_says_so_with_a_code(client):
+    from app import db, importer, models as m
+    with db.SessionLocal() as s:
+        s.merge(m.Setting(key=importer.JOB_KEY, value={"state": "running", "label": "x", "message": ""}))
+        s.commit()
+        job = importer._load_job(s)
+    assert job["state"] == "stopped" and job["notes"][0]["code"] == "restarted"

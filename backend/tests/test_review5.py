@@ -315,7 +315,7 @@ def test_7_costs_in_two_currencies_have_a_total_each(client):
     card = client.get(f"{API}/objects").json()["items"][0]
     assert (card["currency"], card["this_year"], card["this_year_others"], card["last_year"]) == ("EUR", 150.0, {"CHF": 80.0}, None)
     rows = list(csvlib.reader(io.StringIO(client.get(f"{API}/objects/{o['id']}/export").json()["csv"]), delimiter=";"))
-    assert ["total EUR", "150.0"] in rows and ["total CHF", "80.0"] in rows and ["per m² EUR", "1.5"] in rows, rows
+    assert ["Total EUR", "150.0"] in rows and ["Total CHF", "80.0"] in rows and ["per m² EUR", "1.5"] in rows, rows
 
 
 # --- 8: the accounting period, not the first date range or year on the letter -------------------------------------

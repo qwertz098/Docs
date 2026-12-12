@@ -6,7 +6,7 @@ import { ErrorBox } from '../components/Load'
 import { http } from '../lib/http'
 import { usePoll } from '../lib/hooks'
 import { toast, toastError } from '../lib/toast'
-import { fmtBytes, fmtDate, t, type Key } from '../i18n'
+import { fmtBytes, fmtDate, jobText, t, type Key } from '../i18n'
 
 type Plan = {
   enabled: boolean; rhythm: string; weekday: number; day: number; time: string; mode: string; full_every: string; keep_full: number
@@ -19,7 +19,8 @@ type Integrity = {
   last_run?: string | null; last_ok?: string | null; next_run?: string | null; files: number; bytes: number; seconds: number; problems: string[]
 }
 type BackupSet = { name: string; documents: number; size_bytes: number; kind: string; base?: string | null; scheduled: boolean; problems: string[] }
-type Job = { state: string; label: string; total: number; new: number; skipped: number; errors: string[]; message: string }
+type JobText = { code?: string | null; args?: string[]; text: string }
+type Job = { state: string; label: string; total: number; new: number; skipped: number; errors: string[]; message: string; notes?: JobText[]; problems?: JobText[] }
 
 const call = <T,>(method: string, path: string, body?: unknown): Promise<T> => (method === 'GET' ? http.get<T>(path) : method === 'PUT' ? http.put<T>(path, body) : http.post<T>(path, body))
 const fail = toastError
@@ -149,8 +150,8 @@ export function BackupSettings() {
       {job && job.state === 'running' && <div className="card small">{t('restoring', job.total, job.new, job.skipped)}</div>}
       {job && job.state !== 'running' && (job.message || job.errors.length > 0) && (
         <div className="card small col" style={{ gap: 4 }}>
-          {job.message && <div className="warn-text">{job.message}</div>}
-          {job.errors.length > 0 && <details><summary>{t('impErrors')}</summary><ul className="problems">{job.errors.map(e => <li key={e}>{e}</li>)}</ul></details>}
+          {job.notes?.length ? job.notes.map((n, i) => <div key={i} className="warn-text">{jobText(n)}</div>) : job.message && <div className="warn-text">{job.message}</div>}
+          {job.errors.length > 0 && <details><summary>{t('impErrors')}</summary><ul className="problems">{(job.problems?.length ? job.problems.map(jobText) : job.errors).map((e, i) => <li key={i}>{e}</li>)}</ul></details>}
         </div>
       )}
       <div className="col" style={{ gap: 8 }}>

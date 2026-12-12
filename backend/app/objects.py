@@ -68,6 +68,48 @@ KINDS: dict[str, dict] = {
     ]},
 }
 STATES = ("proposed", "confirmed", "ignored")
+
+# The CSV export in the reader's language (sixth review, 8). Words the app has too are the app's own (src/locales:
+# obCategory, obTotal, obCat_<key> …; tests/test_review6.py keeps them equal); built-in categories by their key, the
+# ones an administrator added as written.
+CSV_WORDS: dict[str, dict[str, str]] = {
+    "category": {"en": "Cost category", "de": "Kostenart", "fr": "Catégorie de coût", "es": "Categoría de coste", "it": "Categoria di costo", "zh": "费用类别", "ja": "費用区分"},
+    "total": {"en": "Total", "de": "Summe", "fr": "Total", "es": "Total", "it": "Totale", "zh": "合计", "ja": "合計"},
+    "per_m2": {"en": "per m²", "de": "je m²", "fr": "par m²", "es": "por m²", "it": "per m²", "zh": "每平方米", "ja": "m² あたり"},
+    "per_100km": {"en": "per 100 km", "de": "je 100 km", "fr": "aux 100 km", "es": "por 100 km", "it": "per 100 km", "zh": "每 100 公里", "ja": "100 km あたり"},
+    "km": {"en": "Kilometres driven", "de": "Gefahrene Kilometer", "fr": "Kilomètres parcourus", "es": "Kilómetros recorridos", "it": "Chilometri percorsi", "zh": "行驶公里数", "ja": "走行距離（km）"},
+    "title": {"en": "Title", "de": "Titel", "fr": "Titre", "es": "Título", "it": "Titolo", "zh": "标题", "ja": "タイトル"},
+    "period_from": {"en": "Period from", "de": "Zeitraum von", "fr": "Période du", "es": "Periodo desde", "it": "Periodo dal", "zh": "期间开始", "ja": "期間（開始）"},
+    "period_to": {"en": "Period to", "de": "Zeitraum bis", "fr": "Période au", "es": "Periodo hasta", "it": "Periodo al", "zh": "期间结束", "ja": "期間（終了）"},
+    "amount": {"en": "Amount", "de": "Betrag", "fr": "Montant", "es": "Importe", "it": "Importo", "zh": "金额", "ja": "金額"},
+    "odometer": {"en": "Odometer (km)", "de": "Kilometerstand", "fr": "Kilométrage", "es": "Kilometraje", "it": "Chilometraggio", "zh": "里程表读数（km）", "ja": "走行距離計（km）"},
+    "proposed": {"en": "to confirm", "de": "zu bestätigen", "fr": "à confirmer", "es": "por confirmar", "it": "da confermare", "zh": "待确认", "ja": "確認待ち"},
+    "confirmed": {"en": "confirmed", "de": "bestätigt", "fr": "confirmé", "es": "confirmado", "it": "confermato", "zh": "已确认", "ja": "確認済み"},
+    "ignored": {"en": "not a cost", "de": "keine Kosten", "fr": "pas un coût", "es": "no es un coste", "it": "non è un costo", "zh": "不是费用", "ja": "費用ではない"},
+    "document_id": {"en": "Document ID", "de": "Dokument-ID", "fr": "ID du document", "es": "ID del documento", "it": "ID documento", "zh": "文档 ID", "ja": "文書 ID"},
+    "currency": {"en": "Currency", "de": "Währung", "fr": "Devise", "es": "Moneda", "it": "Valuta", "zh": "货币", "ja": "通貨"},
+    "state": {"en": "State", "de": "Status", "fr": "État", "es": "Estado", "it": "Stato", "zh": "状态", "ja": "状態"},
+    "file_table": {"en": "table", "de": "Tabelle", "fr": "tableau", "es": "tabla", "it": "tabella", "zh": "表格", "ja": "表"},
+    "file_costs": {"en": "costs", "de": "Kosten", "fr": "coûts", "es": "costes", "it": "costi", "zh": "费用", "ja": "費用"},
+}
+CATEGORY_NAMES: dict[str, dict[str, str]] = {
+    "electricity": {"en": "Electricity", "de": "Strom", "fr": "Électricité", "es": "Electricidad", "it": "Elettricità", "zh": "电费", "ja": "電気"},
+    "gas": {"en": "Gas", "de": "Gas", "fr": "Gaz", "es": "Gas", "it": "Gas", "zh": "燃气", "ja": "ガス"},
+    "water": {"en": "Water / sewage", "de": "Wasser/Abwasser", "fr": "Eau / assainissement", "es": "Agua / alcantarillado", "it": "Acqua / fognatura", "zh": "水费 / 污水", "ja": "上下水道"},
+    "heating": {"en": "Heating", "de": "Heizung", "fr": "Chauffage", "es": "Calefacción", "it": "Riscaldamento", "zh": "供暖", "ja": "暖房"},
+    "waste": {"en": "Waste", "de": "Müll", "fr": "Ordures ménagères", "es": "Basuras", "it": "Rifiuti", "zh": "垃圾费", "ja": "ごみ"},
+    "street_cleaning": {"en": "Street cleaning", "de": "Straßenreinigung", "fr": "Nettoyage des rues", "es": "Limpieza viaria", "it": "Pulizia strade", "zh": "街道清扫", "ja": "道路清掃"},
+    "property_tax": {"en": "Property tax", "de": "Grundsteuer", "fr": "Taxe foncière", "es": "IBI (impuesto sobre bienes inmuebles)", "it": "IMU (imposta sugli immobili)", "zh": "房产税", "ja": "固定資産税"},
+    "insurance": {"en": "Insurance", "de": "Versicherung", "fr": "Assurance", "es": "Seguro", "it": "Assicurazione", "zh": "保险", "ja": "保険"},
+    "repair": {"en": "Repair / maintenance", "de": "Reparatur/Wartung", "fr": "Réparation / entretien", "es": "Reparación / mantenimiento", "it": "Riparazione / manutenzione", "zh": "维修 / 保养", "ja": "修理・メンテナンス"},
+    "fuel": {"en": "Fuel / charging", "de": "Kraftstoff/Laden", "fr": "Carburant / recharge", "es": "Combustible / carga", "it": "Carburante / ricarica", "zh": "燃油 / 充电", "ja": "燃料・充電"},
+    "vehicle_tax": {"en": "Vehicle tax", "de": "Kfz-Steuer", "fr": "Taxe sur les véhicules", "es": "Impuesto de circulación", "it": "Bollo auto", "zh": "车船税", "ja": "自動車税"},
+    "workshop": {"en": "Workshop / maintenance", "de": "Werkstatt/Wartung", "fr": "Garage / entretien", "es": "Taller / mantenimiento", "it": "Officina / manutenzione", "zh": "修理厂 / 保养", "ja": "整備工場・メンテナンス"},
+    "inspection": {"en": "MOT / inspection", "de": "TÜV/HU", "fr": "Contrôle technique", "es": "ITV", "it": "Revisione", "zh": "年检", "ja": "車検"},
+    "tyres": {"en": "Tyres", "de": "Reifen", "fr": "Pneus", "es": "Neumáticos", "it": "Pneumatici", "zh": "轮胎", "ja": "タイヤ"},
+    "parking": {"en": "Parking / tolls", "de": "Parken/Maut", "fr": "Stationnement / péages", "es": "Aparcamiento / peajes", "it": "Parcheggio / pedaggi", "zh": "停车 / 通行费", "ja": "駐車場・通行料"},
+    "financing": {"en": "Financing / leasing", "de": "Finanzierung/Leasing", "fr": "Financement / leasing", "es": "Financiación / leasing", "it": "Finanziamento / leasing", "zh": "贷款 / 租赁", "ja": "ローン・リース"},
+}
 REFERENCES = ("area", "odometer")
 GROUP = {"en": "Objects", "de": "Objekte", "fr": "Objets", "es": "Objetos", "it": "Oggetti", "zh": "对象", "ja": "オブジェクト"}
 
@@ -804,35 +846,47 @@ def save_cost(ctx: Context, p: CostIn) -> CostOut:
     return _cost_out(c, d)
 
 
-@command("object.export", "Costs of an object as CSV: the table (category × year, totals, per m² or per 100 km) or every cost with "
-         "its document", input=ExportIn, output=ExportOut, method="GET", path="/objects/{id}/export", tag="object")
+def _reader_lang(ctx: Context) -> str:
+    """The asking person's language (account.language; without sign-in the one person's), else DOCS_LANGUAGE."""
+    from . import auth, notify
+    u = ctx.session.get(auth.User, ctx.user_id) if ctx.user_id else auth.first_admin(ctx.session)
+    return u.lang if u is not None and u.lang in notify.LANGS else notify.default_lang()
+
+
+@command("object.export", "Costs of an object as CSV in the asking person's language: the table (category × year, totals, per m² or "
+         "per 100 km) or every cost with its document", input=ExportIn, output=ExportOut, method="GET", path="/objects/{id}/export", tag="object")
 def export(ctx: Context, p: ExportIn) -> ExportOut:
     from .views import cell
     o = _get(ctx, p.id)
     det = _detail(ctx, o)
     k = kind_of(ctx.session, o)
-    names = {c["key"]: c.get("name") or c["key"] for c in _cats(k)}
+    lang = _reader_lang(ctx)
+
+    def w_(key: str) -> str:
+        return CSV_WORDS[key].get(lang) or CSV_WORDS[key]["en"]
+    names = {c["key"]: (CATEGORY_NAMES[c["key"]].get(lang) or CATEGORY_NAMES[c["key"]]["en"]) if c.get("builtin") and c["key"] in CATEGORY_NAMES
+             else c.get("name") or c["key"] for c in _cats(k)}
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
     if p.detail:
-        w.writerow(["document_id", "title", "period_from", "period_to", "category", "amount", "currency", "odometer", "state"])
+        w.writerow([w_(x) for x in ("document_id", "title", "period_from", "period_to", "category", "amount", "currency", "odometer", "state")])
         for c in det.costs:
             w.writerow([cell(x) for x in (c.document_id, c.title, c.period_from or "", c.period_to or "", names.get(c.category or "", c.category or ""),
-                                          c.amount if c.amount is not None else "", c.currency or "", c.odometer or "", c.state)])
+                                          c.amount if c.amount is not None else "", c.currency or "", c.odometer or "", w_(c.state))])
     else:
         t = det.table
         years = [str(y) for y in t["years"]]
         mark = f" {t['currency']}" if t["others"] and t["currency"] else ""  # several currencies: every total names its own
-        w.writerow(["category", *years])
+        w.writerow([w_("category"), *years])
         for cat in t["categories"]:
             w.writerow([cell(names.get(cat, cat)), *[t["values"].get(y, {}).get(cat, "") for y in years]])
-        w.writerow([f"total{mark}", *[t["totals"].get(y, "") for y in years]])
+        w.writerow([w_("total") + mark, *[t["totals"].get(y, "") for y in years]])
         for cur, by_year in t["others"].items():
-            w.writerow([cell(f"total {cur or '?'}"), *[by_year.get(y, "") for y in years]])
+            w.writerow([cell(f"{w_('total')} {cur or '?'}"), *[by_year.get(y, "") for y in years]])
         if t["per_unit"]:
-            w.writerow([("per m²" if k.reference == "area" else "per 100 km") + mark, *[t["per_unit"].get(y, "") for y in years]])
+            w.writerow([w_("per_m2" if k.reference == "area" else "per_100km") + mark, *[t["per_unit"].get(y, "") for y in years]])
         if t["km"]:
-            w.writerow(["km", *[t["km"].get(y, "") for y in years]])
+            w.writerow([w_("km"), *[t["km"].get(y, "") for y in years]])
     stamp = date.today().isoformat()
     safe = re.sub(r"[^\w.-]+", "_", o.name).strip("_")[:60] or "object"
-    return ExportOut(filename=f"{safe}_{'costs' if p.detail else 'table'}_{stamp}.csv", csv=buf.getvalue())
+    return ExportOut(filename=f"{safe}_{w_('file_costs' if p.detail else 'file_table')}_{stamp}.csv", csv=buf.getvalue())

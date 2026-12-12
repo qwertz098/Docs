@@ -105,6 +105,12 @@ export function tMaybe(key: string, ...args: (string | number)[]): string | unde
   return m === undefined ? undefined : format(m, args)
 }
 
+/** A text the server made in English with a code and its arguments (a restore's notes and errors): in the chosen
+ * language where the app knows the code (rs_…), else as the server wrote it. */
+export function jobText(x: { code?: string | null; args?: string[]; text: string }): string {
+  return (x.code ? tMaybe(`rs_${x.code}`, ...(x.args ?? [])) : undefined) ?? x.text
+}
+
 // --- numbers, dates, sizes: always through Intl, in the chosen language (amounts: lib/format.ts) ------------------------------------
 
 export function fmtNumber(n: number, digits?: number): string {

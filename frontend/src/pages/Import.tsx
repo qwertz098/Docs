@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react'
 import { HelpLink } from '../components/HelpLink'
 import { http } from '../lib/http'
 import { useBusy, usePoll } from '../lib/hooks'
-import { t, type Key } from '../i18n'
+import { jobText, t, type Key } from '../i18n'
 
 const call = <T,>(method: string, path: string, body?: unknown): Promise<T> => (method === 'GET' ? http.get<T>(path) : http.post<T>(path, body))
 
 type Found = { path: string; kind: string; label: string }
-type Job = { state: string; label: string; total: number; new: number; skipped: number; errors: string[]; message: string }
+type JobText = { code?: string | null; args?: string[]; text: string }
+type Job = { state: string; label: string; total: number; new: number; skipped: number; errors: string[]; message: string; notes?: JobText[]; problems?: JobText[] }
 const KINDS: [string, Key, boolean][] = [
   ['paperless_export', 'impPaperlessExport', true], ['paperless_api', 'impPaperlessApi', false],
   ['papra_data', 'impPapraData', true], ['papra_api', 'impPapraApi', false], ['docs_backup', 'impDocsBackup', true],
@@ -70,8 +71,8 @@ export function ImportSection() {
             </span>
             {job.state === 'running' && <button className="btn sm" disabled={busy} onClick={() => run(async () => setJob(await call<Job>('POST', '/import/stop')))}>{t('aiStop')}</button>}
           </div>
-          {job.message && <div className="warn-text">{job.message}</div>}
-          {job.errors.length > 0 && <details><summary>{t('impErrors')}</summary><ul className="problems">{job.errors.map(e => <li key={e}>{e}</li>)}</ul></details>}
+          {job.notes?.length ? job.notes.map((n, i) => <div key={i} className="warn-text">{jobText(n)}</div>) : job.message && <div className="warn-text">{job.message}</div>}
+          {job.errors.length > 0 && <details><summary>{t('impErrors')}</summary><ul className="problems">{(job.problems?.length ? job.problems.map(jobText) : job.errors).map((e, i) => <li key={i}>{e}</li>)}</ul></details>}
         </div>
       )}
     </div>

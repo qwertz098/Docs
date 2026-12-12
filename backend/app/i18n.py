@@ -10,6 +10,24 @@ def tr(text: str, *args) -> str:
     return text.format(*args) if args else text
 
 
+class Msg(str):
+    """A text for a person, made in English (it is a str: logs, joins and the CLI use it as before), that also carries a
+    code and its arguments, so the web app shows it in the reader's language (sixth review, 8: the notes and errors of
+    a restore, `rs_<code>` in the app's languages). Slicing or joining gives a plain str again."""
+    code: str
+    params: list[str]
+
+    def __new__(cls, code: str, template: str, *args) -> "Msg":
+        obj = super().__new__(cls, template.format(*args))
+        obj.code, obj.params = code, [str(a) for a in args]
+        return obj
+
+
+def msg_out(text: str) -> dict:
+    """{code, args, text} of a Msg (code None for a plain text): what a job reports for the app to translate."""
+    return {"code": getattr(text, "code", None), "args": list(getattr(text, "params", [])), "text": str(text)}
+
+
 def lang_of(accept_language: str | None) -> str:
     """The first supported language in an Accept-Language header (by q value), else English."""
     best, best_q = "en", -1.0
