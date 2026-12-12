@@ -18,7 +18,7 @@ Estratti conto e file di pagamento da e per la banca restano in Docs come docume
 - **Estratto conto:** camt.053 e camt.052 (XML), MT940 (`.sta`) e CSV dell’home banking (i formati comuni delle banche tedesche, austriache, svizzere, francesi, olandesi, italiane e spagnole).
 - **File di pagamento:** pain.001 (bonifici SEPA), ad esempio prodotto dall’ERP.
 
-Docs li riconosce al salvataggio e imposta il tipo di documento con **conto (IBAN)**, **periodo** o **data di esecuzione**, **totale** e **numero di movimenti**: si cercano e si taggano come qualsiasi altro documento. Aperti, si mostrano come **tabella** (data, importo, controparte, causale) invece che come XML o CSV; il file originale resta a un clic. Un CSV in un formato che Docs non conosce resta un normale documento CSV. Docs non registra e non riconcilia nulla.
+Docs li riconosce al salvataggio e imposta il tipo di documento con **conto (IBAN)**, **periodo** o **data di esecuzione**, **totale** (uno per valuta, mai sommati) e **numero di movimenti**: si cercano e si taggano come qualsiasi altro documento. Aperti, si mostrano come **tabella** (data, importo, controparte, causale) invece che come XML o CSV; il file originale resta a un clic. Un CSV in un formato che Docs non conosce resta un normale documento CSV. Docs non registra e non riconcilia nulla.
 
 ## Valute
 

@@ -18,7 +18,7 @@ Kontoauszüge und Zahlungsdateien von und für die Bank bleiben als Dokumente in
 - **Kontoauszug:** camt.053 und camt.052 (XML), MT940 (`.sta`) und CSV aus dem Online-Banking (die üblichen Formate deutscher, österreichischer, Schweizer, französischer, niederländischer, italienischer und spanischer Banken).
 - **Zahlungsdatei:** pain.001 (SEPA-Überweisungen), zum Beispiel aus dem ERP.
 
-Docs erkennt sie beim Ablegen und setzt die Dokumentart mit **Konto (IBAN)**, **Zeitraum** oder **Ausführungsdatum**, **Summe** und **Anzahl der Einträge** – such- und verschlagwortbar wie jedes andere Dokument. Geöffnet zeigen sie sich als **Tabelle** (Datum, Betrag, Gegenseite, Verwendungszweck) statt als XML oder CSV; die Originaldatei bleibt einen Klick entfernt. Eine CSV-Datei in einem Format, das Docs nicht kennt, bleibt ein gewöhnliches CSV-Dokument. Docs bucht nichts und gleicht nichts ab.
+Docs erkennt sie beim Ablegen und setzt die Dokumentart mit **Konto (IBAN)**, **Zeitraum** oder **Ausführungsdatum**, **Summe** (je Währung eine, nie zusammengezählt) und **Anzahl der Einträge** – such- und verschlagwortbar wie jedes andere Dokument. Geöffnet zeigen sie sich als **Tabelle** (Datum, Betrag, Gegenseite, Verwendungszweck) statt als XML oder CSV; die Originaldatei bleibt einen Klick entfernt. Eine CSV-Datei in einem Format, das Docs nicht kennt, bleibt ein gewöhnliches CSV-Dokument. Docs bucht nichts und gleicht nichts ab.
 
 ## Währungen
 

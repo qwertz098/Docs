@@ -18,7 +18,7 @@ Les relevés et fichiers de paiement en provenance ou à destination de la banqu
 - **Relevé de compte :** camt.053 et camt.052 (XML), MT940 (`.sta`) et CSV de la banque en ligne (les formats courants des banques allemandes, autrichiennes, suisses, françaises, néerlandaises, italiennes et espagnoles).
 - **Fichier de paiement :** pain.001 (virements SEPA), par exemple produit par l’ERP.
 
-Docs les reconnaît à l’enregistrement et fixe le type de document avec le **compte (IBAN)**, la **période** ou la **date d’exécution**, le **total** et le **nombre d’opérations** – recherchables et étiquetables comme tout autre document. Ouverts, ils s’affichent sous forme de **tableau** (date, montant, contrepartie, libellé) au lieu de XML ou de CSV ; le fichier d’origine reste à un clic. Un CSV dont Docs ne connaît pas le format reste un document CSV ordinaire. Docs ne comptabilise rien et ne rapproche rien.
+Docs les reconnaît à l’enregistrement et fixe le type de document avec le **compte (IBAN)**, la **période** ou la **date d’exécution**, le **total** (un par devise, jamais additionnés) et le **nombre d’opérations** – recherchables et étiquetables comme tout autre document. Ouverts, ils s’affichent sous forme de **tableau** (date, montant, contrepartie, libellé) au lieu de XML ou de CSV ; le fichier d’origine reste à un clic. Un CSV dont Docs ne connaît pas le format reste un document CSV ordinaire. Docs ne comptabilise rien et ne rapproche rien.
 
 ## Devises
 

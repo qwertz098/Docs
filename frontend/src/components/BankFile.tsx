@@ -24,7 +24,8 @@ export function BankFileTable({ id, version = '' }: { id: string; version?: stri
             {f.kind === 'payment'
               ? <div><span className="muted">{t('bfExecution')}</span><br />{fmtDate(f.execution_date)}</div>
               : <div><span className="muted">{t('bfPeriod')}</span><br />{fmtDate(f.period_from)} – {fmtDate(f.period_to)}</div>}
-            <div><span className="muted">{t('bfTotal')}</span><br /><b>{fmtAmount(f.total, cur)}</b></div>
+            {/* one total per currency, never added up */}
+            <div><span className="muted">{t('bfTotal')}</span>{[[cur, f.total] as const, ...Object.entries(f.total_others ?? {})].map(([c, v]) => <div key={c ?? ''}><b>{fmtAmount(v, c ?? undefined)}</b></div>)}</div>
             <div><span className="muted">{t('bfEntries')}</span><br />{f.count}</div>
             {f.closing_balance != null && <div><span className="muted">{t('bfClosing')}</span><br />{fmtAmount(f.closing_balance, cur)} · {fmtDate(f.closing_date)}</div>}
           </div>

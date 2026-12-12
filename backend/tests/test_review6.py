@@ -116,3 +116,53 @@ def test_3_cost_currency_empty_without_a_main_currency_is_eur(client):
     house, (a,) = _house_with_costs(client, ("Strom", 100, None))
     r = client.post(f"{API}/object-costs/{a['id']}", json={"currency": ""})
     assert r.status_code == 200 and r.json()["currency"] == "EUR"
+
+
+# --- 4: a bank file's totals per currency ---------------------------------------------------------------------------
+
+CAMT_MIXED = b'''<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt><Acct><Id><IBAN>CH9300762011623852957</IBAN></Id></Acct>
+<Ntry><Amt Ccy="CHF">100.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-11-02</Dt></BookgDt></Ntry>
+<Ntry><Amt Ccy="CHF">30.50</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-11-03</Dt></BookgDt></Ntry>
+<Ntry><Amt Ccy="EUR">20.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-11-04</Dt></BookgDt></Ntry>
+<Ntry><Amt Ccy="USD">5.25</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-11-05</Dt></BookgDt></Ntry>
+</Stmt></BkToCstmrStmt></Document>'''
+PAIN_MIXED = b'''<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.03"><CstmrCdtTrfInitn><GrpHdr><CtrlSum>%s</CtrlSum></GrpHdr>
+<PmtInf><DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct><ReqdExctnDt>2026-03-01</ReqdExctnDt>
+<CdtTrfTxInf><Amt><InstdAmt Ccy="EUR">40.00</InstdAmt></Amt><Cdtr><Nm>Stadtwerke</Nm></Cdtr></CdtTrfTxInf>
+<CdtTrfTxInf><Amt><InstdAmt Ccy="EUR">2.00</InstdAmt></Amt><Cdtr><Nm>Baeckerei</Nm></Cdtr></CdtTrfTxInf>
+<CdtTrfTxInf><Amt><InstdAmt Ccy="%s">10.00</InstdAmt></Amt><Cdtr><Nm>Hotel</Nm></Cdtr></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>'''
+
+
+def _store(client, name: str, data: bytes) -> dict:
+    r = client.post(f"{API}/documents/upload", files={"files": (name, data, "application/xml")})
+    assert r.status_code == 200 and len(r.json()["added"]) == 1, r.text
+    return client.get(f"{API}/documents/{r.json()['added'][0]['id']}").json()
+
+
+def test_4_a_statement_never_adds_different_currencies(client):
+    d = _store(client, "camt.xml", CAMT_MIXED)
+    assert d["doc_type"] == "statement"
+    f = d["fields"]
+    assert f["currency"] == "CHF" and f["total"] == 69.5 and f["total_others"] == {"EUR": -20.0, "USD": 5.25}, f
+    t = client.get(f"{API}/documents/{d['id']}/bank-file").json()
+    assert t["currency"] == "CHF" and t["total"] == 69.5 and t["total_others"] == {"EUR": -20.0, "USD": 5.25}
+
+
+def test_4_a_payment_file_keeps_its_control_sum_only_in_one_currency(client):
+    one = _store(client, "p1.xml", PAIN_MIXED % (b"52.00", b"EUR"))
+    assert one["fields"]["total"] == 52.0 and "total_others" not in one["fields"]
+    t = client.get(f"{API}/documents/{one['id']}/bank-file").json()
+    assert t["total"] == 52.0 and t["total_others"] == {}
+    mixed = _store(client, "p2.xml", PAIN_MIXED % (b"52.00", b"CHF"))  # the control sum adds EUR and CHF: not used
+    assert mixed["fields"]["currency"] == "EUR" and mixed["fields"]["total"] == 42.0 and mixed["fields"]["total_others"] == {"CHF": 10.0}
+
+
+def test_4_entries_without_a_currency_count_in_the_main_one():
+    from decimal import Decimal
+    from app import bankfiles
+    rows = [{"amount": Decimal("10"), "currency": "EUR"}, {"amount": Decimal("5"), "currency": None},
+            {"amount": Decimal("7"), "currency": "GBP"}, {"amount": Decimal("1"), "currency": "EUR"}]
+    assert bankfiles.totals(rows) == ("EUR", Decimal("16"), {"GBP": Decimal("7")})
+    assert bankfiles.totals([{"amount": Decimal("3"), "currency": None}]) == (None, Decimal("3"), {})  # no currency at all: the plain sum

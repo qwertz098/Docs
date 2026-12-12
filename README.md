@@ -82,8 +82,8 @@ the **GiroCode** for euro and the **Swiss QR-bill** for CHF/EUR, both also read 
 checked offline for all IBAN countries with a built-in bank directory (the Bundesbank file is optional) and against
 the payees of your own invoices. **Bank exchange files stay documents:** statements (camt.053/052, MT940, CSV of the
 common German, Austrian, Swiss, French, Dutch, Italian and Spanish layouts) and payment files (pain.001) are
-recognised as "Bank statement" or "Payment file" with account, period or execution date, total and number of
-entries, searchable and taggable, and shown as a readable table (date, amount, counterparty, purpose) instead of XML
+recognised as "Bank statement" or "Payment file" with account, period or execution date, total (one per currency)
+and number of entries, searchable and taggable, and shown as a readable table (date, amount, counterparty, purpose) instead of XML
 or CSV. Docs books and matches nothing. The tax views follow the country's tax year (UK from 6 April, Australia from
 1 July …).
 

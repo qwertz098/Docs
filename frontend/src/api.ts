@@ -93,7 +93,7 @@ export type ObjDetail = Obj & { costs: Cost[]; documents_list: DocSummary[]; tab
 /** A bank exchange file kept as a document, read as a table (statement or payment file). */
 export type BankRow = { date?: string | null; value_date?: string | null; amount?: number | null; currency?: string | null; name?: string | null; iban?: string | null; purpose?: string | null; reference?: string | null }
 export type BankFile = { document_id: string; kind: 'statement' | 'payment'; format: string; account_iban?: string | null; holder?: string | null; currency?: string | null
-  period_from?: string | null; period_to?: string | null; execution_date?: string | null; total?: number | null; count: number
+  period_from?: string | null; period_to?: string | null; execution_date?: string | null; total?: number | null; total_others?: Record<string, number>; count: number
   closing_balance?: number | null; closing_date?: string | null; rows: BankRow[]; truncated: boolean }
 export type BankDirectory = { iban_countries: string[]; bank_countries: string[]; national_check: string[]; source?: string | null; bundesbank_file: boolean }
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }

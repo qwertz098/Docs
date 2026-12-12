@@ -18,7 +18,7 @@ Los extractos y ficheros de pagos que vienen del banco o van a él se quedan en 
 - **Extracto bancario:** camt.053 y camt.052 (XML), MT940 (`.sta`) y CSV de la banca online (los formatos habituales de bancos alemanes, austriacos, suizos, franceses, neerlandeses, italianos y españoles).
 - **Fichero de pagos:** pain.001 (transferencias SEPA), por ejemplo generado por el ERP.
 
-Docs los reconoce al guardarlos y fija el tipo de documento con la **cuenta (IBAN)**, el **periodo** o la **fecha de ejecución**, el **total** y el **número de movimientos**: se pueden buscar y etiquetar como cualquier otro documento. Al abrirlos se muestran como **tabla** (fecha, importe, contraparte, concepto) en vez de XML o CSV; el fichero original queda a un clic. Un CSV con un formato que Docs no conoce sigue siendo un documento CSV normal. Docs no contabiliza ni concilia nada.
+Docs los reconoce al guardarlos y fija el tipo de documento con la **cuenta (IBAN)**, el **periodo** o la **fecha de ejecución**, el **total** (uno por moneda, nunca sumados) y el **número de movimientos**: se pueden buscar y etiquetar como cualquier otro documento. Al abrirlos se muestran como **tabla** (fecha, importe, contraparte, concepto) en vez de XML o CSV; el fichero original queda a un clic. Un CSV con un formato que Docs no conoce sigue siendo un documento CSV normal. Docs no contabiliza ni concilia nada.
 
 ## Monedas
 

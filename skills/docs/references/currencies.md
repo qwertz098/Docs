@@ -13,13 +13,13 @@ per currency; a list with several currencies gets one total per currency, side b
 | Object (`object_list`, `object_get`) | `this_year`, `last_year`, `table.values`, `table.totals`, `table.per_unit` | all in `currency`, the currency most confirmed costs are in |
 | Object, other currencies | `this_year_others`, `last_year_others` (`{currency: amount}`), `table.others` (`{currency: {year: amount}}`) | named per entry; never part of the totals |
 | Object CSV (`object_export`) | with several currencies: rows `total EUR`, `total CHF`, `per m² EUR` … | in the row name |
-| Bank file (`document_bank_file`, fields) | each entry's `amount`; `total`, `closing_balance` | each entry's `currency`; the file's `currency` is the most common one |
+| Bank file (`document_bank_file`, fields) | each entry's `amount`; `total`, `closing_balance`; `total_others` | each entry's `currency`; `total` is in the file's `currency` (the most common one), `total_others` is `{currency: amount}` for the others |
 | Payment (`document_payment`, `document_payment_code`) | `amount` | `currency` |
 
 - A cost of an object without currency counts as the object's main currency. A document without currency is
   **unknown**, not EUR: list it apart ("3 documents without currency: …") and ask.
-- A bank statement's `total` is the plain sum of its entries. If the entries carry different currencies (rare in
-  camt), do not use `total`: add the entries per currency yourself.
+- A bank file's `total` sums only the entries in its `currency` (and those without one); every other currency has its
+  own total in `total_others`. Report them side by side.
 - `document_payment` assumes EUR when an invoice has no currency (CHF for a Swiss or Liechtenstein IBAN). Confirm
   the currency before making a payment code: a GiroCode is euro only (409 `not_euro`), a Swiss QR-bill takes CHF or
   EUR.

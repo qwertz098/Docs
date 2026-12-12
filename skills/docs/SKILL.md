@@ -162,8 +162,8 @@ another space, drops its cost row with what was confirmed.
 ## 9. Bank files and paying (see `references/bank-files.md`)
 
 Statements (camt.053/052, MT940, CSV of a known bank layout) and payment files (pain.001) are documents with exact
-fields (`bank_format`, `account_iban`, period, `total`, `entries`, `closing_balance`); `document_bank_file` reads
-the entries. For an invoice: `document_payment` (payee, IBAN check, amount, currency), `document_payment_qr` (read a
+fields (`bank_format`, `account_iban`, period, `total` in `currency`, `total_others` per other currency, `entries`,
+`closing_balance`); `document_bank_file` reads the entries. For an invoice: `document_payment` (payee, IBAN check, amount, currency), `document_payment_qr` (read a
 QR code from the scan), `document_payment_code` (GiroCode: EUR only; Swiss QR-bill: CHF or EUR to a CH/LI IBAN),
 `iban_check`. A warning such as "known payee with a new IBAN" is a fraud signal: tell the person, do not explain it away.
 

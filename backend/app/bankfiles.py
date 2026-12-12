@@ -23,8 +23,8 @@ from .commands import CommandError, Context, command
 
 log = logging.getLogger("docs.bankfiles")
 DOC_TYPE = {"statement": "statement", "payment": "payment_file"}
-FIELDS = ("bank_format", "account_iban", "period_from", "period_to", "execution_date", "total", "currency", "entries",
-          "closing_balance", "closing_date")
+FIELDS = ("bank_format", "account_iban", "period_from", "period_to", "execution_date", "total", "total_others", "currency",
+          "entries", "closing_balance", "closing_date")
 MAX_ROWS = 5000
 MAX_AMOUNT = Decimal("1e12")  # beyond what any account books (and what Numeric(14, 2) holds): not an amount
 
@@ -235,6 +235,25 @@ def _num(v: Decimal | None) -> float | None:
     return float(v.quantize(Decimal("0.01"))) if v is not None else None
 
 
+def totals(rows: list[dict], control: Decimal | None = None) -> tuple[str | None, Decimal, dict[str, Decimal]]:
+    """(currency, total, others): amounts in different currencies are never added up (sixth review, 4; as objects).
+    `currency` is the one most entries are in (ties: alphabetical); `total` sums the entries in it and those without a
+    currency; `others` holds the total of every other currency. `control`: a payment file's control sum, taken as
+    the total when all entries are in one currency (in a file with several it adds different currencies up)."""
+    by: dict[str, Decimal] = {}
+    n: Counter = Counter()
+    for r in rows:
+        cur = (r.get("currency") or "").upper()[:3]
+        by[cur] = by.get(cur, Decimal(0)) + r["amount"]
+        if cur:
+            n[cur] += 1
+    main = sorted(n.items(), key=lambda cn: (-cn[1], cn[0]))[0][0] if n else None
+    others = {c: v for c, v in sorted(by.items()) if c and c != main}
+    if control is not None and not others:
+        return main, control, {}
+    return main, by.get(main or "", Decimal(0)) + (by.get("", Decimal(0)) if main else Decimal(0)), others
+
+
 def _row(r: dict) -> dict:
     return {"date": r["booking_date"].isoformat() if r.get("booking_date") else None,
             "value_date": r["value_date"].isoformat() if r.get("value_date") else None,
@@ -245,9 +264,10 @@ def _row(r: dict) -> dict:
 
 def read(data: bytes, filename: str) -> dict | None:
     """The file as a bank file: {kind: statement|payment, format, account_iban, holder, currency, period_from,
-    period_to, execution_date, total, count, closing_balance, closing_date, rows}; JSON-safe (dates ISO 8601, amounts
-    as numbers with two decimals). None: not a bank file (a CSV whose layout no preset recognises included).
-    ValueError: it looked like one and could not be read."""
+    period_to, execution_date, total, total_others, count, closing_balance, closing_date, rows}; JSON-safe (dates ISO
+    8601, amounts as numbers with two decimals). `total` is in `currency`, `total_others` the totals of the other
+    currencies ({currency: amount}; never part of `total`). None: not a bank file (a CSV whose layout no preset
+    recognises included). ValueError: it looked like one and could not be read."""
     fmt = sniff(data, filename)
     if fmt is None:
         return None
@@ -274,19 +294,16 @@ def read(data: bytes, filename: str) -> dict | None:
             p = parse_pain001(data)
             acct, rows, total, holder, execution = p["account"], p["rows"], p["total"], p["holder"], p["execution"]
             kind = "payment"
-        if total is None:
-            total = sum((r["amount"] for r in rows), Decimal(0))
+        currency, total, others = totals(rows, total)
         dates = sorted(r["booking_date"] for r in rows if r.get("booking_date"))
         start = period[0] or (dates[0] if dates else None)
         end = period[1] or (dates[-1] if dates else None)
-        currencies = Counter((r.get("currency") or "").upper() for r in rows if r.get("currency"))
         from .iban import norm
-        return {"kind": kind, "format": fmt, "account_iban": norm(acct) or None, "holder": holder,
-                "currency": currencies.most_common(1)[0][0] if currencies else None,
+        return {"kind": kind, "format": fmt, "account_iban": norm(acct) or None, "holder": holder, "currency": currency,
                 "period_from": start.isoformat() if kind == "statement" and start else None,
                 "period_to": end.isoformat() if kind == "statement" and end else None,
                 "execution_date": execution.isoformat() if execution else None,
-                "total": _num(checked(total)), "count": len(rows),
+                "total": _num(checked(total)), "total_others": {c: _num(checked(v)) for c, v in others.items()}, "count": len(rows),
                 "closing_balance": _num(bal[1]) if bal else None, "closing_date": bal[0].isoformat() if bal else None,
                 "rows": [_row(r) for r in rows[:MAX_ROWS]]}
     except ET.ParseError as exc:
@@ -320,6 +337,7 @@ def recognise(session, doc, data: bytes, filename: str) -> bool:
         doc.doc_type_id = _doc_type(session, DOC_TYPE[info["kind"]]).id
     values = {"bank_format": info["format"], "account_iban": info["account_iban"], "period_from": info["period_from"],
               "period_to": info["period_to"], "execution_date": info["execution_date"], "total": info["total"],
+              "total_others": info.get("total_others") or None,
               "currency": info["currency"], "entries": info["count"], "closing_balance": info["closing_balance"],
               "closing_date": info["closing_date"]}
     kept = {k: v for k, v in (doc.fields or {}).items() if k not in FIELDS and k != "_bank_file_note"}
@@ -360,7 +378,10 @@ class BankFileOut(s.BaseModel):
     period_from: str | None = None
     period_to: str | None = None
     execution_date: str | None = None
-    total: float | None = s.Field(None, description="Statements: the sum of the entries; payment files: the control sum")
+    total: float | None = s.Field(None, description="In `currency`: statements the sum of its entries (and of those without a "
+                                                    "currency), payment files the control sum (with entries in one currency)")
+    total_others: dict[str, float] = s.Field({}, description="The total of every other currency, {currency: amount}; never part "
+                                                             "of `total` (amounts in different currencies are not added up)")
     count: int
     closing_balance: float | None = None
     closing_date: str | None = None

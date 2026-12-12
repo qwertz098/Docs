@@ -18,7 +18,7 @@ Statements and payment files from and for the bank stay in Docs as documents:
 - **Bank statement:** camt.053 and camt.052 (XML), MT940 (`.sta`) and CSV from online banking (the common layouts of German, Austrian, Swiss, French, Dutch, Italian and Spanish banks).
 - **Payment file:** pain.001 (SEPA credit transfers), for example made by the ERP.
 
-Docs recognises them when they are stored and sets the document type with the **account (IBAN)**, the **period** or the **execution date**, the **total** and the **number of entries** – searchable and taggable like any other document. Opened, they show as a **table** (date, amount, counterparty, purpose) instead of XML or CSV; the original file stays one click away. A CSV whose layout Docs does not know stays an ordinary CSV document. Docs books nothing and matches nothing.
+Docs recognises them when they are stored and sets the document type with the **account (IBAN)**, the **period** or the **execution date**, the **total** (one per currency, never added up) and the **number of entries** – searchable and taggable like any other document. Opened, they show as a **table** (date, amount, counterparty, purpose) instead of XML or CSV; the original file stays one click away. A CSV whose layout Docs does not know stays an ordinary CSV document. Docs books nothing and matches nothing.
 
 ## Currencies
 
