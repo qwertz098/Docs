@@ -85,7 +85,7 @@ def note_corrected(session, space_id: str | None, sug: dict | None, field: str, 
     """A person set `field` (correspondent, doc_type) to something else than a learned suggestion: count it."""
     entry = (sug or {}).get(field)
     w = entry.get("why") if isinstance(entry, dict) else None
-    if not w or w.get("by") != "learned" or space_id is None or (value or "") == (entry.get("value") or ""):
+    if not w or not isinstance(entry, dict) or w.get("by") != "learned" or space_id is None or (value or "") == (entry.get("value") or ""):
         return
     st = state(session, space_id)
     key = f"{w['kind']}:{w['id']}"

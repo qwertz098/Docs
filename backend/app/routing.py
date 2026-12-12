@@ -141,7 +141,8 @@ def _blocks(text: str) -> list[dict]:
     for i, toks in enumerate(win):
         if _postcode(toks) != "start":
             continue
-        rows, j = [], i - 1
+        rows: list[list[str]] = []
+        j = i - 1
         while j >= 0 and len(rows) < 5 and win[j] and _postcode(win[j]) is None:
             rows.insert(0, win[j])
             j -= 1
