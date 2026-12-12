@@ -102,6 +102,8 @@ class MailboxOut(s.BaseModel):
     last_uid: int
     last_run_at: datetime | None
     last_error: str | None
+    kind: str = s.Field("imap", description="imap | m365-mail (Outlook over Microsoft Graph)")
+    m365: dict | None = s.Field(None, description="m365-mail: sign-in, folder, after-action and category settings")
 
 
 class MailboxList(s.BaseModel):
@@ -129,6 +131,13 @@ class FetchOut(s.BaseModel):
 
 
 def _out(b: m.Mailbox) -> MailboxOut:
+    if b.kind == "m365-mail":
+        from . import m365_mail
+        return m365_mail.out(b)
+    return _imap_out(b)
+
+
+def _imap_out(b: m.Mailbox) -> MailboxOut:
     return MailboxOut(id=b.id, name=b.name, host=b.host, port=b.port, security=b.security, username=b.username, has_password=bool(b.password_enc),
                       folder=b.folder, only_keyword=b.only_keyword, interval_min=b.interval_min, read_only=b.read_only, sync_tags=b.sync_tags,
                       store_mail=b.store_mail, mark_filed=b.mark_filed, filed_keyword=b.filed_keyword, enabled=b.enabled,
@@ -238,6 +247,8 @@ def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
     b = _box(ctx.session, p.id) if p.id else m.Mailbox()
     if p.id:
         auth.require(ctx, b.space_id, write=True)  # S1: only who may write in its space changes a mailbox
+        if b.kind == "m365-mail":
+            raise CommandError("A Microsoft 365 mailbox stays one; create a new IMAP mailbox.", 400, code="kind_fixed")
         moved = (b.host, b.port, b.security, b.username or None) != (p.host.strip(), p.port or (993 if p.security == "ssl" else 143),
                                                                     p.security, (p.username or "").strip() or None)
         if moved and b.password_enc and not p.password:
@@ -278,6 +289,9 @@ def test_box(ctx: Context, p: MailboxIdIn) -> TestOut:
     from . import auth
     b = _box(ctx.session, p.id)
     auth.require(ctx, b.space_id, write=True)
+    if b.kind == "m365-mail":
+        from . import m365_mail
+        return m365_mail.test(ctx, b)
     conn = connect(b)
     try:
         total = _select(conn, b, readonly=True)
@@ -301,6 +315,9 @@ def fetch_box(ctx: Context, p: MailboxIdIn) -> FetchOut:
 
 
 def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
+    if b.kind == "m365-mail":
+        from . import m365_mail
+        return m365_mail.fetch(ctx, b, limit)
     from .auditlog import audit
     stats = FetchOut()
     conn = connect(b)
@@ -440,7 +457,7 @@ def push_tags(session, doc: m.Document, added: list[str], removed: list[str]) ->
     notes = []
     for ref in session.scalars(select(m.MailRef).where(m.MailRef.document_id == doc.id)):
         b = session.get(m.Mailbox, ref.mailbox_id)
-        if b is None or b.read_only or not b.sync_tags or settings.erp_url:
+        if b is None or b.kind == "m365-mail" or b.read_only or not b.sync_tags or settings.erp_url:  # Outlook: categories are read only
             continue
         plus = [keyword_atom(n) for n in added if n.lower() not in ("todo", "done")]
         minus = [keyword_atom(n) for n in removed if n.lower() not in ("todo", "done")]
@@ -470,4 +487,6 @@ def push_tags(session, doc: m.Document, added: list[str], removed: list[str]) ->
 
 def due_boxes(session) -> list[m.Mailbox]:
     from .schedule import interval_due
-    return [b for b in session.scalars(select(m.Mailbox).where(m.Mailbox.enabled.is_(True))) if interval_due(b.last_run_at, b.interval_min)]
+    from . import m365_mail
+    return [b for b in session.scalars(select(m.Mailbox).where(m.Mailbox.enabled.is_(True))) if interval_due(b.last_run_at, b.interval_min)
+            and (b.kind != "m365-mail" or m365_mail.due(b))]

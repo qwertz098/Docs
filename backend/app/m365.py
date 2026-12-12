@@ -96,6 +96,16 @@ def needs_write(after: str) -> bool:
     return after != "keep"
 
 
+def mail_scope(after: str) -> str:
+    """Outlook mail (m365_mail.py): read only when mails are kept, else read and write (move, mark read, category)."""
+    return f"offline_access User.Read {'Mail.Read' if after == 'keep' else 'Mail.ReadWrite'}"
+
+
+def scope_for(x) -> str:
+    st = x.m365 or {}
+    return mail_scope(st.get("after", "keep")) if st.get("mail") else scope(x.after)
+
+
 def state(x) -> dict:
     return copy.deepcopy(x.m365 or {})
 
@@ -131,7 +141,7 @@ def start_signin(session, x) -> dict:
     if not st.get("client_id"):
         raise CommandError("Microsoft 365: enter the application (client) id of your app registration first.", 400, code="m365_client_id")
     with _http(session) as c:
-        r = c.post(_login_url(st, "devicecode"), data={"client_id": st["client_id"], "scope": scope(x.after)})
+        r = c.post(_login_url(st, "devicecode"), data={"client_id": st["client_id"], "scope": scope_for(x)})
     if r.status_code != 200:
         raise CommandError(f"Microsoft 365 refuses the sign-in: {_error_text(r) or r.status_code}", 502, code="m365_signin_failed")
     d = r.json()
@@ -140,7 +150,7 @@ def start_signin(session, x) -> dict:
         raise CommandError("Microsoft 365 sent an unexpected answer to the sign-in.", 502, code="m365_signin_failed")
     interval = max(1, int(d.get("interval") or 5))
     expires = time.time() + int(d.get("expires_in") or 900)
-    st["device"] = {"code": encrypt(str(d["device_code"])), "expires": expires, "interval": interval, "scope": scope(x.after)}
+    st["device"] = {"code": encrypt(str(d["device_code"])), "expires": expires, "interval": interval, "scope": scope_for(x)}
     x.m365 = st
     return {"user_code": str(d["user_code"])[:20], "verification_uri": uri[:200], "interval": interval,
             "expires_at": datetime.fromtimestamp(expires, timezone.utc), "message": str(d.get("message") or "")[:400]}
@@ -167,7 +177,7 @@ def poll_signin(session, x) -> str:
         x.password_enc = encrypt(body["refresh_token"])
         _tokens[x.id] = (body["access_token"], time.time() + int(body.get("expires_in") or 3600) - 120)
         st.pop("device", None)
-        st["scope"] = dev.get("scope") or scope(x.after)
+        st["scope"] = dev.get("scope") or scope_for(x)
         x.m365 = st
         me = Graph(session, x).json("GET", "/me", params={"$select": "userPrincipalName,mail,displayName"})
         x.username = str(me.get("userPrincipalName") or me.get("mail") or me.get("displayName") or "")[:200] or None
@@ -217,7 +227,7 @@ class Graph:
         with _http(self.session) as c:
             r = c.post(_login_url(st, "token"), data={"grant_type": "refresh_token", "client_id": st.get("client_id", ""),
                                                       "refresh_token": decrypt(self.x.password_enc),
-                                                      "scope": st.get("scope") or scope(self.x.after)})
+                                                      "scope": st.get("scope") or scope_for(self.x)})
         body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
         if r.status_code != 200 or not body.get("access_token"):
             if body.get("error") in ("invalid_grant", "interaction_required", "invalid_client", "unauthorized_client"):
@@ -241,8 +251,9 @@ class Graph:
     def request(self, method: str, path: str, ok: tuple[int, ...] = (), **kw) -> httpx.Response:
         url = self.url(path)
         with _http(self.session) as c:
+            extra = kw.pop("headers", None) or {}
             for attempt in (0, 1):
-                r = c.request(method, url, headers={"Authorization": f"Bearer {self.token(force=attempt > 0)}"}, **kw)
+                r = c.request(method, url, headers={**extra, "Authorization": f"Bearer {self.token(force=attempt > 0)}"}, **kw)
                 if r.status_code != 401:
                     break
         if r.status_code in ok or r.status_code < 400:
