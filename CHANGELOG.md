@@ -66,8 +66,6 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   stack's buttons, no sideways scrolling (a long tag widened the document page), tick boxes and other targets 44 px,
   a pressed state on everything one taps, no double-tap zoom on controls; the bars include the installed app's safe
   areas. Checked by touch in `e2e/phone.e2e.mjs`.
-- **Page pictures one at a time:** PDFium is not thread-safe; two page pictures rendered at once (the stack fetching
-  ahead, a document's pages loading side by side) crashed the server process when no sandbox is set up.
 - **Learned, visible and correctable:** Settings › Learned lists per space the words tags, correspondents and document
   types are recognised by (documents, uses, last use, corrections), shared-inbox recipient variants and the cost
   categories of objects; every entry deletable, every section resettable, with undo. Learned words never cross spaces.
@@ -279,6 +277,8 @@ Six reviews of the prototype were worked through before the release; in short:
   (the team and exposed ones with `DOCS_LANGUAGE=de`).
 - Images `ghcr.io/qwertz098/docs-api:0.1.0` (amd64, arm64) and `0.1.0-agent`, built by hand (*Publish image*);
   `start.bat` for Windows without Docker.
+- Page pictures are rendered one at a time: PDFium is not thread-safe, and two at once (the stack fetching ahead, a
+  document's pages loading side by side) crashed the server process when no sandbox is set up.
 - Schema versions: an own migration table (`schema_migration`) with the baseline of 0.1.0; later changes come as
   numbered steps (step 2: contracts and accounts exported and dropped); a database newer than the program is refused.
 - Backup: readable backup sets (index.html, CSV, JSON, originals, checksums, `SPEC.md`), scheduled full or
@@ -292,8 +292,9 @@ Six reviews of the prototype were worked through before the release; in short:
 
 ### Development
 
-- Backend tests (pytest) on SQLite and PostgreSQL, ruff, mypy; web unit tests (vitest), oxlint, an end-to-end check of
-  Android sharing (Playwright); desktop unit tests (cargo). A learning test suite (marker `learning`, part of every
+- Backend tests (pytest) on SQLite and PostgreSQL, ruff, mypy; web unit tests (vitest), oxlint; end-to-end checks
+  (Playwright) of Android sharing, objects and bank files, the fourth review's fixes, batch editing and the phone by
+  touch; desktop unit tests (cargo). A learning test suite (marker `learning`, part of every
   run) measures on a synthetic corpus how suggestions, shared-inbox recipients, cost categories and mail markers
   learn, and prints an accuracy table. The backend is split by area with one command registry behind REST and MCP.
 - **Everything over API and MCP** (owner, 2026-12-12: „Alles immer über api und mcp.“): every function is a command
