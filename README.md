@@ -970,6 +970,7 @@ npm run build                                      # i18n + licence check, type 
 VITE_DEMO=1 npx vite build --outDir dist-demo      # demo without a server, data in the browser (committed)
 NODE_PATH=$(npm root -g) node e2e/share.e2e.mjs    # Android sharing end to end (Playwright; setup in the file's header)
 NODE_PATH=$(npm root -g) node e2e/objects.e2e.mjs  # objects, bank files as tables, payment code (same setup)
+NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 320 px, share dialog, back button
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```
@@ -979,9 +980,9 @@ cd desktop/src-tauri && cargo test                 # desktop app unit tests
 space). It checks with fixed thresholds that tag, correspondent and document-type suggestions get better after three
 corrections and never leak into another space, that the shared inbox learns recipients only from the recipient's
 address block and decides alone only after two identical assignments, that the cost categories of objects are learned
-per space from confirmed costs and never leak into another space, and that mail markers teach nothing; deleting an entry on Settings ›
-Learned must remove its effect. Without AI (one variant with a fake model). The accuracy table is printed at the end
-of the run. Make it part of every review and final test.
+per space from confirmed costs and never leak into another space, and that mail markers teach nothing; deleting an
+entry on Settings › Learned must remove its effect. Without AI (one variant with a fake model). The accuracy table is
+printed at the end of the run. Make it part of every review and final test.
 
 **Rules for changes:** every new command declares its rights in the registry (`admin`, `people_only`, `shared`, space
 checks), and every new endpoint gets tests including "a second person must not". UI strings only through

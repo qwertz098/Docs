@@ -1,7 +1,7 @@
 // End-to-end check of sharing from an Android phone (Chromium with an emulated Pixel 7, service workers on): a share
 // is simulated as the share menu does it – a navigating multipart POST to the manifest's share action from a page in
 // scope – for the full app and the intake app, online and offline, signed out and with nobody known on the device;
-// closing the share dialog sends nothing.
+// closing the share dialog sends nothing; a file Docs would not take is marked in the dialog and never sent.
 //
 // Needs the built app (`npm run build`), Docs and the intake port running with it, and the pre-installed Playwright:
 //   Docs:   DOCS_AUTH=local DOCS_ADMIN_LOGIN=anna DOCS_ADMIN_PASSWORD=anna-secret-pw DOCS_INSECURE_COOKIE=1 DOCS_OCR=off \
@@ -176,6 +176,22 @@ try {
     await dlg.getByRole('button', { name: 'Send as it is' }).click()
     const note = await docByTitle(`Note ${run}`)
     assert.equal(note.files?.[0]?.content_type ?? 'text/plain', 'text/plain')
+
+    step('app: a shared file Docs would not take is marked in the dialog and never sent; the others go up')
+    {
+      const ok = pdf(`share-mixed-${run}`)
+      const bad = { name: `tool-${run}.exe`, type: 'application/x-msdownload', b64: Buffer.from('MZ\x90\x00').toString('base64') }
+      await share(page, '/share', { files: [ok, bad] })
+      await dlg.waitFor()
+      const marked = dlg.locator('li', { hasText: bad.name })
+      await marked.getByText('a type Docs does not take – will not be sent').waitFor()
+      assert.equal(await dlg.locator('li', { hasText: ok.name }).locator('.warn-text').count(), 0, 'the PDF is not marked')
+      await shot(page, 'app-refused')
+      await dlg.getByRole('button', { name: 'Send', exact: true }).click()
+      await docByTitle(`share-mixed-${run}`)
+      await poll(async () => (await queued(page)).length === 0, 'the refused file is deleted from the phone, not kept')
+      assert.ok(!(await docs()).some(d => d.title.startsWith(`tool-${run}`)), 'the refused file never went up')
+    }
 
     step('app: a form on another web site posting to /share is not taken as a share')
     {

@@ -2,8 +2,8 @@
 // - F1: the upload target is shown at the upload button, the drop zone and in the toast, and goes back to the own
 //   space when signing out;
 // - Settings › Sources fits a 320 px wide screen (no sideways scrolling);
-// - a shared file Docs would not take is marked in the share dialog and never sent;
 // - the browser's back button asks before leaving a changed document.
+// A shared file Docs would not take is checked in share.e2e.mjs.
 //   Run: NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs     (DOCS_URL, LOGIN, PASSWORD to change; SHOTS: a folder)
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
