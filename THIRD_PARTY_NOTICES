@@ -573,6 +573,9 @@ Its own Docs server ("only this computer", resources/server of the installed app
   (GPL and LGPL parts included: gcc-libs with the GCC runtime library exception, libiconv, gettext/libintl,
   libidn2, libunistring, jbigkit – used by tesseract.exe only).
 - Linux and macOS: no Tesseract inside; the system's Tesseract is used when installed.
+- Linux packages: usr/lib/Docs/gstreamer-1.0/libgsttauriasset.so, a GStreamer plugin the Tauri bundler
+  adds (https://github.com/tauri-apps/tauri-gstreamer-plugin, by the Tauri project); it uses the system's
+  GStreamer, which is not shipped.
 
 Build tools (not shipped): @tauri-apps/cli 2.13.0 (Apache-2.0 OR MIT) and its platform binaries (same licence), Rust and Cargo (MIT OR Apache-2.0).
 

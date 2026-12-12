@@ -260,7 +260,10 @@ def desktop_text(data: dict) -> list[str]:
     lines += ["  The libraries are packages of MSYS2; their sources, for every version, are at https://packages.msys2.org/",
               "  (GPL and LGPL parts included: gcc-libs with the GCC runtime library exception, libiconv, gettext/libintl,",
               "  libidn2, libunistring, jbigkit – used by tesseract.exe only).",
-              "- Linux and macOS: no Tesseract inside; the system's Tesseract is used when installed.", "",
+              "- Linux and macOS: no Tesseract inside; the system's Tesseract is used when installed.",
+              "- Linux packages: usr/lib/Docs/gstreamer-1.0/libgsttauriasset.so, a GStreamer plugin the Tauri bundler",
+              "  adds (https://github.com/tauri-apps/tauri-gstreamer-plugin, by the Tauri project); it uses the system's",
+              "  GStreamer, which is not shipped.", "",
               "Build tools (not shipped): " + ", ".join(f"{t['name']} {t['version']} ({t['licence']})" for t in data.get("build_tools", [])[:1])
               + " and its platform binaries (same licence), Rust and Cargo (MIT OR Apache-2.0).", ""]
     return lines
