@@ -10,7 +10,7 @@ Needs cargo (the crates are read with `cargo metadata` from desktop/src-tauri/Ca
 cargo's download folder, `cargo fetch` first). Shipped crates are the normal dependencies of the app for Windows,
 Linux and macOS – not build scripts, not procedural macros (they run only while compiling); all crates are checked.
 
-Allowed (Konventionen): MIT, Apache-2.0, BSD, ISC, Zlib; accepted exceptions MPL-2.0 (unmodified), MIT-0, 0BSD,
+Allowed (Konventionen): MIT, Apache-2.0, BSD, ISC, Zlib; accepted exceptions MPL-2.0 (any crate used unmodified, 2026-12-12), MIT-0, 0BSD,
 CC0-1.0, Unicode-3.0 (ICU/Unicode, decision of 2026-12-11), and "Apache-2.0 WITH LLVM-exception" (Apache-2.0 with
 an extra permission only). PENDING lists licences that wait for Kristian's decision: reported on every run,
 `--strict` fails."""

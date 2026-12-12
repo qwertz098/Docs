@@ -17,7 +17,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["deb", "rpm", "nsis", "app", "dmg"],
     "publisher": "Kristian Krause",
     "copyright": "Copyright Kristian Krause. Apache-2.0.",
     "license": "Apache-2.0",
@@ -48,9 +48,6 @@
       },
       "rpm": {
         "desktopTemplate": "linux/docs-desktop.desktop"
-      },
-      "appimage": {
-        "bundleMediaFramework": false
       }
     },
     "macOS": {

@@ -3,8 +3,9 @@
 
     backend/.venv/bin/python scripts/check_licenses.py
 
-Allowed (Konventionen): MIT, Apache-2.0, BSD, ISC, Zlib. Accepted exceptions (decided by Kristian): MPL-2.0 for
-certifi (used unmodified), PSF-2.0, MIT-0, 0BSD, CC0-1.0, MIT-CMU for Pillow. A licence expression passes when every
+Allowed (Konventionen): MIT, Apache-2.0, BSD, ISC, Zlib. Accepted exceptions (decided by Kristian): MPL-2.0 for any
+package used unmodified (2026-12-12, „Alle ok“; before only certifi), PSF-2.0, MIT-0, 0BSD, CC0-1.0, MIT-CMU for
+Pillow. A licence expression passes when every
 part joined by AND passes and, for OR, at least one choice passes. Libraries bundled inside binary wheels (OpenBLAS in
 numpy, the image libraries in Pillow, PDFium's libraries in pypdfium2) are listed as notes; their texts are in
 THIRD_PARTY_NOTICES. The web app's packages are checked by `npm run licenses` in frontend/."""
@@ -16,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from third_party_notices import BUNDLED, ROOT, python_licence, python_packages  # noqa: E402
 
 ALLOWED = {"MIT", "Apache-2.0", "BSD", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib"}
-EXCEPTIONS = {"PSF-2.0": None, "MIT-0": None, "0BSD": None, "CC0-1.0": None, "MPL-2.0": {"certifi"}, "MIT-CMU": {"pillow"}}
+EXCEPTIONS = {"PSF-2.0": None, "MIT-0": None, "0BSD": None, "CC0-1.0": None, "MPL-2.0": None, "MIT-CMU": {"pillow"}}
 
 
 def ok(licence: str, package: str) -> bool:

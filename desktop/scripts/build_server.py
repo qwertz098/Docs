@@ -8,15 +8,20 @@ resource of the app and updated with it):
     server/tesseract/   Windows only: tesseract.exe with the DLLs it needs and tessdata deu+eng (--tesseract-dir)
     server/BUNDLE.json  what is inside (versions, components, licences) – read by scripts/desktop_licenses.py
 
-    python3 desktop/scripts/build_server.py --python-archive <url or .tar.gz> [--pip-platform TAG] [--tesseract-dir DIR]
+    python3 desktop/scripts/build_server.py --python-archive <url or .tar.gz> --python-sha256 <hex> [--pip-platform TAG]
+                                            [--tesseract-dir DIR]
     python3 desktop/scripts/build_server.py --system-python      # development only: a venv of this Python (not relocatable)
 
 Licences: Python packages are the ones of backend/requirements.txt (checked by scripts/check_licenses.py). From the
 Python distribution, modules that link libraries outside the allowed licences are removed (Tcl/Tk, curses, dbm/gdbm,
 readline, bz2 – bzip2's licence is not on the list); the build fails if one of them is built into the interpreter
-itself and is GPL (GNU readline, gdbm). Tesseract for Windows is a separate program; every DLL it needs must be in
-TESSERACT_DLLS with its licence, an unknown one fails the build."""
+itself and is GPL (GNU readline, gdbm). Which libraries are inside is read from the archive itself (fourth review):
+the extension modules left after pruning and the modules built into the interpreter are mapped to their libraries
+(MODULE_COMPONENTS); a shared library in the distribution that is not known fails the build. Tesseract for Windows is a
+separate program; every DLL it needs must be in TESSERACT_DLLS with its licence, an unknown one fails the build.
+Downloads are pinned: the archive's SHA-256 is checked (--python-sha256) before anything is extracted."""
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -42,12 +47,22 @@ REMOVE_MODULES = {
 GPL_IF_BUILTIN = {"readline", "_gdbm"}
 REMOVE_DIRS = ["test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "pydoc_data", "__phello__"]
 
-# Libraries the remaining modules link (python-build-standalone builds them in): component -> licence.
-PYTHON_COMPONENTS = {
-    "CPython": "PSF-2.0", "OpenSSL (_ssl, _hashlib)": "Apache-2.0", "SQLite (_sqlite3)": "blessing (public domain)",
-    "libffi (_ctypes)": "MIT", "zlib": "Zlib", "xz/liblzma (_lzma)": "0BSD", "expat (pyexpat)": "MIT",
-    "mpdecimal (_decimal)": "BSD-2-Clause", "libuuid (_uuid)": "BSD-3-Clause", "HACL* (hashlib)": "MIT OR Apache-2.0",
+# Libraries the modules link (python-build-standalone builds them in): module -> (component, licence). Which of them a
+# bundle holds is read from the archive (components_of); PYTHON_COMPONENTS is every one that can be there.
+MODULE_COMPONENTS = {
+    "_ssl": ("OpenSSL", "Apache-2.0"), "_hashlib": ("OpenSSL", "Apache-2.0"),
+    "_sqlite3": ("SQLite", "blessing (public domain)"), "_ctypes": ("libffi", "MIT"), "zlib": ("zlib", "Zlib"),
+    "_lzma": ("xz/liblzma", "0BSD"), "pyexpat": ("expat", "MIT"), "_elementtree": ("expat", "MIT"),
+    "_decimal": ("mpdecimal", "BSD-2-Clause"), "_uuid": ("libuuid", "BSD-3-Clause"),
+    "_blake2": ("HACL*", "MIT OR Apache-2.0"), "_hmac": ("HACL*", "MIT OR Apache-2.0"), "_sha2": ("HACL*", "MIT OR Apache-2.0"),
+    "_md5": ("HACL*", "MIT OR Apache-2.0"), "_sha1": ("HACL*", "MIT OR Apache-2.0"), "_sha3": ("HACL*", "MIT OR Apache-2.0"),
+    # built into some interpreters (cannot be removed, audit_python notes them)
+    "_bz2": ("bzip2", "bzip2-1.0.6"), "_curses": ("ncurses", "X11 (MIT-style)"), "readline": ("libedit", "BSD-3-Clause"),
 }
+PYTHON_COMPONENTS = {"CPython": "PSF-2.0", **{c: lic for c, lic in MODULE_COMPONENTS.values()}}
+# Shared libraries a python-build-standalone distribution may carry next to the interpreter (after pruning).
+KNOWN_SHARED = re.compile(r"^(libpython3|python3|vcruntime|libcrypto|libssl|sqlite3|libffi|zlib|liblzma|libexpat|_|"
+                          r"select|unicodedata|winsound|pyexpat)", re.I)
 
 # Tesseract for Windows (UB Mannheim build, MSYS2 libraries): DLL name prefix -> (package, licence). Tesseract runs
 # as a separate program (Docs calls tesseract.exe); GPL/LGPL parts are listed with where their sources are.
@@ -73,6 +88,45 @@ TESSERACT_DLLS = {
 WINDOWS_SYSTEM_DLLS = re.compile(r"^(api-ms-|ext-ms-|kernel32|user32|gdi32|advapi32|ws2_32|shell32|ole32|oleaut32|msvcrt|ucrtbase|"
                                  r"vcruntime|bcrypt|crypt32|secur32|wldap32|normaliz|rpcrt4|shlwapi|comdlg32|comctl32|winmm|"
                                  r"iphlpapi|userenv|ntdll|dnsapi|wsock32|imm32|version|setupapi|cfgmgr32|dbghelp|psapi)", re.I)
+
+
+def components_of(modules: set[str]) -> dict[str, str]:
+    """The libraries inside, from the modules the bundle really has (extension files and built-in modules)."""
+    out = {"CPython": "PSF-2.0"}
+    for m in sorted(modules):
+        if m in MODULE_COMPONENTS:
+            name, lic = MODULE_COMPONENTS[m]
+            out[name] = lic
+    return out
+
+
+def present_modules(out: Path, builtin: list[str]) -> set[str]:
+    mods = set(builtin)
+    for folder in (stdlib(out) / "lib-dynload", out / "python" / "DLLs"):
+        if folder.is_dir():
+            mods |= {f.name.split(".")[0] for f in folder.iterdir() if f.suffix in (".so", ".pyd")}
+    return mods
+
+
+def unknown_libraries(out: Path) -> list[str]:
+    """Shared libraries of the distribution (not of the wheels) that are neither the interpreter nor a known part."""
+    roots = [out / "python" / "lib", out / "python"]
+    found = []
+    for r in roots:
+        if not r.is_dir():
+            continue
+        for f in r.iterdir():
+            if f.is_file() and re.search(r"\.(so(\.\d+)*|dylib|dll)$", f.name, re.I) and not KNOWN_SHARED.match(f.name):
+                found.append(f.name)
+    return sorted(found)
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def log(msg: str) -> None:
@@ -128,7 +182,8 @@ def prune_python(out: Path) -> list[str]:
         p = lib / d
         if p.exists():
             shutil.rmtree(p)
-    for d in ("include", "share", "tcl", "lib/tcl8", "lib/tk8.6", "lib/tcl8.6", "lib/itcl4", "lib/thread2"):
+    for d in ("include", "share", "tcl", "lib/tcl8", "lib/tk8.6", "lib/tcl8.6", "lib/tcl9", "lib/tk9", "lib/itcl4", "lib/thread2",
+              "lib/thread3", "lib/libtcl", "lib/libtk", "lib/tdbc", "lib/sqlite3."):
         for p in (out / "python").glob(d + "*"):
             shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink()
     dynload = [lib / "lib-dynload", out / "python" / "DLLs"]
@@ -153,14 +208,14 @@ def prune_python(out: Path) -> list[str]:
 
 def audit_python(out: Path, native: bool) -> dict:
     """Which of the removed modules are built into the interpreter (cannot be removed); GPL ones fail the build."""
-    info = {"builtin": [], "readline": None}
+    info: dict = {"builtin": [], "builtin_all": [], "readline": None}
     if not native:
         return info
     code = ("import sys,json\nb=sorted(set(sys.builtin_module_names))\nr=None\ntry:\n import readline\n r=readline.__doc__\n"
             "except Exception: pass\nprint(json.dumps({'builtin':b,'readline':r,'version':sys.version}))")
     res = json.loads(subprocess.run([str(python_exe(out)), "-I", "-c", code], capture_output=True, text=True, check=True).stdout)
     built = [m for m in REMOVE_MODULES if m in res["builtin"]]
-    info.update(builtin=built, readline=res["readline"], version=res["version"])
+    info.update(builtin=built, builtin_all=res["builtin"], readline=res["readline"], version=res["version"])
     for m in built:
         if m in GPL_IF_BUILTIN and not (m == "readline" and "libedit" in (res["readline"] or "")):
             raise SystemExit(f"{m} is built into this Python and links a GPL library: use another python-build-standalone build")
@@ -212,6 +267,7 @@ def copy_tesseract(src: Path, out: Path) -> list[dict]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--python-archive", help="python-build-standalone *-install_only.tar.gz (URL or file)")
+    ap.add_argument("--python-sha256", help="SHA-256 the archive must have (pinned in the workflow)")
     ap.add_argument("--pip-platform", help="wheel platform tag when the target architecture differs from this machine")
     ap.add_argument("--python-version", help="with --pip-platform: e.g. 313")
     ap.add_argument("--system-python", action="store_true", help="development only: a venv of this Python, not relocatable")
@@ -235,11 +291,22 @@ def main() -> None:
             if not a.python_archive:
                 raise SystemExit("--python-archive is needed (or --system-python for a development build)")
             archive = fetch(a.python_archive, Path(tmp))
+            got = sha256_of(archive)
+            if a.python_sha256 and got != a.python_sha256.lower():
+                raise SystemExit(f"{archive.name}: SHA-256 {got} is not the pinned {a.python_sha256}")
+            if not a.python_sha256:
+                log("warning: no --python-sha256: the archive is not checked (development only)")
             safe_extract(archive, out)  # creates out/python
-            meta["python"] = {"source": a.python_archive.rsplit("/", 1)[-1], "components": PYTHON_COMPONENTS}
+            meta["python"] = {"source": a.python_archive.rsplit("/", 1)[-1], "sha256": got}
         install_packages(out, a.pip_platform, a.python_version)
     meta["python"]["audit"] = audit_python(out, native=not a.pip_platform)
     removed = prune_python(out)
+    if not a.system_python:
+        unknown = unknown_libraries(out)
+        if unknown:
+            raise SystemExit(f"libraries in the Python distribution with unknown licence: {', '.join(unknown)} – check them and "
+                             "add them to MODULE_COMPONENTS/KNOWN_SHARED")
+        meta["python"]["components"] = components_of(present_modules(out, meta["python"]["audit"].get("builtin_all", [])))
     meta["removed_modules"] = {m: REMOVE_MODULES[m.split(".")[0]] for m in removed}
     shutil.copytree(ROOT / "backend" / "app", out / "app", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copytree(a.web, out / "web")

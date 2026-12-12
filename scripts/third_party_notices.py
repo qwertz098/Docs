@@ -254,12 +254,15 @@ def desktop_text(data: dict) -> list[str]:
              "- the Python packages of section 1 (the same backend/requirements.txt, as wheels for that system; libraries",
              "  bundled inside a wheel come with that wheel's licence files) and the web app of section 2;",
              "- CPython as built by python-build-standalone (https://github.com/astral-sh/python-build-standalone; its",
-             "  build scripts are not shipped) with the libraries built into it:"]
+             "  build scripts are not shipped) with the libraries built into it; the build reads which of these the",
+             "  archive really holds and names them in server/BUNDLE.json (an unknown library fails the build):"]
     lines += [f"    {k}: {v}" for k, v in comps.items()]
-    lines += ["  Removed from the distribution before shipping: " + ", ".join(f"{k} ({v.split(' – ')[0]})" for k, v in removed.items()) + ".",
+    lines += ["  The last three only where the interpreter has them built in (they cannot be removed then).",
+              "  Removed from the distribution before shipping (as separate modules): " + ", ".join(f"{k} ({v.split(' – ')[0]})" for k, v in removed.items()) + ".",
               "  CPython: Python Software Foundation License Version 2, Copyright (c) 2001 Python Software Foundation;",
               "  All Rights Reserved. Its licence text is in the app under server/python/(lib/python3.*/)LICENSE.txt.",
-              "- Windows only: Tesseract OCR (Apache-2.0, https://github.com/tesseract-ocr/tesseract), the UB Mannheim build",
+              "- Windows only (accepted by Kristian 2026-12-12, „Alle ok“): Tesseract OCR (Apache-2.0,",
+              "  https://github.com/tesseract-ocr/tesseract), the UB Mannheim build",
               "  (https://github.com/UB-Mannheim/tesseract), with the trained data for German and English (tessdata, Apache-2.0)",
               "  and only the DLLs tesseract.exe loads. Tesseract runs as a separate program. The build fails on a DLL that",
               "  is not in this list; server/BUNDLE.json of the app names the files actually shipped:"]
@@ -271,6 +274,9 @@ def desktop_text(data: dict) -> list[str]:
               "  (GPL and LGPL parts included: gcc-libs with the GCC runtime library exception, libiconv, gettext/libintl,",
               "  libidn2, libunistring, jbigkit – used by tesseract.exe only).",
               "- Linux and macOS: no Tesseract inside; the system's Tesseract is used when installed.",
+              "- Linux: only .deb and .rpm packages (no AppImage). They depend on the system's WebKitGTK and GTK",
+              "  (LGPL-2.1-or-later), libayatana-appindicator (LGPL-2.1/3), librsvg (LGPL-2.1-or-later) and libdbus (AFL-2.1",
+              "  or GPL-2.0-or-later), which are linked dynamically from the distribution's own packages and not shipped.",
               "- Linux packages: usr/lib/Docs/gstreamer-1.0/libgsttauriasset.so, a GStreamer plugin the Tauri bundler",
               "  adds (https://github.com/tauri-apps/tauri-gstreamer-plugin, by the Tauri project); it uses the system's",
               "  GStreamer, which is not shipped.", "",

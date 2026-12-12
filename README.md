@@ -945,9 +945,12 @@ Decisions and ideas: [`docs/decisions.md`](docs/decisions.md), [`docs/ideas.md`]
 
   Use them with `REGISTRY=ghcr.io/qwertz098` and `TAG=0.1.0` in `.env` (`docker login ghcr.io` while the package is
   private); without them, `docker compose up` builds the image locally.
-- **Desktop installers** – *Actions › Desktop app* ([`desktop.yml`](.github/workflows/desktop.yml)), by hand or on a
-  tag `v*`; a tag only makes a **draft** release that a person publishes: Windows x64 (`.exe`), Linux x64 and arm64
-  (`.deb`, `.rpm`, AppImage), macOS Apple silicon and Intel (`.dmg`). They are not signed yet: Windows SmartScreen asks
+- **Desktop installers** – *Actions › Desktop app* ([`desktop.yml`](.github/workflows/desktop.yml)), by hand only
+  (no tag trigger); with the input *draft_release* it also makes a **draft** release `v<version>` that a person
+  publishes: Windows x64 (`.exe`), Linux x64 and arm64 (`.deb`, `.rpm`), macOS Apple silicon and Intel (`.dmg`). There
+  is no AppImage: the Linux packages depend on the system's WebKitGTK and GTK (LGPL-2.1-or-later), which are not
+  bundled. Every download of the build is pinned (actions by commit, Rust 1.97.0, python-build-standalone 20261124 and
+  the Tesseract installer and tessdata 4.1.0 with SHA-256). The installers are not signed yet: Windows SmartScreen asks
   once (*More info › Run anyway*); on macOS open the app the first time with right-click › *Open* (or *System Settings
   › Privacy & Security › Open anyway*). Signing needs a code-signing certificate and an Apple developer account (slots
   described in the workflow).
@@ -981,6 +984,8 @@ Apache-2.0 – see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Every third-part
 Python packages, the web app's packages, the desktop app's crates, and in the image Debian, Python, Tesseract and
 rclone – is listed with its licence, copyright line and licence text in [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES);
 the image carries all three files in `/usr/share/doc/docs/`. Dependencies are limited to MIT, Apache-2.0, BSD, ISC and
-Zlib, with the exceptions decided case by case (certifi under MPL-2.0, used unmodified; PSF-2.0, MIT-0, 0BSD,
-CC0-1.0; Pillow under MIT-CMU; in bundled libraries FreeType, ICU, IJG, libtiff and the GCC runtime exception).
+Zlib, with the exceptions decided by Kristian (MPL-2.0 when used unmodified, e.g. certifi; PSF-2.0, MIT-0, 0BSD,
+CC0-1.0; Pillow under MIT-CMU; in bundled libraries FreeType, ICU, IJG, libtiff and the GCC runtime exception; the
+Noto Sans CJK fonts under OFL-1.1, loaded on demand for Chinese and Japanese PDFs). The Windows desktop installer
+carries Tesseract as a separate program with LGPL/GPL-2 libraries (sources named in `THIRD_PARTY_NOTICES`).
 ClamAV (GPL) runs only as its own container; Authelia is Apache-2.0.
