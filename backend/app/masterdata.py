@@ -110,25 +110,32 @@ def _pool(session, space_id: str | None) -> dict:
         docs_words[d.id] = ws
         doc_freq.update(ws)
 
-    def learned(doc_ids: list[str]) -> list[str]:
+    def learned(doc_ids: list[str], aside: list[str] | None = None) -> list[str]:
+        """`aside`: documents that carry the entry but do not teach it (a batch's all but first): neither for nor
+        against its words."""
         if len(doc_ids) < 2:
             return []
         c: Counter = Counter()
         for i in doc_ids:
             c.update(docs_words.get(i, set()))
+        apart: Counter = Counter()
+        for i in aside or []:
+            apart.update(docs_words.get(i, set()))
         need = max(2, int(len(doc_ids) * 0.6))
         # a word is distinctive when it is rare among the OTHER documents of the space (the address on every letter is
         # not); a space that holds little else still learns (learning test suite: a holiday-house space with one supplier)
-        others = max(0, total - len(doc_ids))
-        return [w for w, n in ranked(c)[:400] if n >= need and doc_freq[w] - n <= max(1, others * 0.5)][:30]
+        others = max(0, total - len(doc_ids) - len(aside or []))
+        return [w for w, n in ranked(c)[:400] if n >= need and doc_freq[w] - n - apart[w] <= max(1, others * 0.5)][:30]
 
     from . import learned as learned_state
     skip = learned_state.skipped(session, space_id)
+    hushed = learned_state.quiet(session, space_id)
     learned_from = learned
 
     def keep(key: str, doc_ids: list[str]) -> list[str]:  # documents of an entry deleted on the Learned page teach it no more
         gone = set(skip.get(key, []))
-        return learned_from([i for i in doc_ids if i not in gone])
+        quiet = set(hushed.get(key, []))  # a batch is one decision: only its first document teaches
+        return learned_from([i for i in doc_ids if i not in gone and i not in quiet], [i for i in doc_ids if i in quiet and i not in gone])
 
     tags = []
     for t in session.scalars(select(m.Tag)):

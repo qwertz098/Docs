@@ -13,6 +13,7 @@ person, symbolic links are refused, folders of deactivated people are ignored.""
 import hashlib
 import logging
 import re
+from contextvars import ContextVar
 from pathlib import Path
 
 from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint, select
@@ -284,6 +285,12 @@ def _learnable(text: str, target_names: list[list[str]]) -> list[str]:
     return list(dict.fromkeys(names))[:3] if clear else []
 
 
+# While a batch runs (batch.py): (variant, space) → the step it added. A batch is one decision, so a way of writing a
+# recipient counts at most once per batch and one batch never makes it "sure" (SURE_AFTER); undoing the batch takes
+# exactly these steps back.
+BATCH_STEPS: ContextVar[dict | None] = ContextVar("docs_routing_batch", default=None)
+
+
 def learn(session, text: str, space_id: str, positive: bool = True) -> list[str]:
     from .auth import Space, User
     sp = session.get(Space, space_id)
@@ -299,13 +306,20 @@ def learn(session, text: str, space_id: str, positive: bool = True) -> list[str]
         hit = [" ".join(_clean(t)) for t in _lines(text) if _name_like(_clean(t))
                and any(_has(t, n) for n in names if n)]
         learned = list(dict.fromkeys(learned + hit))[:5]
+    steps = BATCH_STEPS.get()
     for v in learned:
         v = v[:200]
+        if steps is not None:
+            if (v, space_id) in steps:
+                continue
         row = session.scalars(select(RecipientVariant).where(RecipientVariant.variant == v, RecipientVariant.space_id == space_id)).first()
         if row is None:
             row = RecipientVariant(variant=v, space_id=space_id, count=0)
             session.add(row)
-        row.count = max(1, (row.count or 0) + 1) if positive else min(-1, (row.count or 0) - 1)
+        before = row.count or 0
+        row.count = max(1, before + 1) if positive else min(-1, before - 1)
+        if steps is not None:
+            steps[(v, space_id)] = row.count - before
     session.flush()
     return learned
 

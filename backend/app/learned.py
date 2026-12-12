@@ -11,9 +11,13 @@ Filing rules are never learned: matching rules are set by a person in Settings �
 
 Per space, a Setting row `learned:<space id>` keeps the deleted words (`forgot`, shown) and the documents an entry no
 longer learns from (`skip`: those it had learned from when it was deleted), how often an entry was used for a
-suggestion and when last (`used`), and how often a person corrected such a suggestion (`corrected`). A person sees and
+suggestion and when last (`used`), how often a person corrected such a suggestion (`corrected`), and the documents
+that got an entry from a batch but do not teach it (`quiet`): a batch is one decision, so only its first document per
+space teaches (Kristian 2026-12-12: „Ja, Stapelbearbeitung so bauen“ – „eine Stapelzuordnung zählt als eine
+Entscheidung, nicht als 37“); setting the entry on such a document again by hand makes it teach. A person sees and
 changes only what was learned for spaces they may write; administrators also every recipient variant (they come from
 the shared inbox). Nothing here shows text of a space the person cannot read."""
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -31,11 +35,57 @@ def _row(session, space_id: str | None):
     return session.get(m.Setting, f"{PREFIX}{space_id or '-'}")
 
 
+# While a batch runs (batch.py): the entries whose correction it already counted (a batch counts once), or "off" while a
+# batch is undone (taking back is no correction).
+COUNTED: ContextVar[set | str | None] = ContextVar("docs_learned_counted", default=None)
+
+
+def _count_once(key: str) -> bool:
+    seen = COUNTED.get()
+    if seen == "off":
+        return False
+    if isinstance(seen, set):
+        if key in seen:
+            return False
+        seen.add(key)
+    return True
+
+
 def state(session, space_id: str | None) -> dict:
     row = _row(session, space_id)
     v = dict(row.value or {}) if row is not None else {}
     return {"forgot": dict(v.get("forgot") or {}), "skip": dict(v.get("skip") or {}), "used": dict(v.get("used") or {}),
-            "corrected": dict(v.get("corrected") or {})}
+            "corrected": dict(v.get("corrected") or {}), "quiet": dict(v.get("quiet") or {})}
+
+
+def quiet(session, space_id: str | None) -> dict:
+    """Entry key → documents that carry the entry from a batch but do not teach it (all but the batch's first)."""
+    return state(session, space_id)["quiet"]
+
+
+def hush(session, space_id: str | None, key: str, doc_ids: list[str]) -> None:
+    if not doc_ids or space_id is None:
+        return
+    st = state(session, space_id)
+    st["quiet"][key] = sorted({*(st["quiet"].get(key) or []), *doc_ids})
+    _save(session, space_id, st)
+
+
+def unhush(session, space_id: str | None, key: str, doc_ids: list[str], force: bool = False) -> None:
+    """The entry was set on these documents by hand (`force`: a batch that set it was undone): they teach again."""
+    if space_id is None or (COUNTED.get() is not None and not force):
+        return
+    row = _row(session, space_id)
+    have = ((row.value or {}).get("quiet") or {}).get(key) if row is not None else None
+    if not have or not set(doc_ids) & set(have):
+        return
+    st = state(session, space_id)
+    left = sorted(set(have) - set(doc_ids))
+    if left:
+        st["quiet"][key] = left
+    else:
+        st["quiet"].pop(key, None)
+    _save(session, space_id, st)
 
 
 def _save(session, space_id: str | None, value: dict) -> None:
@@ -88,8 +138,10 @@ def note_corrected(session, space_id: str | None, sug: dict | None, field: str, 
     w = entry.get("why") if isinstance(entry, dict) else None
     if not w or not isinstance(entry, dict) or w.get("by") != "learned" or space_id is None or (value or "") == (entry.get("value") or ""):
         return
-    st = state(session, space_id)
     key = f"{w['kind']}:{w['id']}"
+    if not _count_once(key):
+        return
+    st = state(session, space_id)
     st["corrected"][key] = int(st["corrected"].get(key) or 0) + 1
     _save(session, space_id, st)
 
@@ -98,6 +150,8 @@ def note_tag_removed(session, space_id: str | None, sug: dict | None, tag_id: st
     for t in (sug or {}).get("tags") or []:
         w = t.get("why") if isinstance(t, dict) else None
         if w and w.get("by") == "learned" and w.get("id") == tag_id and space_id is not None:
+            if not _count_once(f"tag:{tag_id}"):
+                return
             st = state(session, space_id)
             st["corrected"][f"tag:{tag_id}"] = int(st["corrected"].get(f"tag:{tag_id}") or 0) + 1
             _save(session, space_id, st)
@@ -112,7 +166,8 @@ class Entry(s.BaseModel):
     id: str
     name: str
     words: list[str] = s.Field(description="The words it is recognised by in this space")
-    documents: int = s.Field(description="Documents of the space that carry it (what it learned from: confirmed by people)")
+    documents: int = s.Field(description="Documents of the space that carry it and teach it (what it learned from: confirmed by people; "
+                                         "a batch counts as one)")
     used: int = 0
     last_used: str | None = None
     corrected: int = s.Field(0, description="How often a person changed such a suggestion")
@@ -178,6 +233,8 @@ def _entries(session, space_id: str) -> list[Entry]:
             else:
                 q = q.where(col == it["id"])
             key = f"{kind}:{it['id']}"
+            if st["quiet"].get(key):  # documents of a batch that do not teach (all but its first)
+                q = q.where(m.Document.id.not_in(st["quiet"][key]))
             u = st["used"].get(key) or {}
             out.append(Entry(key=key, kind=kind, id=it["id"], name=it["name"], words=it["learned"], documents=session.scalar(q) or 0,
                              used=int(u.get("n") or 0), last_used=u.get("last"), corrected=int(st["corrected"].get(key) or 0),
