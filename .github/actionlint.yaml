@@ -1,0 +1,7 @@
+# actionlint 1.7.12 (the newest release) does not know GitHub's hosted Ubuntu 26.04 runners yet. They exist
+# (actions/runner-images README: `ubuntu-26.04` x64, `ubuntu-26.04-arm` arm64) and the desktop workflow builds the
+# Linux packages on them. Remove this file once actionlint lists them.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm

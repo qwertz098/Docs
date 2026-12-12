@@ -158,6 +158,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   port; AI only through an outside provider or the subscription agents). Connected apps are not in backups. Installers
   from the manual workflow `desktop.yml` (unsigned; Windows `.exe`, Linux `.deb`/`.rpm` using the system's WebKitGTK,
   no AppImage; macOS `.dmg`); crate licences in `THIRD_PARTY_NOTICES`.
+- Owner, 2026-12-12 („26.04“): the Linux packages are built on Ubuntu 26.04 LTS (hosted runners `ubuntu-26.04`,
+  `ubuntu-26.04-arm`) and need Ubuntu 26.04 or a distribution with at least glibc 2.43 and WebKitGTK 2.52 (Debian
+  12/13 and Ubuntu 22.04/24.04 no longer).
 - Fourth review: the own Docs gets the app's socket (Unix) and must prove it knows the token before it gets anything;
   data folder 0700 and umask 077; a lock file ends a Docs left over from a crash. AI tools get their own token, valid
   only for `/mcp` (changes become proposals). Only Docs itself refuses a file (413/415/422); unreadable files are

@@ -64,4 +64,4 @@ Docs 运行在 `http://127.0.0.1:<端口>`，只响应本机。没有应用保�
 
 ## 安装
 
-Windows（`.exe`）、Linux（`.deb`、`.rpm`；使用系统的 WebKitGTK 和 GTK，不提供 AppImage）和 macOS（`.dmg`，Apple 芯片和 Intel）的安装程序在发布页面提供。它们尚未签名：Windows SmartScreen 会询问一次（*更多信息 › 仍要运行*）；在 macOS 上首次请右键单击应用 › **打开**（或 *系统设置 › 隐私与安全性 › 仍要打开*）。
+Windows（`.exe`）、Linux（`.deb`、`.rpm`；使用系统的 WebKitGTK 和 GTK，不提供 AppImage；需要 Ubuntu 26.04 或至少带 glibc 2.43 和 WebKitGTK 2.52 的发行版，Debian 12/13 和 Ubuntu 22.04/24.04 太旧）和 macOS（`.dmg`，Apple 芯片和 Intel）的安装程序在发布页面提供。它们尚未签名：Windows SmartScreen 会询问一次（*更多信息 › 仍要运行*）；在 macOS 上首次请右键单击应用 › **打开**（或 *系统设置 › 隐私与安全性 › 仍要打开*）。

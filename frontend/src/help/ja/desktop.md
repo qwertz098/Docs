@@ -64,4 +64,4 @@ Docs は `http://127.0.0.1:<ポート>` で動き、このコンピューター�
 
 ## インストール
 
-Windows（`.exe`）、Linux（`.deb`、`.rpm`。システムの WebKitGTK と GTK を使います。AppImage はありません）、macOS（`.dmg`、Apple シリコンと Intel）のインストーラーはリリースページにあります。まだ署名されていません: Windows SmartScreen は一度確認します（*詳細情報 › 実行*）。macOS では最初にアプリを右クリック › **開く** で起動してください（または *システム設定 › プライバシーとセキュリティ › このまま開く*）。
+Windows（`.exe`）、Linux（`.deb`、`.rpm`。システムの WebKitGTK と GTK を使います。AppImage はありません。Ubuntu 26.04、または glibc 2.43 と WebKitGTK 2.52 以上のディストリビューションが必要です。Debian 12/13 と Ubuntu 22.04/24.04 は古すぎます）、macOS（`.dmg`、Apple シリコンと Intel）のインストーラーはリリースページにあります。まだ署名されていません: Windows SmartScreen は一度確認します（*詳細情報 › 実行*）。macOS では最初にアプリを右クリック › **開く** で起動してください（または *システム設定 › プライバシーとセキュリティ › このまま開く*）。

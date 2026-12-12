@@ -64,4 +64,4 @@ There is no synchronisation between the two modes. To move:
 
 ## Installing
 
-Installers for Windows (`.exe`), Linux (`.deb`, `.rpm`; they use the system's WebKitGTK and GTK, no AppImage) and macOS (`.dmg`, Apple silicon and Intel) come from the release page. They are not signed yet: Windows SmartScreen asks once (*More info › Run anyway*); on macOS open the app the first time with right-click › **Open** (or *System Settings › Privacy & Security › Open anyway*).
+Installers for Windows (`.exe`), Linux (`.deb`, `.rpm`; they use the system's WebKitGTK and GTK, no AppImage; Ubuntu 26.04 or a distribution with at least glibc 2.43 and WebKitGTK 2.52 – Debian 12/13 and Ubuntu 22.04/24.04 are too old) and macOS (`.dmg`, Apple silicon and Intel) come from the release page. They are not signed yet: Windows SmartScreen asks once (*More info › Run anyway*); on macOS open the app the first time with right-click › **Open** (or *System Settings › Privacy & Security › Open anyway*).

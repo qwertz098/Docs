@@ -106,15 +106,17 @@ jobs:
             target: x86_64-pc-windows-msvc
             bundles: nsis
             pbs_sha256: 4566af6eac19d795c01edaec471969b99bf765ea7a25c15927c859ea62d9ee04
-          # Linux on the oldest Ubuntu runner on purpose: the packages then run on every distribution with glibc 2.35+
-          # and WebKitGTK 4.1 (Debian 12, Ubuntu 22.04 and newer); a newer runner would raise that floor.
+          # Linux on Ubuntu 26.04 LTS (owner 2026-12-12: „26.04“): the packages are linked against its glibc 2.43 and
+          # WebKitGTK 2.52 (API 4.1) and need at least these – Ubuntu 26.04 or a distribution as new; Debian 12/13
+          # and Ubuntu 22.04/24.04 are no longer covered. The hosted runners ubuntu-26.04 / ubuntu-26.04-arm exist
+          # (actions/runner-images); the ubuntu-22.04 images are being retired.
           - name: linux-x64
-            os: ubuntu-22.04
+            os: ubuntu-26.04
             target: x86_64-unknown-linux-gnu
             bundles: deb,rpm
             pbs_sha256: 26f40486b03841eb86fe056e5e8d264b6f54d9ce7f6159dd50f81e37b5a7684d
           - name: linux-arm64
-            os: ubuntu-22.04-arm
+            os: ubuntu-26.04-arm
             target: aarch64-unknown-linux-gnu
             bundles: deb,rpm
             pbs_sha256: 786cb313810cb278545221609c69a71f199291d39e3ffa34101d6d739fb9ac31

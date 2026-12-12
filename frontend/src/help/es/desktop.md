@@ -64,4 +64,4 @@ No hay sincronización entre los dos modos. Para mudarte:
 
 ## Instalar
 
-Los instaladores para Windows (`.exe`), Linux (`.deb`, `.rpm`; usan WebKitGTK y GTK del sistema, sin AppImage) y macOS (`.dmg`, Apple silicon e Intel) están en la página de versiones. Aún no están firmados: Windows SmartScreen pregunta una vez (*Más información › Ejecutar de todas formas*); en macOS abre la aplicación la primera vez con clic derecho › **Abrir** (o *Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente*).
+Los instaladores para Windows (`.exe`), Linux (`.deb`, `.rpm`; usan WebKitGTK y GTK del sistema, sin AppImage; Ubuntu 26.04 o una distribución con al menos glibc 2.43 y WebKitGTK 2.52: Debian 12/13 y Ubuntu 22.04/24.04 son demasiado antiguos) y macOS (`.dmg`, Apple silicon e Intel) están en la página de versiones. Aún no están firmados: Windows SmartScreen pregunta una vez (*Más información › Ejecutar de todas formas*); en macOS abre la aplicación la primera vez con clic derecho › **Abrir** (o *Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente*).

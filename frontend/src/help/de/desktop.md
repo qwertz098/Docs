@@ -64,4 +64,4 @@ Zwischen beiden Betriebsarten wird nichts abgeglichen. So ziehst du um:
 
 ## Installieren
 
-Installer für Windows (`.exe`), Linux (`.deb`, `.rpm`; sie nutzen WebKitGTK und GTK des Systems, kein AppImage) und macOS (`.dmg`, Apple Silicon und Intel) gibt es auf der Release-Seite. Sie sind noch nicht signiert: Windows SmartScreen fragt einmal (*Weitere Informationen › Trotzdem ausführen*); unter macOS die App beim ersten Mal mit Rechtsklick › **Öffnen** starten (oder *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*).
+Installer für Windows (`.exe`), Linux (`.deb`, `.rpm`; sie nutzen WebKitGTK und GTK des Systems, kein AppImage; ab Ubuntu 26.04 oder einer Distribution mit mindestens glibc 2.43 und WebKitGTK 2.52 – Debian 12/13 und Ubuntu 22.04/24.04 reichen nicht) und macOS (`.dmg`, Apple Silicon und Intel) gibt es auf der Release-Seite. Sie sind noch nicht signiert: Windows SmartScreen fragt einmal (*Weitere Informationen › Trotzdem ausführen*); unter macOS die App beim ersten Mal mit Rechtsklick › **Öffnen** starten (oder *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*).

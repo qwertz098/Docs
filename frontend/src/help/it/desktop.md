@@ -64,4 +64,4 @@ Tra le due modalità non c’è sincronizzazione. Per traslocare:
 
 ## Installare
 
-I programmi di installazione per Windows (`.exe`), Linux (`.deb`, `.rpm`; usano WebKitGTK e GTK del sistema, nessun AppImage) e macOS (`.dmg`, Apple silicon e Intel) sono nella pagina delle versioni. Non sono ancora firmati: Windows SmartScreen chiede una volta (*Ulteriori informazioni › Esegui comunque*); su macOS apri l’app la prima volta con clic destro › **Apri** (oppure *Impostazioni di Sistema › Privacy e sicurezza › Apri comunque*).
+I programmi di installazione per Windows (`.exe`), Linux (`.deb`, `.rpm`; usano WebKitGTK e GTK del sistema, nessun AppImage; Ubuntu 26.04 o una distribuzione con almeno glibc 2.43 e WebKitGTK 2.52 – Debian 12/13 e Ubuntu 22.04/24.04 sono troppo vecchi) e macOS (`.dmg`, Apple silicon e Intel) sono nella pagina delle versioni. Non sono ancora firmati: Windows SmartScreen chiede una volta (*Ulteriori informazioni › Esegui comunque*); su macOS apri l’app la prima volta con clic destro › **Apri** (oppure *Impostazioni di Sistema › Privacy e sicurezza › Apri comunque*).
