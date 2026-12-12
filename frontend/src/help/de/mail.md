@@ -33,6 +33,16 @@ Dann unter [Einstellungen › Quellen](/settings/sources) › **Neue Ordnerquell
 - Die Anmeldung wird als verschlüsseltes Token gespeichert, wie ein Passwort. Eine neue Client-ID oder ein neuer Mandant oder der Wechsel von *behalten* zu *verschieben*/*löschen* (braucht mehr Rechte) verlangt die Anmeldung neu; **Abmelden** vergisst sie.
 - Voreinstellungen für neue Quellen in `.env`: `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT`; `DOCS_M365_CLOUD` für die Clouds der US-Regierung oder Chinas.
 
+## Outlook-Mail (Microsoft 365)
+
+Jede Person kann ihr **eigenes Outlook-Postfach** (Microsoft 365, Outlook.com) unter [Einstellungen › Quellen](/settings/sources) › **Outlook (Microsoft 365)** hinzufügen – wie ein IMAP-Postfach, aber mit einem Code statt eines Passworts angemeldet. Es nutzt dieselbe App-Registrierung wie oben; dazu die delegierte Berechtigung `Mail.Read` (Mails nur liegen lassen) oder `Mail.ReadWrite` (verschieben, als gelesen markieren oder eine Kategorie setzen).
+
+- **Anmelden**, dann **Ordner wählen**: der Mailordner, den Docs liest (zum Beispiel der Posteingang oder ein Ordner *Rechnungen*). Nach dem ersten Lauf fragt Docs nur nach neuen und geänderten Mails.
+- Jede Mail läuft durch dieselben Regeln wie Mail an Docs: erlaubte Absender, `@name` und `#schlagwort` im Betreff oder in den ersten Zeilen beim Weiterleiten von Ihrer eigenen Adresse, der gemeinsame Eingang und ein Hinweis an der Mail, wenn ein Anhang abgelehnt wurde.
+- **Kategorien werden Schlagworte**; unter *Kategorien → Schlagworte* benennen Sie sie um (`Rechnung = Invoice`) oder ignorieren sie (`Privat =`). Eine markierte Mail bekommt *zu erledigen*. *Nur Mails mit der Kategorie* holt nur die Mails, die Sie kennzeichnen, zum Beispiel mit `Docs`.
+- **Danach:** behalten, in einen Unterordner verschieben (`Docs-abgelegt`), als gelesen markieren oder eine Kategorie setzen (`Docs`). Eine Mail, die Docs schon hat, wird erkannt und nicht noch einmal geholt.
+- **Nur Ihre eigene Mail:** Docs holt Ihre Mail aus Ihrem eigenen Microsoft-Konto in Docs; nichts von Docs geht an Microsoft.
+
 ## Adressen im Heimnetz
 
 Postfächer, Cloud-Ordner, Webhooks, ntfy und Importe erreichen Adressen im Internet. Adressen im Heimnetz (NAS, eigener Mailserver) bleiben gesperrt, bis ein Administrator sie unter [Einstellungen › Quellen](/settings/sources) › **Adressen im Heimnetz** einträgt: Hostnamen, Adressen oder ganze Netze, durch Kommas getrennt (z. B. `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` in der `.env` ergänzt die Liste.

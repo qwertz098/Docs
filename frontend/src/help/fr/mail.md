@@ -33,6 +33,16 @@ Ensuite, dans [Paramètres › Sources](/settings/sources) › **Nouvelle source
 - La connexion est conservée sous forme de jeton chiffré, comme un mot de passe. Un nouvel ID client ou locataire, ou le passage de *conserver* à *déplacer*/*supprimer* (plus de droits), demande une nouvelle connexion ; **Se déconnecter** l’oublie.
 - Préréglages pour les nouvelles sources dans `.env` : `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT` ; `DOCS_M365_CLOUD` pour les clouds du gouvernement américain ou de la Chine.
 
+## E-mails Outlook (Microsoft 365)
+
+Chaque personne peut ajouter sa **propre boîte Outlook** (Microsoft 365, Outlook.com) dans [Paramètres › Sources](/settings/sources) › **Outlook (Microsoft 365)** – comme une boîte IMAP, mais connectée avec un code au lieu d’un mot de passe. Elle utilise la même inscription d’application que ci-dessus ; ajoutez l’autorisation déléguée `Mail.Read` (conserver seulement) ou `Mail.ReadWrite` (déplacer, marquer comme lu ou attribuer une catégorie).
+
+- **Se connecter**, puis **Choisir le dossier** : le dossier de messagerie que Docs lit (par exemple la boîte de réception ou un dossier *Rechnungen*). Après la première exécution, Docs ne demande que les e-mails nouveaux et modifiés.
+- Chaque e-mail suit les mêmes règles que les e-mails vers Docs : expéditeurs autorisés, `@nom` et `#étiquette` dans l’objet ou les premières lignes quand vous transférez depuis votre propre adresse, la boîte commune, et une note sur l’e-mail lorsqu’une pièce jointe a été refusée.
+- **Les catégories deviennent des étiquettes** ; dans *Catégories → étiquettes*, vous les renommez (`Rechnung = Facture`) ou les ignorez (`Privat =`). Un e-mail avec indicateur reçoit *à faire*. *Uniquement les e-mails avec la catégorie* ne prend que ceux que vous marquez, par exemple avec `Docs`.
+- **Ensuite :** conserver, déplacer dans un sous-dossier (`Docs-abgelegt`), marquer comme lu ou attribuer une catégorie (`Docs`). Un e-mail que Docs possède déjà est reconnu et n’est pas récupéré à nouveau.
+- **Uniquement vos propres e-mails :** Docs récupère vos e-mails depuis votre propre compte Microsoft vers Docs ; rien de Docs ne part chez Microsoft.
+
 ## Adresses du réseau local
 
 Les boîtes mail, dossiers cloud, webhooks, ntfy et imports joignent les adresses sur Internet. Les adresses du réseau local (NAS, votre propre serveur mail) restent fermées jusqu’à ce qu’un administrateur les inscrive sous [Paramètres › Sources](/settings/sources) › **Adresses du réseau local** : noms d’hôte, adresses ou réseaux entiers, séparés par des virgules (par exemple `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` dans `.env` complète la liste.

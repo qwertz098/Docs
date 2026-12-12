@@ -33,6 +33,16 @@ Then under [Settings › Sources](/settings/sources) › **New folder source** �
 - The sign-in is kept as an encrypted token, like a password. A new client ID or tenant, or switching from *keep* to *move*/*delete* (needs more rights), asks for the sign-in again; **Sign out** forgets it.
 - Presets for new sources in `.env`: `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT`; `DOCS_M365_CLOUD` for the US government or China clouds.
 
+## Outlook mail (Microsoft 365)
+
+Every person can add their **own Outlook mailbox** (Microsoft 365, Outlook.com) under [Settings › Sources](/settings/sources) › **Outlook (Microsoft 365)** – like an IMAP mailbox, but signed in with a code instead of a password. It uses the same app registration as above; add the delegated permission `Mail.Read` (only keeping mails) or `Mail.ReadWrite` (to move them, mark them read or set a category).
+
+- **Sign in**, then **Choose folder**: the mail folder Docs reads (for example the inbox or a folder *Rechnungen*). After the first run Docs asks only for new and changed mails.
+- Each mail goes through the same rules as mail to Docs: allowed senders, `@name` and `#tag` in the subject or the first lines when you forward from your own address, the shared inbox, and a note on the mail when an attachment was refused.
+- **Categories become tags**; in *Categories → tags* you rename them (`Rechnung = Invoice`) or ignore them (`Privat =`). A flagged mail gets *todo*. *Only mails with the category* takes just the mails you mark, for example with `Docs`.
+- **Afterwards:** keep, move to a sub-folder (`Docs-abgelegt`), mark read, or set a category (`Docs`). A mail Docs already has is recognised and not fetched again.
+- **Your own mail only:** Docs fetches your mail from your own Microsoft account into Docs; nothing of Docs goes to Microsoft.
+
 ## Addresses in the home network
 
 Mailboxes, cloud folders, webhooks, ntfy and imports reach addresses on the internet. Addresses in the home network (NAS, your own mail server) are closed until an administrator lists them under [Settings › Sources](/settings/sources) › **Addresses in the home network**: host names, addresses or whole networks, separated by commas (for example `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` in `.env` adds to the list.

@@ -108,6 +108,7 @@ class MailboxOut(s.BaseModel):
 
 class MailboxList(s.BaseModel):
     items: list[MailboxOut]
+    m365_defaults: dict = s.Field({}, description="Presets for new Outlook (Microsoft 365) mailboxes: client id, tenant, cloud")
 
 
 class MailboxIdIn(s.BaseModel):
@@ -230,7 +231,9 @@ def _close(conn) -> None:
 def list_boxes(ctx: Context, p: s.Empty) -> MailboxList:
     from . import auth
     mine = auth.writable(ctx.session, ctx.user_id) if ctx.user_id else None
-    return MailboxList(items=[_out(b) for b in ctx.session.scalars(select(m.Mailbox).order_by(m.Mailbox.name)) if mine is None or b.space_id in mine])
+    from . import m365
+    return MailboxList(items=[_out(b) for b in ctx.session.scalars(select(m.Mailbox).order_by(m.Mailbox.name)) if mine is None or b.space_id in mine],
+                       m365_defaults=m365.defaults())
 
 
 @command("mailbox.save", "Create or change a mailbox (password write only)", input=MailboxIn, output=MailboxOut,

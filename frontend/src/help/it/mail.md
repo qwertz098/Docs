@@ -33,6 +33,16 @@ Poi in [Impostazioni › Fonti](/settings/sources) › **Nuova cartella sorgente
 - L’accesso viene conservato come token cifrato, come una password. Un nuovo ID client o tenant, o il passaggio da *mantieni* a *sposta*/*elimina* (servono più diritti), richiede un nuovo accesso; **Esci** lo dimentica.
 - Valori predefiniti per le nuove fonti in `.env`: `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT`; `DOCS_M365_CLOUD` per i cloud del governo statunitense o della Cina.
 
+## Posta di Outlook (Microsoft 365)
+
+Ogni persona può aggiungere la **propria casella di Outlook** (Microsoft 365, Outlook.com) in [Impostazioni › Fonti](/settings/sources) › **Outlook (Microsoft 365)**, come una casella IMAP ma con un codice invece di una password. Usa la stessa registrazione dell’app vista sopra; aggiungi l’autorizzazione delegata `Mail.Read` (solo mantenere) o `Mail.ReadWrite` (spostare, segnare come letto o impostare una categoria).
+
+- **Accedi**, poi **Scegli cartella**: la cartella di posta che Docs legge (ad esempio la posta in arrivo o una cartella *Rechnungen*). Dopo la prima esecuzione Docs chiede solo i messaggi nuovi e modificati.
+- Ogni messaggio segue le stesse regole della posta verso Docs: mittenti consentiti, `@nome` e `#tag` nell’oggetto o nelle prime righe quando inoltri dal tuo indirizzo, la casella comune e una nota sul messaggio quando un allegato è stato rifiutato.
+- **Le categorie diventano tag**; in *Categorie → tag* le rinomini (`Rechnung = Fattura`) o le ignori (`Privat =`). Un messaggio contrassegnato riceve *da fare*. *Solo messaggi con la categoria* prende solo quelli che contrassegni, ad esempio con `Docs`.
+- **Dopo:** mantieni, sposta in una sottocartella (`Docs-abgelegt`), segna come letto o imposta una categoria (`Docs`). Un messaggio che Docs ha già viene riconosciuto e non viene scaricato di nuovo.
+- **Solo la tua posta:** Docs porta la tua posta dal tuo account Microsoft in Docs; niente di Docs va a Microsoft.
+
 ## Indirizzi della rete di casa
 
 Caselle di posta, cartelle cloud, webhook, ntfy e importazioni raggiungono gli indirizzi su internet. Gli indirizzi della rete di casa (NAS, server di posta locale) restano chiusi finché un amministratore non li inserisce in [Impostazioni › Fonti](/settings/sources) › **Indirizzi della rete di casa**: nomi host, indirizzi o intere reti, separati da virgole (ad esempio `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` nel file `.env` integra l'elenco.

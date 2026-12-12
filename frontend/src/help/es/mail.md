@@ -33,6 +33,16 @@ Después, en [Ajustes › Fuentes](/settings/sources) › **Nueva carpeta de ori
 - El inicio de sesión se guarda como token cifrado, como una contraseña. Un nuevo id. de cliente o inquilino, o pasar de *conservar* a *mover*/*borrar* (requiere más derechos), pide iniciar sesión de nuevo; **Cerrar sesión** lo olvida.
 - Valores por defecto para orígenes nuevos en `.env`: `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT`; `DOCS_M365_CLOUD` para las nubes del gobierno de EE. UU. o de China.
 
+## Correo de Outlook (Microsoft 365)
+
+Cada persona puede añadir su **propio buzón de Outlook** (Microsoft 365, Outlook.com) en [Ajustes › Fuentes](/settings/sources) › **Outlook (Microsoft 365)**, como un buzón IMAP pero con un código en lugar de una contraseña. Usa el mismo registro de aplicación que arriba; añade el permiso delegado `Mail.Read` (solo conservar) o `Mail.ReadWrite` (mover, marcar como leído o asignar una categoría).
+
+- **Iniciar sesión** y luego **Elegir carpeta**: la carpeta de correo que lee Docs (por ejemplo la bandeja de entrada o una carpeta *Rechnungen*). Tras la primera ejecución, Docs solo pide los correos nuevos y modificados.
+- Cada correo sigue las mismas reglas que el correo a Docs: remitentes permitidos, `@nombre` y `#etiqueta` en el asunto o las primeras líneas cuando reenvías desde tu propia dirección, la bandeja común y una nota en el correo cuando se rechazó un adjunto.
+- **Las categorías se convierten en etiquetas**; en *Categorías → etiquetas* las renombras (`Rechnung = Factura`) o las ignoras (`Privat =`). Un correo marcado recibe *pendiente*. *Solo correos con la categoría* toma solo los que marques, por ejemplo con `Docs`.
+- **Después:** conservar, mover a una subcarpeta (`Docs-abgelegt`), marcar como leído o asignar una categoría (`Docs`). Un correo que Docs ya tiene se reconoce y no se vuelve a descargar.
+- **Solo tu propio correo:** Docs trae tu correo de tu propia cuenta de Microsoft a Docs; nada de Docs va a Microsoft.
+
 ## Direcciones de la red de casa
 
 Los buzones, carpetas en la nube, webhooks, ntfy e importaciones llegan a direcciones de internet. Las direcciones de la red de casa (NAS, servidor de correo propio) siguen cerradas hasta que un administrador las añade en [Ajustes › Fuentes](/settings/sources) › **Direcciones de la red de casa**: nombres de host, direcciones o redes enteras, separados por comas (por ejemplo `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` en `.env` completa la lista.

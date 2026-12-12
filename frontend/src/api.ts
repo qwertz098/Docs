@@ -29,7 +29,11 @@ export type Mailbox = {
   id: string; name: string; host: string; port: number | null; security: 'ssl' | 'starttls' | 'none' | string; username?: string | null; has_password: boolean; folder: string
   only_keyword?: string | null; interval_min: number; read_only: boolean; sync_tags: boolean; store_mail: boolean; mark_filed: boolean
   filed_keyword: string; enabled: boolean; last_run_at?: string | null; last_error?: string | null
+  kind?: string; m365?: M365Mail | null
 }
+export type M365Mail = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; signin_pending: boolean; writes: boolean
+  folder_id?: string | null; after: string; move_to: string; category: string; only_category?: string | null; categories: Record<string, string>; seen_categories: string[] }
+export type MailFolders = { folder_id?: string | null; path?: string | null; parent_id?: string | null; folders: { id: string; name: string; children: number; total?: number | null; unread?: number | null }[] }
 export type Named = { id: string; name: string; code?: string | null; match?: string | null; matching: string; count?: number | null }
 export type Cond = { field: string; op: string; value?: unknown }
 export type Action = { type: string; [k: string]: unknown }
@@ -82,8 +86,6 @@ export const api = {
   deleteView: (id: string) => http.del(`/views/${id}`),
   updateView: (id: string, b: { name?: string; hidden?: boolean; position?: number }) => http.patch<View>(`/views/${id}`, { id, ...b }),
   sources: () => http.get<{ items: Source[]; m365_defaults?: { client_id: string; tenant: string; cloud: string } }>('/sources'),
-  m365SignIn: (id: string) => http.post<{ user_code: string; verification_uri: string; interval: number; expires_at: string; message: string }>(`/sources/${id}/m365/signin`),
-  m365Poll: (id: string) => http.post<{ status: string; source: Source }>(`/sources/${id}/m365/poll`),
   m365SignOut: (id: string) => http.post<Source>(`/sources/${id}/m365/signout`),
   m365Browse: (id: string, b: { drive_id?: string | null; item_id?: string | null; url?: string | null }) => http.post<M365Browse>(`/sources/${id}/m365/browse`, { id, ...b }),
   m365Folder: (id: string, drive_id: string, item_id: string) => http.post<Source>(`/sources/${id}/m365/folder`, { id, drive_id, item_id }),
@@ -98,7 +100,11 @@ export const api = {
   decide: (id: string, accept: boolean) => http.post(`/proposals/${id}/decide`, { id, accept }),
   ask: (question: string) => http.post<{ answer?: string | null; model: boolean; sources: { n: number; id: string; title: string; snippet?: string | null }[] }>('/ask', { question }),
   audit: (document_id: string) => http.get<{ items: { id: number; at: string; actor: string; action: string }[]; chain_ok: boolean }>('/audit', { document_id }),
-  mailboxes: () => http.get<{ items: Mailbox[] }>('/mailboxes'),
+  mailboxes: () => http.get<{ items: Mailbox[]; m365_defaults?: { client_id: string; tenant: string; cloud: string } }>('/mailboxes'),
+  saveM365Mailbox: (b: Record<string, unknown>) => http.post<Mailbox>('/mailboxes/m365', b),
+  m365MailFolders: (id: string, folder_id?: string | null) => http.post<MailFolders>(`/mailboxes/${id}/m365/folders`, { id, folder_id: folder_id ?? null }),
+  m365MailFolder: (id: string, folder_id: string) => http.post<Mailbox>(`/mailboxes/${id}/m365/folder`, { id, folder_id }),
+  m365MailSignOut: (id: string) => http.post<Mailbox>(`/mailboxes/${id}/m365/signout`),
   saveMailbox: (b: Record<string, unknown>) => http.post<Mailbox>('/mailboxes', b),
   deleteMailbox: (id: string) => http.del(`/mailboxes/${id}`),
   testMailbox: (id: string) => http.post<{ messages: number; matching: number; keywords_allowed: boolean }>(`/mailboxes/${id}/test`),

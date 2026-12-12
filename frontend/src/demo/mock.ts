@@ -176,6 +176,12 @@ const m365Source: Doc = { id: 'src-m365', name: 'OneDrive Scans', kind: 'm365', 
   after: 'move', interval_min: 15, enabled: false, last_run_at: null, last_error: null, shared_inbox: false,
   m365: { client_id: '11111111-2222-3333-4444-555555555555', tenant: 'common', cloud: 'global', signed_in: false, account: null, drive_id: null, item_id: null, signin_pending: false, writes: false } }
 let m365Polls = 0
+const outlookBox: Doc = { id: 'mb-outlook', kind: 'm365-mail', name: 'Outlook', host: 'graph.microsoft.com', port: 443, security: 'ssl', username: null, has_password: false, folder: '', only_keyword: null,
+  interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: false, filed_keyword: 'Docs', enabled: false, last_run_at: null, last_error: null,
+  m365: { client_id: '11111111-2222-3333-4444-555555555555', tenant: 'common', cloud: 'global', signed_in: false, account: null, signin_pending: false, writes: false, folder_id: null,
+    after: 'category', move_to: 'Docs-abgelegt', category: 'Docs', only_category: null, categories: { Privat: '' }, seen_categories: ['Privat', 'Rechnung', 'Steuer'] } }
+const MAIL_PATH: Record<string, string> = { inbox: 'Inbox', rech: 'Inbox › Rechnungen', sent: 'Sent Items' }
+const MAIL_TREE: Record<string, { id: string; name: string; children: number; total: number }[]> = { top: [{ id: 'inbox', name: 'Inbox', children: 1, total: 42 }, { id: 'sent', name: 'Sent Items', children: 0, total: 7 }], inbox: [{ id: 'rech', name: 'Rechnungen', children: 0, total: 12 }] }
 const M365_PATH: Record<string, string> = { root: 'OneDrive', scans: 'OneDrive › Scans', auto: 'OneDrive › Scans › Auto', privat: 'OneDrive › Privat' }
 const M365_TREE: Record<string, { id: string; name: string; children: number }[]> = { root: [{ id: 'privat', name: 'Privat', children: 0 }, { id: 'scans', name: 'Scans', children: 1 }], scans: [{ id: 'auto', name: 'Auto', children: 0 }] }
 const OCR_SIZES: Record<string, number> = { chi_sim: 2469156, fra: 1130365, ita: 2701314, jpn: 2471260, nld: 6050296, spa: 2294433 }
@@ -397,7 +403,21 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     const answer = hits.length ? `Demo without a language model. Matching: ${hits.map((d, i) => `${d.title}${d.due_date ? `, due ${d.due_date}` : ''}${d.amount ? `, ${d.amount} EUR` : ''} [${i + 1}]`).join('; ')}.` : 'Nothing matching found.'
     return json({ answer, model: true, sources: hits.map((d, i) => ({ n: i + 1, id: d.id, title: d.title, snippet: String(d.text).split('\n')[1] })) })
   }
-  if (path === '/mailboxes') return json(method === 'GET' ? { items: [{ id: 'mb1', name: 'Belege', host: 'imap.example.org', port: 143, security: 'starttls', username: 'kristian', has_password: true, folder: 'INBOX/Belege', only_keyword: null, interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false, last_run_at: null, last_error: null }] } : { detail: 'The demo connects no mailboxes.' }, method === 'GET' ? 200 : 400)
+  if (path === '/mailboxes') return json(method === 'GET' ? { items: [{ id: 'mb1', name: 'Belege', host: 'imap.example.org', port: 143, security: 'starttls', username: 'kristian', has_password: true, folder: 'INBOX/Belege', only_keyword: null, interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false, last_run_at: null, last_error: null }, outlookBox],
+    m365_defaults: { client_id: '11111111-2222-3333-4444-555555555555', tenant: 'common', cloud: 'global' } } : { detail: 'The demo connects no mailboxes.' }, method === 'GET' ? 200 : 400)
+  if ((m = path.match(/^\/mailboxes\/mb-outlook\/m365\/(signin|poll|signout|folders|folder)$/))) {
+    const op = m[1]
+    if (op === 'signin') { m365Polls = 0; return json({ user_code: 'MAIL-CODE', verification_uri: 'https://microsoft.com/devicelogin', interval: 2, expires_at: new Date(Date.now() + 900_000).toISOString(), message: '' }) }
+    if (op === 'poll') {
+      if (m365Polls++ < 1) return json({ status: 'pending', mailbox: outlookBox })
+      outlookBox.m365 = { ...outlookBox.m365, signed_in: true, account: 'demo@contoso.onmicrosoft.com', writes: true }
+      return json({ status: 'done', mailbox: outlookBox })
+    }
+    if (op === 'signout') { outlookBox.m365 = { ...outlookBox.m365, signed_in: false, account: null }; return json(outlookBox) }
+    if (op === 'folder') { outlookBox.folder = MAIL_PATH[String(b.folder_id)] ?? ''; outlookBox.m365 = { ...outlookBox.m365, folder_id: b.folder_id }; return json(outlookBox) }
+    const fid = b.folder_id ? String(b.folder_id) : null
+    return json({ folder_id: fid, path: fid ? MAIL_PATH[fid] : null, parent_id: fid === 'rech' ? 'inbox' : null, folders: MAIL_TREE[fid ?? 'top'] ?? [] })
+  }
   // Microsoft 365: one source, a pretend sign-in (pending once, then done) and a small OneDrive to pick a folder from
   if (path === '/sources' && method === 'GET') return json({ items: [m365Source], m365_defaults: { client_id: '11111111-2222-3333-4444-555555555555', tenant: 'common', cloud: 'global' } })
   if (path === '/sources') return json({ detail: 'The demo connects no folders.' }, 400)
