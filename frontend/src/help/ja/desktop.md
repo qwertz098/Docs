@@ -39,7 +39,7 @@
 Docs は `http://127.0.0.1:<ポート>` で動き、このコンピューターにだけ応答します。アプリがあなたのキーチェーンに保存しているキーがなければ、このコンピューターの他のアカウントやプログラムは何も得られません。
 
 - **ローカルポート:** 既定は 8765（または次の空きポート）。アプリの *このコンピューター* で変更できます。起動時にポートが使用中なら、アプリがそれを知らせ、空いているポートを提案します。
-- **文字認識:** Windows ではドイツ語と英語がアプリに含まれます。他の言語は [設定](/settings) › 管理 › *文字認識の言語* でインストールします。Linux と macOS では Tesseract をインストールしてください（`tesseract-ocr`、`tesseract-ocr-deu`、macOS: `brew install tesseract tesseract-lang`）。
+- **文字認識:** Windows ではドイツ語と英語がアプリに含まれます。他の言語は [設定](/settings/ocr-languages) › 管理 › *文字認識の言語* でインストールします。Linux と macOS では Tesseract をインストールしてください（`tesseract-ocr`、`tesseract-ocr-deu`、macOS: `brew install tesseract tesseract-lang`）。
 - **AI:** アプリには AI モデルは含まれていません。提案、質問、難しいスキャンの AI 文字認識、意味検索は、[設定 › AI](/settings/ai) で選んだプロバイダー（Claude、OpenAI、Mistral、Gemini、OpenRouter、または自分で動かしている Ollama や LM Studio などの独自サービス）か、サブスクリプションのエージェントを使います。文書の内容が外部サービスに送られるのは、あなたが確認した後だけです。AI がなくても、ルールと学習ですべて動きます。
 - このコンピューターの **AI ツール**（Claude Code、Claude Desktop、その他の MCP クライアント）: [AI](/help/ai) を参照してください。
 - ログ: *このコンピューター › ログを開く*。Docs が予期せず停止した場合、アプリが再起動します。

@@ -39,7 +39,7 @@ Existing PDFs are never changed; a scan is made into a new PDF without recompres
 Docs runs at `http://127.0.0.1:<port>` and only answers this computer. Other accounts and programs of the computer get nothing without the key the app keeps in your keychain.
 
 - **Local port:** default 8765 (or the next free one). Change it in the app under *This computer*; if the port is taken at start, the app says so and offers a free one.
-- **Text recognition:** German and English come with the app on Windows; further languages under [Settings](/settings) › Administration › *Text recognition languages*. On Linux and macOS install Tesseract (`tesseract-ocr`, `tesseract-ocr-deu`; macOS: `brew install tesseract tesseract-lang`).
+- **Text recognition:** German and English come with the app on Windows; further languages under [Settings](/settings/ocr-languages) › Administration › *Text recognition languages*. On Linux and macOS install Tesseract (`tesseract-ocr`, `tesseract-ocr-deu`; macOS: `brew install tesseract tesseract-lang`).
 - **AI:** no AI models come with the app. Suggestions, questions, AI text recognition of difficult scans and semantic search use a provider you choose under [Settings › AI](/settings/ai) – Claude, OpenAI, Mistral, Gemini, OpenRouter or your own service (for example an Ollama or LM Studio you run yourself) – or the agents with your subscription. Document contents go to an outside service only after you confirm it. Without AI everything works with rules and learning.
 - **AI tools** on this computer (Claude Code, Claude Desktop, other MCP clients): see [AI](/help/ai).
 - Logs: *This computer › Open logs*. If Docs stops unexpectedly, the app starts it again.

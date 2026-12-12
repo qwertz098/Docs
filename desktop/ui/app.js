@@ -207,7 +207,7 @@ function localView() {
       h('div', { class: 'row' }, h('button', { disabled: busy, onclick: () => { if (confirm(t('renewAsk'))) run(async () => { await invoke('local_renew_token'); token = ''; revealToken = false }) } }, t('btnRenew')))),
     h('div', { class: 'card' },
       h('h2', {}, t('ocrTitle')), h('div', { class: 'small' }, t('ocrHint')),
-      h('div', { class: 'row' }, h('button', { disabled: busy || srv.state !== 'running', onclick: () => run(() => invoke('open_docs', { id: local.id, path: '/settings' })) }, t('btnOpenOcr')))),
+      h('div', { class: 'row' }, h('button', { disabled: busy || srv.state !== 'running', onclick: () => run(() => invoke('open_docs', { id: local.id, path: '/settings/ocr-languages' })) }, t('btnOpenOcr')))),
     h('div', { class: 'card' },
       h('h2', {}, t('moveTitle')), h('div', { class: 'small' }, t('moveSteps')),
       h('div', { class: 'row' },

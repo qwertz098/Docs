@@ -39,7 +39,7 @@
 Docs 运行在 `http://127.0.0.1:<端口>`，只响应本机。没有应用保存在你钥匙串中的密钥，本机的其他账户和程序无法获取任何内容。
 
 - **本地端口：** 默认 8765（或下一个空闲端口）。可在应用的 *本机* 中更改；如果启动时端口被占用，应用会提示并提供一个空闲端口。
-- **文字识别：** Windows 上应用自带德语和英语；其他语言在 [设置](/settings) › 管理 › *文字识别语言* 中安装。Linux 和 macOS 上请安装 Tesseract（`tesseract-ocr`、`tesseract-ocr-deu`；macOS：`brew install tesseract tesseract-lang`）。
+- **文字识别：** Windows 上应用自带德语和英语；其他语言在 [设置](/settings/ocr-languages) › 管理 › *文字识别语言* 中安装。Linux 和 macOS 上请安装 Tesseract（`tesseract-ocr`、`tesseract-ocr-deu`；macOS：`brew install tesseract tesseract-lang`）。
 - **AI：** 应用不附带任何 AI 模型。建议、提问、难以识别的扫描件的 AI 文字识别以及语义搜索，使用你在 [设置 › AI](/settings/ai) 中选择的服务商——Claude、OpenAI、Mistral、Gemini、OpenRouter 或你自己的服务（例如你自己运行的 Ollama 或 LM Studio）——或你订阅中的代理。只有在你确认后，文档内容才会发送到外部服务。没有 AI 时，一切都通过规则和学习运行。
 - 本机上的 **AI 工具**（Claude Code、Claude Desktop、其他 MCP 客户端）：参见 [AI](/help/ai)。
 - 日志：*本机 › 打开日志*。如果 Docs 意外停止，应用会重新启动它。
