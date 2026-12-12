@@ -58,8 +58,9 @@ of 31.03.2026: 1 EUR = 0.9412 CHF"). Then:
 
 ## Signs
 
-- Documents and costs: positive = money paid or owed; a credit note or refund is negative (decide with the person;
-  letters usually print it positive).
+- Documents and costs: positive = money paid or owed. A credit note's document `amount` is positive (what it
+  credits, as letters print it); as an object's cost it is negative – Docs proposes it so when the document's type
+  is `credit_note`. Another refund: negative, decided with the person.
 - Bank files: **negative = money out (debit), positive = money in (credit)**, already applied by Docs:
   - camt.053/052: `CdtDbtInd` `DBIT` → negative; a reversal (`RvslInd` true) flips the sign again. The closing
     balance (`CLBD`/`CLAV`) is negative when `DBIT`.

@@ -52,9 +52,15 @@ When a document gets the object's tag (or, for documents tagged another way – 
 - `odometer` (vehicles): the number after "Kilometerstand", "km-Stand", "Laufleistung", "Tachostand", "odometer",
   "mileage" (`40.000`, `52 500` and `61000` all work).
 
-The row is read **once**. Changing the document's amount, currency or text later, or `document_reread`, does not
-change the cost row – correct the cost itself with `object_cost_save`. That also means a cost a person corrected is
-never overwritten by Docs.
+- `amount` by the document's type (its type, else the suggested one; a person's own type for reminders or credit
+  notes counts too): a **credit note** (`credit_note`) gives the amount as a **negative** cost (money back lowers the
+  costs); a **payment reminder** (`reminder`) gives **no** amount – it repeats an invoice that is a cost already;
+  `suggested.doc_type` says which.
+
+The row is read **once**. Changing the document's currency or text later, or `document_reread`, does not change the
+cost row – correct the cost itself with `object_cost_save`. Only an open proposal (`proposed`) follows when a person
+sets the document's type or amount (`document_update`): a type set to `credit_note` turns its amount negative. A cost
+a person confirmed or set aside is never overwritten by Docs.
 
 ## Confirming and correcting
 
@@ -75,9 +81,12 @@ Judgement the code cannot make for you:
 - **Annual utility statements**: the cost of the period is the period's total ("Gesamtbetrag" of the
   Abrechnungszeitraum), not the balance (Nachzahlung / Guthaben) and not the monthly advance (Abschlag). If the
   advances are documents of the object too, count either the advances or the statement, never both.
-- **Reminders and repeated invoices**: a reminder repeats an invoice – set it `ignored` (fees on it may be a cost
-  of their own if the person wants them).
-- **Credit notes**: confirm with a negative amount (Docs accepts negative costs), in the same category and period.
+- **Reminders and repeated invoices**: a reminder repeats an invoice – Docs proposes it without an amount; set it
+  `ignored`, or enter only its fee if the person wants fees counted. A reminder not typed `reminder` (the rules missed
+  its heading) gets the invoice's amount proposed: do not confirm it.
+- **Credit notes**: Docs proposes the negative amount; confirm it in the same category and period as the invoice
+  it corrects. A credit note not typed `credit_note` gets a positive amount proposed: set the type first (the open
+  proposal turns negative) or confirm with a negative amount.
 - **One bill for two objects**: the document carries both tags and gets a cost row in each object. Split the amount
   between them as the person says (or mark one `ignored`); never count the full amount in both. For learning the
   document counts once.

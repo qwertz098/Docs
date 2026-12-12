@@ -117,7 +117,8 @@ named `keys` (e.g. `["doc_type", "doc_date"]`, `tag:<name>` for one tag) or set 
 `document_file` takes a document off the stack.
 
 - **Document type**: a code from `doc_type_list` (`invoice`, `contract`, `letter`, `receipt`, `insurance`, `tax`,
-  `payslip`, `statement`, `other`; bank files get `statement` / `payment_file`). An unknown code creates a new type:
+  `payslip`, `statement`, `reminder` (payment reminder), `credit_note`, `other`; bank files get `statement` /
+  `payment_file`). An unknown code creates a new type:
   never invent one.
 - **Correspondent**: an existing name from `correspondent_list`; a new name creates a correspondent.
 - **Tags**: existing labels from `tag_list`; status tags are `todo`, `done`, `important`, `unpaid`, `paid`, `tax`.
@@ -142,8 +143,10 @@ named `keys` (e.g. `["doc_type", "doc_date"]`, `tag:<name>` for one tag) or set 
   (`dry_run` first) puts back what the batch changed on documents nobody changed since.
 - `workflow_apply_existing` applies a workflow to the documents already there, with the same preview, run and undo.
 
-Pitfalls the rules fall into (details and more in `references/classification.md`): a payment reminder or a credit
-note gets no type suggestion (Docs has no type for them – ask the person); an amount written `1,234` or `1.234`
+Pitfalls the rules fall into (details and more in `references/classification.md`): a payment reminder (`reminder`)
+or credit note (`credit_note`) is recognised only by its heading near the top – check the type before counting or
+paying, a reminder is no new invoice and a credit note's `amount` is positive (objects count it negative); an
+amount written `1,234` or `1.234`
 (no decimals) is read as 1234; the rules know EUR, CHF, USD and GBP only; the first date in the text becomes
 `doc_date`; the largest total wins (gross, or a sum of earlier payments). Same letter scanned twice is not detected
 (only byte-identical files are refused with 409): compare correspondent, number, date and amount.

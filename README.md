@@ -46,7 +46,10 @@ anywhere, and imports from Paperless-ngx and Papra. Forwarding a mail with `@nam
 that person or entity (only from your own confirmed address, only where you may write).
 
 **File** – suggestions say whether they were found in the text or need a check, and *Why these suggestions?* names the
-matching rule, the name in the text or the learned words. Tap to take, tap again or ✎ to edit. → file, ← later, Del
+matching rule, the name in the text or the learned words. Built-in types: invoice, payment reminder, credit note,
+contract, letter, receipt, insurance, tax, payslip, statement, other (more can be added); a payment reminder or credit
+note is recognised by its heading ("Mahnung", "Zahlungserinnerung", "Gutschrift", "credit note", "rappel", "avoir",
+"sollecito", "nota di credito", "recordatorio de pago", "nota de crédito" …). Tap to take, tap again or ✎ to edit. → file, ← later, Del
 trash, Z undo; on the phone swipe right to file, left for later. There the document fills the card and the details
 float over it.
 
@@ -78,8 +81,9 @@ by its own tag in a space (whoever may read or write the space may read or write
 every tagged document Docs reads the amount, the period (an accounting period on the letter, else the document date),
 the cost category (electricity, gas, water/sewage, heating, waste, street cleaning, property tax, insurance,
 repair/maintenance for a property; fuel/charging, insurance, vehicle tax, workshop, MOT/inspection, tyres,
-parking/tolls, financing/leasing for a vehicle) and a vehicle's odometer reading – as proposals you confirm.
-Categories are learned per space like tags (Settings › Learned). The object page shows the costs per year and category
+parking/tolls, financing/leasing for a vehicle) and a vehicle's odometer reading – as proposals you confirm. A credit
+note is proposed as a negative cost (money back); a payment reminder without an amount, since it repeats an invoice
+(enter a reminder fee if you want it counted). Categories are learned per space like tags (Settings › Learned). The object page shows the costs per year and category
 as a table and a chart, the change to the year before, per m² (living area) or per 100 km (odometer readings), and
 exports them as CSV; amounts in different currencies are never added up (each currency gets its own total). Deliberately simple: no renting, no tenants – a landlord app or the ERP reads objects, their
 documents and costs through the API and MCP.
@@ -1043,7 +1047,7 @@ cd desktop/src-tauri && cargo test                 # desktop app unit tests
 test role: every test recreates its schema `public`. Leave out `:port` for 5432.
 
 **Learning tests:** `tests/test_learning.py` runs with every `pytest` (marker `learning`) on a synthetic corpus
-(`tests/learning_corpus.py`: letters and invoices of eight invented senders to two people, an entity and a group
+(`tests/learning_corpus.py`: letters, invoices, a payment reminder and a credit note of ten invented senders to two people, an entity and a group
 space). It checks with fixed thresholds that tag, correspondent and document-type suggestions get better after three
 corrections and never leak into another space, that the shared inbox learns recipients only from the recipient's
 address block and decides alone only after two identical assignments, that the cost categories of objects are learned

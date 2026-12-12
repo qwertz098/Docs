@@ -30,27 +30,46 @@ When a document is stored or read again, Docs fills `suggestions` (`document_get
 ## Document types
 
 Codes that come with Docs: `invoice`, `contract`, `letter`, `receipt`, `insurance`, `tax`, `payslip`, `statement`,
-`other`; bank files get `statement` or `payment_file` (exact, not a guess). An administrator may add more
-(`doc_type_create`). `document_update` with an unknown code **creates** a new type – use `doc_type_list`.
+`reminder` (payment reminder, "Mahnung"), `credit_note` (credit note, "Gutschrift"), `other`; bank files get
+`statement` or `payment_file` (exact, not a guess). An administrator may add more (`doc_type_create`).
+`document_update` with an unknown code **creates** a new type – use `doc_type_list`. An installation whose person made
+their own type for reminders or credit notes before (named "Mahnung", "Zahlungserinnerung", "Gutschrift", "Avoir",
+"Credit note" …) keeps it and gets no built-in one; suggestions and `document_update` with `reminder` or
+`credit_note` then use the person's type (its own code, e.g. `mahnung`).
 
 The rules go through these in order and take the first that fits: payslip ("Entgeltabrechnung", "Lohnabrechnung",
-"payslip"); tax notice ("Steuerbescheid", "Bescheid für 2025 über", "tax assessment"); a payment reminder or credit
-note named at the start of a line near the top ("Mahnung", "2. Mahnung", "Zahlungserinnerung", "Gutschrift",
-"payment reminder", "credit note") – **no type** then; invoice ("Rechnung" – not "Berechnung", "Verrechnung",
-"Anrechnung", "Umrechnung", "Hochrechnung" … –, "invoice"); insurance named near the top ("Versicherung",
-"insurance"); contract; receipt; insurance anywhere; tax office ("Finanzamt"); letter ("sehr geehrte", "dear"). So:
+"payslip"); tax notice ("Steuerbescheid", "Bescheid für 2025 über", "tax assessment"); **payment reminder** and
+**credit note** – only when named at the start of a line in the first 1500 characters (the subject, also after
+"Betreff:", "Subject:", "Objet :", "Oggetto:", "Asunto:"):
+
+- `reminder`: "Mahnung", "1./2./Letzte Mahnung", "Zahlungserinnerung", "payment reminder", "Relance", "Rappel de
+  paiement", "Sollecito (di pagamento)", "Recordatorio de pago", "督促状", "催款"; a bare "Reminder", "Rappel" or
+  "Recordatorio" only with an ordinal ("Final reminder", "Second reminder", "1er rappel") – alone it also heads an
+  appointment.
+- `credit_note`: "Gutschrift", "Stornorechnung", "credit note", "credit memo", "Avoir n° …", "Note de crédit",
+  "Nota di credito", "Nota de crédito", "Nota de abono"; "Rechnungskorrektur" / "Korrekturrechnung" only when the
+  text credits ("Gutschrift", "zu Ihren Gunsten", "erstatten", "Guthaben" or a negative total), else it is an invoice.
+  Not when an invoice heading comes first (an invoice line "Gutschrift aus Vormonat -3,00") or the text is a bank
+  statement ("Kontoauszug": its bookings say "Gutschrift").
+
+Then invoice ("Rechnung" – not "Berechnung", "Verrechnung", "Anrechnung", "Umrechnung", "Hochrechnung" … –,
+"invoice"); insurance named near the top ("Versicherung", "insurance"); contract; receipt; insurance anywhere; tax
+office ("Finanzamt"); letter ("sehr geehrte", "dear"). A reminder or credit note heading beats a type learned from
+the sender's words (a supplier's reminders share every word with its invoices); a matching rule a person set
+(`any`, `all`, `exact`, `regex`) still beats it. So:
 
 | Document | Rules suggest | Usually right |
 |---|---|---|
-| Payment reminder / Mahnung / Zahlungserinnerung | nothing | the reminder of an invoice, not a new invoice: no new cost, no second payment |
-| Credit note / Gutschrift | nothing | money back: a negative amount where costs are counted |
+| Payment reminder with "Mahnung" as its subject | `reminder` | `reminder`: the reminder of an invoice, not a new invoice – no new cost, no second payment |
+| Credit note with "Gutschrift" as its heading | `credit_note` | `credit_note`: money back, counted negative by objects |
+| Reminder or credit note that says so only in the running text | the type of the words (often `invoice`, `letter`) | set `reminder` / `credit_note` |
 | Invoice with "Mahnung" only in its small print | `invoice` | `invoice` |
 | Contract or offer that mentions "Rechnung" | `invoice` | `contract` / `letter` |
 | Insurer's invoice ("Beitragsrechnung") | `invoice` | `invoice` or `insurance`, as the person files them |
 | Annual utility statement | `invoice` | `invoice`; the cost is the period total (see objects-and-costs.md) |
 
-There is no built-in type for reminders or credit notes: ask the person how they file them (a tag, `letter`,
-`invoice`, or a type an administrator creates). Learned or rule matches of a type (`why`) beat the plain word rule.
+Learned or rule matches of a type (`why`) beat the plain word rule, except as said above for reminders and credit
+notes.
 
 ## Dates
 
@@ -75,8 +94,9 @@ There is no built-in type for reminders or credit notes: ask the person how they
   `1 234,56` (French, also with a no-break space), `1234,56`, `1234.56`. An amount needs two decimals or thousands
   groups. One separator before exactly three digits and nothing after (`1,234`, `1.234`) is read as **thousands**
   (1234), since amounts have at most two decimals; check such a value against the text. A date is never an amount.
-- A minus sign is kept (`-50,00`), but a credit note usually prints a positive amount: the sign is yours to decide
-  with the person.
+- A minus sign is kept (`-50,00`). A credit note's `amount` is what it credits, always **positive** (the rules take
+  the line with the largest absolute value, also from "Gesamt -20,00"); objects count a credit note as a negative
+  cost. A payment reminder's amount repeats the invoice's (plus fees): never count or pay it a second time.
 - Amounts must be finite and below 10^12 (`bad_amount`); Docs keeps two decimals.
 
 ## Currency

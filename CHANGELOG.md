@@ -63,6 +63,18 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   semantic search, questions with cited sources; paging; ZIP export of all hits with a list; large in-app viewer; drag
   out to the desktop. The document page shows its space and moves it to another one the person may write in; readers
   get a locked page; new documents go to the space chosen under "Store new documents in".
+- **Payment reminders and credit notes** (owner, 2026-12-12: „Belegaeten ok“): built-in types `reminder` and
+  `credit_note`, named in all seven languages; added at the start of an existing installation unless a person made
+  such a type already (by code, or by a name such as "Mahnung", "Gutschrift", "Avoir"), which is then kept as it is
+  and used for suggestions and for the codes; a restore matches them by code and drops the unused built-in one next to
+  the set's own "Mahnung"; a Paperless-ngx "Mahnung" or "Gutschrift" gets the built-in type. The rules know them from
+  their heading in German, English, French, Italian, Spanish, Chinese and Japanese (start of a line in the first 1500
+  characters; a bare "Reminder" or "Rappel" only with an ordinal; a credit note not after an invoice heading or in a
+  bank statement; a "Rechnungskorrektur" only when it credits), and such a heading beats words learned from the
+  sender's invoices. A credit note's amount is what it credits (positive); objects propose it as a negative cost and a
+  reminder without an amount (it repeats an invoice), and an open proposal follows when a person sets the type or the
+  amount. A reminder with an amount shows the payment box like an invoice. The learning corpus has a reminder and a
+  credit note sender (document types after training 9/10, before 7/8).
 - **Paper:** archive serial numbers, boxes, labels, destroy dates. **Workflows** as a toolbox (when – if – then,
   buttons).
 - **Batch editing** (owner, 2026-12-12: „Ja, Stapelbearbeitung so bauen“): tick documents in the list (Shift for a
