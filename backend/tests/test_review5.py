@@ -149,3 +149,63 @@ def test_3_reading_again_keeps_what_a_person_corrected(client):
     again = client.post(f"{API}/documents/{d['id']}/reread").json()
     assert (again["doc_type"], again["doc_date"], again["currency"]) == ("letter", "2025-02-01", "CHF")
     assert again["fields"]["total"] == -12.5  # the file's own values are read again
+
+
+# --- 4: the export of the removed tables survives a restore ---------------------------------------------------------
+
+REMOVED = {"format": "docs-removed/1", "made_at": "2026-12-12T08:00:00+00:00", "why": "test",
+           "tables": {"contract": {"columns": ["id", "name"], "rows": [["c1", "Riester"]]}}}
+
+
+def test_4_removed_export_is_put_back_and_carried_by_later_sets(client, tmp_path, monkeypatch):
+    from app import backup, db, importer
+    from app.config import settings
+    (settings.data_dir / "removed-contracts-accounts-2026-12-12.json").write_text(json.dumps(REMOVED))
+    root = _backup(client, tmp_path, monkeypatch)
+    assert (root / "removed" / "removed-contracts-accounts-2026-12-12.json").is_file()
+    _started_install(tmp_path, monkeypatch)
+    with db.SessionLocal() as s:
+        res = importer.run(s, importer.DocsBackup(root), keep_ids=True)
+    assert res.errors == [] and any("removed-contracts-accounts-2026-12-12.json" in n for n in res.notes), res
+    back = settings.data_dir / "removed-contracts-accounts-2026-12-12.json"
+    assert json.loads(back.read_text()) == REMOVED
+    with db.SessionLocal() as s:
+        later = backup.create(s, tmp_path / "later")
+    assert json.loads((later / "removed" / back.name).read_text()) == REMOVED
+
+
+def test_4_removed_export_comes_back_with_the_database_copy(client, tmp_path, monkeypatch):
+    from app import backup, db
+    from app.config import settings
+    if not settings.is_sqlite:
+        import pytest
+        pytest.skip("the database copy exists for SQLite only")
+    (settings.data_dir / "removed-contracts-accounts-2026-12-12.json").write_text(json.dumps(REMOVED))
+    root = _backup(client, tmp_path, monkeypatch)
+    db.engine.dispose()
+    other = tmp_path / "other"
+    monkeypatch.setattr(settings, "data_dir", other)
+    monkeypatch.setattr(settings, "storage_dir", other / "files")
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{other / 'docs.sqlite3'}")
+    assert "removed-contracts-accounts-2026-12-12.json" in backup.restore(root)
+    assert json.loads((other / "removed-contracts-accounts-2026-12-12.json").read_text()) == REMOVED
+
+
+def test_4_a_set_from_before_the_update_names_the_tables_it_does_not_import(client, tmp_path, monkeypatch):
+    from app import db, importer
+    from app.config import settings
+    root = _backup(client, tmp_path, monkeypatch)
+    (root / "data" / "contract.json").write_text(json.dumps({"table": "contract", "columns": ["id", "name", "amount"],
+                                                             "rows": [["c1", "Riester", "12.50"]]}))
+    (root / "data" / "bank_account.json").write_text(json.dumps({"table": "bank_account", "columns": ["id", "iban"],
+                                                                 "rows": [["a1", "DE89370400440532013000"]]}))
+    _started_install(tmp_path, monkeypatch)
+    for _ in range(2):  # a second restore of the same set writes no second file
+        with db.SessionLocal() as s:
+            res = importer.run(s, importer.DocsBackup(root), keep_ids=True)
+        assert any(n.startswith("bank_account, contract: not imported") for n in res.notes), res.notes
+    files = sorted(settings.data_dir.glob("removed-contracts-accounts-*.json"))
+    assert len(files) == 1
+    out = json.loads(files[0].read_text())
+    assert out["format"] == "docs-removed/1" and list(out["tables"]) == ["bank_account", "contract"]
+    assert out["tables"]["contract"]["rows"] == [["c1", "Riester", "12.50"]]

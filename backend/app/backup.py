@@ -253,6 +253,51 @@ def files_of(root: Path) -> dict[str, str]:
     return {f["id"]: f["backup_path"] for d in data["documents"] for f in d["files"] if f.get("backup_path") and not f["backup_path"].startswith("../")}
 
 
+def restore_removed(root: Path, old_tables: bool = True) -> list[str]:
+    """The export of the tables an update removed survives a restore (fifth review, 4): `removed/*.json` of the set goes
+    back into the data folder (where every later set takes it from), unless a file of that name is there. A set made
+    before that update (`old_tables`) still holds those tables in `data/`; they are not imported – their rows are
+    written into a `removed-contracts-accounts-<date>.json` of the same format instead. Returns notes for the person."""
+    from . import db
+    notes: list[str] = []
+    for src in sorted((root / "removed").glob("removed-*.json")) if (root / "removed").is_dir() else []:
+        dest = settings.data_dir / src.name
+        if not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest)
+            notes.append(f"{src.name}: put back into the data folder ({dest.parent}); the rows of the contracts and accounts "
+                         "removed from Docs stay with every later backup set.")
+    if not old_tables or not (root / "data").is_dir():
+        return notes
+    tables: dict[str, dict] = {}
+    for name in reversed(db.REMOVED_TABLES):  # parents first, as step 2 writes them
+        f = root / "data" / f"{name}.json"
+        if f.is_file():
+            data = json.loads(f.read_text(encoding="utf-8"))
+            if data.get("rows"):
+                tables[name] = {"columns": data.get("columns") or [], "rows": data["rows"]}
+    if not tables:
+        return notes
+    for have in settings.data_dir.glob("removed-contracts-accounts-*.json"):  # restored before: not a second file
+        try:
+            if json.loads(have.read_text(encoding="utf-8")).get("tables") == tables:
+                return notes + [f"{', '.join(tables)}: not imported (contracts and accounts left Docs); their rows are in {have}."]
+        except (OSError, ValueError):
+            continue
+    path = db.removed_file_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out = {"format": "docs-removed/1", "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+           "why": f"Contracts and accounts left Docs (decision of 2026-12-12). These are the rows of the removed tables in the "
+                  f"backup set {root.name} (made before that update), for MiniERP or another program to take over.",
+           "tables": tables}
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+    rows = sum(len(t["rows"]) for t in tables.values())
+    return notes + [f"{', '.join(tables)}: not imported (contracts and accounts left Docs on 2026-12-12); their {rows} rows "
+                    f"from this set are in {path}."]
+
+
 def restore(root: Path) -> str:
     """Restore into an EMPTY data folder (the app must be stopped): the exact database copy when there is one,
     the files from the set at their storage keys. Every file is checked against its checksum first."""
@@ -288,10 +333,11 @@ def restore(root: Path) -> str:
     shutil.copy2(db_copy, target)
     from . import backup_tables, db
     backup_tables.restore_quarantine_files(root)
+    notes = restore_removed(root, old_tables=False)  # an old database copy: step 2 of db.init writes its own export
     db.init()
     with db.SessionLocal() as session:
         invalidate_secrets(session)
-    return "database and files restored"
+    return "\n".join(["database and files restored", *notes])
 
 
 # --- texts in the set -------------------------------------------------------------------------------------------
@@ -343,7 +389,7 @@ recovery).
 | `data/<table>.json` | Every table with user data, one file per table (see "Tables" below). With them a restore needs no database copy. |
 | `quarantine/<id>.bin` | Files held in the quarantine (unchecked files from outside; no extension on purpose – do not open). |
 | `database/docs.sqlite3` | Exact copy of the SQLite database (only for SQLite installations). |
-| `removed/removed-contracts-accounts-<date>.json` | Only after the update that removed contracts and accounts from Docs (2026-12-12): the rows of the removed tables (`contract`, `contract_value`, `contract_doc`, `contract_reminder`, `bank_account`, `bank_txn`, `payment_link`, `transfer_batch`) as they were, format `docs-removed/1`: `{"tables": {"<table>": {"columns": […], "rows": [[…]]}}}`, values as in `data/`. Not restored into Docs; for MiniERP or another program. |
+| `removed/removed-contracts-accounts-<date>.json` | Only after the update that removed contracts and accounts from Docs (2026-12-12): the rows of the removed tables (`contract`, `contract_value`, `contract_doc`, `contract_reminder`, `bank_account`, `bank_txn`, `payment_link`, `transfer_batch`) as they were, format `docs-removed/1`: `{"tables": {"<table>": {"columns": […], "rows": [[…]]}}}`, values as in `data/`. Not restored into the database; a restore puts the file back into the data folder (later sets carry it again). A set made before that update holds those tables in `data/` instead: a restore writes their rows into such a file and names it. For MiniERP or another program. |
 | `checksums.sha256` | `sha256  relative/path` for every file of the set except itself (`sha256sum -c` format). |
 | `README.txt` | Short note on what the folder is. |
 

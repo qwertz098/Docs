@@ -537,8 +537,10 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
   row of the removed tables (contracts, their value history and reminders, accounts, bookings, payment links, transfer
   files) to `removed-contracts-accounts-<date>.json` in the data folder (format `docs-removed/1`, described in a set's
   `SPEC.md`) and drops the tables; no file when they were empty. Statement files stay documents. Every following
-  backup set carries the file under `removed/`, so MiniERP or another program can take the data over. Keep the backup
-  set made before the update, as before every update.
+  backup set carries the file under `removed/`, so MiniERP or another program can take the data over; a restore puts
+  it back into the data folder. Restoring a set made before the update does not import those tables: their rows go
+  into such a file and the restore result says where. Keep the backup set made before the update, as before every
+  update.
 
 ## Import from Paperless-ngx and Papra
 

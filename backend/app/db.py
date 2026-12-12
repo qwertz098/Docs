@@ -111,8 +111,8 @@ def _remove_contracts_accounts(conn) -> None:
     """Version 2: contracts, value history, contract reminders, accounts, bookings, payment links and transfer files
     are no longer part of Docs. Their rows are written to `removed-contracts-accounts-<date>.json` in the data folder
     (format docs-removed/1: per table its columns and rows, values as in a backup set's data/), which the next backup
-    sets carry along (backup.py, `removed/`), so MiniERP can take them over; then the tables are dropped. No file when
-    every one of them is empty."""
+    sets carry along (backup.py, `removed/`; a restore puts it back, backup.restore_removed), so MiniERP can take them
+    over; then the tables are dropped. No file when every one of them is empty."""
     import json
     import os
     from datetime import datetime, timezone

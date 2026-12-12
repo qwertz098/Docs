@@ -156,10 +156,13 @@ class DocsBackup(Source):
         """Restore (keep_ids): with `data/` (sets since the third review) every table that does not hang on a document,
         with its ids and the people's password hashes (backup_tables.py). Older sets: people (without password),
         spaces, memberships and groups that are not there yet."""
-        from . import auth, backup_tables
+        from . import auth, backup, backup_tables
+        notes = backup.restore_removed(self.root)  # the export of the tables an update removed (contracts, accounts)
         if (self.root / "data").is_dir():
             self.state = backup_tables.restore_before(session, self.root / "data")
+            self.state.notes[:0] = notes
             return
+        self.state.notes.extend(notes)
         now = datetime.now(timezone.utc)
         logins = {u.login for u in session.scalars(select(auth.User))}
         for u in self.data.get("users") or []:
