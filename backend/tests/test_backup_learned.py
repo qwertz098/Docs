@@ -1,7 +1,9 @@
 """Everything learned is in every backup set and comes back on restore (Kristian 2026-12-11: „Mit ins Backup.“): the
 SQLite database copy and the importer-based restore from docs.json; sessions and tokens never come back as valid."""
+import hashlib
 import json
 import os
+import secrets
 
 import pytest
 
@@ -49,6 +51,9 @@ def _learn_everything(client, people, tmp_path, monkeypatch) -> dict:
         assert client.post(f"{API}/object-costs/{cost['id']}", json={"category": "water", "state": "confirmed"}).status_code == 200
     client.post(f"{API}/inbox/secret", json={"enabled": True})
     client.get(f"{API}/intake-link")
+    secret = secrets.token_urlsafe(32)  # a connected desktop app: its token must not come back as valid
+    assert client.post(f"{API}/devices", json={"key": hashlib.sha256(secret.encode()).hexdigest(), "name": "PC"}).status_code == 200
+    assert client.post(f"{API}/device/claim", json={"secret": secret}).status_code == 200
     return {"space": space, "object": flat["id"]}
 
 
@@ -73,10 +78,10 @@ def _behaviour(space: str) -> dict:
 def _secrets(kept: tuple[str, ...] = ()) -> dict:
     """`kept`: people the restoring installation had already (matched by login, they stay as they are there)."""
     from sqlalchemy import select
-    from app import auth, db, inbox, models as m
+    from app import auth, db, devices, inbox, models as m
     with db.SessionLocal() as s:
         return {"sessions": len(list(s.scalars(select(auth.AuthSession)))), "intake": s.get(m.Setting, "intake_codes") is not None,
-                "secret": bool(inbox.settings_of(s).get("secret")),
+                "secret": bool(inbox.settings_of(s).get("secret")), "devices": len(list(s.scalars(select(devices.Device)))),
                 "since": all(u.sessions_valid_since is not None for u in s.scalars(select(auth.User)) if u.login not in kept)}
 
 
@@ -91,6 +96,7 @@ def test_backup_restore_round_trip_keeps_what_was_learned(client, people, tmp_pa
     assert before["decide"]["b"] == {"name": "Bob Meier", "sure": True} and before["decide"]["ahorn"]["sure"] is False
     assert before["correspondent"] == "Hausbank" and "Werkstatt-Kosten" not in before["tags"] and before["forgot"]
     assert any(c < 0 for _, _, c in before["variants"]) and before["costs"]["property"]["water"] and _secrets()["sessions"] > 0
+    assert _secrets()["devices"] == 1
     monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))
     login(client, "me")
     root = tmp_path / "backups" / client.post(f"{API}/backups", json={"label": ""}).json()["name"]
@@ -125,7 +131,7 @@ def test_backup_restore_round_trip_keeps_what_was_learned(client, people, tmp_pa
     after = _behaviour(ids["space"])
     assert after == before
     sec = _secrets(kept=("me",) if path == "docs_json" else ())
-    assert sec["sessions"] == 0 and not sec["intake"] and not sec["secret"] and sec["since"], sec
+    assert sec["sessions"] == 0 and not sec["intake"] and not sec["secret"] and sec["since"] and sec["devices"] == 0, sec
     assert os.path.isdir(other / "files")
 
 

@@ -117,9 +117,9 @@ def learned_data(session) -> dict:
 def invalidate_secrets(session) -> None:
     """After a restore: no session, agent or device token, intake code, calendar feed or secret mail-in address of the
     old installation stays valid (each person signs in again and makes new links)."""
-    from . import auth
+    from . import auth, devices
     now = datetime.now(timezone.utc)
-    for model in (auth.AuthSession, auth.LoginThrottle, auth.ProxySeen):
+    for model in (auth.AuthSession, auth.LoginThrottle, auth.ProxySeen, devices.Device):  # devices: connected anew
         for row in session.scalars(select(model)):
             session.delete(row)
     for u in session.scalars(select(auth.User)):
