@@ -92,19 +92,47 @@ def _query_ids(ctx: Context, p: s.ListIn):
     return q
 
 
-@command("document.list", "List and search documents (stack, filed, trash, filters, full text)",
-         input=s.ListIn, output=s.DocumentList, method="GET", path="/documents")
-def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
+def _asn_query(p: s.ListIn) -> s.ListIn:
     asn_q = re.fullmatch(r"\s*(?:asn\s*[:#-]?\s*)0*(\d{1,9})\s*", p.q or "", re.IGNORECASE)
     if asn_q:  # "ASN 00123": the paper original's number, not a text search
         p = p.model_copy(update={"asn": int(asn_q.group(1)), "q": None})
+    return p
+
+
+def _hits(ctx: Context, p: s.ListIn, limit: int = 500) -> list[tuple[str, str]]:
+    """[(document id, snippet)] of a full-text or meaning search, best first (not yet limited to readable spaces)."""
+    from . import semantic
+    words = search.matching_ids(ctx.session, (p.q or "").strip(), limit=limit) if p.mode != "meaning" else []
+    meaning = semantic.search(ctx.session, (p.q or "").strip(), limit=200) if p.mode != "words" else []
+    return semantic.fuse(words, meaning) if meaning else words
+
+
+_SORTS: dict[str, tuple] = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
+                            "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
+                            "asn": (m.Document.asn,)}
+
+
+def matching_ids(ctx: Context, p: s.ListIn, cap: int) -> list[str]:
+    """Every document id the list shows for these filters (all pages, in the list's order), at most `cap` + 1 – one
+    more than the cap tells the caller that there are too many (document.batch)."""
+    p = _asn_query(p)
+    q = _query_ids(ctx, p)
+    if p.q and p.q.strip():
+        hits = [doc_id for doc_id, _ in _hits(ctx, p, limit=cap + 1)]
+        allowed = set(ctx.session.scalars(q.with_only_columns(m.Document.id).where(m.Document.id.in_(hits or [""]))))
+        return [i for i in hits if i in allowed][:cap + 1]
+    sort = _SORTS.get(p.sort, (m.Document.created_at.desc(),))
+    return list(ctx.session.scalars(q.with_only_columns(m.Document.id).order_by(*sort, m.Document.id).limit(cap + 1)))
+
+
+@command("document.list", "List and search documents (stack, filed, trash, filters, full text)",
+         input=s.ListIn, output=s.DocumentList, method="GET", path="/documents")
+def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
+    p = _asn_query(p)
     q = _query_ids(ctx, p)
     snippets: dict[str, str] = {}
     if p.q and p.q.strip():
-        from . import semantic
-        words = search.matching_ids(ctx.session, p.q.strip()) if p.mode != "meaning" else []
-        meaning = semantic.search(ctx.session, p.q.strip(), limit=200) if p.mode != "words" else []
-        hits = semantic.fuse(words, meaning) if meaning else words
+        hits = _hits(ctx, p)
         order = {doc_id: i for i, (doc_id, _) in enumerate(hits)}
         snippets = dict(hits)
         docs = [d for d in ctx.session.scalars(q.where(m.Document.id.in_(list(order) or [""]))).unique()]
@@ -113,9 +141,7 @@ def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
         docs = docs[p.offset:p.offset + p.limit]
     else:
         total = ctx.session.scalar(select(func.count()).select_from(q.subquery())) or 0
-        sort: tuple = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
-                       "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
-                       "asn": (m.Document.asn,)}.get(p.sort, (m.Document.created_at.desc(),))
+        sort = _SORTS.get(p.sort, (m.Document.created_at.desc(),))
         docs = list(ctx.session.scalars(q.order_by(*sort).offset(p.offset).limit(p.limit)).unique())
     return s.DocumentList(total=total, items=[summary(d, snippets.get(d.id)) for d in docs])
 
@@ -181,6 +207,9 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
     ctx.session.refresh(d)
     if {"doc_type", "correspondent"} & set(changes):
         forget_pool(d.space_id)  # learned words of names and types come from the documents that carry them
+        for key in ([f"doc_type:{d.doc_type_id}"] if "doc_type" in changes and d.doc_type_id else []) + \
+                   ([f"correspondent:{d.correspondent_id}"] if "correspondent" in changes and d.correspondent_id else []):
+            learned.unhush(ctx.session, d.space_id, key, [d.id])  # set by hand: this document teaches (again)
     audit(ctx.session, ctx.actor, "update", d.id, {"changes": {k: str(v) for k, v in changes.items()}, "before": before, "clear": p.clear})
     search.index(ctx.session, d)
     return detail(d)
@@ -277,6 +306,8 @@ def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
             ctx.session.flush()
             ctx.session.expire(d, ["tags"])
             have.add(t.id)
+            from . import learned
+            learned.unhush(ctx.session, d.space_id, f"tag:{t.id}", [d.id])  # set by hand: this document teaches (again)
     for name in p.remove:
         t = _tag_by_name(ctx.session, name, create=False)
         if t is not None and t in d.tags:

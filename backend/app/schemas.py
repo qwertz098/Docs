@@ -283,6 +283,9 @@ class ProposalOut(BaseModel):
     document_id: str | None = None
     document_title: str | None = None
     space_id: str | None = None
+    batch: dict | None = Field(None, description="document.batch / document.batch_undo: count, actions, titles of the documents (the first 50 "
+                                                 "the reader may read)")
+    result: dict | None = Field(None, description="proposal.decide of a batch: the batch it ran (batch_id, status, change, skip)")
     message: str = "Proposal recorded; a person confirms it in Docs."
 
 

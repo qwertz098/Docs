@@ -119,7 +119,9 @@ def _resolve(d: m.Document, field: str, value):
     return value
 
 
-def run_actions(ctx: Context, wf: Workflow, d: m.Document) -> list[str]:
+def run_actions(ctx: Context, wf: Workflow, d: m.Document, send: bool = True) -> list[str]:
+    """The workflow's actions on one document. `send=False` (applied to existing documents, workflow.apply_existing):
+    a notify step only sets its task tag; nobody gets a message for each old document."""
     from .auditlog import audit
     from .documents import tag_document
     notes = []
@@ -143,6 +145,11 @@ def run_actions(ctx: Context, wf: Workflow, d: m.Document) -> list[str]:
                 setattr(d, field, value)
             else:
                 d.fields = {**(d.fields or {}), field.removeprefix("fields."): value}
+        elif kind == "notify" and not send:
+            if a.get("task_tag", "todo"):
+                tag_document(ctx, s.TagChangeIn(id=d.id, add=[a.get("task_tag", "todo")], source="rule"))
+                ctx.session.refresh(d)
+            notes.append("task only (applied to existing documents)")
         elif kind == "notify":
             notes.append(notify(ctx, wf, d, a))
         elif kind == "log":

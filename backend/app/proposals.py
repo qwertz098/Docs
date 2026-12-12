@@ -14,6 +14,9 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
     """(space, document) a proposal touches, checked with the rights of `ctx` (the agent's person or the decider)."""
     from . import auth
     values = data.model_dump() if hasattr(data, "model_dump") else dict(data)
+    if cmd.name in ("document.batch", "document.batch_undo"):  # one proposal for a whole group of documents
+        from . import batch
+        return batch.target(ctx, cmd.name, values)
     if cmd.name.startswith(("reminder.save",)):
         d = _doc(ctx, values["document_id"], write=False)
         return d.space_id, d.id
@@ -93,8 +96,12 @@ def _proposal(ctx: Context, p: m.Proposal) -> s.ProposalOut:
         d = ctx.session.get(m.Document, p.document_id)
         if d is not None and (ctx.user_id is None or d.space_id in auth.readable(ctx.session, ctx.user_id)):
             title = d.title
+    group = None
+    if p.command in ("document.batch", "document.batch_undo"):
+        from . import batch
+        group = batch.summary(ctx, p)
     return s.ProposalOut(id=p.id, command=p.command, payload=p.payload, actor=p.actor, status=p.status, created_at=p.created_at,
-                         document_id=p.document_id, document_title=title, space_id=p.space_id)
+                         document_id=p.document_id, document_title=title, space_id=p.space_id, batch=group)
 
 
 def may_decide(ctx: Context, p: m.Proposal) -> bool:
@@ -131,11 +138,17 @@ def decide_proposal(ctx: Context, p: s.DecideIn) -> s.ProposalOut:
     prop = ctx.session.get(m.Proposal, p.id)
     if prop is None or prop.status != "open" or not may_decide(ctx, prop):
         raise CommandError("Proposal not found or already decided.", 404, code="not_found")
+    result = None
     if p.accept:
         cmd = REGISTRY[prop.command]
-        cmd.handler(Context(ctx.session, ctx.actor, "ui", ctx.user_id, ctx.how), cmd.input.model_validate(prop.payload))
+        out = cmd.handler(Context(ctx.session, ctx.actor, "ui", ctx.user_id, ctx.how), cmd.input.model_validate(prop.payload))
+        if prop.command in ("document.batch", "document.batch_undo"):  # the batch it ran (to follow or undo it)
+            result = {"batch_id": out.id, "status": out.status, "change": out.change, "skip": out.skip}
     prop.status = "done" if p.accept else "rejected"
     prop.decided_at = datetime.now(timezone.utc)
     prop.decided_by = ctx.actor[:120]
-    audit(ctx.session, ctx.actor, "decide", prop.document_id or prop.payload.get("id"), {"proposal": prop.id, "accept": p.accept})
-    return _proposal(ctx, prop)
+    doc_id = prop.document_id or (prop.payload.get("id") if prop.command != "document.batch_undo" else None)
+    audit(ctx.session, ctx.actor, "decide", doc_id, {"proposal": prop.id, "accept": p.accept})
+    out_p = _proposal(ctx, prop)
+    out_p.result = result
+    return out_p
