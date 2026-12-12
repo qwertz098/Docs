@@ -214,20 +214,25 @@ def suggest_category(text: str, kind: ObjectKind, learned: dict[str, list[str]])
     return best[1] if best else None
 
 
-def learned_words(session, space_id: str | None, learn, keep) -> dict[str, dict[str, list[str]]]:
+def learned_words(session, space_id: str | None, learn, keep, live=None) -> dict[str, dict[str, list[str]]]:
     """For masterdata.pool: kind code → category → words learned from the confirmed costs of the space's objects.
-    `learn(doc_ids)` picks the distinctive words, `keep(key, doc_ids)` leaves out documents an entry was told to forget."""
+    `learn(doc_ids)` picks the distinctive words, `keep(key, doc_ids)` leaves out documents an entry was told to forget;
+    `live`: the documents the pool read (trashed ones and those beyond its limit teach nothing, as for tags). A document
+    counts once per category, also when it belongs to two objects of the kind (fifth review, 5)."""
     if space_id is None:
         return {}
     rows = session.execute(select(ObjectKind.code, ObjectCost.category, ObjectCost.document_id)
                            .join(Obj, Obj.id == ObjectCost.object_id).join(ObjectKind, ObjectKind.id == Obj.kind_id)
-                           .where(Obj.space_id == space_id, ObjectCost.state == "confirmed", ObjectCost.category.is_not(None))).all()
-    groups: dict[tuple[str, str], list[str]] = {}
+                           .join(m.Document, m.Document.id == ObjectCost.document_id)
+                           .where(Obj.space_id == space_id, ObjectCost.state == "confirmed", ObjectCost.category.is_not(None),
+                                  m.Document.deleted_at.is_(None))).all()
+    groups: dict[tuple[str, str], set[str]] = {}
     for code, cat, doc in rows:
-        groups.setdefault((code, cat), []).append(doc)
+        if live is None or doc in live:
+            groups.setdefault((code, cat), set()).add(doc)
     out: dict[str, dict[str, list[str]]] = {}
     for (code, cat), docs in groups.items():
-        w = keep(f"cost:{code}:{cat}", docs)
+        w = keep(f"cost:{code}:{cat}", sorted(docs))
         if w:
             out.setdefault(code, {})[cat] = w
     return out

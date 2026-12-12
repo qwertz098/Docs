@@ -209,3 +209,51 @@ def test_4_a_set_from_before_the_update_names_the_tables_it_does_not_import(clie
     out = json.loads(files[0].read_text())
     assert out["format"] == "docs-removed/1" and list(out["tables"]) == ["bank_account", "contract"]
     assert out["tables"]["contract"]["rows"] == [["c1", "Riester", "12.50"]]
+
+
+# --- 5: a cost category learns from distinct documents that are not in the trash ----------------------------------
+
+def _two_houses(client):
+    kind = next(k["id"] for k in client.get(f"{API}/object-kinds").json()["items"] if k["code"] == "property")
+    a = client.post(f"{API}/objects", json={"name": "HausA", "kind_id": kind}).json()
+    b = client.post(f"{API}/objects", json={"name": "HausB", "kind_id": kind}).json()
+    for i in range(4):
+        upload(client, f"other{i}.pdf", pdf_with_text(f"Brief Nummer {i} ganz anderes Thema Kindergarten Elternabend"))
+    return a, b
+
+
+def _confirm(client, obj: dict, doc_id: str, category: str = "repair") -> None:
+    c = next(c for c in client.get(f"{API}/objects/{obj['id']}").json()["costs"] if c["document_id"] == doc_id)
+    assert client.post(f"{API}/object-costs/{c['id']}", json={"category": category, "state": "confirmed"}).status_code == 200
+
+
+def _cost_entry(client):
+    return next(iter(client.get(f"{API}/learned").json()["spaces"][0]["costs"]), None)
+
+
+def test_5_one_document_of_two_objects_counts_once(client):
+    a, b = _two_houses(client)
+    d = upload(client, "g.pdf", pdf_with_text("Gaertnerei Blumenkohl Rasenmaehen Heckenschnitt Pauschale beide Haeuser 300,00 EUR"))
+    client.patch(f"{API}/documents/{d['id']}", json={"amount": 300})
+    client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["HausA", "HausB"]})
+    _confirm(client, a, d["id"])
+    _confirm(client, b, d["id"])
+    entry = _cost_entry(client)
+    assert entry is None or (entry["words"] == [] and entry["documents"] == 1), entry
+
+
+def test_5_trashed_documents_teach_nothing(client):
+    a, _ = _two_houses(client)
+    ids = []
+    for n in (1, 2, 3):
+        d = upload(client, f"g{n}.pdf", pdf_with_text(f"Gaertnerei Blumenkohl Rasenmaehen Heckenschnitt Rechnung {n} 300,00 EUR"))
+        client.patch(f"{API}/documents/{d['id']}", json={"amount": 300})
+        client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["HausA"]})
+        _confirm(client, a, d["id"])
+        ids.append(d["id"])
+    assert _cost_entry(client)["documents"] == 3
+    assert client.delete(f"{API}/documents/{ids[2]}").status_code == 200
+    entry = _cost_entry(client)
+    assert "blumenkohl" in entry["words"] and entry["documents"] == 2, entry
+    assert client.delete(f"{API}/documents/{ids[1]}").status_code == 200
+    assert _cost_entry(client) is None  # one document left: nothing learned

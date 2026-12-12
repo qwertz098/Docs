@@ -154,7 +154,7 @@ def _pool(session, space_id: str | None) -> dict:
                                                          if r[0] in docs_words])
         types.append(item)
     from . import objects  # cost categories of objects: learned from the confirmed costs of the space (objects.py)
-    costs = objects.learned_words(session, space_id, learned_from, keep)
+    costs = objects.learned_words(session, space_id, learned_from, keep, docs_words)
     return {"tags": tags, "correspondents": corrs, "doc_types": types, "costs": costs}
 
 

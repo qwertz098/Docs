@@ -191,11 +191,15 @@ def _variants(session, space_ids: set[str] | None) -> list[dict]:
     return [v.model_dump() for v in out if space_ids is None or v.space_id in space_ids]
 
 
-def _cost_docs(session, space_id: str, kind: str, category: str):
-    """Documents a cost category learned from: confirmed costs of that category, objects of that kind in the space."""
+def _cost_docs(session, space_id: str, kind: str, category: str, live_only: bool = True):
+    """Documents a cost category learned from (each once): confirmed costs of that category, objects of that kind in the
+    space; `live_only`: not in the trash (forgetting also skips trashed ones, in case they come back)."""
     from .objects import Obj, ObjectCost, ObjectKind
-    return (select(ObjectCost.document_id).join(Obj, Obj.id == ObjectCost.object_id).join(ObjectKind, ObjectKind.id == Obj.kind_id)
-            .where(Obj.space_id == space_id, ObjectKind.code == kind, ObjectCost.category == category, ObjectCost.state == "confirmed"))
+    q = (select(ObjectCost.document_id).join(Obj, Obj.id == ObjectCost.object_id).join(ObjectKind, ObjectKind.id == Obj.kind_id)
+         .where(Obj.space_id == space_id, ObjectKind.code == kind, ObjectCost.category == category, ObjectCost.state == "confirmed"))
+    if live_only:
+        q = q.join(m.Document, m.Document.id == ObjectCost.document_id).where(m.Document.deleted_at.is_(None))
+    return q.distinct()
 
 
 def _cost_entries(session, space_id: str) -> list[CostEntry]:
@@ -261,7 +265,7 @@ def _forget_cost(session, space_id: str, key: str, item: str) -> int:
     words = ((_pool(session, space_id).get("costs") or {}).get(code) or {}).get(cat) or []
     st = state(session, space_id)
     st["forgot"][key] = sorted({*(st["forgot"].get(key) or []), *words})
-    st["skip"][key] = sorted({*(st["skip"].get(key) or []), *session.scalars(_cost_docs(session, space_id, code, cat))})
+    st["skip"][key] = sorted({*(st["skip"].get(key) or []), *session.scalars(_cost_docs(session, space_id, code, cat, live_only=False))})
     st["used"].pop(key, None)
     st["corrected"].pop(key, None)
     _save(session, space_id, st)
