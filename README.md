@@ -9,7 +9,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 
 ![The stack on the desktop, with "Why these suggestions?" open](docs/screenshots/stack.png)
 
-![On the phone: the stack with the details over the document, the More menu with upload and a waiting scan, the intake app, and the scan page when Docs cannot be reached](docs/screenshots/phones.png)
+![On the phone: the stack as a fixed screen with its three buttons, the More menu with upload and a waiting scan, the intake app, and the scan page when Docs cannot be reached](docs/screenshots/phones.png)
 
 **Version 0.1.0** – first release. English, German, French, Spanish, Italian, Chinese and Japanese.
 
