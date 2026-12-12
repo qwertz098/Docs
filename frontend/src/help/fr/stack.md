@@ -4,26 +4,26 @@ La pile est la porte d’entrée : chaque nouveau document qui n’est pas enco
 
 ## Décider
 
-- Quand la carte ou la page a le focus (pas pendant la saisie dans un champ) : **→** ou **↵** prend les suggestions et classe, **←** remet le document en dessous (plus tard), **Suppr** le met à la corbeille.
-- **Z** (ou Ctrl/⌘+Z) annule la dernière décision ; le document revient sur le dessus.
-- Les chiffres **1–9** prennent une à une les suggestions d’étiquettes.
-- Le classement ne prend que les valeurs trouvées avec certitude ; les suggestions « à vérifier » restent ouvertes jusqu’à ce que vous les preniez.
-- Sur le téléphone, faites glisser la carte du doigt : vers la droite = classer, vers la gauche = plus tard. La corbeille est le bouton de la carte ; la souris ne fait pas glisser.
+- Trois grands boutons sous le document : **Classer** reprend les suggestions sûres et classe, **Plus tard** met le document à la fin, **Corbeille** le met à la corbeille. Le document suivant est là aussitôt.
+- Chaque décision peut être annulée : **Annuler** dans le message, **Z** ou Ctrl/⌘+Z ; le document revient en haut.
+- Le classement ne reprend que les valeurs trouvées avec certitude ; les suggestions « à vérifier » restent ouvertes jusqu’à ce que vous les preniez.
+- La pile ne connaît ni balayage ni animation : la carte ne bouge pas sous le doigt et l’écran ne défile pas. La première fois, une courte indication au-dessus des boutons dit quoi faire (× la ferme).
+- Au clavier (la carte ou la page a le focus, pas pendant la saisie dans un champ) : **→** ou **↵** classe, **←** plus tard, **Suppr** corbeille, les chiffres **1–9** prennent une suggestion d’étiquette.
 
 ## Pourquoi ces suggestions ?
 
 Sous les suggestions, *Pourquoi ces suggestions ?* indique pour chacune son origine : sa **règle de correspondance**, son **nom** dans le texte ou les **mots que Docs a appris** dans cet espace – avec *Afficher*, qui ouvre l’entrée dans [Paramètres › Appris](/settings/learned), où vous pouvez la supprimer. Voir [Ce que Docs a appris](/help/learned).
 
-## Modifier les valeurs
+## Modifier les valeurs et les étiquettes
 
-Un appui sur une valeur (montant, échéance, type, correspondant …) prend la suggestion ; un second appui ou le crayon ✎ l’ouvre pour la modifier. ↵ ou quitter le champ enregistre, Échap annule. Les valeurs modifiées portent « ✎ par vous ».
+Un toucher sur une valeur (montant, échéance, type, correspondant …) reprend la suggestion ; un second toucher ou le crayon ✎ l’ouvre pour la modifier. ↵ ou quitter le champ enregistre, Échap annule. Les valeurs modifiées portent « ✎ par vous ». Le nom d’une étiquette ne fait rien au toucher : **×** à côté la retire (avec Annuler), **+ Étiquette** ou le champ *Ajouter une étiquette…* en ajoute une.
 
 ## Grand affichage
 
-Un clic sur l’aperçu affiche le document en grand dans l’app, avec toutes les pages et le zoom ; de là, il s’ouvre aussi dans un nouvel onglet ou se télécharge.
+Un toucher sur la page affiche le document en grand dans l’application, avec toutes les pages et le zoom ; de là, il s’ouvre aussi dans un nouvel onglet ou se télécharge.
 
 ## Sur le téléphone et dans les fenêtres étroites
 
-Le document remplit la carte et les détails flottent par-dessus, translucides. La poignée en haut du panneau les replie sur le titre et les boutons quand vous voulez voir davantage du document.
+La page remplit le haut de la carte ; en dessous viennent le titre, une ligne avec les valeurs principales, une ligne d’étiquettes et les trois boutons. Un toucher sur les valeurs (**Détails**), sur **+N** ou sur **+ Étiquette** ouvre tout dans un panneau : toutes les valeurs, toutes les étiquettes, les suggestions d’étiquettes et leur raison. Les titres et noms d’étiquettes longs finissent par « … ».
 
 Les mots inconnus ne sont jamais créés en silence ; les nouvelles étiquettes n’apparaissent que si vous les prenez.

@@ -435,8 +435,6 @@
   "pagesCount": "{0, plural, one {# page} other {# pages}}",
   "close": "Fermer",
   "status": "Statut",
-  "showDetails": "Afficher les détails",
-  "hideDetails": "Replier les détails",
   "dt_invoice": "Facture",
   "dt_contract": "Contrat",
   "dt_letter": "Courrier",
@@ -1191,5 +1189,13 @@
   "errCode_batch_too_large": "Un lot prend au plus 5 000 documents ; resserrez le filtre.",
   "errCode_preview_gone": "L’aperçu a expiré ; veuillez regarder à nouveau.",
   "errCode_already_undone": "Ce lot a déjà été annulé.",
-  "btUndoing": "Annulation en arrière-plan …"
+  "btUndoing": "Annulation en arrière-plan …",
+  "stackDetails": "Détails",
+  "stackNoValues": "Aucune valeur trouvée",
+  "stackMoreTags": "{0} autres étiquettes",
+  "stackTagSugs": "{0} suggérée(s)",
+  "tagShort": "Étiquette",
+  "tagRemovedToast": "Étiquette retirée : {0}",
+  "stackHint": "Vérifiez les valeurs, puis Classer. Chaque étape peut être annulée.",
+  "stackHintWide": "Vérifiez les valeurs (un clic en reprend ou modifie une), puis Classer. Chaque étape peut être annulée."
 }

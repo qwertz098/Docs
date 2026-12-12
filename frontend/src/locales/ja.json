@@ -435,8 +435,6 @@
   "pagesCount": "{0, plural, other {# ページ}}",
   "close": "閉じる",
   "status": "ステータス",
-  "showDetails": "詳細を表示",
-  "hideDetails": "詳細を折りたたむ",
   "dt_invoice": "請求書",
   "dt_contract": "契約",
   "dt_letter": "手紙",
@@ -1191,5 +1189,13 @@
   "errCode_batch_too_large": "一括変更は最大 5,000 件です。フィルターを絞り込んでください。",
   "errCode_preview_gone": "プレビューの期限が切れました。もう一度表示してください。",
   "errCode_already_undone": "この一括変更はすでに元に戻されています。",
-  "btUndoing": "バックグラウンドで元に戻しています …"
+  "btUndoing": "バックグラウンドで元に戻しています …",
+  "stackDetails": "詳細",
+  "stackNoValues": "値が見つかりません",
+  "stackMoreTags": "ほか {0} 個のタグ",
+  "stackTagSugs": "候補 {0} 件",
+  "tagShort": "タグ",
+  "tagRemovedToast": "タグを外しました: {0}",
+  "stackHint": "値を確認して「保管」を押します。どの操作も元に戻せます。",
+  "stackHintWide": "値を確認し（クリックで採用・変更）、「保管」を押します。どの操作も元に戻せます。"
 }

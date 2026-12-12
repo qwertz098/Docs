@@ -4,26 +4,26 @@ La pila è l'ingresso: ogni nuovo documento non ancora archiviato. Docs legge il
 
 ## Decidere
 
-- Con il focus sulla scheda o sulla pagina (non mentre scrivi in un campo): **→** o **↵** prende i suggerimenti e archivia, **←** mette il documento in fondo (dopo), **Canc** lo sposta nel cestino.
-- **Z** (o Ctrl/⌘+Z) annulla l'ultima decisione; il documento torna in cima.
-- Le cifre **1–9** prendono singoli suggerimenti di tag.
+- Tre grandi pulsanti sotto il documento: **Archivia** prende i suggerimenti sicuri e archivia, **Dopo** mette il documento in fondo, **Cestino** lo sposta nel cestino. Il documento successivo è subito lì.
+- Ogni decisione si può annullare: **Annulla** nel messaggio, **Z** o Ctrl/⌘+Z; il documento torna in cima.
 - Archiviando si prendono solo i valori trovati con certezza; i suggerimenti «da verificare» restano aperti finché non li prendi.
-- Sul telefono scorri la scheda con il dito: a destra = archivia, a sinistra = dopo. Il cestino è il pulsante sulla scheda; con il mouse non si scorre.
+- La pila non ha scorrimenti col dito né animazioni: la scheda non si muove sotto il dito e lo schermo non scorre. La prima volta un breve suggerimento sopra i pulsanti dice cosa fare (× lo chiude).
+- Con la tastiera (la scheda o la pagina ha il focus, non mentre scrivi in un campo): **→** o **↵** archivia, **←** dopo, **Canc** cestino, le cifre **1–9** prendono singoli suggerimenti di tag.
 
 ## Perché questi suggerimenti?
 
 Sotto i suggerimenti, *Perché questi suggerimenti?* indica per ciascuno da dove viene: la sua **regola di assegnazione**, il suo **nome** nel testo o le **parole che Docs ha appreso** in questo spazio – con *Mostra*, che apre la voce in [Impostazioni › Appreso](/settings/learned), dove puoi eliminarla. Vedi [Ciò che Docs ha appreso](/help/learned).
 
-## Modificare i valori
+## Modificare valori e tag
 
-Un tocco su un valore (importo, scadenza, tipo, corrispondente …) prende il suggerimento; un secondo tocco o la matita ✎ lo apre per la modifica. ↵ o uscire dal campo salva, Esc annulla. I valori modificati portano "✎ da te".
+Un tocco su un valore (importo, scadenza, tipo, corrispondente …) prende il suggerimento; un secondo tocco o la matita ✎ lo apre per modificarlo. ↵ o uscire dal campo salva, Esc annulla. I valori cambiati portano «✎ da te». Il nome di un tag non fa nulla se toccato: **×** accanto lo rimuove (con Annulla), **+ Tag** o il campo *Aggiungi tag…* ne aggiunge uno.
 
 ## Vista grande
 
-Un clic sull'anteprima mostra il documento in grande dentro l'app, con tutte le pagine e lo zoom; da lì si apre anche in una nuova scheda o si scarica.
+Un tocco sulla pagina mostra il documento in grande nell’app, con tutte le pagine e lo zoom; da lì si apre anche in una nuova scheda o si scarica.
 
 ## Sul telefono e nelle finestre strette
 
-Il documento riempie la scheda e i dettagli fluttuano sopra, semitrasparenti. La maniglia in cima al pannello li comprime a titolo e pulsanti quando vuoi vedere di più del documento.
+La pagina riempie la parte alta della scheda; sotto ci sono il titolo, una riga con i valori principali, una riga di tag e i tre pulsanti. Un tocco sui valori (**Dettagli**), su **+N** o su **+ Tag** apre tutto in un pannello: tutti i valori, tutti i tag, i suggerimenti di tag e il loro motivo. Titoli e nomi di tag lunghi finiscono con «…».
 
 Le parole sconosciute non vengono mai create di nascosto; i nuovi tag compaiono solo quando li prendi.

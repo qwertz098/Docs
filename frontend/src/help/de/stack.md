@@ -4,26 +4,26 @@ Der Stapel ist der Eingang: jedes neue Dokument, noch nicht abgelegt. Docs liest
 
 ## Entscheiden
 
-- Wenn die Karte oder die Seite den Fokus hat (nicht beim Tippen in einem Feld): **→** oder **↵** übernimmt die Vorschläge und legt ab, **←** legt das Dokument nach hinten (später), **Entf** wirft es in den Papierkorb.
-- **Z** (oder Strg/⌘+Z) macht die letzte Entscheidung rückgängig; das Dokument liegt dann wieder oben.
-- Ziffern **1–9** übernehmen einzelne Schlagwort-Vorschläge.
+- Drei große Knöpfe unter dem Dokument: **Ablegen** übernimmt die sicher gefundenen Vorschläge und legt ab, **Später** legt das Dokument nach hinten, **Papierkorb** wirft es in den Papierkorb. Das nächste Dokument ist sofort da.
+- Jede Entscheidung lässt sich rückgängig machen: **Rückgängig** in der Meldung, **Z** oder Strg/⌘+Z; das Dokument liegt dann wieder oben.
 - Beim Ablegen werden nur sicher gefundene Angaben übernommen; Vorschläge mit „bitte prüfen“ bleiben offen, bis du sie übernimmst.
-- Am Telefon die Karte mit dem Finger wischen: nach rechts = ablegen, nach links = später. Der Papierkorb ist der Knopf auf der Karte; mit der Maus wird nicht gewischt.
+- Der Stapel kennt kein Wischen und keine Animation: Die Karte bewegt sich nicht unter dem Finger, und der Bildschirm scrollt nicht. Beim ersten Mal sagt ein kurzer Hinweis über den Knöpfen, was zu tun ist (× schließt ihn).
+- Mit der Tastatur (Karte oder Seite hat den Fokus, nicht beim Tippen in einem Feld): **→** oder **↵** legt ab, **←** später, **Entf** Papierkorb, die Ziffern **1–9** übernehmen einzelne Schlagwort-Vorschläge.
 
 ## Warum diese Vorschläge?
 
 Unter den Vorschlägen nennt *Warum diese Vorschläge?* für jeden, woher er kommt: seine **Zuordnungsregel**, sein **Name** im Text oder die **Wörter, die Docs in diesem Bereich gelernt hat** – mit *Anzeigen*, das den Eintrag unter [Einstellungen › Gelerntes](/settings/learned) öffnet, wo du ihn löschen kannst. Siehe [Was Docs gelernt hat](/help/learned).
 
-## Angaben ändern
+## Angaben und Schlagworte ändern
 
-Ein Tippen auf eine Angabe (Betrag, Fälligkeit, Art, Partner …) übernimmt den Vorschlag; ein zweites Tippen oder der Stift ✎ öffnet sie zum Bearbeiten. ↵ oder Verlassen des Feldes speichert, Esc bricht ab. Geänderte Werte tragen „✎ von dir“.
+Ein Tippen auf eine Angabe (Betrag, Fälligkeit, Art, Partner …) übernimmt den Vorschlag; ein zweites Tippen oder der Stift ✎ öffnet sie zum Bearbeiten. ↵ oder Verlassen des Feldes speichert, Esc bricht ab. Geänderte Werte tragen „✎ von dir“. Der Name eines Schlagworts tut beim Antippen nichts: **×** daneben entfernt es (mit Rückgängig), **+ Schlagwort** oder das Feld *Schlagwort…* fügt eines hinzu.
 
 ## Große Ansicht
 
-Ein Klick auf die Vorschau zeigt das Dokument groß in der App, mit allen Seiten und Zoom; von dort lässt es sich auch in einem neuen Tab öffnen oder herunterladen.
+Ein Tippen auf die Seite zeigt das Dokument groß in der App, mit allen Seiten und Zoom; von dort lässt es sich auch in einem neuen Tab öffnen oder herunterladen.
 
 ## Am Telefon und in schmalen Fenstern
 
-Das Dokument füllt die Karte, die Angaben schweben durchscheinend darüber. Der Griff oben am Feld klappt sie auf Titel und Knöpfe zusammen, wenn du mehr vom Dokument sehen willst.
+Die Seite füllt den oberen Teil der Karte; darunter stehen der Titel, eine Zeile mit den wichtigsten Angaben, eine Zeile Schlagworte und die drei Knöpfe. Ein Tippen auf die Angaben (**Angaben**), auf **+N** oder auf **+ Schlagwort** öffnet alles in einem Blatt: alle Angaben, alle Schlagworte, die Schlagwort-Vorschläge und warum sie kamen. Lange Titel und Schlagworte enden mit „…“.
 
 Unbekannte Wörter werden nie still angelegt; neue Schlagworte entstehen nur, wenn du sie übernimmst.

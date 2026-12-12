@@ -4,26 +4,26 @@ La bandeja es la entrada: cada documento nuevo que aún no está archivado. Docs
 
 ## Decidir
 
-- Con el foco en la tarjeta o en la página (no mientras escribes en un campo): **→** o **↵** acepta las sugerencias y archiva, **←** pone el documento al final (más tarde), **Supr** lo mueve a la papelera.
-- **Z** (o Ctrl/⌘+Z) deshace la última decisión; el documento vuelve a estar arriba.
-- Las cifras **1–9** aceptan sugerencias de etiquetas sueltas.
-- Al archivar solo se toman los valores encontrados con seguridad; las sugerencias «revísalo» quedan abiertas hasta que las aceptes.
-- En el móvil desliza la tarjeta con el dedo: a la derecha = archivar, a la izquierda = más tarde. La papelera es el botón de la tarjeta; con el ratón no se desliza.
+- Tres botones grandes bajo el documento: **Archivar** toma las sugerencias seguras y archiva, **Más tarde** pone el documento al final, **Papelera** lo mueve a la papelera. El siguiente documento aparece al instante.
+- Cada decisión se puede deshacer: **Deshacer** en el mensaje, **Z** o Ctrl/⌘+Z; el documento vuelve arriba.
+- Al archivar solo se toman los valores encontrados con seguridad; las sugerencias «por revisar» quedan abiertas hasta que las tomes.
+- La pila no tiene deslizamientos ni animaciones: la tarjeta no se mueve bajo el dedo y la pantalla no se desplaza. La primera vez, una breve indicación sobre los botones dice qué hacer (× la cierra).
+- Con teclado (la tarjeta o la página tiene el foco, no mientras escribes en un campo): **→** o **↵** archiva, **←** más tarde, **Supr** papelera, los dígitos **1–9** toman sugerencias de etiquetas.
 
 ## ¿Por qué estas sugerencias?
 
 Debajo de las sugerencias, *¿Por qué estas sugerencias?* indica para cada una de dónde viene: su **regla de asignación**, su **nombre** en el texto o las **palabras que Docs aprendió** en este espacio – con *Mostrar*, que abre la entrada en [Ajustes › Aprendido](/settings/learned), donde puedes borrarla. Consulta [Lo que Docs aprendió](/help/learned).
 
-## Cambiar valores
+## Cambiar valores y etiquetas
 
-Un toque en un valor (importe, vencimiento, tipo, remitente…) acepta la sugerencia; un segundo toque o el lápiz ✎ lo abre para editarlo. ↵ o salir del campo guarda, Esc cancela. Los valores cambiados llevan «✎ por ti».
+Un toque en un valor (importe, vencimiento, tipo, interlocutor …) toma la sugerencia; un segundo toque o el lápiz ✎ lo abre para editar. ↵ o salir del campo guarda, Esc cancela. Los valores cambiados llevan «✎ por ti». El nombre de una etiqueta no hace nada al tocarlo: **×** a su lado la quita (con Deshacer), **+ Etiqueta** o el campo *Añadir etiqueta…* añade una.
 
 ## Vista grande
 
-Un clic en la vista previa muestra el documento en grande dentro de la app, con todas las páginas y zoom; desde ahí también se abre en una pestaña nueva o se descarga.
+Un toque en la página muestra el documento en grande dentro de la app, con todas las páginas y zoom; desde ahí también se abre en una pestaña nueva o se descarga.
 
 ## En el móvil y en ventanas estrechas
 
-El documento ocupa toda la tarjeta y los detalles flotan encima, translúcidos. El asa de la parte superior del panel los pliega hasta dejar el título y los botones cuando quieres ver más del documento.
+La página ocupa la parte superior de la tarjeta; debajo están el título, una línea con los valores principales, una línea de etiquetas y los tres botones. Un toque en los valores (**Detalles**), en **+N** o en **+ Etiqueta** lo abre todo en una hoja: todos los valores, todas las etiquetas, las sugerencias de etiquetas y su motivo. Los títulos y nombres de etiqueta largos terminan en «…».
 
 Las palabras desconocidas nunca se crean sin avisar; las etiquetas nuevas solo aparecen cuando las aceptas.

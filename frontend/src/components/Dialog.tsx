@@ -17,8 +17,8 @@ export function Dialog({ label, onClose, className = '', children, closable = tr
     if (!d.open) { try { d.showModal() } catch { d.setAttribute('open', '') } }
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    // The first field (or the dialog itself) gets the focus.
-    const first = d.querySelector<HTMLElement>('[autofocus], input:not([type=hidden]), select, textarea')
+    // The element marked data-autofocus, else the first field (or the dialog itself) gets the focus.
+    const first = d.querySelector<HTMLElement>('[data-autofocus]') ?? d.querySelector<HTMLElement>('[autofocus], input:not([type=hidden]), select, textarea')
     ;(first ?? d).focus()
     return () => {
       if (d.open) d.close()

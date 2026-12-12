@@ -4,26 +4,26 @@ The stack is the way in: every new document that is not filed yet. Docs reads th
 
 ## Deciding
 
-- With the card or the page focused (not while typing in a field): **→** or **↵** takes the suggestions and files, **←** puts the document to the back (later), **Del** moves it to the trash.
-- **Z** (or Ctrl/⌘+Z) undoes the last decision; the document is back on top.
-- The digits **1–9** take single tag suggestions.
+- Three large buttons under the document: **File** takes the suggestions found for sure and files, **Later** puts the document at the back, **Trash** moves it to the trash. The next document is there at once.
+- Every decision can be undone: **Undo** in the message, **Z** or Ctrl/⌘+Z; the document is back on top.
 - Filing takes only the values found for sure; suggestions marked "please check" stay open until you take them.
-- On the phone swipe the card with a finger: right = file, left = later. The trash is the button on the card; a mouse does not swipe.
+- The stack has no swiping and no animation: the card does not move under your finger, and the screen does not scroll. On first use a short hint above the buttons says what to do (× closes it).
+- With a keyboard (the card or the page focused, not while typing in a field): **→** or **↵** files, **←** later, **Del** trash, the digits **1–9** take single tag suggestions.
 
 ## Why these suggestions?
 
 Below the suggestions, *Why these suggestions?* names for each one where it comes from: its **matching rule**, its **name** in the text, or the **words Docs learned** in this space – with *Show*, which opens the entry under [Settings › Learned](/settings/learned), where you can delete it. See [What Docs learned](/help/learned).
 
-## Changing values
+## Changing values and tags
 
-A tap on a value (amount, due date, type, correspondent …) takes the suggestion; a second tap or the pencil ✎ opens it for editing. ↵ or leaving the field saves, Esc cancels. Changed values carry "✎ by you".
+A tap on a value (amount, due date, type, correspondent …) takes the suggestion; a second tap or the pencil ✎ opens it for editing. ↵ or leaving the field saves, Esc cancels. Changed values carry "✎ by you". A tag's name does nothing when tapped: **×** next to it removes the tag (with Undo), **+ Tag** or the field *Add tag…* adds one.
 
 ## Large view
 
-A click on the preview shows the document large inside the app, with every page and zoom; from there it also opens in a new tab or downloads.
+A tap on the page shows the document large inside the app, with every page and zoom; from there it also opens in a new tab or downloads.
 
 ## On the phone and in narrow windows
 
-The document fills the card and the details float over it, translucent. The handle at the top of the panel folds them to title and buttons when you want to see more of the document.
+The page fills the top of the card; below it the title, one line with the most important values, one line of tags and the three buttons. A tap on the values (**Details**), on **+N** or on **+ Tag** opens everything in a sheet: all values, all tags, the tag suggestions and why they were made. Long titles and tag names end in "…".
 
 Unknown words are never created silently; new tags only appear when you take them.
