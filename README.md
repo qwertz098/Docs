@@ -53,29 +53,39 @@ float over it.
 | | |
 |---|---|
 | ![Views](docs/screenshots/documents.png) | ![A question in the search](docs/screenshots/question.png) |
-| **Views** as tiles: to do, unpaid, tax this year and last year, contracts, statements, paper originals, your own. | **Ask** in the search field; the answer cites the documents it comes from. |
+| **Views** as tiles: to do, unpaid, tax this year and last year, contracts and insurance, bank statements, paper originals, your own. | **Ask** in the search field; the answer cites the documents it comes from. |
 | ![A document with payment, space and reply](docs/screenshots/document.png) | ![Large view](docs/screenshots/viewer.png) |
 | **Documents** with their space (move them to another one you may write in), GiroCode and a checked IBAN, **Reply**; drag the original to the desktop (Chrome, Edge). | **Large view** inside the app, every page, zoom, open in a new tab. |
-| ![Contracts and accounts](docs/screenshots/contracts.png) | ![Pension with history](docs/screenshots/pension.png) |
-| **Contracts & accounts**: account, loan, pension, insurance, savings, with their documents and deadlines. | **History** from the documents (balance, expected pension, remaining debt) – values from text are proposals. |
-| ![SEPA transfer](docs/screenshots/transfer.png) | ![Workflows](docs/screenshots/workflows.png) |
-| **Transfers**: tick open invoices, check, get a pain.001 file for your online banking – checked against the schema rules before it is offered. Docs never talks to a bank. | **Workflows** as a toolbox: when – and if – then; buttons like "Paid" on every fitting document. |
+| ![Objects](docs/screenshots/objects.png) | ![An object with its costs](docs/screenshots/object.png) |
+| **Objects**: a house, a flat, a car – each bundles its documents by its own tag. | **Costs** per year and category, read from the documents and confirmed by you; per m² or per 100 km. |
+| ![A bank statement as a table](docs/screenshots/bank-file.png) | ![Workflows](docs/screenshots/workflows.png) |
+| **Bank files** (camt.053/052, MT940, CSV, pain.001) stay documents and are shown as a table. Docs books nothing. | **Workflows** as a toolbox: when – and if – then; buttons like "Paid" on every fitting document. |
 | ![Scan](docs/screenshots/scan.png) | ![Help](docs/screenshots/help.png) |
 | **Scan** with the phone or the webcam; without network scans wait on the device and go up later. | **Help** in the app for every page, in all seven languages. |
 | ![Settings › Learned](docs/screenshots/settings-learned.png) | ![Settings › Sources with Microsoft 365](docs/screenshots/settings-sources.png) |
-| **Learned**: per space the words each tag, correspondent and type is recognised by, the recipients of the shared inbox and the CSV mappings – delete or reset any of it. | **Sources**: shared inbox, personal drop folders, folders (scanner share, WebDAV, OneDrive/SharePoint) and mailboxes (IMAP, Outlook). |
+| **Learned**: per space the words each tag, correspondent, type and cost category is recognised by, and the recipients of the shared inbox – delete or reset any of it. | **Sources**: shared inbox, personal drop folders, folders (scanner share, WebDAV, OneDrive/SharePoint) and mailboxes (IMAP, Outlook). |
 
-**Banking across Europe** – statements as CAMT.053/052, MT940 or CSV in any bank's layout (presets for German,
-Austrian, Swiss, French, Dutch, Italian and Spanish exports; an unknown layout is assigned once per account and
-remembered; decimal sign and date format inferred, ambiguous values wait for a confirmation); accounts, bookings and
-contracts in their own currency; payments matched to open invoices as proposals; GiroCode for euro and the Swiss
-QR-bill for CHF/EUR, both also read from a scanned invoice; IBAN check for all IBAN countries with a built-in bank
-directory (the Bundesbank file is optional); the tax views follow the country's tax year (UK from 6 April, Australia
-from 1 July …). Every pain.001 file (09 and 03, batch or single, instant) passes a built-in check of the ISO 20022
-schema rules plus the EPC/DK SEPA rules before it is offered; the official XSD files are not shipped (ISO:
-redistribution only with SWIFT's agreement; EPC and DK give no licence for it) – download them from the pages listed
-in Settings › Bank codes (iso20022.org, europeanpaymentscouncil.eu, ebics.de), put them into `DOCS_PAIN_XSD_DIR`, and
-Docs validates against them too. A test with a real bank is still pending.
+**Objects** – a house, a flat, a car (more kinds and cost categories can be added): each object bundles its documents
+by its own tag in a space (whoever may read or write the space may read or write the object, groups included). From
+every tagged document Docs reads the amount, the period (an accounting period on the letter, else the document date),
+the cost category (electricity, gas, water/sewage, heating, waste, street cleaning, property tax, insurance,
+repair/maintenance for a property; fuel/charging, insurance, vehicle tax, workshop, MOT/inspection, tyres,
+parking/tolls, financing/leasing for a vehicle) and a vehicle's odometer reading – as proposals you confirm.
+Categories are learned per space like tags (Settings › Learned). The object page shows the costs per year and category
+as a table and a chart, the change to the year before, per m² (living area) or per 100 km (odometer readings), and
+exports them as CSV. Deliberately simple: no renting, no tenants – a landlord app or the ERP reads objects, their
+documents and costs through the API and MCP.
+
+**Paying and bank files** – contracts and money belong to the ERP (decision of 2026-12-12); Docs keeps what belongs to
+the document: due dates, amounts, IBAN and payee recognised in it, reminders on it, and paying it from the document –
+the **GiroCode** for euro and the **Swiss QR-bill** for CHF/EUR, both also read from a scanned invoice; the IBAN is
+checked offline for all IBAN countries with a built-in bank directory (the Bundesbank file is optional) and against
+the payees of your own invoices. **Bank exchange files stay documents:** statements (camt.053/052, MT940, CSV of the
+common German, Austrian, Swiss, French, Dutch, Italian and Spanish layouts) and payment files (pain.001) are
+recognised as "Bank statement" or "Payment file" with account, period or execution date, total and number of
+entries, searchable and taggable, and shown as a readable table (date, amount, counterparty, purpose) instead of XML
+or CSV. Docs books and matches nothing. The tax views follow the country's tax year (UK from 6 April, Australia from
+1 July …).
 
 **Microsoft 365** (Settings › Sources) – OneDrive (personal, work or school) and SharePoint libraries over Microsoft
 Graph as folder sources (administrators), and **Outlook mail** for every person, with your own app registration (client
@@ -104,7 +114,8 @@ for scanner profiles such as "Scan to Anna". Mail to `eingang@your-domain` works
 writers) of a space, or a group, worked out when they are sent, each person in their own language. Also: paper
 originals by archive serial number (ASN) with boxes and labels; **text recognition** in German and English, more
 languages loaded on demand (`DOCS_OCR_LANGS` or Settings › Administration), each document read in its own language;
-help in every language; every function as a REST route and an MCP tool for AI agents.
+help in every language; **every function over the API and MCP** with the same rights as in the app – the few routes
+that cannot be commands are listed under [Not commands, and why](#not-commands-and-why).
 
 ## Quick start
 
@@ -273,7 +284,7 @@ flowchart TB
 
 - **One app container** (`docs`): FastAPI with the web app, the REST API (`/api/v1`, Swagger at `/docs`), MCP at
   `/mcp` and the desktop app's device routes. Every feature is a command in one registry; UI, REST and MCP only call
-  commands.
+  commands (Kristian 2026-12-12: „Alles immer über api und mcp.“) – the exceptions are listed below.
 - **Two internal listeners** on Unix sockets, no network: `docs.sock` (volume `intake-socket`) serves only the intake
   routes to the `intake` and `mx` containers, which have no network to Docs, no data and no database; `mcp.sock`
   (volume `agent-socket`) serves MCP only to the agent container and only with a short-lived agent token. The relay in
@@ -312,6 +323,55 @@ flowchart TB
   the snippet cannot name a person. `DOCS_TRUSTED_PROXIES` only for a proxy outside the stack.
 
 Step by step: in the app under Help › "Reachable from outside", and in [`examples/README.md`](examples/README.md).
+
+### Not commands, and why
+
+Every function of Docs is a command in the registry (`backend/app/commands.py`): one typed REST route (`/api/v1`,
+Swagger at `/docs`) and one MCP tool at `/mcp`, with the same rights for a person, an API client and an AI agent
+(agents only propose where a change touches rights or other people; a command only a person may run is an MCP tool
+that answers `people_only`). These routes are not commands because it technically cannot be otherwise – a browser's
+sign-in cookie, a file stream, a caller that is not a signed-in person, or static files. The list is
+`api.NOT_COMMANDS`; `tests/test_api_surface.py` checks that the app has no other route, that the web app calls only
+commands and these, that every command is an MCP tool, and that this table names every exception.
+
+| Method | Path | Why not a command |
+|---|---|---|
+| POST | `/api/v1/auth/login` | sets the browser's sign-in cookie (HttpOnly); the caller has no credential yet |
+| POST | `/api/v1/auth/logout` | clears the browser's sign-in cookie (API clients end a token with it too) |
+| GET | `/api/v1/auth/return` | a browser navigation back from the sign-in service's portal (redirect past the service worker) |
+| GET | `/api/v1/auth/local` | desktop app, only this computer: turns the one-time ticket of auth.local_ticket into the sign-in cookie (redirect) |
+| POST | `/api/v1/device/claim` | desktop app: fetches its device token once after the approval; before that it has no credential |
+| POST | `/api/v1/device/upload` | desktop app: file upload (multipart stream) with the device token, which reaches nothing else |
+| POST | `/api/v1/documents/upload` | file upload (multipart stream); the command document.upload takes a file as base64 |
+| POST | `/api/v1/capture` | scan upload: the PDF and the unchanged camera images (multipart stream) |
+| GET | `/api/v1/files/{file_id}` | file download (stream) |
+| GET | `/api/v1/documents/{id}/original` | file download (stream) |
+| GET | `/api/v1/documents/{id}/thumbnail` | picture (stream) |
+| GET | `/api/v1/documents/{id}/page/{n}` | page picture (stream); the command document.page_image answers it as base64 |
+| GET | `/api/v1/views/{id}/export` | ZIP download (stream) |
+| GET | `/api/v1/export` | ZIP download (stream) |
+| GET | `/api/v1/paper/labels.pdf` | PDF download (stream) |
+| GET | `/api/v1/intake/{code}` | intake port (internal socket): the intake container asks for the person of an intake link; keyed by the link and the internal token, not by a sign-in |
+| POST | `/api/v1/intake/{code}` | intake port (internal socket): files for the person of an intake link (multipart stream) |
+| POST | `/api/v1/intake/{code}/capture` | intake port (internal socket): a scan for the person of an intake link (multipart stream) |
+| POST | `/api/v1/inbox/receive` | own mail receiver (internal socket): the raw mail (stream), from the mail container, not a person |
+| POST | `/share` | Web Share Target of the installed app: a browser form post with files, answered with a redirect |
+| GET | `/act/{token}` | button link of a reminder mail: a confirmation page for a browser without sign-in (signed link) |
+| POST | `/act/{token}` | button link of a reminder mail: the confirmation runs the workflow button (document.press) |
+| GET | `/calendar/{token}.ics` | calendar subscription: iCalendar stream behind a signed link (calendar apps cannot sign in) |
+| GET | `/health` | health check |
+| GET | `/health/proof` | desktop app, only this computer: proves this Docs knows the app's token before the app sends it |
+| GET | `/.well-known/krischan.json` | manifest for the suite's chat (static) |
+| GET | `/openapi.json` | the API description itself |
+| GET | `/docs` | Swagger UI: the API description to read and try (signed in) |
+| GET | `/docs/oauth2-redirect` | part of the Swagger UI |
+| GET | `/redoc` | ReDoc: the API description to read (signed in) |
+| any | `/mcp` | the MCP endpoint: every command is a tool there |
+| GET | `/{path:path}` | the web app: index.html, assets, service worker, manifest (static files) |
+| GET | `/i/{code}/who` | intake port: whose link this is (forwarded over the internal socket) |
+| POST | `/i/{code}` | intake port: files (multipart stream, forwarded) |
+| POST | `/i/{code}/capture` | intake port: a scan (multipart stream, forwarded) |
+| POST | `/i/{code}/share` | intake port: shared files from the intake app (multipart stream, forwarded) |
 
 ## Sign-in
 
@@ -461,8 +521,8 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
 - **Integrity:** before every backup (and on its own rhythm if wanted) every original is read again and compared with
   its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
   is removed; administrators get a message.
-- **Complete without a database copy:** `data/<table>.json` holds every table with user data (also bookings,
-  contracts, workflows, channels, settings and everything Docs learned; people with their password hashes), so the
+- **Complete without a database copy:** `data/<table>.json` holds every table with user data (also objects and
+  their costs, workflows, channels, settings and everything Docs learned; people with their password hashes), so the
   restore from the set brings everything back on PostgreSQL too. Stored secrets stay encrypted with the installation
   key (`DOCS_SECRET_KEY` or `secret.key` in the data volume) – keep that key apart from the backups; without it
   mailbox, source and AI passwords have to be entered again. Sessions, agent and device tokens, intake links,
@@ -471,6 +531,12 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
   overwritten). Back to an older state completely: `docker compose run --rm docs python -m app.backup restore
   /backups/<set>` into an empty data volume (SQLite: database copy; PostgreSQL: rebuilt from the set). Moving from
   SQLite to PostgreSQL, or from the desktop app to a server, is a backup set and a restore.
+- **Contracts and accounts removed (2026-12-12):** on the first start after this update the schema step 2 writes every
+  row of the removed tables (contracts, their value history and reminders, accounts, bookings, payment links, transfer
+  files) to `removed-contracts-accounts-<date>.json` in the data folder (format `docs-removed/1`, described in a set's
+  `SPEC.md`) and drops the tables; no file when they were empty. Statement files stay documents. Every following
+  backup set carries the file under `removed/`, so MiniERP or another program can take the data over. Keep the backup
+  set made before the update, as before every update.
 
 ## Import from Paperless-ngx and Papra
 
@@ -748,11 +814,10 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_WHATSAPP_TOKEN` / `DOCS_WHATSAPP_PHONE_ID` | – | WhatsApp Cloud API: offers WhatsApp as a channel |
 | `DOCS_VAPID_SUBJECT` | `DOCS_PUBLIC_URL` | contact for Web Push |
 
-**Banking, backup, import, export**
+**Backup, import, export**
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DOCS_PAIN_XSD_DIR` | `<data>/xsd` | official pain.001 XSD files to check transfer files against (not shipped) |
 | `DOCS_BACKUP_PATH` | `./backups` | host folder for backup sets (writable for uid 10001) |
 | `PAPERLESS_IMPORT_DIR` / `PAPRA_IMPORT_DIR` | `./import/paperless` / `./import/papra` | folders to import from (read-only) |
 | `DOCS_EXPORT_MAX` | `5000` | documents per ZIP export |
@@ -818,11 +883,10 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 |---|---|
 | `main.py` | FastAPI app: REST, MCP, health, the web UI, the internal Unix-socket listeners, background jobs |
 | `commands.py` | the command registry (rights per command); REST routes and MCP tools are generated from it |
-| `api.py` | assembles the HTTP routes: one typed route per command plus the routers below |
-| `api_auth.py` | sign-in and sign-out routes, passwords, the desktop app's local ticket |
+| `api.py` | assembles the HTTP routes: one typed route per command plus the routers below; `NOT_COMMANDS` lists every route that is not a command, and why |
+| `api_auth.py` | sign-in and sign-out (cookie routes); password change and reset, sign-in service messages, the desktop app's local ticket (commands) |
 | `api_documents.py` | routes that carry files: upload, capture, content, previews, ZIP export, labels |
-| `api_banking.py` | routes that carry banking files: statements in, pain.001, GiroCode and QR-bill out, bank codes |
-| `api_devices.py` | the desktop app's device routes (claim, me, upload, disconnect) |
+| `api_devices.py` | the desktop app: claim and upload (routes), who it is and disconnect (commands) |
 | `api_intake.py` | intake port and mail receiver routes (internal listener; token plus personal code) |
 | `mcp_server.py` | MCP at `/mcp` (Streamable HTTP): every command a tool, agents with the asking person's rights |
 | `schemas.py` | input and output models of the commands (OpenAPI and MCP schemas) |
@@ -876,13 +940,13 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `notify.py` | reminder channels and texts in the recipient's language |
 | `reminders.py` | reminders on a document and the To field |
 | `workflows.py` | the workflow toolbox (when, if, then; buttons) |
-| `contracts.py` | contracts and accounts with value history and deadlines |
-| `banking.py` | statements, payment matching (proposals), transfers, GiroCode |
-| `csvimport.py` | CSV statements of any bank: column mapping, decimal sign and date format |
+| `objects.py` | objects (property, vehicle, more kinds): their tag, the costs read from their documents, per year and category, CSV |
+| `banking.py` | paying an invoice from the document: payee, IBAN check, GiroCode and Swiss QR-bill, bank code file |
+| `bankfiles.py` | bank exchange files as documents: camt.053/052, MT940, CSV and pain.001 recognised and read as a table |
+| `bankcsv.py` | CSV statements: the layouts of common European exports, decimal sign and date format |
 | `iban.py` | IBAN check for all IBAN countries, bank directory |
 | `money.py` | currencies (ISO 4217) |
 | `qrbill.py` | Swiss QR-bill: payload, picture, reading payment QR codes |
-| `pain_check.py` | pain.001 check against the schema and SEPA rules (and official XSDs if present) |
 | `region.py` | country of the installation and its tax year |
 | `paper.py` | paper originals: ASN, boxes, labels, destroy dates |
 | `reply.py` | replies to a letter: reading, questions, draft, PDF |
@@ -895,7 +959,6 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
 .venv/bin/python -m pytest -q                      # all tests on SQLite
 DOCS_TEST_DATABASE_URL=postgresql://user:pw@127.0.0.1/docstest .venv/bin/python -m pytest -q   # the same on PostgreSQL
-DOCS_TEST_PAIN_XSD_DIR=<official XSDs> .venv/bin/python -m pytest -q tests/test_pain_check.py  # + the schema comparisons
 .venv/bin/python -m pytest -q -m learning          # only the learning tests (accuracy table at the end)
 ruff check app tests && .venv/bin/python -m mypy     # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
@@ -906,6 +969,7 @@ npm test && npm run lint && npx tsc -b             # unit tests (vitest), oxlint
 npm run build                                      # i18n + licence check, type check, production build (dist/)
 VITE_DEMO=1 npx vite build --outDir dist-demo      # demo without a server, data in the browser (committed)
 NODE_PATH=$(npm root -g) node e2e/share.e2e.mjs    # Android sharing end to end (Playwright; setup in the file's header)
+NODE_PATH=$(npm root -g) node e2e/objects.e2e.mjs  # objects, bank files as tables, payment code (same setup)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```
@@ -914,8 +978,8 @@ cd desktop/src-tauri && cargo test                 # desktop app unit tests
 (`tests/learning_corpus.py`: letters and invoices of eight invented senders to two people, an entity and a group
 space). It checks with fixed thresholds that tag, correspondent and document-type suggestions get better after three
 corrections and never leak into another space, that the shared inbox learns recipients only from the recipient's
-address block and decides alone only after two identical assignments, that CSV mappings are remembered per account
-and decimal sign and date format are inferred, and that mail markers teach nothing; deleting an entry on Settings ›
+address block and decides alone only after two identical assignments, that the cost categories of objects are learned
+per space from confirmed costs and never leak into another space, and that mail markers teach nothing; deleting an entry on Settings ›
 Learned must remove its effect. Without AI (one variant with a fake model). The accuracy table is printed at the end
 of the run. Make it part of every review and final test.
 
@@ -926,7 +990,8 @@ texts sent to a person (reminders, notes) use their own language (`notify.TEXTS`
 
 **Database schema:** `backend/app/db.py` keeps a version table (`schema_migration`). Version 1 is the baseline of
 0.1.0; new tables and new nullable columns are added on start, everything else is a numbered step appended to
-`MIGRATIONS` (runs once, in order, in one transaction) with a test on SQLite and PostgreSQL.
+`MIGRATIONS` (runs once, in order, in one transaction) with a test on SQLite and PostgreSQL. Step 2 (2026-12-12)
+exports the rows of the removed contract and account tables to `removed-contracts-accounts-<date>.json` and drops them.
 
 **Languages:** one JSON file per language in `frontend/src/locales/`, help as Markdown in
 `frontend/src/help/<language>/` – a new language is a new file (Help › Languages).
@@ -973,7 +1038,7 @@ build, then the tag, *Publish image* with the version, and the desktop draft che
 
 All in [`docs/screenshots/`](docs/screenshots), taken from the demo build (`dist-demo`, data in the browser) at device
 scale 2 with the same German example content and the English UI: `stack` (with *Why these suggestions?*),
-`documents`, `question`, `document` (space, payment, reply), `viewer`, `contracts`, `pension`, `transfer`,
+`documents`, `question`, `document` (space, payment, reply), `viewer`, `objects`, `object`, `bank-file`,
 `workflows`, `scan`, `help`, `phones`, `settings-signin`, `settings-learned`, `settings-sources` (shared inbox,
 OneDrive, Outlook), `settings-desktop`, `settings-backup`, `settings-import`, `backup-index`. Retake the ones whose UI
 changed, under the same names.

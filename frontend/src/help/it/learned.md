@@ -14,9 +14,9 @@ Sulla scheda della pila, *Perché questi suggerimenti?* indica per ogni suggerim
 
 I modi di scrivere i destinatari sulle lettere, appresi dalle assegnazioni nella [posta comune](/help/scan): quante volte assegnati o rimandati e se il modo decide da solo (dopo due assegnazioni uguali). Gli amministratori li vedono inoltre tutti.
 
-## Mappature delle colonne CSV
+## Categorie di costo degli oggetti
 
-Le colonne dell'esportazione CSV di ogni conto ([Conti](/help/accounts)). Dopo l'eliminazione la prossima importazione chiede di nuovo.
+Le parole con cui ogni categoria di costo di un [oggetto](/help/objects) viene riconosciuta in questo spazio, apprese dai costi confermati dalle persone (ad esempio il nome del fornitore e «metri cubi» per l'acqua). **×** elimina una voce: non impara più dai costi da cui aveva imparato finora; **Reimposta** lo fa per tutte le categorie dello spazio.
 
 ## Regole di archiviazione
 

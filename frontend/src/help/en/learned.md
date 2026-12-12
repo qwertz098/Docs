@@ -14,9 +14,9 @@ On the stack card, *Why these suggestions?* names for each suggestion its matchi
 
 The ways recipients are written on letters, learned from assignments in the [shared inbox](/help/scan): how often assigned or sent back, and whether the way decides alone (after two identical assignments). Administrators also see all of them.
 
-## CSV column mappings
+## Cost categories of objects
 
-The columns of each account's CSV export ([Accounts](/help/accounts)). Deleting one makes the next import ask again.
+The words each cost category of an [object](/help/objects) is recognised by in this space, learned from the costs people confirmed (for example the supplier's name and "cubic metres" for water). **×** deletes an entry: it no longer learns from the costs it learned from so far; **Reset** does this for all categories of the space.
 
 ## Filing rules
 

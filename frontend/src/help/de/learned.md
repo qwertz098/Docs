@@ -14,9 +14,9 @@ Auf der Stapelkarte nennt *Warum diese Vorschläge?* zu jedem Vorschlag seine Zu
 
 Die Schreibweisen von Empfängern auf Briefen, gelernt aus Zuordnungen im [gemeinsamen Eingang](/help/scan): wie oft zugeordnet oder zurückgeschickt und ob die Schreibweise allein entscheidet (nach zwei gleichen Zuordnungen). Administratoren sehen zusätzlich alle.
 
-## CSV-Spaltenzuordnungen
+## Kostenarten der Objekte
 
-Die Spalten des CSV-Exports jedes Kontos ([Konten](/help/accounts)). Nach dem Löschen fragt der nächste Import erneut.
+Die Wörter, an denen jede Kostenart eines [Objekts](/help/objects) in diesem Bereich erkannt wird – gelernt aus den Kosten, die Menschen bestätigt haben (zum Beispiel der Name des Versorgers und „Kubikmeter“ für Wasser). **×** löscht einen Eintrag: Er lernt nicht mehr aus den Kosten, aus denen er bisher gelernt hat; **Zurücksetzen** tut das für alle Kostenarten des Bereichs.
 
 ## Ablageregeln
 

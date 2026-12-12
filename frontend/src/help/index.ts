@@ -4,7 +4,7 @@
 // Markdown subset: "#"/"##"/"###" headings, blank line = paragraph, "- " list items, **bold**, *italic*, `code`,
 // [text](/path) links inside the app, [text](https://…) links outside.
 export const TOPICS = [
-  'start', 'stack', 'scan', 'desktop', 'documents', 'filing', 'learned', 'workflows', 'reminders', 'accounts', 'paper', 'mail', 'ai',
+  'start', 'stack', 'scan', 'desktop', 'documents', 'filing', 'learned', 'workflows', 'reminders', 'objects', 'pay', 'paper', 'mail', 'ai',
   'people', 'security', 'reach', 'backup', 'import', 'install', 'languages',
 ] as const
 

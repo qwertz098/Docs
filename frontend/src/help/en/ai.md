@@ -15,3 +15,7 @@ The desktop app's own Docs brings no AI models: the choices are the outside prov
 With the [desktop app](/help/desktop) in the mode *Only this computer*, local AI tools reach Docs through MCP at `http://127.0.0.1:<port>/mcp` with a key. The app shows the address, the key and ready-made settings for Claude Code (`claude mcp add …`), Claude Desktop and other MCP clients under *This computer › Connect AI tools*; **Renew token** locks out the old key. This key works **only for AI tools (MCP)**: deleting, moving and other changes become proposals you confirm in Docs; it opens nothing else of Docs (the app keeps its own key for the window and the uploads). Keep it like a password.
 
 The agents with your subscription (Claude Code, Codex, OpenCode) run inside Docs in this mode and need **Node.js** on the computer; the app does not bring it. If it is missing, [Settings › AI](/settings/ai) says so – install it from [nodejs.org](https://nodejs.org/).
+
+## Everything over the API and MCP
+
+Every function of Docs is reachable through the API (REST, `/api/v1`, described at `/docs`) and through MCP (`/mcp`) – with the same rights as in the app. AI tools act as the person they work for; deleting and changes that touch rights or other people stay proposals. Only a handful of routes cannot be functions of their own (signing in with the browser cookie, file downloads and uploads as streams, the intake port); the README lists them.

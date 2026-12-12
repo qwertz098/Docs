@@ -15,3 +15,7 @@
 当[桌面应用](/help/desktop)处于 *仅此计算机* 模式时，本地 AI 工具可通过 MCP 使用密钥访问 `http://127.0.0.1:<端口>/mcp` 上的 Docs。应用在 *本机 › 连接 AI 工具* 中显示地址、密钥，以及适用于 Claude Code（`claude mcp add …`）、Claude Desktop 和其他 MCP 客户端的现成设置；**更新令牌**会使旧密钥失效。该密钥**仅用于 AI 工具（MCP）**：删除、移动等更改会成为建议，需你在 Docs 中确认；它不能打开 Docs 的其他部分（应用为窗口和上传使用自己的密钥）。请像密码一样保管。
 
 你订阅中的代理（Claude Code、Codex、OpenCode）在此模式下运行于 Docs 内部，需要计算机上安装 **Node.js**；应用不附带它。如果缺少，[设置 › AI](/settings/ai) 会提示——请从 [nodejs.org](https://nodejs.org/) 安装。
+
+## 一切都可通过 API 和 MCP
+
+Docs 的每项功能都可以通过 API（REST，`/api/v1`，说明见 `/docs`）和 MCP（`/mcp`）使用，权限与应用中相同。AI 工具以其服务的人的身份操作；删除以及涉及权限或他人的更改只作为建议。只有少数路径无法成为独立功能（用浏览器 Cookie 登录、以数据流方式下载和上传文件、投递端口）；README 中列出了它们。

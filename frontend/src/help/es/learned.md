@@ -14,9 +14,9 @@ En la tarjeta de la pila, *¿Por qué estas sugerencias?* indica para cada suger
 
 Las formas de escribir a los destinatarios en las cartas, aprendidas de las asignaciones en la [bandeja común](/help/scan): cuántas veces se asignaron o devolvieron y si la forma decide sola (tras dos asignaciones iguales). Los administradores ven además todas.
 
-## Asignaciones de columnas CSV
+## Categorías de coste de los objetos
 
-Las columnas de la exportación CSV de cada cuenta ([Cuentas](/help/accounts)). Tras eliminarla, la próxima importación vuelve a preguntar.
+Las palabras por las que se reconoce cada categoría de coste de un [objeto](/help/objects) en este espacio, aprendidas de los costes que las personas confirmaron (por ejemplo el nombre del proveedor y «metros cúbicos» para el agua). **×** elimina una entrada: deja de aprender de los costes de los que había aprendido; **Restablecer** lo hace para todas las categorías del espacio.
 
 ## Reglas de archivo
 

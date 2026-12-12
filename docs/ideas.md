@@ -43,10 +43,12 @@ stehen in `decisions.md`.
 | Steuer-Ansichten letztes und dieses Jahr | gebaut | |
 | Papier-Originale nach ASN, Kartons, Etiketten, Vernichtungsdatum | gebaut | |
 | Große Ansicht in der App, Ziehen auf den Desktop | gebaut | Ziehen nur Chrome/Edge |
-| Verträge & Konten mit Werteverlauf, Kontoauszüge, Zahlungsabgleich, SEPA, GiroCode | gebaut | |
-| Europäisches Banking: IBAN aller Länder, Bankverzeichnis, CSV jeder Bank, Währungen, QR-Rechnung (CH), Steuerjahr je Land | gebaut | Spaltenzuordnung je Konto gemerkt; Dezimalzeichen und Datumsformat aus den Daten |
-| pain.001 gegen die offiziellen Schemas prüfen | gebaut | eingebaute Prüfung der ISO-/EPC-/DK-Regeln; offizielle XSD optional in `DOCS_PAIN_XSD_DIR` (nicht mitlieferbar), Links in Einstellungen › Bankleitzahlen |
-| Test einer pain.001-Datei mit einer echten Bank | offen | braucht ein echtes Konto im Online-Banking; bis dahin Hinweis in Hilfe und README |
+| Verträge & Konten mit Werteverlauf, Kontoauszug-Import, CSV-Zuordnung, Zahlungsabgleich, SEPA-Überweisungen | Werkbank | gehört ins ERP (2026-12-12): aus Docs entfernt, beim Update in `removed-contracts-accounts-<datum>.json` exportiert; die Banking-Arbeit wird MiniERP zur Übernahme angeboten. Docs ordnet Dokumente per Schlagwort einem Vertrag zu |
+| Europäisches Banking am Dokument: IBAN aller Länder, Bankverzeichnis, Währungen, GiroCode, QR-Rechnung (CH), Steuerjahr je Land | gebaut | Empfängerprüfung light gegen die eigenen Rechnungen |
+| Bankdateien als Dokumente: camt.053/052, MT940, CSV, pain.001 als Kontoauszug/Zahlungsdatei mit Konto, Zeitraum, Summe, Anzahl, als Tabelle angezeigt | gebaut | Docs bucht und gleicht nichts ab; CSV nur in den bekannten Formaten, sonst normales CSV-Dokument |
+| pain.001 erzeugen und gegen die offiziellen Schemas prüfen, Test mit einer echten Bank | Werkbank | mit den Überweisungen ins ERP |
+| Objekte (Immobilie, Fahrzeug, erweiterbar): Dokumente per Schlagwort bündeln, Kosten grob je Jahr und Kostenart, je m² und je 100 km, CSV | gebaut | Kostenarten je Bereich gelernt; keine Vermietung, keine Bewohner |
+| Alles über Schnittstelle und MCP; Test, dass die Oberfläche nur Befehle nutzt | gebaut | Ausnahmen (Browser-Anmeldung, Datei-Streams, Einwurf-Port, statische Dateien) mit Grund in der README |
 | Gelerntes einsehbar und korrigierbar (Einstellungen › Gelerntes, „Warum dieser Vorschlag?“) | gebaut | in jeder Sicherung; Lerntests mit festen Schwellen in jedem Testlauf |
 | Auf ein Schreiben antworten (Entwurf mit Fragen) | gebaut | Absender, Bezüge, Bitte, Frist, Sprache aus dem Brief; Rückfragen; Entwurf in der Sprache des Briefs mit eigener Anschrift je Bereich; PDF (lateinische Schrift) oder Text für die Mail; als Antwort verknüpft abgelegt, mit Erinnerung; KI optional |
 | Erinnerungen für Entitäten: Feld „An“ | gebaut | Person, Bereich (alle mit Leserecht oder nur Schreibende), Gruppe; Voreinstellung: wer sie anlegt; beim Senden ausgewertet; auch in Abläufen und bei Vertragsfristen |

@@ -5,7 +5,7 @@ Docs est une application web (PWA) : ouvrez-la dans le navigateur et choisissez
 - **À la maison :** ouvrez l’adresse sur le réseau domestique et installez ; en déplacement, les numérisations attendent sur le téléphone.
 - **En déplacement** avec un VPN, ou via Authelia quand l’app est sur Internet : l’app complète, partout.
 - **App de dépôt :** votre lien de dépôt comme app à part – seulement numériser et envoyer.
-- Sur le téléphone : en bas Pile, Documents, Numériser, Tâches et **Plus** (contrats et comptes, paramètres, aide, **Téléverser des fichiers** et les numérisations en attente s’il y en a).
+- Sur le téléphone : en bas Pile, Documents, Numériser, Tâches et **Plus** (objets, paramètres, aide, **Téléverser des fichiers** et les numérisations en attente s’il y en a).
 - **Numérisations en attente :** celles qui n’ont pas encore atteint Docs sont listées avec leur motif sous [Numériser](/scan) ; leur nombre s’affiche sur Numériser dans la barre. Pour chacune : réessayer, enregistrer en PDF ou supprimer.
 
 ## Sur le serveur

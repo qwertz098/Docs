@@ -56,13 +56,13 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   1–9 tags), swipe on the phone; on narrow screens the details float over the document. "Why these suggestions?"
   names the rule, the name or the learned words, with a link to the entry.
 - **Learned, visible and correctable:** Settings › Learned lists per space the words tags, correspondents and document
-  types are recognised by (documents, uses, last use, corrections), shared-inbox recipient variants and CSV column
-  mappings; every entry deletable, every section resettable, with undo. Learned words never cross spaces.
+  types are recognised by (documents, uses, last use, corrections), shared-inbox recipient variants and the cost
+  categories of objects; every entry deletable, every section resettable, with undo. Learned words never cross spaces.
 - **Order and search:** tags with groups and matching rules, correspondents, document types; views as tiles (to do,
-  unpaid, tax this and last year, contracts, statements, paper originals, own views); word and semantic search,
-  questions with cited sources; paging; ZIP export of all hits with a list; large in-app viewer; drag out to the
-  desktop. The document page shows its space and moves it to another one the person may write in; readers get a
-  locked page; new documents go to the space chosen under "Store new documents in".
+  unpaid, tax this and last year, contracts and insurance, bank statements, paper originals, own views); word and
+  semantic search, questions with cited sources; paging; ZIP export of all hits with a list; large in-app viewer; drag
+  out to the desktop. The document page shows its space and moves it to another one the person may write in; readers
+  get a locked page; new documents go to the space chosen under "Store new documents in".
 - **Paper:** archive serial numbers, boxes, labels, destroy dates. **Workflows** as a toolbox (when – if – then,
   buttons).
 - **Text recognition:** Tesseract with German and English in the image; more languages loaded on demand
@@ -72,23 +72,34 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   (text layer, else the reader's language or the installation's country, plus English; a first page in another
   installed language is read again); optional AI reader (OvisOCR2) for difficult scans.
 
-### Money and contracts
+### Objects, paying and bank files
 
-- **Contracts & accounts:** account, loan, pension, insurance, savings with documents, deadlines and value history
-  (values from text are proposals); statement files (CAMT.053/052, MT940, CSV); payment matching as proposals.
-- **European banking:** IBAN check for all IBAN countries (national check digits for 13 countries) with a built-in
-  bank directory (data of the schwifty project, MIT); the Bundesbank file stays optional and wins for German IBANs.
-  CSV statements of any bank: a column mapping per account, presets for German, Austrian, Swiss, French, Dutch,
-  Italian and Spanish exports, an unknown layout asks once with a preview; decimal sign and date format inferred,
-  values that read two ways block the import until confirmed. Currencies (ISO 4217) for accounts, bookings and
-  contracts. Swiss QR-bill per invoice; payment QR codes (QR-bill, GiroCode) read from a scanned invoice (zxing-cpp).
-  Country setting with the tax year of the tax views (UK, Australia, New Zealand, India, Hong Kong, South Africa).
-  IBAN problems, warnings and match reasons in English or German by the reader's language.
-- **Transfers:** pain.001 files (09 and 03, batch or single, instant) and GiroCode, euro only, each checked before it
-  is offered against the ISO 20022 schema rules plus the EPC/DK SEPA rules and the sums; official XSDs placed in
-  `DOCS_PAIN_XSD_DIR` are validated as well (not shipped: ISO only with SWIFT's agreement, EPC/DK give no licence);
-  Settings › Bank codes links the official download pages. Docs never talks to a bank; a test with a real bank is
-  still pending.
+- **Objects** (owner, 2026-12-12: „Mach Objekte draus. Autos wäre z.B. auch ein Thema“): kinds with preset cost
+  categories – property (electricity, gas, water/sewage, heating, waste, street cleaning, property tax, insurance,
+  repair/maintenance) and vehicle (fuel/charging, insurance, vehicle tax, workshop/maintenance, MOT/inspection, tyres,
+  parking/tolls, financing/leasing); administrators add kinds and categories. An object has a name, an address or a
+  plate, an optional living area, and its own tag (created with it, or an existing label taken over) in a space whose
+  rights it shares, groups included. From every tagged document Docs reads amount, period (accounting period on the
+  letter, else the document date), cost category and a vehicle's odometer reading as proposals to confirm; categories
+  are learned per space like tags (Settings › Learned). Page "Objects": costs per year and category as a table and a
+  chart, change to the year before, per m² or per 100 km, CSV export of the table or of every cost. No renting, no
+  tenants. Objects are in every backup set; the learning tests cover cost categories per space.
+- **Contracts and accounts left Docs** (owner, 2026-12-12: contracts and money belong to the ERP; a document belongs
+  to a contract by a tag): no contracts, value history, contract deadlines, accounts, bookings, statement import,
+  CSV column mapping, payment matching, transfer files (pain.001) or payment runs any more. The schema step 2 writes
+  their rows to `removed-contracts-accounts-<date>.json` in the data folder (carried by every following backup set
+  under `removed/`) and drops the tables.
+- **Paying from the document:** due date, amount, IBAN and payee recognised in it; GiroCode for euro and the Swiss
+  QR-bill for CHF/EUR (command `document.payment_code`), both also read from a scanned invoice (zxing-cpp); IBAN check
+  for all IBAN countries (national check digits for 13 countries) with a built-in bank directory (data of the
+  schwifty project, MIT) and the optional Bundesbank file (now uploaded through a command); the payee check compares
+  with the payees of the own invoices. Currencies (ISO 4217) per invoice. Country setting with the tax year of the tax
+  views (UK, Australia, New Zealand, India, Hong Kong, South Africa).
+- **Bank files stay documents** (owner, 2026-12-12: „Man kann ja die Austauschdateien von und für die Bank im Docs
+  lassen.“): camt.053/052, MT940, CSV statements of the common European layouts and pain.001 files are recognised as
+  "Bank statement" or "Payment file" with account IBAN, period or execution date, total and number of entries (read in
+  the sandbox), searchable and taggable; the document page and the large view show them as a table (date, amount,
+  counterparty, purpose; command `document.bank_file`). Docs books and matches nothing.
 
 ### Replies and reminders
 
@@ -100,7 +111,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   `reply` and an optional reminder. The AI job "Replies to letters" is optional (else templates); an AI outside the
   network needs the confirmation in Settings › AI and a yes for each letter; the own address never goes to a model.
 - **Reminders** by e-mail, push, phone calendar (address valid for a year, renewable), Telegram, WhatsApp, ntfy,
-  webhook. A **To** field on reminders, the "Remind" step of workflows and contract deadlines: a person, everyone who
+  webhook. A **To** field on reminders and the "Remind" step of workflows: a person, everyone who
   may read a space or only its writers, a group, or the document's space; worked out when sent, each person once, only
   people who may read the document. Every reminder and notification is written in the person's language (else
   `DOCS_LANGUAGE`); the shipped workflows' names and messages are translated.
@@ -173,7 +184,7 @@ Four reviews of the prototype were worked through before the release; in short:
 - Intake port and mail receiver: code format check, bounded reads, rate limits, a Unix socket to Docs; the intake page
   has its own CSP. Folder sources only inside the consume root.
 - Counts, the audit log and proposals show each person only what they may read or decide; letters waiting in the
-  shared inbox stay out of banking and contracts until they are assigned. The shared inbox never learns the sender
+  shared inbox stay out of objects and payment checks until they are assigned. The shared inbox never learns the sender
   as recipient; CSV formulas in `index.csv` are neutralised; removing a right takes effect at once.
 - Containers read-only as uid 10001 without capabilities, with memory, process and `/tmp` limits; AI reader and virus
   scanner without internet.
@@ -203,7 +214,7 @@ Four reviews of the prototype were worked through before the release; in short:
 - Images `ghcr.io/qwertz098/docs-api:0.1.0` (amd64, arm64) and `0.1.0-agent`, built by hand (*Publish image*);
   `start.bat` for Windows without Docker.
 - Schema versions: an own migration table (`schema_migration`) with the baseline of 0.1.0; later changes come as
-  numbered steps; a database newer than the program is refused.
+  numbered steps (step 2: contracts and accounts exported and dropped); a database newer than the program is refused.
 - Backup: readable backup sets (index.html, CSV, JSON, originals, checksums, `SPEC.md`), scheduled full or
   differential and rolling, to a folder, WebDAV or any rclone remote; integrity check of every original before each
   backup; restore in the app or completely from the command line. `data/<table>.json` holds every table with user
@@ -217,8 +228,15 @@ Four reviews of the prototype were worked through before the release; in short:
 
 - Backend tests (pytest) on SQLite and PostgreSQL, ruff, mypy; web unit tests (vitest), oxlint, an end-to-end check of
   Android sharing (Playwright); desktop unit tests (cargo). A learning test suite (marker `learning`, part of every
-  run) measures on a synthetic corpus how suggestions, shared-inbox recipients, CSV inference and mail markers learn,
-  and prints an accuracy table. The backend is split by area with one command registry behind REST and MCP.
+  run) measures on a synthetic corpus how suggestions, shared-inbox recipients, cost categories and mail markers
+  learn, and prints an accuracy table. The backend is split by area with one command registry behind REST and MCP.
+- **Everything over API and MCP** (owner, 2026-12-12: „Alles immer über api und mcp.“): every function is a command
+  (REST and MCP with the same rights); password change and reset, the sign-in service's messages, the desktop app's
+  sign-in ticket, its "who am I" and "disconnect", the bank code file and the payment codes became commands, and every
+  command is an MCP tool (those only a person may run answer `people_only`). The routes that cannot be commands
+  (browser sign-in cookie, file streams, the intake port, static files, health) are listed with the reason in
+  `api.NOT_COMMANDS` and the README; a test checks the app's routes, every API path the web app calls, the MCP tools
+  and the README list.
 
 ### Licence
 

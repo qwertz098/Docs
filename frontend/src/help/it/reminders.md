@@ -1,6 +1,6 @@
 # Promemoria
 
-In [Impostazioni › Promemoria](/settings/reminders) scegli dove ti raggiungono i promemoria: e-mail, push sul telefono, Telegram, WhatsApp, ntfy, webhook. C'è anche un **calendario sottoscritto** per il telefono con tutte le scadenze aperte e i termini dei contratti.
+In [Impostazioni › Promemoria](/settings/reminders) scegli dove ti raggiungono i promemoria: e-mail, push sul telefono, Telegram, WhatsApp, ntfy, webhook. C'è anche un **calendario sottoscritto** per il telefono con tutte le scadenze aperte.
 
 - Telegram, WhatsApp, ntfy e i webhook passano da server di altri; per questo lì i messaggi sono **brevi** per impostazione predefinita (senza titolo, importo o nomi).
 - Chi riceve un promemoria è indicato nel campo **A** (vedi sotto); ognuno lo riceve sui propri canali, nella lingua in cui usa Docs (scelta in Impostazioni › Generale; fino ad allora la lingua dell'installazione, `DOCS_LANGUAGE`).
@@ -13,12 +13,12 @@ Su ogni documento, **Ricorda** imposta un promemoria per un giorno: con un breve
 
 ## A: chi riceve un promemoria
 
-Il campo **A** esiste per i promemoria su un documento, per il passo «Ricorda» dei flussi di lavoro e per le scadenze dei contratti.
+Il campo **A** esiste per i promemoria su un documento e per il passo «Ricorda» dei flussi di lavoro.
 
 - **Persone:** tu e le persone con cui condividi uno spazio (amministratori: tutti).
 - **Uno spazio:** *tutti con diritto di lettura* oppure *solo chi può scrivere*.
 - **Un gruppo:** i suoi membri.
 - **Lo spazio del documento** (flussi di lavoro): le persone dello spazio in cui si trova il documento.
-- Vuoto: chi l'ha creato. I flussi forniti con Docs e le scadenze dei contratti senza destinatari vanno, come prima, a tutti quelli che possono scrivere nello spazio.
+- Vuoto: chi l'ha creato. I flussi forniti con Docs vanno, come prima, a tutti quelli che possono scrivere nello spazio.
 
 Docs stabilisce i destinatari al momento dell'invio: chi nel frattempo ha lasciato un gruppo o uno spazio non riceve nulla, chi si è aggiunto lo riceve. Chi è indicato due volte (direttamente e tramite un gruppo) lo riceve una volta sola. Del documento vengono informate solo le persone che possono leggerlo; una persona senza diritto di lettura viene rifiutata già al salvataggio. Per ricordare ad altri serve il diritto di scrittura nello spazio del documento; per sé stessi basta quello di lettura. Gli agenti propongono soltanto i promemoria.

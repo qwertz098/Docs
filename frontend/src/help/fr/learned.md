@@ -14,9 +14,9 @@ Sur la carte de la pile, *Pourquoi ces suggestions ?* indique pour chaque sugges
 
 Les façons d'écrire les destinataires sur les lettres, apprises lors des attributions dans la [boîte commune](/help/scan) : combien de fois attribuées ou renvoyées, et si la façon décide seule (après deux attributions identiques). Les administrateurs les voient toutes en plus.
 
-## Correspondances de colonnes CSV
+## Catégories de coût des objets
 
-Les colonnes de l'export CSV de chaque compte ([Comptes](/help/accounts)). Après suppression, le prochain import redemande.
+Les mots par lesquels chaque catégorie de coût d'un [objet](/help/objects) est reconnue dans cet espace, appris des coûts confirmés par des personnes (par exemple le nom du fournisseur et « mètres cubes » pour l'eau). **×** supprime une entrée : elle n'apprend plus des coûts dont elle avait appris jusque-là ; **Réinitialiser** le fait pour toutes les catégories de l'espace.
 
 ## Règles de classement
 

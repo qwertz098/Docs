@@ -5,7 +5,7 @@ Docs è un'app web (PWA): aprila nel browser e scegli **Aggiungi a schermata Hom
 - **A casa:** apri l'indirizzo nella rete di casa e installa; le scansioni fatte fuori aspettano sul telefono.
 - **Fuori casa** con una VPN, o tramite Authelia quando l'app è su internet: l'app completa ovunque.
 - **App di invio:** il tuo link di invio come app a sé – solo scansionare e inviare.
-- Sul telefono: in basso Pila, Documenti, Scansiona, Attività e **Altro** (contratti e conti, impostazioni, aiuto, **Carica file** e le scansioni in attesa, se ce ne sono).
+- Sul telefono: in basso Pila, Documenti, Scansiona, Attività e **Altro** (oggetti, impostazioni, aiuto, **Carica file** e le scansioni in attesa, se ce ne sono).
 - **Scansioni in attesa:** quelle che non hanno ancora raggiunto Docs sono elencate con il motivo in [Scansiona](/scan); il loro numero compare su Scansiona nella barra. Per ciascuna: riprova, salva come PDF o elimina.
 
 ## Sul server

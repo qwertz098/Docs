@@ -15,3 +15,7 @@ Il Docs proprio dell’app desktop non porta modelli di IA: si sceglie tra i for
 Con l’[app desktop](/help/desktop) nella modalità *Solo questo computer*, gli strumenti di IA locali raggiungono Docs tramite MCP su `http://127.0.0.1:<porta>/mcp` con una chiave. L’app mostra indirizzo, chiave e impostazioni pronte per Claude Code (`claude mcp add …`), Claude Desktop e altri client MCP in *Questo computer › Collegare strumenti di IA*; **Rinnova token** esclude la vecchia chiave. Questa chiave vale **solo per gli strumenti di IA (MCP)**: eliminare, spostare e altre modifiche diventano proposte che confermi in Docs; non apre nient’altro di Docs (l’app ha una propria chiave per la finestra e i caricamenti). Custodiscila come una password.
 
 Gli agenti del tuo abbonamento (Claude Code, Codex, OpenCode) in questa modalità girano dentro Docs e richiedono **Node.js** sul computer; l’app non lo include. Se manca, [Impostazioni › IA](/settings/ai) lo segnala – installalo da [nodejs.org](https://nodejs.org/).
+
+## Tutto tramite API e MCP
+
+Ogni funzione di Docs è raggiungibile tramite l'API (REST, `/api/v1`, descritta in `/docs`) e tramite MCP (`/mcp`), con gli stessi permessi dell'app. Gli strumenti di IA agiscono come la persona per cui lavorano; eliminare e le modifiche che riguardano permessi o altre persone restano proposte. Solo poche rotte non possono essere funzioni a sé (l'accesso con il cookie del browser, download e caricamenti di file come flusso, la porta di consegna); il README le elenca.

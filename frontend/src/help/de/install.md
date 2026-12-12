@@ -5,7 +5,7 @@ Docs ist eine Web-App (PWA): im Browser öffnen und **Zum Startbildschirm** wäh
 - **Zuhause:** die Adresse im Heimnetz öffnen und installieren; Scans unterwegs warten auf dem Telefon.
 - **Unterwegs** mit VPN, oder über Authelia, wenn die App im Internet steht: volle App überall.
 - **Einwurf-App:** dein Einwurf-Link als eigene App – nur scannen und senden.
-- Am Telefon: unten Stapel, Dokumente, Scannen, Aufgaben und **Mehr** (Verträge & Konten, Einstellungen, Hilfe, **Dateien hochladen** und die wartenden Scans, wenn es welche gibt).
+- Am Telefon: unten Stapel, Dokumente, Scannen, Aufgaben und **Mehr** (Objekte, Einstellungen, Hilfe, **Dateien hochladen** und die wartenden Scans, wenn es welche gibt).
 - **Wartende Scans:** Scans, die Docs noch nicht erreicht haben, stehen mit Grund unter [Scannen](/scan); ihre Zahl steht in der Leiste an Scannen. Jeden einzeln erneut senden, als PDF sichern oder löschen.
 
 ## Auf dem Server
