@@ -24,6 +24,9 @@ COPY --from=web /web /src/frontend
 COPY scripts ./scripts
 COPY backend/requirements.txt ./backend/requirements.txt
 COPY THIRD_PARTY_NOTICES ./
+# the desktop app's part of THIRD_PARTY_NOTICES (no Rust toolchain needed here)
+COPY desktop/third-party.json ./desktop/third-party.json
+COPY desktop/scripts/build_server.py ./desktop/scripts/build_server.py
 RUN /opt/venv/bin/python scripts/check_licenses.py /opt/venv/bin/python \
  && /opt/venv/bin/python scripts/third_party_notices.py --check --python /opt/venv/bin/python \
  && touch /licences-checked
