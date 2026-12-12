@@ -1100,8 +1100,8 @@ Decisions and ideas: [`docs/decisions.md`](docs/decisions.md), [`docs/ideas.md`]
   bundled. They are built on Ubuntu 26.04 LTS (hosted runners `ubuntu-26.04` and `ubuntu-26.04-arm`) and need
   **Ubuntu 26.04 or a distribution with at least glibc 2.43 and WebKitGTK 2.52 (API 4.1)**; Debian 12/13 and Ubuntu
   22.04/24.04 are too old. Every download of the build is pinned (actions by commit, Rust 1.100.1,
-  python-build-standalone 20261211 with CPython 3.15.3, the Tesseract installer and tessdata 4.1.0 with SHA-256),
-  always to the newest release. The
+  python-build-standalone 20261211 with CPython 3.15.3 – the `install_only_stripped` archives, without debug symbols –,
+  the Tesseract installer and tessdata 4.1.0 with SHA-256), always to the newest release. The
   installers are not signed yet: Windows SmartScreen asks
   once (*More info › Run anyway*); on macOS open the app the first time with right-click › *Open* (or *System Settings
   › Privacy & Security › Open anyway*). Signing needs a code-signing certificate and an Apple developer account (slots

@@ -161,6 +161,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - Owner, 2026-12-12 („26.04“): the Linux packages are built on Ubuntu 26.04 LTS (hosted runners `ubuntu-26.04`,
   `ubuntu-26.04-arm`) and need Ubuntu 26.04 or a distribution with at least glibc 2.43 and WebKitGTK 2.52 (Debian
   12/13 and Ubuntu 22.04/24.04 no longer).
+- Owner, 2026-12-12 („Python kleiner“): the bundled Python is python-build-standalone's `install_only_stripped` (the
+  same files without debug symbols, Windows without `.pdb`): the Linux x64 server bundle shrinks from 477 MB to 327 MB
+  (xz-compressed 91 to 71 MB); the licence audit finds the same libraries.
 - Fourth review: the own Docs gets the app's socket (Unix) and must prove it knows the token before it gets anything;
   data folder 0700 and umask 077; a lock file ends a Docs left over from a crash. AI tools get their own token, valid
   only for `/mcp` (changes become proposals). Only Docs itself refuses a file (413/415/422); unreadable files are

@@ -43,7 +43,9 @@ concurrency:
 env:
   PYTHON_SERIES: '3.15'
   RUST_TOOLCHAIN: '1.100.1'
-  # python-build-standalone: release and CPython version; the SHA-256 per archive is in the build matrix
+  # python-build-standalone: release and CPython version, the "install_only_stripped" archives (owner 2026-12-12:
+  # „Python kleiner“ – the same files without debug symbols, Windows without .pdb); the SHA-256 per archive is in the
+  # build matrix, checked against upstream's SHA256SUMS of the release
   PBS_RELEASE: '20261211'
   PBS_PYTHON: '3.15.3'
   # Tesseract for Windows (UB Mannheim build) and tessdata_fast 4.1.0 (the same pins as backend/app/tessdata.py)
@@ -105,7 +107,7 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis
-            pbs_sha256: 4566af6eac19d795c01edaec471969b99bf765ea7a25c15927c859ea62d9ee04
+            pbs_sha256: d6205403f8dff62c5351d99dc6dbd799e5a12032d8e7c93ab25f9e1b267f93c4
           # Linux on Ubuntu 26.04 LTS (owner 2026-12-12: „26.04“): the packages are linked against its glibc 2.43 and
           # WebKitGTK 2.52 (API 4.1) and need at least these – Ubuntu 26.04 or a distribution as new; Debian 12/13
           # and Ubuntu 22.04/24.04 are no longer covered. The hosted runners ubuntu-26.04 / ubuntu-26.04-arm exist
@@ -114,22 +116,22 @@ jobs:
             os: ubuntu-26.04
             target: x86_64-unknown-linux-gnu
             bundles: deb,rpm
-            pbs_sha256: 26f40486b03841eb86fe056e5e8d264b6f54d9ce7f6159dd50f81e37b5a7684d
+            pbs_sha256: 9df18f1211e53504f276e17c4f5a4d833ab1a7d18dc33ca61d26cdfeb8d1ded1
           - name: linux-arm64
             os: ubuntu-26.04-arm
             target: aarch64-unknown-linux-gnu
             bundles: deb,rpm
-            pbs_sha256: 786cb313810cb278545221609c69a71f199291d39e3ffa34101d6d739fb9ac31
+            pbs_sha256: a2d8699488b6f03face872573a678039f2cf71c87261fe22cbeba82fecf72f27
           - name: macos-arm64
             os: macos-26
             target: aarch64-apple-darwin
             bundles: app,dmg
-            pbs_sha256: 6481800a99099ac2ec9fb995eb5ac4e44fd978d810219dfcce38a44e1cf20927
+            pbs_sha256: de308fcaed7217c60ca3c0c4cf8afc1f77c07fc929432100beb77b28b33d0a1b
           - name: macos-x64
             os: macos-26-intel
             target: x86_64-apple-darwin
             bundles: app,dmg
-            pbs_sha256: 8605476470d3fedd34330aa4f4180aed2a4202357148b50feb7827382e574c1f
+            pbs_sha256: e179ebf3a1bcf9a3a127172c1a38921932855be6100565b14b635d38aa822fd5
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env:
@@ -161,7 +163,7 @@ jobs:
         id: pbs
         shell: bash
         run: |
-          echo "url=https://github.com/astral-sh/python-build-standalone/releases/download/${PBS_RELEASE}/cpython-${PBS_PYTHON}+${PBS_RELEASE}-${TARGET}-install_only.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "url=https://github.com/astral-sh/python-build-standalone/releases/download/${PBS_RELEASE}/cpython-${PBS_PYTHON}+${PBS_RELEASE}-${TARGET}-install_only_stripped.tar.gz" >> "$GITHUB_OUTPUT"
       - name: Tesseract for Windows (deu, eng; pinned)
         if: runner.os == 'Windows'
         shell: bash

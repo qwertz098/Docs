@@ -2,7 +2,7 @@
 """Builds the Docs server the desktop app starts for "only this computer" (desktop/src-tauri/server, shipped as a
 resource of the app and updated with it):
 
-    server/python/      a relocatable CPython (python-build-standalone, install_only) with the backend's packages
+    server/python/      a relocatable CPython (python-build-standalone, install_only_stripped) with the backend's packages
     server/app/         backend/app
     server/skills/docs/ the agent skill (skills/docs), served over MCP and REST (backend/app/skill.py)
     server/web/         the built web app (frontend/dist)
@@ -20,7 +20,9 @@ itself and is GPL (GNU readline, gdbm). Which libraries are inside is read from 
 the extension modules left after pruning and the modules built into the interpreter are mapped to their libraries
 (MODULE_COMPONENTS); a shared library in the distribution that is not known fails the build. Tesseract for Windows is a
 separate program; every DLL it needs must be in TESSERACT_DLLS with its licence, an unknown one fails the build.
-Downloads are pinned: the archive's SHA-256 is checked (--python-sha256) before anything is extracted."""
+Downloads are pinned: the archive's SHA-256 is checked (--python-sha256) before anything is extracted. The
+install_only_stripped archives (owner 2026-12-12: „Python kleiner“) hold the same files as install_only, without debug
+symbols (Windows: without the .pdb files), so pruning and the audit are the same."""
 import argparse
 import hashlib
 import json
@@ -279,7 +281,7 @@ def copy_tesseract(src: Path, out: Path) -> list[dict]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--python-archive", help="python-build-standalone *-install_only.tar.gz (URL or file)")
+    ap.add_argument("--python-archive", help="python-build-standalone *-install_only_stripped.tar.gz (URL or file)")
     ap.add_argument("--python-sha256", help="SHA-256 the archive must have (pinned in the workflow)")
     ap.add_argument("--pip-platform", help="wheel platform tag when the target architecture differs from this machine")
     ap.add_argument("--python-version", help="with --pip-platform: e.g. 315 (default: the bundled Python's)")
@@ -333,7 +335,7 @@ def main() -> None:
                        check=False)
     meta["requirements"] = (ROOT / "backend" / "requirements.txt").read_text()
     (out / "BUNDLE.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False) + "\n")
-    size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
+    size = sum(f.lstat().st_size for f in out.rglob("*") if f.is_file() and not f.is_symlink())  # a link counts once
     log(f"done: {out} ({size / 1e6:.0f} MB); removed modules: {', '.join(removed) or 'none'}")
 
 
