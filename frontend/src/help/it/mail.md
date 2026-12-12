@@ -23,7 +23,7 @@ Caselle di posta, cartelle cloud, webhook, ntfy e importazioni raggiungono gli i
 
 In [Impostazioni › Fonti](/settings/sources) ogni persona tiene due elenchi (gli amministratori possono modificare quelli di tutti):
 
-- **Indirizzi mail propri** – gli indirizzi da cui scrivi (per esempio `anna@gmx.de`, `anna.schmidt@gmail.com`). Ognuno appartiene a una sola persona; Docs rifiuta un indirizzo che è già di qualcun altro. Dicono a Docs chi inoltra una mail.
+- **Indirizzi mail propri** – gli indirizzi da cui scrivi (per esempio `anna@gmx.de`, `anna.schmidt@gmail.com`). Ognuno appartiene a una sola persona. Uno nuovo vale solo quando è confermato: Docs gli invia un link (se l'invio di mail è configurato – aprilo con l'accesso effettuato), altrimenti lo conferma un amministratore. L'indirizzo mail del tuo account è sempre tuo. Fino ad allora appare come *non ancora confermato*; Docs non dice mai di chi è un indirizzo. Dicono a Docs chi inoltra una mail.
 - **Mittenti consentiti** – altri le cui mail possono arrivare per te, come `rechnung@stadtwerke.de` o un intero dominio `@stadtwerke.de`. Più persone possono indicare lo stesso mittente.
 
 ## Indirizzo della posta comune
@@ -37,8 +37,12 @@ Quando inoltri una mail da uno dei **tuoi indirizzi propri**, scrivi `@nome` e `
 - Oggetto `Fwd: Stromrechnung @kristian #steuer` – va nello spazio di Kristian con l'etichetta *Steuer*.
 - `@haushalt` – nell'entità Casa; `#auto #versicherung` – due etichette.
 
-`@nome` è un nome utente, un nome o un'entità (i piccoli errori di battitura sono perdonati) e vale solo per uno spazio in cui puoi **scrivere** (il tuo, un'entità in cui scrivi o uno spazio personale che qualcuno ha aperto a te o al tuo gruppo). Poco chiaro, sconosciuto o non consentito: la mail aspetta nella posta comune (senza di essa viene rifiutata) – non arriva mai alla persona sbagliata. I segni di altri mittenti vengono ignorati. Docs toglie i segni dal titolo e dalla nota. Funzionano a ogni indirizzo, anche in una semplice casella letta via IMAP (lì un `@nome` rifiutato lascia la mail nello spazio della casella).
+`@nome` è un nome utente, un nome o un'entità (i piccoli errori di battitura sono perdonati) e vale solo per uno spazio in cui puoi **scrivere** (il tuo, un'entità in cui scrivi o uno spazio personale che qualcuno ha aperto a te o al tuo gruppo). Poco chiaro, sconosciuto o non consentito: il `@nome` non decide nulla – la mail va alla persona dell'indirizzo, con una nota sul documento; solo una mail inviata all'indirizzo della posta comune aspetta lì. Non arriva mai alla persona sbagliata. I segni di altri mittenti vengono ignorati. Docs toglie i segni dal titolo e dalla nota. Funzionano a ogni indirizzo, anche in una semplice casella letta via IMAP (lì un `@nome` rifiutato lascia la mail nello spazio della casella).
 
 - **GMX / WEB.DE:** *Weiterleiten*, aggiungi `@nome #etichetta` alla fine dell'oggetto e invia al tuo indirizzo Docs.
 - **Gmail:** *Inoltra*, scrivi `@nome #etichetta` nella prima riga sopra «---------- Forwarded message ---------».
 - **Outlook / Apple Mail / Thunderbird:** allo stesso modo – nell'oggetto o nella prima riga.
+
+## Indirizzo personale segreto
+
+Gli indirizzi del mittente si possono falsificare: una mail non prova chi l'ha inviata. In [Impostazioni › Fonti](/settings/sources) puoi creare un **indirizzo personale segreto** come `anna.k7x2m9q4@docs.example.com` che conosci solo tu, e inoltrare a esso come al tuo indirizzo normale. Con **Considerare @nome e #tag solo nelle mail a questo indirizzo** i tuoi segni valgono solo lì; una mail falsificata al tuo indirizzo normale non può assegnare nulla. **Rinnova** ne crea uno nuovo; il vecchio smette di funzionare.

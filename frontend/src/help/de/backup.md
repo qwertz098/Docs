@@ -40,3 +40,7 @@ Vor jeder Sicherung liest Docs jedes Original neu und vergleicht es mit der Prü
 - **In der App:** „Wiederherstellen“ neben einem Satz holt jedes Dokument zurück, das hier fehlt – mit denselben IDs, Schlagworten, Text und Papierkorb-Stand. Nichts wird überschrieben oder gelöscht.
 - **Ganz auf einen Stand zurück** (alles ersetzen): Docs stoppen, Daten-Volume leeren, dann `docker compose run --rm docs python -m app.backup restore /backups/<satz>`. Mit SQLite wird die Datenbankkopie genommen, mit PostgreSQL wird aus `docs.json` neu aufgebaut. Bei einem differenziellen Satz den differenziellen nennen; die Vollsicherung muss daneben liegen.
 - **Woanders hin:** `docs.json` und `SPEC.md` beschreiben alles, was ein anderes Programm (oder eine KI) zum Übernehmen braucht.
+
+## Was ein Satz noch enthält
+
+Neben den Dokumenten enthält ein Satz, was Docs gelernt hat ([Einstellungen › Gelerntes](/settings/learned): Vorschlagswörter je Bereich, Empfänger des gemeinsamen Eingangs, CSV-Spaltenzuordnungen), und die Mail-Listen – nach einer Wiederherstellung arbeiten Vorschläge und gemeinsamer Eingang wie vorher. Anmeldungen, Agent- und Geräteschlüssel, Einwurf-Links, Kalender-Feeds und geheime Mail-Adressen werden nie gültig wiederhergestellt: alle melden sich neu an und erzeugen neue Links. Aus `docs.json` neu aufgebaut (PostgreSQL), kommen Personen ohne Passwort zurück – neu setzen (`DOCS_ADMIN_PASSWORD` für die erste Administration, dann *Passwort zurücksetzen*); Konten kommen mit ihrer CSV-Zuordnung, aber ohne Buchungen – die Kontoauszüge erneut einlesen.

@@ -40,3 +40,7 @@ Before every backup Docs reads every original again and compares it with the che
 - **In the app:** "Restore" next to a set brings back every document that is missing here – same ids, tags, text and trash state. Nothing is overwritten or removed.
 - **Back to a state completely** (replace everything): stop Docs, empty the data volume, then `docker compose run --rm docs python -m app.backup restore /backups/<set>`. With SQLite the database copy is used; with PostgreSQL everything is rebuilt from `docs.json`. For a differential set name the differential set; its full set must lie next to it.
 - **Somewhere else:** `docs.json` and `SPEC.md` describe everything another program (or an AI) needs to take the documents over.
+
+## What else a set holds
+
+Besides the documents a set holds what Docs learned ([Settings › Learned](/settings/learned): suggestion words per space, shared-inbox recipients, CSV column mappings) and the mail-in lists, so suggestions and the shared inbox work as before after a restore. Sign-ins, agent and device tokens, intake links, calendar feeds and secret mail-in addresses are never restored as valid: everyone signs in again and makes new links. Rebuilt from `docs.json` (PostgreSQL), people come back without passwords – set them again (`DOCS_ADMIN_PASSWORD` for the first administrator, then *Reset password*); accounts come back with their CSV mapping but without bookings – import the statements again.

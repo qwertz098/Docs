@@ -32,3 +32,5 @@ Los grupos facilitan organizar los accesos cuando hay muchas personas: en [Ajust
 
 - Un **espacio personal** solo lo abre a un grupo su propietario: [Ajustes › General](/settings) › el espacio › *Compartir con un grupo*.
 - **Servicio de inicio de sesión delante:** con `DOCS_AUTH_PROXY=external` (por ejemplo Authentik) un grupo puede *tomar sus miembros del servicio de inicio de sesión*: quien esté allí en el grupo del mismo nombre es miembro en Docs, comprobado en cada inicio de sesión. Con `authelia`, Docs manda y escribe los nombres de los grupos en el archivo de usuarios de Authelia (utilizables en sus reglas de acceso).
+- **Los derechos terminan al instante:** quitar a una persona de un grupo, un grupo de un espacio o un miembro de un espacio surte efecto de inmediato; *Deshacer* devuelve el derecho.
+- **Límite con un servicio de inicio de sesión delante:** tras *Cerrar sesión en todas partes* o un restablecimiento de contraseña, Docs rechaza las sesiones del servicio que ya vio. Una sesión que Docs nunca vio (iniciada en el servicio, Docs aún no abierto) sigue siendo válida hasta que caduca en el servicio (Authelia: `session.expiration` e `inactivity`).

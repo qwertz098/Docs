@@ -32,3 +32,5 @@ I gruppi rendono più semplice organizzare gli accessi quando le persone sono ta
 
 - Uno **spazio personale** lo apre a un gruppo solo il suo proprietario: [Impostazioni › Generale](/settings) › lo spazio › *Condividi con un gruppo*.
 - **Servizio di accesso davanti:** con `DOCS_AUTH_PROXY=external` (per esempio Authentik) un gruppo può *prendere i membri dal servizio di accesso*: chi è lì nel gruppo con lo stesso nome è membro in Docs, verificato a ogni accesso. Con `authelia` fa fede Docs, che scrive i nomi dei gruppi nel file utenti di Authelia (utilizzabili nelle sue regole di accesso).
+- **I diritti finiscono subito:** togliere una persona da un gruppo, un gruppo da uno spazio o un membro da uno spazio ha effetto immediato; *Annulla* restituisce il diritto.
+- **Limite con un servizio di accesso davanti:** dopo *Esci ovunque* o un ripristino della password Docs rifiuta le sessioni del servizio che ha già visto. Una sessione che Docs non ha mai visto (accesso fatto al servizio, Docs non ancora aperto) resta valida finché non scade presso il servizio (Authelia: `session.expiration` e `inactivity`).

@@ -27,3 +27,7 @@ Chaque banque écrit son CSV différemment. Docs reconnaît les formats courants
 ## Pays et année fiscale
 
 Sous [Réglages](/settings) › Pays, vous indiquez où vous déclarez vos impôts (sans réglage, Docs le déduit de votre langue). Les vues « Impôts année dernière » et « Impôts cette année » suivent son **année fiscale** : Royaume-Uni à partir du 6 avril, Australie à partir du 1er juillet, Nouvelle-Zélande, Inde et Hong Kong à partir du 1er avril, Afrique du Sud à partir du 1er mars, partout ailleurs l’année civile.
+
+## Séparateur décimal et format de date
+
+Docs lit le séparateur décimal et le format de date dans les données, même pour une mise en page inconnue, et les renseigne. Un montant doit correspondre au séparateur décimal : l'autre signe ne peut que grouper les milliers par trois (`1.044,70` avec une virgule décimale, `1,044.70` avec un point décimal) ; tout le reste est refusé, si bien qu'un mauvais réglage n'enregistre jamais un mauvais montant. Les valeurs lisibles de deux façons (`1.044` seul) et les dates qui correspondent à deux formats (`01/02/2026`) sont signalées dans l'aperçu, et l'import attend que vous confirmiez le séparateur décimal ou le format de date ; un modèle de pays les tranche.

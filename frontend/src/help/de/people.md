@@ -32,3 +32,5 @@ Gruppen machen Zugriffe bei vielen Personen leichter zu organisieren: Unter [Ein
 
 - Einen **persönlichen Bereich** gibt nur sein Eigentümer für eine Gruppe frei: [Einstellungen › Allgemein](/settings) › der Bereich › *Für eine Gruppe freigeben*.
 - **Anmeldedienst davor:** Mit `DOCS_AUTH_PROXY=external` (z. B. Authentik) kann eine Gruppe *Mitglieder vom Anmeldedienst übernehmen*: wer dort in der gleichnamigen Gruppe ist, ist in Docs Mitglied, geprüft bei jeder Anmeldung. Mit `authelia` ist Docs maßgeblich und schreibt die Gruppennamen in Authelias Benutzerdatei (nutzbar in Authelias Zugriffsregeln).
+- **Rechte enden sofort:** eine Person aus einer Gruppe, eine Gruppe aus einem Bereich oder ein Mitglied aus einem Bereich zu nehmen wirkt sofort; *Rückgängig* gibt das Recht zurück.
+- **Grenze mit Anmeldedienst davor:** Nach *Überall abmelden* oder einem Zurücksetzen des Passworts lehnt Docs die Sitzungen des Dienstes ab, die es schon gesehen hat. Eine Sitzung, die Docs nie gesehen hat (beim Dienst angemeldet, Docs noch nicht geöffnet), bleibt gültig, bis sie beim Dienst abläuft (Authelia: `session.expiration` und `inactivity`).
