@@ -73,8 +73,12 @@ impl Spool {
         }
     }
 
-    pub fn done(&self, path: &Path) {
-        let _ = fs::remove_file(path);
+    /// Docs has it: out of the queue (Err: it stays, the worker remembers it was sent).
+    pub fn done(&self, path: &Path) -> io::Result<()> {
+        match fs::remove_file(path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
     }
 
     /// A refused file is kept for a look: <refused folder>/<original name>.
@@ -104,7 +108,7 @@ mod tests {
         assert_eq!(q.pending(), vec![a.clone(), b.clone()]);
         assert_eq!(Spool::original_name(&a), "Brief 1.pdf");
         assert_eq!(Spool::original_name(&b), "scan-2.pdf");
-        q.done(&a);
+        q.done(&a).unwrap();
         let r = q.refuse(&b, &dir.join("refused")).unwrap();
         assert_eq!(r, dir.join("refused").join("scan-2.pdf"));
         assert!(q.pending().is_empty());
