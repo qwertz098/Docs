@@ -9,9 +9,9 @@ stehen in `decisions.md`.
 
 | Idee | Stand | Notiz |
 |---|---|---|
-| Stapel als Kartenstapel, Vorschläge übernehmen, Tasten und Wischen | gebaut | Z/Strg+Z rückgängig |
+| Stapel als Kartenstapel, Vorschläge übernehmen, drei Knöpfe und Tasten | gebaut | Z/Strg+Z rückgängig; Wischen und Animation am 2026-12-12 entfernt |
 | Angaben direkt auf der Stapelkarte bearbeiten | gebaut | |
-| Telefon-Ansicht: Dokument füllt die Karte, Angaben schweben durchscheinend darüber | gebaut | auch in schmalen Fenstern |
+| Telefon-Ansicht: fester Bildschirm ohne Scrollen, Seite oben, eine Zeile Angaben, eine Zeile Schlagworte, drei Knöpfe; alles Weitere im Blatt | gebaut | auch in schmalen Fenstern; ersetzt die durchscheinenden Angaben (2026-12-12) |
 | Scannen mit Entzerrung, Live-Kamera, Warteschlange ohne Netz | gebaut | |
 | Einwurf-Link und Einwurf-App (nur scannen und senden) | gebaut | |
 | Ohne Verbindung zu Docs (VPN aus): Hinweis und Scannen über den Einwurf | gebaut | |

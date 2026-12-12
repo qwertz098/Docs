@@ -52,9 +52,22 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 ### Filing and finding
 
 - **Stack:** suggestions for title, date, amount, due date, correspondent, type and tags, each "found in the text" or
-  "please check"; filing takes only sure values; editable on the card; keys (→/↵ file, ← later, Del trash, Z undo,
-  1–9 tags), swipe on the phone; on narrow screens the details float over the document. "Why these suggestions?"
-  names the rule, the name or the learned words, with a link to the entry.
+  "please check"; filing takes only sure values; editable on the card. "Why these suggestions?" names the rule, the
+  name or the learned words, with a link to the entry. Operated with three large buttons – File, Later, Trash – and
+  keys (→/↵ file, ← later, Del trash, Z undo, 1–9 tags); no swiping and no animation anywhere (owner, 2026-12-12: „Die
+  Animation ist das Problem.“). The next document is shown at once (fetched ahead with its page picture at the width
+  the screen needs), the server call runs behind it with Undo in the message and puts the document back if it fails;
+  a double tap decides once; the buttons never move. On the phone the stack is a fixed screen that never scrolls or
+  bounces (also in landscape and as installed app with safe areas): the page, one line of values, one line of tags,
+  the buttons; everything else in a sheet. A short hint on first use.
+- **Tags, the same everywhere:** a tag's name does nothing when tapped; × (44 px on touch screens) removes it with
+  Undo, the field or "+ Tag" adds one; long names end in "…" instead of wrapping out of the chip.
+- **Phone:** content and the batch bar stay clear of the scan button in the bottom bar, messages never cover the
+  stack's buttons, no sideways scrolling (a long tag widened the document page), tick boxes and other targets 44 px,
+  a pressed state on everything one taps, no double-tap zoom on controls; the bars include the installed app's safe
+  areas. Checked by touch in `e2e/phone.e2e.mjs`.
+- **Page pictures one at a time:** PDFium is not thread-safe; two page pictures rendered at once (the stack fetching
+  ahead, a document's pages loading side by side) crashed the server process when no sandbox is set up.
 - **Learned, visible and correctable:** Settings › Learned lists per space the words tags, correspondents and document
   types are recognised by (documents, uses, last use, corrections), shared-inbox recipient variants and the cost
   categories of objects; every entry deletable, every section resettable, with undo. Learned words never cross spaces.

@@ -4,7 +4,7 @@ Document management for paper and files – for one person on a laptop, a househ
 the **2K Werkbank** suite, and fine on its own as a replacement for Paperless-ngx or Papra.
 
 Everything new lands on the **stack**: Docs reads the text, suggests title, date, amount, due date, correspondent, type
-and tags – and says why – and you file it with one key or swipe. You find things by **search, tags and views** – there
+and tags – and says why – and you file it with one tap or key. You find things by **search, tags and views** – there
 are no folders. Originals are never changed or re-encoded; every change is in a hash-chained log.
 
 ![The stack on the desktop, with "Why these suggestions?" open](docs/screenshots/stack.png)
@@ -46,9 +46,11 @@ anywhere, and imports from Paperless-ngx and Papra. Forwarding a mail with `@nam
 that person or entity (only from your own confirmed address, only where you may write).
 
 **File** – suggestions say whether they were found in the text or need a check, and *Why these suggestions?* names the
-matching rule, the name in the text or the learned words. Tap to take, tap again or ✎ to edit. → file, ← later, Del
-trash, Z undo; on the phone swipe right to file, left for later. There the document fills the card and the details
-float over it.
+matching rule, the name in the text or the learned words. Tap to take, tap again or ✎ to edit. Three large buttons
+File, Later, Trash (keys → ← Del, Z undo); the next document is there at once, fetched ahead with its page picture,
+while the server call runs behind it with Undo in the message. No swiping, no animation: on the phone the stack is a
+fixed screen that never scrolls – the page on top, one line of values, one line of tags (× removes, + adds), the
+buttons; everything else in a sheet.
 
 **Many documents at once** – tick documents in the list (Shift for a range, or every match of the current filter) and
 change them together: tags, type, correspondent, object, move, keep the paper longer, read again, delete. Docs first
@@ -1034,6 +1036,7 @@ NODE_PATH=$(npm root -g) node e2e/share.e2e.mjs    # Android sharing end to end 
 NODE_PATH=$(npm root -g) node e2e/objects.e2e.mjs  # objects, bank files as tables, payment code (same setup)
 NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 320 px, share dialog, back button
 NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, preview, run, undo, phone, workflow, agent proposal (AI_TOKEN)
+NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fixed screen, buttons, speed (CPU 4×, slow 4G), tags, 44 px
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```
