@@ -20,6 +20,7 @@ import io
 import re
 import shutil
 import subprocess
+import threading
 import zipfile
 from contextvars import ContextVar
 from pathlib import Path
@@ -66,15 +67,42 @@ def status() -> dict:
 
 # --- page images ---------------------------------------------------------------------------------
 
+# PDFium is not thread-safe: two pages rendered at once (a phone fetching the next documents' pictures ahead, a
+# document's pages loading side by side) crashed the whole server process. Every PDFium call holds this lock; a
+# document is closed before the lock is let go, so no finaliser touches PDFium outside it.
+_PDFIUM = threading.Lock()
+
+
+def _pdf_render(pdf: bytes, index: int, scale: float | None = None, width: int | None = None):
+    """One page as a PIL image, at `scale` or at `width` pixels (at most 4× the page size); ValueError: no such page."""
+    import pypdfium2 as pdfium
+    with _PDFIUM:
+        doc = pdfium.PdfDocument(pdf)
+        try:
+            if not 0 <= index < len(doc):
+                raise ValueError("No such page.")
+            page = doc[index]
+            if scale is None:
+                scale = min(4.0, (width or 1200) / max(page.get_width(), 1))
+            img = page.render(scale=scale).to_pil()
+            page.close()
+            return img
+        finally:
+            doc.close()
+
+
 def page_count(pdf: bytes) -> int:
     import pypdfium2 as pdfium
-    return len(pdfium.PdfDocument(pdf))
+    with _PDFIUM:
+        doc = pdfium.PdfDocument(pdf)
+        try:
+            return len(doc)
+        finally:
+            doc.close()
 
 
 def render_page(pdf: bytes, index: int, scale: float = 2.0) -> bytes:
-    import pypdfium2 as pdfium
-    doc = pdfium.PdfDocument(pdf)
-    img = doc[index].render(scale=scale).to_pil().convert("RGB")
+    img = _pdf_render(pdf, index, scale=scale).convert("RGB")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
@@ -85,9 +113,7 @@ def thumbnail(data: bytes, content_type: str, width: int = 360) -> bytes | None:
     from PIL import Image, ImageOps
     try:
         if content_type == "application/pdf":
-            import pypdfium2 as pdfium
-            page = pdfium.PdfDocument(data)[0]
-            img = page.render(scale=width / max(page.get_width(), 1)).to_pil()
+            img = _pdf_render(data, 0, scale=None, width=width)
         elif content_type in IMAGE_TYPES:
             img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
         else:
@@ -105,12 +131,7 @@ def page_webp(data: bytes, content_type: str, n: int, w: int = 1200) -> bytes:
     """One page as a webp picture for display (PDFs and images). ValueError if there is no such page."""
     from PIL import Image, ImageOps
     if content_type == "application/pdf":
-        import pypdfium2 as pdfium
-        doc = pdfium.PdfDocument(data)
-        if not 1 <= n <= len(doc):
-            raise ValueError("No such page.")
-        page = doc[n - 1]
-        img = page.render(scale=min(4.0, max(200, min(w, 2400)) / max(page.get_width(), 1))).to_pil()
+        img = _pdf_render(data, n - 1, width=max(200, min(w, 2400)))
     elif content_type in IMAGE_TYPES and n == 1:
         img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
         img.thumbnail((min(w, 2400), min(w, 2400) * 2))
