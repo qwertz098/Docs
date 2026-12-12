@@ -525,6 +525,12 @@ def test_relay_drops_to_its_uid_and_starts_agents_as_theirs():
     and no way into the relay's socket folder or its configuration files."""
     import subprocess
     relay_uid, agent_uid = 65533, 65534
+    backend = str(Path(__file__).resolve().parents[1])
+    for uid in (relay_uid, agent_uid):  # fourth review: an interpreter (or checkout) other uids cannot read is no failure
+        probe = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {backend!r}); import app.agent_proc"],
+                               user=uid, group=uid, extra_groups=[], cwd="/", capture_output=True, timeout=60)
+        if probe.returncode != 0:
+            pytest.skip(f"the interpreter or the backend is not readable by uid {uid} here")
     base = Path(tempfile.mkdtemp(prefix="du", dir="/tmp"))
     os.chmod(base, 0o755)
     home, sockets = base / "agent", base / "run"
