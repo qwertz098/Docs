@@ -1,0 +1,17 @@
+{
+  "name": "docs-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Docs desktop app (Tauri): the Docs window, watched folder, Send to, scanner, tray",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon ../frontend/public/icon-512.png",
+    "licenses": "python3 ../scripts/desktop_licenses.py"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

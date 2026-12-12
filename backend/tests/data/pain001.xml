@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.09" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <CstmrCdtTrfInitn>
+    <GrpHdr>
+      <MsgId>ERP20261212093000A1B2C3</MsgId>
+      <CreDtTm>2026-12-12T09:30:00</CreDtTm>
+      <NbOfTxs>2</NbOfTxs>
+      <CtrlSum>98.70</CtrlSum>
+      <InitgPty><Nm>Kristian Muster</Nm></InitgPty>
+    </GrpHdr>
+    <PmtInf>
+      <PmtInfId>ERP20261212093000A1B2C3-1</PmtInfId>
+      <PmtMtd>TRF</PmtMtd>
+      <BtchBookg>true</BtchBookg>
+      <NbOfTxs>2</NbOfTxs>
+      <CtrlSum>98.70</CtrlSum>
+      <PmtTpInf><SvcLvl><Cd>SEPA</Cd></SvcLvl></PmtTpInf>
+      <ReqdExctnDt><Dt>2026-12-14</Dt></ReqdExctnDt>
+      <Dbtr><Nm>Kristian Muster</Nm></Dbtr>
+      <DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct>
+      <DbtrAgt><FinInstnId><BICFI>COBADEFFXXX</BICFI></FinInstnId></DbtrAgt>
+      <ChrgBr>SLEV</ChrgBr>
+      <CdtTrfTxInf>
+        <PmtId><EndToEndId>ERP-SW-4711</EndToEndId></PmtId>
+        <Amt><InstdAmt Ccy="EUR">88.20</InstdAmt></Amt>
+        <Cdtr><Nm>Stadtwerke Hannover AG</Nm></Cdtr>
+        <CdtrAcct><Id><IBAN>DE02120300000000202051</IBAN></Id></CdtrAcct>
+        <RmtInf><Ustrd>Rechnung SW-4711</Ustrd></RmtInf>
+      </CdtTrfTxInf>
+      <CdtTrfTxInf>
+        <PmtId><EndToEndId>ERP-K-1</EndToEndId></PmtId>
+        <Amt><InstdAmt Ccy="EUR">10.50</InstdAmt></Amt>
+        <Cdtr><Nm>Mueller + Soehne</Nm></Cdtr>
+        <CdtrAcct><Id><IBAN>DE75512108001245126199</IBAN></Id></CdtrAcct>
+        <RmtInf><Ustrd>Kaution</Ustrd></RmtInf>
+      </CdtTrfTxInf>
+    </PmtInf>
+  </CstmrCdtTrfInitn>
+</Document>

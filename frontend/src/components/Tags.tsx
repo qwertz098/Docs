@@ -1,0 +1,104 @@
+// Tag chips, suggestion chips, and the tag editor: a combobox (type to filter the pool, ↓/↑ to choose, Enter to add,
+// Esc to close), so it works with the keyboard and screen readers alike.
+import { useId, useMemo, useRef, useState } from 'react'
+import type { Tag } from '../api'
+import { groupTags, tagLabel } from '../lib/docs'
+import { t, tMaybe } from '../i18n'
+
+const SOURCE_MARK: Record<string, string> = { rule: '⚙', rules: '⚙', llm: '✦', ai: '✦', erp: 'ERP', mail: '✉', user: '' }
+
+export function SourceMark({ source }: { source?: string | null }) {
+  const mark = SOURCE_MARK[source ?? 'user'] ?? ''
+  if (!mark) return null
+  const label = tMaybe(`src_${source}`) ?? ''
+  return <span className={`src src-${source}`} title={label} aria-label={label}>{mark}</span>
+}
+
+export function TagChip({ tag, onRemove }: { tag: Tag & { source?: string | null }; onRemove?: () => void }) {
+  const label = tagLabel(tag)
+  return (
+    <span className={`chip ${tag.kind === 'status' ? 'status' : ''}`} style={{ ['--c' as string]: tag.color }}>
+      <i className="dot" />
+      {label}
+      <SourceMark source={tag.source} />
+      {onRemove && <button type="button" className="x" aria-label={t('removeTag', label)} title={t('remove')} onClick={onRemove}>×</button>}
+    </span>
+  )
+}
+
+export type TagSuggestion = { name: string; group?: string | null; existing: boolean; source: string }
+
+export function SuggestChip({ s, onTake, index }: { s: TagSuggestion; onTake: () => void; index?: number }) {
+  return (
+    <button type="button" className={`chip ghost ${s.existing ? '' : 'new'}`} onClick={onTake} title={s.existing ? t('fromPool') : t('newTag')}>
+      + {s.name}{!s.existing && <em>{t('new')}</em>}<SourceMark source={s.source} />{index && index < 10 ? <span className="key" aria-hidden="true">{index}</span> : null}
+    </button>
+  )
+}
+
+type PoolTag = Tag & { group?: string | null }
+type Option = { key: string; name: string; group?: string | null; color?: string; label: string; isNew?: boolean }
+
+/** Tag editor: chips of the document by group, typing completes from the pool, Enter adds (new tags in the group). */
+export function TagEditor({ tags, pool, onAdd, onRemove, disabled }: {
+  tags: (Tag & { source?: string | null; group?: string | null })[]; pool: PoolTag[]
+  onAdd: (name: string, group?: string | null) => void; onRemove: (name: string) => void; disabled?: boolean
+}) {
+  const id = useId()
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(-1)
+  const input = useRef<HTMLInputElement>(null)
+  const have = new Set(tags.map(x => x.name.toLowerCase()))
+  const groups = useMemo(() => groupTags(tags), [tags])
+  const needle = q.trim().toLowerCase()
+  const options: Option[] = pool.filter(p => !have.has(p.name.toLowerCase()) && (tagLabel(p).toLowerCase().includes(needle) || p.name.toLowerCase().includes(needle))).slice(0, 8)
+    .map(p => ({ key: p.id, name: p.name, group: p.group, color: p.color, label: tagLabel(p) }))
+  if (needle && !pool.some(p => p.name.toLowerCase() === needle)) options.push({ key: '+new', name: q.trim(), label: `+ „${q.trim()}“`, isNew: true })
+  const shown = open && options.length > 0
+  const add = (name: string, group?: string | null) => {
+    if (name.trim()) onAdd(name.trim(), group)
+    setQ(''); setActive(-1); input.current?.focus()
+  }
+  const pick = (o: Option) => add(o.name, o.group)
+  return (
+    <div className="tag-editor">
+      {groups.map(([g, list]) => (
+        <div key={g} className="tag-row">
+          <span className="group">{g}</span>
+          {list.map(x => <TagChip key={x.id} tag={x} onRemove={disabled ? undefined : () => onRemove(x.name)} />)}
+        </div>
+      ))}
+      {!disabled && <div className="tag-input">
+        <input ref={input} value={q} placeholder={t('addTag')} aria-label={t('addTag')}
+          role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={`${id}-list`}
+          aria-activedescendant={shown && active >= 0 ? `${id}-o${active}` : undefined}
+          onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onChange={e => { setQ(e.target.value); setOpen(true); setActive(-1) }}
+          onKeyDown={e => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive(a => Math.min(options.length - 1, a + 1)) }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(-1, a - 1)) }
+            else if (e.key === 'Escape') { if (shown) { e.preventDefault(); e.stopPropagation(); setOpen(false); setActive(-1) } }
+            else if (e.key === 'Enter') {
+              e.preventDefault()
+              if (shown && active >= 0) pick(options[active])
+              else { const hit = pool.find(p => p.name.toLowerCase() === needle); add(hit ? hit.name : q, hit?.group) }
+            }
+          }} />
+        <button type="button" className="btn plus" aria-label={t('addTag')} disabled={!q.trim()}
+          onMouseDown={e => e.preventDefault()} onClick={() => { const hit = pool.find(p => p.name.toLowerCase() === needle); add(hit ? hit.name : q, hit?.group) }}>+</button>
+        {shown && (
+          <ul className="options" role="listbox" id={`${id}-list`} aria-label={t('tags')}>
+            {options.map((o, i) => (
+              <li key={o.key} id={`${id}-o${i}`} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}
+                onMouseDown={e => e.preventDefault()} onClick={() => pick(o)}>
+                {!o.isNew && <i className="dot" style={{ ['--c' as string]: o.color }} />}{o.label}
+                {o.isNew ? <small>{t('newTag')}</small> : o.group && <small>{o.group}</small>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>}
+    </div>
+  )
+}

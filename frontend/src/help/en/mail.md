@@ -1,0 +1,76 @@
+# Mail to Docs, intake link
+
+**Mail-in addresses:** send documents to `tag1+tag2+name@docs.example.com`. The parts become tags (typing errors are recognised), the last part can be a person, a part can also be a space (for example household). Unknown words are only suggested.
+
+- Only senders registered for you are accepted.
+- **The sender check is simple:** Docs compares only the sender address written in the mail (From), without SPF or DKIM. That address is easy to fake – anyone who knows your Docs address and one of your allowed senders can put documents on your stack. They arrive as unchecked documents and never change existing ones, but check unexpected mail before you act on it (paying an invoice, for example), and keep the address to yourself. A catch-all mailbox over IMAP adds your mail provider's spam and forgery filters.
+- **Unknown person** in the address (even allowing for typos): if the sender belongs to exactly one person, the mail goes to them; in a one-person Docs to that person; otherwise it is refused and logged – it never lands with someone else.
+- Two ways: a catch-all mailbox over IMAP – no open port – or Docs' own mail receiver (Compose profile *mx*, port 25).
+
+**Intake link:** your personal link opens the **intake app** – scanning with straightening and uploading, nothing else. Ideal on the road when only the intake port is open; it needs no sign-in, the personal code in the link is the key, so keep the link to yourself. On the phone choose "Add to home screen". Once opened with a connection, the link also opens without network; scans then wait on the phone. **New link** under [Settings › Sources](/settings/sources) makes a new one – the old one stops working at once.
+
+## Mailboxes and folders
+
+- **Mailboxes** (IMAP): every person adds their own under [Settings › Sources](/settings/sources). Encryption SSL/TLS (port 993) or STARTTLS (143); *None* only in the home network, since the password then travels readable. Docs opens only the folder you name and, if you wish, tags fetched mails.
+- **Folders** (administrators): a scanner share mounted into the container (for example `/consume`) or a cloud folder over WebDAV. New files land on the stack; afterwards Docs keeps, moves or deletes them, as set.
+- If the address or the user of a mailbox or folder changes, enter the password again – it never goes to another server unasked.
+
+## Microsoft 365 (OneDrive, SharePoint)
+
+Administrators can take documents from a folder in OneDrive (personal, work or school) or a SharePoint document library, like from a scanner share. Docs talks to Microsoft Graph with **your own app registration** – there is no Docs app at Microsoft and no secret:
+
+1. In the Microsoft Entra admin center (or at portal.azure.com) › **App registrations** › **New registration**: a name such as *Docs*, account types "any organizational directory and personal Microsoft accounts" (or only your organisation). No redirect address is needed.
+2. **Authentication** › **Allow public client flows**: *Yes*.
+3. **API permissions** › Microsoft Graph › delegated: `Files.ReadWrite.All` (or `Files.Read.All` if Docs should only keep the files), `User.Read`, `offline_access`. For a work account your administrator may have to grant consent.
+4. Copy the **Application (client) ID** and, for work accounts, the **Directory (tenant) ID** or your domain.
+
+Then under [Settings › Sources](/settings/sources) › **New folder source** › *Microsoft 365*: enter the client ID and the tenant (`common` for both kinds of account, `consumers` for a personal OneDrive, `organizations` or your tenant for work), save, **Sign in**: Docs shows a code and Microsoft's page – sign in there with the account whose files Docs should take, and Docs notices it by itself. **Choose folder**: pick the drive and folder, or paste the address of a SharePoint library or folder.
+
+- Docs asks Microsoft only for **changes** (delta queries) at the interval you set; the first run takes what is already in the folder.
+- Afterwards each file is **kept** (remembered), **moved** to the sub-folder `Docs-abgelegt` or **deleted** (OneDrive's recycle bin) – as with folders. Refused files go to `Docs-abgelehnt`. Sub-folder names become tags.
+- Every file goes through the same checks, sandbox and quarantine as an upload; files above the upload limit are refused without downloading them.
+- **Your own files only:** Docs fetches your files from your own cloud into Docs. No document content and no contact data goes to Microsoft; Docs reaches only Microsoft's sign-in, Graph and download addresses (`login.microsoftonline.com`, `graph.microsoft.com`).
+- The sign-in is kept as an encrypted token, like a password. A new client ID or tenant, or switching from *keep* to *move*/*delete* (needs more rights), asks for the sign-in again; **Sign out** forgets it.
+- Presets for new sources in `.env`: `DOCS_M365_CLIENT_ID`, `DOCS_M365_TENANT`; `DOCS_M365_CLOUD` for the US government or China clouds.
+
+## Outlook mail (Microsoft 365)
+
+Every person can add their **own Outlook mailbox** (Microsoft 365, Outlook.com) under [Settings › Sources](/settings/sources) › **Outlook (Microsoft 365)** – like an IMAP mailbox, but signed in with a code instead of a password. It uses the same app registration as above; add the delegated permission `Mail.Read` (only keeping mails) or `Mail.ReadWrite` (to move them, mark them read or set a category).
+
+- **Sign in**, then **Choose folder**: the mail folder Docs reads (for example the inbox or a folder *Rechnungen*). After the first run Docs asks only for new and changed mails.
+- Each mail goes through the same rules as mail to Docs: allowed senders, `@name` and `#tag` in the subject or the first lines when you forward from your own address, the shared inbox, and a note on the mail when an attachment was refused.
+- **Categories become tags**; in *Categories → tags* you rename them (`Rechnung = Invoice`) or ignore them (`Privat =`). A flagged mail gets *todo*. *Only mails with the category* takes just the mails you mark, for example with `Docs`.
+- **Afterwards:** keep, move to a sub-folder (`Docs-abgelegt`), mark read, or set a category (`Docs`). A mail Docs already has is recognised and not fetched again.
+- **Your own mail only:** Docs fetches your mail from your own Microsoft account into Docs; nothing of Docs goes to Microsoft.
+
+## Addresses in the home network
+
+Mailboxes, cloud folders, webhooks, ntfy and imports reach addresses on the internet. Addresses in the home network (NAS, your own mail server) are closed until an administrator lists them under [Settings › Sources](/settings/sources) › **Addresses in the home network**: host names, addresses or whole networks, separated by commas (for example `nas.home.arpa, 192.168.178.0/24`). `DOCS_ALLOW_INTERNAL_HOSTS` in `.env` adds to the list.
+
+## Own addresses and allowed senders
+
+Under [Settings › Sources](/settings/sources) every person keeps two lists (administrators can edit everyone's):
+
+- **Own mail addresses** – the addresses you write from (for example `anna@gmx.de`, `anna.schmidt@gmail.com`). Each belongs to one person only. A new one counts only once it is confirmed: Docs sends a link to it (when outgoing mail is set up – open it while signed in), otherwise an administrator confirms it. Your account e-mail is always yours. Until then it shows as *not confirmed yet*; Docs never says whose an address is. They tell Docs who forwards a mail.
+- **Allowed senders** – others whose mail may come in for you, such as `rechnung@stadtwerke.de` or a whole domain as `@stadtwerke.de`. Several people may list the same sender.
+
+## Shared inbox address
+
+Mail to `eingang@docs.example.com` (or `inbox@…`; administrators set the names) goes to the [shared inbox](/help/scan): the letter in the attachment decides the recipient, like a scan from the central scanner – sure goes straight to the recipient, unsure waits. Only listed senders are accepted.
+
+## Forwarding with @name and #tag
+
+When you forward a mail from one of **your own addresses**, write `@name` and `#tag` into the **subject** or the **first lines** of the mail (above the forwarded part):
+
+- Subject `Fwd: Stromrechnung @kristian #steuer` – goes to Kristian's space with the tag *Steuer*.
+- `@haushalt` – into the household entity; `#auto #versicherung` – two tags.
+
+`@name` is a login, a name or an entity (small typos are forgiven) and works only for a space you may **write** to (your own, an entity you write in, or a personal space someone opened to you or your group). Unclear, unknown or not allowed: the `@name` decides nothing – the mail goes to the person in the address, with a note on the document; only a mail sent to the shared-inbox address waits in the shared inbox. It never lands with the wrong person. Markers from other senders are ignored. Docs removes the markers from the title and the note. They work at every address, also in a plain mailbox fetched over IMAP (there a refused `@name` keeps the mail in the mailbox's space).
+
+- **GMX / WEB.DE:** *Weiterleiten*, add `@name #tag` at the end of the subject, send to your Docs address.
+- **Gmail:** *Forward*, write `@name #tag` in the first line above "---------- Forwarded message ---------".
+- **Outlook / Apple Mail / Thunderbird:** the same – in the subject or the first line.
+
+## Secret personal address
+
+Sender addresses can be forged: a mail does not prove who sent it. Under [Settings › Sources](/settings/sources) you can make a **secret personal address** such as `anna.k7x2m9q4@docs.example.com` that only you know, and forward to it like to your normal address. With **Honour @name and #tag only on mails to this address** your markers count only there, so a forged mail to your normal address cannot route anything. **Renew** makes a new one; the old one stops working.

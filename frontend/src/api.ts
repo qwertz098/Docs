@@ -1,0 +1,237 @@
+// Typed calls to the Docs API (/api/v1, see /docs for Swagger). All of them go through the one client in lib/http.
+import { http, send } from './lib/http'
+
+export { ApiError, NetworkError } from './lib/http'
+
+export type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group?: string | null; match?: string | null; matching?: string; source?: string | null; count?: number | null }
+export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean; m365?: M365 | null }
+export type M365 = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; drive_id?: string | null; item_id?: string | null; signin_pending: boolean; writes: boolean }
+export type M365Browse = { drives: { id: string; name: string; kind: string; owner?: string | null }[]; drive_id?: string | null; item_id?: string | null; path?: string | null; parent_id?: string | null; folders: { id: string; name: string; children?: number | null }[] }
+export type OcrLang = { lang: string; size: number; builtin: boolean; installed: boolean }
+export type OcrLanguages = { builtin: string[]; installed: OcrLang[]; available: OcrLang[]; folder: string; writable: boolean; source: string
+  job: { state: string; langs: string[]; current?: string | null; done_bytes: number; total_bytes: number; fetched: string[]; failed: Record<string, string> } }
+export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null }
+/** Why a suggestion was made: a matching rule, the name occurring, or words learned in this space (Settings › Learned). */
+export type Why = { kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; by: 'rule' | 'name' | 'learned'; words?: string[] }
+export type Suggestion = { value: unknown; source: string; check: 'found' | 'check'; existing?: boolean; why?: Why }
+export type TagSug = { name: string; group?: string | null; existing: boolean; source: string; why?: Why }
+export type DocSummary = {
+  id: string; space_id?: string | null; title: string; status: 'inbox' | 'filed'; doc_type?: string | null; correspondent?: string | null; doc_date?: string | null
+  amount?: number | null; currency?: string | null; due_date?: string | null; asn?: number | null; paper_location?: string | null; destroy_after?: string | null; tags: Tag[]
+  snippet?: string | null; created_at: string; deleted_at?: string | null
+}
+export type DocDetail = DocSummary & {
+  text?: string | null; text_source?: string | null; note?: string | null; fields: Record<string, unknown>
+  suggestions: Record<string, Suggestion | TagSug[] | string[]>; source: string; files: FileInfo[]
+}
+export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
+export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string; ocr_languages?: string[]; ocr_languages_missing?: string[] }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
+export type Proposal = { id: string; command: string; payload: Record<string, unknown>; actor: string; created_at: string; document_id?: string | number | null; document_title?: string | null }
+export type Mailbox = {
+  id: string; name: string; host: string; port: number | null; security: 'ssl' | 'starttls' | 'none' | string; username?: string | null; has_password: boolean; folder: string
+  only_keyword?: string | null; interval_min: number; read_only: boolean; sync_tags: boolean; store_mail: boolean; mark_filed: boolean
+  filed_keyword: string; enabled: boolean; last_run_at?: string | null; last_error?: string | null
+  kind?: string; m365?: M365Mail | null
+}
+export type M365Mail = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; signin_pending: boolean; writes: boolean
+  folder_id?: string | null; after: string; move_to: string; category: string; only_category?: string | null; categories: Record<string, string>; seen_categories: string[] }
+export type MailFolders = { folder_id?: string | null; path?: string | null; parent_id?: string | null; folders: { id: string; name: string; children: number; total?: number | null; unread?: number | null }[] }
+export type Named = { id: string; name: string; code?: string | null; match?: string | null; matching: string; count?: number | null }
+export type Cond = { field: string; op: string; value?: unknown }
+export type Action = { type: string; [k: string]: unknown }
+export type Workflow = { id?: string; name: string; enabled: boolean; position: number; trigger: Record<string, unknown>; conditions: Cond[]; actions: Action[]; space_id?: string | null; created_by?: string | null }
+export type Channel = { id: string; kind: string; name: string; config: Record<string, unknown>; minimal: boolean; enabled: boolean; external: boolean }
+export type Held = { id: string; filename: string; size: number; reason: string; source: string; created_at: string; user?: string | null }
+export type User = { id: string; name: string; login: string; email?: string | null; is_admin: boolean; active: boolean; has_password: boolean; must_change_password?: boolean }
+/** Access group: read or write on spaces, inherited by its members (members and spaces only for administrators). */
+export type Group = { id: string; name: string; description?: string | null; sync: boolean; members: { user_id: string; name: string; login: string; active: boolean }[]; spaces: { space_id: string; name: string; kind: string; access: string }[] }
+/** Where a shared-inbox document should go: from the address block of the letter, or set by hand. */
+export type Recipient = { space_id: string | null; name: string | null; kind: string | null; score: number; sure: boolean; held?: boolean; candidates: { space_id: string; name: string; kind: string; score: number }[] }
+export type ScanSettings = { inbox_visibility: 'admins' | 'all'; personal_folders: boolean; shared_inbox_space_id?: string | null; personal_root?: string }
+/** Whom a reminder or a workflow's notify step reaches ("To"); empty: the person who set it. */
+export type Target = { type: 'person' | 'space' | 'group' | 'doc_space'; id?: string; who?: 'read' | 'write' }
+export type Targets = { me: string; people: { id: string; name: string }[]; spaces: { id: string; name: string; kind: string }[]; groups: { id: string; name: string }[] }
+export type Reminder = { id: string; document_id: string; document_title: string; day: string; hour: number; message: string; to: Target[]; to_labels: string[]; created_by?: string | null; created_by_name?: string | null; sent_at?: string | null; told?: number | null }
+/** What Docs read in a letter for a reply. */
+export type Letter = { language: string; recipient: string[]; references: Record<string, string>; letter_date?: string | null; request: string; deadline?: string | null }
+export type ReplyQuestion = { key: string; kind: 'choice' | 'date' | 'text' | 'bool'; text?: string | null; options: string[]; when?: Record<string, string[]> | null; optional?: boolean }
+export type ReplyAi = 'off' | 'not_confirmed' | 'confirm' | 'used' | 'error'
+export type ReplyPrep = Letter & { questions: ReplyQuestion[]; sender: string[]; own_address_missing: boolean; space_id?: string | null; ai: ReplyAi; ai_model: string; ai_note?: string | null }
+export type Draft = { language: string; sender: string[]; recipient: string[]; place_date: string; subject: string; references: string; salutation: string; body: string; closing: string; signature: string }
+export type DraftOut = Draft & { ai: ReplyAi; ai_model: string; ai_note?: string | null; text: string; mail_subject: string; mail_body: string; pdf_ok: boolean
+  /** zh or ja: the font a PDF needs and that is not loaded yet (an administrator loads it: installFont). */
+  font_needed?: string | null }
+export type Letterhead = { id: string; name: string; street: string; postal_code: string; city: string; country: string; email: string; phone: string; signature: string; stored: boolean; may_edit: boolean }
+/** A connected desktop app (Settings › Desktop app); `code` while the approval waits for the app. */
+export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null
+  expires_at?: string | null; login?: string | null; person?: string | null }
+export type Variant = { id: number; variant: string; space_id: string; name: string; count: number; sure: boolean }
+export type LearnedEntry = { key: string; kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; words: string[]; documents: number; used: number; last_used?: string | null; corrected: number; forgotten: number }
+export type CostEntry = { key: string; kind: string; kind_name: string; category: string; name: string; words: string[]; documents: number; corrected: number; forgotten: number }
+export type LearnedSpace = { space_id: string; name: string; kind: string; suggestions: LearnedEntry[]; variants: Variant[]; costs: CostEntry[] }
+export type Learned = { spaces: LearnedSpace[]; all_variants?: Variant[] | null; filing_rules: string[] }
+export type Senders = { user_id: string; own: string[]; allowed: string[]; pending: string[]; confirm_by: 'mail' | 'admin' }
+export type Secret = { local?: string | null; address?: string | null; only: boolean }
+/** An object kind (property, vehicle, …) with its cost categories; built-in categories are translated by key. */
+export type ObjCategory = { key: string; name: string; match?: string | null; builtin: boolean }
+export type ObjKind = { id: string; code: string; name: string; reference?: 'area' | 'odometer' | null; builtin: boolean; categories: ObjCategory[] }
+export type Obj = { id: string; name: string; kind_id: string; kind: string; kind_name: string; reference?: 'area' | 'odometer' | null; space_id: string
+  address?: string | null; plate?: string | null; area?: number | null; note?: string | null; tag_id?: string | null; tag?: string | null
+  documents: number; proposed: number; writable: boolean
+  /** this_year, last_year and the table's totals are in `currency`; costs in other currencies are never added to them. */
+  currency?: string | null; this_year?: number | null; last_year?: number | null
+  this_year_others?: Record<string, number>; last_year_others?: Record<string, number> }
+export type CostWhy = { key: string; by: 'learned' | 'rule' | 'name'; words: string[] }
+export type Cost = { id: string; document_id: string; title: string; doc_date?: string | null; amount?: number | null; currency?: string | null
+  period_from?: string | null; period_to?: string | null; category?: string | null; odometer?: number | null; state: 'proposed' | 'confirmed' | 'ignored'
+  suggested?: { category?: CostWhy | null; period?: string } | null }
+export type CostTable = { years: number[]; categories: string[]; values: Record<string, Record<string, number>>; totals: Record<string, number>
+  per_unit: Record<string, number>; km: Record<string, number>; currency?: string | null
+  /** Costs in other currencies than `currency`: totals per currency and year. */
+  others?: Record<string, Record<string, number>> }
+export type ObjDetail = Obj & { costs: Cost[]; documents_list: DocSummary[]; table: CostTable }
+/** A bank exchange file kept as a document, read as a table (statement or payment file). */
+export type BankRow = { date?: string | null; value_date?: string | null; amount?: number | null; currency?: string | null; name?: string | null; iban?: string | null; purpose?: string | null; reference?: string | null }
+export type BankFile = { document_id: string; kind: 'statement' | 'payment'; format: string; account_iban?: string | null; holder?: string | null; currency?: string | null
+  period_from?: string | null; period_to?: string | null; execution_date?: string | null; total?: number | null; count: number
+  closing_balance?: number | null; closing_date?: string | null; rows: BankRow[]; truncated: boolean }
+export type BankDirectory = { iban_countries: string[]; bank_countries: string[]; national_check: string[]; source?: string | null; bundesbank_file: boolean }
+export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
+
+export const api = {
+  info: () => http.get<Info>('/info'),
+  list: (q: Record<string, unknown>) => http.get<{ total: number; items: DocSummary[] }>('/documents', q),
+  get: (id: string) => http.get<DocDetail>(`/documents/${id}`),
+  update: (id: string, body: Record<string, unknown>) => http.patch<DocDetail>(`/documents/${id}`, body),
+  apply: (id: string, keys: string[] = []) => http.post<DocDetail>(`/documents/${id}/apply-suggestions`, { keys }),
+  file: (id: string) => http.post<DocDetail>(`/documents/${id}/file`),
+  unfile: (id: string) => http.post<DocDetail>(`/documents/${id}/unfile`),
+  tag: (id: string, add: string[], remove: string[] = [], group?: string | null) => http.post<DocDetail>(`/documents/${id}/tags`, { add, remove, group }),
+  createTag: (b: Record<string, unknown>) => http.post<Tag>('/tags', b),
+  updateTag: (id: string, b: Record<string, unknown>) => http.patch<Tag>(`/tags/${id}`, b),
+  correspondents: () => http.get<{ items: Named[] }>('/correspondents'),
+  docTypes: () => http.get<{ items: Named[] }>('/doc-types'),
+  /** kind: correspondents | doc-types | tags */
+  createNamed: (kind: string, b: Record<string, unknown>) => http.post<Named>(`/${kind}`, b),
+  updateNamed: (kind: string, id: string, b: Record<string, unknown>) => http.patch<Named>(`/${kind}/${id}`, { id, ...b }),
+  deleteNamed: (kind: string, id: string) => http.del(`/${kind}/${id}`),
+  mergeNamed: (kind: string, id: string, into: string) => http.post(`/${kind}/${id}/merge`, { id, into }),
+  assignAsn: (id: string, asn?: number) => http.post<DocDetail>(`/documents/${id}/asn`, asn ? { asn } : {}),
+  buttons: (id: string) => http.get<{ items: { id: string; name: string }[] }>(`/documents/${id}/buttons`),
+  press: (id: string, workflow_id: string) => http.post<DocDetail>(`/documents/${id}/press`, { workflow_id }),
+  workflows: () => http.get<{ items: Workflow[] }>('/workflows'),
+  saveWorkflow: (w: Workflow) => http.post<Workflow>('/workflows', w),
+  deleteWorkflow: (id: string) => http.del(`/workflows/${id}`),
+  channels: () => http.get<{ items: Channel[]; calendar_url: string; calendar_expires?: string | null; vapid_public_key: string; available: string[] }>('/notify/channels'),
+  renewCalendar: () => http.post<{ calendar_url?: string }>('/notify/calendar/renew'),
+  saveChannel: (c: Partial<Channel>) => http.post<Channel>('/notify/channels', c),
+  deleteChannel: (id: string) => http.del(`/notify/channels/${id}`),
+  testChannel: (id: string) => http.post<{ notes: string[] }>(`/notify/channels/${id}/test`),
+  trash: (id: string) => http.del(`/documents/${id}`),
+  restore: (id: string) => http.post<DocDetail>(`/documents/${id}/restore`),
+  reread: (id: string) => http.post<DocDetail>(`/documents/${id}/reread`),
+  tags: () => http.get<{ items: Tag[] }>('/tags'),
+  views: () => http.get<{ items: View[] }>('/views'),
+  createView: (name: string, query: Record<string, unknown>) => http.post<View>('/views', { name, query }),
+  deleteView: (id: string) => http.del(`/views/${id}`),
+  updateView: (id: string, b: { name?: string; hidden?: boolean; position?: number }) => http.patch<View>(`/views/${id}`, { id, ...b }),
+  sources: () => http.get<{ items: Source[]; m365_defaults?: { client_id: string; tenant: string; cloud: string } }>('/sources'),
+  m365SignOut: (id: string) => http.post<Source>(`/sources/${id}/m365/signout`),
+  m365Browse: (id: string, b: { drive_id?: string | null; item_id?: string | null; url?: string | null }) => http.post<M365Browse>(`/sources/${id}/m365/browse`, { id, ...b }),
+  m365Folder: (id: string, drive_id: string, item_id: string) => http.post<Source>(`/sources/${id}/m365/folder`, { id, drive_id, item_id }),
+  ocrLanguages: () => http.get<OcrLanguages>('/ocr/languages'),
+  ocrInstall: (langs: string[]) => http.post<OcrLanguages>('/ocr/languages', { langs }),
+  ocrRemove: (langs: string[]) => http.post<OcrLanguages>('/ocr/languages/remove', { langs }),
+  saveSource: (b: Record<string, unknown>) => http.post<Source>('/sources', b),
+  deleteSource: (id: string) => http.del(`/sources/${id}`),
+  runSource: (id: string) => http.post<{ found: number; documents: number; failed: number; errors: string[] }>(`/sources/${id}/run`),
+  tasks: () => http.get<{ total: number; items: DocSummary[] }>('/tasks'),
+  proposals: () => http.get<{ items: Proposal[] }>('/proposals'),
+  decide: (id: string, accept: boolean) => http.post(`/proposals/${id}/decide`, { id, accept }),
+  ask: (question: string) => http.post<{ answer?: string | null; model: boolean; sources: { n: number; id: string; title: string; snippet?: string | null }[] }>('/ask', { question }),
+  audit: (document_id: string) => http.get<{ items: { id: number; at: string; actor: string; action: string }[]; chain_ok: boolean }>('/audit', { document_id }),
+  mailboxes: () => http.get<{ items: Mailbox[]; m365_defaults?: { client_id: string; tenant: string; cloud: string } }>('/mailboxes'),
+  saveM365Mailbox: (b: Record<string, unknown>) => http.post<Mailbox>('/mailboxes/m365', b),
+  m365MailFolders: (id: string, folder_id?: string | null) => http.post<MailFolders>(`/mailboxes/${id}/m365/folders`, { id, folder_id: folder_id ?? null }),
+  m365MailFolder: (id: string, folder_id: string) => http.post<Mailbox>(`/mailboxes/${id}/m365/folder`, { id, folder_id }),
+  m365MailSignOut: (id: string) => http.post<Mailbox>(`/mailboxes/${id}/m365/signout`),
+  saveMailbox: (b: Record<string, unknown>) => http.post<Mailbox>('/mailboxes', b),
+  deleteMailbox: (id: string) => http.del(`/mailboxes/${id}`),
+  testMailbox: (id: string) => http.post<{ messages: number; matching: number; keywords_allowed: boolean }>(`/mailboxes/${id}/test`),
+  fetchMailbox: (id: string) => http.post<{ new: number; documents: number; failed: number; errors: string[] }>(`/mailboxes/${id}/fetch`),
+  quarantine: async () => { const r = await http.get<Held[] | { items: Held[] }>('/quarantine'); return Array.isArray(r) ? r : r.items },
+  release: (id: string) => http.post<{ document_id: string; readable?: boolean; space_name?: string | null }>(`/quarantine/${id}/release`),
+  discard: (id: string) => http.post(`/quarantine/${id}/discard`),
+  users: () => http.get<{ items: User[] }>('/users'),
+  saveUser: (b: Record<string, unknown>) => http.post<User>('/users', b),
+  resetPassword: (id: string, admin_password: string) => http.post<{ one_time_password: string }>(`/users/${id}/password-reset`, { admin_password }),
+  groups: () => http.get<{ items: Group[]; entities?: { id: string; name: string }[] }>('/groups'),
+  saveGroup: (b: { id?: string; name: string; description?: string | null; sync?: boolean }) => http.post<Group>('/groups', b),
+  deleteGroup: (id: string) => http.del(`/groups/${id}`),
+  groupMember: (id: string, user_id: string, member: boolean) => http.post<Group>(`/groups/${id}/members`, { user_id, member }),
+  devices: () => http.get<{ items: Device[] }>('/devices'),
+  approveDevice: (key: string, name: string) => http.post<Device>('/devices', { key, name }),
+  removeDevice: (id: string) => http.del(`/devices/${id}`),
+  installFont: (lang: string) => http.post<{ fonts: { lang: string; installed: boolean }[] }>(`/fonts/${lang}`),
+  allDevices: () => http.get<{ items: Device[] }>('/admin/devices'),
+  removeAnyDevice: (id: string) => http.del(`/admin/devices/${id}`),
+  spaceGroup: (space: string, group_id: string, access: 'read' | 'write' | 'none') => http.post(`/spaces/${space}/groups`, { group_id, access }),
+  scanSettings: () => http.get<ScanSettings>('/scan-settings'),
+  saveScanSettings: (b: { inbox_visibility: string; personal_folders: boolean }) => http.post<ScanSettings>('/scan-settings', b),
+  recipients: () => http.get<{ items: { space_id: string; name: string; kind: string }[] }>('/shared-inbox/recipients'),
+  assign: (id: string, space_id: string) => http.post<{ id: string; space_id: string; learned: string[] }>(`/shared-inbox/${id}/assign`, { space_id }),
+  move: (id: string, space_id: string) => http.post<DocDetail>(`/documents/${id}/move`, { space_id }),
+  sendBack: (id: string) => http.post<{ id: string; space_id: string }>(`/shared-inbox/${id}/return`),
+  saveSenders: (b: { user_id?: string; own: string[]; allowed: string[] }) => http.post<Senders>('/inbox/senders', b),
+  confirmOwn: (token: string) => http.post<Senders>('/inbox/own/confirm', { token }),
+  approveOwn: (user_id: string, address: string, accept: boolean) => http.post<Senders>('/inbox/own/approve', { user_id, address, accept }),
+  secret: () => http.get<Secret>('/inbox/secret'),
+  saveSecret: (b: { enabled: boolean; only: boolean; rotate?: boolean }) => http.post<Secret>('/inbox/secret', b),
+  sharedInbox: () => http.get<{ items: (DocSummary & { recipient?: Recipient | null })[] }>('/shared-inbox'),
+  learned: () => http.get<Learned>('/learned'),
+  forgetLearned: (space_id: string, key: string) => http.post('/learned/forget', { space_id, key }),
+  resetLearned: (space_id: string, section: 'suggestions' | 'variants' | 'costs') => http.post('/learned/reset', { space_id, section }),
+  forgetVariant: (id: number) => http.del(`/shared-inbox/variants/${id}`),
+  reminders: (q: { document_id?: string; open?: boolean }) => http.get<{ items: Reminder[] }>('/reminders', q),
+  saveReminder: (b: { id?: string; document_id: string; day: string; hour?: number; message?: string; to: Target[] }) => http.post<Reminder>('/reminders', b),
+  deleteReminder: (id: string) => http.del(`/reminders/${id}`),
+  reminderTargets: (space_id?: string | null) => http.get<Targets>('/reminders/targets', space_id ? { space_id } : {}),
+  links: (id: string) => http.get<{ items: { kind: 'reply' | 'reply_to'; id: string; title: string; doc_date?: string | null }[] }>(`/documents/${id}/links`),
+  replyPrepare: (id: string, b: { use_ai?: boolean; allow_external?: boolean; ui_lang?: string }) => http.post<ReplyPrep>(`/documents/${id}/reply/prepare`, b),
+  replyDraft: (id: string, b: Letter & { answers: Record<string, unknown>; use_ai?: boolean; allow_external?: boolean }) => http.post<DraftOut>(`/documents/${id}/reply/draft`, b),
+  replyRender: (id: string, draft: Draft) => http.post<{ filename: string; pdf_base64?: string | null; text: string; mail_subject: string; mail_body: string }>(`/documents/${id}/reply/render`, { draft }),
+  replySave: (id: string, b: { draft: Draft; title?: string; remind_on?: string | null; remind_hour?: number; remind_message?: string; remind_to?: Target[] }) => http.post<DocDetail>(`/documents/${id}/reply`, b),
+  letterhead: (space: string) => http.get<Letterhead>(`/spaces/${space}/letterhead`),
+  saveLetterhead: (b: Omit<Letterhead, 'stored' | 'may_edit'>) => http.post<Letterhead>(`/spaces/${b.id}/letterhead`, b),
+  changePassword: (current: string, next: string) => http.post('/account/password', { current, new: next }),
+  signInMessages: () => http.get<{ items: { time: string; recipient: string; subject: string; body: string }[] }>('/auth/notifications'),
+  objectKinds: () => http.get<{ items: ObjKind[] }>('/object-kinds'),
+  saveObjectKind: (b: { id?: string; name: string; reference?: string | null; categories: { key?: string; name: string; match?: string | null }[] }) => http.post<ObjKind>('/object-kinds', b),
+  objects: () => http.get<{ items: Obj[] }>('/objects'),
+  object: (id: string) => http.get<ObjDetail>(`/objects/${id}`),
+  saveObject: (b: { id?: string; name: string; kind_id: string; space_id?: string | null; address?: string | null; plate?: string | null; area?: number | null; note?: string | null; tag?: string | null }) => http.post<ObjDetail>('/objects', b),
+  deleteObject: (id: string) => http.del(`/objects/${id}`),
+  saveCost: (id: string, b: { state?: string; amount?: number | null; currency?: string; period_from?: string; period_to?: string; category?: string; odometer?: number | null; clear?: string[] }) => http.post<Cost>(`/object-costs/${id}`, b),
+  exportObject: (id: string, detail: boolean) => http.get<{ filename: string; csv: string }>(`/objects/${id}/export`, { detail }),
+  bankFile: (id: string, limit = 500) => http.get<BankFile>(`/documents/${id}/bank-file`, { limit }),
+  bankDirectory: () => http.get<BankDirectory>('/banking/directory'),
+  uploadBankCodes: (content_base64: string) => http.post<{ banks: number }>('/banking/blz', { content_base64 }),
+  upload(files: File[], space_id?: string) {
+    const form = new FormData()
+    files.forEach(f => form.append('files', f, f.name))
+    if (space_id) form.append('space_id', space_id)
+    return http.form<UploadResult>('/documents/upload', form)
+  },
+  /** The export as a file: the same filters as the list; `truncated` when the server capped it. */
+  async exportZip(query: Record<string, unknown>, viewId?: string) {
+    const r = await send('GET', viewId ? `/views/${viewId}/export` : '/export', { query: viewId ? undefined : query })
+    return { blob: await r.blob(), truncated: r.headers.get('X-Docs-Truncated') === '1', response: r }
+  },
+}
+
+/** In demo mode (no server) pictures and files are answered in the browser. */
+const media = (path: string) => (window as unknown as { __docsDemo?: { url: (p: string) => string } }).__docsDemo?.url(path) ?? path
+export const fileUrl = (id: string, download = false) => media(`/api/v1/files/${id}${download ? '?download=true' : ''}`)
+export const originalUrl = (docId: string) => media(`/api/v1/documents/${docId}/original`)
+export const thumbUrl = (id: string) => media(`/api/v1/documents/${id}/thumbnail`)
+export const pageUrl = (id: string, n: number, w = 1200) => media(`/api/v1/documents/${id}/page/${n}?w=${w}`)

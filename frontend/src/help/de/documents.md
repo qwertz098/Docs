@@ -1,0 +1,29 @@
+# Suchen, Filtern, Fragen
+
+[Dokumente](/documents) zeigt zuerst deine **Ansichten** als Kacheln: ab Werk *Zu erledigen, Unbezahlt, Zuletzt abgelegt, Steuer dieses Jahr, Verträge und Versicherungen, Kontoauszüge, Papier-Originale, Papierkorb* – dazu eigene.
+
+- **Suche** oben: Wörter, Bedeutung oder beides. Klingt die Eingabe wie eine Frage, antwortet die KI über den Treffern mit Quellen [1], [2].
+- **Filter** links (Telefon: Knopf „Filter“): Status, Schlagwort-Gruppen, Kommunikationspartner, Arten, Kartons. Mehrere Filter kombinieren sich.
+- **Als Ansicht speichern** macht aus Suche und Filtern eine neue Kachel. Kacheln lassen sich ordnen und ausblenden („Ansichten bearbeiten“).
+- **Als ZIP ausgeben** lädt die Originale aller Treffer der aktuellen Suche, Filter oder Ansicht als ZIP mit einer Liste (CSV). Über 5.000 Dokumenten (`DOCS_EXPORT_MAX`) enthält die Datei die ersten, und Docs sagt es.
+- Lange Listen laden stückweise: **Mehr laden** am Ende.
+
+## Auf ein Schreiben antworten
+
+An einem Schreiben schreibt **Antworten** einen Entwurf für dich.
+
+1. Docs liest das Schreiben: wer es geschickt hat (Anschrift), die Bezüge (Kundennummer, Rechnungsnummer, Vertragsnummer, Zeichen bzw. Aktenzeichen, Datum des Schreibens), worum es bittet, eine Frist und die Sprache. Alles lässt sich korrigieren.
+2. Docs fragt, was es nicht wissen kann: zustimmen oder widersprechen (und warum), welcher Termin, sonst noch etwas, ob um Eingangsbestätigung gebeten werden soll.
+3. **Entwurf schreiben** verfasst die Antwort in der Sprache des Schreibens (Deutsch, Englisch, Französisch, Spanisch, Italienisch, Chinesisch, Japanisch): eigene Anschrift, Ort und Datum, Betreff mit den Bezügen, Anrede, Text, Grußformel, Name. Jeder Teil bleibt bearbeitbar.
+4. **PDF** lädt den Brief als neues PDF herunter (Briefe auf Chinesisch oder Japanisch mit der freien Schrift Noto Sans: eine Administratorin oder ein Administrator lädt sie einmal am Brief – 8 MB für Chinesisch, 4,5 MB für Japanisch, geholt wird nur die Schriftdatei; im eigenen Docs der Desktop-App lädt sie sich selbst; eingebettet werden nur die verwendeten Zeichen; ohne sie eine Textdatei); **Für eine Mail kopieren** und **In Mail-Programm öffnen** liefern Betreff und Text für eine E-Mail.
+5. **Antwort ablegen** speichert sie als neues Dokument im Bereich des Schreibens, mit ihm verknüpft („Antwort auf“ / „Antworten“ an beiden), mit dem Status-Schlagwort *Antwort* und auf Wunsch einer Erinnerung an die Frist mit Feld **An**.
+
+Die eigene Anschrift für Briefe steht je Bereich unter [Einstellungen › Allgemein](/settings): im persönlichen Bereich oder in einer Entität mit Schreibrecht. Sie geht nie an eine KI.
+
+- **KI:** Docs nutzt die KI der Aufgabe *Antworten auf Schreiben* (Einstellungen › KI; ohne eigene Einstellung die für Vorschläge). Ohne KI entsteht der Entwurf aus Vorlagen mit den gefundenen Angaben.
+- Eine KI **außerhalb des eigenen Netzes** wird nur genutzt, wenn ein Administrator sie unter Einstellungen › KI bestätigt hat, und dann fragt Docs bei jedem Schreiben noch einmal, bevor dessen Text dorthin geht.
+- Antworten kann nur, wer das Schreiben lesen **und** in seinem Bereich schreiben darf. Agenten dürfen Antworten vorbereiten und entwerfen; das Ablegen ist ein Vorschlag, den eine Person bestätigt.
+
+## Bereiche
+
+Jedes Dokument liegt in einem Bereich. Die Dokumentseite zeigt ihn; darfst du in mehreren Bereichen schreiben, wählst du dort einen anderen und verschiebst das Dokument. **Neue Dokumente ablegen in** (Dokumente und Scannen) legt fest, wohin Hochgeladenes, Scans und Geteiltes gehen; jeder Knopf zum Hochladen, die Ablagefläche und die Meldung danach nennen ihn; die Wahl gilt nur für diese Sitzung und springt beim Abmelden auf deinen eigenen Bereich zurück. **Filter › Bereiche** zeigt die Dokumente eines Bereichs. Mit nur Leserecht zeigt die Seite das Dokument ohne Formular und ohne die Knöpfe, die es ändern.

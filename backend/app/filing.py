@@ -1,0 +1,200 @@
+"""Storing files as documents: the check before anything is created (sandbox, quarantine), the original files bit for
+bit, text recognition and suggestions, and the shared-inbox recipient (routing.py)."""
+import hashlib
+import re
+import uuid
+from pathlib import PurePath
+
+from sqlalchemy import select
+
+from . import filecheck, search, storage
+from . import models as m
+from .auditlog import audit, audit_now
+from .commands import CommandError, Context
+from .config import settings
+from .masterdata import suggest_for
+
+KIND_MIME = {"pdf": "application/pdf", "png": "image/png", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp",
+             "tiff": "image/tiff", "text": "text/plain", "zip": "application/zip"}
+
+
+def _safe_name(name: str) -> str:
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", PurePath(name or "document").name).strip() or "document"
+    return name[:200]
+
+
+def strip_jpeg_metadata(data: bytes) -> bytes:
+    """Remove EXIF/XMP (APP1) and IPTC (APP13) segments of a JPEG without re-encoding the image."""
+    if data[:2] != b"\xff\xd8":
+        return data
+    out, i = bytearray(b"\xff\xd8"), 2
+    while i + 4 <= len(data) and data[i] == 0xFF:
+        marker = data[i + 1]
+        if marker == 0xDA:  # start of scan: the rest is image data
+            break
+        length = int.from_bytes(data[i + 2:i + 4], "big")
+        if marker not in (0xE1, 0xED):
+            out += data[i:i + 2 + length]
+        i += 2 + length
+    return bytes(out + data[i:])
+
+
+def _store_file(session, doc: m.Document, data: bytes, filename: str, ctype: str, role: str, version: int,
+                check: filecheck.CheckResult | None) -> m.StoredFile:
+    f = m.StoredFile(id=str(uuid.uuid4()), document_id=doc.id, role=role, version=version, filename=filename, content_type=ctype,
+                     size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), storage_key="",
+                     check_result=check.status if check else "internal", check_detail=check.as_dict() if check else None)
+    f.storage_key = f"v/{f.id}" if role != "derived" else f"r/{f.id}"
+    storage.put(f.storage_key, data)
+    session.add(f)
+    return f
+
+
+def check_file(session, data: bytes, filename: str, ctype: str, actor: str, source: str = "upload", space_id: str | None = None
+               ) -> tuple[filecheck.CheckResult, str]:
+    """Check one file (sandbox, if set up). Rejected: an audit entry and 422. Suspicious: kept in the quarantine,
+    an audit entry and 202. Both are recorded on their own (S17): the caller's transaction is not committed here."""
+    if not data:
+        raise CommandError("The file is empty.", 400, code="empty")
+    if len(data) > settings.max_upload_mb * 1024 * 1024:
+        raise CommandError(f"The file is larger than {settings.max_upload_mb} MB.", 413, code="too_large")
+    from . import sandbox
+    res = sandbox.check(data, filename, ctype)
+    if res.status == filecheck.REJECTED:
+        audit_now(session, actor, "reject", None, {"file": filename, "check": res.as_dict()})
+        raise CommandError(f"„{filename}“ was not accepted: {' '.join(res.reasons)}", 422, code="rejected")
+    if res.status == filecheck.SUSPICIOUS:
+        sha = hashlib.sha256(data).hexdigest()
+        held = session.scalars(select(m.Quarantine).where(m.Quarantine.sha256 == sha, m.Quarantine.status == "held",
+                                                          m.Quarantine.space_id.is_(None) if space_id is None else m.Quarantine.space_id == space_id)).first()
+        if held is not None:  # the same file for the same space is held already: no second copy, no second entry (M1)
+            raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=held.id)
+        q = m.Quarantine(id=str(uuid.uuid4()), filename=filename, content_type=ctype, sha256=sha,
+                         storage_key="", findings=res.as_dict(), size_bytes=len(data), source=source, actor=actor[:160], space_id=space_id)
+        q.storage_key = f"q/{q.id}"
+        storage.put(q.storage_key, data)
+        audit_now(session, actor, "quarantine", None, {"file": filename, "check": res.as_dict(), "quarantine": q.id}, extra=[q])
+        raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=q.id)
+    return res, KIND_MIME.get(res.kind, ctype or "application/octet-stream")
+
+
+def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: str) -> list[str]:
+    from . import reading, sandbox
+    r = sandbox.read(data, filename, ctype, lang=reading.hint_for(session))
+    doc.text, doc.text_source = (r["text"] or None), r["source"]
+    doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id), **_kept(doc)}
+    from . import bankfiles
+    bankfiles.recognise(session, doc, data, filename)  # statements and payment files: type and fields from the file itself
+    from . import paper
+    note = paper.take_asn_from_text(session, doc)
+    if note:
+        r.setdefault("notes", []).append(note)
+    if r.get("pages"):
+        for f in doc.files:
+            if f.role == "main" and f.pages is None:
+                f.pages = r["pages"]
+    return r.get("notes", [])
+
+
+def _kept(doc: m.Document) -> dict:
+    """Suggestion entries that new suggestions do not replace: where a shared-inbox document came from (routing.py)."""
+    return {k: v for k, v in (doc.suggestions or {}).items() if k == "_recipient"}
+
+
+def add_document(session, data: bytes, filename: str, content_type: str | None, actor: str, source: str = "upload",
+                 title: str | None = None, sources: list[tuple[str, str, bytes]] | None = None,
+                 keep_metadata: bool | None = None, space_id: str | None = None, text: str | None = None,
+                 text_source: str = "external", quiet: bool = False, doc_id: str | None = None,
+                 precheck: tuple[filecheck.CheckResult, str] | None = None, route: bool | str = False,
+                 recipient: dict | None = None) -> m.Document:
+    """Store a new document. Imports pass the text they already have (no second recognition), quiet=True (no
+    workflows for old documents) and, for a restore, the original document id. `route`: a document of the shared
+    inbox; the recipient on the letter decides its space when that is sure (routing.py); "hold": it stays in the
+    shared inbox with the letter's candidates only. `recipient`: a decision made before (mail-in markers)."""
+    filename = _safe_name(filename)
+    if space_id is None:
+        from . import auth
+        space_id = auth.personal_space(session, auth.seed(session)).id
+    keep = settings.keep_capture_metadata if keep_metadata is None else keep_metadata
+    # Every file is checked before anything is created (S17): a refused camera image leaves no half document behind.
+    res, ctype = precheck or check_file(session, data, filename, content_type or "", actor, source, space_id)
+    checked = []
+    for name, sctype, sdata in sources or []:
+        name = _safe_name(name)
+        if not keep and sctype == "image/jpeg":
+            sdata = strip_jpeg_metadata(sdata)
+        sres, sctype2 = check_file(session, sdata, name, sctype, actor, source, space_id)
+        checked.append((name, sctype2, sdata, sres))
+    sha = hashlib.sha256(data).hexdigest()
+    dup = session.execute(select(m.StoredFile.document_id).join(m.Document).where(
+        m.StoredFile.sha256 == sha, m.StoredFile.role == "main", m.Document.deleted_at.is_(None), m.Document.space_id == space_id)).first()
+    if dup:
+        raise CommandError(f"„{filename}“ is already stored (document {dup[0]}).", 409)
+    if doc_id and session.get(m.Document, doc_id) is not None:
+        doc_id = None
+    doc = m.Document(id=doc_id or str(uuid.uuid4()), space_id=space_id, title=(title or PurePath(filename).stem)[:300], source=source, created_by=actor, fields={}, suggestions={})
+    session.add(doc)
+    session.flush()
+    _store_file(session, doc, data, filename, ctype, "main", 1, res)
+    for name, sctype2, sdata, sres in checked:
+        _store_file(session, doc, sdata, name, sctype2, "source", 1, sres)
+    from . import sandbox
+    thumb = sandbox.thumbnail(data, ctype)
+    if thumb:
+        _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", 1, None)
+    session.flush()
+    session.refresh(doc)
+    if text is None:
+        notes = process_text(session, doc, data, filename, ctype)
+    else:
+        doc.text, doc.text_source, notes = (text or None), text_source, []
+        doc.suggestions = suggest_for(session, doc.text or "", space_id)
+    if route or recipient:
+        from . import routing
+        rec = recipient or routing.decide(session, doc.text or "")
+        if route == "hold":
+            rec = {**rec, "sure": False, "held": True}
+        if rec.get("sure") and rec.get("space_id"):
+            doc.space_id = rec["space_id"]
+            doc.suggestions = suggest_for(session, doc.text or "", doc.space_id)
+        doc.suggestions = {**(doc.suggestions or {}), "_recipient": rec}
+        session.flush()
+    sug = doc.suggestions or {}
+    if title is None and "title" in sug:
+        doc.title = str(sug["title"]["value"])[:300]
+    audit(session, actor, "create", doc.id, {"file": filename, "sha256": sha, "source": source, "sources": len(sources or []),
+                                            "keep_metadata": keep, "notes": notes,
+                                            **({"recipient": (doc.suggestions or {})["_recipient"].get("name"),
+                                                "routed": doc.space_id != space_id} if "_recipient" in (doc.suggestions or {}) else {})})
+    search.index(session, doc)
+    from . import semantic
+    note = semantic.index_document(session, doc)
+    if note:
+        doc.fields = {**(doc.fields or {}), "_index_note": note}
+    from . import workflows
+    if not quiet:
+        workflows.fire(Context(session, actor, "ui"), "added", doc)
+    return doc
+
+
+def store_released(session, data: bytes, q: m.Quarantine, actor: str, space_id: str) -> m.Document:
+    """A file an administrator released from the quarantine: stored as it is, with the findings and a note."""
+    f = q.findings or {}
+    res = filecheck.CheckResult(status=filecheck.SUSPICIOUS, kind=f.get("kind") or "unknown", findings=list(f.get("findings") or []),
+                                reasons=list(f.get("reasons") or []), scanner=f.get("scanner"))
+    res.findings.append(f"Released from the quarantine by {actor}.")
+    d = add_document(session, data, q.filename, q.content_type, actor, source=q.source or "upload", space_id=space_id,
+                     precheck=(res, KIND_MIME.get(res.kind, q.content_type or "application/octet-stream")))
+    d.note = ((d.note or "") + f"\nReleased from the quarantine by {actor}: {' '.join(res.reasons)}").strip()
+    return d
+
+
+def main_file(doc: m.Document) -> m.StoredFile:
+    mains = [f for f in doc.files if f.role == "main"]
+    if not mains:
+        raise CommandError("The document has no file.", 404)
+    return max(mains, key=lambda f: f.version)
+
+
+def thumb_file(doc: m.Document) -> m.StoredFile | None:
+    return next((f for f in doc.files if f.role == "derived"), None)

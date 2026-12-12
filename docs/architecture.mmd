@@ -1,0 +1,110 @@
+flowchart TB
+  %% Docs from the outside in, drawn from compose.yaml, caddy/, npm/ and backend/app/main.py.
+  %% Solid lines: always or with the profile; dashed: opt-in. Edge labels name the Compose network, volume or socket.
+  subgraph OUT["🌍 Outside – who connects"]
+    phone["📱 Phone / browser<br/>PWA · intake app · Android share"]
+    desk["🖥️ Desktop app, server mode<br/>device token"]
+    homedev["🏠 Home network / VPN"]
+    sender["✉️ Mail senders"]
+  end
+
+  subgraph PORTS["Published ports – each only on its own bind address"]
+    p443["<b>443</b> (+80) · DOCS_PROXY_BIND<br/>docs.example.com – app<br/>auth.docs.example.com – portal<br/>in.docs.example.com – intake"]
+    p8443["<b>8443</b> · DOCS_LAN_BIND<br/>docs.home.arpa<br/>LAN address only"]
+    p25["<b>25</b> · DOCS_MX_BIND<br/>MX of DOCS_INBOX_DOMAIN"]
+    p8091["<b>8091</b> · DOCS_INTAKE_BIND<br/>127.0.0.1"]
+    p8090["<b>8090</b> · DOCS_BIND<br/>127.0.0.1"]
+  end
+
+  subgraph PROXY["Reverse proxy – profile caddy or npm"]
+    rp["<b>Caddy</b> (.2) or <b>Nginx Proxy Manager</b> (.3)<br/>TLS · HSTS · body limits<br/>removes Remote-* and the secret from clients"]
+    authelia["<b>Authelia</b> – profile authelia<br/>password + TOTP / passkey<br/>its user file is written by Docs"]
+  end
+
+  subgraph TAKE["Taking files – no data, no database"]
+    intake["<b>intake</b> :8091 – profile intake<br/>/i/&lt;code&gt;: scan, upload, share"]
+    mx["<b>mx</b> :2525 – profile mx<br/>allowed senders, never relays"]
+  end
+
+  subgraph DOCS["docs container – uid 10001, read-only, no capabilities"]
+    isock["<b>docs.sock</b> – internal listener<br/>intake routes only"]
+    api["<b>FastAPI app</b> :8080<br/>web app · PWA · REST /api/v1 · login card<br/><b>/mcp</b> MCP for AI tools (person's token)<br/><b>/api/v1/device/*</b> desktop uploads (device token)<br/><b>mcp.sock</b> MCP for the agent (agent token only)"]
+  end
+
+  subgraph AGENT["agent container – profile agent: no /data, no database, no .env"]
+    relay["<b>relay</b> uid 10001 · relay.sock<br/>fixed commands only"]
+    agents["<b>Claude Code · Codex · OpenCode</b><br/>uid 10002, MCP at 127.0.0.1:8099"]
+  end
+
+  subgraph SANDBOX["network sandbox – internal, no internet"]
+    sbx["<b>sandbox</b> – profile sandbox<br/>checks and reads every file"]
+    clam["<b>clamav</b> – profile clamav"]
+    ocr["<b>ocr</b> AI reader OvisOCR2<br/>profile ocr-ai"]
+  end
+
+  subgraph AINET["network ai"]
+    llm["<b>llm</b> Qwen3.5 4B · <b>embed</b> Qwen3-Embedding<br/>profile ai"]
+    tfetch["<b>tessdata-fetch</b> – one-shot<br/>DOCS_OCR_LANGS from github.com<br/>tessdata_fast 4.1.0 → volume tessdata"]
+    helpers["ocr-fetch · clamav-update<br/>AI-OCR model, virus signatures"]
+  end
+
+  db[("<b>PostgreSQL 19</b><br/>network db, internal<br/>profile postgres – or SQLite")]
+  vols[("<b>volumes</b><br/>docs-data · tessdata · models · clamavdb<br/>./backups · ./consume · import (ro)")]
+
+  subgraph CLOUD["☁️ Outside services – opt-in, each by a source or setting"]
+    aiapi["AI providers<br/>Claude · OpenAI · Mistral · Gemini · OpenRouter"]
+    msgraph["Microsoft Graph<br/>OneDrive · SharePoint · Outlook"]
+    store["WebDAV · rclone<br/>backup targets, folders"]
+    imap["IMAP mailboxes<br/>Paperless-ngx / Papra API"]
+    push["SMTP · Web Push · Telegram<br/>WhatsApp · ntfy · webhook"]
+  end
+
+  phone --> p443
+  desk --> p443
+  desk --> p8443
+  homedev --> p8443
+  sender --> p25
+  homedev -.->|"this machine only"| p8090
+
+  p443 --> rp
+  p8443 --> rp
+  authelia -->|"forward auth: yes / no + Remote-*"| rp
+  rp -->|"network edge"| intake
+  p8091 --> intake
+  p25 --> mx
+
+  rp ==>|"network proxy · LAN site: login card<br/>public site: Remote-* + X-Docs-Proxy-Secret"| api
+  p8090 --> api
+
+  intake -->|"volume intake-socket"| isock
+  mx -->|"volume intake-socket"| isock
+  isock --- api
+  api <-->|"volume agent-socket<br/>relay.sock: fixed commands<br/>mcp.sock: MCP, agent token"| relay
+  relay --> agents
+
+  api -->|"network sandbox"| sbx
+  sbx --> clam
+  sbx --> ocr
+  api -->|"network ai"| llm
+  api -->|"network db"| db
+  api --- vols
+
+  agents -.->|"network agent"| aiapi
+  api -.->|"opt-in"| CLOUD
+
+  classDef out fill:#FDF3E1,stroke:#B26A00,color:#1B2330
+  classDef port fill:#FCE8E6,stroke:#C62828,color:#1B2330
+  classDef proxy fill:#EDE7F6,stroke:#5E35B1,color:#1B2330
+  classDef app fill:#E3F2FD,stroke:#1F6FD1,color:#1B2330
+  classDef take fill:#E0F7FA,stroke:#00838F,color:#1B2330
+  classDef agent fill:#FFF8E1,stroke:#8D6E00,color:#1B2330
+  classDef svc fill:#E8F5E9,stroke:#2E7D32,color:#1B2330
+  classDef cloud fill:#F1F3F5,stroke:#5D6878,color:#1B2330,stroke-dasharray: 4 3
+  class phone,desk,homedev,sender out
+  class p443,p8443,p8091,p25,p8090 port
+  class rp,authelia proxy
+  class api,isock app
+  class intake,mx take
+  class relay,agents agent
+  class sbx,clam,ocr,llm,tfetch,helpers,db,vols svc
+  class aiapi,msgraph,store,imap,push cloud

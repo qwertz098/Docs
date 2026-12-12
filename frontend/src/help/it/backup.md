@@ -1,0 +1,50 @@
+# Backup
+
+Un backup è una **cartella leggibile** che si apre senza Docs:
+
+```
+2026-12-11_023000_full/
+├─ index.html          search, tags, years – open it in a browser
+├─ index.csv           one row per document
+├─ docs.json           all metadata (for restoring and importing elsewhere)
+├─ files/<space>/<year>/<date>_<title>.pdf   the originals, bit for bit
+├─ database/           copy of the database (SQLite only)
+├─ checksums.sha256    checksums: sha256sum -c checksums.sha256
+└─ SPEC.md, README.txt
+```
+
+Tutto si trova in [Impostazioni › Backup](/settings/backup) (amministratori).
+
+## Backup pianificati
+
+- **Frequenza:** ogni giorno, ogni settimana o ogni mese a un orario. Gli appuntamenti persi mentre Docs era spento vengono recuperati al successivo avvio.
+- **Completo o differenziale:** con il completo ogni backup contiene ogni file. Il differenziale fa un backup completo ogni settimana o ogni mese e nel frattempo salva solo ciò che è stato aggiunto (`..._diff`, che rimanda al backup completo accanto).
+- **A rotazione:** gli N backup completi più recenti restano insieme ai loro differenziali; quelli più vecchi vengono rimossi. I backup fatti a mano non vengono mai rimossi.
+
+## Destinazione
+
+- **Cartella di backup:** un volume a sé in Compose (`DOCS_BACKUP_PATH`), meglio su un altro disco o su una condivisione del NAS.
+- **WebDAV:** Nextcloud, ownCloud, la maggior parte dei NAS – indirizzo della cartella, utente, password.
+- **rclone:** OneDrive, SharePoint (Microsoft 365), S3, SFTP e molti altri. Configuralo con `docker compose exec docs rclone config`, poi inserisci `remote:folder`. Per il cloud di altri fornitori usa un remote **crypt**: i file vengono cifrati prima di lasciare la casa.
+- "Verifica destinazione" controlla che la destinazione sia raggiungibile e scrivibile.
+
+## Integrità dei dati
+
+Prima di ogni backup Docs rilegge ogni originale e lo confronta con il checksum conservato da quando è stato salvato; vengono verificati anche la catena del registro e i backup più recenti. Facoltativamente la verifica gira anche con una frequenza propria.
+
+- Se la verifica trova qualcosa, il backup viene eseguito comunque (tutto ciò che è integro viene salvato, i file danneggiati sono elencati in `docs.json`), ma **i backup più vecchi non vengono rimossi** finché tutto non torna a posto.
+- I problemi trovati e i backup non riusciti arrivano agli amministratori tramite i loro [canali dei promemoria](/settings/reminders).
+
+## Ripristino
+
+- **Nell'app:** "Ripristina" accanto a un set riporta ogni documento che qui manca – con gli stessi id, tag, testo e stato del cestino. Nulla viene sovrascritto o rimosso. Ciò che un’installazione appena avviata ha già (tag, tipi di documento e tipi di oggetto integrati, il primo amministratore) viene abbinato per nome invece di essere duplicato; le righe che non si possono ripristinare vengono elencate dopo il ripristino.
+- **Tornare completamente a uno stato** (sostituire tutto): ferma Docs, svuota il volume dei dati, poi `docker compose run --rm docs python -m app.backup restore /backups/<set>`. Con SQLite viene usata la copia del database; con PostgreSQL tutto viene ricostruito da `docs.json`. Per un set differenziale indica il set differenziale; il suo set completo deve trovarsi accanto.
+- **Altrove:** `docs.json` e `SPEC.md` descrivono tutto ciò che serve a un altro programma (o a un'IA) per prendere in carico i documenti.
+
+## Cos'altro contiene un set
+
+Oltre ai documenti, un set contiene ciò che Docs ha appreso ([Impostazioni › Appreso](/settings/learned): parole dei suggerimenti per spazio, destinatari della posta comune, categorie di costo degli oggetti) e gli elenchi della posta in arrivo; dopo un ripristino suggerimenti e posta comune funzionano come prima. Accessi, chiavi di agente e dispositivo, link di consegna, feed del calendario e indirizzi mail segreti non vengono mai ripristinati come validi: tutti accedono di nuovo e creano nuovi link. Il set è completo anche senza la copia del database (PostgreSQL): ogni tabella è in `data/`, le persone accedono con la propria password. Le password salvate di caselle, fonti e IA restano cifrate con la chiave dell'installazione, che non è nel set – conservala a parte; senza di essa vanno reinserite.
+
+## Contratti e conti rimossi
+
+Contratti e conti sono usciti da Docs (appartengono all'ERP). Al primo avvio dopo questo aggiornamento Docs ha scritto tutti i contratti, valori, conti, movimenti, collegamenti di pagamento e file di bonifico in `removed-contracts-accounts-<data>.json` nella sua cartella dati e li ha rimossi dal database; i file degli estratti conto sono rimasti documenti. Ogni set di backup creato da allora contiene quel file in `removed/`, così che MiniERP o un altro programma possa riprendere i dati. Un ripristino rimette il file nella cartella dati, così i set successivi lo contengono ancora; un set precedente all’aggiornamento non importa i suoi contratti e conti, ma ne scrive le righe in un file del genere e lo segnala.

@@ -1,0 +1,389 @@
+"""Turn files into text, cheapest way first (order as in MiniERP `readers.py`):
+
+1. PDF with a text layer: text per page, exact, no model.
+2. Pages without a text layer and images: text recognition, if set up:
+   - `ai`: AI-OCR over an OpenAI-compatible vision endpoint (llama.cpp with OvisOCR2, the default in MiniERP; PaddleOCR-VL
+     works with OCR_PROMPT "OCR:"). Code as MiniERP `ocr.py`, including the guard against repeating output.
+   - `tesseract`: classic OCR with the Tesseract command line program (Apache-2.0), light enough for a NAS.
+   - `auto`: `ai` when DOCS_OCR_URL is set, else `tesseract` when installed, else none.
+3. docx, CSV and plain text: read directly.
+An external agent can also deliver text over MCP or the API (`document.page_image`, `document.set_text`, source `external`).
+The source is stored with the text, so the UI knows whether it is exact (text layer) or a proposal (OCR).
+
+Tesseract languages: the image has German and English; DOCS_OCR_LANGS loads more at run time (tessdata.py, folder
+DOCS_TESSDATA_DIR). The languages of a page follow the document: the language of its text layer, else the reading
+person's language (Accept-Language) or the installation's country, plus English – only those installed. When the
+first recognised page turns out to be in another installed language, the page is read again with it.
+DOCS_OCR_LANGUAGES (e.g. `deu+fra`) fixes the list instead.
+"""
+import io
+import re
+import shutil
+import subprocess
+import zipfile
+from contextvars import ContextVar
+from pathlib import Path
+from xml.etree import ElementTree
+
+
+from .config import settings
+
+MIN_CHARS_PER_PAGE = 30
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/tiff", "image/gif", "image/bmp")
+
+
+class OcrError(Exception):
+    pass
+
+
+def engine() -> str:
+    mode = (settings.ocr or "auto").lower()
+    from . import ai
+    if mode == "auto":
+        if ai.ready("ocr"):
+            return "ai"
+        return "tesseract" if shutil.which("tesseract") else "off"
+    if mode == "ai" and not ai.ready("ocr"):
+        return "off"
+    if mode == "tesseract" and not shutil.which("tesseract"):
+        return "off"
+    return mode if mode in ("ai", "tesseract") else "off"
+
+
+def status() -> dict:
+    from . import ai, tessdata
+    have = installed() if shutil.which("tesseract") else {}
+    return {"engine": engine(), "mode": settings.ocr, "ai_url": ai.ready("ocr"),
+            "tesseract": bool(shutil.which("tesseract")),
+            "ocr_languages": sorted(x for x in have if x != "osd"),
+            "ocr_languages_missing": [x for x in tessdata.requested() if x not in have and x != "osd"] if have else [],
+            "ocr_languages_fixed": settings.ocr_languages or None,
+            "llm": ai.ready("chat"),
+            "embeddings": ai.ready("embed"), "mail": not settings.erp_url,
+            "llm_name": ai.describe("chat"), "embed_name": ai.describe("embed"), "ocr_ai_name": ai.describe("ocr")}
+
+
+# --- page images ---------------------------------------------------------------------------------
+
+def page_count(pdf: bytes) -> int:
+    import pypdfium2 as pdfium
+    return len(pdfium.PdfDocument(pdf))
+
+
+def render_page(pdf: bytes, index: int, scale: float = 2.0) -> bytes:
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument(pdf)
+    img = doc[index].render(scale=scale).to_pil().convert("RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def thumbnail(data: bytes, content_type: str, width: int = 360) -> bytes | None:
+    """Preview image (derived, for display only)."""
+    from PIL import Image, ImageOps
+    try:
+        if content_type == "application/pdf":
+            import pypdfium2 as pdfium
+            page = pdfium.PdfDocument(data)[0]
+            img = page.render(scale=width / max(page.get_width(), 1)).to_pil()
+        elif content_type in IMAGE_TYPES:
+            img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        else:
+            return None
+        img = img.convert("RGB")
+        img.thumbnail((width, width * 2))
+        buf = io.BytesIO()
+        img.save(buf, format="WEBP", quality=80)
+        return buf.getvalue()
+    except Exception:
+        return None
+
+
+def page_webp(data: bytes, content_type: str, n: int, w: int = 1200) -> bytes:
+    """One page as a webp picture for display (PDFs and images). ValueError if there is no such page."""
+    from PIL import Image, ImageOps
+    if content_type == "application/pdf":
+        import pypdfium2 as pdfium
+        doc = pdfium.PdfDocument(data)
+        if not 1 <= n <= len(doc):
+            raise ValueError("No such page.")
+        page = doc[n - 1]
+        img = page.render(scale=min(4.0, max(200, min(w, 2400)) / max(page.get_width(), 1))).to_pil()
+    elif content_type in IMAGE_TYPES and n == 1:
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        img.thumbnail((min(w, 2400), min(w, 2400) * 2))
+    else:
+        raise ValueError("No picture for this file type.")
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="WEBP", quality=82)
+    return buf.getvalue()
+
+
+# --- recognition ---------------------------------------------------------------------------------
+
+def _degenerate(text: str) -> bool:
+    """Small models loop on noisy scans; such output is dropped instead of offered as text (MiniERP ocr.py)."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return len(lines) >= 30 and len(set(lines)) < len(lines) * 0.3
+
+
+def recognize_ai(png: bytes) -> str:
+    from . import ai
+    try:
+        text = ai.chat("ocr", "", settings.ocr_prompt, image_png=png, max_tokens=3000)
+    except ai.AiError as exc:
+        raise OcrError(f"Text recognition: {exc}") from exc
+    if _degenerate(text):
+        raise OcrError("The page could not be read (the model repeats itself); please check by hand.")
+    return text
+
+
+# --- Tesseract languages ----------------------------------------------------------------------------------
+
+# The language of the person a document is read for (set per request in api._ctx; None for background jobs)
+reader_lang: ContextVar[str | None] = ContextVar("reader_lang", default=None)
+
+UI_TESS = {"de": "deu", "en": "eng", "fr": "fra", "es": "spa", "it": "ita", "zh": "chi_sim", "ja": "jpn", "nl": "nld",
+           "pt": "por", "pl": "pol", "cs": "ces", "da": "dan", "sv": "swe", "fi": "fin", "nb": "nor", "no": "nor", "ru": "rus",
+           "uk": "ukr", "tr": "tur", "el": "ell", "hu": "hun", "ro": "ron", "ko": "kor", "ca": "cat"}
+COUNTRY_TESS = {"DE": "deu", "AT": "deu", "CH": "deu", "LI": "deu", "LU": "deu", "FR": "fra", "BE": "fra", "MC": "fra",
+                "ES": "spa", "MX": "spa", "AR": "spa", "IT": "ita", "SM": "ita", "CN": "chi_sim", "SG": "chi_sim",
+                "TW": "chi_tra", "HK": "chi_tra", "JP": "jpn", "NL": "nld", "PT": "por", "BR": "por", "PL": "pol",
+                "CZ": "ces", "DK": "dan", "SE": "swe", "FI": "fin", "NO": "nor", "KR": "kor", "GR": "ell", "HU": "hun",
+                "RO": "ron", "TR": "tur", "UA": "ukr"}
+MAX_OCR_LANGS = 3  # each extra language makes Tesseract slower and a little less sure
+_STOP = {
+    "deu": "der die das und ist nicht mit den von zu ein eine für auf sie bitte ihre wir sehr",
+    "eng": "the and of to is for you your with this that are we please be on from",
+    "fra": "le la les et des est pour une vous dans du au pas sur nous votre avec",
+    "spa": "el la los las y de que en por para con una usted su del se es",
+    "ita": "il la di che e per una con del della sono non gli alla le si",
+    "nld": "de het een en van is dat voor met niet op zijn uw wij",
+    "por": "o a os as e de que para com uma não do da em por",
+}
+_STOPSETS = {k: set(v.split()) for k, v in _STOP.items()}
+
+
+def detect(text: str) -> str | None:
+    """The language of a text, as a Tesseract name, when it is clear: script for Chinese, Japanese, Korean, Greek and
+    Cyrillic, frequent words for the Latin languages. None when unsure."""
+    t = text or ""
+    kana = len(re.findall(r"[\u3040-\u30ff]", t))
+    han = len(re.findall(r"[\u4e00-\u9fff]", t))
+    if kana >= 5:
+        return "jpn"
+    if han >= 10:
+        return "chi_sim"
+    if len(re.findall(r"[\uac00-\ud7af]", t)) >= 10:
+        return "kor"
+    if len(re.findall(r"[\u0400-\u04ff]", t)) >= 20:
+        return "rus"
+    if len(re.findall(r"[\u0370-\u03ff]", t)) >= 20:
+        return "ell"
+    words = re.findall(r"[a-zà-ÿßœæ]+", t.lower())[:3000]
+    if len(words) < 8:
+        return None
+    hits = sorted(((sum(1 for w in words if w in stop), lang) for lang, stop in _STOPSETS.items()), reverse=True)
+    (best, lang), (second, _) = hits[0], hits[1]
+    return lang if best >= 3 and best >= 1.5 * max(second, 1) else None
+
+
+def _dirs() -> list[Path]:
+    """Folders with traineddata files: the downloaded ones first (they include copies of the built-in ones)."""
+    from . import tessdata
+    out = [tessdata.target_dir()]
+    b = tessdata.builtin_dir()
+    if b is not None:
+        out.append(b)
+    return out
+
+
+def installed() -> dict[str, Path]:
+    """Installed Tesseract languages and the folder each is in."""
+    out: dict[str, Path] = {}
+    for d in reversed(_dirs()):  # the downloaded folder wins (it holds every language in one place)
+        try:
+            for f in d.glob("*.traineddata"):
+                out[f.stem] = d
+        except OSError:
+            continue
+    return out
+
+
+def languages(hint: str | None = None, sample: str = "") -> list[str]:
+    """Tesseract languages for one document: DOCS_OCR_LANGUAGES when set, else the document's language (from `sample`),
+    the reader's or installation's language (`hint`, a UI language like "fr" or a Tesseract name), English – each only
+    when installed. Never empty: German and English are always in the image."""
+    have = installed()
+    if settings.ocr_languages:
+        fixed = [x for x in re.split(r"[+\s,]+", settings.ocr_languages) if x and (x in have or not have)]
+        if fixed:
+            return fixed
+    hint = (hint or "").lower()
+    hint = UI_TESS.get(hint, hint if re.fullmatch(r"[a-z]{3}(_[a-z]{3,4})?(_vert)?", hint) else None)
+    want = [detect(sample) if sample else None, hint, "eng", "deu"]
+    out = [x for x in dict.fromkeys(w for w in want if w) if not have or x in have]
+    return out[:MAX_OCR_LANGS] or ["deu", "eng"]
+
+
+def hint_for(session) -> str | None:
+    """The language to read for: the person's (request) language, else the installation's country language."""
+    lang = reader_lang.get()
+    if lang:
+        return lang
+    from . import region
+    return COUNTRY_TESS.get(region.stored(session) or "")
+
+
+def _tess_args(langs: list[str]) -> list[str]:
+    """Tesseract reads from one folder per call: the one that has most of the wanted languages (the downloaded
+    folder normally has all, built-in ones included)."""
+    have = installed()
+    folders = {have[x] for x in langs if x in have}
+    if not folders:
+        return ["-l", "+".join(langs)]
+    best = max(sorted(folders), key=lambda d: sum(1 for x in langs if (d / f"{x}.traineddata").is_file()))
+    use = [x for x in langs if (best / f"{x}.traineddata").is_file()]
+    return ["-l", "+".join(use), "--tessdata-dir", str(best)]
+
+
+def recognize_tesseract(image: bytes, langs: list[str] | None = None) -> str:
+    try:
+        out = subprocess.run(["tesseract", "stdin", "stdout", *_tess_args(langs or languages())], input=image,
+                             capture_output=True, timeout=300, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise OcrError(f"Tesseract failed: {exc}")
+    if out.returncode != 0:
+        raise OcrError(f"Tesseract failed: {out.stderr.decode(errors='replace')[:200]}")
+    return out.stdout.decode("utf-8", errors="replace").strip()
+
+
+def weak(text: str) -> bool:
+    """Tesseract read the page badly: little text, or mostly fragments instead of words."""
+    tokens = text.split()
+    if len(text.strip()) < 40 or not tokens:
+        return True
+    words = sum(1 for x in tokens if re.fullmatch(r"[\wÄÖÜäöüß.,:;€%()/-]{2,}", x) and re.search(r"[A-Za-zÄÖÜäöüß]{3,}|\d{2,}", x))
+    return words / len(tokens) < 0.55
+
+
+def _agent_ocr_mode() -> str | None:
+    from . import ai
+    c = ai.config("ocr")
+    return c.get("agent_ocr", "weak") if c["protocol"] == "agent" else None
+
+
+def _tesseract(image: bytes, langs: list[str] | None) -> str:
+    return recognize_tesseract(image) if langs is None else recognize_tesseract(image, langs)
+
+
+def recognize_image(image: bytes, langs: list[str] | None = None) -> str:
+    eng = engine()
+    if eng == "ai":
+        mode = _agent_ocr_mode()
+        if mode == "weak" and shutil.which("tesseract"):  # agent (subscription): spend it only where Tesseract fails
+            png = image
+            try:
+                first = _tesseract(png, langs)
+            except OcrError:
+                first = ""
+            if not weak(first):
+                return first
+        return recognize_ai(image)
+    if eng == "tesseract":
+        return _tesseract(image, langs)
+    raise OcrError("Text recognition is not set up.")
+
+
+class _Langs:
+    """The languages of one document; after the first recognised page they follow what the page says."""
+
+    def __init__(self, hint: str | None, sample: str = ""):
+        self.hint = hint
+        self.langs = languages(hint, sample)
+        self.settled = bool(settings.ocr_languages) or (bool(sample) and detect(sample) is not None)
+
+    def read(self, image: bytes) -> str:
+        text = recognize_image(image, self.langs)
+        if self.settled or engine() != "tesseract":
+            return text
+        self.settled = True
+        found = detect(text)
+        if found and found not in self.langs and found in installed():
+            self.langs = languages(self.hint, text)
+            return recognize_image(image, self.langs)
+        return text
+
+
+# --- reading ---------------------------------------------------------------------------------------
+
+def _pdf(data: bytes, lang: str | None = None) -> dict:
+    from pypdf import PdfReader
+    reader = PdfReader(io.BytesIO(data))
+    pages = [(p.extract_text() or "").replace("\x00", "").strip() for p in reader.pages]
+    empty = [i for i, t in enumerate(pages) if len(t) < MIN_CHARS_PER_PAGE]
+    notes, source = [], "textlayer"
+    if empty:
+        eng = engine()
+        if eng != "off":
+            todo = empty[:settings.ocr_max_pages]
+            ls = _Langs(lang, "\n".join(t for t in pages if len(t) >= MIN_CHARS_PER_PAGE)[:20000])
+            for i in todo:
+                try:
+                    pages[i] = ls.read(render_page(data, i))
+                except OcrError as exc:
+                    notes.append(f"Page {i + 1}: {exc}")
+            source = ("ai_ocr" if eng == "ai" else "ocr") if len(empty) == len(pages) else "mixed"
+            if len(empty) > len(todo):
+                notes.append(f"{len(empty) - len(todo)} page(s) without a text layer were not recognised (limit {len(todo)}).")
+        elif len(empty) == len(pages):
+            source = "none"
+            notes.append("The PDF is a scan without a text layer; text recognition is not set up.")
+        else:
+            notes.append(f"{len(empty)} page(s) without a text layer; text recognition is not set up.")
+    return {"text": "\n\n".join(t for t in pages if t), "source": source, "pages": len(pages), "notes": notes}
+
+
+def _docx(data: bytes) -> dict:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        raw = z.read("word/document.xml")
+    if b"<!DOCTYPE" in raw[:2000] or b"<!ENTITY" in raw[:2000]:
+        return {"text": "", "source": "none", "pages": None, "notes": ["Word file with a DTD was not read."]}
+    root = ElementTree.fromstring(raw)
+    out = []
+    for p in root.iter(f"{W}p"):
+        t = "".join(x.text or "" for x in p.iter(f"{W}t")).strip()
+        if t:
+            out.append(t)
+    return {"text": "\n".join(out), "source": "docx", "pages": None, "notes": []}
+
+
+def read(data: bytes, filename: str, content_type: str, lang: str | None = None) -> dict:
+    """`lang`: the language to expect when the file itself does not say (UI language or Tesseract name)."""
+    name = filename.lower()
+    try:
+        if content_type == "application/pdf" or name.endswith(".pdf"):
+            return _pdf(data, lang)
+        if content_type in IMAGE_TYPES:
+            eng = engine()
+            if eng == "off":
+                return {"text": "", "source": "none", "pages": 1, "notes": ["Image without text recognition (not set up)."]}
+            png = data
+            if eng == "ai" and content_type != "image/png":
+                from PIL import Image
+                buf = io.BytesIO()
+                Image.open(io.BytesIO(data)).convert("RGB").save(buf, format="PNG")
+                png = buf.getvalue()
+            try:
+                return {"text": _Langs(lang).read(png), "source": "ai_ocr" if eng == "ai" else "ocr", "pages": 1, "notes": []}
+            except OcrError as exc:
+                return {"text": "", "source": "none", "pages": 1, "notes": [str(exc)]}
+        if name.endswith(".docx"):
+            return _docx(data)
+        if content_type.startswith("text/") or name.endswith((".txt", ".md", ".csv")):
+            return {"text": data.decode("utf-8-sig", errors="replace")[:500_000], "source": "text", "pages": None, "notes": []}
+    except Exception as exc:  # broken file: store it, but without text
+        return {"text": "", "source": "none", "pages": None, "notes": [f"{filename} cannot be read: {exc}"]}
+    return {"text": "", "source": "none", "pages": None, "notes": []}

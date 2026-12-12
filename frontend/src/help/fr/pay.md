@@ -1,0 +1,29 @@
+# Payer et fichiers bancaires
+
+Les contrats et l’argent relèvent de l’ERP : Docs est l’endroit où se trouvent les papiers. Un document est rattaché à un contrat par une **étiquette** (par exemple « Assurance auto ») ; Docs ne tient ni contrats, ni comptes, ni écritures. Ce qui appartient au document reste dans Docs.
+
+## Payer une facture
+
+- **Reconnu dans le document :** échéance, montant, IBAN et bénéficiaire sont lus et proposés comme suggestions sur la pile ; les délais peuvent devenir des [rappels](/help/reminders).
+- **Code QR pour l’application bancaire** à côté de chaque facture ouverte : le **GiroCode** pour les paiements en euros, la **QR-facture suisse** pour CHF ou EUR vers un IBAN suisse ou liechtensteinois (l’adresse du bénéficiaire et la référence QR ou RF se saisissent une fois sur la facture). Bénéficiaire, IBAN, montant et motif se modifient dans l’encadré ; le code suit aussitôt. **Lire le code QR** reprend dans l’encadré une QR-facture ou un GiroCode imprimé sur la facture numérisée.
+- **Contrôle de l’IBAN** pour tous les pays IBAN, hors ligne : longueur, structure et chiffres de contrôle ; pour 13 pays (p. ex. France, Italie, Espagne, Belgique, Pologne) aussi la clé du numéro de compte. Le nom de la banque et le BIC viennent de l’annuaire bancaire intégré (Allemagne, Autriche, Suisse, France, Italie, Espagne, Pays-Bas, Belgique, Royaume-Uni et d’autres). Pour les IBAN allemands, un administrateur peut charger le fichier des codes bancaires de la Bundesbank (TXT de bundesbank.de) sous [Paramètres › Codes bancaires](/settings/bank-codes) ; il prime et ajoute la ville.
+- **Vérification légère du bénéficiaire :** Docs compare avec les bénéficiaires de vos propres factures et avertit quand un correspondant connu a soudain un nouvel IBAN, ou un IBAN connu un autre nom. La vraie vérification du bénéficiaire est faite par votre banque.
+
+Docs ne paie rien et ne comptabilise rien : vous payez dans votre application bancaire, et l’étiquette « payé » (ou le bouton de workflow « Payé ») marque la facture.
+
+## Les fichiers bancaires sont des documents
+
+Les relevés et fichiers de paiement en provenance ou à destination de la banque restent dans Docs comme documents :
+
+- **Relevé de compte :** camt.053 et camt.052 (XML), MT940 (`.sta`) et CSV de la banque en ligne (les formats courants des banques allemandes, autrichiennes, suisses, françaises, néerlandaises, italiennes et espagnoles).
+- **Fichier de paiement :** pain.001 (virements SEPA), par exemple produit par l’ERP.
+
+Docs les reconnaît à l’enregistrement et fixe le type de document avec le **compte (IBAN)**, la **période** ou la **date d’exécution**, le **total** et le **nombre d’opérations** – recherchables et étiquetables comme tout autre document. Ouverts, ils s’affichent sous forme de **tableau** (date, montant, contrepartie, libellé) au lieu de XML ou de CSV ; le fichier d’origine reste à un clic. Un CSV dont Docs ne connaît pas le format reste un document CSV ordinaire. Docs ne comptabilise rien et ne rapproche rien.
+
+## Devises
+
+Chaque facture garde sa **devise** (EUR, CHF, GBP, …) ; les montants s’affichent avec elle au format de votre langue. Le GiroCode est réservé à l’euro ; la QR-facture suisse accepte CHF et EUR.
+
+## Pays et année fiscale
+
+Sous [Paramètres](/settings) › Pays, vous indiquez où vous déclarez vos impôts (sans réglage, Docs le déduit de votre langue). Les vues « Impôts année dernière » et « Impôts cette année » suivent son **année fiscale** : Royaume-Uni à partir du 6 avril, Australie à partir du 1er juillet, Nouvelle-Zélande, Inde et Hong Kong à partir du 1er avril, Afrique du Sud à partir du 1er mars, partout ailleurs l’année civile. Un IBAN d’un autre pays reçoit la mention « compte à l’étranger ».

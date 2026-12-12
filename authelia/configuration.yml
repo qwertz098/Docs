@@ -1,0 +1,104 @@
+# Authelia in front of Docs (Compose profile "authelia"; Docs with DOCS_AUTH=proxy and DOCS_AUTH_PROVIDER=authelia).
+# Nothing to edit here and nothing secret in it:
+#   env "…"         values from .env, passed on by compose.yaml (X_AUTHELIA_CONFIG_FILTERS=template)
+#   /secrets        JWT, session and storage keys – created on the first start by authelia-init (volume authelia-secrets)
+#   /users          the people – written by Docs whenever someone is created, changed, switched off or gets a new
+#                   password (volume authelia-users); Authelia only reads it and notices changes by itself
+#   /notify         messages to people (codes for setting up a second factor) when no mail server is set; Docs shows
+#                   them to administrators under Settings › People › Sign-in messages (volume authelia-notify)
+# Reference: https://www.authelia.com/configuration/prologue/introduction/
+
+server:
+  address: 'tcp://:9091/'
+  # The container's root is read-only; the image's health check works with its defaults.
+  disable_healthcheck: true
+
+log:
+  level: 'info'
+
+theme: 'auto'
+
+# Clock check at start: a warning instead of a refusal when the time server cannot be reached.
+ntp:
+  disable_failure: true
+
+# The second factor lives here: an authenticator app (TOTP) or a passkey / security key (WebAuthn).
+totp:
+  issuer: {{ env "DOCS_APP_HOST" | squote }}
+webauthn:
+  display_name: 'Docs'
+
+# People and passwords are managed in Docs; Authelia must not change the file.
+authentication_backend:
+  password_reset:
+    disable: true
+  password_change:
+    disable: true
+  file:
+    path: '/users/users_database.yml'
+    watch: true
+  # Every minute Authelia reads the person again: someone switched off in Docs is signed out here as well.
+  refresh_interval: '1m'
+
+access_control:
+  default_policy: 'deny'
+  rules:
+    # The browser fetches the app manifest and icons without cookies (installing the app); they hold no data.
+    - domain: {{ env "DOCS_APP_HOST" | squote }}
+      resources:
+        - '^/manifest\.webmanifest$'
+        - '^/icon(-192|-512)?\.(png|svg)$'
+      policy: 'bypass'
+    # Links that carry their own key (M9): the calendar subscription (a phone's calendar cannot sign in here) and the
+    # buttons in reminders. Both are signed by Docs (HMAC per purpose) and expire; a wrong or old link gets nothing.
+    - domain: {{ env "DOCS_APP_HOST" | squote }}
+      resources:
+        - '^/calendar/[A-Za-z0-9_.-]+\.ics$'
+        - '^/act/[A-Za-z0-9_.-]+$'
+      policy: 'bypass'
+    # The desktop app (watched folder, Send to, scanner) uploads without a person at the keyboard. It holds a device
+    # token that a signed-in person approved in Docs (Settings › Desktop app); Docs checks it on these paths,
+    # and the token reaches nothing else: only uploads into that person's own space. Revocable in Docs.
+    - domain: {{ env "DOCS_APP_HOST" | squote }}
+      resources:
+        - '^/api/v1/device/(claim|me|upload|disconnect)$'
+      policy: 'bypass'
+    # Everything else of Docs: password and second factor.
+    - domain: {{ env "DOCS_APP_HOST" | squote }}
+      policy: 'two_factor'
+
+# How long a sign-in lasts (M3, M6), from .env with these defaults: DOCS_AUTH_INACTIVITY 1h without any request,
+# DOCS_AUTH_EXPIRATION 12h at most, DOCS_AUTH_REMEMBER_ME 3d with "remember me" ('-1' switches it off). Docs ends
+# the sessions it saw before a password reset or "sign out everywhere"; a short remember_me keeps the rest short.
+session:
+  inactivity: {{ env "DOCS_AUTH_INACTIVITY" | squote }}
+  expiration: {{ env "DOCS_AUTH_EXPIRATION" | squote }}
+  remember_me: {{ if eq (env "DOCS_AUTH_REMEMBER_ME") "-1" }}-1{{ else }}{{ env "DOCS_AUTH_REMEMBER_ME" | squote }}{{ end }}
+  cookies:
+    - domain: {{ env "DOCS_AUTH_DOMAIN" | squote }}
+      authelia_url: {{ printf "https://%s" (env "DOCS_AUTH_HOST") | squote }}
+      default_redirection_url: {{ printf "https://%s" (env "DOCS_APP_HOST") | squote }}
+
+# Wrong passwords: after 5 within 10 minutes the login is paused for 30 minutes.
+regulation:
+  max_retries: 5
+  find_time: '10m'
+  ban_time: '30m'
+
+storage:
+  local:
+    path: '/data/db.sqlite3'
+
+# Codes and notices: by mail when DOCS_AUTH_SMTP_ADDRESS is set (submission://mail.example.com:587 or
+# smtps://mail.example.com:465), otherwise into /notify/notification.txt, which Docs shows to administrators.
+notifier:
+{{- if env "DOCS_AUTH_SMTP_ADDRESS" }}
+  smtp:
+    address: {{ env "DOCS_AUTH_SMTP_ADDRESS" | squote }}
+    username: {{ env "DOCS_AUTH_SMTP_USER" | squote }}
+    password: {{ env "DOCS_AUTH_SMTP_PASSWORD" | squote }}
+    sender: {{ env "DOCS_AUTH_SMTP_SENDER" | squote }}
+{{- else }}
+  filesystem:
+    filename: '/notify/notification.txt'
+{{- end }}

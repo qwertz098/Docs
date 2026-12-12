@@ -1,0 +1,374 @@
+"""Document commands: list and search, show, change, apply suggestions, file, tag, trash, move, read again; the
+output shapes of a document and the rights check of one (`_doc`)."""
+import base64
+import re
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, select
+
+from . import models as m
+from . import reading, schemas as s, search, storage
+from .auditlog import audit
+from .commands import CommandError, Context, command
+from .config import settings
+from .filing import _kept, add_document, main_file, process_text
+from .masterdata import _correspondent, _doc_type, _tag, _tag_by_name, forget_pool, suggest_for
+
+def _doc_tags(d: m.Document) -> list[s.TagOut]:
+    from sqlalchemy.orm import object_session
+    session = object_session(d)
+    src = dict(session.execute(select(m.DocumentTag.tag_id, m.DocumentTag.source).where(m.DocumentTag.document_id == d.id)).all()) if session else {}
+    return [_tag(t, src.get(t.id)) for t in d.tags]
+
+
+def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
+    return s.DocumentSummary(id=d.id, space_id=d.space_id, title=d.title, status=d.status, doc_type=d.doc_type.code if d.doc_type else None,
+                             correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
+                             amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
+                             asn=d.asn, paper_location=d.paper_location, destroy_after=d.destroy_after, tags=_doc_tags(d), snippet=snippet,
+                             created_at=d.created_at, deleted_at=d.deleted_at)
+
+
+def detail(d: m.Document) -> s.DocumentDetail:
+    base = summary(d).model_dump()
+    files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
+                       size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at)
+             for f in d.files if f.role in ("main", "source")]
+    return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
+                            suggestions=d.suggestions or {}, source=d.source, files=files)
+
+
+def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:
+    from . import auth
+    d = ctx.session.get(m.Document, doc_id)
+    if d is None or (deleted is False and d.deleted_at is not None):
+        raise CommandError("Document not found.", 404)
+    auth.require(ctx, d.space_id, write=False)
+    if write:
+        auth.require(ctx, d.space_id, write=True)
+    return d
+
+
+# --- commands -------------------------------------------------------------------------------------------
+
+def _query_ids(ctx: Context, p: s.ListIn):
+    from . import auth
+    q = select(m.Document)
+    if ctx.user_id is not None:
+        q = q.where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
+    if p.space_id:
+        q = q.where(m.Document.space_id == p.space_id)
+    else:  # the shared inbox is its own list (routing.py), not part of the stack, the documents or the search
+        from sqlalchemy import or_
+        q = q.where(or_(m.Document.space_id.is_(None), m.Document.space_id.not_in(select(auth.Space.id).where(auth.Space.kind == "inbox"))))
+    q = q.where(m.Document.deleted_at.is_not(None)) if p.trash else q.where(m.Document.deleted_at.is_(None))
+    if p.status:
+        q = q.where(m.Document.status == p.status)
+    if p.tag:
+        q = q.where(m.Document.tags.any(func.lower(m.Tag.name) == p.tag.lower()))
+    if p.todo:
+        q = q.where(m.Document.tags.any((m.Tag.name == "todo") & (m.Tag.kind == "status")))
+    for name in p.tags:
+        q = q.where(m.Document.tags.any(func.lower(m.Tag.name) == name.lower()))
+    if p.correspondent:
+        q = q.where(m.Document.correspondent.has(func.lower(m.Correspondent.name) == p.correspondent.lower()))
+    if p.doc_type:
+        q = q.where(m.Document.doc_type.has(m.DocType.code == p.doc_type))
+    if p.asn is not None:
+        q = q.where(m.Document.asn == p.asn)
+    if p.place:
+        q = q.where(m.Document.paper_location == p.place)
+    if p.doc_types:
+        q = q.where(m.Document.doc_type.has(m.DocType.code.in_(p.doc_types)))
+    if p.has_asn:
+        q = q.where(m.Document.asn.is_not(None))
+    if p.since_days:
+        q = q.where(m.Document.created_at >= datetime.now(timezone.utc) - timedelta(days=p.since_days))
+    if p.year:
+        from . import region
+        span = region.year_range(ctx, p.year)  # current/last: the tax year of the country (UK from 6 April, …)
+        if span:
+            q = q.where(m.Document.doc_date >= span[0], m.Document.doc_date <= span[1])
+    return q
+
+
+@command("document.list", "List and search documents (stack, filed, trash, filters, full text)",
+         input=s.ListIn, output=s.DocumentList, method="GET", path="/documents")
+def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
+    asn_q = re.fullmatch(r"\s*(?:asn\s*[:#-]?\s*)0*(\d{1,9})\s*", p.q or "", re.IGNORECASE)
+    if asn_q:  # "ASN 00123": the paper original's number, not a text search
+        p = p.model_copy(update={"asn": int(asn_q.group(1)), "q": None})
+    q = _query_ids(ctx, p)
+    snippets: dict[str, str] = {}
+    if p.q and p.q.strip():
+        from . import semantic
+        words = search.matching_ids(ctx.session, p.q.strip()) if p.mode != "meaning" else []
+        meaning = semantic.search(ctx.session, p.q.strip(), limit=200) if p.mode != "words" else []
+        hits = semantic.fuse(words, meaning) if meaning else words
+        order = {doc_id: i for i, (doc_id, _) in enumerate(hits)}
+        snippets = dict(hits)
+        docs = [d for d in ctx.session.scalars(q.where(m.Document.id.in_(list(order) or [""]))).unique()]
+        docs.sort(key=lambda d: order.get(d.id, 1 << 30))
+        total = len(docs)
+        docs = docs[p.offset:p.offset + p.limit]
+    else:
+        total = ctx.session.scalar(select(func.count()).select_from(q.subquery())) or 0
+        sort: tuple = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
+                       "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
+                       "asn": (m.Document.asn,)}.get(p.sort, (m.Document.created_at.desc(),))
+        docs = list(ctx.session.scalars(q.order_by(*sort).offset(p.offset).limit(p.limit)).unique())
+    return s.DocumentList(total=total, items=[summary(d, snippets.get(d.id)) for d in docs])
+
+
+@command("document.get", "One document with text, files, suggestions", input=s.IdIn, output=s.DocumentDetail, method="GET", path="/documents/{id}")
+def get_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
+    return detail(_doc(ctx, p.id, deleted=None, write=False))
+
+
+@command("document.update", "Change title, type, correspondent, dates, amount, ASN, note, own fields",
+         input=s.UpdateIn, output=s.DocumentDetail, method="PATCH", path="/documents/{id}", kind="write")
+def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id)
+    changes = p.model_dump(exclude_unset=True, exclude={"id", "clear"})
+    if changes.get("amount") is not None:  # NaN, Infinity and amounts beyond the column are refused (fifth review, 6)
+        from .money import amount
+        changes["amount"] = float(amount(changes["amount"]))
+    before = {k: str(getattr(d, k, None)) for k in changes if k not in ("doc_type", "correspondent", "fields")}
+    from . import learned
+    for k in ("doc_type", "correspondent"):
+        if k in changes:  # a learned suggestion corrected by a person: counted on the Learned page
+            learned.note_corrected(ctx.session, d.space_id, d.suggestions, k, changes[k])
+    for k, v in changes.items():
+        if k == "doc_type":
+            d.doc_type_id = _doc_type(ctx.session, v).id if v else None
+        elif k == "correspondent":
+            d.correspondent_id = _correspondent(ctx.session, v).id if v else None
+        elif k == "fields":
+            d.fields = {**(d.fields or {}), **(v or {})}
+        elif k == "asn" and v is not None:
+            other = ctx.session.scalars(select(m.Document).where(m.Document.asn == v, m.Document.id != d.id)).first()
+            if other:  # the title only when the person may read that document (S10)
+                from . import auth
+                seen = ctx.user_id is None or other.space_id in auth.readable(ctx.session, ctx.user_id)
+                raise CommandError(f"ASN {v} is already used by „{other.title}“." if seen else f"ASN {v} is already used by another document.",
+                                   409, code="asn_taken")
+            d.asn = v
+        elif v is not None:
+            setattr(d, k, v)
+    for k in p.clear:
+        if k in ("doc_date", "amount", "due_date", "asn", "currency", "note", "paper_location", "destroy_after"):
+            setattr(d, k, None)
+    ctx.session.flush()
+    ctx.session.refresh(d)
+    if {"doc_type", "correspondent"} & set(changes):
+        forget_pool(d.space_id)  # learned words of names and types come from the documents that carry them
+    audit(ctx.session, ctx.actor, "update", d.id, {"changes": {k: str(v) for k, v in changes.items()}, "before": before, "clear": p.clear})
+    search.index(ctx.session, d)
+    return detail(d)
+
+
+@command("document.apply_suggestions", "Apply suggestions (all or chosen keys) to the document",
+         input=s.ApplyIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/apply-suggestions", kind="write")
+def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id)
+    sug = {k: v for k, v in (d.suggestions or {}).items() if not k.startswith("_") and (not p.keys or k in p.keys)}
+    if p.keys and "tags" not in p.keys and any(k.startswith("tag:") for k in p.keys):
+        wanted = {k[4:] for k in p.keys if k.startswith("tag:")}
+        sug["tags"] = [t for t in (d.suggestions or {}).get("tags", []) if isinstance(t, dict) and t.get("name") in wanted]
+    upd: dict = {"id": d.id}
+    fields: dict = {}
+    for k, v in sug.items():
+        if k == "tags" or not isinstance(v, dict):
+            continue
+        val = v.get("value")
+        if k in ("title", "doc_type", "correspondent", "currency"):
+            upd[k] = str(val)
+        elif k in ("doc_date", "due_date", "amount"):
+            upd[k] = val
+        elif k == "tags" or not isinstance(v, dict):
+            continue
+        else:
+            fields[k] = val
+    if fields:
+        upd["fields"] = fields
+    update_document(ctx, s.UpdateIn.model_validate(upd))
+    tag_sug = sug.get("tags")
+    if isinstance(tag_sug, list) and tag_sug:
+        by_group: dict = {}
+        for t in tag_sug:
+            if isinstance(t, dict) and t.get("name"):
+                by_group.setdefault(t.get("group"), []).append(t["name"])
+        for group, names in by_group.items():
+            src = "rule" if all(x.get("source") == "rule" for x in tag_sug if x.get("name") in names) else "ai"
+            tag_document(ctx, s.TagChangeIn(id=d.id, add=names, group=group, source=src))
+    from . import workflows
+    ctx.session.refresh(d)
+    workflows.fire(ctx, "filed", d)
+    return detail(d)
+
+
+@command("document.file", "Take a document off the unsorted stack (mark as filed)", input=s.IdIn, output=s.DocumentDetail,
+         method="POST", path="/documents/{id}/file", kind="write")
+def file_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id)
+    d.status = "filed"
+    audit(ctx.session, ctx.actor, "file", d.id)
+    from . import workflows
+    workflows.fire(ctx, "filed", d)
+    return detail(d)
+
+
+@command("document.unfile", "Put a document back on the unsorted stack", input=s.IdIn, output=s.DocumentDetail,
+         method="POST", path="/documents/{id}/unfile", kind="write")
+def unfile_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id)
+    d.status = "inbox"
+    audit(ctx.session, ctx.actor, "unfile", d.id)
+    return detail(d)
+
+
+@command("document.tag", "Add or remove tags (labels and status such as todo, done, paid, tax)", input=s.TagChangeIn,
+         output=s.DocumentDetail, method="POST", path="/documents/{id}/tags", kind="write")
+def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id)
+    source = p.source or ("erp" if ctx.actor.lower().startswith("erp") else "ai" if ctx.via == "mcp" else "user")
+    have = {t.id for t in d.tags}
+    for name in p.add:
+        t = _tag_by_name(ctx.session, name, group=p.group)
+        if t is None:
+            continue
+        if t.id not in have:
+            ctx.session.add(m.DocumentTag(document_id=d.id, tag_id=t.id, source=source))
+            ctx.session.flush()
+            ctx.session.expire(d, ["tags"])
+            have.add(t.id)
+    for name in p.remove:
+        t = _tag_by_name(ctx.session, name, create=False)
+        if t is not None and t in d.tags:
+            d.tags.remove(t)
+            from . import learned
+            learned.note_tag_removed(ctx.session, d.space_id, d.suggestions, t.id)
+    forget_pool(d.space_id)
+    if "done" in [n.lower() for n in p.add]:
+        todo = _tag_by_name(ctx.session, "todo", create=False)
+        if todo is not None and todo in d.tags:
+            d.tags.remove(todo)
+    ctx.session.flush()
+    from . import mail
+    notes = mail.push_tags(ctx.session, d, p.add, p.remove)
+    audit(ctx.session, ctx.actor, "tag", d.id, {"add": p.add, "remove": p.remove, "mail_notes": notes})
+    search.index(ctx.session, d)
+    if ctx.actor != "workflow" and p.source != "rule":  # workflows do not trigger each other in loops
+        from . import workflows
+        for name in p.add:
+            workflows.fire(ctx, "tagged", d, tag=name)
+    return detail(d)
+
+
+@command("document.delete", "Move a document to the trash (agents: proposal only)", input=s.IdIn, output=s.Ok,
+         method="DELETE", path="/documents/{id}", kind="propose")
+def delete_document(ctx: Context, p: s.IdIn) -> s.Ok:
+    d = _doc(ctx, p.id)
+    d.deleted_at = datetime.now(timezone.utc)
+    audit(ctx.session, ctx.actor, "trash", d.id)
+    return s.Ok(message=f"Moved to the trash for {settings.trash_days} days.")
+
+
+@command("document.restore", "Restore a document from the trash", input=s.IdIn, output=s.DocumentDetail,
+         method="POST", path="/documents/{id}/restore", kind="write")
+def restore_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id, deleted=None)
+    d.deleted_at = None
+    audit(ctx.session, ctx.actor, "restore", d.id)
+    return detail(d)
+
+
+@command("document.move", "Move a document to another space (needs write access to both; agents: proposal only)", input=s.MoveIn,
+         output=s.DocumentDetail, method="POST", path="/documents/{id}/move", kind="propose")
+def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
+    from . import auth
+    d = _doc(ctx, p.id)
+    auth.require(ctx, p.space_id, write=True)
+    target = ctx.session.get(auth.Space, p.space_id)
+    if target is not None and target.kind == "inbox":  # the shared inbox is filled by the scanner and "wrong recipient" only
+        raise CommandError("Documents are not moved into the shared inbox.", 400, code="inbox_space")
+    before, d.space_id = d.space_id, p.space_id
+    audit(ctx.session, ctx.actor, "move", d.id, {"from": before, "to": p.space_id})
+    return detail(d)
+
+
+@command("document.reread", "Read the text again (text layer, OCR or AI-OCR) and renew the suggestions", input=s.IdIn,
+         output=s.DocumentDetail, method="POST", path="/documents/{id}/reread", kind="write")
+def reread_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id)
+    f = main_file(d)
+    notes = process_text(ctx.session, d, storage.get(f.storage_key), f.filename, f.content_type)
+    audit(ctx.session, ctx.actor, "reread", d.id, {"engine": reading.engine(), "notes": notes})
+    search.index(ctx.session, d)
+    from . import semantic
+    semantic.index_document(ctx.session, d)
+    return detail(d)
+
+
+@command("document.suggest", "Renew the suggestions from the stored text (rules and language model)", input=s.IdIn,
+         output=s.DocumentDetail, method="POST", path="/documents/{id}/suggest", kind="write")
+def suggest_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id)
+    d.suggestions = {**suggest_for(ctx.session, d.text or "", d.space_id), **_kept(d)}
+    return detail(d)
+
+
+@command("document.page_image", "One page as PNG (base64), e.g. for an external OCR or agent", input=s.PageIn,
+         output=s.PageOut, method="GET", path="/documents/{id}/page-image")
+def page_image(ctx: Context, p: s.PageIn) -> s.PageOut:
+    d = _doc(ctx, p.id, write=False)
+    f = main_file(d)
+    if f.content_type != "application/pdf" and f.content_type not in reading.IMAGE_TYPES:
+        raise CommandError("This file type has no pages.", 400)
+    from . import sandbox
+    try:  # rendered in the sandbox when one is set up (the file came from outside)
+        png, pages = sandbox.page_png(storage.get(f.storage_key), f.content_type, p.page)
+    except ValueError as exc:
+        raise CommandError(str(exc) if "page" in str(exc) else "The page cannot be shown.", 404, code="no_page") from exc
+    audit(ctx.session, ctx.actor, "page_image", d.id, {"page": p.page, "via": ctx.via})
+    return s.PageOut(document_id=d.id, page=p.page, pages=pages, png_base64=base64.b64encode(png).decode())
+
+
+@command("document.set_text", "Store recognised text delivered from outside (agent, other OCR) and renew suggestions",
+         input=s.SetTextIn, output=s.DocumentDetail, method="PUT", path="/documents/{id}/text", kind="write")
+def set_text(ctx: Context, p: s.SetTextIn) -> s.DocumentDetail:
+    d = _doc(ctx, p.id)
+    d.text, d.text_source = p.text[:1_000_000], p.source[:20]
+    d.suggestions = suggest_for(ctx.session, d.text, d.space_id)
+    audit(ctx.session, ctx.actor, "set_text", d.id, {"source": p.source, "chars": len(p.text), "via": ctx.via})
+    search.index(ctx.session, d)
+    from . import semantic
+    semantic.index_document(ctx.session, d)
+    return detail(d)
+
+
+@command("document.upload", "Store a file (base64) as a new document on the unsorted stack", input=s.UploadIn,
+         output=s.DocumentDetail, method="POST", path="/documents/upload-base64", kind="write")
+def upload_base64(ctx: Context, p: s.UploadIn) -> s.DocumentDetail:
+    try:
+        data = base64.b64decode(p.content_base64, validate=True)
+    except ValueError:
+        raise CommandError("content_base64 is not valid base64.")
+    from . import auth
+    d = add_document(ctx.session, data, p.filename, p.content_type, ctx.actor, source="api" if ctx.via != "ui" else "upload", title=p.title,
+                     space_id=auth.default_space(ctx, p.space_id))
+    return detail(d)
+
+
+def purge_trash(session) -> int:
+    """Documents in the trash longer than the trash days are removed for good (only those, found by SQL)."""
+    limit = datetime.now(timezone.utc) - timedelta(days=settings.trash_days)
+    n = 0
+    for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_not(None), m.Document.deleted_at < limit)):
+        for f in d.files:
+            storage.remove(f.storage_key)
+        audit(session, "system", "purge", d.id, {"title": d.title})
+        session.delete(d)
+        n += 1
+    session.commit()
+    return n

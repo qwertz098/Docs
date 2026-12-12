@@ -1,0 +1,9 @@
+[[set]]
+identifier = "allow-app-commands"
+description = "Every command of the app's settings window."
+permissions = [
+  "allow-state", "allow-set-lang", "allow-add-server-profile", "allow-add-local-profile", "allow-remove-profile",
+  "allow-rename-profile", "allow-pick-folder", "allow-clear-folder", "allow-connect", "allow-open-docs", "allow-set-active",
+  "allow-set-paused", "allow-set-autostart", "allow-scan-page", "allow-scan-discard", "allow-scan-send", "allow-queue-send",
+  "allow-local-ai-token", "allow-local-renew-ai-token", "allow-local-set-port", "allow-local-restart", "allow-open-path",
+]

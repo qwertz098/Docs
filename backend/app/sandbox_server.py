@@ -1,0 +1,160 @@
+"""Sandbox for files from outside (after MiniERP's sandbox_server): checks and reads files in its own container.
+
+Start in the same image as Docs:  python -m app.sandbox_server   (port 8090)
+The container has no database and no file storage and sits only in an internal network without internet (it reaches
+Docs, the virus scanner and a local OCR model). Every file is handled in its own child process with limits on memory
+and CPU time; if a reader crashes or hangs, only that process ends.
+
+Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
+- check:     safety check (filecheck, with ClamAV if DOCS_CLAMAV_HOST is set)
+- read:      text, pages and notes (reading.read, OCR included)
+- thumbnail: preview picture (webp, base64)
+- page:      one page as a picture (webp, base64; query n and w)
+- bankfile: a bank exchange file (camt.053/052, MT940, CSV statement of a recognised layout, pain.001): summary and entries
+- payment_qr: payment QR codes (Swiss QR-bill, GiroCode) on the pages of a document
+"""
+import base64
+import multiprocessing as mp
+import os
+import resource
+import traceback
+from typing import Any
+
+from fastapi import FastAPI, Header, HTTPException, Request
+
+OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr")
+START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
+PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading"]
+
+
+def _env(name: str, default: str) -> str:
+    return os.environ.get(name, default)
+
+
+def _limits(mem_mb: int, cpu_s: float) -> None:
+    mem = mem_mb * 1024 * 1024
+    resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
+    cpu = max(1, int(cpu_s))
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))
+
+
+def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = ""):
+    if op == "check":
+        from . import filecheck
+        return filecheck.check(data, filename, content_type).as_dict()
+    if op == "read":
+        from . import reading
+        return reading.read(data, filename, content_type, opt or None)  # opt: the language to expect
+    if op == "thumbnail":
+        from . import reading
+        t = reading.thumbnail(data, content_type)
+        return {"webp": base64.b64encode(t).decode() if t else None}
+    if op == "page":
+        from . import reading
+        return {"webp": base64.b64encode(reading.page_webp(data, content_type, n, w)).decode()}
+    if op == "page_png":
+        png, pages = page_png(data, content_type, n)
+        return {"png": base64.b64encode(png).decode(), "pages": pages}
+    if op == "bankfile":
+        from . import bankfiles
+        return {"file": bankfiles.read(data, filename)}
+    if op == "payment_qr":
+        from . import qrbill
+        return {"codes": qrbill.read_document(data, content_type)}
+    raise ValueError(op)
+
+
+def page_png(data: bytes, content_type: str, n: int) -> tuple[bytes, int]:
+    """One page as PNG (for agents and other OCR) and the page count; ValueError for a page that does not exist."""
+    import io
+    from . import reading
+    if content_type == "application/pdf":
+        pages = reading.page_count(data)
+        if n > pages:
+            raise ValueError(f"The document has {pages} page(s).")
+        return reading.render_page(data, n - 1), pages
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(data)).convert("RGB").save(buf, format="PNG")
+    return buf.getvalue(), 1
+
+
+def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="") -> None:
+    try:
+        _limits(mem_mb, cpu_s)
+        conn.send({"ok": True, "result": work(op, data, filename, content_type, n, w, opt)})
+    except MemoryError:
+        conn.send({"ok": False, "error": "memory limit"})
+    except BaseException as exc:  # noqa: BLE001  report everything, let nothing through
+        conn.send({"ok": False, "error": f"{type(exc).__name__}: {exc}"[:300], "trace": traceback.format_exc()[-1500:]})
+    finally:
+        conn.close()
+
+
+def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "") -> dict:
+    timeout = float(_env("DOCS_SANDBOX_TIMEOUT_S", "180"))
+    ctx: Any = mp.get_context(START_METHOD)  # a concrete context (fork/forkserver/spawn) has Process
+    parent, child = ctx.Pipe(duplex=False)
+    proc = ctx.Process(target=_child, args=(child, op, data, filename, content_type, n, w, int(_env("DOCS_SANDBOX_MEM_MB", "1536")),
+                                            float(_env("DOCS_SANDBOX_CPU_S", "120")), opt), daemon=True)
+    proc.start()
+    child.close()
+    try:
+        if parent.poll(timeout):
+            try:
+                return parent.recv()
+            except EOFError:
+                pass
+        else:
+            proc.kill()
+            proc.join(5)
+            return {"ok": False, "error": f"time limit ({timeout:.0f} s)"}
+    finally:
+        parent.close()
+    proc.join(5)
+    code = proc.exitcode
+    if code is not None and code < 0:
+        return {"ok": False, "error": f"reader stopped by signal {-code} (limit reached or crash)"}
+    return {"ok": False, "error": f"reader ended without result (exit code {code})"}
+
+
+app = FastAPI(title="Docs Sandbox", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "virus_scan": bool(os.environ.get("DOCS_CLAMAV_HOST")), "ocr": bool(os.environ.get("DOCS_OCR_URL"))}
+
+
+@app.post("/v1/{op}")
+async def process(op: str, request: Request, filename: str = "", content_type: str = "", n: int = 1, w: int = 1200, opt: str = "",
+                  x_sandbox_token: str | None = Header(None)):
+    from .tokens import ascii_equal
+    token = os.environ.get("DOCS_SANDBOX_TOKEN", "")
+    if not token:
+        raise HTTPException(503, "DOCS_SANDBOX_TOKEN is not set")
+    if not ascii_equal(x_sandbox_token, token):
+        raise HTTPException(401, "token")
+    if op not in OPS:
+        raise HTTPException(404, "op")
+    data = await request.body()
+    if len(data) > int(_env("DOCS_MAX_UPLOAD_MB", "100")) * 1024 * 1024:
+        raise HTTPException(413, "too large")
+    import asyncio
+    return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, 2400)), opt[:20000])
+
+
+def main() -> None:
+    import uvicorn
+    if len(os.environ.get("DOCS_SANDBOX_TOKEN", "")) < 16:
+        raise SystemExit("Set DOCS_SANDBOX_TOKEN (at least 16 characters, the same in Docs and the sandbox).")
+    if os.environ.get("DOCS_DATABASE_URL"):
+        print("Warning: DOCS_DATABASE_URL is set in the sandbox; it is not used and should be removed.", flush=True)
+    mp.get_context("forkserver").set_forkserver_preload(PRELOAD)
+    uvicorn.run(app, host="0.0.0.0", port=int(_env("DOCS_SANDBOX_PORT", "8090")), workers=1, access_log=False)
+
+
+if __name__ == "__main__":
+    main()

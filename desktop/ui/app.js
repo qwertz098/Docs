@@ -1,0 +1,269 @@
+// The app's own window: start assistant (two modes), profiles, scan, Docs on this computer (port, AI tools, OCR
+// languages, move to a server), about. Only this window may call the app's commands (capabilities/settings.json).
+'use strict'
+
+const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args || {})
+let TEXTS = {}
+let lang = 'en'
+let S = null // last state from the app
+let section = (location.hash || '#profiles').slice(1)
+let busy = false
+let revealToken = false
+let token = ''
+let lastScan = ''
+
+function t(key, ...args) {
+  const s = (TEXTS[lang] && TEXTS[lang][key]) || TEXTS.en[key] || key
+  return s.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)] ?? ''))
+}
+
+/** h('div', {class: 'x', onclick}, child, …): elements without innerHTML. */
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag)
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v)
+    else if (k === 'class') el.className = v
+    else el.setAttribute(k, v === true ? '' : v)
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : String(k))
+  return el
+}
+
+function toast(text) {
+  const el = document.getElementById('toast')
+  el.textContent = text
+  el.classList.add('show')
+  clearTimeout(toast.timer)
+  toast.timer = setTimeout(() => el.classList.remove('show'), 3500)
+}
+
+async function run(fn, ok) {
+  if (busy) return
+  busy = true
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+  render()
+  try {
+    const r = await fn()
+    if (ok) toast(typeof ok === 'function' ? ok(r) : ok)
+    return r
+  } catch (e) {
+    toast(`${t('error')}: ${e}`)
+  } finally {
+    busy = false
+    await refresh()
+  }
+}
+
+// never put the copied text (a token) into a toast (fourth review)
+function copy(text) {
+  navigator.clipboard.writeText(text).then(() => toast(t('copied')), () => toast(t('copyFailed')))
+}
+
+async function refresh() {
+  try { S = await invoke('state') } catch (e) { toast(String(e)) }
+  render()
+}
+
+window.showSection = name => { location.hash = '#' + name }
+window.addEventListener('hashchange', () => { section = location.hash.slice(1) || 'profiles'; render(true) })
+
+// --- sections ------------------------------------------------------------------------------------------------------
+
+function startView() {
+  const name = h('input', { type: 'text', class: 'wide', placeholder: t('fieldName'), 'aria-label': t('fieldName') })
+  const addr = h('input', { type: 'text', class: 'wide', placeholder: t('fieldAddress'), 'aria-label': t('fieldAddress') })
+  const lname = h('input', { type: 'text', class: 'wide', placeholder: t('fieldName'), 'aria-label': t('fieldName') })
+  const hasLocal = S.profiles.some(p => p.mode === 'local')
+  return [
+    h('h1', {}, t('startTitle')),
+    h('p', { class: 'muted' }, t('startIntro')),
+    h('div', { class: 'modes' },
+      h('form', { class: 'card', onsubmit: e => {
+        e.preventDefault()
+        run(async () => {
+          let r
+          try {
+            r = await invoke('add_server_profile', { label: name.value, server: addr.value })
+          } catch (e) {
+            // plain http to a host on the internet: only after an explicit yes (fourth review D9)
+            if (String(e) !== 'insecure_http' || !confirm(t('insecureAsk', addr.value.trim()))) throw e === 'insecure_http' ? t('insecureChip') : e
+            r = await invoke('add_server_profile', { label: name.value, server: addr.value, confirmInsecure: true })
+          }
+          location.hash = '#profiles'
+          return r
+        }, r => r.paired ? t('saved') : t('pairingCode', r.code))
+      } },
+        h('h2', {}, t('modeServerTitle')), h('p', { class: 'small' }, t('modeServerText')),
+        name, addr, h('div', { class: 'row' }, h('button', { class: 'primary', disabled: busy }, t('btnConnect')))),
+      h('form', { class: 'card', onsubmit: e => {
+        e.preventDefault()
+        run(async () => { await invoke('add_local_profile', { label: lname.value }); location.hash = '#local' }, t('localStarting'))
+      } },
+        h('h2', {}, t('modeLocalTitle')), h('p', { class: 'small' }, t('modeLocalText')),
+        hasLocal ? h('p', { class: 'small warn' }, t('localExists')) : !S.local.bundled ? h('p', { class: 'small warn' }, t('localMissing')) : lname,
+        h('div', { class: 'row' }, h('button', { class: 'primary', disabled: busy || hasLocal || !S.local.bundled }, t('btnStartLocal'))))),
+  ]
+}
+
+function statusLine(p) {
+  const st = p.status || {}
+  const state = !p.connected ? 'statusNotConnected' : st.state === 'offline' ? 'statusOffline' : st.state === 'not_connected' ? 'statusNotConnected'
+    : st.state === 'starting' ? 'statusStarting' : 'statusOk'
+  const bits = [t(state)]
+  if (st.waiting) bits.push(t('waiting', st.waiting))
+  if (st.sent) bits.push(t('sentCount', st.sent))
+  if (st.refused) bits.push(t('refusedCount', st.refused))
+  return h('div', { class: 'small ' + (state === 'statusOk' ? 'ok' : 'warn') }, bits.join(' · '),
+    st.error ? h('div', { class: 'muted' }, st.error) : null,
+    (st.skipped || []).length ? h('div', { class: 'warn' }, t('skipped', st.skipped.join(' · '))) : null)
+}
+
+function profileCard(p) {
+  const active = S.active === p.id
+  const who = p.mode === 'local' ? t('profileLocal') : `${p.server}${p.login ? ' · ' + t('connectedAs', p.login) : p.open ? ' · ' + t('noSignIn') : ''}`
+  return h('div', { class: 'card' },
+    h('div', { class: 'row' },
+      h('b', { class: 'grow' }, p.label),
+      h('span', { class: 'chip' }, p.mode === 'local' ? t('profileLocal') : t('profileServer')),
+      p.insecure ? h('span', { class: 'chip warn' }, t('insecureChip')) : null,
+      active ? h('span', { class: 'chip on' }, t('activeChip')) : h('button', { disabled: busy, onclick: () => run(() => invoke('set_active', { id: p.id })) }, t('btnUse'))),
+    h('div', { class: 'small muted' }, who),
+    statusLine(p),
+    p.pairing ? h('div', { class: 'row' }, h('span', { class: 'small' }, t('pairingHint')), h('span', { class: 'code' }, p.pairing)) : null,
+    h('div', { class: 'row' },
+      h('span', { class: 'small grow' }, h('b', {}, t('folder')), ': ', p.folder ? h('code', {}, p.folder) : t('folderNone')),
+      h('button', { disabled: busy, onclick: () => run(() => invoke('pick_folder', { id: p.id })) }, t('btnChange')),
+      p.folder ? h('button', { onclick: () => run(() => invoke('open_path', { what: 'folder', id: p.id })) }, t('btnOpen')) : null,
+      p.folder ? h('button', { disabled: busy, onclick: () => run(() => invoke('clear_folder', { id: p.id })) }, t('btnNoFolder')) : null),
+    p.folder ? h('div', { class: 'small muted' }, t('folderHint', p.sent_dir)) : null,
+    h('div', { class: 'row' },
+      h('button', { class: 'primary', disabled: busy, onclick: () => run(() => invoke('open_docs', { id: p.id })) }, t('btnOpenDocs')),
+      p.mode === 'server' && !p.connected && !p.open ? h('button', { disabled: busy, onclick: () => run(() => invoke('connect', { id: p.id }), c => t('pairingCode', c)) }, t('btnConnectAgain')) : null,
+      h('span', { class: 'grow' }),
+      h('button', { disabled: busy, onclick: () => { if (confirm(t('removeAsk', p.label))) run(() => invoke('remove_profile', { id: p.id })) } }, t('btnRemove'))))
+}
+
+function profilesView() {
+  if (!S.profiles.length) return [S.config_warning ? h('div', { class: 'card warn' }, t('configBroken', S.config_warning)) : null, ...startView()]
+  return [
+    h('div', { class: 'row' }, h('h1', { class: 'grow' }, t('navProfiles')), h('button', { onclick: () => { location.hash = '#start' } }, t('btnAddProfile'))),
+    S.config_warning ? h('div', { class: 'card warn' }, t('configBroken', S.config_warning)) : null,
+    ...S.profiles.map(profileCard),
+    S.profiles.length > 1 ? h('div', { class: 'small muted' }, S.shared_web_store ? t('sharedWebStore') : t('profilesNoBoundary')) : null,
+    S.revoke_waiting ? h('div', { class: 'small warn' }, t('revokeWaiting', S.revoke_waiting)) : null,
+    h('div', { class: 'card' },
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.paused, onchange: e => run(() => invoke('set_paused', { paused: e.target.checked })) }), t('pauseAll')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.autostart, onchange: e => run(() => invoke('set_autostart', { on: e.target.checked })) }), t('autostart')),
+      h('div', { class: 'row' }, h('button', { disabled: busy, onclick: () => run(() => invoke('queue_send'), n => t('tipQueued', n)) }, t('btnSendFiles')),
+        h('span', { class: 'small muted' }, t('sendFilesHint'))),
+      S.token_store === 'file' ? h('div', { class: 'small warn' }, t('tokensFile')) : null),
+  ]
+}
+
+function scanView() {
+  const active = S.profiles.find(p => p.id === S.active)
+  const title = h('input', { type: 'text', class: 'wide', placeholder: t('fieldTitle'), 'aria-label': t('fieldTitle') })
+  if (!S.profiles.length) return startView()
+  return [
+    h('h1', {}, t('scanTitle')),
+    h('div', { class: 'card' },
+      h('p', { class: 'small' }, S.scan === 'wia' ? t('scanWia') : S.scan === 'scanimage' ? t('scanSane') : t('scanNone')),
+      h('div', { class: 'small muted' }, t('scanFor', active ? active.label : '–')),
+      S.scan !== 'none' ? h('div', { class: 'row' },
+        h('button', { class: S.scan_pages ? '' : 'primary', disabled: busy, onclick: () => run(() => invoke('scan_page')) }, S.scan_pages ? t('btnScanMore') : t('btnScanPage')),
+        h('span', { class: 'small' }, t('pages', S.scan_pages))) : null,
+      S.scan_pages ? h('div', { class: 'row' }, title,
+        h('button', { class: 'primary', disabled: busy, onclick: () => run(async () => { lastScan = await invoke('scan_send', { title: title.value }); return lastScan }, f => t('scanSent', f)) }, t('btnSendPdf')),
+        h('button', { disabled: busy, onclick: () => run(() => invoke('scan_discard')) }, t('btnDiscard'))) : null),
+  ]
+}
+
+function snippet(label, text) {
+  return h('div', {}, h('div', { class: 'row' }, h('b', { class: 'small grow' }, label), h('button', { onclick: () => copy(text) }, t('btnCopy'))), h('pre', {}, text))
+}
+
+function localView() {
+  const L = S.local
+  const local = S.profiles.find(p => p.mode === 'local')
+  if (!local) return startView()
+  const srv = L.server || { state: 'stopped' }
+  const state = srv.state === 'running' ? h('span', { class: 'ok' }, t('localRunning', srv.url))
+    : srv.state === 'starting' ? h('span', {}, t('localStarting'))
+      : srv.state === 'port_taken' ? h('span', { class: 'warn' }, t('localPortTaken', srv.port))
+        : srv.state === 'missing' ? h('span', { class: 'warn' }, t('localMissing'))
+          : srv.state === 'failed' ? h('span', { class: 'warn' }, t('localFailed', srv.error)) : h('span', {}, t('localStopped'))
+  const port = h('input', { type: 'number', min: '1024', max: '65535', value: L.port ?? '', 'aria-label': t('portLabel'), style: 'width:110px' })
+  const setPort = n => { if (confirm(t('portAsk', n))) run(() => invoke('local_set_port', { port: Number(n) })) }
+  const mcp = L.mcp || ''
+  const shown = revealToken && token ? token : '••••••••••••••••'
+  const tok = revealToken && token ? token : '<TOKEN>'
+  return [
+    h('h1', {}, t('localTitle')),
+    h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('span', { class: 'grow' }, state),
+        srv.state === 'port_taken' && srv.free ? h('button', { class: 'primary', disabled: busy, onclick: () => setPort(srv.free) }, t('localUseFree', srv.free)) : null,
+        h('button', { disabled: busy, onclick: () => run(() => invoke('local_restart')) }, t('btnRestart')),
+        h('button', { onclick: () => run(() => invoke('open_path', { what: 'logs' })) }, t('btnLogs'))),
+      h('div', { class: 'row' }, h('label', { class: 'row small' }, t('portLabel'), port),
+        h('button', { disabled: busy, onclick: () => { const n = Number(port.value); if (n < 1024 || n > 65535) toast(t('portInvalid')); else setPort(n) } }, t('btnApply'))),
+      h('div', { class: 'small muted' }, t('portHint'))),
+    h('div', { class: 'card' },
+      h('h2', {}, t('aiTitle')),
+      h('div', { class: 'small' }, t('aiHint')),
+      h('div', { class: 'row' }, h('b', { class: 'small' }, t('mcpAddress')), h('code', { class: 'grow' }, mcp), h('button', { onclick: () => copy(mcp) }, t('btnCopy'))),
+      h('div', { class: 'row' }, h('b', { class: 'small' }, t('token')), h('code', { class: 'grow' }, shown),
+        h('button', { onclick: async () => { token = await invoke('local_ai_token'); revealToken = !revealToken; render() } }, t('btnShow')),
+        h('button', { onclick: async () => copy(await invoke('local_ai_token')) }, t('btnCopy'))),
+      snippet(t('snippetClaudeCode'), `claude mcp add --transport http docs ${mcp} --header "Authorization: Bearer ${tok}"`),
+      snippet(t('snippetClaudeDesktop'), JSON.stringify({ mcpServers: { docs: { command: 'npx', args: ['-y', 'mcp-remote', mcp, '--header', 'Authorization:${AUTH}'], env: { AUTH: `Bearer ${tok}` } } } }, null, 2)),
+      snippet(t('snippetGeneric'), `URL: ${mcp}\nHeader: Authorization: Bearer ${tok}`),
+      h('div', { class: 'row' }, h('button', { disabled: busy, onclick: () => { if (confirm(t('renewAsk'))) run(async () => { await invoke('local_renew_ai_token'); token = ''; revealToken = false }) } }, t('btnRenew')))),
+    h('div', { class: 'card' },
+      h('h2', {}, t('ocrTitle')), h('div', { class: 'small' }, t('ocrHint')),
+      h('div', { class: 'row' }, h('button', { disabled: busy || srv.state !== 'running', onclick: () => run(() => invoke('open_docs', { id: local.id, path: '/settings/ocr-languages' })) }, t('btnOpenOcr')))),
+    h('div', { class: 'card' },
+      h('h2', {}, t('moveTitle')), h('div', { class: 'small' }, t('moveSteps')),
+      h('div', { class: 'row' },
+        h('button', { disabled: busy || srv.state !== 'running', onclick: () => run(() => invoke('open_docs', { id: local.id, path: '/settings/backup' })) }, t('btnOpenBackup')),
+        h('button', { onclick: () => run(() => invoke('open_path', { what: 'backups' })) }, t('btnBackupFolder')))),
+  ]
+}
+
+function aboutView() {
+  const names = { en: 'English', de: 'Deutsch', fr: 'Français', es: 'Español', it: 'Italiano', zh: '中文', ja: '日本語' }
+  const sel = h('select', { 'aria-label': t('language'), onchange: e => { try { localStorage.setItem('lang-picked', '1') } catch { /* private mode */ } run(() => invoke('set_lang', { lang: e.target.value })) } },
+    ...Object.entries(names).map(([k, v]) => h('option', { value: k, selected: k === lang }, v)))
+  return [
+    h('h1', {}, t('aboutTitle')),
+    h('div', { class: 'card' },
+      h('div', {}, t('aboutVersion', S.version)),
+      h('label', { class: 'row small' }, t('language'), sel),
+      h('div', { class: 'small muted' }, t('help')),
+      h('div', { class: 'small muted' }, t('licences'))),
+  ]
+}
+
+function render(force) {
+  if (!S) return
+  lang = TEXTS[S.lang] ? S.lang : 'en'
+  document.documentElement.lang = lang
+  for (const a of document.querySelectorAll('[data-t]')) a.textContent = t(a.dataset.t)
+  for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.getAttribute('href') === '#' + section)
+  const view = { start: startView, profiles: profilesView, scan: scanView, local: localView, about: aboutView }[section] || profilesView
+  const main = document.getElementById('main')
+  const focus = document.activeElement && document.activeElement.tagName === 'INPUT' && main.contains(document.activeElement)
+  if (focus && !force) return // do not take away what someone is typing; the next refresh draws it
+  main.replaceChildren(...view())
+}
+
+async function boot() {
+  TEXTS = await (await fetch('i18n.json')).json()
+  let picked = false
+  try { picked = !!localStorage.getItem('lang-picked') } catch { /* private mode */ }
+  if (!picked) await invoke('set_lang', { lang: (navigator.language || 'en').slice(0, 2) }).catch(() => undefined)
+  await refresh()
+  setInterval(refresh, 2000)
+}
+
+boot()

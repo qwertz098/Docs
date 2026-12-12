@@ -1,0 +1,96 @@
+# Ideen
+
+Alle Ideen aus den Gesprächen mit ihrem Stand. **gebaut** = in 0.1.0, **später** = gewollt, nach dem ersten Release,
+**Werkbank** = gehört in eine andere App oder den Hub, **offen** = wartet auf etwas (mit Grund), **verworfen** = mit Grund.
+Stand: 2026-12-12. Entscheidungen mit Kristians Wortlaut
+stehen in `decisions.md`.
+
+## Eingang und Erfassung
+
+| Idee | Stand | Notiz |
+|---|---|---|
+| Stapel als Kartenstapel, Vorschläge übernehmen, Tasten und Wischen | gebaut | Z/Strg+Z rückgängig |
+| Angaben direkt auf der Stapelkarte bearbeiten | gebaut | |
+| Telefon-Ansicht: Dokument füllt die Karte, Angaben schweben durchscheinend darüber | gebaut | auch in schmalen Fenstern |
+| Scannen mit Entzerrung, Live-Kamera, Warteschlange ohne Netz | gebaut | |
+| Einwurf-Link und Einwurf-App (nur scannen und senden) | gebaut | |
+| Ohne Verbindung zu Docs (VPN aus): Hinweis und Scannen über den Einwurf | gebaut | |
+| Mail an `tag+tag+person@domain`, eigener Mail-Empfänger | gebaut | unbekannte Person: Absender entscheidet |
+| Ordner-Quellen (Scanner-Freigabe, WebDAV, Microsoft 365: OneDrive/SharePoint über Graph) | gebaut | eigene App-Registrierung, Gerätecode-Anmeldung |
+| Gemeinsamer Eingang für einen zentralen Scanner (Empfänger aus dem Anschriftfeld, lernt aus Zuordnungen) | gebaut | sicher erkannt direkt in den Bereich, unsicher wartet; Sichtbarkeit „nur Admins“ voreingestellt |
+| Persönliche Einwurf-Ordner `/consume/personal/<login>/` | gebaut | Unterordner werden Schlagworte; `DOCS_CONSUME_DISPLAY` zeigt den Netzwerkpfad |
+| Mail-Eingangsadresse `eingang@`, Weiterleiten mit `@name` und `#schlagwort` | gebaut | nur von bestätigten eigenen Adressen; geheime persönliche Adresse gegen gefälschte Absender |
+| Outlook-Mail über Microsoft Graph (Kategorien als Schlagworte) | gebaut | je Person, wie IMAP-Postfächer |
+| Teilen am Telefon: Android als Teilen-Ziel | gebaut | ohne Verlust: Warteschlange auf dem Telefon (ohne Netz, ohne Anmeldung, nur unter dem eigenen Konto), alle Dateiarten, Text/Link als Notiz, kurzer Dialog (Titel, Schlagworte, Bereich); Firefox kann kein Teilen-Ziel sein |
+| Einwurf-App als Teilen-Ziel (Android) | gebaut | Warteschlange der Einwurf-App; ohne Service Worker nimmt der Einwurf-Port es selbst an |
+| Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | Schritt für Schritt in der Hilfe zum Selbstbauen; ohne Netz keine Warteschlange |
+| Fertiger iPhone-Kurzbefehl zum Laden | offen | muss einmal auf einem iPhone nach der Anleitung gebaut und per iCloud-Link geteilt werden; Kristian hat kein iPhone (erinnern) |
+| „Öffnen mit › Docs“ im Explorer (installierte Web-App) | gebaut | Chrome/Edge |
+| Import aus Paperless-ngx (Export, ZIP, API) und Papra (Datenordner, API) | gebaut | |
+| Desktop-App mit Tauri: Scanner, beobachteter Ordner, „Senden an“, Infobereich | gebaut | zwei Betriebsarten (Server mit Geräte-Schlüssel / nur dieser Rechner mit eigenem Docs), Profile je Person; Scanner WIA, Linux/macOS über `scanimage` |
+| TWAIN in der Desktop-App | verworfen | das einzige Paket bringt LGPL-DLLs mit; WIA deckt dieselben Geräte ab |
+| Signierte Installer der Desktop-App (Windows, macOS) | offen | braucht ein Code-Signing-Zertifikat und ein Apple-Entwicklerkonto (Plätze im Workflow beschrieben); bis dahin unsigniert |
+| Native Apps für Android und iPhone (Teilen-Ziel auch auf dem iPhone und in Firefox, Kamera-Scan nativ, Hintergrund-Upload) | später | ausdrücklich nach dem ersten Release; bis dahin PWA, Einwurf-App und iPhone-Kurzbefehl |
+| Vermieter-App (Mieter, Mieten, Nebenkostenabrechnung) auf Basis der Objekte in Docs, wie das ERP über die Schnittstelle | Werkbank | Docs bleibt einfach (Objekte bündeln, Kosten grob), die Fach-App macht mehr |
+| Eine Desktop-App als Client für die ganze 2K Werkbank (ohne Browser, Umschalter zwischen den Programmen, lokale Extras wie überwachter Ordner) | Werkbank | eigenständiger Desktop-Client der Werkbank (geplante gemeinsame Desktop-Hülle in `IDEE.md`), unabhängig von Docs; hier nur als Idee weitergegeben |
+
+## Ordnung und Finden
+
+| Idee | Stand | Notiz |
+|---|---|---|
+| Keine Mappen; Schlagworte mit Gruppen, Ansichten als Kacheln | gebaut | |
+| Fragen oben in der Suche, Antwort mit Quellen | gebaut | |
+| Steuer-Ansichten letztes und dieses Jahr | gebaut | |
+| Papier-Originale nach ASN, Kartons, Etiketten, Vernichtungsdatum | gebaut | |
+| Große Ansicht in der App, Ziehen auf den Desktop | gebaut | Ziehen nur Chrome/Edge |
+| Verträge & Konten mit Werteverlauf, Kontoauszug-Import, CSV-Zuordnung, Zahlungsabgleich, SEPA-Überweisungen | Werkbank | gehört ins ERP (2026-12-12): aus Docs entfernt, beim Update in `removed-contracts-accounts-<datum>.json` exportiert; die Banking-Arbeit wird MiniERP zur Übernahme angeboten. Docs ordnet Dokumente per Schlagwort einem Vertrag zu |
+| Europäisches Banking am Dokument: IBAN aller Länder, Bankverzeichnis, Währungen, GiroCode, QR-Rechnung (CH), Steuerjahr je Land | gebaut | Empfängerprüfung light gegen die eigenen Rechnungen |
+| Bankdateien als Dokumente: camt.053/052, MT940, CSV, pain.001 als Kontoauszug/Zahlungsdatei mit Konto, Zeitraum, Summe, Anzahl, als Tabelle angezeigt | gebaut | Docs bucht und gleicht nichts ab; CSV nur in den bekannten Formaten, sonst normales CSV-Dokument |
+| pain.001 erzeugen und gegen die offiziellen Schemas prüfen, Test mit einer echten Bank | Werkbank | mit den Überweisungen ins ERP |
+| Objekte (Immobilie, Fahrzeug, erweiterbar): Dokumente per Schlagwort bündeln, Kosten grob je Jahr und Kostenart, je m² und je 100 km, CSV | gebaut | Kostenarten je Bereich gelernt; keine Vermietung, keine Bewohner |
+| Alles über Schnittstelle und MCP; Test, dass die Oberfläche nur Befehle nutzt | gebaut | Ausnahmen (Browser-Anmeldung, Datei-Streams, Einwurf-Port, statische Dateien) mit Grund in der README |
+| Gelerntes einsehbar und korrigierbar (Einstellungen › Gelerntes, „Warum dieser Vorschlag?“) | gebaut | in jeder Sicherung; Lerntests mit festen Schwellen in jedem Testlauf |
+| Auf ein Schreiben antworten (Entwurf mit Fragen) | gebaut | Absender, Bezüge, Bitte, Frist, Sprache aus dem Brief; Rückfragen; Entwurf in der Sprache des Briefs mit eigener Anschrift je Bereich; PDF (lateinische Schrift) oder Text für die Mail; als Antwort verknüpft abgelegt, mit Erinnerung; KI optional |
+| Erinnerungen für Entitäten: Feld „An“ | gebaut | Person, Bereich (alle mit Leserecht oder nur Schreibende), Gruppe; Voreinstellung: wer sie anlegt; beim Senden ausgewertet; auch in Abläufen |
+| Erinnerungen und Server-Texte in der Sprache der Person | gebaut | sonst `DOCS_LANGUAGE`; Fehlertexte nach Accept-Language (Englisch, Deutsch) |
+
+## Betrieb und Sicherheit
+
+| Idee | Stand | Notiz |
+|---|---|---|
+| Eine Compose-Datei, alles über die `.env` gesteuert; Beispiele `single`, `team-lan`, `team-full`, `exposed-caddy`, `exposed-npm` | gebaut | Tabelle aller Schalter und Profile im README |
+| PostgreSQL als Profil | gebaut | Suite: gemeinsamer Server |
+| Sandbox für Dateien von außen, Virenprüfung | gebaut | |
+| Caddy und Nginx Proxy Manager als Profile | gebaut | |
+| VPN (WireGuard, Tailscale, Headscale) | Anleitung | richtet jeder selbst ein |
+| Zweiter Faktor in Docs selbst (Passkeys, TOTP, Ersatzcodes) | verworfen | wieder entfernt: der zweite Faktor ist Aufgabe von Authelia (oder Authentik) vor der öffentlichen Seite |
+| Authelia vor der App im Internet, Personen in Docs verwaltet | gebaut | ein Konto, ein Passwort: innen Login-Karte, außen Authelia mit zweitem Faktor; `DOCS_PROXY_SECRET` |
+| Gruppen mit Rechten auf Bereiche | gebaut | Abgleich mit gleichnamigen Gruppen beim Anmeldedienst (`external`), Authelia bekommt die Gruppennamen |
+| Anmeldung über den Hub (OIDC) | Werkbank | mit der Suite; Authentik geht heute schon über `DOCS_AUTH_PROXY=external` |
+| Benutzerverzeichnis mit Web-Oberfläche (LLDAP) | später | eigener Container hinter Authelia oder Authentik, nur wenn mehr als Docs' Personenverwaltung gebraucht wird |
+| Dateispeicher in S3 | später | gleiche Funktionen in `storage.py`; heute ein Ordner |
+| Tunnel über Cloudflare | verworfen | bricht die Verschlüsselung auf; Dokumente bei Dritten |
+| Administration als eigene Gruppe, erster Administrator aus der `.env` | gebaut | |
+| Geplante Sicherungen (komplett/differenziell, rollierend, lokal/WebDAV/rclone) | gebaut | |
+| Integritätsläufe vor jeder Sicherung und im eigenen Rhythmus | gebaut | |
+| Wiederherstellen in der Oberfläche | gebaut | vollständiges Zurücksetzen per Kommandozeile |
+| Statuszeile mit Zahlen, Speicher, Modellen | gebaut | |
+
+## KI
+
+| Idee | Stand | Notiz |
+|---|---|---|
+| KI je Aufgabe wählbar (lokal, Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter, eigener Dienst) | gebaut | |
+| Agent mit Abo (Claude Code, Codex, OpenCode) über ACP | gebaut | auch für Texterkennung und Antworten; eigener Container (Profil `agent`), eigene uid, nur Docs' MCP-Werkzeuge |
+| MCP für lokale KI-Werkzeuge in der Desktop-App („nur dieser Rechner“) | gebaut | Adresse, Schlüssel und Beispiele in der App |
+| Agent mit Abo in Krischan | Werkbank | |
+
+## Oberfläche und Sprache
+
+| Idee | Stand | Notiz |
+|---|---|---|
+| Sieben Sprachen, erweiterbar über Dateien | gebaut | Texterkennung: Deutsch und Englisch im Image, weitere nachladbar |
+| Hilfe je Sprache mit Inhaltsverzeichnis, Bildern, Tabellen | gebaut | |
+| Seitenleiste einklappbar, Symbole | gebaut | |
+| Rückgängig statt Rückfrage | gebaut | |
+| Tesseract-Sprachen für Französisch, Spanisch, Italienisch, Chinesisch, Japanisch | gebaut | nicht im Image: `DOCS_OCR_LANGS` oder Einstellungen › Verwaltung lädt sie (tessdata_fast 4.1.0) |

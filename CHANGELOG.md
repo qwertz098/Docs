@@ -1,0 +1,257 @@
+# Changelog
+
+Semantic versions: `MAJOR.MINOR.PATCH`; Git tag `vX.Y.Z`, image tag `X.Y.Z` (never `latest`).
+
+## 0.1.0 – not tagged yet
+
+First release: everything planned up to 0.2 is in it (owner, 2026-12-11: „Nein wir machen kein Release bevor nicht
+alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
+
+### Bringing documents in
+
+- **Upload and scan:** upload and drag & drop, "Open with › Docs" on the PC; phone scan with corner detection,
+  straightening, filters and several pages to one PDF, the pixel work in a Web Worker (browsers without
+  OffscreenCanvas run the same code on the main thread). Scans that cannot be sent wait on the device (retry, save as
+  PDF, delete). The upload takes an optional title and tags.
+- **Intake link:** a personal link with its own small app (scan and send, nothing else), also without network; the
+  intake port is the only part that has to face the internet and holds no data.
+- **Sharing from the phone:** on Android (Chrome, Edge, Samsung Internet; Firefox cannot be a share target) the
+  installed app takes every file type Docs stores plus shared text or links, which become a note. Each share waits on
+  the phone first, so nothing is lost without network or with an expired sign-in; a short dialog asks for title, tags
+  and space ("Send", "Send as it is"), closing it leaves the share unsent with Send and Delete; it is sent only under
+  the account of the person last signed in, and a share made while nobody was known is offered to the next person who
+  signs in. The installed intake app is a share target of its own; without a service worker both servers take the
+  share themselves (`/share`, `/i/<code>/share`). iPhone: a step-by-step guide to build one's own shortcut with the
+  personal intake link. Names Docs gives (a note without a usable title, a file without a name) are in the person's
+  language.
+- **Mail:** mail-in addresses `tag1+tag2+person@domain` (typos recognised, unknown words only suggested) with an own
+  mail receiver (profile `mx`); IMAP mailboxes (SSL/TLS, STARTTLS). Per person own addresses and allowed senders, kept
+  by the person themselves; a new own address counts once confirmed (a link, else an administrator), and no answer
+  reveals whose an address is. Optional secret personal mail-in address with markers honoured only there. A
+  shared-inbox address (`eingang@`, `inbox@`) where the letter decides the recipient. Forwarding markers `@name` and
+  `#tag` in the subject or the first lines (only from a confirmed own address, `@name` only into a space that person
+  may write; unclear or not allowed decides nothing – the person in the address keeps the mail with a note in the
+  reader's language), also in IMAP and Outlook mailboxes.
+- **Folders:** scanner shares and WebDAV folders; refused files remembered and moved to `Docs-abgelehnt`.
+- **Microsoft 365:** OneDrive (personal, work or school) and SharePoint libraries as folder sources (administrators),
+  and Outlook mail for every person, over Microsoft Graph with the owner's own app registration (client id and tenant,
+  no secret; presets `DOCS_M365_*`): device-code sign-in, refresh token stored encrypted and rotated, drive and folder
+  picker or a library's address, delta queries; files kept, moved to `Docs-abgelegt` or deleted, sub-folders as tags;
+  mails through the same mail-in path (allowed senders, markers, shared inbox), Outlook categories as tags (editable
+  mapping, flagged = todo), afterwards kept, moved, marked read or categorised. Only Microsoft's sign-in, Graph and
+  download hosts; the access token never goes to a download host.
+- **Central scanner:** a folder source can be the **shared inbox**: the recipient is read from the recipient's
+  address block only (never the sender's letterhead, return line or the body), matched against people, entities and
+  learned name variants; sure goes straight into the recipient's space, unsure waits (administrators only by default,
+  or all members). One-click assign with undo teaches; a learned variant decides alone only after two identical
+  assignments; "wrong recipient" sends back and unteaches. **Personal drop folders** `/consume/personal/<login>/`,
+  sub-folders as tags, shown as people know the share (`DOCS_CONSUME_DISPLAY`).
+- **Import** from Paperless-ngx (export, zip, API), Papra (data folder, API) and Docs backup sets, with tags, matching
+  rules, correspondents, types, text, ASN, notes and custom fields.
+
+### Filing and finding
+
+- **Stack:** suggestions for title, date, amount, due date, correspondent, type and tags, each "found in the text" or
+  "please check"; filing takes only sure values; editable on the card; keys (→/↵ file, ← later, Del trash, Z undo,
+  1–9 tags), swipe on the phone; on narrow screens the details float over the document. "Why these suggestions?"
+  names the rule, the name or the learned words, with a link to the entry.
+- **Learned, visible and correctable:** Settings › Learned lists per space the words tags, correspondents and document
+  types are recognised by (documents, uses, last use, corrections), shared-inbox recipient variants and the cost
+  categories of objects; every entry deletable, every section resettable, with undo. Learned words never cross spaces.
+- **Order and search:** tags with groups and matching rules, correspondents, document types; views as tiles (to do,
+  unpaid, tax this and last year, contracts and insurance, bank statements, paper originals, own views); word and
+  semantic search, questions with cited sources; paging; ZIP export of all hits with a list; large in-app viewer; drag
+  out to the desktop. The document page shows its space and moves it to another one the person may write in; readers
+  get a locked page; new documents go to the space chosen under "Store new documents in".
+- **Paper:** archive serial numbers, boxes, labels, destroy dates. **Workflows** as a toolbox (when – if – then,
+  buttons).
+- **Text recognition:** Tesseract with German and English in the image; more languages loaded on demand
+  (`DOCS_OCR_LANGS` at the start through the one-shot service `tessdata-fetch`, or Settings › Administration › Text
+  recognition languages, also for the desktop app) from the official `tesseract-ocr/tessdata_fast` 4.1.0 with pinned
+  checksums (other languages only from an own mirror, `DOCS_TESSDATA_URL`). Each document is read in its own language
+  (text layer, else the reader's language or the installation's country, plus English; a first page in another
+  installed language is read again); optional AI reader (OvisOCR2) for difficult scans.
+
+### Objects, paying and bank files
+
+- **Objects** (owner, 2026-12-12: „Mach Objekte draus. Autos wäre z.B. auch ein Thema“): kinds with preset cost
+  categories – property (electricity, gas, water/sewage, heating, waste, street cleaning, property tax, insurance,
+  repair/maintenance) and vehicle (fuel/charging, insurance, vehicle tax, workshop/maintenance, MOT/inspection, tyres,
+  parking/tolls, financing/leasing); administrators add kinds and categories. An object has a name, an address or a
+  plate, an optional living area, and its own tag (created with it, or an existing label taken over) in a space whose
+  rights it shares, groups included. From every tagged document Docs reads amount, period (accounting period on the
+  letter, else the document date), cost category and a vehicle's odometer reading as proposals to confirm; categories
+  are learned per space like tags (Settings › Learned). Page "Objects": costs per year and category as a table and a
+  chart, change to the year before, per m² or per 100 km, CSV export of the table or of every cost. No renting, no
+  tenants. Objects are in every backup set; the learning tests cover cost categories per space.
+- **Contracts and accounts left Docs** (owner, 2026-12-12: contracts and money belong to the ERP; a document belongs
+  to a contract by a tag): no contracts, value history, contract deadlines, accounts, bookings, statement import,
+  CSV column mapping, payment matching, transfer files (pain.001) or payment runs any more. The schema step 2 writes
+  their rows to `removed-contracts-accounts-<date>.json` in the data folder (carried by every following backup set
+  under `removed/`) and drops the tables.
+- **Paying from the document:** due date, amount, IBAN and payee recognised in it; GiroCode for euro and the Swiss
+  QR-bill for CHF/EUR (command `document.payment_code`), both also read from a scanned invoice (zxing-cpp); IBAN check
+  for all IBAN countries (national check digits for 13 countries) with a built-in bank directory (data of the
+  schwifty project, MIT) and the optional Bundesbank file (now uploaded through a command); the payee check compares
+  with the payees of the own invoices. Currencies (ISO 4217) per invoice. Country setting with the tax year of the tax
+  views (UK, Australia, New Zealand, India, Hong Kong, South Africa).
+- **Bank files stay documents** (owner, 2026-12-12: „Man kann ja die Austauschdateien von und für die Bank im Docs
+  lassen.“): camt.053/052, MT940, CSV statements of the common European layouts and pain.001 files are recognised as
+  "Bank statement" or "Payment file" with account IBAN, period or execution date, total and number of entries (read in
+  the sandbox), searchable and taggable; the document page and the large view show them as a table (date, amount,
+  counterparty, purpose; command `document.bank_file`). Docs books and matches nothing.
+
+### Replies and reminders
+
+- **Reply to a letter:** reads the sender's address, references, the request, a deadline and the language; asks what
+  is missing; writes the draft in the letter's language (seven languages) with the space's own address; editable,
+  as a new PDF (Chinese and Japanese with the Noto Sans CJK font, OFL-1.1, loaded once by an administrator or by
+  itself in the desktop app's own Docs, pinned by checksum, only the used glyphs embedded; without it a text file) or
+  text for a mail; filed linked to the letter with the status tag
+  `reply` and an optional reminder. The AI job "Replies to letters" is optional (else templates); an AI outside the
+  network needs the confirmation in Settings › AI and a yes for each letter; the own address never goes to a model.
+- **Reminders** by e-mail, push, phone calendar (address valid for a year, renewable), Telegram, WhatsApp, ntfy,
+  webhook. A **To** field on reminders and the "Remind" step of workflows: a person, everyone who
+  may read a space or only its writers, a group, or the document's space; worked out when sent, each person once, only
+  people who may read the document. Every reminder and notification is written in the person's language (else
+  `DOCS_LANGUAGE`); the shipped workflows' names and messages are translated.
+
+### People, spaces and groups
+
+- Personal spaces and entities (household, company) shared to read or write; an administration group (people, AI,
+  backup, import, quarantine, bank codes, text recognition languages).
+- **Groups** with read or write on entities (and on a personal space when its owner allows it); every rights check
+  follows groups, and a removal counts at once. With `DOCS_AUTH_PROXY=external` a group can take its members from the
+  sign-in service; with `authelia` Docs writes the group names into Authelia's user file.
+
+### Desktop app
+
+- Windows, Linux, macOS (Tauri 2): Docs in its own window with profiles per person, a watched folder per profile
+  (sub-folders become tags, offline queue), Send to › Docs, scanner (WIA; `scanimage` on Linux/macOS), tray and
+  autostart. Two modes: client of a Docs server (revocable device token, only uploads into the own space, confirmed
+  under Settings › Desktop app; behind Authelia only the device paths pass) or "only this computer" with its own
+  bundled Docs on 127.0.0.1 behind a per-install token (MCP address and snippets for local AI tools, configurable
+  port; AI only through an outside provider or the subscription agents). Connected apps are not in backups. Installers
+  from the manual workflow `desktop.yml` (unsigned; Windows `.exe`, Linux `.deb`/`.rpm` using the system's WebKitGTK,
+  no AppImage; macOS `.dmg`); crate licences in `THIRD_PARTY_NOTICES`.
+- Fourth review: the own Docs gets the app's socket (Unix) and must prove it knows the token before it gets anything;
+  data folder 0700 and umask 077; a lock file ends a Docs left over from a crash. AI tools get their own token, valid
+  only for `/mcp` (changes become proposals). Only Docs itself refuses a file (413/415/422); unreadable files are
+  skipped, a file Docs has is never sent twice, a file changed while sending stays; uploads stream with a size check.
+  Profiles: a browser store per profile on macOS 14+, removal deletes queue and sign-in and ends the device token
+  (later when offline), reconnecting ends the old one; plain `http://` outside the home network needs a confirmation;
+  the window stays on its Docs; keychain errors and a damaged `config.json` are shown, never silently replaced.
+  Device tokens end after a year without use; administrators remove any person's desktop app.
+
+### AI
+
+- One service per job (suggestions, questions, replies to letters, text recognition, semantic search): local models
+  in the stack, Ollama, Claude, OpenAI, Mistral, Gemini, OpenRouter, an own OpenAI-compatible service, or a coding
+  agent with a subscription (Claude Code, Codex, OpenCode over ACP). Services outside the network only after
+  confirmation. Every function as a REST route and an MCP tool; agents act as the asking person and only propose.
+
+### Sign-in
+
+- `DOCS_AUTH=none`: one person, no password, this machine only.
+- `DOCS_AUTH=local`: login card with password (at least 10 characters, scrypt), sessions on the server, change
+  password, sign out, sign out everywhere; one-time passwords from an administrator (confirmed with their own
+  password) to be replaced at the next sign-in; emergency `python -m app.auth set-password <login>`; slow-down per
+  login and address after wrong passwords, without letting anyone lock someone else out. First administrator from
+  `DOCS_ADMIN_LOGIN` / `DOCS_ADMIN_PASSWORD`.
+- `DOCS_AUTH_PROXY=authelia`: in addition Authelia in front of the public site with its second factor; Docs manages
+  the people and writes Authelia's user file, so one account and one password work both ways; session times from env;
+  a reset, switching off and "sign out everywhere" also end the Authelia sessions Docs has seen; administrators see
+  Authelia's messages when no mail is set up; signed links (calendar, reminder buttons) pass Authelia.
+  `DOCS_AUTH_PROXY=external`: another service (Authentik) manages the people.
+- The `Remote-*` headers count only from Caddy and NPM of the stack (`DOCS_TRUSTED_PROXIES`) together with
+  `DOCS_PROXY_SECRET`, which only their forward-auth step sends; Docs does not start without it.
+- The built-in second factor of the prototype (passkeys, TOTP) was removed in favour of the sign-in service.
+- Shared devices: waiting scans belong to their person; signing out asks what to do with them and forgets the intake
+  link and the scan in progress.
+
+### Security
+
+Five reviews of the prototype were worked through before the release; in short:
+
+- Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
+  errors carry a machine-readable `code` and a text in the reader's language.
+- Sign-in only over https (`DOCS_INSECURE_COOKIE=1` as the exception), HttpOnly SameSite=Strict cookie, host check
+  against DNS rebinding (also for MCP), no cross-site writes, API docs and the share target only for signed-in people.
+- Files from outside: whole-file checks first, optional sandbox without internet and virus scanner; what cannot be
+  checked goes to the quarantine, which administrators release or discard (agents may only propose).
+- Outgoing requests to addresses people enter refuse internal addresses unless an administrator lists them, and
+  connect to the address that was checked.
+- Intake port and mail receiver: code format check, bounded reads, rate limits, a Unix socket to Docs; the intake page
+  has its own CSP. Folder sources only inside the consume root.
+- Counts, the audit log and proposals show each person only what they may read or decide; letters waiting in the
+  shared inbox stay out of objects and payment checks until they are assigned. The shared inbox never learns the sender
+  as recipient; CSV formulas in `index.csv` are neutralised; removing a right takes effect at once.
+- Containers read-only as uid 10001 without capabilities, with memory, process and `/tmp` limits; AI reader and virus
+  scanner without internet.
+- The agent (subscription) runs in its own container (profile `agent`): no `/data`, no database, no `.env`, no
+  network to Docs. Docs asks a relay there over a Unix socket to start one of the fixed commands; the agent reaches
+  Docs' MCP tools only through a second socket with a short-lived agent token. The agents run under their own uid
+  10002, the relay as 10001 with only CAP_SETUID/CAP_SETGID. Codex and OpenCode are restricted like Claude Code (no
+  shell, files, web or sub-agents, only Docs' MCP tools; fixed settings written before every start, Codex read-only
+  with managed requirements in the image); Settings › AI warns where Docs cannot confirm the restriction. Without the
+  container the agent runs inside Docs, shown as a warning.
+- Web app (fourth review): the upload target is named at every upload button, on the drop zone and in the toast, lasts
+  one session and resets on sign-out; only a navigation from the share menu is a share, the dialog names the app it
+  came from, files Docs would not take (type, size) are marked and never sent, and a share made after signing out
+  stays the last person's; the browser's back button asks before leaving unsaved changes; the desktop pairing key
+  travels in the URL fragment; known Microsoft 365 errors in clear words with the trace ids under "Details".
+- Build: the desktop workflow runs by hand only (a draft release only on request), with every download pinned (actions
+  by commit, Rust, python-build-standalone, Tesseract and tessdata by SHA-256).
+- Fifth review: a set restored into an installation that was started once keeps its objects and costs (built-in
+  tags, types, object kinds, views, workflow templates and the first administrator are matched by login, name or code,
+  references rewritten; rows that cannot be restored are listed); the database-copy restore removes connected desktop
+  apps; the export of the removed contract and account tables comes back with a restore; a bank-looking file never
+  stops a document from being stored (non-finite and absurd amounts refused, a corrected type or date kept on
+  re-reading); amounts NaN, Infinity and beyond the column are refused; object costs in different currencies get a
+  total each; the period of a bill is its accounting period ("Vorjahr 2023" is no year of the bill); a migration step
+  is one transaction on SQLite too; the texts say exactly what the AI token may do.
+
+### Operation
+
+- One `compose.yaml`, everything controlled by the env file: profiles `postgres`, `ai`, `ocr-ai`, `sandbox`,
+  `clamav`, `intake`, `mx`, `caddy`, `npm`, `authelia`, `agent`. Caddy chooses its sites from env (home network on
+  its own port with an internal CA, public intake, public app behind forward auth); Nginx Proxy Manager with ready
+  snippets. Every variable in `.env.example` and in the README's configuration table.
+- Examples in `examples/`: `single.env`, `team-lan.env`, `team-full.env`, `exposed-caddy.env`, `exposed-npm.env`
+  (the team and exposed ones with `DOCS_LANGUAGE=de`).
+- Images `ghcr.io/qwertz098/docs-api:0.1.0` (amd64, arm64) and `0.1.0-agent`, built by hand (*Publish image*);
+  `start.bat` for Windows without Docker.
+- Schema versions: an own migration table (`schema_migration`) with the baseline of 0.1.0; later changes come as
+  numbered steps (step 2: contracts and accounts exported and dropped); a database newer than the program is refused.
+- Backup: readable backup sets (index.html, CSV, JSON, originals, checksums, `SPEC.md`), scheduled full or
+  differential and rolling, to a folder, WebDAV or any rclone remote; integrity check of every original before each
+  backup; restore in the app or completely from the command line. `data/<table>.json` holds every table with user
+  data, so the restore without a database copy (PostgreSQL) brings everything back with the same ids; stored secrets
+  stay encrypted with the installation key; sessions, agent and device tokens, intake links, calendar feeds and secret
+  mail-in addresses never come back as valid.
+- Documentation: README with the architecture, sign-in and desktop diagrams (Mermaid, also as pictures in the help),
+  help in seven languages for every page.
+
+### Development
+
+- Backend tests (pytest) on SQLite and PostgreSQL, ruff, mypy; web unit tests (vitest), oxlint, an end-to-end check of
+  Android sharing (Playwright); desktop unit tests (cargo). A learning test suite (marker `learning`, part of every
+  run) measures on a synthetic corpus how suggestions, shared-inbox recipients, cost categories and mail markers
+  learn, and prints an accuracy table. The backend is split by area with one command registry behind REST and MCP.
+- **Everything over API and MCP** (owner, 2026-12-12: „Alles immer über api und mcp.“): every function is a command
+  (REST and MCP with the same rights); password change and reset, the sign-in service's messages, the desktop app's
+  sign-in ticket, its "who am I" and "disconnect", the bank code file and the payment codes became commands, and every
+  command is an MCP tool (those only a person may run answer `people_only`). The routes that cannot be commands
+  (browser sign-in cookie, file streams, the intake port, static files, health) are listed with the reason in
+  `api.NOT_COMMANDS` and the README; a test checks the app's routes, every API path the web app calls, the MCP tools
+  and the README list.
+
+### Licence
+
+- Apache-2.0 (`LICENSE`, `NOTICE`). `THIRD_PARTY_NOTICES` lists every third-party component (Python and web packages,
+  the libraries bundled in their wheels, the desktop crates, and Debian, Python, Tesseract and rclone in the image)
+  with licence, copyright line and licence texts; shipped in the image under `/usr/share/doc/docs/`.
+  `scripts/check_licenses.py` and `npm run licenses` fail on any licence outside MIT, Apache-2.0, BSD, ISC, Zlib and
+  the decided exceptions (MPL-2.0 when used unmodified, PSF-2.0, MIT-0, 0BSD, CC0-1.0, MIT-CMU for Pillow; the Noto
+  CJK fonts under OFL-1.1 loaded on demand; Tesseract with its LGPL/GPL-2 libraries as a separate program in the
+  Windows desktop installer).

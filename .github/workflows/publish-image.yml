@@ -1,0 +1,88 @@
+name: Publish image
+
+# Builds the image (API, MCP, web UI) for amd64 and arm64 and pushes it to the GitHub Container Registry as
+# ghcr.io/<owner>/docs-api:<version>. Manual only (never on push, owner 2026-12-11: "keine autobuild"); never "latest".
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Image tag, e.g. 2026.12.0'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Licences before anything is published: Python (allowed licences, THIRD_PARTY_NOTICES up to date) and the web
+  # packages. The image build checks the same again against what it installs.
+  licences:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
+        with:
+          node-version: lts/*
+      - name: Install
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -r backend/requirements-dev.txt
+          cd frontend && npm ci
+      - name: Python licences
+        run: backend/.venv/bin/python scripts/check_licenses.py
+      - name: Third-party notices up to date (warning only; the image generates its own)
+        run: backend/.venv/bin/python scripts/third_party_notices.py --check --warn
+      - name: Web licences
+        run: cd frontend && npm run licenses
+
+  publish:
+    needs: licences
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Tag
+        id: tag
+        env:
+          VERSION: ${{ inputs.version }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -eu
+          printf '%s' "$VERSION" | grep -Eq '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$' || { echo "not a valid tag: $VERSION" >&2; exit 1; }
+          [ "$VERSION" != latest ] || { echo "never latest" >&2; exit 1; }
+          echo "image=ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/docs-api:$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          target: runtime
+          tags: ${{ steps.tag.outputs.image }}
+          push: true
+      # The agent container (Compose service agent): the relay and Node.js for the agent (subscription), tag suffix -agent.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          target: agent
+          tags: ${{ steps.tag.outputs.image }}-agent
+          push: true

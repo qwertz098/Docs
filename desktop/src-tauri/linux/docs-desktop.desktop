@@ -1,0 +1,21 @@
+[Desktop Entry]
+Categories={{categories}}
+Comment={{comment}}
+Exec={{exec}} %F
+StartupWMClass={{exec}}
+Icon={{icon}}
+Name={{name}}
+Terminal=false
+Type=Application
+MimeType=application/pdf;image/jpeg;image/png;image/tiff;image/webp;text/plain;message/rfc822;
+Actions=scan;settings;
+
+[Desktop Action scan]
+Name=Scan to Docs
+Name[de]=Nach Docs scannen
+Exec={{exec}} --scan
+
+[Desktop Action settings]
+Name=Docs settings
+Name[de]=Docs-Einstellungen
+Exec={{exec}} --settings

@@ -1,0 +1,67 @@
+# Application de bureau
+
+L’application de bureau pour **Windows, Linux et macOS** affiche Docs dans sa propre fenêtre et ajoute ce qu’un navigateur ne sait pas faire : un **dossier surveillé**, **Envoyer vers › Docs**, le **scanner** et une icône dans la **zone de notification**. Elle fonctionne selon l’un de deux modes, choisi au premier démarrage :
+
+- **Se connecter à un serveur Docs :** Docs tourne sur un serveur, un NAS ou dans votre entreprise ; l’application est un client. Choisissez-le si Docs est déjà installé quelque part ou si plusieurs personnes l’utilisent.
+- **Seulement cet ordinateur :** l’application démarre son propre Docs en arrière-plan – pas de serveur, pas de Docker, pas de connexion. Les documents restent dans votre dossier utilisateur. Choisissez-le pour essayer Docs ou si vous êtes seul à l’utiliser sur ce PC. Voir [Passer à un serveur](/help/desktop#passer-a-un-serveur).
+
+![Les deux modes de l’application de bureau : connectée à un serveur Docs, ou seulement cet ordinateur](/help/desktop-modes.png)
+
+## Profils
+
+Chaque compte de l’ordinateur a ses propres réglages. Si plusieurs personnes partagent un compte, ajoutez un **profil** par personne : chacun a sa propre adresse Docs, sa propre connexion et son propre dossier surveillé. Les profils se changent dans la fenêtre et dans la zone de notification ; un fichier du dossier d’un profil ne va jamais que dans le Docs de cette personne.
+
+Les profils séparent connexions et dossiers, mais ne sont **pas une frontière de sécurité** : quiconque utilise ce compte de l’ordinateur peut ouvrir chaque profil ; là où c’est important, donnez à chaque personne son propre compte. Sous macOS 14 et plus récent, chaque profil a son propre stockage du navigateur ; sur un macOS plus ancien, tous en partagent un, donc changer de profil déconnecte l’autre dans sa fenêtre. **Supprimer un profil** efface ses fichiers qui attendent encore dans l’application (Envoyer vers, numérisations pas encore envoyées) et sa connexion dans la fenêtre, et met fin à sa clé dans Docs – plus tard, dès que Docs est joignable, si ce n’est pas possible tout de suite.
+
+## Connexion
+
+Pour un profil serveur, l’application ouvre Docs ; connectez-vous comme d’habitude. Docs demande alors **Connecter l’application de bureau ?** et affiche un code – l’application affiche le même. Après **Connecter**, l’application reçoit sa propre clé : elle peut **seulement déposer des fichiers dans votre espace personnel**, rien d’autre (ni lire, ni rechercher). Sous [Réglages](/settings) › *Application de bureau* vous voyez vos applications connectées et en retirez une avec **Déconnecter** ; *Se déconnecter partout* et la réinitialisation du mot de passe y mettent fin aussi. La clé est conservée dans le trousseau du système.
+
+Avec un service de connexion en amont (Authelia), seuls les chemins d’envoi de l’application le traversent ; Docs vérifie lui-même la clé. Avec Authentik, ajoutez `^/api/v1/device/(claim|me|upload|disconnect)$` aux chemins sans authentification.
+
+Une clé inutilisée pendant un an prend fin d’elle-même ; chaque envoi la prolonge. Les administrateurs y voient les applications de bureau de chaque personne et peuvent déconnecter n’importe laquelle. Reconnecter un profil met fin à son ancienne clé. Une adresse en `http://` hors de cet ordinateur et de votre réseau domestique n’est acceptée qu’après un avertissement clair : documents et clé passeraient en clair sur le réseau – utilisez `https://`.
+
+## Dossier surveillé
+
+Chaque profil propose `Documents/Docs/<nom>` ; vous pouvez en choisir un autre. Les nouveaux fichiers qui y arrivent vont dans Docs, **les sous-dossiers deviennent des étiquettes**. Ensuite un fichier passe dans le sous-dossier **Envoyé** (dans la langue du moment de la création) ; les fichiers refusés dans **Docs-abgelehnt**. Un fichier encore en cours d’écriture n’est pris que lorsqu’il ne change plus. **Hors ligne**, les fichiers attendent simplement et partent plus tard. La zone de notification met les dossiers surveillés en pause.
+
+Un fichier ne va dans **Docs-abgelehnt** que si Docs lui-même le refuse (un type qu’il n’accepte pas, trop volumineux) ; une erreur d’un proxy en amont ou une mauvaise adresse laisse le fichier en attente. Un fichier illisible (ouvert par un autre programme) est ignoré et signalé, les autres continuent. Un fichier modifié pendant l’envoi reste dans le dossier et repart une fois stable ; un fichier que Docs a déjà n’est jamais envoyé deux fois.
+
+## Envoyer vers et Ouvrir avec
+
+- **Windows :** clic droit sur des fichiers › **Envoyer vers › Docs**, ou *Ouvrir avec › Docs*.
+- **Linux :** *Ouvrir avec › Docs* dans le gestionnaire de fichiers.
+- **Ligne de commande :** `docs-desktop --send fichier1.pdf fichier2.jpg`.
+
+Les fichiers vont au profil marqué *utilisé pour « Envoyer vers » et le scanner* ; les originaux restent à leur place.
+
+## Scanner
+
+- **Windows :** WIA – les scanners de presque tous les fabricants. Choisissez le scanner, numérisez une ou plusieurs pages (aussi depuis le chargeur) ; elles deviennent **un seul PDF**. TWAIN n’est pas proposé : WIA couvre les mêmes appareils.
+- **Linux, macOS :** avec le programme `scanimage` (paquet *sane-utils*, sur macOS *sane-backends* via Homebrew), une page par clic. Sans lui, la numérisation est désactivée.
+
+Les PDF existants ne sont jamais modifiés ; une numérisation devient un nouveau PDF sans recompresser les images.
+
+## Seulement cet ordinateur
+
+Docs tourne sur `http://127.0.0.1:<port>` et ne répond qu’à cet ordinateur. Les autres comptes et programmes de l’ordinateur n’obtiennent rien sans la clé que l’application garde dans votre trousseau.
+
+- **Port local :** 8765 par défaut (ou le suivant libre). À modifier dans l’application sous *Cet ordinateur* ; si le port est occupé au démarrage, l’application le dit et en propose un libre.
+- **Reconnaissance de texte :** l’allemand et l’anglais sont fournis avec l’application sous Windows ; d’autres langues sous [Réglages](/settings/ocr-languages) › Administration › *Langues de la reconnaissance de texte*. Sous Linux et macOS, installez Tesseract (`tesseract-ocr`, `tesseract-ocr-deu` ; macOS : `brew install tesseract tesseract-lang`).
+- **IA :** l’application n’apporte aucun modèle d’IA. Suggestions, questions, reconnaissance de texte par IA des numérisations difficiles et recherche sémantique utilisent un fournisseur choisi sous [Réglages › IA](/settings/ai) – Claude, OpenAI, Mistral, Gemini, OpenRouter ou votre propre service (par exemple un Ollama ou LM Studio que vous faites tourner vous-même) – ou les agents de votre abonnement. Le contenu des documents ne part vers un service extérieur qu’après votre confirmation. Sans IA, tout fonctionne avec des règles et l’apprentissage.
+- **Outils d’IA** sur cet ordinateur (Claude Code, Claude Desktop, autres clients MCP) : voir [IA](/help/ai).
+- Journaux : *Cet ordinateur › Ouvrir les journaux*. Si Docs s’arrête de façon inattendue, l’application le redémarre.
+
+- **Sécurité :** l’application ne parle qu’à son propre Docs – elle vérifie une preuve avant de remettre sa clé ou un fichier – et garde le dossier des données lisible uniquement par votre compte. Un Docs resté actif après un plantage de l’application est arrêté au démarrage suivant ; deux ne travaillent jamais sur les mêmes données.
+
+## Passer à un serveur
+
+Il n’y a aucune synchronisation entre les deux modes. Pour déménager :
+
+1. Dans le Docs de l’application : [Réglages › Sauvegarde](/settings/backup) – créez un jeu de sauvegarde.
+2. Installez Docs sur le serveur et restaurez-y le jeu de sauvegarde ([Sauvegarde](/help/backup)).
+3. Dans l’application : ajoutez un profil **Se connecter à un serveur Docs**, puis supprimez le profil *Cet ordinateur* (ses données restent dans votre dossier utilisateur jusqu’à ce que vous les supprimiez).
+
+## Installation
+
+Les programmes d’installation pour Windows (`.exe`), Linux (`.deb`, `.rpm` ; ils utilisent WebKitGTK et GTK du système, pas d’AppImage) et macOS (`.dmg`, Apple silicon et Intel) se trouvent sur la page des versions. Ils ne sont pas encore signés : Windows SmartScreen demande une fois (*Informations complémentaires › Exécuter quand même*) ; sur macOS, ouvrez l’application la première fois par clic droit › **Ouvrir** (ou *Réglages Système › Confidentialité et sécurité › Ouvrir quand même*).

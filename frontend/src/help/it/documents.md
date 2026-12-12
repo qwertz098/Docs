@@ -1,0 +1,29 @@
+# Cercare, filtrare, chiedere
+
+[Documenti](/documents) mostra prima le tue **viste** come riquadri: già pronte *Da fare, Non pagati, Archiviati di recente, Tasse di quest'anno, Contratti e assicurazioni, Estratti conto, Originali cartacei, Cestino* – più le tue.
+
+- **Ricerca** in alto: parole, significato o entrambi. Se il testo sembra una domanda, l'IA risponde sopra i risultati con le fonti [1], [2].
+- **Filtri** a sinistra (telefono: il pulsante "Filtri"): stato, gruppi di tag, corrispondenti, tipi, scatole. Più filtri si combinano.
+- **Salva come vista** trasforma ricerca e filtri in un nuovo riquadro. I riquadri si possono ordinare e nascondere ("Modifica viste").
+- **Esporta ZIP** scarica gli originali di tutti i risultati della ricerca, dei filtri o della vista attuale come ZIP con un elenco (CSV). Oltre 5.000 documenti (`DOCS_EXPORT_MAX`) il file contiene i primi e Docs lo segnala.
+- Gli elenchi lunghi si caricano a pezzi: **Carica altri** in fondo.
+
+## Rispondere a una lettera
+
+Su una lettera, **Rispondi** scrive una bozza di risposta.
+
+1. Docs legge la lettera: chi l'ha inviata (il suo indirizzo), i riferimenti (codice cliente, numero fattura, numero di contratto, loro riferimento, data della lettera), cosa chiede la lettera, una scadenza e la lingua. Tutto si può correggere.
+2. Chiede ciò che non può sapere: d'accordo o in disaccordo (e perché), quale data proponi, altro da aggiungere, se chiedere conferma di ricezione.
+3. **Scrivi bozza** redige la risposta nella lingua della lettera (inglese, tedesco, francese, spagnolo, italiano, cinese, giapponese): il tuo indirizzo, luogo e data, oggetto con i riferimenti, saluto iniziale, testo, saluto finale, il tuo nome. Ogni parte resta modificabile.
+4. **PDF** scarica la lettera come nuovo PDF (le lettere in cinese o giapponese con il carattere libero Noto Sans: un amministratore lo carica una volta dalla lettera – 8 MB per il cinese, 4,5 MB per il giapponese, viene scaricato solo il file del carattere; nel Docs proprio dell’app desktop si carica da solo; vengono incorporati solo i caratteri usati; senza, un file di testo); **Copia per una mail** e **Apri nel programma di posta** forniscono oggetto e testo per un'e-mail.
+5. **Archivia risposta** la salva come nuovo documento nello spazio della lettera, collegata a essa («Risposta a» / «Risposte» su entrambe), con il tag di stato *risposta* e, se vuoi, un promemoria per la scadenza con un campo **A**.
+
+Il proprio indirizzo per le lettere si imposta per spazio in [Impostazioni › Generale](/settings): il tuo spazio personale o un'entità in cui puoi scrivere. Non viene mai inviato a un'IA.
+
+- **IA:** Docs usa l'IA dell'attività *Risposte alle lettere* (Impostazioni › IA; senza impostazioni proprie, quella dei suggerimenti). Senza IA la bozza nasce da modelli con i dati trovati.
+- Un'IA **fuori dalla propria rete** viene usata solo se un amministratore l'ha confermata in Impostazioni › IA, e Docs chiede di nuovo per ogni lettera prima di inviarne il testo.
+- Può rispondere solo chi può leggere la lettera **e** scrivere nel suo spazio. Gli agenti possono preparare e redigere risposte; l'archiviazione è una proposta che una persona conferma.
+
+## Spazi
+
+Ogni documento si trova in uno spazio. La pagina del documento lo mostra; se puoi scrivere in più spazi, scegline un altro lì per spostare il documento. **Archiviare i nuovi documenti in** (Documenti e Scansione) stabilisce dove vanno caricamenti, scansioni e condivisioni; ogni pulsante di caricamento, l’area di rilascio e il messaggio successivo lo indicano; la scelta vale solo per questa sessione e torna al tuo spazio quando esci. **Filtri › Spazi** mostra i documenti di uno spazio. Con il solo diritto di lettura la pagina mostra il documento senza modulo e senza i pulsanti che lo modificano.

@@ -1,0 +1,69 @@
+"""Settings from the environment (`DOCS_*`). Defaults run a single user on SQLite with a local folder."""
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+@dataclass
+class Settings:
+    data_dir: Path = field(default_factory=lambda: Path(_env("DOCS_DATA_DIR", "data")).resolve())
+    database_url: str = field(default_factory=lambda: _env("DOCS_DATABASE_URL"))
+    storage_dir: Path = None  # type: ignore[assignment]  # set in __post_init__ (DOCS_STORAGE_DIR or data/files)
+    max_upload_mb: int = field(default_factory=lambda: int(_env("DOCS_MAX_UPLOAD_MB", "100")))
+    # Virus scanner (clamd); empty = no scan, the other checks still run
+    clamav_host: str = field(default_factory=lambda: _env("DOCS_CLAMAV_HOST"))
+    clamav_port: int = field(default_factory=lambda: int(_env("DOCS_CLAMAV_PORT", "3310")))
+    clamav_timeout_s: float = 60.0
+    # Text recognition: off | tesseract | ai (OpenAI-compatible vision endpoint, e.g. llama.cpp with OvisOCR2)
+    ocr: str = field(default_factory=lambda: _env("DOCS_OCR", "auto"))
+    # Tesseract languages: empty = automatic per document (reading.languages); "deu+fra" fixes the list
+    ocr_languages: str = field(default_factory=lambda: _env("DOCS_OCR_LANGUAGES", ""))
+    ocr_url: str = field(default_factory=lambda: _env("DOCS_OCR_URL"))
+    ocr_model: str = field(default_factory=lambda: _env("DOCS_OCR_MODEL", "ocr"))
+    ocr_prompt: str = "Convert this document page to Markdown. Keep tables as Markdown tables. Output only the content."
+    ocr_max_pages: int = field(default_factory=lambda: int(_env("DOCS_OCR_MAX_PAGES", "20")))
+    # Language model for suggestions (OpenAI-compatible chat endpoint, local by default); empty = rules only
+    llm_url: str = field(default_factory=lambda: _env("DOCS_LLM_URL"))
+    llm_model: str = field(default_factory=lambda: _env("DOCS_LLM_MODEL", "local"))
+    llm_api_key: str = field(default_factory=lambda: _env("DOCS_LLM_API_KEY"))
+    # Embeddings for semantic search (OpenAI-compatible /v1/embeddings, e.g. llama.cpp with Qwen3-Embedding); empty = word search only
+    embed_url: str = field(default_factory=lambda: _env("DOCS_EMBED_URL"))
+    embed_model: str = field(default_factory=lambda: _env("DOCS_EMBED_MODEL", "embed"))
+    # Chat Krischan (optional): address of the gateway; empty = no chat in the UI
+    assistant_url: str = field(default_factory=lambda: _env("DOCS_ASSISTANT_URL"))
+    # Keep metadata (EXIF, XMP, IPTC) of camera captures by default
+    keep_capture_metadata: bool = field(default_factory=lambda: _env("DOCS_KEEP_CAPTURE_METADATA", "1") != "0")
+    trash_days: int = 30
+    # Sign-in: none (one person, no password) | local (accounts with password); OIDC comes with the suite
+    auth: str = field(default_factory=lambda: _env("DOCS_AUTH", "none"))
+    # "Only this computer" (desktop app, DOCS_AUTH=none on 127.0.0.1): every request needs DOCS_SERVICE_TOKEN as bearer
+    # or the session cookie the app gets with it (/api/v1/auth/local), because every OS user and program of the PC can
+    # reach 127.0.0.1. Kristian 2026-12-11.
+    require_token: bool = field(default_factory=lambda: _env("DOCS_REQUIRE_TOKEN") == "1")
+    # Only for a test over plain HTTP: session cookie without the Secure flag
+    auth_insecure_cookie: bool = field(default_factory=lambda: _env("DOCS_INSECURE_COOKIE") == "1")
+    # Address of the ERP when Docs runs as its file service; empty = standalone (own mailboxes over IMAP)
+    erp_url: str = field(default_factory=lambda: _env("DOCS_ERP_URL"))
+    # Encrypts stored mailbox passwords; empty = a random key in data/secret.key on first start
+    secret_key: str = field(default_factory=lambda: _env("DOCS_SECRET_KEY"))
+    web_dir: Path | None = field(default_factory=lambda: Path(_env("DOCS_WEB_DIR")) if _env("DOCS_WEB_DIR") else None)
+
+    def __post_init__(self) -> None:
+        if not self.database_url:
+            self.database_url = f"sqlite:///{self.data_dir / 'docs.sqlite3'}"
+        import re
+        # PostgreSQL driver pg8000 (BSD-3), as MiniERP
+        self.database_url = re.sub(r"^postgres(?:ql)?(?:\+\w+)?://", "postgresql+pg8000://", self.database_url)
+        if self.storage_dir is None:
+            self.storage_dir = Path(_env("DOCS_STORAGE_DIR") or self.data_dir / "files").resolve()
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+
+settings = Settings()

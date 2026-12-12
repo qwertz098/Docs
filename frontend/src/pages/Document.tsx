@@ -1,0 +1,172 @@
+// One document: the pages, the values (form), paper original, tags, own fields, files, text, history.
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { api, fileUrl, type DocDetail, type Recipient, type Tag, type TagSug } from '../api'
+import { BankFileTable } from '../components/BankFile'
+import { DocLinks, DocReminders } from '../components/DocReminders'
+import { ErrorBox } from '../components/Load'
+import { Preview } from '../components/Preview'
+import { SuggestChip, TagEditor } from '../components/Tags'
+import { WorkflowButtons } from '../components/WorkflowButtons'
+import { DocSpace } from '../components/SpacePicker'
+import { readOnlyIn } from '../lib/space'
+import { changed } from '../lib/events'
+import { fmtDate, isBankFile, typeName } from '../lib/docs'
+import { editAmount, parseAmount } from '../lib/format'
+import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
+import { useMe } from '../lib/session'
+import { afterUndo, toast, toastError } from '../lib/toast'
+import { fmtBytes, t } from '../i18n'
+import { PaymentBox } from './Payment'
+import { differs, useUnsaved } from '../lib/unsaved'
+
+const formOf = (doc: DocDetail): Record<string, string> => ({
+  title: doc.title, correspondent: doc.correspondent ?? '', doc_type: doc.doc_type ?? '', doc_date: doc.doc_date ?? '', amount: editAmount(doc.amount),
+  due_date: doc.due_date ?? '', asn: doc.asn?.toString() ?? '', note: doc.note ?? '', paper_location: doc.paper_location ?? '', destroy_after: doc.destroy_after ?? '',
+})
+
+export function DocumentPage() {
+  const { id = '' } = useParams()
+  const state = useLoad(() => api.get(id), [id])
+  usePageTitle(state.data?.title ?? t('documents'))
+  if (state.data === undefined || state.data.id !== id) {
+    if (state.error) return <section><div className="page-head"><h1>{t('documents')}</h1></div><ErrorBox error={state.error} onRetry={state.reload} /><Link to="/documents">← {t('documents')}</Link></section>
+    return <p className="muted loading" role="status">{t('loading')}</p>
+  }
+  return <DocumentView key={id} initial={state.data} />
+}
+
+function DocumentView({ initial }: { initial: DocDetail }) {
+  const nav = useNavigate()
+  const [d, setD] = useState(initial)
+  const [pool, setPool] = useState<Tag[]>([])
+  const [types, setTypes] = useState<{ id: string; name: string; code?: string | null }[]>([])
+  const [form, setForm] = useState<Record<string, string>>(() => formOf(initial))
+  const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string }[]>([])
+  const [busy, run] = useBusy()
+  const readOnly = readOnlyIn(useMe()?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
+  useEffect(() => {
+    api.tags().then(r => setPool(r.items)).catch(() => undefined)
+    api.docTypes().then(r => setTypes(r.items)).catch(() => undefined)
+    api.audit(initial.id).then(r => setHistory(r.items)).catch(() => undefined)
+  }, [initial.id])
+  const amountBad = Number.isNaN(parseAmount(form.amount ?? ''))
+  useUnsaved(differs(form, formOf(d)))
+  const set = (x: DocDetail, refill = false) => { setD(x); if (refill) setForm(formOf(x)) }
+  const save = () => run(async () => {
+    const body: Record<string, unknown> = { title: form.title, correspondent: form.correspondent, doc_type: form.doc_type, note: form.note }
+    const clear: string[] = []
+    for (const k of ['doc_date', 'due_date', 'paper_location', 'destroy_after']) { if (form[k]) body[k] = form[k]; else clear.push(k) }
+    const amount = parseAmount(form.amount ?? '')
+    if (amount === null) clear.push('amount'); else body.amount = amount
+    if (form.asn) body.asn = Number(form.asn); else clear.push('asn')
+    body.clear = clear
+    set(await api.update(d.id, body), true); changed('docs')
+  }, t('saved'))
+  const field = (k: string, label: string, type = 'text', extra: Record<string, unknown> = {}) => (
+    <label className="f">{label}<input className="field" type={type} value={form[k] ?? ''} onChange={e => setForm({ ...form, [k]: e.target.value })} {...extra} /></label>
+  )
+  const tagOp = (fn: () => Promise<DocDetail>) => { fn().then(x => set(x)).catch(toastError) }
+  // After "to the trash": back where one came from inside the app, else to the document list (never out of the app).
+  const leave = () => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) nav(-1); else nav('/documents', { replace: true }) }
+  const tagSugs = ((d.suggestions?.tags as TagSug[] | undefined) ?? []).filter(s => !d.tags.some(x => x.name.toLowerCase() === s.name.toLowerCase()))
+  const main = d.files.find(f => f.role === 'main')
+  // Came from the shared inbox and was put here (sure, by a marker or by hand): "wrong recipient" sends it back there.
+  const rec = d.suggestions?._recipient as unknown as (Recipient & { assigned?: string }) | undefined
+  const routedHere = !!rec && !d.deleted_at && (d.space_id === rec.assigned || (rec.sure && d.space_id === rec.space_id))
+  return (
+    <section>
+      <div className="page-head">
+        <h1>{d.title}</h1>
+        <div className="row">
+          <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
+          {!readOnly && <>
+          {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}>{t('fileIt')}</button> : <span className="chip">{t('filed')}</span>}
+          <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
+          {main && <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>}
+          {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}>↩ {t('rpReply')}</Link>}
+          <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}>{t('reread')}</button>
+          {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}>{t('grpWrongRecipient')}</button>}
+          {d.deleted_at
+            ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}>{t('restore')}</button>
+            : <button className="btn danger" disabled={busy} onClick={() => run(async () => {
+              await api.trash(d.id); changed('docs', 'counts')
+              toast(t('trashToast', d.title), () => { api.restore(d.id).then(() => changed('docs', 'counts')).catch(toastError) })
+              leave()
+            })}>{t('toTrash')}</button>}
+          </>}
+        </div>
+      </div>
+      <div className="doc">
+        {isBankFile(d)
+          ? <div className="col" style={{ minWidth: 0 }}><BankFileTable id={d.id} version={String(d.fields.bank_format) + (d.fields.entries ?? '')} /></div>
+          : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
+        <div className="col">
+          <DocLinks id={d.id} />
+          {(d.tags.some(x => x.name === 'unpaid') || (d.doc_type === 'invoice' && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}
+          <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad && !readOnly) save() }}>
+            <fieldset disabled={readOnly} className="col plain">
+            {field('title', t('title'))}
+            <div className="kv">
+              {field('correspondent', t('correspondent'))}
+              <label className="f">{t('type')}
+                <select className="field" value={form.doc_type ?? ''} onChange={e => setForm({ ...form, doc_type: e.target.value })}>
+                  <option value="">–</option>
+                  {types.map(x => <option key={x.id} value={x.code ?? x.name}>{typeName(x.code, x.name)}</option>)}
+                </select>
+              </label>
+              {field('doc_date', t('date'), 'date')}
+              {field('due_date', t('due'), 'date')}
+              <label className="f">{t('amount')}<input className="field mono" inputMode="decimal" value={form.amount ?? ''} aria-invalid={amountBad} aria-describedby={amountBad ? 'amount-bad' : undefined}
+                onChange={e => setForm({ ...form, amount: e.target.value })} />
+                {amountBad && <span id="amount-bad" className="warn small">{t('amountInvalid', form.amount)}</span>}
+              </label>
+            </div>
+            <div className="paper">
+              <div className="row small"><b className="grow">📁 {t('paperOriginal')}</b>
+                {d.asn == null
+                  ? <button type="button" className="btn" disabled={busy} onClick={() => run(async () => { set(await api.assignAsn(d.id), true); changed('docs') }, t('saved'))}>{t('paperKeep')}</button>
+                  : <a className="btn ghost" href={`/api/v1/paper/labels.pdf?start=${d.asn}&count=1`} target="_blank" rel="noreferrer">🏷 {t('paperLabel')}</a>}
+              </div>
+              <div className="kv">
+                {field('asn', t('asn'), 'number')}
+                {field('paper_location', t('paperPlace'))}
+                {field('destroy_after', t('paperDestroy'), 'date')}
+              </div>
+            </div>
+            <label className="f">{t('note')}<textarea className="field" value={form.note ?? ''} onChange={e => setForm({ ...form, note: e.target.value })} /></label>
+            {!readOnly && <div className="row"><button className="btn primary" disabled={busy || amountBad}>{t('save')}</button></div>}
+            </fieldset>
+          </form>
+          <div className="card col">
+            <TagEditor disabled={readOnly} tags={d.tags} pool={pool} onAdd={(n, g) => tagOp(() => api.tag(d.id, [n], [], g))} onRemove={n => tagOp(() => api.tag(d.id, [], [n]))} />
+            {tagSugs.length > 0 && !readOnly && <div className="tag-row"><span className="group">{t('suggestions')}</span>{tagSugs.map((s, i) => <SuggestChip key={s.name} s={s} index={i + 1} onTake={() => tagOp(() => api.tag(d.id, [s.name], [], s.group))} />)}</div>}
+          </div>
+          {!d.deleted_at && <DocReminders id={d.id} spaceId={d.space_id} due={d.due_date} />}
+          {Object.keys(d.fields ?? {}).filter(k => !k.startsWith('_')).length > 0 && (
+            <div className="card"><div className="small muted">{t('fields')}</div>
+              {Object.entries(d.fields).filter(([k]) => !k.startsWith('_')).map(([k, v]) => <div key={k} className="row small"><span className="lbl">{k}</span><span className="mono">{String(v)}</span></div>)}
+            </div>
+          )}
+          <div className="card col">
+            <div className="small muted">{t('files')}</div>
+            <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
+              {d.files.map(f => (
+                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : t('original')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
+              ))}
+            </ul>
+          </div>
+          <div className="card col">
+            <div className="small muted">{t('text')} {d.text_source ? `· ${t('textSource')}: ${d.text_source}` : ''}</div>
+            <div className="textbox">{d.text || t('noText')}</div>
+          </div>
+          <div className="card col">
+            <div className="small muted">{t('history')}</div>
+            {history.map(h => <div key={h.id} className="small"><span className="mono">{fmtDate(h.at)}</span> · {h.action} · <span className="muted">{h.actor}</span></div>)}
+          </div>
+          <Link to="/documents" className="small">← {t('documents')}</Link>
+        </div>
+      </div>
+    </section>
+  )
+}
