@@ -1,15 +1,17 @@
 # Setups
 
 One `compose.yaml` for all of them; the env file decides what runs (`COMPOSE_PROFILES`) and how it is reached.
-Copy one to `.env`, fill in every `CHANGE_ME`, then start. Every value is explained in `.env.example`.
+Copy one to `.env`, fill in every `CHANGE_ME`, then start. Every variable is listed in [`.env.example`](../.env.example)
+and in the README's [configuration table](../README.md#configuration); the profiles are explained under
+[Compose profiles](../README.md#compose-profiles).
 
-| Setup | Sign-in | Reached at | Open to the internet |
-|---|---|---|---|
-| [`single.env`](single.env) | none – one person | http://127.0.0.1:8090 | nothing |
-| [`team-lan.env`](team-lan.env) | login card | https://docs.home.arpa:8443 (Caddy, LAN address only) | nothing |
-| [`team-full.env`](team-full.env) | login card | as team-lan; + sandbox, virus scan, local AI, mail receiver | 443 intake, 25 mail |
-| [`exposed-caddy.env`](exposed-caddy.env) | login card at home, Authelia with second factor outside | home: as team-lan; outside: https://docs.example.com | 443 app (Authelia), portal |
-| [`exposed-npm.env`](exposed-npm.env) | Authelia with second factor | https://docs.example.com (Nginx Proxy Manager) | 443 app (Authelia), portal |
+| Setup | Sign-in | Reached at | Open to the internet | Profiles |
+|---|---|---|---|---|
+| [`single.env`](single.env) | none – one person | http://127.0.0.1:8090 | nothing | – |
+| [`team-lan.env`](team-lan.env) | login card | https://docs.home.arpa:8443 (Caddy, LAN address only) | nothing | postgres, ocr-ai, caddy |
+| [`team-full.env`](team-full.env) | login card | as team-lan; + sandbox, virus scan, local AI, mail receiver, intake port | 443 intake, 25 mail | postgres, ai, ocr-ai, sandbox, clamav, mx, intake, caddy |
+| [`exposed-caddy.env`](exposed-caddy.env) | login card at home, Authelia with second factor outside | home: as team-lan; outside: https://docs.example.com | 443 app (Authelia), portal | postgres, ocr-ai, sandbox, clamav, caddy, authelia |
+| [`exposed-npm.env`](exposed-npm.env) | Authelia with second factor | https://docs.example.com (Nginx Proxy Manager) | 443 app (Authelia), portal | postgres, ocr-ai, sandbox, clamav, npm, authelia |
 
 Before the first start, once (the container runs as uid 10001 and must be able to write these folders):
 
@@ -34,6 +36,11 @@ docker compose up -d
   `DOCS_PROXY_SECRET` (`openssl rand -hex 32`): only the sign-in step of Caddy or NPM sends it, and without it Docs
   does not start. Give Authelia a cookie domain of its own (`docs.example.com`, portal `auth.docs.example.com`). Authentik (as in
   the Werkbank) works the same way with `DOCS_FORWARD_AUTH=authentik` and `DOCS_AUTH_PROXY=external`.
+- **Language.** The team and exposed examples set `DOCS_LANGUAGE=de`: reminders and server texts are German for
+  people who have not chosen a language in the app (each person's own choice under Settings › General wins). Use
+  `en`, `fr`, `es`, `it`, `zh` or `ja` instead as fits.
+- **More text recognition languages.** German and English are built in; `DOCS_OCR_LANGS=fra spa ita chi_sim jpn`
+  loads more at the start (or Settings › Administration › Text recognition languages).
 - **The intake port stays outside the sign-in service**: the personal code in the link is the key.
 - **Agent (subscription)** – Claude Code, Codex or OpenCode with your own login: add `agent` to `COMPOSE_PROFILES`.
   It runs in its own container without Docs' data, database or `.env` and reaches Docs only through a Unix socket
@@ -41,6 +48,9 @@ docker compose up -d
 - **Nginx Proxy Manager** instead of Caddy: its admin UI is on 127.0.0.1:81, and its first sign-in
   (`admin@example.com` / `changeme`) is publicly known – change it before anything else. The snippets for the proxy
   hosts are in [`npm/`](../npm).
+
+The **desktop app** connects to any of these setups (Settings › Desktop app; behind Authelia only its upload paths
+pass without the sign-in), or runs its own Docs on the PC without any of them ("only this computer").
 
 Changing setup later: from one person to a team, set `DOCS_AUTH=local` with `DOCS_ADMIN_LOGIN`/`DOCS_ADMIN_PASSWORD`.
 From SQLite to PostgreSQL: make a backup set, switch, and restore it (Settings › Backup › Restore) – the documents keep
