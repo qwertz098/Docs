@@ -470,3 +470,74 @@ def test_11_workflow_money_conditions_hold_only_in_their_currency(client):
         d.amount, d.currency = 150, "JPY"
         assert not workflows.holds(d, {"field": "amount", "op": "gt", "value": 100, "currency": "EUR"})
         assert workflows.holds(d, {"field": "amount", "op": "gt", "value": 100, "currency": "JPY"})
+
+
+# --- 13: smaller points ----------------------------------------------------------------------------------------------
+
+def test_13_paper_settings_prefix_clash_and_administrators(client, people):
+    from test_groups import login
+    login(client, "me")
+    assert client.post(f"{API}/paper/ranges", json={"name": "Firma", "prefix": "F", "separator": "-", "digits": 5}).status_code == 200
+    base = client.get(f"{API}/paper").json()
+    body = {k: base[k] for k in ("digits", "per_folder", "location", "layout", "keep_years", "mode", "box_year", "box_type", "rules", "fallback")}
+    r = client.post(f"{API}/paper", json={**body, "prefix": "f"})
+    assert r.status_code == 409 and r.json()["code"] == "prefix_taken"
+    assert client.post(f"{API}/paper", json={**body, "prefix": "AR"}).status_code == 200
+    login(client, "bob")
+    assert client.post(f"{API}/paper", json={**body, "prefix": "BOB"}).status_code == 403
+
+
+def test_13_upper_bounds_and_pages_before_reading(client, monkeypatch):
+    from app import storage
+    a = upload(client, "a.pdf", scan_pdf(2, "Brief A"))
+    b = upload(client, "b.pdf", scan_pdf(1, "Brief B"))
+    assert client.post(f"{API}/documents/{a['id']}/split", json={"parts": [[1]] * 101}).status_code == 422
+    assert _merge(client, [a["id"]] * 101).status_code == 422
+    conds = [json.dumps({"field": "X", "op": "not_empty"})] * 26
+    assert client.get(f"{API}/documents", params={"field_filters": conds}).status_code == 422
+    assert client.get(f"{API}/documents", params={"tags_any": ["x"] * 101}).status_code == 422
+    read = []
+    real = storage.get
+    monkeypatch.setattr(storage, "get", lambda key: read.append(key) or real(key))
+    pages = [{"id": a["id"], "page": 1}] * 300 + [{"id": b["id"], "page": 1}] * 200
+    r = _merge(client, [a["id"], b["id"]], pages=pages + [{"id": b["id"], "page": 1}])
+    assert r.status_code == 422 and read == []  # more than 500 pages: refused by the input model
+    monkeypatch.setattr("app.pages.MAX_PAGES", 10)
+    r = _merge(client, [a["id"], b["id"]], pages=pages[:11])
+    assert r.status_code == 400 and r.json()["code"] == "too_many_pages" and read == []
+
+
+def test_13_sort_by_a_name_of_two_types_and_ne_without_space(client, monkeypatch):
+    from sqlalchemy import select
+    from app import db
+    from app import models as m
+    from app.commands import Context
+    from app.fields import apply_conditions
+    from app import schemas as s
+    me = client.get(f"{API}/me").json()
+    firm = client.post(f"{API}/entities", json={"name": "Firma"}).json()
+    assert client.post(f"{API}/fields", json={"name": "Nr", "type": "number"}).status_code == 200
+    assert client.post(f"{API}/fields", json={"name": "Nr", "type": "text", "space_id": firm["id"]}).status_code == 200
+    mine = [upload(client, f"{i}.pdf", pdf_with_text(f"Privat {i}")) for i in range(2)]
+    r = client.post(f"{API}/documents/upload", files=[("files", ("f.pdf", pdf_with_text("Firma 1"), "application/pdf"))], data={"space_id": firm["id"]})
+    theirs = r.json()["added"][0]
+    client.post(f"{API}/documents/{mine[0]['id']}/fields", json={"values": {"Nr": 10}})
+    client.post(f"{API}/documents/{mine[1]['id']}/fields", json={"values": {"Nr": 2}})
+    client.post(f"{API}/documents/{theirs['id']}/fields", json={"values": {"Nr": "abc"}})
+    order = [d["id"] for d in client.get(f"{API}/documents", params={"sort": "field:Nr"}).json()["items"]]
+    assert order[:3] == [mine[1]["id"], mine[0]["id"], theirs["id"]]  # numbers among numbers, then the text
+    from app import fields
+    real = fields._visible_defs
+    for flip in (False, True):  # whichever field of the name comes first
+        monkeypatch.setattr(fields, "_visible_defs", lambda ctx, key, flip=flip: sorted(real(ctx, key), key=lambda f: f.type, reverse=flip))
+        again = [d["id"] for d in client.get(f"{API}/documents", params={"sort": "field:Nr"}).json()["items"]]
+        assert again[:3] == order[:3]
+    monkeypatch.setattr(fields, "_visible_defs", real)
+    with db.SessionLocal() as ses:
+        ses.get(m.Document, mine[0]["id"]).space_id = None
+        ses.commit()
+        q = apply_conditions(Context(ses), select(m.Document.id), [s.FieldCond(field="Nr", op="ne", value=2)])
+        assert mine[0]["id"] in set(ses.scalars(q))
+        q = apply_conditions(Context(ses), select(m.Document.id), [s.FieldCond(field="Nr", op="empty")])
+        assert mine[0]["id"] in set(ses.scalars(q))
+    del me

@@ -482,8 +482,9 @@ def apply_conditions(ctx: Context, q, conds: list[s.FieldCond]):
             hits = []
             for f in defs:
                 cond = FieldValue.field_id == f.id if c.op == "empty" else _cond_for(ctx, f, c.model_copy(update={"op": "eq"}))
-                if cond is not None:
-                    hits.append(and_(m.Document.space_id == f.space_id, m.Document.id.in_(select(FieldValue.document_id).where(cond))))
+                if cond is not None:  # (a document without a space is never NULL here: NOT NULL would drop it)
+                    hits.append(and_(func.coalesce(m.Document.space_id, "") == f.space_id,
+                                     m.Document.id.in_(select(FieldValue.document_id).where(cond))))
             if hits:
                 q = q.where(~or_(*hits))
             continue
@@ -511,9 +512,18 @@ def sort_by(ctx: Context, q, key: str) -> tuple[Any, tuple]:
     v = aliased(FieldValue)
     own = or_(*[and_(v.field_id == f.id, m.Document.space_id == f.space_id) for f in defs])  # one row per document at most
     q = q.outerjoin(v, and_(v.document_id == m.Document.id, own))
-    col = getattr(v, _SORT_COL.get(defs[0].type, "v_text"))
-    first = (v.currency,) if defs[0].type == "money" else ()
-    return q, (col.is_(None), *first, col.desc() if desc else col, m.Document.created_at.desc())
+    first = (v.currency,) if any(f.type == "money" for f in defs) else ()
+    kinds = [c for c in ("v_num", "v_date", "v_text", "v_bool") if c in {_SORT_COL.get(f.type, "v_text") for f in defs}]
+    if len(kinds) == 1:
+        col = getattr(v, kinds[0])
+        return q, (col.is_(None), *first, col.desc() if desc else col, m.Document.created_at.desc())
+    # fields of one name but different types in different spaces: numbers, then dates, texts, yes/no – each among its
+    # own kind, the same order on SQLite and PostgreSQL (NULLs placed explicitly); documents without a value last
+    cols = [getattr(v, k) for k in kinds]
+    order: list = [and_(*[c.is_(None) for c in cols]), *first]
+    for c in cols:
+        order += [c.is_(None), c.desc() if desc else c]
+    return q, (*order, m.Document.created_at.desc())
 
 
 # --- commands ---------------------------------------------------------------------------------------------------------

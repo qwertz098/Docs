@@ -46,6 +46,8 @@ from .commands import REGISTRY, CommandError, Context, command
 ANGLES = (0, 90, 180, 270)
 SEPARATOR = "DOCS:SEPARATOR"
 MAX_PAGES = 500  # pages read for separator sheets, and pages of one new document
+MAX_PARTS = 100  # new documents of one split
+MAX_MERGE = 100  # documents of one merge
 PAGED = ("application/pdf", "image/png", "image/jpeg", "image/webp", "image/tiff", "image/gif", "image/bmp")
 
 
@@ -553,11 +555,13 @@ def rotate(ctx: Context, p: RotateIn) -> s.DocumentDetail:
 
 class SplitIn(s.BaseModel):
     id: str
-    parts: list[list[int]] = s.Field([], description="Pages (1-based) of each new document, e.g. [[1, 2], [3], [4, 5]]; pages left out "
-                                                    "are not copied (the original keeps them)")
+    parts: list[list[int]] = s.Field([], max_length=MAX_PARTS, description="Pages (1-based) of each new document, e.g. [[1, 2], [3], [4, "
+                                                                        "5]]; pages left out are not copied (the original keeps them); "
+                                                                        "at most 100 new documents per call")
     separators: bool = s.Field(False, description="Split at Docs' separator sheets (QR code DOCS:SEPARATOR) instead of `parts`; the "
                                                   "sheets are left out")
-    titles: list[str] = s.Field([], description="Titles of the new documents in the order of the parts; empty: from their text")
+    titles: list[str] = s.Field([], max_length=MAX_PARTS, description="Titles of the new documents in the order of the parts; empty: from "
+                                                                     "their text")
     file_source: bool = s.Field(True, description="Take the source document off the unsorted stack (it stays, linked as the source)")
 
 
@@ -610,8 +614,10 @@ class PageRef(s.BaseModel):
 
 
 class MergeIn(s.BaseModel):
-    ids: list[str] = s.Field([], description="Documents to merge, in this order (all in one space); empty only with `undo`")
-    pages: list[PageRef] = s.Field([], description="Optional: exactly these pages in this order; empty: every page of each document")
+    ids: list[str] = s.Field([], max_length=MAX_MERGE, description="Documents to merge, in this order (all in one space; at most 100); "
+                                                                  "empty only with `undo`")
+    pages: list[PageRef] = s.Field([], max_length=MAX_PAGES, description="Optional: exactly these pages in this order; empty: every page of "
+                                                                         "each document")
     title: str | None = s.Field(None, description="Title of the new document; empty: the titles joined")
     file_sources: bool = s.Field(True, description="Take the source documents off the unsorted stack (they stay, linked as sources)")
     dry_run: bool = s.Field(False, description="Make nothing: the answer is a preview of the new document (id empty) with what would "
@@ -922,6 +928,8 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     if bad:
         raise CommandError("The documents have different values here; choose for each which one the new document takes (choose: a "
                            "source's id, or none).", 409, code="conflicts", conflicts=[c.model_dump() for c in conflicts], keys=bad)
+    if len(plan) > MAX_PAGES:  # before any file is read
+        raise CommandError(f"A new document holds at most {MAX_PAGES} pages ({len(plan)} chosen).", 400, code="too_many_pages")
     datas = [storage.get(f.storage_key) for f in files]
     pdf = _make(ctx.session, [(dd, f.content_type) for dd, f in zip(datas, files)], [[(i, k - 1, angle_of(docs[i], k)) for i, k in plan]])[0]
     stem = PurePath(files[0].filename).stem[:120] or "document"

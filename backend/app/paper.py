@@ -495,8 +495,9 @@ def paper_settings(ctx: Context, p: s.Empty) -> PaperOut:
                     ranges=[_range_out(ctx.session, r) for r in all_ranges(ctx.session)])
 
 
-@command("paper.save_settings", "Change the ASN format, folder size, place pattern, label sheet", input=PaperSettings, output=PaperOut,
-         method="POST", path="/paper", kind="write")
+@command("paper.save_settings", "Change the ASN format, folder size, place pattern, label sheet (with several people: administrators; "
+         "the prefix must not be another range's)", input=PaperSettings, output=PaperOut, method="POST", path="/paper", kind="write",
+         shared=True)
 def paper_save(ctx: Context, p: PaperSettings) -> PaperOut:
     if p.layout not in LAYOUTS:
         raise CommandError(f"layout: {', '.join(LAYOUTS)}")
@@ -508,13 +509,16 @@ def paper_save(ctx: Context, p: PaperSettings) -> PaperOut:
             raise CommandError("Every rule needs a box and conditions with a known operator.")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,7}", p.prefix):
         raise CommandError("prefix: 1–8 letters or digits, starting with a letter, e.g. ASN")
+    dr = default_range(ctx.session)
+    clash = ctx.session.scalars(select(m.AsnRange).where(func.lower(m.AsnRange.prefix) == p.prefix.lower(), m.AsnRange.id != dr.id)).first()
+    if clash is not None:  # two ranges with one prefix: a label would not say which number it is
+        raise CommandError(f"The prefix {p.prefix} belongs to the range „{clash.name}“.", 409, code="prefix_taken")
     row = ctx.session.get(m.Setting, "paper")
     if row is None:
         ctx.session.add(m.Setting(key="paper", value=p.model_dump()))
     else:
         row.value = p.model_dump()
-    dr = default_range(ctx.session)  # the default range keeps the paper settings' format
-    dr.prefix, dr.digits = p.prefix, p.digits
+    dr.prefix, dr.digits = p.prefix, p.digits  # the default range keeps the paper settings' format
     ctx.session.flush()
     return paper_settings(ctx, s.Empty())
 
