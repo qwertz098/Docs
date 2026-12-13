@@ -235,8 +235,11 @@ def try_known(session, d: m.Document, actor: str, data: bytes | None = None) -> 
         except sandbox.WrongPassword:
             log.info("remembered PDF password %s does not open document %s; skipped", row.id, d.id)
             continue
-        except ValueError as exc:
-            log.info("document %s cannot be opened with a remembered password: %s", d.id, str(exc)[:200])
+        except sandbox.SandboxDown:  # says nothing about this password: the next one is tried (fable review 6b, 5)
+            log.info("the sandbox did not answer for document %s and remembered password %s", d.id, row.id)
+            continue
+        except ValueError as exc:  # the type only: nothing of an error text that might echo the password reaches the log
+            log.info("document %s cannot be opened with a remembered password (%s)", d.id, type(exc).__name__)
             return False
         finally:
             del password
@@ -271,8 +274,9 @@ def try_stored(session, row: m.PdfPassword, limit: int | None = None) -> int:
             if not batch:
                 row.stored_state = "done"
                 break
+            down = False
             for d in batch:
-                row.stored_cursor = d.id
+                before, row.stored_cursor = row.stored_cursor, d.id
                 if not (d.fields or {}).get("_locked") or filing.unlocked_file(d) is not None:
                     continue
                 f = filing.main_file(d)
@@ -283,8 +287,12 @@ def try_stored(session, row: m.PdfPassword, limit: int | None = None) -> int:
                     pdf, copyable = sandbox.unlock_pdf(storage.get(f.storage_key), password)
                 except sandbox.WrongPassword:
                     log.info("remembered PDF password %s does not open stored document %s; skipped", row.id, d.id)
-                except (ValueError, OSError) as exc:
-                    log.info("stored document %s cannot be opened with a remembered password: %s", d.id, str(exc)[:200])
+                except sandbox.SandboxDown:  # this document again in a later run
+                    log.info("the sandbox did not answer for stored document %s; tried again later", d.id)
+                    row.stored_cursor, down = before, True
+                    break
+                except (ValueError, OSError) as exc:  # the type only (see try_known)
+                    log.info("stored document %s cannot be opened with a remembered password (%s)", d.id, type(exc).__name__)
                 else:
                     if _keep_copy(session, d, f, pdf, copyable, "system", "auto", opened_with=row.id, auto=True) is not None:
                         opened += 1
@@ -294,7 +302,7 @@ def try_stored(session, row: m.PdfPassword, limit: int | None = None) -> int:
                         duplicates.refresh(session, d)
                 if tried >= limit:
                     break
-            if tried >= limit:
+            if tried >= limit or down:
                 break
             if len(batch) < 200:  # every document of the space was looked at
                 row.stored_state = "done"
@@ -318,8 +326,11 @@ def stored_job(session, seconds: float = 30.0) -> int:
             row = session.get(m.PdfPassword, row_id)
             if row is None or row.stored_state != "pending":
                 break
+            cursor = row.stored_cursor
             done += try_stored(session, row)
             session.commit()
+            if row.stored_state == "pending" and row.stored_cursor == cursor:  # no step forward (the sandbox did not answer)
+                break
     return done
 
 
@@ -394,6 +405,11 @@ def unlock(ctx: Context, p: UnlockIn) -> UnlockOut:
         del password
         audit_now(ctx.session, ctx.actor, "unlock_failed", d.id, {"via": ctx.via})
         raise CommandError("The password does not open this PDF.", 400, code="wrong_password") from None
+    except sandbox.SandboxDown:  # not a wrong password: the attempt is not counted, and no transport text is shown
+        del password
+        auth.throttle_ok(ctx.session, keys)
+        ctx.session.commit()
+        raise CommandError("The sandbox did not answer; please try again later.", 503, code="sandbox_unavailable") from None
     except ValueError as exc:
         del password
         raise CommandError(f"The PDF cannot be opened: {exc}"[:300], 422, code="not_unlockable") from None

@@ -186,3 +186,92 @@ def test_3_a_mailbox_passes_over_a_mail_after_three_failed_runs(client, monkeypa
         b.last_uid = 9
         mail._forget_attempts(s, b)
         assert s.get(m.Setting, mail._attempts_key(b)).value == {}
+
+
+# --- 4: every op of the sandbox is served, msg_parts through HTTP -----------------------------------------------------
+
+def test_4_the_sandbox_serves_every_op_its_dispatcher_knows():
+    import inspect
+    import re
+
+    from app import sandbox_server
+    known = set(re.findall(r'op == "(\w+)"', inspect.getsource(sandbox_server.work)))
+    assert known == set(sandbox_server.OPS), known ^ set(sandbox_server.OPS)
+    called = set(re.findall(r'_call\("(\w+)"', inspect.getsource(__import__("app.sandbox", fromlist=["x"]))))
+    assert called <= set(sandbox_server.OPS), called - set(sandbox_server.OPS)
+
+
+def test_4_a_forwarded_outlook_item_is_taken_apart_through_the_sandbox(client, monkeypatch):
+    from email.message import EmailMessage
+
+    from app import mailparts
+    from msgfile import outlook
+    stop = _sandbox(monkeypatch)
+    try:
+        outer = EmailMessage()
+        outer["From"], outer["To"], outer["Subject"] = "anna@example.org", "anna@docs.example.com", "WG"
+        outer.set_content("x")
+        outer.add_attachment(outlook("Rechnung", "S", "s@example.org", body="b", attachments=[("r.pdf", b"%PDF-1.4 inner")]),
+                             maintype="application", subtype="vnd.ms-outlook", filename="Rechnung.msg")
+        raw = outer.as_bytes()
+        d = mailparts.split(mailparts.parse(raw)[0], raw, "WG", keep=False)
+    finally:
+        stop()
+    assert d.groups[0].original and [(f.name, f.data) for f in d.groups[0].attachments] == [("r.pdf", b"%PDF-1.4 inner")]
+
+
+# --- 5: PDF passwords through the sandbox -----------------------------------------------------------------------------
+
+UMLAUT = "Geheim-ä-2025€密"
+
+
+def test_5_a_password_with_umlauts_opens_the_pdf_through_the_sandbox(client, monkeypatch):
+    from test_core import API, upload
+    from test_pdflock import locked_pdf
+    stop = _sandbox(monkeypatch)
+    try:
+        d = upload(client, "lohn.pdf", locked_pdf(user=UMLAUT))
+        r = client.post(f"{API}/documents/{d['id']}/unlock", json={"password": UMLAUT})
+    finally:
+        stop()
+    assert r.status_code == 200, r.text
+    assert "Entgeltabrechnung" in r.json()["text"]
+
+
+def test_5_a_sandbox_that_does_not_answer_counts_no_attempt_and_logs_nothing_of_the_password(client, monkeypatch, caplog):
+    import logging
+
+    from app import db, pdflock, sandbox
+    from app import models as m
+    from test_core import API, upload
+    from test_pdflock import locked_pdf
+    from test_sandbox import _free_port
+    d = upload(client, "lohn.pdf", locked_pdf(user=UMLAUT))
+    monkeypatch.setenv("DOCS_SANDBOX_URL", f"http://127.0.0.1:{_free_port()}")  # nobody listens there
+    monkeypatch.setenv("DOCS_SANDBOX_TOKEN", "t0k3n-t0k3n-t0k3n")
+    for _ in range(12):  # more than the throttle allows
+        r = client.post(f"{API}/documents/{d['id']}/unlock", json={"password": UMLAUT})
+        assert r.status_code == 503 and r.json()["code"] == "sandbox_unavailable", r.text
+        assert "ä" not in r.text and "Connect" not in r.text
+    monkeypatch.delenv("DOCS_SANDBOX_URL")
+    assert client.post(f"{API}/documents/{d['id']}/unlock", json={"password": UMLAUT}).status_code == 200
+    # remembered passwords: a sandbox error on one does not stop the next
+    d2 = upload(client, "lohn2.pdf", locked_pdf("Zweite Abrechnung Netto 1.000,00 EUR", user="zweites-passwort"))
+    calls = []
+
+    def unlock(data, password):
+        calls.append(password)
+        if len(calls) == 1:
+            raise sandbox.SandboxDown("the sandbox did not answer")
+        return real(data, password)
+    real = sandbox.unlock_pdf
+    monkeypatch.setattr(sandbox, "unlock_pdf", unlock)
+    with db.SessionLocal() as s:
+        doc = s.get(m.Document, d2["id"])
+        for i, pw in enumerate(("zweites-passwort", "owner-zweites-passwort")):  # both open it (user and owner password)
+            s.add(m.PdfPassword(space_id=doc.space_id, label=f"p{i}", secret_enc=pdflock._encrypt(pw), created_by="test", opened_count=0))
+        s.flush()
+        with caplog.at_level(logging.INFO, logger="docs.pdflock"):
+            assert pdflock.try_known(s, doc, "system") is True
+        s.commit()
+    assert len(calls) == 2 and "did not answer" in caplog.text and "passwort" not in caplog.text

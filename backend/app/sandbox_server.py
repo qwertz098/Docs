@@ -13,8 +13,10 @@ Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
 - bankfile: a bank exchange file (camt.053/052, MT940, CSV statement of a recognised layout, pain.001): summary and entries
 - payment_qr: payment QR codes (Swiss QR-bill, GiroCode) on the pages of a document
 - einvoice: an electronic invoice (UBL, CII, or embedded in a PDF as ZUGFeRD/Factur-X): {result} or {error: {code, detail}}
-- unlock:    a copy of a password-protected PDF without the protection (the password in the header X-Sandbox-Secret,
-             never in the address; base64, or `wrong`)
+- unlock:    a copy of a password-protected PDF without the protection (the password in the header X-Sandbox-Secret-B64
+             as base64 of its UTF-8 bytes, never in the address; the copy as base64, or `wrong`)
+- msg_parts: the attachments of an Outlook message (.msg) forwarded as an attachment (mailtext.msg_parts; `opt`: the
+             size limit of one attachment)
 - codes:     QR codes on the first pages (separator sheets, ASN labels) and the page count
 - assemble:  new PDFs of copied pages (split, merge; pages.py): a ZIP of the sources in the body, the plan in `opt`
 - prints:    the text layer of each page and picture fingerprints of pages without one (incomplete scans, for documents
@@ -30,7 +32,8 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr", "einvoice", "unlock", "codes", "assemble", "prints")
+OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr", "einvoice", "msg_parts", "unlock", "codes", "assemble",
+       "prints")  # every op `work` knows (test_review6b compares them)
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
 PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading", "app.pages"]
 
@@ -171,7 +174,7 @@ def health():
 
 @app.post("/v1/{op}")
 async def process(op: str, request: Request, filename: str = "", content_type: str = "", n: int = 1, w: int = 1200, opt: str = "",
-                  rot: str = "", x_sandbox_token: str | None = Header(None), x_sandbox_secret: str | None = Header(None)):
+                  rot: str = "", x_sandbox_token: str | None = Header(None), x_sandbox_secret_b64: str | None = Header(None)):
     from .tokens import ascii_equal
     token = os.environ.get("DOCS_SANDBOX_TOKEN", "")
     if not token:
@@ -183,9 +186,15 @@ async def process(op: str, request: Request, filename: str = "", content_type: s
     data = await request.body()
     if len(data) > int(_env("DOCS_MAX_UPLOAD_MB", "100")) * 1024 * 1024:
         raise HTTPException(413, "too large")
+    secret = ""
+    if x_sandbox_secret_b64:
+        try:
+            secret = base64.b64decode(x_sandbox_secret_b64[:2000], validate=True).decode("utf-8")[:1024]
+        except ValueError:  # binascii.Error and UnicodeDecodeError are ValueErrors; the text names nothing of the secret
+            raise HTTPException(400, "secret") from None
     import asyncio
     return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, 2400)),
-                                   opt[:200000] if op == "assemble" else opt[:20000], rot[:20000], (x_sandbox_secret or "")[:1024])
+                                   opt[:200000] if op == "assemble" else opt[:20000], rot[:20000], secret)
 
 
 def main() -> None:

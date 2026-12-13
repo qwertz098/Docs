@@ -27,18 +27,28 @@ class SandboxUnavailable(Exception):
     pass
 
 
+class SandboxDown(ValueError):
+    """The sandbox did not answer (unreachable, refused, time limit): nothing about the file, and the reason stays out
+    of answers and logs where a password was sent along."""
+
+
 def _call(op: str, data: bytes, filename: str, content_type: str | None, secret: str | None = None, **params) -> dict:
     headers = {"Content-Type": "application/octet-stream"}
     if os.environ.get("DOCS_SANDBOX_TOKEN"):
         headers["X-Sandbox-Token"] = os.environ["DOCS_SANDBOX_TOKEN"]
-    if secret is not None:  # a password for the file: in a header, never in the address (addresses end up in logs)
-        headers["X-Sandbox-Secret"] = secret
+    if secret is not None:  # a password for the file: in a header, never in the address (addresses end up in logs); as
+        # base64 of its UTF-8 bytes, since a header carries ASCII only ("Geheim-ä" failed before, fable review 6b, 5)
+        headers["X-Sandbox-Secret-B64"] = base64.b64encode(secret.encode("utf-8")).decode("ascii")
     try:
         r = httpx.post(f"{url()}/v1/{op}", content=data, headers=headers, timeout=float(os.environ.get("DOCS_SANDBOX_TIMEOUT_S", "180")) + 15,
                        params={"filename": filename or "", "content_type": content_type or "", **params})
     except httpx.HTTPError as exc:
+        if secret is not None:
+            raise SandboxDown("the sandbox did not answer") from None
         raise SandboxUnavailable(str(exc)[:120] or type(exc).__name__) from exc
     if r.status_code != 200:
+        if secret is not None:
+            raise SandboxDown(f"the sandbox did not answer (HTTP {r.status_code})")
         raise SandboxUnavailable(f"HTTP {r.status_code}")
     out = r.json()
     if out.get("ok"):
@@ -169,8 +179,8 @@ class WrongPassword(Exception):
 
 def unlock_pdf(data: bytes, password: str) -> tuple[bytes, bool]:
     """A copy of a password-protected PDF without the protection (reading.unlock_pdf), in the sandbox when one is set up,
-    and whether the PDF allows taking its pages out. WrongPassword: the password does not open it. ValueError: no such
-    PDF, or the sandbox could not do it."""
+    and whether the PDF allows taking its pages out. WrongPassword: the password does not open it. SandboxDown: the
+    sandbox did not answer (says nothing about the password). ValueError: no such PDF, or it cannot be opened."""
     from . import reading
     if not enabled():
         got = reading.unlock_pdf(data, password)
@@ -179,8 +189,8 @@ def unlock_pdf(data: bytes, password: str) -> tuple[bytes, bool]:
         return got
     try:
         out = _call("unlock", data, "", "application/pdf", secret=password)
-    except SandboxUnavailable as exc:
-        raise ValueError(str(exc).split(": ", 1)[-1] if "ValueError" in str(exc) else f"sandbox: {exc}") from exc
+    except SandboxUnavailable as exc:  # the reader in the sandbox failed: its own error (never the password)
+        raise ValueError(str(exc).split(": ", 1)[-1] if "ValueError" in str(exc) else "the sandbox could not open the PDF") from None
     if out.get("wrong"):
         raise WrongPassword()
     return base64.b64decode(out["pdf"]), out.get("copyable") is True
