@@ -1473,5 +1473,11 @@
   "wn_fields": "Campi personalizzati per spazio: testo, numero, importo con valuta, data, sì/no, scelta, indirizzo web o collegamento a un documento – ricercabili, filtrabili, anche in blocco e nei workflow.",
   "wn_filters": "Più filtri nell’elenco: date da/a, intervallo di importi, etichette tutte/una/nessuna, più corrispondenti e tipi, condizioni sui campi personalizzati e ordinamento per un campo.",
   "wn_asn_ranges": "Intervalli di numeri ASN: oltre a quello predefinito, uno per spazio o scatola con il proprio prefisso (F-00012) – nessun numero viene mai dato due volte.",
-  "wn_search": "Ricerca più veloce per grandi archivi: prima i risultati migliori, evidenziati nell’elenco e nel testo del documento, «Risultato successivo»; testo completo su PostgreSQL fatto bene."
+  "wn_search": "Ricerca più veloce per grandi archivi: prima i risultati migliori, evidenziati nell’elenco e nel testo del documento, «Risultato successivo»; testo completo su PostgreSQL fatto bene.",
+  "mgCarry": "Il nuovo documento riprende",
+  "mgConflicts": "Qui i documenti differiscono – quale valore prende il nuovo?",
+  "mgNone": "Nessuno",
+  "mgTrash": "Spostare gli originali nel cestino (Annulla li riporta)",
+  "mgDoneTrash": "„{0}“ creato dalle pagine; gli originali sono nel cestino",
+  "mgUndone": "Unione annullata: gli originali sono tornati, il documento unito è nel cestino"
 }

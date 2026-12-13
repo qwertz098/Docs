@@ -1473,5 +1473,11 @@
   "wn_fields": "Campos propios por espacio: texto, número, importe con moneda, fecha, sí/no, opción, dirección web o enlace a otro documento: se pueden buscar y filtrar, también en lotes y flujos.",
   "wn_filters": "Más filtros en la lista: fechas desde/hasta, rango de importes, etiquetas todas/alguna/ninguna, varios remitentes y tipos, condiciones sobre campos propios y orden por un campo.",
   "wn_asn_ranges": "Rangos de números ASN: además del predeterminado, uno por espacio o caja con su propio prefijo (F-00012); nunca se da un número dos veces.",
-  "wn_search": "Búsqueda más rápida para colecciones grandes: primero los mejores resultados, marcados en la lista y en el texto del documento, «Siguiente resultado»; texto completo en PostgreSQL bien hecho."
+  "wn_search": "Búsqueda más rápida para colecciones grandes: primero los mejores resultados, marcados en la lista y en el texto del documento, «Siguiente resultado»; texto completo en PostgreSQL bien hecho.",
+  "mgCarry": "El nuevo documento toma",
+  "mgConflicts": "Aquí los documentos difieren: ¿qué valor toma el nuevo?",
+  "mgNone": "Ninguno",
+  "mgTrash": "Mover los originales a la papelera (Deshacer los recupera)",
+  "mgDoneTrash": "«{0}» creado a partir de las páginas; los originales están en la papelera",
+  "mgUndone": "Unión deshecha: los originales han vuelto, el documento unido está en la papelera"
 }

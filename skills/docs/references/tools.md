@@ -90,7 +90,7 @@ says yes).
 | `document_move` | propose | – | Move a document to another space (needs write access to both; agents: proposal only) |
 | `document_rotate` | write | – | Turn pages for display (the original stays unchanged); take or dismiss the rotation the orientation detection proposes |
 | `document_split` | write | – | Split into new documents of copied pages (not encoded again), also at separator sheets; the original stays, linked |
-| `document_merge` | write | – | Merge pages of several documents of one space into a new document; the originals stay, linked |
+| `document_merge` | write | – | Merge pages of several documents of one space into a new document; the originals stay, linked; it takes their tags and agreed values (`dry_run`, `choose`); with `trash_sources` or `undo` a proposal |
 | `document_not_duplicate` | write | – | Mark two documents that look alike as not a duplicate (the hint stays away); `undo` takes it back |
 | `document_incomplete_accept` | write | – | An incomplete scan (`incomplete` in `document_get`): `dry_run` shows what is carried over to the complete document and where both differ; running it is a proposal for agents (one per pair) – carry over, then the incomplete one to the trash; `undo` takes it back |
 | `document_not_incomplete` | write | – | Mark a pair as no incomplete scan (the hint stays away); `undo` takes it back |

@@ -281,7 +281,13 @@ export function DocumentsPage() {
       {mail && <SendMailDialog ids={mail} onClose={() => setMail(null)} />}
       {batch && <BatchDialog kind={batch} count={picked} target={batchTarget(sel, query())} onClose={() => setBatch(null)} onDone={() => setSel(NONE)} />}
       {merging && res && <MergeDialog docs={sel.ids.map(id => res.items.find(x => x.id === id)).filter((x): x is DocSummary => !!x)} onClose={() => setMerging(false)}
-        onDone={d => { setMerging(false); setSel(NONE); toast(t('mgDone', d.title)); nav(`/documents/${d.id}`) }} />}
+        onDone={d => {
+          setMerging(false); setSel(NONE); nav(`/documents/${d.id}`)
+          // Undo: the state before the merge – the sources back (from the trash, onto the stack), the new document to the trash
+          toast(t(d.trashed.length ? 'mgDoneTrash' : 'mgDone', d.title), async () => {
+            try { await api.merge({ undo: d.id }); changed('docs', 'counts'); toast(t('mgUndone')); nav('/documents') } catch (e) { toastError(e) }
+          })
+        }} />}
       {sheet && (
         <Dialog label={t('filters')} onClose={() => setSheet(false)} className="sheet-dlg">
           <div className="sheet filters-sheet">

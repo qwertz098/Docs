@@ -158,8 +158,7 @@ named `keys` (e.g. `["doc_type", "doc_date"]`, `tag:<name>` for one tag) or set 
 
 - **Document type**: a code from `doc_type_list` (`invoice`, `contract`, `letter`, `receipt`, `insurance`, `tax`,
   `payslip`, `statement`, `reminder` (payment reminder), `credit_note`, `other`; bank files get `statement` /
-  `payment_file`). An unknown code creates a new type:
-  never invent one.
+  `payment_file`). An unknown code creates a new type: never invent one.
 - **Correspondent**: an existing name from `correspondent_list`; a new name creates a correspondent.
 - **Tags**: existing labels from `tag_list`; status tags are `todo`, `done`, `important`, `unpaid`, `paid`, `tax`.
   `document_tag` creates unknown names as new labels – check spelling and existing near-duplicates first.
@@ -215,8 +214,9 @@ is a proposal a person confirms (with `choose` for each conflict), `document_not
 - `document_split` (`parts`: pages per new document, or `separators: true` for Docs' separator sheets) and
   `document_merge` (`ids` in order, optional `pages`) **create new documents** from copied pages (nothing encoded
   again; PDF, JPEG and PNG pages, else 422 `not_copyable`). The originals stay and are linked
-  (`document_links`); they leave the stack unless `file_source` / `file_sources` is false. Both run directly for
-  you (they delete nothing): show the person the plan (which pages go where) first.
+  (`document_links`); they leave the stack unless `file_source(s)` is false. Both run directly: show the plan first.
+  A merge takes the tags and values the sources agree on (`dry_run`: them and the `conflicts`, then `choose`);
+  `trash_sources` and `undo` make it a proposal.
 - A batch scan from a source with separator sheets on (Settings › Sources) is split by itself; the scan stays as the
   source document. `paper_separator_sheet` gives the sheet to print (seven languages).
 - Not for every document: an ERP document (`owner_app` ≠ docs) is read only (409 `app_owned`); a PDF with a

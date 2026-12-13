@@ -1473,5 +1473,11 @@
   "wn_fields": "Champs personnalisés par espace : texte, nombre, montant avec devise, date, oui/non, choix, adresse web ou lien vers un document – cherchables, filtrables, aussi en lot et dans les workflows.",
   "wn_filters": "Plus de filtres dans la liste : dates de/à, plage de montants, étiquettes toutes/une/aucune, plusieurs correspondants et types, conditions sur les champs personnalisés et tri par un champ.",
   "wn_asn_ranges": "Plages de numéros ASN : en plus de la plage par défaut, une par espace ou par boîte avec son préfixe (F-00012) – aucun numéro n’est jamais attribué deux fois.",
-  "wn_search": "Recherche plus rapide pour les grands fonds : les meilleurs résultats d’abord, surlignés dans la liste et le texte du document, « Résultat suivant » ; plein texte PostgreSQL bien fait."
+  "wn_search": "Recherche plus rapide pour les grands fonds : les meilleurs résultats d’abord, surlignés dans la liste et le texte du document, « Résultat suivant » ; plein texte PostgreSQL bien fait.",
+  "mgCarry": "Le nouveau document reprend",
+  "mgConflicts": "Les documents diffèrent ici – quelle valeur le nouveau prend-il ?",
+  "mgNone": "Aucune",
+  "mgTrash": "Mettre les originaux à la corbeille (Annuler les ramène)",
+  "mgDoneTrash": "« {0} » créé à partir des pages ; les originaux sont à la corbeille",
+  "mgUndone": "Fusion annulée : les originaux sont revenus, le document fusionné est à la corbeille"
 }

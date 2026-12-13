@@ -7,6 +7,7 @@ import io
 
 import pytest
 from conftest import pdf_with_text
+from test_erp_link import erp  # noqa: F401  (fixture)
 
 API = "/api/v1"
 
@@ -398,3 +399,102 @@ def test_central_scanner_batch_goes_to_each_recipient(client, people, tmp_path):
     mine = client.get(f"{API}/documents").json()["items"]
     assert len(mine) == 1 and "4711" in (client.get(f"{API}/documents/{mine[0]['id']}").json()["text"] or "")
     assert next(f for f in client.get(f"{API}/documents/{mine[0]['id']}").json()["files"] if f["role"] == "main")["derived"]["how"] == "separator"
+
+
+# --- merge: values carried over, conflicts, sources to the trash and undo (owner 2026-12-13: „Ja, beides ergänzen") ---
+
+def _merge(client, ids, **kw):
+    return client.post(f"{API}/documents/merge", json={"ids": ids, **kw})
+
+
+def test_merge_carries_what_the_sources_agree_on_and_asks_where_they_differ(client):
+    a = upload(client, "a.pdf", scan_pdf(1, "Brief A"))
+    b = upload(client, "b.pdf", scan_pdf(1, "Brief B"))
+    client.post(f"{API}/fields", json={"name": "Vertragsnummer", "type": "text"})
+    client.patch(f"{API}/documents/{a['id']}", json={"doc_type": "invoice", "correspondent": "Stadtwerke", "doc_date": "2026-12-01",
+                                                     "amount": 84.2, "currency": "EUR", "asn": 17})
+    client.patch(f"{API}/documents/{b['id']}", json={"doc_type": "invoice", "correspondent": "Stadtwerke Musterstadt", "amount": 12, "currency": "CHF"})
+    client.post(f"{API}/documents/{a['id']}/tags", json={"add": ["Strom"]})
+    client.post(f"{API}/documents/{b['id']}/tags", json={"add": ["Haus", "Strom"]})
+    client.post(f"{API}/documents/{b['id']}/fields", json={"values": {"Vertragsnummer": "KV-1"}})
+    pre = _merge(client, [a["id"], b["id"]], dry_run=True).json()
+    assert pre["state"] == "preview" and pre["id"] == ""
+    carry = {c["key"]: c["value"] for c in pre["carry"]}
+    assert carry == {"tag:Strom": "Strom", "tag:Haus": "Haus", "doc_type": "invoice", "doc_date": "2026-12-01", "custom:Vertragsnummer": "KV-1",
+                     "asn": "ASN 00017"}
+    conf = {c["key"]: c["options"] for c in pre["conflicts"]}
+    assert set(conf) == {"correspondent", "amount"}  # two currencies are two values: never added, never mixed
+    assert [o["value"] for o in conf["amount"]] == ["84.20 EUR", "12.00 CHF"]
+    assert client.get(f"{API}/documents/{a['id']}").json()["asn"] == 17  # a preview changes nothing
+    r = _merge(client, [a["id"], b["id"]], choose={"correspondent": b["id"]})
+    assert r.status_code == 409 and r.json()["code"] == "conflicts" and r.json()["keys"] == ["amount"]
+    assert _merge(client, [a["id"], b["id"]], choose={"correspondent": b["id"], "amount": "x"}).json()["code"] == "conflicts"
+    m = _merge(client, [a["id"], b["id"]], choose={"correspondent": b["id"], "amount": a["id"]}).json()
+    assert m["state"] == "done" and (m["doc_type"], m["correspondent"], m["amount"], m["currency"]) == ("invoice", "Stadtwerke Musterstadt", 84.2, "EUR")
+    assert m["doc_date"] == "2026-12-01" and {t["name"] for t in m["tags"]} >= {"Strom", "Haus"} and m["asn"] == 17
+    assert [c["value"] for c in m["custom_fields"] if c["name"] == "Vertragsnummer"] == ["KV-1"]
+    assert client.get(f"{API}/documents/{a['id']}").json()["asn"] is None  # the paper's number went to the new document
+    m2 = _merge(client, [b["id"], a["id"]], choose={"correspondent": "none", "amount": "none"}).json()  # another order: another file
+    assert m2["correspondent"] is None and m2["amount"] is None and m2["asn"] is None  # nobody has an ASN any more
+
+
+def test_merge_with_the_sources_to_the_trash_and_undo(client):
+    a = upload(client, "a.pdf", scan_pdf(1, "Brief A"))
+    b = upload(client, "b.pdf", scan_pdf(1, "Brief B"))
+    client.patch(f"{API}/documents/{a['id']}", json={"asn": 5})
+    assert client.get(f"{API}/documents/{a['id']}").json()["status"] == "inbox"
+    m = _merge(client, [a["id"], b["id"]], trash_sources=True).json()
+    assert m["trashed"] == [a["id"], b["id"]] and m["asn"] == 5
+    for x in (a, b):
+        assert client.get(f"{API}/documents/{x['id']}").json()["deleted_at"] is not None
+    hist = [h["action"] for h in client.get(f"{API}/audit", params={"document_id": a["id"]}).json()["items"]]
+    assert "trash" in hist and "merged_into" in hist
+    back = _merge(client, [], undo=m["id"])
+    assert back.status_code == 200 and back.json()["state"] == "undone" and back.json()["deleted_at"] is not None
+    for x in (a, b):
+        d = client.get(f"{API}/documents/{x['id']}").json()
+        assert d["deleted_at"] is None and d["status"] == "inbox"
+    assert client.get(f"{API}/documents/{a['id']}").json()["asn"] == 5
+    assert _merge(client, [], undo=m["id"]).json()["code"] == "not_undoable"
+    assert "merge_undone" in [h["action"] for h in client.get(f"{API}/audit", params={"document_id": b["id"]}).json()["items"]]
+
+
+def test_an_agent_merges_directly_but_trashing_the_sources_is_a_proposal(client):
+    from app import db
+    from app.commands import Context, run
+    a = upload(client, "a.pdf", scan_pdf(1, "Brief A"))
+    b = upload(client, "b.pdf", scan_pdf(1, "Brief B"))
+    with db.SessionLocal() as s:
+        ctx = Context(s, "agent", "mcp")
+        out = run(ctx, "document.merge", {"ids": [a["id"], b["id"]], "trash_sources": True})
+        assert out.command == "document.merge" and out.status == "open"
+    for x in (a, b):
+        assert client.get(f"{API}/documents/{x['id']}").json()["deleted_at"] is None
+    prop = client.get(f"{API}/proposals").json()["items"][0]
+    done = client.post(f"{API}/proposals/{prop['id']}/decide", json={"accept": True}).json()
+    assert done["status"] == "done" and client.get(f"{API}/documents/{a['id']}").json()["deleted_at"] is not None
+
+
+def test_merge_of_an_erp_document_stays_refused(client, erp):  # noqa: F811
+    from test_erp_link import app_upload
+    from test_groups import login
+    a = app_upload(client, "a.pdf", scan_pdf(1, "ERP A"), ref="PD-A", ctype="application/pdf").json()
+    erp.allow.add(("anna", "purchase_doc:PD-A"))
+    login(client, "anna")
+    b = upload(client, "b.pdf", scan_pdf(1, "Brief B"))
+    for kw in ({}, {"dry_run": True}, {"trash_sources": True}):
+        assert _merge(client, [a["id"], b["id"]], **kw).json()["code"] == "app_owned"
+    assert client.get(f"{API}/documents/{a['id']}").json()["deleted_at"] is None
+
+
+def test_merge_follows_the_objects_by_tag_and_leaves_confirmed_costs_alone(client):
+    from test_objects import _cost, _doc, _kinds
+    house = client.post(f"{API}/objects", json={"name": "Haus Gartenweg", "kind_id": _kinds(client)["property"]["id"]}).json()
+    a = _doc(client, "strom-1.pdf", "Stadtwerke\nStromrechnung Seite 1\nGesamtbetrag 1.200,00 EUR", house["tag"], "2026-07-10", 1200)
+    b = upload(client, "strom-2.pdf", scan_pdf(1, "Seite 2"))
+    c = _cost(client.get(f"{API}/objects/{house['id']}").json(), a["id"])
+    assert client.post(f"{API}/object-costs/{c['id']}", json={"state": "confirmed"}).json()["state"] == "confirmed"
+    m = _merge(client, [a["id"], b["id"]]).json()
+    assert house["tag"] in {t["name"] for t in m["tags"]} and m["amount"] == 1200
+    got = client.get(f"{API}/objects/{house['id']}").json()
+    assert _cost(got, m["id"])["state"] == "proposed" and _cost(got, a["id"])["state"] == "confirmed"

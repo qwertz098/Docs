@@ -32,13 +32,16 @@ import io
 import json
 import struct
 import zipfile
+from datetime import datetime, timezone
 from pathlib import PurePath
+
+from sqlalchemy import select
 
 from . import models as m
 from . import schemas as s
 from . import storage
 from .auditlog import audit
-from .commands import CommandError, Context, command
+from .commands import REGISTRY, CommandError, Context, command
 
 ANGLES = (0, 90, 180, 270)
 SEPARATOR = "DOCS:SEPARATOR"
@@ -607,18 +610,189 @@ class PageRef(s.BaseModel):
 
 
 class MergeIn(s.BaseModel):
-    ids: list[str] = s.Field(min_length=1, description="Documents to merge, in this order (all in one space)")
+    ids: list[str] = s.Field([], description="Documents to merge, in this order (all in one space); empty only with `undo`")
     pages: list[PageRef] = s.Field([], description="Optional: exactly these pages in this order; empty: every page of each document")
     title: str | None = s.Field(None, description="Title of the new document; empty: the titles joined")
     file_sources: bool = s.Field(True, description="Take the source documents off the unsorted stack (they stay, linked as sources)")
+    dry_run: bool = s.Field(False, description="Make nothing: the answer is a preview of the new document (id empty) with what would "
+                                               "be carried over (`carry`) and where the sources differ (`conflicts`)")
+    choose: dict[str, str] = s.Field({}, description="Per conflicting key: the id of the source whose value the new document takes, or "
+                                                    "\"none\" for no value; every conflict needs a choice (else 409 conflicts)")
+    trash_sources: bool = s.Field(False, description="Move the sources to the trash after merging (undo brings them back). Agents: "
+                                                     "a proposal a person confirms")
+    undo: str | None = s.Field(None, description="Take a merge back: the merged document's id. The sources come back from the trash "
+                                                 "and onto the stack where they were, the merged document goes to the trash")
+
+
+class MergeOption(s.BaseModel):
+    document_id: str
+    value: str | None = s.Field(None, description="This source's value (as text)")
+
+
+class MergeConflict(s.BaseModel):
+    key: str = s.Field(description="doc_type | correspondent | doc_date | due_date | amount (with its currency) | custom:<name>")
+    options: list[MergeOption] = s.Field(description="The sources that have a value, each with it")
+
+
+class MergeCarry(s.BaseModel):
+    key: str = s.Field(description="tag:<name> | doc_type | correspondent | doc_date | due_date | amount | asn | custom:<name>")
+    value: str | None = None
+
+
+class MergeOut(s.DocumentDetail):
+    state: str = s.Field("done", description="preview (nothing made; id empty) | done | undone")
+    carry: list[MergeCarry] = s.Field([], description="What the new document takes from the sources (all agree, or only one has it)")
+    conflicts: list[MergeConflict] = s.Field([], description="Where the sources differ: choose one (`choose`)")
+    trashed: list[str] = s.Field([], description="Sources moved to the trash (trash_sources)")
+
+
+_MERGE_VALUES = ("doc_type", "correspondent", "doc_date", "due_date", "amount")
+
+
+def _merge_value(d: m.Document, key: str) -> str | None:
+    if key == "doc_type":
+        return d.doc_type.code if d.doc_type else None
+    if key == "correspondent":
+        return d.correspondent.name if d.correspondent else None
+    if key == "amount":  # never without its currency: two currencies are two different values, never added
+        return None if d.amount is None else f"{float(d.amount):.2f} {d.currency or ''}".strip()
+    v = getattr(d, key)
+    return v.isoformat() if v is not None else None
+
+
+def merge_plan(session, docs: list[m.Document]) -> tuple[list[MergeCarry], list[MergeConflict]]:
+    """What a document merged from `docs` takes over: tags (all of them), type, correspondent, dates, amount with its
+    currency and custom field values where every source that has one agrees (or only one has it), the ASN when exactly
+    one source has one; where they differ, a conflict with each source's value."""
+    from .incomplete import _custom_text, _customs
+    carry: list[MergeCarry] = []
+    conflicts: list[MergeConflict] = []
+    seen: set[str] = set()
+    for d in docs:
+        for t in d.tags:
+            if t.name not in seen:
+                seen.add(t.name)
+                carry.append(MergeCarry(key=f"tag:{t.name}", value=t.name))
+
+    def decide(key: str, values: list[tuple[str, str | None]]) -> None:
+        have = [(i, v) for i, v in values if v is not None]
+        if not have:
+            return
+        if len({v for _, v in have}) == 1:
+            carry.append(MergeCarry(key=key, value=have[0][1]))
+        else:
+            conflicts.append(MergeConflict(key=key, options=[MergeOption(document_id=i, value=v) for i, v in have]))
+    for key in _MERGE_VALUES:
+        decide(key, [(d.id, _merge_value(d, key)) for d in docs])
+    customs = [(d, _customs(session, d)) for d in docs]
+    for name in dict.fromkeys(n for _, c in customs for n in c):
+        decide(f"custom:{name}", [(d.id, _custom_text(*c[name]) if name in c else None) for d, c in customs])
+    with_asn = [d for d in docs if d.asn is not None]
+    if len(with_asn) == 1:
+        from .paper import label_of
+        carry.append(MergeCarry(key="asn", value=label_of(session, with_asn[0])))
+    return carry, conflicts
+
+
+def _merge_apply(ctx: Context, docs: list[m.Document], new: m.Document, carry: list[MergeCarry], conflicts: list[MergeConflict],
+                 choose: dict[str, str]) -> dict:
+    """Set what was carried over (and chosen) on the new document; returns what the undo needs (the ASN moved)."""
+    from .fields import FieldValue
+    from .incomplete import _customs
+    by_id = {d.id: d for d in docs}
+    src_of: dict[str, m.Document | None] = {}
+    for c in carry:
+        if c.key in _MERGE_VALUES or c.key.startswith("custom:"):
+            src_of[c.key] = next((d for d in docs if (_merge_value(d, c.key) if not c.key.startswith("custom:") else
+                                                      _customs(ctx.session, d).get(c.key[7:])) is not None), None)
+    for k in conflicts:
+        pick = choose.get(k.key)
+        src_of[k.key] = by_id.get(pick) if pick and pick != "none" else None
+    have = {t.id for t in new.tags}
+    for d in docs:
+        for t in d.tags:
+            if t.id not in have:
+                have.add(t.id)
+                how = ctx.session.scalar(select(m.DocumentTag.source).where(m.DocumentTag.document_id == d.id, m.DocumentTag.tag_id == t.id))
+                ctx.session.add(m.DocumentTag(document_id=new.id, tag_id=t.id, source=how or "user"))
+    for key, src in src_of.items():
+        if src is None:
+            continue
+        if key in ("doc_type", "correspondent"):
+            setattr(new, f"{key}_id", getattr(src, f"{key}_id"))
+        elif key == "amount":
+            new.amount, new.currency = src.amount, src.currency
+        elif key in ("doc_date", "due_date"):
+            setattr(new, key, getattr(src, key))
+        elif key.startswith("custom:"):
+            got = _customs(ctx.session, src).get(key[7:])
+            if got is not None:
+                f, v = got
+                row = ctx.session.get(FieldValue, (new.id, f.id)) or FieldValue(document_id=new.id, field_id=f.id)
+                row.v_text, row.v_num, row.v_date, row.v_bool, row.currency = v.v_text, v.v_num, v.v_date, v.v_bool, v.currency
+                ctx.session.add(row)
+    moved = None
+    if any(c.key == "asn" for c in carry):  # the paper original's number goes to the new document (its record now)
+        owner = next(d for d in docs if d.asn is not None)
+        number, rng = owner.asn, owner.asn_range_id
+        moved = {"document_id": owner.id, "asn": number, "range": rng}
+        owner.asn, owner.asn_range_id = None, None
+        ctx.session.flush()
+        new.asn, new.asn_range_id = number, rng
+    ctx.session.flush()
+    ctx.session.expire(new, ["tags"])
+    return {"asn": moved}
+
+
+def _merge_undo(ctx: Context, new_id: str) -> MergeOut:
+    from .documents import _doc, detail
+    from .filing import main_file
+    new = _doc(ctx, new_id, deleted=None)
+    info = ((main_file(new).check_detail or {}).get("derived") or {})
+    state = info.get("merge") if info.get("how") == "merge" else None
+    if not state or state.get("undone") or new.deleted_at is not None:
+        raise CommandError("This merge cannot be taken back (not a merged document, or taken back already).", 409, code="not_undoable")
+    sources = [_doc(ctx, i, deleted=None) for i in state.get("sources") or []]
+    now = datetime.now(timezone.utc)
+    for d in sources:
+        if d.id in (state.get("trashed") or []) and d.deleted_at is not None:
+            d.deleted_at = None
+            audit(ctx.session, ctx.actor, "restore", d.id, {"reason": "merge_undo", "merged": new.id, "via": ctx.via})
+        if d.id in (state.get("filed") or []) and d.status == "filed":
+            d.status = "inbox"
+    asn = state.get("asn")
+    if asn and new.asn == asn["asn"]:  # the number back to its source
+        new.asn, new.asn_range_id = None, None
+        ctx.session.flush()
+        src = next((d for d in sources if d.id == asn["document_id"]), None)
+        if src is not None and src.asn is None:
+            src.asn, src.asn_range_id = asn["asn"], asn["range"]
+    new.deleted_at = now
+    f = main_file(new)
+    f.check_detail = {**(f.check_detail or {}), "derived": {**info, "merge": {**state, "undone": now.isoformat(timespec="seconds")}}}
+    audit(ctx.session, ctx.actor, "trash", new.id, {"reason": "merge_undo", "sources": [d.id for d in sources], "via": ctx.via})
+    for d in sources:
+        audit(ctx.session, ctx.actor, "merge_undone", d.id, {"merged": new.id, "via": ctx.via})
+    ctx.session.flush()
+    return MergeOut(**detail(new).model_dump(), state="undone")
 
 
 @command("document.merge", "Merge pages of several documents into a new document (pages copied, not encoded again); the originals "
-         "stay unchanged and linked as its sources", input=MergeIn, output=s.DocumentDetail, method="POST", path="/documents/merge", kind="write")
-def merge(ctx: Context, p: MergeIn) -> s.DocumentDetail:
+         "stay unchanged and linked as its sources. The new document takes the sources' tags and the values they agree on (type, "
+         "correspondent, dates, amount with its currency, custom fields; the ASN when one source has one); where they differ the "
+         "person chooses (`choose`, else 409 conflicts; dry_run shows it). trash_sources moves the sources to the trash (agents: "
+         "a proposal); undo takes a merge back", input=MergeIn, output=MergeOut, method="POST", path="/documents/merge", kind="write")
+def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     from .documents import _doc, detail
     from .filing import add_document
+    if ctx.via == "mcp" and (p.trash_sources or p.undo) and not p.dry_run:  # it moves documents to the trash: a person confirms
+        from . import proposals
+        return proposals.make_proposal(ctx, REGISTRY["document.merge"], p)
+    if p.undo:
+        return _merge_undo(ctx, p.undo)
     ids = list(dict.fromkeys(p.ids))
+    if not ids:
+        raise CommandError("Name the documents to merge.", 400, code="no_parts")
     docs = [_doc(ctx, i) for i in ids]  # an app's document: 409 app_owned (its pages stay with the app)
     if len({x.space_id for x in docs}) > 1:
         raise CommandError("The documents are in different spaces; move them into one space first.", 400, code="spaces_differ")
@@ -637,27 +811,53 @@ def merge(ctx: Context, p: MergeIn) -> s.DocumentDetail:
             if not n:
                 raise CommandError(f"The pages of „{docs[i].title}“ cannot be counted.", 422, code="not_copyable")
             plan += [(i, k) for k in range(1, n + 1)]
+    used = [x for n, x in enumerate(docs) if any(i == n for i, _ in plan)]  # only sources whose pages go in
+    carry, conflicts = merge_plan(ctx.session, used)
+    title = (p.title or "").strip()[:300] or " + ".join(x.title for x in docs)[:300]
+    if p.dry_run:
+        return MergeOut(id="", title=title, status="inbox", space_id=docs[0].space_id, created_at=datetime.now(timezone.utc), source="merge",
+                        state="preview", carry=carry, conflicts=conflicts)
+    bad = [c.key for c in conflicts if not p.choose.get(c.key) or (p.choose[c.key] != "none" and p.choose[c.key] not in {o.document_id for o in c.options})]
+    if bad:
+        raise CommandError("The documents have different values here; choose for each which one the new document takes (choose: a "
+                           "source's id, or none).", 409, code="conflicts", conflicts=[c.model_dump() for c in conflicts], keys=bad)
     datas = [storage.get(f.storage_key) for f in files]
     pdf = _make(ctx.session, [(dd, f.content_type) for dd, f in zip(datas, files)], [[(i, k - 1, angle_of(docs[i], k)) for i, k in plan]])[0]
-    title = (p.title or "").strip()[:300] or " + ".join(x.title for x in docs)[:300]
     stem = PurePath(files[0].filename).stem[:120] or "document"
     new = add_document(ctx.session, pdf, f"{stem} (+{len(docs) - 1}).pdf" if len(docs) > 1 else f"{stem} ({_label([k for _, k in plan])}).pdf",
                        "application/pdf", ctx.actor, source="merge", title=title, space_id=docs[0].space_id, route=_route_of(ctx.session, docs[0]))
     origin = [_origin(x, f, [k for i, k in plan if i == n]) for n, (x, f) in enumerate(zip(docs, files))]
-    _derived(ctx.session, new, "merge", [o for o in origin if o["pages"]])
+    undo_info = _merge_apply(ctx, used, new, carry, conflicts, p.choose)
+    filed, trashed = [], []
+    now = datetime.now(timezone.utc)
     for n, x in enumerate(docs):
         if not origin[n]["pages"]:
             continue
         _link(ctx.session, new.id, x.id, "merged_from")
-        if p.file_sources and x.status == "inbox":
+        if (p.file_sources or p.trash_sources) and x.status == "inbox":
             x.status = "filed"
+            filed.append(x.id)
         audit(ctx.session, ctx.actor, "merged_into", x.id, {"document": new.id, "pages": origin[n]["pages"], "via": ctx.via})
-    audit(ctx.session, ctx.actor, "merged_from", new.id, {"sources": [o["document_id"] for o in origin if o["pages"]], "via": ctx.via})
-    from . import duplicates
+        if p.trash_sources:
+            x.deleted_at = now
+            trashed.append(x.id)
+            audit(ctx.session, ctx.actor, "trash", x.id, {"reason": "merged", "into": new.id, "via": ctx.via})
+    _derived(ctx.session, new, "merge", [o for o in origin if o["pages"]])
+    from .filing import main_file
+    mf = main_file(new)  # what the undo needs, kept with the merged file
+    mf.check_detail = {**(mf.check_detail or {}), "derived": {**(mf.check_detail or {}).get("derived", {}), "merge": {
+        "sources": [x.id for n, x in enumerate(docs) if origin[n]["pages"]], "filed": filed, "trashed": trashed, "asn": undo_info["asn"]}}}
+    audit(ctx.session, ctx.actor, "merged_from", new.id, {"sources": [o["document_id"] for o in origin if o["pages"]],
+                                                          "carried": [c.key for c in carry], "choose": p.choose, "trashed": trashed, "via": ctx.via})
+    from . import duplicates, objects, search
+    ctx.session.flush()
+    ctx.session.refresh(new)
+    objects.sync_document(ctx.session, new)  # objects by tag: a cost proposal of its own; the sources' costs stay as they are
+    search.index(ctx.session, new)
     duplicates.refresh(ctx.session, new, text_changed=False, recheck_text=False)  # made from the sources' pages: not their duplicate
     ctx.session.flush()
     ctx.session.refresh(new)
-    return detail(new)
+    return MergeOut(**detail(new).model_dump(), carry=carry, conflicts=conflicts, trashed=trashed)
 
 
 class SheetIn(s.BaseModel):

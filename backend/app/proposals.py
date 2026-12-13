@@ -21,6 +21,12 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
         docs = [_doc(ctx, i, write=False) for i in values["ids"]]
         spaces = {d.space_id for d in docs}
         return (spaces.pop() if len(spaces) == 1 else None), (docs[0].id if len(docs) == 1 else None)
+    if cmd.name == "document.merge":  # the sources (each to change now), or for an undo the merged document
+        if values.get("undo"):
+            d = _doc(ctx, values["undo"], deleted=None)
+            return d.space_id, d.id
+        docs = [_doc(ctx, i) for i in values["ids"]]
+        return docs[0].space_id, docs[0].id
     if cmd.name.startswith(("reminder.save",)):
         d = _doc(ctx, values["document_id"], write=False)
         return d.space_id, d.id
@@ -140,7 +146,7 @@ def list_proposals(ctx: Context, p: s.Empty) -> s.ProposalList:
 
 # Proposals whose command needs a person's choice when it is accepted: the keys proposal.decide takes in `input`
 # (the Tasks page asks for them; without them the command answers 409 with what is to be chosen).
-DECIDE_INPUT: dict[str, tuple[str, ...]] = {"document.incomplete_accept": ("choose",)}
+DECIDE_INPUT: dict[str, tuple[str, ...]] = {"document.incomplete_accept": ("choose",), "document.merge": ("choose",)}
 
 
 @command("proposal.decide", "Confirm or reject a proposal (people only, not available to agents); it runs with my rights",

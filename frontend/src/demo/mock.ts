@@ -362,8 +362,8 @@ export function demoUrl(path: string): string {
 }
 
 const visible = (d: Doc) => SPACES.some(s => s.id === d.space_id)
-const summary = (d: Doc) => { const { text: _t, files: _f, suggestions: _s, fields: _fi, note: _n, _custom: _c, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d).filter(c => c.value != null) } } // eslint-disable-line @typescript-eslint/no-unused-vars
-const full = (d: Doc) => ({ ...d, asn_label: asnLabel(d), custom_fields: customOf(d) })
+const summary = (d: Doc) => { const { text: _t, files: _f, suggestions: _s, fields: _fi, note: _n, _custom: _c, _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d).filter(c => c.value != null) } } // eslint-disable-line @typescript-eslint/no-unused-vars
+const full = (d: Doc) => { const { _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d) } } // eslint-disable-line @typescript-eslint/no-unused-vars
 
 function list(q: URLSearchParams) {
   const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
@@ -742,13 +742,42 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/export') return json({ detail: 'Not available in the demo.' }, 400)
   // pages (document.rotate, split, merge, not_duplicate): in the browser, the original stays as it is here too
   if (path === '/documents/merge' && method === 'POST') {
+    if (b.undo) {  // the state before the merge: the sources back, the merged document to the trash
+      const nd = docs.find(x => x.id === b.undo)
+      if (!nd || !nd._merge) return json({ detail: 'This merge cannot be taken back.', code: 'not_undoable' }, 409)
+      for (const x of docs) { if (nd._merge.trashed.includes(x.id)) x.deleted_at = null; if (nd._merge.filed.includes(x.id)) x.status = 'inbox' }
+      nd.deleted_at = now(); nd._merge = null
+      return json({ ...full(nd), state: 'undone', carry: [], conflicts: [], trashed: [] })
+    }
     const src = (b.ids ?? []).map((id: string) => docs.find(x => x.id === id)).filter(Boolean) as Doc[]
     if (src.length < 2 && !(b.pages ?? []).length) return json({ detail: 'Merging needs at least two documents (or chosen pages).', code: 'no_parts' }, 400)
     if (new Set(src.map(x => x.space_id)).size > 1) return json({ detail: 'The documents are in different spaces; move them into one space first.', code: 'spaces_differ' }, 400)
+    // what the new document takes: every tag, and type, correspondent, date, amount where the sources agree (or one has it)
+    const carry: Doc[] = [...new Set(src.flatMap(x => x.tags.map((t: Tag) => t.name)))].map(n => ({ key: `tag:${n}`, value: n }))
+    const conflicts: Doc[] = []
+    for (const k of ['doc_type', 'correspondent', 'doc_date', 'amount']) {
+      const have = src.filter(x => x[k] != null).map(x => ({ document_id: x.id, value: k === 'amount' ? `${Number(x.amount).toFixed(2)} ${x.currency ?? ''}`.trim() : String(x[k]) }))
+      if (!have.length) continue
+      if (new Set(have.map(h => h.value)).size === 1) carry.push({ key: k, value: have[0].value }); else conflicts.push({ key: k, options: have })
+    }
+    if (b.dry_run) return json({ id: '', title: b.title || src.map(x => x.title).join(' + '), status: 'inbox', created_at: now(), source: 'merge', tags: [], files: [], fields: {}, suggestions: {}, state: 'preview', carry, conflicts, trashed: [] })
+    const missing = conflicts.filter(c => !(b.choose ?? {})[c.key]).map(c => c.key)
+    if (missing.length) return json({ detail: 'The documents have different values here; choose for each which one the new document takes.', code: 'conflicts', conflicts, keys: missing }, 409)
     const nd = pagesDoc(src[0], (b.title || src.map(x => x.title).join(' + ')).slice(0, 300), src.map(x => x.text).join('\n\n'), 'merge',
       src.map(x => ({ document_id: x.id, file_id: x.files[0].id, sha256: x.files[0].sha256, pages: Array.from({ length: x.files[0].pages ?? 1 }, (_, i) => i + 1) })))
-    for (const x of src) { pageLinks.push({ from: nd.id, to: x.id, kind: 'merged_from' }); if (b.file_sources !== false && x.status === 'inbox') x.status = 'filed' }
-    return json(nd)
+    addTags(nd, carry.filter(c => c.key.startsWith('tag:')).map(c => c.value), null)
+    for (const k of ['doc_type', 'correspondent', 'doc_date', 'amount']) {
+      const pick = carry.some(c => c.key === k) ? src.find(x => x[k] != null) : src.find(x => x.id === (b.choose ?? {})[k])
+      if (pick) { nd[k] = pick[k]; if (k === 'amount') nd.currency = pick.currency }
+    }
+    const filed: string[] = [], trashed: string[] = []
+    for (const x of src) {
+      pageLinks.push({ from: nd.id, to: x.id, kind: 'merged_from' })
+      if ((b.file_sources !== false || b.trash_sources) && x.status === 'inbox') { x.status = 'filed'; filed.push(x.id) }
+      if (b.trash_sources) { x.deleted_at = now(); trashed.push(x.id) }
+    }
+    nd._merge = { filed, trashed }
+    return json({ ...full(nd), state: 'done', carry, conflicts, trashed })
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/(rotate|split|not-duplicate)$/)) && method === 'POST') {
     const d = docs.find(x => x.id === m![1])

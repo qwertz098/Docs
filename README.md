@@ -91,6 +91,11 @@ page's content and image streams as they are – nothing is decoded or encoded a
 page gets `/Rotate` in its page dictionary only, and JPEG or PNG pictures become pages with their compressed data
 unchanged. The original stays byte for byte, leaves the stack and is linked to the new documents as their source; the
 new file is marked as made by Docs. Everything in the history; for agents a write (it creates, it deletes nothing).
+A merged document takes the sources' tags and what they agree on – type, correspondent, dates, amount with its
+currency (two currencies are never mixed), custom fields, the ASN when exactly one has one; where they differ the
+merge dialog asks which one (`choose`; 409 `conflicts` otherwise, `dry_run` shows it); objects follow the tags with a
+cost proposal of their own. On request the sources go to the trash (`trash_sources`; for agents then a proposal);
+**Undo** brings back the state before (sources back on the stack, the merged document in the trash).
 Buttons only, on the stack too. With the other kinds of files: a PDF with a password is shown, turned and read from
 its unlocked copy once a person opened it, and split or merged only when the PDF's own permissions allow taking pages
 out (owner password, or changing/assembling allowed; noted when it is opened; else 422 `not_copyable`, before it is

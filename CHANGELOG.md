@@ -149,7 +149,10 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   copied pages (pypdf copies content and image streams as they are; a turn is `/Rotate` in the page dictionary; JPEG
   and PNG pictures become pages without decoding; other types 422 `not_copyable`); the originals stay byte for byte,
   leave the stack and are linked (`document.links`: `split_from`/`split_into`, `merged_from`/`merged_into`); the new
-  file is marked as made by Docs. "Pages" dialog on the document page and the stack (buttons only), "Merge" in the
+  file is marked as made by Docs. A merge (owner, 2026-12-13: „Ja, beides ergänzen“) takes the sources' tags and the
+  values they agree on (type, correspondent, dates, amount with its currency, custom fields, the ASN when one source
+  has one); differing values are chosen (`choose`, 409 `conflicts`, `dry_run`); `trash_sources` moves the sources to
+  the trash (agents: a proposal) and `undo` restores the state before. "Pages" dialog on the document page and the stack (buttons only), "Merge" in the
   list's bar. Together with the ERP link and locked PDFs: an app's document is read only for people (409
   `app_owned`; the service token gets 403 `app_scope`); a locked PDF's pages come from its unlocked copy, split and
   merge only where the PDF's permissions allow it (`not_copyable`, before opening `pdf_locked`); mails and Office files

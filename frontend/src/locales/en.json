@@ -1473,5 +1473,11 @@
   "wn_fields": "Custom fields per space: text, number, amount with currency, date, yes/no, choice, web address or a link to another document – searchable, filterable, also in batches and workflows.",
   "wn_filters": "More filters in the list: dates from/to, an amount range, tags all/any/none, several correspondents and types, custom field conditions, and sorting by a custom field.",
   "wn_asn_ranges": "ASN number ranges: besides the default, a range per space or box with its own prefix (F-00012) – no number is ever given twice.",
-  "wn_search": "Faster search for large collections: the best hits first, hits marked in the list and the document's text, “Next hit”; PostgreSQL full text done right."
+  "wn_search": "Faster search for large collections: the best hits first, hits marked in the list and the document's text, “Next hit”; PostgreSQL full text done right.",
+  "mgCarry": "The new document takes",
+  "mgConflicts": "The documents differ here – which value does the new document take?",
+  "mgNone": "None",
+  "mgTrash": "Move the originals to the trash (Undo brings them back)",
+  "mgDoneTrash": "„{0}“ made from the pages; the originals are in the trash",
+  "mgUndone": "Merge taken back: the originals are back, the merged document is in the trash"
 }

@@ -4,7 +4,7 @@
 // that was missing (carry over, then the incomplete one to the trash). Buttons only (no gestures), on the stack too.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, pageUrl, type DocDetail, type DocSummary, type Incomplete, type IncompleteAccept } from '../api'
+import { api, pageUrl, type DocDetail, type DocSummary, type Incomplete, type IncompleteAccept, type MergeOut } from '../api'
 import { pageCount, pagesLabel, turnOf, turnPage } from '../lib/pages'
 import { Dialog } from './Dialog'
 import { changed } from '../lib/events'
@@ -256,14 +256,21 @@ export function IncompleteChoice({ partId, fullId, partTitle, fullTitle, onClose
 }
 
 /** Several ticked documents as one new document: order with ↑ ↓, a title, then merge (the originals stay). */
-export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onClose: () => void; onDone: (d: DocDetail) => void }) {
+export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onClose: () => void; onDone: (d: MergeOut) => void }) {
   const [order, setOrder] = useState(docs)
   const [title, setTitle] = useState('')
+  const [trash, setTrash] = useState(false)
+  const [plan, setPlan] = useState<MergeOut | null>(null)
+  const [choose, setChoose] = useState<Record<string, string>>({})
   const [busy, run] = useBusy()
   const move = (i: number, by: number) => setOrder(o => { const x = [...o]; const [it] = x.splice(i, 1); x.splice(i + by, 0, it); return x })
+  // what the new document takes from the sources and where they differ (the same for any order)
+  useEffect(() => { api.merge({ ids: docs.map(x => x.id), dry_run: true }).then(setPlan, () => setPlan(null)) }, [docs])
+  const titleOf = (id: string) => docs.find(x => x.id === id)?.title ?? id
+  const open = (plan?.conflicts ?? []).filter(c => !choose[c.key])
   return (
     <Dialog label={t('mgTitle')} onClose={onClose} className="merge-dlg">
-      <form className="col" onSubmit={e => { e.preventDefault(); run(async () => { const d = await api.merge({ ids: order.map(x => x.id), title: title.trim() || null }); changed('docs', 'counts'); onDone(d) }) }}>
+      <form className="col" onSubmit={e => { e.preventDefault(); run(async () => { const d = await api.merge({ ids: order.map(x => x.id), title: title.trim() || null, choose, trash_sources: trash }); changed('docs', 'counts'); onDone(d) }) }}>
         <h2 style={{ margin: 0 }}>{t('mgTitle')}</h2>
         <p className="small muted" style={{ margin: 0 }}>{t('mgHint')}</p>
         <ol className="plain-list merge-list">
@@ -277,9 +284,27 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
           ))}
         </ol>
         <label className="f">{t('title')}<input className="field" value={title} placeholder={order.map(x => x.title).join(' + ').slice(0, 80)} onChange={e => setTitle(e.target.value)} /></label>
+        {plan && <div className="col" style={{ gap: 6 }} data-testid="merge-carry">
+          <b className="small">{t('mgCarry')}</b>
+          {plan.carry.length ? <ul className="small inc-carry">{plan.carry.map(c => <li key={c.key}>{carryLabel(c.key, c.value)}{!c.key.startsWith('tag:') && c.value ? `: ${c.value}` : ''}</li>)}</ul>
+            : <p className="small muted" style={{ margin: 0 }}>{t('incNothing')}</p>}
+          {plan.conflicts.length > 0 && <>
+            <b className="small">{t('mgConflicts')}</b>
+            {plan.conflicts.map(c => (
+              <fieldset key={c.key} className="inc-conflict">
+                <legend className="small">{carryLabel(c.key)}</legend>
+                {c.options.map(o => (
+                  <label key={o.document_id} className="row small"><input type="radio" name={c.key} checked={choose[c.key] === o.document_id} onChange={() => setChoose(x => ({ ...x, [c.key]: o.document_id }))} /> {o.value ?? '–'} <span className="muted ellipsis">({titleOf(o.document_id)})</span></label>
+                ))}
+                <label className="row small"><input type="radio" name={c.key} checked={choose[c.key] === 'none'} onChange={() => setChoose(x => ({ ...x, [c.key]: 'none' }))} /> {t('mgNone')}</label>
+              </fieldset>
+            ))}
+          </>}
+        </div>}
+        <label className="row small"><input type="checkbox" checked={trash} onChange={e => setTrash(e.target.checked)} /> {t('mgTrash')}</label>
         <div className="row dlg-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn primary" disabled={busy || order.length < 2}>{t('mgDo', order.length)}</button>
+          <button className="btn primary" disabled={busy || order.length < 2 || open.length > 0}>{t('mgDo', order.length)}</button>
         </div>
       </form>
     </Dialog>

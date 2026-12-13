@@ -1473,5 +1473,11 @@
   "wn_fields": "Eigene Felder je Bereich: Text, Zahl, Betrag mit Währung, Datum, Ja/Nein, Auswahl, Webadresse oder Verweis auf ein Dokument – durchsuchbar, filterbar, auch in Stapeln und Workflows.",
   "wn_filters": "Mehr Filter in der Liste: Datum von/bis, Betragsbereich, Schlagworte alle/eines/keines, mehrere Absender und Arten, Bedingungen auf eigene Felder und Sortieren nach einem eigenen Feld.",
   "wn_asn_ranges": "ASN-Nummernkreise: neben dem Standard ein Kreis je Bereich oder Karton mit eigenem Präfix (F-00012) – keine Nummer wird je zweimal vergeben.",
-  "wn_search": "Schnellere Suche für große Bestände: die besten Treffer zuerst, Treffer markiert in der Liste und im Text des Dokuments, „Nächster Treffer“; Volltext auf PostgreSQL richtig gemacht."
+  "wn_search": "Schnellere Suche für große Bestände: die besten Treffer zuerst, Treffer markiert in der Liste und im Text des Dokuments, „Nächster Treffer“; Volltext auf PostgreSQL richtig gemacht.",
+  "mgCarry": "Das neue Dokument übernimmt",
+  "mgConflicts": "Hier unterscheiden sich die Dokumente – welchen Wert bekommt das neue?",
+  "mgNone": "Keinen",
+  "mgTrash": "Die Originale in den Papierkorb legen (Rückgängig holt sie zurück)",
+  "mgDoneTrash": "„{0}“ aus den Seiten gemacht; die Originale liegen im Papierkorb",
+  "mgUndone": "Zusammenfügen zurückgenommen: die Originale sind zurück, das zusammengefügte Dokument liegt im Papierkorb"
 }
