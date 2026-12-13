@@ -18,14 +18,18 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
         from . import batch
         return batch.target(ctx, cmd.name, values)
     if cmd.name == "document.send_mail":  # several documents: each readable now; the space when they share one
-        docs = [_doc(ctx, i, write=False) for i in values["ids"]]
+        docs = [_doc(ctx, i, write=False) for i in values.get("ids") or []]
+        if not docs:
+            raise CommandError("Name the documents to send.", 400, code="no_documents")
         spaces = {d.space_id for d in docs}
         return (spaces.pop() if len(spaces) == 1 else None), (docs[0].id if len(docs) == 1 else None)
     if cmd.name == "document.merge":  # the sources (each to change now), or for an undo the merged document
         if values.get("undo"):
             d = _doc(ctx, values["undo"], deleted=None)
             return d.space_id, d.id
-        docs = [_doc(ctx, i) for i in values["ids"]]
+        docs = [_doc(ctx, i) for i in values.get("ids") or []]
+        if not docs:
+            raise CommandError("Name the documents to merge.", 400, code="no_parts")
         return docs[0].space_id, docs[0].id
     if cmd.name.startswith(("reminder.save",)):
         d = _doc(ctx, values["document_id"], write=False)

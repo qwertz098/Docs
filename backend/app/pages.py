@@ -621,7 +621,8 @@ class MergeIn(s.BaseModel):
     trash_sources: bool = s.Field(False, description="Move the sources to the trash after merging (undo brings them back). Agents: "
                                                      "a proposal a person confirms")
     undo: str | None = s.Field(None, description="Take a merge back: the merged document's id. The sources come back from the trash "
-                                                 "and onto the stack where they were, the merged document goes to the trash")
+                                                 "and onto the stack where they were, the merged document goes to the trash. With "
+                                                 "dry_run nothing changes (state undo_preview, `restored`); agents: a proposal")
 
 
 class MergeOption(s.BaseModel):
@@ -640,10 +641,12 @@ class MergeCarry(s.BaseModel):
 
 
 class MergeOut(s.DocumentDetail):
-    state: str = s.Field("done", description="preview (nothing made; id empty) | done | undone")
+    state: str = s.Field("done", description="preview (nothing made; id empty) | done | undone | undo_preview (undo with dry_run: "
+                                              "nothing changed)")
     carry: list[MergeCarry] = s.Field([], description="What the new document takes from the sources (all agree, or only one has it)")
     conflicts: list[MergeConflict] = s.Field([], description="Where the sources differ: choose one (`choose`)")
     trashed: list[str] = s.Field([], description="Sources moved to the trash (trash_sources)")
+    restored: list[str] = s.Field([], description="undo: the sources that come back from the trash (with dry_run: that would)")
 
 
 _MERGE_VALUES = ("doc_type", "correspondent", "doc_date", "due_date", "amount")
@@ -744,7 +747,8 @@ def _merge_apply(ctx: Context, docs: list[m.Document], new: m.Document, carry: l
     return {"asn": moved}
 
 
-def _merge_undo(ctx: Context, new_id: str) -> MergeOut:
+def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
+    """Take a merge back; `dry`: only say what would happen (nothing changes, for agents too)."""
     from .documents import _doc, detail
     from .filing import main_file
     new = _doc(ctx, new_id, deleted=None)
@@ -753,6 +757,9 @@ def _merge_undo(ctx: Context, new_id: str) -> MergeOut:
     if not state or state.get("undone") or new.deleted_at is not None:
         raise CommandError("This merge cannot be taken back (not a merged document, or taken back already).", 409, code="not_undoable")
     sources = [_doc(ctx, i, deleted=None) for i in state.get("sources") or []]
+    back = [d.id for d in sources if d.id in (state.get("trashed") or []) and d.deleted_at is not None]
+    if dry:
+        return MergeOut(**detail(new).model_dump(), state="undo_preview", restored=back)
     now = datetime.now(timezone.utc)
     for d in sources:
         if d.id in (state.get("trashed") or []) and d.deleted_at is not None:
@@ -774,7 +781,7 @@ def _merge_undo(ctx: Context, new_id: str) -> MergeOut:
     for d in sources:
         audit(ctx.session, ctx.actor, "merge_undone", d.id, {"merged": new.id, "via": ctx.via})
     ctx.session.flush()
-    return MergeOut(**detail(new).model_dump(), state="undone")
+    return MergeOut(**detail(new).model_dump(), state="undone", restored=back)
 
 
 @command("document.merge", "Merge pages of several documents into a new document (pages copied, not encoded again); the originals "
@@ -785,17 +792,22 @@ def _merge_undo(ctx: Context, new_id: str) -> MergeOut:
 def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     from .documents import _doc, detail
     from .filing import add_document
-    if ctx.via == "mcp" and (p.trash_sources or p.undo) and not p.dry_run:  # it moves documents to the trash: a person confirms
-        from . import proposals
-        return proposals.make_proposal(ctx, REGISTRY["document.merge"], p)
-    if p.undo:
+    if p.undo:  # a dry run changes nothing, for agents too; a real undo moves the merged document to the trash: a person confirms
+        if p.dry_run:
+            return _merge_undo(ctx, p.undo, dry=True)
+        if ctx.via == "mcp":
+            from . import proposals
+            return proposals.make_proposal(ctx, REGISTRY["document.merge"], p)
         return _merge_undo(ctx, p.undo)
-    ids = list(dict.fromkeys(p.ids))
+    ids = list(dict.fromkeys(i for i in p.ids if i))
     if not ids:
         raise CommandError("Name the documents to merge.", 400, code="no_parts")
     docs = [_doc(ctx, i) for i in ids]  # an app's document: 409 app_owned (its pages stay with the app)
     if len({x.space_id for x in docs}) > 1:
         raise CommandError("The documents are in different spaces; move them into one space first.", 400, code="spaces_differ")
+    if ctx.via == "mcp" and p.trash_sources and not p.dry_run:  # it moves the sources to the trash: a person confirms
+        from . import proposals
+        return proposals.make_proposal(ctx, REGISTRY["document.merge"], p.model_copy(update={"ids": ids}))
     files = [_paged_file(x, copy=True) for x in docs]
     index = {x.id: i for i, x in enumerate(docs)}
     if p.pages:

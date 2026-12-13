@@ -605,7 +605,7 @@ class AcceptIn(s.BaseModel):
 class AcceptOut(s.BaseModel):
     id: str
     other_id: str
-    status: str = s.Field(description="preview | done | undone")
+    status: str = s.Field(description="preview | done | undone | undo_preview (undo with dry_run: nothing changed)")
     carry: list[CarryItem] = []
     conflicts: list[CarryConflict] = []
     document: s.DocumentDetail | None = s.Field(None, description="The complete document afterwards")
@@ -914,6 +914,9 @@ def incomplete_accept(ctx: Context, p: AcceptIn) -> AcceptOut | s.ProposalOut:
     if p.undo:
         if row.accepted_at is None:
             raise CommandError("This pair was not accepted.", 409, code="not_accepted")
+        if p.dry_run:  # a dry run changes nothing, also for an undo: what was carried over (taken back where unchanged since)
+            return AcceptOut(id=a.id, other_id=b.id, status="undo_preview", document=detail(b),
+                             carry=[CarryItem(key=c["key"], value=None) for c in row.carried or [] if c.get("key")])
         back = _take_back(ctx, a, b, list(row.carried or []))
         a.deleted_at = None
         row.accepted_at = row.accepted_by = None
