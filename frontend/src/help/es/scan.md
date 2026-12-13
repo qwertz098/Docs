@@ -14,7 +14,7 @@ En [Escanear](/scan) fotografías papel; Docs encuentra las esquinas, endereza y
 
 Docs instalado (y la app de entrada instalada) aparecen en el menú de compartir de otras apps: galería, gestor de archivos, app de correo, visor de PDF. Funciona en **Chrome**, **Edge** y **Samsung Internet**: instala la app en ese navegador (*Instalar aplicación* o *Añadir a pantalla de inicio*) y ábrela una vez con conexión. **Firefox para Android no puede**: no admite aplicaciones web como destino de compartir (Web Share Target); para esto instala Docs con uno de los otros navegadores, aunque uses Firefox para lo demás.
 
-Docs acepta todos los tipos de archivo que guarda: PDF, imágenes (también HEIC), archivos de Office y OpenDocument, texto, CSV, correos (`.eml`, `.msg`), ZIP y archivos CAD. Los programas y scripts no se ofrecen. Cada archivo se convierte en un documento propio y pasa las mismas comprobaciones que una subida (antivirus, sandbox, cuarentena).
+Docs acepta todos los tipos de archivo que guarda: PDF, imágenes (también HEIC), archivos de Office y OpenDocument, texto, CSV, correos (`.eml`, `.msg`), ZIP y archivos CAD. Los programas y scripts no se ofrecen. Cada archivo se convierte en un documento propio y pasa las mismas comprobaciones que una subida (antivirus, sandbox, cuarentena). Docs lee por sí mismo el texto de PDF, imágenes, correos y archivos de Office; un PDF con contraseña espera a que lo abras una vez (ver [Buscar, filtrar, preguntar](/help/documents)).
 
 **App completa (*Compartir › Docs*):**
 

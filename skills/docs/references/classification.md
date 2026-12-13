@@ -73,12 +73,20 @@ notes.
 
 ## Dates
 
-- `doc_date` from the rules is the **first date** in the first 6000 characters – often right (letter date), but it
-  can be a customer-since date, a period start or a date of birth. Check it against the letterhead.
-- Only `31.12.2025`, `31.12.25` and `2025-12-31` are read; `12/31/2025` or "31 December 2025" are not (the model
-  may read them).
-- `due_date` comes after "fällig", "zahlbar bis", "due", "bitte bis". "Zahlbar vom … bis …" is a payment window,
-  not the accounting period (that matters for costs).
+- `doc_date` from the rules is the **letter's date**: the date after a place ("Berlin, den 3. März 2025", "Paris, le
+  …"), after "Datum:", "Date:", "Rechnungsdatum", "Invoice date" …, or alone on a line in the head. Due dates,
+  periods ("vom … bis", "01.03. – 31.03."), birth dates, "gültig bis", order and delivery dates and "Ihr Schreiben
+  vom …" are skipped; a date more than 14 days ahead is never the letter date. Without a clear letter date the
+  likeliest date comes as `check` – check it against the letterhead.
+- Read: dots (`31.12.2025`, `31. 12. 25`), ISO and year first (`2025-12-31`, `2025/12/31`), slashes and dashes
+  (`31/12/2025`), month names full and short in English, German, French, Spanish and Italian ("31 Dec 2025",
+  "December 31, 2025", "31. Dezember 2025", "1er mars 2025", "3 de abril de 2025", "3 aprile 2025") and 年月日
+  (also Chinese numerals and the Japanese eras 令和/平成). Two-digit years are 20yy unless that lies ahead (then 19yy).
+- **Slashes depend on the country** (`region_get`): month first in the USA, year first in China, Japan, Korea, day
+  first elsewhere. `04/03/2025` is `check` unless a country is set in the settings (then `found`); `14/03/2025`
+  has only one reading. Dots always mean day first.
+- `due_date` comes after "fällig", "zahlbar bis", "due", "payable by", "échéance", "vencimiento", "scadenza",
+  "支払期限", "到期日" … "Zahlbar vom … bis …" is a payment window, not the accounting period (that matters for costs).
 - Year words that are **not** the document's year: "Vorjahr 2023", "Baujahr 2019", "seit dem Jahr 2020",
   "Geschäftsjahr" of the sender.
 

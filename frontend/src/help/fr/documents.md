@@ -37,3 +37,9 @@ Cochez des documents dans la liste (la case dans le coin d’une vignette ; **Ma
 - Chaque modification figure dans l’historique de son document, marquée *lot*. **Annuler** dans le message, ou **Annuler le lot** dans l’historique d’un document, rétablit chaque document du lot qui n’a pas été modifié depuis ; la nouvelle lecture du texte reste. Les grands lots tournent en arrière-plan avec leur avancement.
 - Un lot compte comme une seule décision pour l’apprentissage : étiqueter 40 lettres d’un coup apprend comme une lettre, pas comme 40.
 - Un agent IA utilise la même commande ; supprimer ou déplacer devient une seule proposition pour tout le groupe sous [Tâches](/tasks).
+
+## Courriels, fichiers Office, PDF avec mot de passe
+
+- Les **courriels** (`.eml`, Outlook `.msg`) s’affichent comme un courriel : de, à, copie, date, objet, le texte et les noms des pièces jointes. Le texte est affiché en texte brut – pas d’images, rien n’est chargé de l’extérieur, aucun script. Les valeurs de l’en-tête figurent aussi sous *Champs personnels*, et tout est consultable par la recherche. Les pièces jointes sont seulement listées ; une boîte mail ([Courrier](/help/mail)) les enregistre comme documents à part.
+- Les **fichiers Office** (Word, Excel, PowerPoint, LibreOffice : docx, xlsx, pptx, odt, ods, odp) obtiennent leur texte sans service supplémentaire : les tableurs une ligne par rangée, les présentations diapositive par diapositive avec les notes.
+- Les **PDF avec mot de passe** (fiches de paie, certaines factures) sont rangés tels qu’ils sont arrivés. Sur le document, saisissez le mot de passe une fois et choisissez **Ouvrir** : Docs crée une copie générée par machine pour le texte et les pages ; elle apparaît sous *Fichiers* comme *copie déverrouillée*. L’original reste inchangé, le mot de passe n’est pas enregistré. Seule une personne peut le faire, pas un agent IA ; après plusieurs mots de passe erronés, Docs attend un moment.

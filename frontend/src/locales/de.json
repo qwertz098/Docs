@@ -299,7 +299,7 @@
   "bankDirectoryHint": "IBANs aus {0} Ländern werden offline geprüft (Länge, Aufbau, Prüfziffern); die nationalen Prüfziffern der Kontonummer für {1}. Bankname und BIC kommen für {2} Länder aus dem eingebauten Verzeichnis.",
   "country": "Land",
   "countryFromLocale": "Aus der Spracheinstellung ({0})",
-  "countryHint": "Wo du deine Steuern erklärst: bestimmt das Steuerjahr der Ansichten „Steuer letztes Jahr“ und „Steuer dieses Jahr“ und welche IBANs als Ausland gelten.",
+  "countryHint": "Wo du deine Steuern erklärst: bestimmt das Steuerjahr der Ansichten „Steuer letztes Jahr“ und „Steuer dieses Jahr“ und welche IBANs als Ausland gelten. Außerdem bestimmt es, wie ein Datum wie 03/04/2025 in einem Brief gelesen wird (in den USA der Monat zuerst, in den meisten Ländern Europas der Tag).",
   "taxYear": "Steuerjahr jetzt: {0} – {1}.",
   "aiAsk": "Fragen (Seite Fragen)",
   "aiOcrWeak": "Nur Seiten, die Tesseract schlecht liest (schont das Abo)",

@@ -37,3 +37,9 @@ Spunta i documenti nell’elenco (la casella nell’angolo di una scheda; **Maiu
 - Ogni modifica è nella cronologia del suo documento, segnata come *lotto*. **Annulla** nel messaggio, o **Annulla il lotto** nella cronologia di un documento, ripristina ogni documento del lotto non modificato nel frattempo; la nuova lettura del testo resta. I lotti grandi girano in background con il loro avanzamento.
 - Un lotto è una sola decisione per ciò che Docs impara: etichettare 40 lettere insieme insegna come una lettera, non come 40.
 - Un agente IA usa lo stesso comando; eliminare o spostare diventa una sola proposta per tutto il gruppo in [Attività](/tasks).
+
+## Email, file Office, PDF con password
+
+- Le **email** (`.eml`, Outlook `.msg`) appaiono come email: da, a, copia, data, oggetto, il testo e i nomi degli allegati. Il testo è mostrato come testo semplice – niente immagini, nulla caricato dall’esterno, nessuno script. I dati dell’intestazione sono anche sotto *Campi personali*, e tutto è ricercabile. Gli allegati sono solo elencati; una casella di posta ([Posta](/help/mail)) li salva come documenti a sé.
+- I **file Office** (Word, Excel, PowerPoint, LibreOffice: docx, xlsx, pptx, odt, ods, odp) ottengono il loro testo senza servizi aggiuntivi: i fogli di calcolo una riga per riga, le presentazioni diapositiva per diapositiva con le note.
+- I **PDF con password** (buste paga, alcune fatture) vengono archiviati come sono arrivati. Sul documento inserisci la password una volta e scegli **Apri**: Docs crea una copia generata automaticamente per testo e pagine; compare sotto *File* come *copia sbloccata*. L’originale resta invariato, la password non viene salvata. Può farlo solo una persona, non un agente IA; dopo diverse password errate Docs attende un po’.

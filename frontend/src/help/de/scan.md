@@ -14,7 +14,7 @@ Unter [Scannen](/scan) fotografierst du Papier; Docs erkennt die Ecken, entzerrt
 
 Das installierte Docs (und die installierte Einwurf-App) stehen im Teilen-Menü anderer Apps: in der Galerie, im Dateimanager, in der Mail-App, in einem PDF-Betrachter. Das geht in **Chrome**, **Edge** und **Samsung Internet**: die App dort installieren (*App installieren* oder *Zum Startbildschirm hinzufügen*) und einmal mit Verbindung öffnen. **Firefox für Android kann das nicht** – er unterstützt Web-Apps nicht als Teilen-Ziel (Web Share Target); dafür Docs mit einem der anderen Browser installieren, auch wenn du sonst Firefox nutzt.
 
-Docs nimmt jede Dateiart, die es ablegt: PDF, Bilder (auch HEIC), Office- und OpenDocument-Dateien, Text, CSV, Mails (`.eml`, `.msg`), ZIP und CAD-Dateien. Programme und Skripte werden nicht angeboten. Jede Datei wird ein eigenes Dokument und durchläuft dieselben Prüfungen wie beim Hochladen (Virenscan, Sandbox, Quarantäne).
+Docs nimmt jede Dateiart, die es ablegt: PDF, Bilder (auch HEIC), Office- und OpenDocument-Dateien, Text, CSV, Mails (`.eml`, `.msg`), ZIP und CAD-Dateien. Programme und Skripte werden nicht angeboten. Jede Datei wird ein eigenes Dokument und durchläuft dieselben Prüfungen wie beim Hochladen (Virenscan, Sandbox, Quarantäne). Den Text von PDFs, Bildern, Mails und Office-Dateien liest Docs selbst; ein PDF mit Passwort wartet, bis du es einmal öffnest (siehe [Suchen, Filtern, Fragen](/help/documents)).
 
 **Volle App (*Teilen › Docs*):**
 

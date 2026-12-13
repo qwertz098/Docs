@@ -37,3 +37,9 @@ Marca documentos en la lista (la casilla en la esquina de una tarjeta; **Mayús*
 - Cada cambio queda en el historial de su documento, marcado como *lote*. **Deshacer** en el mensaje, o **Deshacer el lote** en el historial de un documento, restablece cada documento del lote que no se cambió desde entonces; la nueva lectura del texto se queda. Los lotes grandes se ejecutan en segundo plano con su avance.
 - Un lote es una sola decisión para lo que aprende Docs: etiquetar 40 cartas a la vez enseña como una carta, no como 40.
 - Un agente de IA usa el mismo comando; eliminar o mover se convierte en una sola propuesta para todo el grupo en [Tareas](/tasks).
+
+## Correos, archivos de Office, PDF con contraseña
+
+- Los **correos** (`.eml`, Outlook `.msg`) se muestran como correo: de, para, copia, fecha, asunto, el texto y los nombres de los adjuntos. El texto se muestra como texto sin formato – sin imágenes, nada cargado desde fuera, sin scripts. Los datos de la cabecera están también en *Campos propios*, y todo se puede buscar. Los adjuntos solo se listan; un buzón ([Correo](/help/mail)) los guarda como documentos propios.
+- Los **archivos de Office** (Word, Excel, PowerPoint, LibreOffice: docx, xlsx, pptx, odt, ods, odp) obtienen su texto sin servicios adicionales: las hojas de cálculo una línea por fila, las presentaciones diapositiva a diapositiva con las notas.
+- Los **PDF con contraseña** (nóminas, algunas facturas) se guardan tal como llegaron. En el documento, introduce la contraseña una vez y elige **Abrir**: Docs crea una copia generada automáticamente para el texto y las páginas; aparece en *Archivos* como *copia desbloqueada*. El original no cambia y la contraseña no se guarda. Solo una persona puede hacerlo, no un agente de IA; tras varias contraseñas erróneas, Docs espera un rato.

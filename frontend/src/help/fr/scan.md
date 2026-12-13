@@ -14,7 +14,7 @@ Sous [Numériser](/scan), vous photographiez le papier ; Docs trouve les coins,
 
 Docs installé (et l’app de dépôt installée) apparaissent dans le menu de partage des autres apps : galerie, gestionnaire de fichiers, app de mail, lecteur PDF. Cela fonctionne dans **Chrome**, **Edge** et **Samsung Internet** : installez l’app dans ce navigateur (*Installer l’application* ou *Ajouter à l’écran d’accueil*) et ouvrez-la une fois avec une connexion. **Firefox pour Android ne le peut pas** – il ne prend pas en charge les applications web comme cible de partage (Web Share Target) ; installez Docs pour cela avec un des autres navigateurs, même si vous utilisez Firefox par ailleurs.
 
-Docs accepte tous les types de fichiers qu’il range : PDF, images (aussi HEIC), fichiers Office et OpenDocument, texte, CSV, mails (`.eml`, `.msg`), ZIP et fichiers CAO. Les programmes et scripts ne sont pas proposés. Chaque fichier devient un document à part et passe les mêmes contrôles qu’un envoi de fichier (antivirus, bac à sable, quarantaine).
+Docs accepte tous les types de fichiers qu’il range : PDF, images (aussi HEIC), fichiers Office et OpenDocument, texte, CSV, mails (`.eml`, `.msg`), ZIP et fichiers CAO. Les programmes et scripts ne sont pas proposés. Chaque fichier devient un document à part et passe les mêmes contrôles qu’un envoi de fichier (antivirus, bac à sable, quarantaine). Docs lit lui-même le texte des PDF, des images, des courriels et des fichiers Office ; un PDF avec mot de passe attend que vous l’ouvriez une fois (voir [Rechercher, filtrer, demander](/help/documents)).
 
 **App complète (*Partager › Docs*) :**
 

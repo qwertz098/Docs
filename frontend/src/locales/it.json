@@ -299,7 +299,7 @@
   "bankDirectoryHint": "Gli IBAN di {0} paesi vengono verificati offline (lunghezza, struttura, cifre di controllo); le cifre di controllo nazionali del numero di conto per {1}. Nome della banca e BIC provengono dall’elenco integrato per {2} paesi.",
   "country": "Paese",
   "countryFromLocale": "Dall’impostazione della lingua ({0})",
-  "countryHint": "Dove presenti la dichiarazione dei redditi: stabilisce l’anno fiscale delle viste «Tasse anno scorso» e «Tasse quest’anno» e quali IBAN sono esteri.",
+  "countryHint": "Dove presenti la dichiarazione dei redditi: stabilisce l’anno fiscale delle viste «Tasse anno scorso» e «Tasse quest’anno» e quali IBAN sono esteri. Stabilisce anche come leggere una data come 03/04/2025 in una lettera (prima il mese negli USA, prima il giorno nella maggior parte d’Europa).",
   "taxYear": "Anno fiscale in corso: {0} – {1}.",
   "aiAsk": "Domande (pagina Chiedi)",
   "aiOcrWeak": "Solo le pagine che Tesseract legge male (risparmia l'abbonamento)",

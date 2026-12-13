@@ -7,6 +7,7 @@ The stack is the way in: every new document that is not filed yet. Docs reads th
 - Three large buttons under the document: **File** takes the suggestions found for sure and files, **Later** puts the document at the back, **Trash** moves it to the trash. The next document is there at once.
 - Every decision can be undone: **Undo** in the message, **Z** or Ctrl/⌘+Z; the document is back on top.
 - Filing takes only the values found for sure; suggestions marked "please check" stay open until you take them.
+- **Dates:** the date of the letter is the one after the place ("Berlin, 3 March 2025"), after "Date:" or alone in the head – not a due date, a period, a birth date or "your letter of …". Month names are read in all seven languages, Chinese and Japanese dates too. A date like 03/04/2025 is read in the order of your country ([Settings › General](/settings) › Country: month first in the USA, day first in most of Europe); until a country is set there, such a date is marked "please check".
 - The stack has no swiping and no animation: the card does not move under your finger, and the screen does not scroll. On first use a short hint above the buttons says what to do (× closes it).
 - With a keyboard (the card or the page focused, not while typing in a field): **→** or **↵** files, **←** later, **Del** trash, the digits **1–9** take single tag suggestions.
 

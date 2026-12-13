@@ -299,7 +299,7 @@
   "bankDirectoryHint": "Los IBAN de {0} países se comprueban sin conexión (longitud, estructura, dígitos de control); los dígitos de control nacionales del número de cuenta para {1}. El nombre del banco y el BIC vienen del directorio integrado para {2} países.",
   "country": "País",
   "countryFromLocale": "Según el ajuste de idioma ({0})",
-  "countryHint": "Donde declaras tus impuestos: fija el año fiscal de las vistas «Impuestos del año pasado» e «Impuestos de este año» y qué IBAN se consideran extranjeros.",
+  "countryHint": "Donde declaras tus impuestos: fija el año fiscal de las vistas «Impuestos del año pasado» e «Impuestos de este año» y qué IBAN se consideran extranjeros. También indica cómo se lee una fecha como 03/04/2025 en una carta (primero el mes en EE. UU., primero el día en la mayor parte de Europa).",
   "taxYear": "Año fiscal actual: {0} – {1}.",
   "aiAsk": "Preguntas (página Preguntar)",
   "aiOcrWeak": "Solo las páginas que Tesseract lee mal (ahorra suscripción)",

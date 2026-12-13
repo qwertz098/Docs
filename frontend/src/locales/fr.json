@@ -299,7 +299,7 @@
   "bankDirectoryHint": "Les IBAN de {0} pays sont vérifiés hors ligne (longueur, structure, chiffres de contrôle) ; la clé nationale du numéro de compte pour {1}. Le nom de la banque et le BIC proviennent de l’annuaire intégré pour {2} pays.",
   "country": "Pays",
   "countryFromLocale": "D’après le réglage de langue ({0})",
-  "countryHint": "Là où vous déclarez vos impôts : définit l’année fiscale des vues « Impôts année dernière » et « Impôts cette année » et quels IBAN sont considérés comme étrangers.",
+  "countryHint": "Là où vous déclarez vos impôts : définit l’année fiscale des vues « Impôts année dernière » et « Impôts cette année » et quels IBAN sont considérés comme étrangers. Il indique aussi comment lire une date comme 03/04/2025 dans un courrier (le mois d’abord aux États-Unis, le jour d’abord dans la plupart des pays d’Europe).",
   "taxYear": "Année fiscale en cours : {0} – {1}.",
   "aiAsk": "Questions (page Demander)",
   "aiOcrWeak": "Seulement les pages que Tesseract lit mal (ménage l’abonnement)",

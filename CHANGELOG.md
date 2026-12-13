@@ -106,6 +106,20 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   checksums (other languages only from an own mirror, `DOCS_TESSDATA_URL`). Each document is read in its own language
   (text layer, else the reader's language or the installation's country, plus English; a first page in another
   installed language is read again); optional AI reader (OvisOCR2) for difficult scans.
+- **Dates without AI** (owner, 2026-12-13: „und alles Offene dann auch noch umsetzen."): month names, full and short,
+  in all seven languages and 年月日 (Chinese numerals, Japanese eras), dots, slashes, dashes and spaces, two-digit
+  years. Slashes follow the country (Settings › General › Country; month first in the USA, year first in East Asia);
+  without one a date whose day and month could be swapped is "please check". The letter's date (after the place,
+  "Datum:"/"Date:", alone in the head) wins over due dates, periods, birth dates, "gültig bis", order and delivery
+  dates and "Ihr Schreiben vom …"; nothing more than 14 days ahead is a letter date. Due dates in all seven languages.
+- **Text from mails and Office files** without Tika or Gotenberg: `.eml` and Outlook `.msg` (an own compound-file
+  reader after the open specification; plain, HTML and compressed RTF bodies) give their headers as fields
+  (`mail_from`, `mail_to`, `mail_cc`, `mail_date`, `mail_subject`, `mail_attachments`), the subject as title and a
+  searchable text; the document page shows a mail as a mail, as plain text only (`document.mail`). xlsx, pptx, odt,
+  ods and odp give their text like docx; everything is read in the sandbox when one is set up.
+- **PDFs with a password** are stored as they came; a person enters the password once (`document.unlock`, people
+  only) and Docs keeps a machine-made unlocked copy for text, pages and payment codes. The original stays bit for bit;
+  the password is stored and logged nowhere and wrong ones slow down.
 
 ### Objects, paying and bank files
 
@@ -227,6 +241,9 @@ Six reviews of the prototype were worked through before the release; in short:
   against DNS rebinding (also for MCP), no cross-site writes, API docs and the share target only for signed-in people.
 - Files from outside: whole-file checks first, optional sandbox without internet and virus scanner; what cannot be
   checked goes to the quarantine, which administrators release or discard (agents may only propose).
+- Mails and Office files are parsed in the sandbox too: XML without DTDs or entities, every part read with a size
+  limit, repeated empty spreadsheet rows not expanded, a mail's HTML only as plain text. A PDF's password reaches the
+  sandbox only in a request header; the unlocked copy is checked like a new file.
 - Outgoing requests to addresses people enter refuse internal addresses unless an administrator lists them, and
   connect to the address that was checked.
 - Intake port and mail receiver: code format check, bounded reads, rate limits, a Unix socket to Docs; the intake page

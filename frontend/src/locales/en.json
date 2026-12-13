@@ -299,7 +299,7 @@
   "bankDirectoryHint": "IBANs from {0} countries are checked offline (length, structure, check digits); the national check digits of the account number for {1}. Bank name and BIC come from the built-in directory for {2} countries.",
   "country": "Country",
   "countryFromLocale": "From the language setting ({0})",
-  "countryHint": "Where you file your taxes: sets the tax year of the views “Tax last year” and “Tax this year” and which IBANs count as abroad.",
+  "countryHint": "Where you file your taxes: sets the tax year of the views “Tax last year” and “Tax this year” and which IBANs count as abroad. It also says how a date like 03/04/2025 in a letter is read (month first in the USA, day first in most of Europe).",
   "taxYear": "Tax year now: {0} – {1}.",
   "aiAsk": "Questions (Ask page)",
   "aiOcrWeak": "Only pages Tesseract reads badly (saves the subscription)",
