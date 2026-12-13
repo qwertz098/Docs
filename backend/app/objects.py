@@ -362,7 +362,10 @@ def _read(session, obj: Obj, kind: ObjectKind, d: m.Document, learned: dict) -> 
 def documents_of(session, obj: Obj) -> list[m.Document]:
     if not obj.tag_id:
         return []
-    q = (select(m.Document).join(m.DocumentTag, m.DocumentTag.document_id == m.Document.id)
+    from sqlalchemy.orm import defer, lazyload
+    # the text is read only for documents new to the object (_read loads it then); tags come per page (summaries)
+    q = (select(m.Document).options(defer(m.Document.text), defer(m.Document.note), lazyload(m.Document.tags))
+         .join(m.DocumentTag, m.DocumentTag.document_id == m.Document.id)
          .where(m.DocumentTag.tag_id == obj.tag_id, m.Document.space_id == obj.space_id, m.Document.deleted_at.is_(None))
          .order_by(m.Document.doc_date.desc().nulls_last(), m.Document.created_at.desc()))
     return list(session.scalars(q).unique())
@@ -746,13 +749,13 @@ def _cost_out(c: ObjectCost, d: m.Document) -> CostOut:
 
 
 def _detail(ctx: Context, o: Obj) -> ObjectDetail:
-    from .documents import summary
+    from .documents import summaries
     docs, rows = sync(ctx.session, o)
     k = kind_of(ctx.session, o)
     live = [rows[d.id] for d in docs if d.id in rows]
     by_id = {d.id: d for d in docs}
     return ObjectDetail(**_out(ctx, o, docs, rows), costs=[_cost_out(c, by_id[c.document_id]) for c in live],
-                        documents_list=[summary(d) for d in docs], table=table(ctx.session, o, k, live))
+                        documents_list=summaries(ctx.session, docs), table=table(ctx.session, o, k, live))
 
 
 @command("object.get", "One object with its documents, the costs read from them (proposed, confirmed, not a cost) and its "

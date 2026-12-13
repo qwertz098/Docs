@@ -439,13 +439,14 @@ class InboxList(s.BaseModel):
          "those who see the shared inbox", input=s.Empty, output=InboxList, method="GET", path="/shared-inbox")
 def list_inbox(ctx: Context, p: s.Empty) -> InboxList:
     from . import auth
-    from .documents import summary
+    from .documents import summaries
     sp = inbox_space(ctx.session)
     if sp is None or (ctx.user_id and not auth.sees_shared_inbox(ctx.session, ctx.user_id)):
         raise CommandError("Not allowed.", 403, code="forbidden")
-    docs = ctx.session.scalars(select(m.Document).where(m.Document.space_id == sp.id, m.Document.deleted_at.is_(None))
-                               .order_by(m.Document.created_at.desc()).limit(200))
-    return InboxList(items=[InboxItem(**summary(d).model_dump(), recipient=(d.suggestions or {}).get("_recipient")) for d in docs])
+    docs = list(ctx.session.scalars(select(m.Document).where(m.Document.space_id == sp.id, m.Document.deleted_at.is_(None))
+                                    .order_by(m.Document.created_at.desc()).limit(200)))
+    return InboxList(items=[InboxItem(**x.model_dump(), recipient=(d.suggestions or {}).get("_recipient"))
+                            for d, x in zip(docs, summaries(ctx.session, docs))])
 
 
 @command("shared_inbox.assign", "Assign a document of the shared inbox to its recipient (a person or an entity); Docs learns "

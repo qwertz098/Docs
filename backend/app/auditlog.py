@@ -100,14 +100,17 @@ def list_audit(ctx: Context, p: s.AuditIn) -> s.AuditList:
         _doc(ctx, p.document_id, deleted=None, write=False)
         q = q.where(m.AuditLog.document_id == p.document_id)
     if ctx.user_id is not None:
-        readable_docs = select(m.Document.id).where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
+        # per entry, by the document's key (as "IN (all readable documents)" it listed every document first: 100 ms
+        # for a document's history in 50,000 – load test)
+        readable_docs = exists().where(m.Document.id == m.AuditLog.document_id,
+                                       m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
         user = ctx.session.get(auth.User, ctx.user_id)
         mine = and_(m.AuditLog.document_id.is_(None), m.AuditLog.actor.in_(_actor_names(user.login) if user else []))
         if auth.is_admin(ctx.session, ctx.user_id):
             gone = ~exists().where(m.Document.id == m.AuditLog.document_id)
-            q = q.where(or_(m.AuditLog.document_id.is_(None), m.AuditLog.document_id.in_(readable_docs), gone))
+            q = q.where(or_(m.AuditLog.document_id.is_(None), readable_docs, gone))
         else:
-            q = q.where(or_(m.AuditLog.document_id.in_(readable_docs), mine))
+            q = q.where(or_(readable_docs, mine))
     rows = [s.AuditOut(id=r.id, at=r.at, actor=r.actor, action=r.action, document_id=r.document_id, detail=r.detail, hash=r.hash)
             for r in ctx.session.scalars(q)]
     last = integrity.settings_of(ctx.session)
