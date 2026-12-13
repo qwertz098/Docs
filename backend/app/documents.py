@@ -179,6 +179,7 @@ def _asn_query(p: s.ListIn) -> s.ListIn:
 
 
 SEARCH_MAX = 500  # a search answers at most this many hits (total), best first
+FEW = 2000  # up to this many matches, a list fetches their ids first and sorts them (list_documents)
 
 
 def _hits(ctx: Context, p: s.ListIn, limit: int | None = None) -> tuple[list[str], dict[str, str]]:
@@ -192,11 +193,16 @@ def _hits(ctx: Context, p: s.ListIn, limit: int | None = None) -> tuple[list[str
     meaning = semantic.search(ctx.session, q, limit=200) if p.mode != "words" else []
     if not meaning:
         return words, {}
-    return [i for i, _ in semantic.fuse([(i, "") for i in words], meaning)][:limit], {i: snip for i, snip in meaning if snip}
+    snips = {i: snip for i, snip in meaning}
+    return [i for i, _ in semantic.fuse([(i, "") for i in words], meaning)][:limit], snips
 
 
-def _allowed_hits(ctx: Context, p: s.ListIn, hits: list[str]) -> list[str]:
-    """The hits the list may show, in their order (rights, filters, the app's answer for its documents)."""
+def _allowed_hits(ctx: Context, p: s.ListIn, hits: list[str], meaning: bool = True) -> list[str]:
+    """The hits the list may show, in their order (rights, filters, the app's answer for its documents). Word hits
+    alone are ranked within the list's filters and rights already (search.ranked); then only an app's documents for a
+    person still need the app's answer (erp.gate)."""
+    if not meaning and not (_owner(ctx, p) != "docs" and ctx.how != "app" and ctx.user_id is not None):
+        return hits
     q = _query_ids(ctx, p, among=hits)
     allowed = set(ctx.session.scalars(q.with_only_columns(m.Document.id).where(m.Document.id.in_(hits or [""]))))
     return [i for i in hits if i in allowed]
@@ -205,6 +211,11 @@ def _allowed_hits(ctx: Context, p: s.ListIn, hits: list[str]) -> list[str]:
 _SORTS: dict[str, tuple] = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
                             "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
                             "asn": (m.Document.asn,)}
+
+
+def _meaning_used(p: s.ListIn, meaning: dict[str, str]) -> bool:
+    """Meaning hits came in (they are not limited to the list's filters and rights yet)."""
+    return p.mode == "meaning" or bool(meaning)
 
 
 def _searching(p: s.ListIn) -> bool:
@@ -217,7 +228,8 @@ def matching_ids(ctx: Context, p: s.ListIn, cap: int) -> list[str]:
     more than the cap tells the caller that there are too many (document.batch)."""
     p = _asn_query(p)
     if _searching(p):
-        return _allowed_hits(ctx, p, _hits(ctx, p, limit=cap + 1)[0])[:cap + 1]
+        hits, meaning = _hits(ctx, p, limit=cap + 1)
+        return _allowed_hits(ctx, p, hits, meaning=_meaning_used(p, meaning))[:cap + 1]
     q = _query_ids(ctx, p)
     sort = _SORTS.get(p.sort, (m.Document.created_at.desc(),))
     return list(ctx.session.scalars(q.with_only_columns(m.Document.id).order_by(*sort, m.Document.id).limit(cap + 1)))
@@ -229,15 +241,21 @@ def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
     p = _asn_query(p)
     if _searching(p):
         hits, meaning = _hits(ctx, p)
-        ordered = _allowed_hits(ctx, p, hits)  # nothing of a document the caller may not read: no count, no snippet
+        ordered = _allowed_hits(ctx, p, hits, meaning=_meaning_used(p, meaning))  # nothing the caller may not read: no count, no snippet
         page = ordered[p.offset:p.offset + p.limit]
         found = {d.id: d for d in ctx.session.scalars(select(m.Document).options(*LIST_LOAD).where(m.Document.id.in_(page or [""]))).unique()}
         docs = [found[i] for i in page if i in found]
-        snippets = {**meaning, **search.snippets(ctx.session, p.q or "", page)} if p.mode != "meaning" else meaning
+        snippets = {**{i: x for i, x in meaning.items() if x}, **search.snippets(ctx.session, p.q or "", page)} if p.mode != "meaning" else meaning
         return s.DocumentList(total=len(ordered), items=summaries(ctx.session, docs, snippets))
     q = _query_ids(ctx, p)
     total = ctx.session.scalar(select(func.count()).select_from(q.with_only_columns(m.Document.id).subquery())) or 0
     sort = _SORTS.get(p.sort, (m.Document.created_at.desc(),))
+    if total <= p.offset:
+        return s.DocumentList(total=total, items=[])
+    if total <= FEW:
+        # few matches (a tag, a year, the paper originals): their ids first, then sorted. Asked in one go, with order
+        # and limit, the database walked the whole sorted index looking for them (0.5 s per view tile in 200,000)
+        q = select(m.Document).where(m.Document.id.in_(list(ctx.session.scalars(q.with_only_columns(m.Document.id)))))
     docs = list(ctx.session.scalars(q.options(*LIST_LOAD).order_by(*sort, m.Document.id).offset(p.offset).limit(p.limit)).unique())
     return s.DocumentList(total=total, items=summaries(ctx.session, docs))
 

@@ -199,6 +199,9 @@ INDEXES = (
     "ix_stored_file_document ON stored_file (document_id)",
     "ix_audit_log_document ON audit_log (document_id)",
 )
+# SQLite only: a full-text hit is checked against the list (live, owner, space) from the index instead of the row,
+# which SQLite reads past the text (PostgreSQL ranks its hits differently, search.ranked).
+SQLITE_INDEXES = ("ix_document_live_id ON document (id, owner_app, space_id) WHERE deleted_at IS NULL",)
 
 
 def _load_indexes(conn) -> None:
@@ -206,7 +209,7 @@ def _load_indexes(conn) -> None:
     during which writes to the table wait (not reads)."""
     from sqlalchemy import inspect, text
     have = set(inspect(conn).get_table_names())
-    for ddl in INDEXES:
+    for ddl in INDEXES + (SQLITE_INDEXES if conn.dialect.name == "sqlite" else ()):
         if ddl.split(" ON ")[1].split(" ")[0] in have:
             conn.execute(text(f"CREATE INDEX IF NOT EXISTS {ddl}"))
     if conn.dialect.name == "postgresql":
