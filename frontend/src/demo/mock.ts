@@ -130,6 +130,35 @@ const docs: Doc[] = [
   docs.push(part)
 }
 
+// Custom fields, an ASN number range, a mail with its attachment, file versions (the branches merged on 2026-12-13)
+const fieldDefs: Doc[] = [
+  { id: 'f-nr', space_id: 's-home', name: 'Vertragsnummer', type: 'text', currency: null, options: [], position: 0, used: 1 },
+  { id: 'f-fee', space_id: 's-home', name: 'Beitrag', type: 'money', currency: 'EUR', options: [], position: 1, used: 0 },
+  { id: 'f-end', space_id: 's-home', name: 'Vertragsende', type: 'date', currency: null, options: [], position: 2, used: 0 },
+]
+const ranges: Doc[] = [
+  { id: 'r-default', name: 'Standard', prefix: 'ASN', separator: ' ', digits: 5, next_number: 215, space_id: null, box: null, location: null, default: true, papers: 12, example: 'ASN 00215' },
+  { id: 'r-firm', name: '2K technology', prefix: 'F', separator: '-', digits: 5, next_number: 1, space_id: 's-firm', box: null, location: null, default: false, papers: 0, example: 'F-00001' },
+]
+const asnLabel = (d: Doc) => { if (d.asn == null) return null; const r = ranges.find(x => x.id === d.asn_range_id) ?? ranges[0]; return `${r.prefix}${r.separator}${String(d.asn).padStart(r.digits, '0')}` }
+function customOf(d: Doc): Doc[] {
+  return fieldDefs.filter(f => f.space_id === d.space_id).map(f => ({ field_id: f.id, name: f.name, type: f.type, value: (d._custom ?? {})[f.id] ?? null }))
+}
+{
+  const lease = docs.find(d => d.title === 'Mietvertrag Wohnung (Scan)')!
+  lease._custom = { 'f-nr': 'MV-2001' }
+  lease.asn_range_id = 'r-default'
+  const hdi = docs.find(d => d.title === 'HDI Beitragsrechnung Kfz 2027')!  // came by mail; the mail itself was not kept (attachments only), a second attachment came with it
+  const sepa = sample('SEPA-Lastschriftmandat HDI', 'HDI Versicherung AG', 'SEPA-Lastschriftmandat\nGläubiger-ID DE12ZZZ00000012345', { status: 'inbox', source: 'mail', type: 'other' })
+  docs.splice(docs.indexOf(hdi) + 1, 0, sepa)
+  hdi.mail_group = { subject: 'Ihre Beitragsrechnung 2027', part: 'attachment', mail: null, mail_kept: false, attachments: [{ id: sepa.id, title: sepa.title }], hidden: 0 }
+  sepa.mail_group = { subject: 'Ihre Beitragsrechnung 2027', part: 'attachment', mail: null, mail_kept: false, attachments: [{ id: hdi.id, title: hdi.title }], hidden: 0 }
+  const power = docs.find(d => d.title === 'Stromabrechnung 2026')!  // a corrected bill stored as version 2
+  power.files = [{ ...power.files[0], version: 1, filename: 'Stromabrechnung 2026.pdf', created_at: '2026-12-02T10:00:00Z', created_by: 'anna' },
+    { ...power.files[0], id: uid(), version: 2, filename: 'Stromabrechnung 2026 korrigiert.pdf', created_at: '2026-12-09T15:30:00Z', created_by: 'kristian', sha256: 'demo2' + power.id.replace(/-/g, '').slice(0, 55) }]
+}
+let whatsNewSeen = false
+
 {
   const tuv = docs.find(d => d.title === 'TÜV Bericht')!, hdi = docs[0]
   proposals.push({ id: 'p1', command: 'document.delete', payload: { id: tuv.id }, actor: 'agent (claude)', created_at: '2026-12-11T09:30:00', status: 'open', document_id: tuv.id, document_title: tuv.title })
@@ -138,6 +167,10 @@ const docs: Doc[] = [
   proposals.push({ id: 'p3', command: 'document.batch', payload: { ids: [tuv.id, garage.id], actions: [{ type: 'move', space_id: 's-home' }] }, actor: 'agent (claude)', created_at: '2026-12-12T08:15:00', status: 'open',
     document_id: null, document_title: null, space_id: 's-me', batch: { count: 2, actions: [{ type: 'move', space_id: 's-home' }], titles: [tuv.title, garage.title], undo: false } })
   proposals.push({ id: 'p2', command: 'document.tag', payload: { id: hdi.id, add: ['Versicherung', 'tax'] }, actor: 'agent (claude)', created_at: '2026-12-11T09:31:00', status: 'open', document_id: hdi.id, document_title: hdi.title })
+  // an agent proposes to take the incomplete scan's hint; the person chooses where both differ (Tasks › Accept…)
+  const part = docs.find(d => d.title === 'Mietvertrag Wohnung (Scan)')!, full = docs.find(d => d.title === 'Mietvertrag Wohnung')!
+  proposals.push({ id: 'p4', command: 'document.incomplete_accept', payload: { id: part.id, other_id: full.id, choose: {} }, actor: 'agent (claude)', created_at: '2026-12-13T09:05:00',
+    status: 'open', document_id: part.id, document_title: part.title, asks: ['choose'] })
 }
 
 // --- objects (a house, a car) with their costs, a bank statement kept as a document ---------------------------------------
@@ -329,7 +362,8 @@ export function demoUrl(path: string): string {
 }
 
 const visible = (d: Doc) => SPACES.some(s => s.id === d.space_id)
-const summary = (d: Doc) => { const { text: _t, files: _f, suggestions: _s, fields: _fi, note: _n, ...rest } = d; return rest } // eslint-disable-line @typescript-eslint/no-unused-vars
+const summary = (d: Doc) => { const { text: _t, files: _f, suggestions: _s, fields: _fi, note: _n, _custom: _c, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d).filter(c => c.value != null) } } // eslint-disable-line @typescript-eslint/no-unused-vars
+const full = (d: Doc) => ({ ...d, asn_label: asnLabel(d), custom_fields: customOf(d) })
 
 function list(q: URLSearchParams) {
   const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
@@ -534,6 +568,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       const out = await batchRoutes('POST', '/documents/batch', { ...p.payload })!.json()
       return json({ ...p, status: 'done', result: { batch_id: out.id, status: out.status, change: out.change, skip: out.skip } })
     }
+    if (b.accept && p.command === 'document.incomplete_accept') {  // with the person's choice (input.choose), as on the document page
+      const r = await handle('POST', `/documents/${p.payload.id}/incomplete-accept`, new URLSearchParams(), { other_id: p.payload.other_id, choose: b.input?.choose ?? {} })
+      if (!r.ok) { proposals.splice(i, 0, p); return r }
+      return json({ ...p, status: 'done', payload: { ...p.payload, choose: b.input?.choose ?? {} } })
+    }
     const d = docs.find(x => x.id === p.document_id)
     if (b.accept && d && p.command === 'document.delete') d.deleted_at = now()
     if (b.accept && d && p.command === 'document.tag') addTags(d, p.payload.add ?? [], null, 'ai')
@@ -696,7 +735,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     return d?.fields?.bank_format ? json(BANK_FILE) : json({ detail: 'This document is not a bank file.', code: 'not_bank_file' }, 404)
   }
   { const r = objectRoutes(method, path, q, b); if (r) return r }
-  if (path.endsWith('/payment-qr') || path.endsWith('/payee') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || path === '/banking/blz' || /\/asn$/.test(path)) return notHere()
+  if (path.endsWith('/payment-qr') || path.endsWith('/payee') || path.endsWith('/labels.pdf') || path === '/paper' || path.startsWith('/ai') || path.startsWith('/agent') || path.startsWith('/iban') || path === '/banking/blz') return notHere()
   if (path === '/info') return json({ version: '0.1.0-demo', database: 'demo', ocr: { engine: 'tesseract', llm: true, embeddings: true, mail: true, llm_name: 'qwen3.5:4b · Ollama', embed_name: 'qwen3-embedding:0.6b · Ollama', ocr_languages: [...ocrInstalled].filter(l => l !== 'osd').sort() }, assistant: false, keep_capture_metadata: true, counts: counts() })
   { const r = batchRoutes(method, path, b); if (r) return r }
   if (path === '/documents' && method === 'GET') return json(list(q))
@@ -757,10 +796,58 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     return json({ id: d.id, other_id: o.id, status: 'done', carry, conflicts: [], document: o })
   }
   if (path === '/paper/separator-sheet' || path === '/paper/separator.pdf') return json({ detail: 'Not available in the demo.' }, 400)
+  // --- what's new, sending by mail, custom fields, number ranges, remembered PDF passwords (nothing leaves the browser) ---
+  if (path === '/whats-new' && method === 'GET') return json({ version: '0.1.0', show: !whatsNewSeen && new URLSearchParams(location.search).has('whatsnew'),
+    entries: [{ version: '0.1.0', keys: ['recognition', 'pages', 'duplicates', 'incomplete', 'mail_groups', 'pdf_passwords', 'versions', 'send_mail', 'changed', 'fields', 'filters', 'asn_ranges', 'search', 'updates'] }], changelog: 'CHANGELOG.md' })
+  if (path === '/whats-new/seen') { whatsNewSeen = true; return json({ ok: true }) }
+  if (path === '/documents/send-mail' && method === 'POST') {
+    const ids = (b.ids ?? []) as string[]
+    return json({ sent: ids.length, to: b.to ?? [], attachments: ids.length + (b.text ? ids.length : 0), size_bytes: ids.length * 48213, left_this_hour: 19 })
+  }
+  if (path === '/fields' && method === 'GET') return json({ items: fieldDefs.filter(f => !q.get('space_id') || f.space_id === q.get('space_id')) })
+  if (path === '/fields' && method === 'POST') {
+    const f = b.id ? fieldDefs.find(x => x.id === b.id) : null
+    if (f) { Object.assign(f, b); return json(f) }
+    if (fieldDefs.some(x => x.space_id === (b.space_id ?? 's-me') && x.name.toLowerCase() === String(b.name ?? '').toLowerCase())) return json({ detail: 'A field of this name exists in the space.', code: 'name_taken' }, 409)
+    const nf = { id: uid(), space_id: b.space_id ?? 's-me', name: String(b.name ?? ''), type: b.type ?? 'text', currency: b.currency ?? null, options: b.options ?? [], position: fieldDefs.length, used: 0 }
+    fieldDefs.push(nf)
+    return json(nf)
+  }
+  if ((m = path.match(/^\/fields\/([^/]+)$/)) && method === 'DELETE') { const i = fieldDefs.findIndex(f => f.id === m![1]); if (i >= 0) fieldDefs.splice(i, 1); return json({ ok: true, message: 'Demo: field removed' }) }
+  if (path === '/paper/ranges' && method === 'GET') return json({ items: ranges })
+  if (path === '/paper/ranges' && method === 'POST') {
+    const r = b.id ? ranges.find(x => x.id === b.id) : null
+    const out = r ?? { id: uid(), name: '', prefix: 'ASN', separator: ' ', digits: 5, next_number: 1, space_id: null, box: null, location: null, default: false, papers: 0 }
+    Object.assign(out, b)
+    out.example = `${out.prefix}${out.separator}${String(out.next_number).padStart(out.digits, '0')}`
+    if (!r) ranges.push(out)
+    return json(out)
+  }
+  if ((m = path.match(/^\/paper\/ranges\/([^/]+)$/)) && method === 'DELETE') { const i = ranges.findIndex(r => r.id === m![1] && !r.default && !r.papers); if (i >= 0) ranges.splice(i, 1); return json({ ok: true }) }
+  if ((m = path.match(/^\/spaces\/([^/]+)\/pdf-passwords$/))) return json({ items: [] })
+  if ((m = path.match(/^\/pdf-passwords\/([^/]+)$/))) return json({ ok: true })
+  if ((m = path.match(/^\/documents\/([^/]+)\/fields$/)) && method === 'POST') {
+    const d = docs.find(x => x.id === m![1])
+    if (!d) return json({ detail: 'Not found', code: 'not_found' }, 404)
+    d._custom = { ...(d._custom ?? {}) }
+    for (const [k, v] of Object.entries((b.values ?? {}) as Record<string, unknown>)) {
+      const f = fieldDefs.find(x => x.space_id === d.space_id && (x.id === k || x.name.toLowerCase() === k.toLowerCase()))
+      if (!f) return json({ detail: `The document's space has no field „${k}“.`, code: 'unknown_field' }, 400)
+      if (v == null || v === '') delete d._custom[f.id]; else d._custom[f.id] = v
+    }
+    return json(full(d))
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/asn$/)) && method === 'POST') {
+    const d = docs.find(x => x.id === m![1])
+    if (!d) return json({ detail: 'Not found', code: 'not_found' }, 404)
+    const r = ranges.find(x => x.id === b.range_id) ?? ranges.find(x => x.space_id === d.space_id) ?? ranges[0]
+    d.asn = b.asn ?? r.next_number; d.asn_range_id = r.id; r.next_number = Math.max(r.next_number, d.asn + 1); r.papers += 1
+    return json(full(d))
+  }
   if ((m = path.match(/^\/documents\/([^/]+)$/))) {
     const d = docs.find(x => x.id === m![1])
     if (!d) return json({ detail: 'Not found' }, 404)
-    if (method === 'GET') return json(d)
+    if (method === 'GET') return json(full(d))
     if (method === 'DELETE') { d.deleted_at = now(); return json({ ok: true }) }
     if (method === 'PATCH') {
       for (const k of ['title', 'correspondent', 'doc_type', 'doc_date', 'due_date', 'amount', 'asn', 'note', 'paper_location', 'destroy_after']) if (k in b) d[k] = b[k] === '' ? null : b[k]
@@ -901,6 +988,18 @@ async function store(form: FormData, capture: boolean): Promise<Response> {
   return capture ? json(added[0]) : json({ added, errors: [] })
 }
 
+/** A new version of a document's file (document.add_version): kept in this tab; the older versions stay. */
+function addVersion(id: string, file: File | null): Response {
+  const d = docs.find(x => x.id === id)
+  if (!d || !file) return json({ detail: 'Not found', code: 'not_found' }, 404)
+  const version = Math.max(...d.files.filter((f: Doc) => f.role === 'main').map((f: Doc) => f.version)) + 1
+  const f = { id: uid(), role: 'main', version, filename: file.name, content_type: file.type || 'application/octet-stream', size_bytes: file.size, sha256: 'demo' + uid().replace(/-/g, ''), pages: 1,
+    check_result: 'clean', created_at: now(), created_by: ME.login }
+  blobs.set(f.id, file)
+  d.files.push(f)
+  return json({ document: full(d), version })
+}
+
 export function install() {
   const real = window.fetch.bind(window)
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -913,6 +1012,8 @@ export function install() {
     if (!navigator.onLine) throw new TypeError('Failed to fetch')  // like a real request without network
     if (init?.body instanceof FormData) {
       if (path === '/capture' || path === '/documents/upload') return store(init.body, path === '/capture')
+      const vm = path.match(/^\/documents\/([^/]+)\/versions$/)
+      if (vm) return addVersion(vm[1], init.body.get('file') as File)
       return json({ detail: 'Not available in the demo.' }, 400)
     }
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
