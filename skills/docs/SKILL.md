@@ -192,6 +192,10 @@ compare, tell the person, and only on their word trash one (a proposal) or mark 
   you (they delete nothing): show the person the plan (which pages go where) first.
 - A batch scan from a source with separator sheets on (Settings › Sources) is split by itself; the scan stays as the
   source document. `paper_separator_sheet` gives the sheet to print (seven languages).
+- Not for every document: an ERP document (`owner_app` ≠ docs) is read only (409 `app_owned`); a PDF with a
+  password needs a person to open it first (422 `pdf_locked`), and then its protection may still forbid copying pages
+  (422 `not_copyable`, turning works); mails and Office files have no pages to copy (422 `not_copyable`). A file's
+  `derived.from` names only sources you may read (`hidden` counts the rest): do not guess the others.
 
 ## 6. Learning – do not teach Docs wrong things
 
@@ -274,6 +278,7 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 409 `duplicate` | the same file is already stored (`document_id` names it) | use that document |
 | 422 `rejected`, `no_einvoice`, `unsupported_format`, `unreadable_xml` | the file was refused / holds no readable e-invoice | report the reasons |
 | 422 `bank_file_unreadable`, `no_page`, `not_copyable` | the file cannot be read or its pages copied that way | report; do not retry blindly |
+| 422 `pdf_locked` | a PDF with a password that nobody opened yet | ask the person to open it in Docs; never ask for the password |
 | 400 `no_pages`, `no_parts`, `nothing_to_split`, `no_separators`, `spaces_differ`, `bad_angle` | pages: a file without pages, no pages named, the whole document unchanged, no separator sheet found, documents of different spaces, an angle not 0/90/180/270 | fix the request or report |
 | validation error (MCP `isError`, REST 422) | wrong input shape | check the tool's input schema |
 

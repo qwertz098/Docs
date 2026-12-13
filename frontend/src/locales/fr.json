@@ -1295,5 +1295,7 @@
   "sepSourceHint": "Chaque suite de pages entre deux feuilles de séparation de Docs devient un document ; la numérisation par lots reste leur source.",
   "via_split": "Divisé",
   "via_merge": "Fusionné",
-  "pgProposedShort": "La page {0} semble pivotée"
+  "pgProposedShort": "La page {0} semble pivotée",
+  "errCode_not_copyable": "Les pages ne peuvent pas être copiées dans un nouveau document : les e-mails et les fichiers Office n'ont pas de pages, et un PDF protégé peut l'interdire.",
+  "errCode_pdf_locked": "Le PDF est protégé par un mot de passe : ouvrez-le d'abord une fois avec son mot de passe."
 }

@@ -1295,5 +1295,7 @@
   "sepSourceHint": "Each run of pages between two of Docs' separator sheets becomes its own document; the batch scan stays as their source.",
   "via_split": "Split",
   "via_merge": "Merged",
-  "pgProposedShort": "Page {0} seems turned"
+  "pgProposedShort": "Page {0} seems turned",
+  "errCode_not_copyable": "The pages cannot be copied into a new document: mails and Office files have no pages, and a protected PDF may not allow it.",
+  "errCode_pdf_locked": "The PDF is protected by a password: open it once with its password first."
 }

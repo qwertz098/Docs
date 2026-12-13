@@ -84,14 +84,22 @@ page's content and image streams as they are – nothing is decoded or encoded a
 page gets `/Rotate` in its page dictionary only, and JPEG or PNG pictures become pages with their compressed data
 unchanged. The original stays byte for byte, leaves the stack and is linked to the new documents as their source; the
 new file is marked as made by Docs. Everything in the history; for agents a write (it creates, it deletes nothing).
-Buttons only, on the stack too.
+Buttons only, on the stack too. With the other kinds of files: a PDF with a password is shown, turned and read from
+its unlocked copy once a person opened it, and split or merged only when the PDF's own permissions allow taking pages
+out (owner password, or changing/assembling allowed; noted when it is opened; else 422 `not_copyable`, before it is
+opened 422 `pdf_locked`); mails and Office files have no pages to copy (422 `not_copyable`); an app's document (ERP
+link) is read only for people (409 `app_owned`), and an app's service token does not get these commands (403
+`app_scope`): it sends a new version. A new version starts the page state (turns, proposals) and the duplicate
+signature afresh. The file of copied pages names its sources (`derived.from`) only to a reader who may read them;
+the others are just counted (`hidden`).
 
 **Possible duplicates** – a bit-identical file is refused (409); a second scan of the same letter is not identical. Such
 a document says "looks like …" on the stack and its page when another one of the same space has the same
 correspondent, date and amount, or almost the same text (an estimated Jaccard similarity of at least 0.85 over word
 pairs, with dates and amounts – set or suggested – not contradicting, so monthly letters of one template stay apart).
 Open the other one, mark **Not a duplicate** (stays, with Undo) or move one to the trash; Docs never deletes one by
-itself. **Filters › Status › Possible duplicates** lists them all. Measured with 50,000 documents (70 % letters of 400
+itself. **Filters › Status › Possible duplicates** lists them all. Never across owners (Docs and an app); a hint to
+an app's document, and the filter's list and count, show only what the app lets the person read. Measured with 50,000 documents (70 % letters of 400
 templates, 300 rescans with OCR slips): 298 of 300 rescans found, no template letter marked; per new document 0.4 ms
 for the signature and 5 ms (SQLite) / 15 ms (PostgreSQL 19) to look up and store the hints, 1.3 / 3.3 ms for the hints
 of `document.get`, 165 / 90 ms for the filtered list (the unfiltered list takes 395 / 127 ms); 0.7 KB (SQLite) / 1.2
@@ -929,6 +937,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_OCR_URL` / `DOCS_OCR_MODEL` / `DOCS_OCR_PROTOCOL` / `DOCS_OCR_API_KEY` / `DOCS_OCR_EXTERNAL_OK` | – / `ocr` / `openai` / – / – | the AI reader (`http://ocr:8080`) or another vision service; `_EXTERNAL_OK=1` for one outside your network |
 | `DOCS_OCR_MAX_PAGES` | `20` | pages without text per document that go to text recognition |
 | `DOCS_OCR_ORIENTATION` | `1` | before a page is recognised, Tesseract's orientation detection (OSD, about a second per page) reads a turned page upright and proposes the turn; `0` switches it off |
+| `DOCS_OCR_THREADS` | `1` | OpenMP threads per Tesseract run (`OMP_THREAD_LIMIT`). One is right for small servers: with Tesseract's default threading, a page on a busy 4-core machine took more than 300 s instead of 5–6 s (measured 2026-12-13). Pages are read one after another, documents in parallel; `0` (or `auto`) leaves Tesseract's own default for a large idle machine |
 | `DOCS_OCR_AGENT_MODE` | `weak` | an agent as reader: `weak` (only pages Tesseract reads badly) or `always` |
 | `DOCS_OCR_LANGS` | – | more Tesseract languages, loaded at the start (`fra spa ita chi_sim jpn` …; German and English are built in) |
 | `DOCS_OCR_LANGUAGES` | automatic | a fixed Tesseract language list for every page (`deu+fra`) |

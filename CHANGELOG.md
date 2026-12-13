@@ -118,12 +118,18 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   and PNG pictures become pages without decoding; other types 422 `not_copyable`); the originals stay byte for byte,
   leave the stack and are linked (`document.links`: `split_from`/`split_into`, `merged_from`/`merged_into`); the new
   file is marked as made by Docs. "Pages" dialog on the document page and the stack (buttons only), "Merge" in the
-  list's bar.
+  list's bar. Together with the ERP link and locked PDFs: an app's document is read only for people (409
+  `app_owned`; the service token gets 403 `app_scope`); a locked PDF's pages come from its unlocked copy, split and
+  merge only where the PDF's permissions allow it (`not_copyable`, before opening `pdf_locked`); mails and Office files
+  have no pages to copy; a new version resets turns and the duplicate signature; `derived` names a source only to whoever
+  may read it. Tesseract runs with one OpenMP thread (`DOCS_OCR_THREADS`, default 1): on a busy small server the
+  default threading took minutes per page.
 - **Possible duplicates:** "looks like …" on the stack and the document page for documents of one space with the same
   correspondent, date and amount, or almost the same text (MinHash signature of word pairs, LSH bands, threshold
   0.85, dates and amounts not contradicting); filter "Possible duplicates" (`duplicates` in `document.list`); "Not a
   duplicate" (`document.not_duplicate`, with Undo); never deleted automatically; documents made from each other's
-  pages are never marked. A background job signs older documents. Measured with 50,000 documents (README).
+  pages are never marked, nor documents of different owners (Docs, an app); a hint to an app's document shows only
+  where the app lets the person read it. A background job signs older documents. Measured with 50,000 documents (README).
 - **Text recognition:** Tesseract with German and English in the image; more languages loaded on demand
   (`DOCS_OCR_LANGS` at the start through the one-shot service `tessdata-fetch`, or Settings › Administration › Text
   recognition languages, also for the desktop app) from the official `tesseract-ocr/tessdata_fast` 4.1.0 with pinned

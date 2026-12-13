@@ -1295,5 +1295,7 @@
   "sepSourceHint": "Cada serie de páginas entre dos hojas separadoras de Docs se convierte en un documento; el escaneo por lotes queda como fuente.",
   "via_split": "Dividido",
   "via_merge": "Unido",
-  "pgProposedShort": "La página {0} parece girada"
+  "pgProposedShort": "La página {0} parece girada",
+  "errCode_not_copyable": "Las páginas no se pueden copiar a un documento nuevo: los correos y los archivos de Office no tienen páginas, y un PDF protegido puede no permitirlo.",
+  "errCode_pdf_locked": "El PDF está protegido con contraseña: ábralo primero una vez con su contraseña."
 }

@@ -1295,5 +1295,7 @@
   "sepSourceHint": "两张 Docs 分隔页之间的页面各自成为一份文件；批量扫描件作为来源保留。",
   "via_split": "拆分",
   "via_merge": "合并",
-  "pgProposedShort": "第 {0} 页似乎被旋转了"
+  "pgProposedShort": "第 {0} 页似乎被旋转了",
+  "errCode_not_copyable": "无法将页面复制到新文件：邮件和 Office 文件没有页面，受保护的 PDF 可能不允许。",
+  "errCode_pdf_locked": "此 PDF 受密码保护：请先用密码打开一次。"
 }

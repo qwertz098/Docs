@@ -1295,5 +1295,7 @@
   "sepSourceHint": "Die Seiten zwischen zwei Trennblättern von Docs werden je ein eigenes Dokument; der Stapelscan bleibt als Quelle.",
   "via_split": "Geteilt",
   "via_merge": "Zusammengefügt",
-  "pgProposedShort": "Seite {0} scheint gedreht"
+  "pgProposedShort": "Seite {0} scheint gedreht",
+  "errCode_not_copyable": "Die Seiten lassen sich nicht in ein neues Dokument kopieren: Mails und Office-Dateien haben keine Seiten, und ein geschütztes PDF erlaubt es womöglich nicht.",
+  "errCode_pdf_locked": "Das PDF ist mit einem Passwort geschützt: zuerst einmal mit dem Passwort öffnen."
 }

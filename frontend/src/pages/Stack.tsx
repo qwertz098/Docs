@@ -174,7 +174,7 @@ function Details({ d, pool, edit, focusTags }: { d: DocDetail; pool: Tag[]; edit
       </div>
     )}
     <WhyList sug={sug} />
-    {hasPages(d) && <div className="row"><button type="button" className="btn sm" onClick={edit.pages} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button></div>}
+    {hasPages(d) && !isLocked(d) && <div className="row"><button type="button" className="btn sm" onClick={edit.pages} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button></div>}
   </>
 }
 

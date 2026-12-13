@@ -1295,5 +1295,7 @@
   "sepSourceHint": "Docs の区切りシート2枚の間のページがそれぞれ1件の書類になります。一括スキャンは元として残ります。",
   "via_split": "分割",
   "via_merge": "結合",
-  "pgProposedShort": "{0} ページが回転しているようです"
+  "pgProposedShort": "{0} ページが回転しているようです",
+  "errCode_not_copyable": "ページを新しい書類にコピーできません。メールと Office ファイルにはページがなく、保護された PDF では許可されていない場合があります。",
+  "errCode_pdf_locked": "この PDF はパスワードで保護されています。先にパスワードで一度開いてください。"
 }

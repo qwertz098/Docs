@@ -1295,5 +1295,7 @@
   "sepSourceHint": "Ogni serie di pagine tra due fogli separatori di Docs diventa un documento; la scansione in blocco resta come fonte.",
   "via_split": "Diviso",
   "via_merge": "Unito",
-  "pgProposedShort": "La pagina {0} sembra ruotata"
+  "pgProposedShort": "La pagina {0} sembra ruotata",
+  "errCode_not_copyable": "Le pagine non si possono copiare in un nuovo documento: e-mail e file Office non hanno pagine, e un PDF protetto può non consentirlo.",
+  "errCode_pdf_locked": "Il PDF è protetto da password: aprilo prima una volta con la sua password."
 }
