@@ -121,10 +121,8 @@ def detail(d: m.Document) -> s.DocumentDetail:
     from . import fields
     session = object_session(d)
     base = summary(d).model_dump()
-    if session is not None:
-        from .commands import CURRENT
-        who = CURRENT.get()  # the reader: titles of linked documents only when they may read them
-        base["custom_fields"] = fields.custom_of(who if who is not None and who.session is session else Context(session=session), d)
+    if session is not None:  # the reader: titles of linked documents only when they may read them
+        base["custom_fields"] = fields.custom_of(fields.reader_for(session), d)
     files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
                        derived=_derived_out(f, object_session(d)),

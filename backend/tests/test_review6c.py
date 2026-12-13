@@ -288,3 +288,26 @@ def test_7_qr_labels_of_ranges(client):
     assert (f["asn"], f["asn_label"]) == (12, "F-00012")
     g = upload(client, "g.pdf", _labelled_in("F", "-", 42, "Noch ein Firmenbrief"))  # taken within its range
     assert g["asn"] is None and g["suggestions"]["asn"]["conflict"] == "asn_taken" and g["suggestions"]["asn"]["label"] == "F-00042"
+
+
+# --- 6: the title of a linked document only for a reader who may read it, on every route ---------------------------------
+
+def test_6_link_title_on_routes_that_are_not_commands(client, people):
+    from test_groups import login
+    login(client, "me")
+    firm = client.post(f"{API}/entities", json={"name": "Firma"}).json()
+    for who in ("bob", "anna"):
+        client.post(f"{API}/spaces/{firm['id']}/members", json={"user_id": people[who], "access": "write"})
+    assert client.post(f"{API}/fields", json={"name": "Bezug", "type": "document", "space_id": firm["id"]}).status_code == 200
+    login(client, "anna")
+    private = upload(client, "privat.pdf", scan_pdf(1, "Privat"))
+    client.patch(f"{API}/documents/{private['id']}", json={"title": "Annas Kuendigung geheim"})
+    r = client.post(f"{API}/documents/upload", files=[("files", ("firma.pdf", scan_pdf(1, "Firmenbrief"), "application/pdf"))],
+                    data={"space_id": firm["id"]})
+    shared = r.json()["added"][0]
+    assert client.post(f"{API}/documents/{shared['id']}/fields", json={"values": {"Bezug": private["id"]}}).status_code == 200
+    assert client.get(f"{API}/documents/{shared['id']}").json()["custom_fields"][0]["link_title"] == "Annas Kuendigung geheim"
+    login(client, "bob")
+    assert client.get(f"{API}/documents/{shared['id']}").json()["custom_fields"][0]["link_title"] is None
+    r = client.post(f"{API}/documents/{shared['id']}/versions", files={"file": ("firma2.pdf", scan_pdf(1, "Firmenbrief zwei"), "application/pdf")})
+    assert r.status_code == 200 and "Annas" not in r.text

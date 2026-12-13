@@ -252,6 +252,18 @@ def _defs_of_space(session, space_id: str | None) -> list[FieldDef]:
     return list(session.scalars(select(FieldDef).where(FieldDef.space_id == space_id).order_by(FieldDef.position, FieldDef.name)))
 
 
+def reader_for(session) -> Context:
+    """Who reads the answer being built, bound to `session`: the caller of a REST route (commands.READER, set for every
+    request) or of the running command (CURRENT); a context without a person (an internal job, which reads everything)
+    only when neither is known. Titles of linked documents follow it on every path (review 6c, 6)."""
+    import dataclasses
+    from .commands import CURRENT, READER
+    who = READER.get() or CURRENT.get()
+    if who is None:
+        return Context(session=session)
+    return who if who.session is session else dataclasses.replace(who, session=session)
+
+
 def _link_titles(ctx: Context, ids: set[str]) -> dict[str, str]:
     if not ids:
         return {}
