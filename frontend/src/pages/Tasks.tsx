@@ -18,7 +18,7 @@ import { GiroCode } from './Payment'
 
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : String(v))
 // Commands whose proposal needs a second "yes": they remove something or change access.
-const RISKY = ['document.delete', 'document.trash', 'document.move', 'space.member', 'user.save', 'quarantine.release', 'tag.delete', 'correspondent.delete', 'doc_type.delete', 'workflow.delete', 'space.group', 'group.member', 'group.delete', 'shared_inbox.assign', 'shared_inbox.return', 'scan.settings_save', 'document.retention', 'document.batch', 'document.batch_undo']
+const RISKY = ['document.delete', 'document.trash', 'document.move', 'space.member', 'user.save', 'quarantine.release', 'tag.delete', 'correspondent.delete', 'doc_type.delete', 'workflow.delete', 'space.group', 'group.member', 'group.delete', 'shared_inbox.assign', 'shared_inbox.return', 'scan.settings_save', 'document.retention', 'document.batch', 'document.batch_undo', 'document.send_mail']
 
 /** A sentence for a proposal, in the chosen language; unknown commands are named with their details. */
 function proposalText(p: Proposal, names: Parameters<typeof actionText>[1] = {}): string {
@@ -39,6 +39,10 @@ function proposalText(p: Proposal, names: Parameters<typeof actionText>[1] = {})
     case 'user.save': return t('prop_user', list(x.name ?? x.login), changes)
     case 'quarantine.release': return t('prop_release', p.document_title ?? list(x.filename ?? x.id))
     case 'document.retention': return t('prop_retention', doc, x.destroy_after ? fmtDate(String(x.destroy_after)) : t('propNoDestroyDate'), list(x.reason))
+    case 'document.send_mail': {  // sending outside: the recipients and what goes, plainly
+      const ids = Array.isArray(x.ids) ? x.ids : []
+      return t('prop_send_mail', ids.length === 1 ? doc : t('count', ids.length), list(x.to))
+    }
     default: return t('prop_other', p.command, changes)
   }
 }

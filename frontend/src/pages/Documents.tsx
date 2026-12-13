@@ -8,7 +8,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
-import { BatchBar, BatchDialog } from '../components/Batch'
+import { BatchBar, BatchDialog, MAIL_MAX } from '../components/Batch'
+import { SendMailDialog } from '../components/SendMail'
 import type { BatchKind } from '../lib/batch'
 import { DocTile } from '../components/DocTile'
 import { MergeDialog } from '../components/Pages'
@@ -121,6 +122,7 @@ export function DocumentsPage() {
   const [batch, setBatch] = useState<BatchKind | null>(null)
   const [merging, setMerging] = useState(false)
   const nav = useNavigate()
+  const [mail, setMail] = useState<string[] | null>(null)
   const [exporting, runExport] = useBusy()
   const corr = params.get('correspondent') ?? '', q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
   const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', type = params.get('doc_type') ?? '', all = params.get('all') === '1'
@@ -248,9 +250,11 @@ export function DocumentsPage() {
         {picked > 0 && res && (
           <BatchBar count={picked} total={res.total} allSelected={sel.all} offerAll={offerMatches(sel, order, res.total)} onShown={() => setSel(selectShown(order))}
             onAll={() => setSel(selectMatches(sel))} onClear={() => setSel(NONE)} onAction={setBatch}
-            onMerge={!sel.all && !trash && sel.ids.length >= 2 && sel.ids.length <= 50 ? () => setMerging(true) : undefined} />
+            onMerge={!sel.all && !trash && sel.ids.length >= 2 && sel.ids.length <= 50 ? () => setMerging(true) : undefined}
+            onMail={!trash && (sel.all ? res.total <= order.length : true) && picked <= MAIL_MAX ? () => setMail(sel.all ? [...order] : [...sel.ids]) : null} />
         )}
       </div>
+      {mail && <SendMailDialog ids={mail} onClose={() => setMail(null)} />}
       {batch && <BatchDialog kind={batch} count={picked} target={batchTarget(sel, query())} onClose={() => setBatch(null)} onDone={() => setSel(NONE)} />}
       {merging && res && <MergeDialog docs={sel.ids.map(id => res.items.find(x => x.id === id)).filter((x): x is DocSummary => !!x)} onClose={() => setMerging(false)}
         onDone={d => { setMerging(false); setSel(NONE); toast(t('mgDone', d.title)); nav(`/documents/${d.id}`) }} />}

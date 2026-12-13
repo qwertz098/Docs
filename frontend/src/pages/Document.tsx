@@ -16,6 +16,8 @@ import { DupHint, IncompleteHint, PagesDialog, RotateHint } from '../components/
 import { hasPages } from '../lib/pages'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
+import { Versions } from '../components/Versions'
+import { SendMailDialog } from '../components/SendMail'
 import { DocSpace } from '../components/SpacePicker'
 import { readOnlyIn } from '../lib/space'
 import { changed } from '../lib/events'
@@ -53,6 +55,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]>([])
   const [busy, run] = useBusy()
   const [pagesOpen, setPagesOpen] = useState(false)
+  const [mail, setMail] = useState(false)
   const me = useMe()
   const appOwned = !!d.owner_app && d.owner_app !== 'docs'  // ERP link: another app owns it; read only here, changed in the app
   const readOnly = appOwned || readOnlyIn(me?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
@@ -110,6 +113,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
         <h1>{d.title}</h1>
         {appOwned && <span className="chip" title={t('docAppOwnedHint')}>{t('docAppOwned', d.owner_app!.toUpperCase(), d.external_ref ? `${d.external_ref.kind} ${d.external_ref.id}` : '–')}</span>}
         <div className="row">
+          {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}>✉ {t('smButton')}</button>}
           <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
           {!readOnly && <>
           {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}>{t('fileIt')}</button> : <span className="chip">{t('filed')}</span>}
@@ -189,15 +193,15 @@ function DocumentView({ initial }: { initial: DocDetail }) {
               {Object.entries(d.fields).filter(([k]) => !k.startsWith('_')).map(([k, v]) => <div key={k} className="row small"><span className="lbl">{k}</span><span className="mono">{String(v)}</span></div>)}
             </div>
           )}
-          <div className="card col">
+          <Versions doc={d} readOnly={readOnly} onDone={x => { set(x, true); changed('docs') }} />
+          {d.files.some(f => f.role !== 'main') && <div className="card col">
             <div className="small muted">{t('files')}</div>
             <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
-              {d.files.map(f => (
-                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : f.role === 'derived' || f.derived?.how === 'unlocked' ? t('unlockedCopy') : f.derived ? t('derivedFile') : t('original')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span>
-                  {f.derived && f.derived.how !== 'unlocked' && <div className="small muted">{t(f.derived.how === 'merge' ? 'derivedMerge' : f.derived.how === 'separator' ? 'derivedSeparator' : 'derivedSplit', (f.derived.from?.length ?? 0) + (f.derived.hidden ?? 0))}</div>}</li>
+              {d.files.filter(f => f.role !== 'main').map(f => (
+                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : f.derived && f.derived.how !== 'unlocked' ? t('derivedFile') : t('unlockedCopy')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
               ))}
             </ul>
-          </div>
+          </div>}
           <div className="card col">
             <div className="small muted">{t('text')} {d.text_source ? `· ${t('textSource')}: ${d.text_source}` : ''}</div>
             <div className="textbox">{d.text || t('noText')}</div>
@@ -213,6 +217,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             ))}
           </div>
           <Link to="/documents" className="small">← {t('documents')}</Link>
+          {mail && <SendMailDialog ids={[d.id]} title={d.title} onClose={() => setMail(false)} onDone={() => api.audit(d.id).then(r => setHistory(r.items)).catch(() => undefined)} />}
         </div>
       </div>
       {pagesOpen && <PagesDialog doc={d} onClose={() => setPagesOpen(false)} onChange={x => set(x)} />}

@@ -62,7 +62,8 @@ def detail(d: m.Document) -> s.DocumentDetail:
     base = summary(d).model_dump()
     files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
-                       derived=_derived_out(f, object_session(d)))
+                       derived=_derived_out(f, object_session(d)),
+                       created_by=f.created_by or (d.created_by if f.version == 1 and f.role != "derived" else None))
              for f in d.files if f.role in ("main", "source") or (f.check_detail or {}).get("derived") == "unlocked"]
     from . import duplicates, incomplete
     from .pages import open_proposals

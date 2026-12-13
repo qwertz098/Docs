@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { HelpLink } from '../components/HelpLink'
 import { ErrorBox } from '../components/Load'
+import { api, type Info } from '../api'
 import { http } from '../lib/http'
 import { usePoll } from '../lib/hooks'
 import { toast, toastError } from '../lib/toast'
@@ -59,6 +60,8 @@ export function BackupSettings() {
   const [sets, setSets] = useState<BackupSet[]>([])
   const [busy, setBusy] = useState('')
   const [job, setJob] = useState<Job | null>(null)
+  const [lastUpdate, setLastUpdate] = useState<Info['last_update']>(null)
+  useEffect(() => { api.info().then(x => setLastUpdate(x.last_update ?? null)).catch(() => undefined) }, [])
   const load = async () => {
     const [p, i, b] = await Promise.all([call<Plan>('GET', '/backups/plan'), call<Integrity>('GET', '/integrity'), call<{ items: BackupSet[] }>('GET', '/backups')])
     setPlan(p); setInteg(i); setSets(b.items)
@@ -86,6 +89,9 @@ export function BackupSettings() {
         <button className="btn primary" disabled={!!busy} onClick={() => step('now', () => call('POST', '/backups', { label: '' }), t('backupMade'))}>{busy === 'now' ? '…' : t('backupNow')}</button>
       </div>
       <div className="small muted">{t('backupHint')}</div>
+      {lastUpdate && <div className="small" data-testid="last-update">{lastUpdate.skipped
+        ? t('bkLastUpdateSkipped', lastUpdate.from, lastUpdate.to, fmtDate(lastUpdate.at))
+        : t('bkLastUpdate', lastUpdate.from, lastUpdate.to, fmtDate(lastUpdate.at), lastUpdate.backup ?? '–')}</div>}
 
       <div className="card col" style={{ gap: 12 }}>
         <div className="row"><b className="grow">{t('backupPlan')}</b>

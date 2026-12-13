@@ -63,6 +63,8 @@ class FileOut(BaseModel):
                                                    "separator sheets: {how, from: [{document_id, file_id, sha256, pages}], hidden}) or the "
                                                    "unlocked copy of a password-protected PDF ({how: unlocked}). `from` names only sources "
                                                    "the reader may read; `hidden` counts the others")
+    created_by: str | None = Field(None, description="Who stored this file (a version's author); files from before 2026-12-13: the "
+                                                    "document's creator for version 1, else empty")
 
 
 class DuplicateOut(BaseModel):
@@ -354,6 +356,8 @@ class InfoOut(BaseModel):
     assistant: bool
     keep_capture_metadata: bool
     counts: dict
+    last_update: dict | None = Field(None, description="The last database update: schema versions from/to, when, the backup set made "
+                                                        "before it (or skipped: DOCS_SKIP_PRE_MIGRATION_BACKUP=1); administrators only")
 
 
 class ProposalOut(BaseModel):

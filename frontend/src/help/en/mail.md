@@ -51,7 +51,7 @@ Mailboxes, cloud folders, webhooks, ntfy and imports reach addresses on the inte
 
 Under [Settings › Sources](/settings/sources) every person keeps two lists (administrators can edit everyone's):
 
-- **Own mail addresses** – the addresses you write from (for example `anna@gmx.de`, `anna.schmidt@gmail.com`). Each belongs to one person only. A new one counts only once it is confirmed: Docs sends a link to it (when outgoing mail is set up – open it while signed in), otherwise an administrator confirms it. Your account e-mail is always yours. Until then it shows as *not confirmed yet*; Docs never says whose an address is. They tell Docs who forwards a mail.
+- **Own mail addresses** – the addresses you write from (for example `anna@example.net`, `anna.schmidt@example.org`). Each belongs to one person only. A new one counts only once it is confirmed: Docs sends a link to it (when outgoing mail is set up – open it while signed in), otherwise an administrator confirms it. Your account e-mail is always yours. Until then it shows as *not confirmed yet*; Docs never says whose an address is. They tell Docs who forwards a mail.
 - **Allowed senders** – others whose mail may come in for you, such as `rechnung@stadtwerke.de` or a whole domain as `@stadtwerke.de`. Several people may list the same sender.
 
 ## Shared inbox address

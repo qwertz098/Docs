@@ -177,6 +177,14 @@ button.stack-page img.loading { position: absolute; opacity: 0; }
 html.fixed-screen, html.fixed-screen body { overflow: hidden; overscroll-behavior: none; }
 html.fixed-screen .app { height: 100dvh; }
 html.fixed-screen .main { overflow: hidden; display: flex; flex-direction: column; overscroll-behavior: none; }
+/* Desktop Chrome on a touch screen: a sideways swipe on the Stack went back in the history (to about:blank) although
+   html had overscroll-behavior: none – overscroll-behavior does not stop that gesture, touch-action does. The Stack
+   takes no sideways pan at all (no gestures, buttons only). touch-action only counts up to the next scrolling element
+   (the page picture is one, and buttons have `manipulation`), so it is set on everything in the card; the sheet and
+   the large viewer are dialogs outside it and keep theirs. */
+html.fixed-screen body, html.fixed-screen .main, .stack-card.wide .stack-main { overscroll-behavior-x: none; }
+section.stack-page, .stack-card.wide, .stack-card.wide * { touch-action: pan-y pinch-zoom; }
+.stack-card.narrow * { touch-action: none; }
 html.fixed-screen .toasts { top: 70px; bottom: auto; }  /* messages never cover the stack's buttons */
 .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .fact { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: none; text-align: left; position: relative; min-width: 0; }

@@ -40,10 +40,11 @@ def strip_jpeg_metadata(data: bytes) -> bytes:
 
 
 def _store_file(session, doc: m.Document, data: bytes, filename: str, ctype: str, role: str, version: int,
-                check: filecheck.CheckResult | None) -> m.StoredFile:
+                check: filecheck.CheckResult | None, actor: str | None = None) -> m.StoredFile:
     f = m.StoredFile(id=str(uuid.uuid4()), document_id=doc.id, role=role, version=version, filename=filename, content_type=ctype,
                      size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), storage_key="",
-                     check_result=check.status if check else "internal", check_detail=check.as_dict() if check else None)
+                     check_result=check.status if check else "internal", check_detail=check.as_dict() if check else None,
+                     created_by=actor[:120] if actor else None)
     f.storage_key = f"v/{f.id}" if role != "derived" else f"r/{f.id}"
     storage.put(f.storage_key, data)
     session.add(f)
@@ -179,9 +180,9 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
                      status="filed" if owner_app != "docs" else "inbox")
     session.add(doc)
     session.flush()
-    _store_file(session, doc, data, filename, ctype, "main", 1, res)
+    _store_file(session, doc, data, filename, ctype, "main", 1, res, actor)
     for name, sctype2, sdata, sres in checked:
-        _store_file(session, doc, sdata, name, sctype2, "source", 1, sres)
+        _store_file(session, doc, sdata, name, sctype2, "source", 1, sres, actor)
     from . import sandbox
     thumb = sandbox.thumbnail(data, ctype)
     if thumb:
@@ -256,7 +257,7 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
     if dup:
         raise CommandError(f"„{filename}“ is already stored (document {dup}).", 409, code="duplicate", document_id=dup)
     version = max((f.version for f in doc.files if f.role == "main"), default=0) + 1
-    f = _store_file(session, doc, data, filename, ctype, "main", version, res)
+    f = _store_file(session, doc, data, filename, ctype, "main", version, res, actor)
     from . import sandbox
     # Derived files belong to the version they were made from: the preview and the unlocked copy of a password-protected
     # PDF (pdflock.py) go; a preview of the new version is made, a new locked PDF waits for its password like an upload.

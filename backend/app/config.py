@@ -69,4 +69,39 @@ class Settings:
         return self.database_url.startswith("sqlite")
 
 
+# --- old names (safe updates, updates.py) ----------------------------------------------------------------------------
+# Collected from the Git history and the README up to 0.1.0 (2026-12-13): no variable was renamed so far, four were
+# retired. A rename from now on goes into RENAMED (old name → new name): the old one keeps working with a warning.
+RENAMED: dict[str, str] = {}
+RETIRED: dict[str, str] = {
+    "DOCS_REMIND_DAYS": "invoice reminders are the workflow \"Erinnern vor Fälligkeit\" since 2026-12-11: change its days in "
+                        "Settings › Workflows",
+    "DOCS_REQUIRE_2FA": "Docs has no second factor of its own since 2026-12-11: require one in the sign-in service in front "
+                        "(Authelia, DOCS_AUTH=proxy), see README › Sign-in",
+    "DOCS_PAIN_XSD_DIR": "transfer files left Docs with contracts and accounts on 2026-12-12 (they belong to the ERP)",
+    "DOCS_IMAGE_SUFFIX": "the agent runs in its own container since 2026-12-11: start Compose with the profile `agent`",
+}
+
+
+def legacy_env(environ=None) -> list[str]:
+    """Warnings about old variable names; a renamed one is copied to its new name when that is not set (called once
+    below, before the settings are read: os.environ is where every part of Docs reads its variables)."""
+    env = os.environ if environ is None else environ
+    out = []
+    for old, new in RENAMED.items():
+        if env.get(old, "").strip() == "":
+            continue
+        if env.get(new, "").strip():
+            out.append(f"{old} is the old name of {new}; both are set, {old} is ignored. Remove {old} from .env.")
+        else:
+            env[new] = env[old]
+            out.append(f"{old} is the old name of {new}; it still works, but rename it in .env.")
+    for old, why in RETIRED.items():
+        if env.get(old, "").strip():
+            out.append(f"{old} is no longer read: {why}. Remove it from .env.")
+    return out
+
+
+# Read before the settings, so a renamed variable's old name reaches its new one; logged at startup (main.create_app).
+ENV_WARNINGS = legacy_env()
 settings = Settings()

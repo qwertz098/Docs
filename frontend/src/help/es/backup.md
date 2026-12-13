@@ -48,3 +48,7 @@ Además de los documentos, un conjunto contiene lo que Docs aprendió ([Ajustes 
 ## Contratos y cuentas retirados
 
 Los contratos y las cuentas han salido de Docs (corresponden al ERP). En el primer arranque tras esa actualización, Docs escribió todos los contratos, valores, cuentas, apuntes, vínculos de pago y ficheros de transferencia en `removed-contracts-accounts-<fecha>.json` en su carpeta de datos y los quitó de la base de datos; los ficheros de extractos siguieron siendo documentos. Cada copia de seguridad creada desde entonces lleva ese fichero en `removed/`, para que MiniERP u otro programa pueda hacerse cargo de los datos. Una restauración vuelve a poner el fichero en la carpeta de datos, para que las copias siguientes lo sigan llevando; una copia anterior a la actualización no importa sus contratos y cuentas, sino que escribe sus filas en un fichero así y lo indica.
+
+## Actualizaciones
+
+Antes de que una actualización cambie la base de datos, Docs crea por sí mismo una copia de seguridad (`…_before-update-<de>-to-<a>`); una instalación nueva y vacía no la necesita. Si esa copia falla – disco lleno, una carpeta en la que Docs no puede escribir –, Docs no arranca y explica el motivo en su registro; un administrador libera espacio o repara la carpeta (o, solo con una copia propia, arranca una vez con `DOCS_SKIP_PRE_MIGRATION_BACKUP=1`). Esta página muestra la última actualización y su copia. Los nombres antiguos de ajustes en `.env` siguen valiendo con un aviso en el registro. Tras una actualización, cada persona ve una vez las **Novedades**.

@@ -85,7 +85,8 @@ def collect(session) -> dict:
             "created_at": d.created_at.isoformat(), "deleted_at": d.deleted_at.isoformat() if d.deleted_at else None,
             "tags": [{"name": t.name, "group": t.group, "kind": t.kind, "source": src.get(t.id)} for t in d.tags],
             "files": [{"id": f.id, "role": f.role, "version": f.version, "filename": f.filename, "content_type": f.content_type,
-                       "size_bytes": f.size_bytes, "sha256": f.sha256, "storage_key": f.storage_key, "created_at": f.created_at.isoformat()}
+                       "size_bytes": f.size_bytes, "sha256": f.sha256, "storage_key": f.storage_key, "created_at": f.created_at.isoformat(),
+                       "created_by": f.created_by}
                       for f in d.files if f.role in ("main", "source")]})
     return {"format": FORMAT, "docs_version": __version__, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "users": users, "spaces": spaces, "memberships": members, "groups": groups, "tags": tags, "views": views, "documents": docs,
@@ -175,7 +176,7 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(content)
             f["backup_path"] = "files/" + candidate
-        main = next((f for f in d["files"] if f["role"] == "main"), None)
+        main = max((f for f in d["files"] if f["role"] == "main"), key=lambda f: f["version"], default=None)  # the current version
         rows.append({"title": d["title"], "space": spaces.get(d["space_id"], ""), "date": d["doc_date"] or "", "correspondent": d["correspondent"] or "",
                      "type": d["doc_type"] or "", "amount": d["amount"] if d["amount"] is not None else "", "currency": d["currency"] or "",
                      "due": d["due_date"] or "",
@@ -430,8 +431,9 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
     "text": "extracted or recognised text|null", "text_source": "textlayer|ocr|ai_ocr|mixed|docx|office|mail|text|external|none",
     "source": "upload|capture|mail|import|api", "created_by": "login", "created_at": "ISO 8601", "deleted_at": "ISO 8601|null",
     "tags": [{"name": "Auto", "group": "Bereich", "kind": "label", "source": "user|ai|rule|erp|mail"}],
-    "files": [{"id": "uuid", "role": "main|source", "version": 1, "filename": "original name", "content_type": "application/pdf",
+    "files": [{"id": "uuid", "role": "main|source (several main files: the versions, the highest version is the current one)", "version": 1, "filename": "original name", "content_type": "application/pdf",
                "size_bytes": 12345, "sha256": "hex", "storage_key": "v/<file id>", "created_at": "ISO 8601",
+               "created_by": "login|null (who stored this version)",
                "backup_path": "files/P1/2026/2026-12-03_HDI Beitragsrechnung Kfz.pdf"}]
   }]
 }
@@ -489,8 +491,8 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 Left out on purpose: `auth_session` (sign-ins and agent tokens), `login_throttle`, `proxy_seen` (sessions of a sign-in
 service), `schema_migration` (the restoring installation keeps its own), `stored_file` (the originals are in
 `documents[].files`, derived files are made again), `chunk` (embeddings, made again), and the settings
-`intake_codes`, `calendar:*` (tokens) and `import_job` (running state); secret mail-in addresses are removed from
-`inbox`.
+`intake_codes`, `calendar:*` (tokens), `import_job` (running state) and `versions`, `last_update`, `whats_new:*` (this
+installation's updates and who saw their notes); secret mail-in addresses are removed from `inbox`.
 
 ## Restore
 

@@ -2,7 +2,7 @@
 
 Los flujos de trabajo son una caja de herramientas: **cuando** ocurre algo **y** se cumplen las condiciones, **entonces** se ejecutan acciones. Configúralos en [Ajustes › Flujos de trabajo](/settings/workflows). Con varias personas, los administradores cambian los flujos compartidos.
 
-- **Desencadenantes:** llega un documento, se archiva, se pone una etiqueta, se acerca una fecha, un ritmo (a diario, semanalmente, mensualmente), un botón.
+- **Desencadenantes:** llega un documento, se archiva, se pone una etiqueta, se acerca una fecha, un ritmo (a diario, semanalmente, mensualmente), un botón, un **valor cambia** (a elegir: etiquetas, tipo, remitente, importe, una fecha, un campo propio…; guardar los mismos valores no es un cambio, y el propio cambio de un flujo nunca lo vuelve a iniciar).
 - **Acciones:** añadir o quitar etiquetas, rellenar un campo (por ejemplo today, today+14, la sugerencia), recordar (con un campo **Para**: personas, un espacio, un grupo o el espacio del documento, ver [Recordatorios](/help/reminders)), escribir en el registro.
 - Los **botones** (por ejemplo «Pagado») aparecen en cada documento al que se ajustan sus condiciones, también como enlace en los recordatorios.
 - Plantillas de serie: *Detectar factura, Recordar antes del vencimiento, Pagado*; desactivadas *Documentos sin procesar* y *Destruir papel*.

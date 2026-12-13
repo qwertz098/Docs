@@ -18,7 +18,9 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | Tool | Kind | Limits | What |
 |---|---|---|---|
 | `me` | read | – | The asking person and the spaces they may read or write |
-| `system_info` | read | – | Version, database, text recognition, chat, counts (stack, tasks, trash) |
+| `system_info` | read | – | Version, database, text recognition, chat, counts (stack, tasks, trash); administrators: `last_update` (schema versions, the backup set made before the update) |
+| `system_whats_new` | read | – | What changed since the version the person last saw: per version keys of short texts (`wn_<key>` in the app's languages); `show` once after an update |
+| `system_whats_new_seen` | write | – | Dismiss "What's new" for the person until the next update (leave this to the person) |
 | `region_get` | read | – | Country of the installation and its tax year (used by the tax views) |
 | `group_list` | read | – | Groups; administrators also see members and spaces (others: names, to share their own spaces) |
 | `reminder_targets` | read | – | Whom I can remind: people, spaces (everyone who may read, or only writers) and groups |
@@ -54,12 +56,13 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_file` | write | – | Take a document off the unsorted stack (mark as filed) |
 | `document_unfile` | write | – | Put a document back on the unsorted stack |
 | `document_upload` | write | – | Store a file (base64) as a new document on the unsorted stack (`owner_app`/`external_ref`: only an app's service token) |
-| `document_add_version` | write | – | A new version of a document's file (base64); older versions stay; 409 `duplicate` if the file is already there |
+| `document_add_version` | write | – | A new version of a document's file (base64); older versions stay; 409 `duplicate` if the file is already there; an app's document: 409 `app_owned`. `document_get` lists every version in `files` (role `main`, `version`, `created_at`, `created_by`; the highest is current) |
 | `document_bind` | write | – | An app confirms its document after its own commit (service token only; agents and persons: 403 `app_only`) |
 | `file_inspect` | read | – | Check and read a file without storing anything: `ops` `check`, `text`, `read`, `einvoice` |
 | `document_assign_asn` | write | – | Keep the paper: give the document the next free ASN (or a given one) and its place |
 | `document_buttons` | read | – | Button workflows that apply to a document (e.g. Paid) |
 | `document_press` | write | – | Press a button workflow on a document |
+| `document_send_mail` | propose | – | Send documents (`ids`, at most 50) by mail to addresses the person gave (`to`, at most 5): the originals, optionally `unlocked` copies and the `text`; a person confirms address and documents. 409 `no_smtp`, 413 `mail_too_large`, 429 `rate_limited`. Never on your own initiative |
 | `document_delete` | propose | – | Move a document to the trash |
 | `document_restore` | write | – | Restore a document from the trash |
 | `document_move` | propose | – | Move a document to another space (needs write access to both; agents: proposal only) |
@@ -176,7 +179,7 @@ undo, one proposal for an agent's batch that deletes or moves, and it teaches Do
 
 | Tool | Kind | Limits | What |
 |---|---|---|---|
-| `workflow_list` | read | – | Workflows (trigger, conditions, actions) |
+| `workflow_list` | read | – | Workflows (trigger, conditions, actions); triggers `added`, `filed`, `tagged`, `changed` (`fields`: the values whose real change starts it, e.g. `tag`, `doc_type`, `correspondent`, `fields.<name>`), `date`, `schedule`, `button` |
 | `workflow_save` | propose | – | Create or change a workflow |
 | `workflow_delete` | propose | – | Delete a workflow |
 | `workflow_apply_existing` | write | – | Apply a workflow to the documents already there that meet its conditions: `dry_run`, then `preview_id`; undo with `document_batch_undo`; notify steps only set their task tag |

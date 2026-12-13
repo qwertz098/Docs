@@ -174,11 +174,16 @@ function BatchSteps({ title, params, action, preview, run, names, hint, danger, 
   )
 }
 
+/** The most documents one "send by mail" takes (document.send_mail). */
+export const MAIL_MAX = 50
+
 /** The bar under a selection: how many, "select all N matches", and the actions. */
-export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, onClear, onAction, onMerge }: {
+export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, onClear, onAction, onMerge, onMail }: {
   count: number; offerAll: boolean; total: number; allSelected: boolean; onShown: () => void; onAll: () => void; onClear: () => void; onAction: (k: BatchKind) => void
   /** Merge the ticked documents into a new one (only for a few ticked ones, not "all matches"). */
   onMerge?: () => void
+  /** "Send by mail" for the selection (null: too many for one mail, at most MAIL_MAX). */
+  onMail?: (() => void) | null
 }) {
   return (
     <div className="batch-bar" role="toolbar" aria-label={t('btBar')}>
@@ -192,6 +197,7 @@ export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, 
       <div className="row batch-actions">
         {BATCH_KINDS.map(k => <button key={k} type="button" className={`btn sm ${k === 'delete' ? 'danger' : ''}`} onClick={() => onAction(k)}>{label(k)}</button>)}
         {onMerge && <button type="button" className="btn sm" onClick={onMerge} title={t('mgHint')}>⧉ {t('mgMerge')}</button>}
+        {onMail !== undefined && <button type="button" className="btn sm" disabled={!onMail} title={onMail ? t('smHint') : t('smTooMany', MAIL_MAX)} onClick={() => onMail?.()}>✉ {t('smButton')}</button>}
       </div>
     </div>
   )

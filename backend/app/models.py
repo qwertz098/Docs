@@ -133,6 +133,7 @@ class StoredFile(Base):
     check_detail: Mapped[dict | None] = mapped_column(JSON)
     pages: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_by: Mapped[str | None] = mapped_column(String(120))  # who stored it (a version's "who"); older rows: the document's
     document: Mapped[Document] = relationship(back_populates="files")
 
 

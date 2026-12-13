@@ -69,7 +69,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   the screen needs), the server call runs behind it with Undo in the message and puts the document back if it fails;
   a double tap decides once; the buttons never move. On the phone the stack is a fixed screen that never scrolls or
   bounces (also in landscape and as installed app with safe areas): the page, one line of values, one line of tags,
-  the buttons; everything else in a sheet. A short hint on first use.
+  the buttons; everything else in a sheet. A short hint on first use. In desktop Chrome on a touch screen a sideways
+  swipe on the Stack no longer goes back in the browser history (the Stack takes no sideways pan).
 - **Tags, the same everywhere:** a tag's name does nothing when tapped; × (44 px on touch screens) removes it with
   Undo, the field or "+ Tag" adds one; long names end in "…" instead of wrapping out of the chip.
 - **Phone:** content and the batch bar stay clear of the scan button in the bottom bar, messages never cover the
@@ -161,6 +162,21 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - **PDFs with a password** are stored as they came; a person enters the password once (`document.unlock`, people
   only) and Docs keeps a machine-made unlocked copy for text, pages and payment codes. The original stays bit for bit;
   the password is stored and logged nowhere and wrong ones slow down.
+- **File versions on the document page** (owner, 2026-12-13: „und alles Offene dann auch noch umsetzen."): every
+  version of the file with date, size, short SHA-256 and who stored it (`created_by` on each file), each to open and
+  download, the current one marked; "New version" stores another one on the person's own documents (an app's: 409
+  `app_owned`). A backup set restored without the database copy now brings back the whole version chain (before, only
+  the first version came back), and `index.csv`/`index.html` point to the current version.
+- **Send by mail, by hand** (`document.send_mail`): one document or a selection of the list (up to 50) to addresses
+  the person types, the originals and optionally the unlocked copy and the read text, over the installation's SMTP
+  server; limits `DOCS_SEND_MAIL_MAX_MB` (413 `mail_too_large`) and `DOCS_SEND_MAIL_PER_HOUR` (429 `rate_limited`);
+  each document's history names the recipients and checksums, never the content. Never automatic – no workflow
+  action sends documents; an AI agent's call becomes a proposal a person confirms.
+- **Workflow trigger "changed":** runs when chosen values of a document really change (tags, type, correspondent,
+  dates, amount, title, status, note, own fields `fields.<name>`), not on every save; a workflow's own change never
+  starts it again, each workflow runs at most once per document per command, changes of changes are followed three
+  rounds deep; in a batch and `workflow.apply_existing` its notify steps only set their task tag, and undoing a batch
+  starts nothing.
 
 ### Objects, paying and bank files
 
@@ -367,6 +383,14 @@ Six reviews of the prototype were worked through before the release; in short:
 - Schema versions: an own migration table (`schema_migration`) with the baseline of 0.1.0; later changes come as
   numbered steps (step 2: contracts and accounts exported and dropped); a database newer than the program is refused.
   New tables, nullable columns and indexes on existing tables are added at every start.
+- **Safe updates** (Paperless comparison no. 9): before the numbered steps run on a database with data, a backup set
+  `<date>_before-update-<from>-to-<to>` is made with the normal backup (not for a new, empty database); if it fails
+  Docs does not start and says why, `DOCS_SKIP_PRE_MIGRATION_BACKUP=1` skips it. The last update is shown in
+  Settings › Backup and `system.info`. Old environment variable names keep working with a warning (none renamed so
+  far); retired ones (`DOCS_REMIND_DAYS`, `DOCS_REQUIRE_2FA`, `DOCS_PAIN_XSD_DIR`, `DOCS_IMAGE_SUFFIX`) are named at
+  startup with what replaced them. "What's new" once per person after an update (`system.whats_new`, short texts per
+  CHANGELOG section in seven languages).
+- Example addresses in the help and the mail-in form use `example.net`/`example.org` instead of real mail providers.
 - Backup: readable backup sets (index.html, CSV, JSON, originals, checksums, `SPEC.md`), scheduled full or
   differential and rolling, to a folder, WebDAV or any rclone remote; integrity check of every original before each
   backup; restore in the app or completely from the command line. `data/<table>.json` holds every table with user
@@ -380,8 +404,11 @@ Six reviews of the prototype were worked through before the release; in short:
 
 - Backend tests (pytest) on SQLite and PostgreSQL, ruff, mypy; web unit tests (vitest), oxlint; end-to-end checks
   (Playwright) of Android sharing, objects and bank files, the fourth review's fixes, batch editing, the phone by
-  touch, mails, locked PDFs and letter dates, and pages (turn with the orientation detection, split, merge, possible
-  duplicates, separator sheet; desktop, Pixel 7 and 390 px); desktop unit tests (cargo). A learning test suite (marker `learning`, part of every
+  touch, mails, locked PDFs and letter dates, pages (turn with the orientation detection, split, merge, possible
+  duplicates, separator sheet; desktop, Pixel 7 and 390 px), and of updates, versions, sending by mail, the "changed"
+  trigger and the Stack under a sideways touch swipe in desktop Chrome; desktop unit tests (cargo). An update test
+  (marker `upgrade`) fills a database at the schema of 0.1.0 (`tests/data/schema-0.1.0-*.sql`, made from that
+  version's code) and updates it on SQLite and PostgreSQL. A learning test suite (marker `learning`, part of every
   run) measures on a synthetic corpus how suggestions, shared-inbox recipients, cost categories and mail markers
   learn, and prints an accuracy table. The backend is split by area with one command registry behind REST and MCP.
 - **Everything over API and MCP** (owner, 2026-12-12: „Alles immer über api und mcp.“): every function is a command

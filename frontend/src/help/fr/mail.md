@@ -51,7 +51,7 @@ Les boîtes mail, dossiers cloud, webhooks, ntfy et imports joignent les adresse
 
 Dans [Paramètres › Sources](/settings/sources), chaque personne tient deux listes (les administrateurs peuvent modifier celles de tous) :
 
-- **Adresses mail personnelles** – les adresses depuis lesquelles vous écrivez (par exemple `anna@gmx.de`, `anna.schmidt@gmail.com`). Chacune n'appartient qu'à une personne. Une nouvelle adresse ne compte qu'une fois confirmée : Docs y envoie un lien (si l'envoi de mails est configuré – à ouvrir en étant connecté), sinon un administrateur la confirme. L'adresse mail de votre compte est toujours la vôtre. D'ici là, elle apparaît comme *pas encore confirmée* ; Docs ne dit jamais à qui appartient une adresse. Elles indiquent à Docs qui transfère un mail.
+- **Adresses mail personnelles** – les adresses depuis lesquelles vous écrivez (par exemple `anna@example.net`, `anna.schmidt@example.org`). Chacune n'appartient qu'à une personne. Une nouvelle adresse ne compte qu'une fois confirmée : Docs y envoie un lien (si l'envoi de mails est configuré – à ouvrir en étant connecté), sinon un administrateur la confirme. L'adresse mail de votre compte est toujours la vôtre. D'ici là, elle apparaît comme *pas encore confirmée* ; Docs ne dit jamais à qui appartient une adresse. Elles indiquent à Docs qui transfère un mail.
 - **Expéditeurs autorisés** – d'autres dont les mails peuvent arriver pour vous, comme `rechnung@stadtwerke.de` ou un domaine entier `@stadtwerke.de`. Plusieurs personnes peuvent indiquer le même expéditeur.
 
 ## Adresse de la boîte commune
