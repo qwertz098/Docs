@@ -16,7 +16,7 @@ export function WhatsNewDialog() {
       <div className="col" style={{ gap: 10, maxWidth: 560 }} data-testid="whats-new">
         <h2 id="wn-title" style={{ margin: 0 }}>{t('wnTitle', data.version)}</h2>
         {data.entries.map(e => (
-          <div key={e.version} className="col" style={{ gap: 4 }}>
+          <div key={e.version} className="col" style={{ gap: 4, maxHeight: '60dvh', overflowY: 'auto' }}>
             {data.entries.length > 1 && <b className="small">{e.version}</b>}
             <ul style={{ margin: 0, paddingLeft: 20 }}>{e.keys.map(k => { const text = tMaybe(`wn_${k}`); return text ? <li key={k}>{text}</li> : null })}</ul>
           </div>

@@ -1464,5 +1464,14 @@
   "prop_incomplete": "Spostare la scansione incompleta {0} nel cestino e riportarne i valori sul documento completo",
   "propDecideOnDoc": "Decidilo sul documento:",
   "pdfStoredOpened": "{0, plural, =0 {Nessun PDF bloccato già archiviato dello spazio aperto con essa} one {Aperto # documento archiviato dello spazio} other {Aperti # documenti archiviati dello spazio}}",
-  "pdfStoredPending": "{0, plural, one {Finora aperto # documento archiviato dello spazio} other {Finora aperti # documenti archiviati dello spazio}}; gli altri vengono provati in background"
+  "pdfStoredPending": "{0, plural, one {Finora aperto # documento archiviato dello spazio} other {Finora aperti # documenti archiviati dello spazio}}; gli altri vengono provati in background",
+  "wn_pages": "Pagine: ruotare una pagina per la visualizzazione (proposto anche dal rilevamento dell’orientamento), dividere un documento o unirne diversi in uno nuovo – l’originale non cambia mai.",
+  "wn_duplicates": "Possibili duplicati: una seconda scansione della stessa lettera dice «Sembra …»; decidi tu – Docs non elimina mai nulla da solo.",
+  "wn_incomplete": "Scansioni incomplete: un fascicolo riscansionato con il foglio mancante viene riconosciuto; i valori vengono riportati e quella incompleta va nel cestino, con Annulla.",
+  "wn_mail_groups": "Mail: per impostazione solo gli allegati, #mail nell’oggetto conserva anche la mail; una mail e i suoi allegati si mostrano a vicenda, le mail inoltrate mantengono il mittente originale.",
+  "wn_pdf_passwords": "PDF bloccati: la copia sbloccata è nei backup e una password può essere memorizzata (cifrata) per un documento o uno spazio – i PDF nuovi e archiviati si aprono da soli.",
+  "wn_fields": "Campi personalizzati per spazio: testo, numero, importo con valuta, data, sì/no, scelta, indirizzo web o collegamento a un documento – ricercabili, filtrabili, anche in blocco e nei workflow.",
+  "wn_filters": "Più filtri nell’elenco: date da/a, intervallo di importi, etichette tutte/una/nessuna, più corrispondenti e tipi, condizioni sui campi personalizzati e ordinamento per un campo.",
+  "wn_asn_ranges": "Intervalli di numeri ASN: oltre a quello predefinito, uno per spazio o scatola con il proprio prefisso (F-00012) – nessun numero viene mai dato due volte.",
+  "wn_search": "Ricerca più veloce per grandi archivi: prima i risultati migliori, evidenziati nell’elenco e nel testo del documento, «Risultato successivo»; testo completo su PostgreSQL fatto bene."
 }

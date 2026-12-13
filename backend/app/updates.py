@@ -103,7 +103,8 @@ def last_update(session) -> dict | None:
 # One entry per CHANGELOG section (`## X.Y.Z`): short texts, in the app's languages under `wn_<key>` (test_updates.py
 # checks CHANGELOG, this table and the seven locales against each other).
 WHATS_NEW: dict[str, list[str]] = {
-    "0.1.0": ["recognition", "versions", "send_mail", "changed", "updates"],
+    "0.1.0": ["recognition", "pages", "duplicates", "incomplete", "mail_groups", "pdf_passwords", "versions", "send_mail", "changed",
+              "fields", "filters", "asn_ranges", "search", "updates"],
 }
 
 

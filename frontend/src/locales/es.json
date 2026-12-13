@@ -1464,5 +1464,14 @@
   "prop_incomplete": "Mover el escaneo incompleto {0} a la papelera y pasar sus valores al documento completo",
   "propDecideOnDoc": "Decídelo en el documento:",
   "pdfStoredOpened": "{0, plural, =0 {Ningún PDF bloqueado ya guardado del espacio abierto con ella} one {Abierto # documento guardado del espacio} other {Abiertos # documentos guardados del espacio}}",
-  "pdfStoredPending": "{0, plural, one {Hasta ahora abierto # documento guardado del espacio} other {Hasta ahora abiertos # documentos guardados del espacio}}; los demás se prueban en segundo plano"
+  "pdfStoredPending": "{0, plural, one {Hasta ahora abierto # documento guardado del espacio} other {Hasta ahora abiertos # documentos guardados del espacio}}; los demás se prueban en segundo plano",
+  "wn_pages": "Páginas: girar una página para mostrarla (también lo propone la detección de orientación), dividir un documento o unir varios en uno nuevo: el original nunca cambia.",
+  "wn_duplicates": "Posibles duplicados: un segundo escaneo de la misma carta dice «Se parece a …»; tú decides: Docs nunca borra nada por sí mismo.",
+  "wn_incomplete": "Escaneos incompletos: se reconoce un lote escaneado de nuevo con la hoja que faltaba; los valores se trasladan y el incompleto va a la papelera, con Deshacer.",
+  "wn_mail_groups": "Correo: por defecto solo los adjuntos, #mail en el asunto guarda también el correo; un correo y sus adjuntos se muestran entre sí, los reenviados conservan su remitente original.",
+  "wn_pdf_passwords": "PDF bloqueados: la copia desbloqueada está en las copias de seguridad y una contraseña puede recordarse (cifrada) para un documento o un espacio: los PDF nuevos y guardados se abren solos.",
+  "wn_fields": "Campos propios por espacio: texto, número, importe con moneda, fecha, sí/no, opción, dirección web o enlace a otro documento: se pueden buscar y filtrar, también en lotes y flujos.",
+  "wn_filters": "Más filtros en la lista: fechas desde/hasta, rango de importes, etiquetas todas/alguna/ninguna, varios remitentes y tipos, condiciones sobre campos propios y orden por un campo.",
+  "wn_asn_ranges": "Rangos de números ASN: además del predeterminado, uno por espacio o caja con su propio prefijo (F-00012); nunca se da un número dos veces.",
+  "wn_search": "Búsqueda más rápida para colecciones grandes: primero los mejores resultados, marcados en la lista y en el texto del documento, «Siguiente resultado»; texto completo en PostgreSQL bien hecho."
 }

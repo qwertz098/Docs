@@ -1464,5 +1464,14 @@
   "prop_incomplete": "Den unvollständigen Scan {0} in den Papierkorb legen und das Eingetragene ins vollständige Dokument übernehmen",
   "propDecideOnDoc": "Am Dokument entscheiden:",
   "pdfStoredOpened": "{0, plural, =0 {Kein gespeichertes gesperrtes PDF des Bereichs damit geöffnet} one {# gespeichertes Dokument des Bereichs geöffnet} other {# gespeicherte Dokumente des Bereichs geöffnet}}",
-  "pdfStoredPending": "{0, plural, one {Bisher # gespeichertes Dokument des Bereichs geöffnet} other {Bisher # gespeicherte Dokumente des Bereichs geöffnet}}; die übrigen werden im Hintergrund versucht"
+  "pdfStoredPending": "{0, plural, one {Bisher # gespeichertes Dokument des Bereichs geöffnet} other {Bisher # gespeicherte Dokumente des Bereichs geöffnet}}; die übrigen werden im Hintergrund versucht",
+  "wn_pages": "Seiten: eine Seite für die Anzeige drehen (auch von der Lageerkennung vorgeschlagen), ein Dokument teilen oder mehrere zu einem neuen zusammenfügen – das Original bleibt unverändert.",
+  "wn_duplicates": "Mögliche Duplikate: ein zweiter Scan desselben Briefs sagt „Sieht aus wie …“; du entscheidest – Docs löscht nie von selbst.",
+  "wn_incomplete": "Unvollständige Scans: ein mit dem fehlenden Blatt neu gescanntes Bündel wird erkannt; das Eingetragene wird übernommen und das unvollständige kommt in den Papierkorb, mit Rückgängig.",
+  "wn_mail_groups": "Mail: standardmäßig nur Anhänge, #mail im Betreff behält auch die Mail; eine Mail und ihre Anhänge zeigen einander, weitergeleitete Mails behalten ihren ursprünglichen Absender.",
+  "wn_pdf_passwords": "Gesperrte PDFs: die entsperrte Kopie ist in der Sicherung, und ein Passwort kann (verschlüsselt) für ein Dokument oder einen Bereich gemerkt werden – neue und gespeicherte PDFs öffnen sich dann von selbst.",
+  "wn_fields": "Eigene Felder je Bereich: Text, Zahl, Betrag mit Währung, Datum, Ja/Nein, Auswahl, Webadresse oder Verweis auf ein Dokument – durchsuchbar, filterbar, auch in Stapeln und Workflows.",
+  "wn_filters": "Mehr Filter in der Liste: Datum von/bis, Betragsbereich, Schlagworte alle/eines/keines, mehrere Absender und Arten, Bedingungen auf eigene Felder und Sortieren nach einem eigenen Feld.",
+  "wn_asn_ranges": "ASN-Nummernkreise: neben dem Standard ein Kreis je Bereich oder Karton mit eigenem Präfix (F-00012) – keine Nummer wird je zweimal vergeben.",
+  "wn_search": "Schnellere Suche für große Bestände: die besten Treffer zuerst, Treffer markiert in der Liste und im Text des Dokuments, „Nächster Treffer“; Volltext auf PostgreSQL richtig gemacht."
 }

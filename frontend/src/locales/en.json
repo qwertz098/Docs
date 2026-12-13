@@ -1464,5 +1464,14 @@
   "prop_incomplete": "Trash the incomplete scan {0} and carry what was set over to the complete document",
   "propDecideOnDoc": "Decide it on the document:",
   "pdfStoredOpened": "{0, plural, =0 {No stored locked PDF of the space opened with it} one {Opened # stored document of the space} other {Opened # stored documents of the space}}",
-  "pdfStoredPending": "{0, plural, one {Opened # stored document of the space so far} other {Opened # stored documents of the space so far}}; the others are tried in the background"
+  "pdfStoredPending": "{0, plural, one {Opened # stored document of the space so far} other {Opened # stored documents of the space so far}}; the others are tried in the background",
+  "wn_pages": "Pages: turn a page for display (also proposed by the orientation detection), split a document or merge several into a new one – the original never changes.",
+  "wn_duplicates": "Possible duplicates: a second scan of the same letter says “Looks like …”; you decide – Docs never deletes one by itself.",
+  "wn_incomplete": "Incomplete scans: a bundle scanned again with the missing sheet is recognised; what was set carries over and the incomplete one goes to the trash, with Undo.",
+  "wn_mail_groups": "Mail: attachments only by default, #mail in the subject keeps the mail too; a mail and its attachments show each other, forwarded mails keep their original sender.",
+  "wn_pdf_passwords": "Locked PDFs: the unlocked copy is kept in backups, and a password can be remembered (encrypted) for a document or a space – new and stored PDFs then open by themselves.",
+  "wn_fields": "Custom fields per space: text, number, amount with currency, date, yes/no, choice, web address or a link to another document – searchable, filterable, also in batches and workflows.",
+  "wn_filters": "More filters in the list: dates from/to, an amount range, tags all/any/none, several correspondents and types, custom field conditions, and sorting by a custom field.",
+  "wn_asn_ranges": "ASN number ranges: besides the default, a range per space or box with its own prefix (F-00012) – no number is ever given twice.",
+  "wn_search": "Faster search for large collections: the best hits first, hits marked in the list and the document's text, “Next hit”; PostgreSQL full text done right."
 }

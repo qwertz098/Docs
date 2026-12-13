@@ -1464,5 +1464,14 @@
   "prop_incomplete": "Mettre le scan incomplet {0} à la corbeille et reporter ses valeurs sur le document complet",
   "propDecideOnDoc": "Décidez-le sur le document :",
   "pdfStoredOpened": "{0, plural, =0 {Aucun PDF verrouillé déjà enregistré de l’espace ouvert avec} one {# document enregistré de l’espace ouvert} other {# documents enregistrés de l’espace ouverts}}",
-  "pdfStoredPending": "{0, plural, one {# document enregistré de l’espace ouvert pour l’instant} other {# documents enregistrés de l’espace ouverts pour l’instant}} ; les autres sont essayés en arrière-plan"
+  "pdfStoredPending": "{0, plural, one {# document enregistré de l’espace ouvert pour l’instant} other {# documents enregistrés de l’espace ouverts pour l’instant}} ; les autres sont essayés en arrière-plan",
+  "wn_pages": "Pages : tourner une page pour l’affichage (aussi proposé par la détection d’orientation), scinder un document ou en fusionner plusieurs en un nouveau – l’original ne change jamais.",
+  "wn_duplicates": "Doublons possibles : un second scan de la même lettre indique « Ressemble à … » ; vous décidez – Docs ne supprime jamais rien de lui-même.",
+  "wn_incomplete": "Numérisations incomplètes : une liasse renumérisée avec la feuille manquante est reconnue ; les valeurs sont reportées et l’incomplète va à la corbeille, avec Annuler.",
+  "wn_mail_groups": "E-mail : seulement les pièces jointes par défaut, #mail dans l’objet garde aussi l’e-mail ; un e-mail et ses pièces jointes se montrent l’un l’autre, les e-mails transférés gardent leur expéditeur d’origine.",
+  "wn_pdf_passwords": "PDF verrouillés : la copie déverrouillée est dans les sauvegardes, et un mot de passe peut être mémorisé (chiffré) pour un document ou un espace – les PDF nouveaux et enregistrés s’ouvrent alors seuls.",
+  "wn_fields": "Champs personnalisés par espace : texte, nombre, montant avec devise, date, oui/non, choix, adresse web ou lien vers un document – cherchables, filtrables, aussi en lot et dans les workflows.",
+  "wn_filters": "Plus de filtres dans la liste : dates de/à, plage de montants, étiquettes toutes/une/aucune, plusieurs correspondants et types, conditions sur les champs personnalisés et tri par un champ.",
+  "wn_asn_ranges": "Plages de numéros ASN : en plus de la plage par défaut, une par espace ou par boîte avec son préfixe (F-00012) – aucun numéro n’est jamais attribué deux fois.",
+  "wn_search": "Recherche plus rapide pour les grands fonds : les meilleurs résultats d’abord, surlignés dans la liste et le texte du document, « Résultat suivant » ; plein texte PostgreSQL bien fait."
 }
