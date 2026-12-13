@@ -89,7 +89,9 @@ def html_to_text(markup: str) -> str:
     except Exception:  # noqa: BLE001  broken markup: what was read so far
         pass
     text = "".join(p.out).replace("\xa0", " ")
-    text = re.sub(r"[ \t\r\f\v]*\n[ \t\r\f\v]*", "\n", re.sub(r"[ \f\v\r]+", " ", text))
+    # blanks around line breaks go line by line: a regex over the whole text was quadratic on a long run of tabs (one per
+    # table cell) without a line break (fable review 6b, 2d: 640 kB of <td> took 21 s)
+    text = "\n".join(line.strip(" \t\r\f\v") for line in re.sub(r"[ \f\v\r]+", " ", text).split("\n"))
     return re.sub(r"\n{3,}", "\n\n", text).strip()[:MAX_BODY]
 
 

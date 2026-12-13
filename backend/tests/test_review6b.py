@@ -395,3 +395,87 @@ def test_8_a_dtd_is_refused_in_utf16_with_and_without_a_byte_order_mark():
     from app import reading
     r = reading.read(buf.getvalue(), "a.xlsx", "")
     assert r["text"] == "" and "DTD" in r["notes"][0]
+
+
+# --- 2: tiny files that asked for gigabytes ----------------------------------------------------------------------------
+
+def test_2a_a_huge_page_is_rendered_within_the_pixel_budget():
+    import resource
+
+    from app import pages, reading
+    from conftest import pdf_with_text
+    pdf = pdf_with_text("Rechnung 1").replace(b"/MediaBox [0 0 612 792]", b"/MediaBox [0 0 14400 14400]")
+    assert len(pdf) < 1000
+
+    def render():
+        vm = next(int(x.split()[1]) * 1024 for x in open("/proc/self/status") if x.startswith("VmSize:"))
+        resource.setrlimit(resource.RLIMIT_AS, (vm + (1 << 30), vm + (1 << 30)))  # 1 GB more: the old bitmap needed 5.4 GB
+        img = reading._pdf_render(pdf, 0, scale=3.0)
+        assert img.width * img.height <= reading.MAX_PIXELS
+        pages.read_codes(pdf, "application/pdf", 1, 3.0)
+        assert reading.thumbnail(pdf, "application/pdf") and reading.page_webp(pdf, "application/pdf", 1, 2400)
+        reading.page_prints(pdf, "application/pdf")
+    _within(30, render)
+
+
+def _cfb_bomb(fat_refs: int, n_fat: int) -> bytes:
+    """A compound file whose DIFAT names sector 0 as a FAT sector `fat_refs` times (n_fat: what the header claims)."""
+    import struct
+
+    from app import cfb
+    hdr = bytearray(4096)
+    hdr[:8] = cfb.SIGNATURE
+    struct.pack_into("<HHHHH", hdr, 0x18, 0x3E, 4, 0xFFFE, 12, 6)
+    per, n_difat = 1023, -(-fat_refs // 1023)
+    struct.pack_into("<IIIIIIII", hdr, 0x2C, n_fat, 0, 0, 4096, cfb.ENDOFCHAIN, 0, 0, n_difat)
+    struct.pack_into("<109I", hdr, 0x4C, *([cfb.FREESECT] * 109))
+    out = bytes(hdr)
+    for i in range(n_difat):
+        out += struct.pack(f"<{per + 1}I", *([0] * per), i + 1 if i + 1 < n_difat else cfb.ENDOFCHAIN)
+    return out
+
+
+def test_2b_a_compound_file_cannot_make_its_fat_larger_than_itself():
+    import pytest
+
+    from app import cfb, reading
+    for n_fat in (0, 10 ** 6, 40):  # no limit, more than the file holds, a sector named twice
+        with pytest.raises(ValueError):
+            cfb.CompoundFile(_cfb_bomb(6000, n_fat))
+    t = time.perf_counter()
+    r = reading.read(_cfb_bomb(128 * 1023, 0), "x.msg", "application/vnd.ms-outlook")
+    assert time.perf_counter() - t < 1 and "cannot be read" in r["notes"][0]
+
+
+def test_2c_office_files_are_read_within_their_budget():
+    import io
+    import zipfile
+
+    from app import officetext, reading
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml", f"<w:document {w}>" + "<w:p/>" * 2_000_000 + "</w:document>")
+    r = reading.read(buf.getvalue(), "a.docx", "")
+    assert r["text"] == "" and "elements" in r["notes"][0]
+    s = ('xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:  # 2,000 sheets on one part of 300,000 rows
+        z.writestr("xl/workbook.xml", f"<workbook {s}><sheets>" + "".join(f'<sheet name="s{i}" r:id="rId1"/>' for i in range(2000))
+                   + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr("xl/worksheets/sheet1.xml", f"<worksheet {s}><sheetData>" + "<row/>" * 300_000
+                   + '<row><c t="inlineStr"><is><t>Ende</t></is></c></row></sheetData></worksheet>')
+    t = time.perf_counter()
+    r = reading.read(buf.getvalue(), "a.xlsx", "")
+    assert time.perf_counter() - t < 3 and r["text"] == "# s0\nEnde" and f"first {officetext.MAX_SHEETS} sheets" in r["notes"][0]
+
+
+def test_2d_html_mail_bodies_are_turned_into_text_in_linear_time():
+    from app import mailtext
+    t = time.perf_counter()
+    assert mailtext.html_to_text("<td>" * 160_000) == ""
+    assert mailtext.html_to_text("<table><tr><td>a</td><td>b</td></tr>\n<tr> <td> c </td></tr></table>") == "a\tb\n\nc"  # as before
+    assert time.perf_counter() - t < 1
