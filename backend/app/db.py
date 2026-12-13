@@ -181,7 +181,10 @@ def _asn_ranges(conn) -> None:
     highest one given), every document with an ASN gets it, and the unique index moves to (asn_range_id, asn).
     PostgreSQL drops the old unique constraint. SQLite cannot drop a column's UNIQUE without copying the whole table
     (with foreign keys switched off, outside a transaction); so the old column is renamed to `asn_v1` (keeping its
-    UNIQUE, now holding only NULLs), a new `asn` column takes the numbers – all inside this step's transaction."""
+    UNIQUE, now holding only NULLs), a new `asn` column takes the numbers – all inside this step's transaction. SQLite's
+    rename also moves every index on the column to `asn_v1` – among them `uq_document_asn`, which the additive step
+    (`_add_missing_indexes`) has already made before the numbered steps: such indexes are dropped before the rename and
+    made again on the new column."""
     import json
     import uuid
     from datetime import datetime, timezone
@@ -196,9 +199,16 @@ def _asn_ranges(conn) -> None:
         unique = any(u["column_names"] == ["asn"] for u in insp.get_unique_constraints("document")) or \
             any(i["column_names"] == ["asn"] and i.get("unique") for i in insp.get_indexes("document"))
         if unique and "asn_v1" not in cols:
+            on_asn = [(n, ddl) for n, ddl in conn.execute(text("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND "
+                                                               "tbl_name = 'document' AND sql IS NOT NULL")).all()
+                      if "asn" in {r[2] for r in conn.exec_driver_sql(f'PRAGMA index_info("{n}")')}]
+            for n, _ in on_asn:
+                conn.execute(text(f'DROP INDEX "{n}"'))
             conn.execute(text('ALTER TABLE document RENAME COLUMN asn TO asn_v1'))
             conn.execute(text('ALTER TABLE document ADD COLUMN asn INTEGER'))
             conn.execute(text('UPDATE document SET asn = asn_v1, asn_v1 = NULL WHERE asn_v1 IS NOT NULL'))
+            for _, ddl in on_asn:
+                conn.execute(text(ddl))
     if "asn_range_id" not in {c["name"] for c in inspect(conn).get_columns("document")}:
         conn.execute(text('ALTER TABLE document ADD COLUMN asn_range_id VARCHAR(36)'))
     row = conn.execute(text("SELECT id FROM asn_range WHERE builtin = 'default'")).first()

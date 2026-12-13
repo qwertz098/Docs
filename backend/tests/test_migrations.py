@@ -46,7 +46,7 @@ def test_prototype_database_upgrades_from_the_create_all_state(tmp_path):
     assert db.migrate(eng) == _steps()
     assert "destroy_after" in {x["name"] for x in inspect(eng).get_columns("document")}
     sets = list((tmp_path / "backups").iterdir())  # the database had data: a backup set before the steps
-    assert [x.name.split("_", 2)[-1] for x in sets] == ["before-update-0-to-3"] and (sets[0] / "docs.json").exists()
+    assert [x.name.split("_", 2)[-1] for x in sets] == [f"before-update-0-to-{_steps()[-1]}"] and (sets[0] / "docs.json").exists()
     with eng.connect() as c:
         assert c.execute(text("SELECT key FROM setting")).scalar() == "kept"  # data stays
     eng.dispose()

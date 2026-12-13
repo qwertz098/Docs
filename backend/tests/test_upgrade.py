@@ -187,6 +187,15 @@ def test_update_from_0_1_0_keeps_the_data(old_database):
         for f, key in zip(mains, ("f1", "f2")):  # every version bit for bit
             assert client.get(f"/api/v1/files/{f['id']}").content == files[key]
         assert [h["action"] for h in client.get("/api/v1/audit", params={"document_id": DOC1}).json()["items"]][-3:] == ["add_version", "tag", "upload"]
+        # the ASN stays unique within its range after step `_asn_ranges` (on SQLite the index on (range, asn) must not
+        # have followed the old column to asn_v1), and the database refuses a second 17 in the default range itself
+        from sqlalchemy import inspect
+        ix = {i["name"]: i["column_names"] for i in inspect(db.engine).get_indexes("document")}
+        assert ix["uq_document_asn"] == ["asn_range_id", "asn"] and not any("asn_v1" in cols for cols in ix.values())
+        assert client.patch(f"/api/v1/documents/{DOC2}", json={"asn": 17}).json()["code"] == "asn_taken"
+        with pytest.raises(Exception), db.engine.begin() as c:
+            c.execute(text("UPDATE document SET asn = 17, asn_range_id = (SELECT asn_range_id FROM document WHERE id = :a) "
+                           "WHERE id = :b"), {"a": DOC1, "b": DOC2})
         # the firm's document through the membership; search finds old text
         assert client.get(f"/api/v1/documents/{DOC2}").json()["space_id"] == SP_FIRM
         assert DOC1 in [x["id"] for x in client.get("/api/v1/documents", params={"q": "Rechnung 4711"}).json()["items"]]
