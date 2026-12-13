@@ -12,7 +12,7 @@ XAF XCD XCG XOF XPF YER ZAR ZMW ZWG
 
 def code(value: str | None, default: str | None = "EUR") -> str | None:
     """The ISO 4217 code in capitals, the default when empty, None when unknown."""
-    v = (value or "").strip().upper()
+    v = (value if isinstance(value, str) else "" if value is None else str(value)).strip().upper()  # a number from JSON: no code
     if not v:
         return default
     return v if v in CURRENCIES else None

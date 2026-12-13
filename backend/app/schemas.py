@@ -203,16 +203,16 @@ class ListIn(BaseModel):
     mode: str = Field("hybrid", description="Search mode: words | meaning | hybrid (words and meaning; meaning needs DOCS_EMBED_URL)")
     status: str | None = Field(None, description="inbox | filed")
     tag: str | None = Field(None, description="Tag name")
-    tags: list[str] = Field([], description="Several tag names; a document must carry all of them")
-    tags_any: list[str] = Field([], description="Tag names; a document must carry at least one of them")
-    tags_not: list[str] = Field([], description="Tag names; a document must carry none of them")
+    tags: list[str] = Field([], max_length=100, description="Several tag names; a document must carry all of them")
+    tags_any: list[str] = Field([], max_length=100, description="Tag names; a document must carry at least one of them")
+    tags_not: list[str] = Field([], max_length=100, description="Tag names; a document must carry none of them")
     correspondent: str | None = None
-    correspondents: list[str] = Field([], description="Several correspondent names; a document may have any of them")
+    correspondents: list[str] = Field([], max_length=100, description="Several correspondent names; a document may have any of them")
     doc_type: str | None = None
     todo: bool | None = Field(None, description="Only documents with the status tag 'todo'")
     trash: bool = Field(False, description="Show the trash instead")
     space_id: str | None = Field(None, description="Only this space")
-    space_ids: list[str] = Field([], description="Only these spaces")
+    space_ids: list[str] = Field([], max_length=100, description="Only these spaces")
     owner_id: str | None = Field(None, description="Only documents in this person's personal space (the owner of a document is its space)")
     date_from: date | None = Field(None, description="Document date on or after this day")
     date_to: date | None = Field(None, description="Document date on or before this day")
@@ -221,11 +221,12 @@ class ListIn(BaseModel):
     amount_min: float | None = Field(None, description="Amount at least this (needs `currency`: amounts are only compared within one currency)")
     amount_max: float | None = Field(None, description="Amount at most this (needs `currency`)")
     currency: str | None = Field(None, description="Only documents in this currency (ISO 4217); required with amount_min/amount_max")
-    field_filters: list[FieldCond] = Field([], description="Conditions on custom fields; all must hold")
-    asn: int | None = Field(None, description="Archive serial number of the paper original (also found by q = 'ASN 123' or 'F-00012')")
+    field_filters: list[FieldCond] = Field([], max_length=25, description="Conditions on custom fields; all must hold (at most 25)")
+    asn: int | None = Field(None, ge=1, le=999_999_999, description="Archive serial number of the paper original (also found by q = 'ASN 123' "
+                                                                  "or 'F-00012')")
     asn_range_id: str | None = Field(None, description="Only ASNs of this number range (paper.ranges)")
     place: str | None = Field(None, description="Paper originals in this box or folder")
-    doc_types: list[str] = Field([], description="Several document type codes; a document may have any of them")
+    doc_types: list[str] = Field([], max_length=100, description="Several document type codes; a document may have any of them")
     has_asn: bool | None = Field(None, description="Only documents whose paper original is kept (with an ASN)")
     duplicates: bool | None = Field(None, description="Only possible duplicates: documents that look like another one of their space "
                                                       "(same correspondent, date and amount, or very similar text), not marked 'not a duplicate'")
@@ -241,6 +242,14 @@ class ListIn(BaseModel):
                                          "(ascending, empty last) | field:<id or name>:desc")
     limit: int = Field(50, ge=1, le=500)
     offset: int = Field(0, ge=0)
+
+    @field_validator("year")
+    @classmethod
+    def _year(cls, v):
+        """current, last or a calendar year 1–9999."""
+        if v is None or v in ("current", "last") or (v.isdigit() and 1 <= int(v) <= 9999):
+            return v
+        raise ValueError("year: current, last or a year from 1 to 9999")
 
     @field_validator("field_filters", mode="before")
     @classmethod
@@ -275,7 +284,7 @@ class UpdateIn(BaseModel):
     amount: float | None = None
     currency: str | None = Field(None, description="ISO 4217 code (EUR, CHF, USD …; any case); anything else: 400 bad_currency")
     due_date: date | None = None
-    asn: int | None = Field(None, description="ASN in the document's number range (its range, else the range document.assign_asn "
+    asn: int | None = Field(None, ge=1, le=999_999_999, description="ASN in the document's number range (its range, else the range document.assign_asn "
                                               "would choose); 409 asn_taken when used")
     paper_location: str | None = None
     destroy_after: date | None = Field(None, description="Destroy date of the paper original: set where there is none, or move "

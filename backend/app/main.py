@@ -272,6 +272,12 @@ async def _command_error(request: Request, exc: CommandError):
     return JSONResponse(body, status_code=status, headers=headers)
 
 
+async def _validation_error(request: Request, exc):
+    """An input a command's model refuses after the route took it (a filter given as JSON text in the URL): 422 as for
+    any other invalid input, never 500."""
+    return JSONResponse({"detail": exc.errors(include_url=False, include_context=False, include_input=False)}, status_code=422)
+
+
 def internal_app():
     """The internal listener (N4): only the routes of the intake port and the own mail receiver, served on a Unix
     socket (DOCS_INTERNAL_SOCKET) that only those two containers share with Docs; they have no network to Docs."""
@@ -409,6 +415,8 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     app = FastAPI(title="Docs API", version=__version__, lifespan=lifespan,
                   description="Document management of the Werkbank suite. Every route is a command; the same commands are MCP tools at /mcp.")
     app.add_exception_handler(CommandError, _command_error)  # type: ignore[arg-type]  # Starlette types the base Exception
+    from pydantic import ValidationError
+    app.add_exception_handler(ValidationError, _validation_error)
     api.include(app)  # the intake routes too: refused by the guard when the internal listener serves them
     app.mount("/mcp", mcp_app)
     app.add_middleware(Guard, internal_only=bool(socket_path))

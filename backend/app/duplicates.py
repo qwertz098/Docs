@@ -23,7 +23,7 @@ import re
 import struct
 from datetime import datetime, timezone
 
-from sqlalchemy import BigInteger, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, and_, delete, exists, or_, select
+from sqlalchemy import BigInteger, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, and_, delete, exists, or_, select, true
 from sqlalchemy.orm import Mapped, aliased, mapped_column
 
 from . import models as m
@@ -158,20 +158,25 @@ def _linked(session, doc_id: str) -> set[str]:
     return out
 
 
-def _facts(doc_date, amount, suggestions: dict | None) -> tuple[str | None, float | None]:
-    """Date and amount as set, else as suggested (a document on the stack has suggestions only)."""
+def _facts(doc_date, amount, suggestions: dict | None, currency: str | None = None) -> tuple[str | None, float | None, str | None]:
+    """Date, amount and the amount's currency as set, else as suggested (a document on the stack has suggestions only).
+    Amounts in two currencies are two different amounts (never compared across currencies)."""
+    from .money import of_text
     sug = suggestions or {}
 
     def suggested(key: str):
         v = sug.get(key)
         return v.get("value") if isinstance(v, dict) else None
     day = doc_date.isoformat() if doc_date is not None else suggested("doc_date")
-    raw = amount if amount is not None else suggested("amount")
+    if amount is not None:
+        raw, cur = amount, currency
+    else:
+        raw, cur = suggested("amount"), suggested("currency")
     try:
         value = round(float(raw), 2) if raw is not None else None
     except (TypeError, ValueError):
         value = None
-    return (str(day)[:10] if day else None), value
+    return (str(day)[:10] if day else None), value, (of_text(cur) if value is not None and cur else None)
 
 
 def _contradict(a: tuple, b: tuple) -> bool:
@@ -188,27 +193,29 @@ def find(session, doc: m.Document, sig: bytes | None, keep_text: dict | None = N
                  D.space_id.is_(None) if doc.space_id is None else D.space_id == doc.space_id)
     found: dict[str, tuple[str, float | None]] = {}
     if doc.correspondent_id and doc.doc_date and doc.amount is not None:
+        same_money = or_(D.currency.is_(None), D.currency == doc.currency) if doc.currency else true()  # 100 EUR is not 100 USD
         for (oid,) in session.execute(select(D.id).where(alive, D.correspondent_id == doc.correspondent_id, D.doc_date == doc.doc_date,
-                                                           D.amount == doc.amount).limit(50)):
+                                                           D.amount == doc.amount, same_money).limit(50)):
             found[oid] = ("facts", None)
     if keep_text is not None:
         for oid, score in keep_text.items():
             found[oid] = ("facts+text" if oid in found else "text", score)
     elif sig:
-        mine = _facts(doc.doc_date, doc.amount, doc.suggestions)
+        mine = _facts(doc.doc_date, doc.amount, doc.suggestions, doc.currency)
         # two steps, so the bands' key leads (a planner without statistics would start from the space's documents)
         ids = list(dict.fromkeys(session.scalars(select(DocBand.sig_id).where(DocBand.band.in_(bands(sig))).limit(MAX_CANDIDATES * 2))))
         rows = []
         for i in range(0, min(len(ids), MAX_CANDIDATES), 500):  # the space is checked here, not in SQL (it would lead the plan)
-            rows += [r[2:] for r in session.execute(select(D.space_id, D.owner_app, D.id, D.doc_date, D.amount, D.suggestions, DocSignature.sig)
+            rows += [r[2:] for r in session.execute(select(D.space_id, D.owner_app, D.id, D.doc_date, D.amount, D.suggestions, DocSignature.sig,
+                                                           D.currency)
                                                     .join(D, D.id == DocSignature.document_id)
                                                     .where(DocSignature.id.in_(ids[i:i + 500]), D.deleted_at.is_(None), D.id != doc.id)).all()
                      if r[0] == doc.space_id and r[1] == doc.owner_app]
-        for oid, odate, oamount, osug, osig in rows:
+        for oid, odate, oamount, osug, osig, ocur in rows:
             if oid in found and found[oid][0] != "facts":
                 continue  # shares more than one band: compared once
             score = similarity(sig, osig) if osig else 0.0
-            if score >= THRESHOLD and not _contradict(mine, _facts(odate, oamount, osug)):
+            if score >= THRESHOLD and not _contradict(mine, _facts(odate, oamount, osug, ocur)):
                 found[oid] = ("facts+text" if oid in found else "text", round(score, 3))
     for oid in _linked(session, doc.id) & set(found):
         found.pop(oid)

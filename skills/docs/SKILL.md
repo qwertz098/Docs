@@ -215,8 +215,8 @@ is a proposal a person confirms (with `choose` for each conflict), `document_not
   `document_merge` (`ids` in order, optional `pages`) **create new documents** from copied pages (nothing encoded
   again; PDF, JPEG and PNG pages, else 422 `not_copyable`). The originals stay and are linked
   (`document_links`); they leave the stack unless `file_source(s)` is false. Both run directly: show the plan first.
-  A merge takes the tags and values the sources agree on (`dry_run`: them and the `conflicts`, then `choose`);
-  `trash_sources` and `undo` make it a proposal.
+  A merge takes agreed values, place, latest destroy date, notes (`dry_run`, `conflicts`, `choose`); `trash_sources`
+  (moves reminders, links) and `undo` are proposals; `undo` with `dry_run` only previews (`undo_preview`).
 - A batch scan from a source with separator sheets on (Settings › Sources) is split by itself; the scan stays as the
   source document. `paper_separator_sheet` gives the sheet to print (seven languages).
 - Not for every document: an ERP document (`owner_app` ≠ docs) is read only (409 `app_owned`); a PDF with a

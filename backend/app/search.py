@@ -16,9 +16,14 @@ languages and Docs stores no language per document; the same as SQLite) plus the
 extension could be created (schema step 5; PostgreSQL ships it in contrib). Without it, accents are still removed
 before indexing (`fold`), only letters that do not decompose (ß, æ, ø, ł …) then stay as they are. Words are split
 before PostgreSQL sees them, so its parser does not keep "12.03.2025" or "RE-2025-001" as one token (SQLite does not
-either). At most MAX_PG_BODY characters of a document are indexed (a tsvector holds at most 1 MB). Documents written
-before step 5 are indexed in the background in chunks (`backfill`, a job every minute) – until then the search does
-not find them yet.
+either). A tsvector holds at most 1 MB of distinct words (lexemes): of a document's body at most MAX_PG_BODY characters
+are read, and of those words only as many as fit into PG_LEXEME_BYTES (`pg_body`; a long Chinese or Japanese text has no
+spaces, so each run between punctuation is one word of three bytes per character). Should PostgreSQL still refuse a
+document's vector, that document alone gets the vector of its title (else an empty one) and a warning in the log – the
+others of the chunk are indexed, an upload or a change never fails over it, and the backfill does not pick it again.
+Documents written before step 5 are indexed in the background in chunks (`backfill`, a job every minute; it writes
+only rows that still have no vector, so an edit made meanwhile is never overwritten) – until then the search does not
+find them yet.
 
 Snippets come plain (no markers): the app marks the hits itself, in snippets and in the document text alike.
 """
@@ -31,6 +36,8 @@ from sqlalchemy import ColumnClause, Engine, bindparam, func, literal_column, te
 from .config import settings
 
 MAX_PG_BODY = 400_000
+PG_LEXEME_BYTES = 600_000  # distinct words of one body; PostgreSQL allows 1,048,575 bytes (margin for unaccent and case)
+PG_MAX_WORD = 2047  # bytes; PostgreSQL leaves longer words out of a tsvector anyway
 RANK_AMONG = 2000  # PostgreSQL ranks among the newest this many hits (see ranked)
 SNIPPET_WORDS = 16
 CONFIG = "docs_search"
@@ -100,6 +107,34 @@ def fold(s: str) -> str:
     return _SPLIT.sub(" ", s).strip()
 
 
+def pg_body(body: str) -> str:
+    """The body as PostgreSQL indexes it: folded (`fold`), at most MAX_PG_BODY characters read, and cut after the word
+    whose distinct words would pass PG_LEXEME_BYTES (UTF-8, lower case) – the tsvector limit is on distinct words,
+    not on characters."""
+    folded = fold((body or "")[:MAX_PG_BODY])
+    if len(folded.encode("utf-8")) <= PG_LEXEME_BYTES:
+        return folded
+    seen: set[str] = set()
+    used, out = 0, []
+    for w in folded.split(" "):
+        size = len(w.encode("utf-8"))
+        if not w or size > PG_MAX_WORD:
+            continue
+        key = w.lower()
+        if key not in seen:
+            size = len(key.encode("utf-8"))
+            if used + size > PG_LEXEME_BYTES:
+                break
+            seen.add(key)
+            used += size
+        out.append(w)
+    return " ".join(out)
+
+
+# Documents PostgreSQL refused to index even with their title alone (this process): the backfill skips them.
+_FAILED: set[str] = set()
+
+
 def _sqlite(session_or_conn) -> bool:
     bind = session_or_conn.get_bind() if hasattr(session_or_conn, "get_bind") else session_or_conn
     return bind.dialect.name == "sqlite"
@@ -108,11 +143,18 @@ def _sqlite(session_or_conn) -> bool:
 _PG_SET = (f"setweight(to_tsvector('{CONFIG}', :t), 'A') || setweight(to_tsvector('{CONFIG}', :b), 'D')")
 
 
-def index_rows(conn, rows: list[tuple[str, str, str]]) -> None:
-    """Write the full-text entries of these documents: (id, title, body)."""
+def index_rows(conn, rows: list[tuple[str, str, str]], only_missing: bool = False) -> None:
+    """Write the full-text entries of these documents: (id, title, body). `only_missing` (the backfill): only documents
+    that still have no entry, so a newer entry written meanwhile stays."""
     if not rows:
         return
     if _sqlite(conn):
+        if only_missing:
+            have = set(conn.execute(text("SELECT document_id FROM document_fts_key WHERE document_id IN :ids")
+                                    .bindparams(bindparam("ids", expanding=True)), {"ids": [r[0] for r in rows]}).scalars())
+            rows = [r for r in rows if r[0] not in have]
+            if not rows:
+                return
         ids = [r[0] for r in rows]
         conn.execute(text("INSERT OR IGNORE INTO document_fts_key(document_id) VALUES (:id)"), [{"id": i} for i in ids])
         keys = dict(conn.execute(text("SELECT document_id, k FROM document_fts_key WHERE document_id IN :ids")
@@ -122,10 +164,33 @@ def index_rows(conn, rows: list[tuple[str, str, str]]) -> None:
         conn.execute(text("INSERT INTO document_fts(rowid, document_id, title, body) VALUES (:k, :id, :t, :b)"),
                      [{"k": keys[i], "id": i, "t": t, "b": b} for i, t, b in rows])
         return
-    # one statement for the whole chunk (the backfill writes 500 at a time; one round trip instead of 500)
-    conn.execute(text(f"UPDATE document AS d SET search_vector = {_PG_SET.replace(':t', 'v.t').replace(':b', 'v.b')} "
-                      "FROM unnest(CAST(:ids AS text[]), CAST(:ts AS text[]), CAST(:bs AS text[])) AS v(id, t, b) WHERE d.id = v.id"),
-                 {"ids": [r[0] for r in rows], "ts": [fold(r[1]) for r in rows], "bs": [fold(r[2][:MAX_PG_BODY]) for r in rows]})
+    from sqlalchemy.exc import DBAPIError
+    guard = " AND d.search_vector IS NULL" if only_missing else ""
+    try:  # one statement for the whole chunk (the backfill writes 500 at a time; one round trip instead of 500)
+        with conn.begin_nested():
+            conn.execute(text(f"UPDATE document AS d SET search_vector = {_PG_SET.replace(':t', 'v.t').replace(':b', 'v.b')} "
+                              "FROM unnest(CAST(:ids AS text[]), CAST(:ts AS text[]), CAST(:bs AS text[])) AS v(id, t, b) "
+                              f"WHERE d.id = v.id{guard}"),
+                         {"ids": [r[0] for r in rows], "ts": [fold(r[1]) for r in rows], "bs": [pg_body(r[2]) for r in rows]})
+        return
+    except DBAPIError:
+        if len(rows) > 1:  # one document refused: the others are indexed one by one
+            for r in rows:
+                index_rows(conn, [r], only_missing)
+            return
+    import logging
+    doc_id, title = rows[0][0], fold(rows[0][1])
+    where = f"WHERE id = :id{guard.replace('d.', '')}"
+    for vector, params in ((f"setweight(to_tsvector('{CONFIG}', :t), 'A')", {"id": doc_id, "t": title}), ("''::tsvector", {"id": doc_id})):
+        try:
+            with conn.begin_nested():
+                conn.execute(text(f"UPDATE document SET search_vector = {vector} {where}"), params)
+            logging.getLogger("docs.search").warning("full text: document %s indexed by its title only (PostgreSQL refused its text)", doc_id)
+            return
+        except DBAPIError:
+            continue
+    _FAILED.add(doc_id)
+    logging.getLogger("docs.search").warning("full text: document %s could not be indexed", doc_id)
 
 
 def index(session, doc) -> None:
@@ -178,15 +243,17 @@ def backfill(session, chunk: int = 500) -> int:
     from sqlalchemy.orm import selectinload
     from . import models as m
     if _sqlite(session):
-        missing = select(m.Document.id).where(text("document.id NOT IN (SELECT document_id FROM document_fts_key)")).limit(chunk)
+        missing = select(m.Document.id).where(text("document.id NOT IN (SELECT document_id FROM document_fts_key)"))
     else:
-        missing = select(m.Document.id).where(text("document.search_vector IS NULL")).limit(chunk)
-    ids = list(session.scalars(missing))
+        missing = select(m.Document.id).where(text("document.search_vector IS NULL"))
+    if _FAILED:
+        missing = missing.where(m.Document.id.not_in(sorted(_FAILED)[:5000]))
+    ids = list(session.scalars(missing.limit(chunk)))
     if not ids:
         return 0
     docs = session.scalars(select(m.Document).options(selectinload(m.Document.tags)).where(m.Document.id.in_(ids))).all()
     custom = custom_words(session, ids)
-    index_rows(session, [(d.id, d.title or "", _body(d, custom.get(d.id, ""))) for d in docs])
+    index_rows(session, [(d.id, d.title or "", _body(d, custom.get(d.id, ""))) for d in docs], only_missing=True)
     session.commit()
     return len(docs)
 
@@ -199,7 +266,12 @@ def backfill_for(seconds: float) -> int:
     end, done = time.monotonic() + seconds, 0
     with db.SessionLocal() as session:
         while time.monotonic() < end:
-            n = backfill(session)
+            try:
+                n = backfill(session)
+            except Exception:  # never stops the start or the job: the next run tries again
+                session.rollback()
+                logging.getLogger("docs.search").exception("full text: indexing documents without an entry failed")
+                break
             done += n
             if not n:
                 break

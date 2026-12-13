@@ -20,7 +20,7 @@ import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, and_, delete, func, or_, select
@@ -252,6 +252,18 @@ def _defs_of_space(session, space_id: str | None) -> list[FieldDef]:
     return list(session.scalars(select(FieldDef).where(FieldDef.space_id == space_id).order_by(FieldDef.position, FieldDef.name)))
 
 
+def reader_for(session) -> Context:
+    """Who reads the answer being built, bound to `session`: the caller of a REST route (commands.READER, set for every
+    request) or of the running command (CURRENT); a context without a person (an internal job, which reads everything)
+    only when neither is known. Titles of linked documents follow it on every path (review 6c, 6)."""
+    import dataclasses
+    from .commands import CURRENT, READER
+    who = READER.get() or CURRENT.get()
+    if who is None:
+        return Context(session=session)
+    return who if who.session is session else dataclasses.replace(who, session=session)
+
+
 def _link_titles(ctx: Context, ids: set[str]) -> dict[str, str]:
     if not ids:
         return {}
@@ -305,8 +317,15 @@ def field_of(session, d: m.Document, key: str) -> FieldDef | None:
     return session.scalars(select(FieldDef).where(FieldDef.space_id == d.space_id, func.lower(FieldDef.name) == key.strip().lower())).first()
 
 
+class Money(NamedTuple):
+    """A money value for a workflow condition: compared only with an amount of its currency."""
+    amount: float
+    currency: str | None
+    default: str | None  # the field's currency: the one a condition means when it names none
+
+
 def value_of(session, d: m.Document, key: str):
-    """A field's value on a document (workflow conditions `custom.<name>`): money as its amount."""
+    """A field's value on a document (workflow conditions `custom.<name>`): money with its currency (`Money`)."""
     f = field_of(session, d, key)
     if f is None:
         return None
@@ -315,7 +334,7 @@ def value_of(session, d: m.Document, key: str):
         return None
     out = plain(f, v)
     if f.type == "money" and isinstance(out, dict):
-        return out["amount"]
+        return Money(out["amount"], out["currency"], f.currency)
     if f.type == "date" and out:
         return date.fromisoformat(out)
     return out
@@ -463,8 +482,9 @@ def apply_conditions(ctx: Context, q, conds: list[s.FieldCond]):
             hits = []
             for f in defs:
                 cond = FieldValue.field_id == f.id if c.op == "empty" else _cond_for(ctx, f, c.model_copy(update={"op": "eq"}))
-                if cond is not None:
-                    hits.append(and_(m.Document.space_id == f.space_id, m.Document.id.in_(select(FieldValue.document_id).where(cond))))
+                if cond is not None:  # (a document without a space is never NULL here: NOT NULL would drop it)
+                    hits.append(and_(func.coalesce(m.Document.space_id, "") == f.space_id,
+                                     m.Document.id.in_(select(FieldValue.document_id).where(cond))))
             if hits:
                 q = q.where(~or_(*hits))
             continue
@@ -492,9 +512,18 @@ def sort_by(ctx: Context, q, key: str) -> tuple[Any, tuple]:
     v = aliased(FieldValue)
     own = or_(*[and_(v.field_id == f.id, m.Document.space_id == f.space_id) for f in defs])  # one row per document at most
     q = q.outerjoin(v, and_(v.document_id == m.Document.id, own))
-    col = getattr(v, _SORT_COL.get(defs[0].type, "v_text"))
-    first = (v.currency,) if defs[0].type == "money" else ()
-    return q, (col.is_(None), *first, col.desc() if desc else col, m.Document.created_at.desc())
+    first = (v.currency,) if any(f.type == "money" for f in defs) else ()
+    kinds = [c for c in ("v_num", "v_date", "v_text", "v_bool") if c in {_SORT_COL.get(f.type, "v_text") for f in defs}]
+    if len(kinds) == 1:
+        col = getattr(v, kinds[0])
+        return q, (col.is_(None), *first, col.desc() if desc else col, m.Document.created_at.desc())
+    # fields of one name but different types in different spaces: numbers, then dates, texts, yes/no – each among its
+    # own kind, the same order on SQLite and PostgreSQL (NULLs placed explicitly); documents without a value last
+    cols = [getattr(v, k) for k in kinds]
+    order: list = [and_(*[c.is_(None) for c in cols]), *first]
+    for c in cols:
+        order += [c.is_(None), c.desc() if desc else c]
+    return q, (*order, m.Document.created_at.desc())
 
 
 # --- commands ---------------------------------------------------------------------------------------------------------

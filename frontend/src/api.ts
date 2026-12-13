@@ -19,10 +19,10 @@ export type Duplicate = { id: string; title: string; reason: 'facts' | 'text' | 
 export type Incomplete = { id: string; title: string; role: 'incomplete' | 'complete'; extra_pages: number[]; pages: number; doc_date?: string | null; created_at?: string | null }
 /** document.merge: the new document (a preview with an empty id for dry_run), what it took from the sources, where they
  *  differ (a choice of one source's value, or none), and the sources moved to the trash. */
-export type MergeOut = DocDetail & { state: 'preview' | 'done' | 'undone'; carry: { key: string; value?: string | null }[]
-  conflicts: { key: string; options: { document_id: string; value?: string | null }[] }[]; trashed: string[] }
+export type MergeOut = DocDetail & { state: 'preview' | 'done' | 'undone' | 'undo_preview'; carry: { key: string; value?: string | null }[]
+  conflicts: { key: string; options: { document_id: string; value?: string | null }[] }[]; trashed: string[]; restored?: string[] }
 /** What accepting an incomplete scan carries over to the complete document, and where both have different values. */
-export type IncompleteAccept = { id: string; other_id: string; status: 'preview' | 'done' | 'undone'; carry: { key: string; value?: string | null }[]
+export type IncompleteAccept = { id: string; other_id: string; status: 'preview' | 'done' | 'undone' | 'undo_preview'; carry: { key: string; value?: string | null }[]
   conflicts: { key: string; incomplete?: string | null; complete?: string | null }[]; document?: DocDetail | null }
 /** Why a suggestion was made: a matching rule, the name occurring, or words learned in this space (Settings › Learned). */
 export type Why = { kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; by: 'rule' | 'name' | 'learned'; words?: string[] }

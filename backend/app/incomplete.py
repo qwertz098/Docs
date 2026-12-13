@@ -41,7 +41,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import NamedTuple
 
-from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Integer, LargeBinary, String, and_, delete, exists, func, insert, or_, select, update
+from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Integer, LargeBinary, String, and_, delete, exists, func, insert, or_, select
 from sqlalchemy.orm import Mapped, aliased, mapped_column
 
 from . import models as m
@@ -390,22 +390,22 @@ def find(session, doc: m.Document, pages: list[Page]) -> dict[tuple[str, str], t
     n = sum(1 for p in pages if not p.blank)
     hits = select(PageBand.print_id.label("pid"), func.count().label("n")).where(PageBand.band.in_(qb)).group_by(PageBand.print_id).subquery()
     D = m.Document
-    mine_facts = _facts(doc.doc_date, doc.amount, doc.suggestions)
+    mine_facts = _facts(doc.doc_date, doc.amount, doc.suggestions, doc.currency)
     cand = {r[2]: r[3] for r in session.execute(
-        select(D.space_id, D.owner_app, PagePrint.id, D.id, D.doc_date, D.amount)
+        select(D.space_id, D.owner_app, PagePrint.id, D.id, D.doc_date, D.amount, D.currency)
         .select_from(hits).join(PagePrint, PagePrint.id == hits.c.pid).join(D, D.id == PagePrint.document_id)
         .where(PagePrint.pages >= (n + 1) // 2, PagePrint.pages <= 2 * n, PagePrint.pages != n, D.deleted_at.is_(None), D.id != doc.id)
         .order_by(hits.c.n.desc()).limit(MAX_CANDIDATES)).all()
-        if r[0] == doc.space_id and r[1] == doc.owner_app and not _contradict(mine_facts, _facts(r[4], r[5], None))}  # set dates differ: next
+        if r[0] == doc.space_id and r[1] == doc.owner_app and not _contradict(mine_facts, _facts(r[4], r[5], None, r[6]))}  # set dates differ: next
     if not cand:
         return {}
     linked: set[str] | None = None
     found = {}
-    rows = session.execute(select(PagePrint.id, D.doc_date, D.amount, D.suggestions, PagePrint.prints).join(D, D.id == PagePrint.document_id)
+    rows = session.execute(select(PagePrint.id, D.doc_date, D.amount, D.suggestions, PagePrint.prints, D.currency).join(D, D.id == PagePrint.document_id)
                            .where(PagePrint.id.in_(list(cand)))).all()  # the fingerprints only of those left (letters of one template are not)
-    for pid, odate, oamount, osug, blob in rows:
+    for pid, odate, oamount, osug, blob, ocur in rows:
         oid = cand[pid]
-        if _contradict(mine_facts, _facts(odate, oamount, osug)):
+        if _contradict(mine_facts, _facts(odate, oamount, osug, ocur)):
             continue  # suggested dates or amounts differ
         theirs = unpack(blob)
         got = incomplete_of(pages, theirs)
@@ -485,6 +485,20 @@ def recover(texts: list[str], text: str | None) -> list[int]:
     return out
 
 
+def _set_prints(session, doc_id: str, prints: dict) -> None:
+    """Write only the `prints` key of a document's page state, in one statement: a rotation or a reading committed while
+    the pages were rendered (seconds for a large PDF) stays as it is."""
+    import json
+    from sqlalchemy import text
+    if session.get_bind().dialect.name == "sqlite":
+        sql = ("UPDATE document SET page_state = json_set(CASE WHEN json_valid(page_state) AND json_type(page_state) = 'object' "
+               "THEN page_state ELSE '{}' END, '$.prints', json(:p)) WHERE id = :id")
+    else:
+        sql = ("UPDATE document SET page_state = CAST(jsonb_set(CASE WHEN page_state IS NOT NULL AND json_typeof(page_state) = 'object' "
+               "THEN CAST(page_state AS jsonb) ELSE CAST('{}' AS jsonb) END, '{prints}', CAST(:p AS jsonb)) AS json) WHERE id = :id")
+    session.execute(text(sql), {"p": json.dumps(prints), "id": doc_id})
+
+
 def backfill(session, limit: int = 300) -> int:
     """Background job: page fingerprints and hints for documents that have none yet (read before they existed, a
     restore). Pages not known from the page state are read from the file: the text layer, pictures rendered small (no
@@ -506,8 +520,7 @@ def backfill(session, limit: int = 300) -> int:
                 prints = {"starts": recover(got["texts"], d.text), "img": got.get("img") or {}}
             except (ValueError, OSError, KeyError):
                 pass
-            st = {**(d.page_state or {}), "prints": keep_prints(d.text, prints)}
-            session.execute(update(D).where(D.id == d.id).values(page_state=st, updated_at=D.updated_at))  # not a change of the document
+            _set_prints(session, d.id, keep_prints(d.text, prints))  # not a change of the document
             session.refresh(d, ["page_state"])
         refresh(session, d)
         if n % 20 == 0:
@@ -605,7 +618,7 @@ class AcceptIn(s.BaseModel):
 class AcceptOut(s.BaseModel):
     id: str
     other_id: str
-    status: str = s.Field(description="preview | done | undone")
+    status: str = s.Field(description="preview | done | undone | undo_preview (undo with dry_run: nothing changed)")
     carry: list[CarryItem] = []
     conflicts: list[CarryConflict] = []
     document: s.DocumentDetail | None = s.Field(None, description="The complete document afterwards")
@@ -914,6 +927,9 @@ def incomplete_accept(ctx: Context, p: AcceptIn) -> AcceptOut | s.ProposalOut:
     if p.undo:
         if row.accepted_at is None:
             raise CommandError("This pair was not accepted.", 409, code="not_accepted")
+        if p.dry_run:  # a dry run changes nothing, also for an undo: what was carried over (taken back where unchanged since)
+            return AcceptOut(id=a.id, other_id=b.id, status="undo_preview", document=detail(b),
+                             carry=[CarryItem(key=c["key"], value=None) for c in row.carried or [] if c.get("key")])
         back = _take_back(ctx, a, b, list(row.carried or []))
         a.deleted_at = None
         row.accepted_at = row.accepted_by = None

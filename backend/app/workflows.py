@@ -100,6 +100,17 @@ def _num(x):
 
 def holds(d: m.Document, cond: dict) -> bool:
     v, op, want = _value(d, cond.get("field", "")), cond.get("op", "is"), cond.get("value")
+    from .fields import Money
+    if isinstance(v, Money) and op not in ("set", "unset"):  # amounts are never compared across currencies
+        from .money import code
+        cur = code(cond.get("currency") or (want.get("currency") if isinstance(want, dict) else None) or v.default, default=None)
+        if cur != v.currency:
+            return op == "is_not"  # another currency: not this amount, and never greater or less
+        v, want = v.amount, want.get("amount") if isinstance(want, dict) else want
+    elif cond.get("field") == "amount" and cond.get("currency") and op not in ("set", "unset"):
+        from .money import code
+        if d.currency != code(cond.get("currency"), default=None):
+            return op == "is_not"
     if op == "set":
         return v not in (None, "", [])
     if op == "unset":
@@ -568,7 +579,7 @@ class WorkflowIn(s.BaseModel):
     enabled: bool = True
     position: int = 0
     trigger: dict = s.Field(description='{"type": "added|filed|tagged|changed|date|schedule|button", "tag": "for tagged", "fields": ["tag", "doc_type", "correspondent", "amount", "fields.x", "custom.<custom field name>", ...] for changed (the values whose change starts it), "field": "due_date", "days": 3, "hour": 8, "every": "daily|weekly|monthly", "weekday": 1, "day": 1}')
-    conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x|custom.<field name>", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ...}]')
+    conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x|custom.<field name>", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ..., "currency": "for amount and money fields: amounts are only compared within one currency (money field default: its own)"}]')
     actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "due_date|doc_date|amount|title|note|fields.x|custom.<field name>", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "...", "to": [{"type": "person", "id"}, {"type": "space", "id", "who": "read|write"}, {"type": "doc_space", "who": "read|write"}, {"type": "group", "id"}] (empty: the creator of the workflow)}, {"type": "log", "text": "..."}]')
     space_id: str | None = None
 
