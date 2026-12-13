@@ -50,10 +50,19 @@ def _store_file(session, doc: m.Document, data: bytes, filename: str, ctype: str
     return f
 
 
-def check_file(session, data: bytes, filename: str, ctype: str, actor: str, source: str = "upload", space_id: str | None = None
-               ) -> tuple[filecheck.CheckResult, str]:
+def check_out(status: str, reasons: list[str], quarantine_id: str | None = None) -> dict:
+    """The `check` of an upload answer: clean | quarantined | rejected, the reasons and the quarantine entry."""
+    out: dict = {"status": "quarantined" if status == filecheck.SUSPICIOUS else status, "reasons": list(reasons)}
+    if quarantine_id:
+        out["quarantine_id"] = quarantine_id
+    return out
+
+
+def check_file(session, data: bytes, filename: str, ctype: str, actor: str, source: str = "upload", space_id: str | None = None,
+               meta: dict | None = None) -> tuple[filecheck.CheckResult, str]:
     """Check one file (sandbox, if set up). Rejected: an audit entry and 422. Suspicious: kept in the quarantine,
-    an audit entry and 202. Both are recorded on their own (S17): the caller's transaction is not committed here."""
+    an audit entry and 202. Both are recorded on their own (S17): the caller's transaction is not committed here.
+    Both errors carry `check` ({status, reasons, quarantine_id}); `meta`: what an app meant the file for (ERP link)."""
     if not data:
         raise CommandError("The file is empty.", 400, code="empty")
     if len(data) > settings.max_upload_mb * 1024 * 1024:
@@ -62,19 +71,23 @@ def check_file(session, data: bytes, filename: str, ctype: str, actor: str, sour
     res = sandbox.check(data, filename, ctype)
     if res.status == filecheck.REJECTED:
         audit_now(session, actor, "reject", None, {"file": filename, "check": res.as_dict()})
-        raise CommandError(f"„{filename}“ was not accepted: {' '.join(res.reasons)}", 422, code="rejected")
+        raise CommandError(f"„{filename}“ was not accepted: {' '.join(res.reasons)}", 422, code="rejected", reasons=list(res.reasons),
+                           check=check_out(filecheck.REJECTED, res.reasons))
     if res.status == filecheck.SUSPICIOUS:
         sha = hashlib.sha256(data).hexdigest()
         held = session.scalars(select(m.Quarantine).where(m.Quarantine.sha256 == sha, m.Quarantine.status == "held",
                                                           m.Quarantine.space_id.is_(None) if space_id is None else m.Quarantine.space_id == space_id)).first()
-        if held is not None:  # the same file for the same space is held already: no second copy, no second entry (M1)
-            raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=held.id)
+        if held is not None and (held.meta or None) == (meta or None):  # the same file for the same space is held already (M1)
+            raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=held.id,
+                               reasons=list(res.reasons), check=check_out(filecheck.SUSPICIOUS, res.reasons, held.id))
         q = m.Quarantine(id=str(uuid.uuid4()), filename=filename, content_type=ctype, sha256=sha,
-                         storage_key="", findings=res.as_dict(), size_bytes=len(data), source=source, actor=actor[:160], space_id=space_id)
+                         storage_key="", findings=res.as_dict(), size_bytes=len(data), source=source, actor=actor[:160], space_id=space_id,
+                         meta=meta or None)
         q.storage_key = f"q/{q.id}"
         storage.put(q.storage_key, data)
         audit_now(session, actor, "quarantine", None, {"file": filename, "check": res.as_dict(), "quarantine": q.id}, extra=[q])
-        raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=q.id)
+        raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=q.id,
+                           reasons=list(res.reasons), check=check_out(filecheck.SUSPICIOUS, res.reasons, q.id))
     return res, KIND_MIME.get(res.kind, ctype or "application/octet-stream")
 
 
@@ -106,18 +119,21 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
                  keep_metadata: bool | None = None, space_id: str | None = None, text: str | None = None,
                  text_source: str = "external", quiet: bool = False, doc_id: str | None = None,
                  precheck: tuple[filecheck.CheckResult, str] | None = None, route: bool | str = False,
-                 recipient: dict | None = None) -> m.Document:
+                 recipient: dict | None = None, owner_app: str = "docs", external_ref: dict | None = None) -> m.Document:
     """Store a new document. Imports pass the text they already have (no second recognition), quiet=True (no
     workflows for old documents) and, for a restore, the original document id. `route`: a document of the shared
     inbox; the recipient on the letter decides its space when that is sure (routing.py); "hold": it stays in the
-    shared inbox with the letter's candidates only. `recipient`: a decision made before (mail-in markers)."""
+    shared inbox with the letter's candidates only. `recipient`: a decision made before (mail-in markers).
+    `owner_app`/`external_ref`: a document another app owns (ERP link): filed at once, workflows leave it alone, a
+    duplicate is the same file for the same reference (409 `duplicate` with the document id)."""
     filename = _safe_name(filename)
     if space_id is None:
         from . import auth
         space_id = auth.personal_space(session, auth.seed(session)).id
     keep = settings.keep_capture_metadata if keep_metadata is None else keep_metadata
     # Every file is checked before anything is created (S17): a refused camera image leaves no half document behind.
-    res, ctype = precheck or check_file(session, data, filename, content_type or "", actor, source, space_id)
+    meta = {"owner_app": owner_app, "external_ref": external_ref, "title": title} if owner_app != "docs" else None
+    res, ctype = precheck or check_file(session, data, filename, content_type or "", actor, source, space_id, meta=meta)
     checked = []
     for name, sctype, sdata in sources or []:
         name = _safe_name(name)
@@ -126,13 +142,15 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
         sres, sctype2 = check_file(session, sdata, name, sctype, actor, source, space_id)
         checked.append((name, sctype2, sdata, sres))
     sha = hashlib.sha256(data).hexdigest()
-    dup = session.execute(select(m.StoredFile.document_id).join(m.Document).where(
-        m.StoredFile.sha256 == sha, m.StoredFile.role == "main", m.Document.deleted_at.is_(None), m.Document.space_id == space_id)).first()
+    ext = external_ref or {}
+    dup = duplicate_of(session, sha, owner_app, ext, space_id)
     if dup:
-        raise CommandError(f"„{filename}“ is already stored (document {dup[0]}).", 409)
+        raise CommandError(f"„{filename}“ is already stored (document {dup}).", 409, code="duplicate", document_id=dup)
     if doc_id and session.get(m.Document, doc_id) is not None:
         doc_id = None
-    doc = m.Document(id=doc_id or str(uuid.uuid4()), space_id=space_id, title=(title or PurePath(filename).stem)[:300], source=source, created_by=actor, fields={}, suggestions={})
+    doc = m.Document(id=doc_id or str(uuid.uuid4()), space_id=space_id, title=(title or PurePath(filename).stem)[:300], source=source, created_by=actor, fields={}, suggestions={},
+                     owner_app=owner_app, ext_app=ext.get("app"), ext_kind=ext.get("kind"), ext_id=ext.get("id"),
+                     status="filed" if owner_app != "docs" else "inbox")
     session.add(doc)
     session.flush()
     _store_file(session, doc, data, filename, ctype, "main", 1, res)
@@ -177,14 +195,73 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     return doc
 
 
+def duplicate_of(session, sha: str, owner_app: str, ext: dict, space_id: str | None, doc_id: str | None = None) -> str | None:
+    """The document that already holds this file (main file, any version): Docs' own documents within the space; an
+    app's documents within the same reference (and always the document itself, `doc_id`)."""
+    q = select(m.StoredFile.document_id).join(m.Document).where(m.StoredFile.sha256 == sha, m.StoredFile.role == "main",
+                                                                  m.Document.deleted_at.is_(None))
+    if doc_id is not None:
+        own = session.execute(q.where(m.Document.id == doc_id)).first()
+        if own:
+            return own[0]
+    if owner_app == "docs":
+        q = q.where(m.Document.owner_app == "docs", m.Document.space_id == space_id)
+    else:
+        q = q.where(m.Document.owner_app == owner_app)
+        for col, key in ((m.Document.ext_kind, "kind"), (m.Document.ext_id, "id")):
+            q = q.where(col == ext[key]) if ext.get(key) else q.where(col.is_(None))
+    row = session.execute(q).first()
+    return row[0] if row else None
+
+
+def add_version(session, doc: m.Document, data: bytes, filename: str, content_type: str | None, actor: str,
+                precheck: tuple[filecheck.CheckResult, str] | None = None) -> m.StoredFile:
+    """A new main file at the end of the document's version chain (document.add_version): the same checks as a new
+    document (sandbox, quarantine); the older versions stay as they are (never re-encoded). Text, suggestions, preview
+    and the search index follow the new version."""
+    filename = _safe_name(filename)
+    ext = {"kind": doc.ext_kind, "id": doc.ext_id} if doc.owner_app != "docs" else {}
+    meta = {"owner_app": doc.owner_app, "external_ref": {"app": doc.ext_app, **ext} if ext.get("kind") else None, "document_id": doc.id}
+    res, ctype = precheck or check_file(session, data, filename, content_type or "", actor, "api", doc.space_id, meta=meta)
+    sha = hashlib.sha256(data).hexdigest()
+    dup = duplicate_of(session, sha, doc.owner_app, ext, doc.space_id, doc_id=doc.id)
+    if dup:
+        raise CommandError(f"„{filename}“ is already stored (document {dup}).", 409, code="duplicate", document_id=dup)
+    version = max((f.version for f in doc.files if f.role == "main"), default=0) + 1
+    f = _store_file(session, doc, data, filename, ctype, "main", version, res)
+    from . import sandbox
+    thumb = sandbox.thumbnail(data, ctype)
+    if thumb:
+        for old in [x for x in doc.files if x.role == "derived"]:  # the preview is derived: it follows the newest version
+            storage.remove(old.storage_key)
+            session.delete(old)
+        _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", version, None)
+    session.flush()
+    session.refresh(doc)
+    notes = process_text(session, doc, data, filename, ctype)
+    audit(session, actor, "add_version", doc.id, {"file": filename, "sha256": sha, "version": version, "notes": notes})
+    search.index(session, doc)
+    from . import semantic
+    semantic.index_document(session, doc)
+    return f
+
+
 def store_released(session, data: bytes, q: m.Quarantine, actor: str, space_id: str) -> m.Document:
     """A file an administrator released from the quarantine: stored as it is, with the findings and a note."""
     f = q.findings or {}
     res = filecheck.CheckResult(status=filecheck.SUSPICIOUS, kind=f.get("kind") or "unknown", findings=list(f.get("findings") or []),
                                 reasons=list(f.get("reasons") or []), scanner=f.get("scanner"))
     res.findings.append(f"Released from the quarantine by {actor}.")
+    pre = (res, KIND_MIME.get(res.kind, q.content_type or "application/octet-stream"))
+    meta = q.meta or {}
+    target = session.get(m.Document, meta["document_id"]) if meta.get("document_id") else None
+    if target is not None:  # a new version an app sent (ERP link)
+        add_version(session, target, data, q.filename, q.content_type, actor, precheck=pre)
+        target.note = ((target.note or "") + f"\nA version released from the quarantine by {actor}: {' '.join(res.reasons)}").strip()
+        return target
     d = add_document(session, data, q.filename, q.content_type, actor, source=q.source or "upload", space_id=space_id,
-                     precheck=(res, KIND_MIME.get(res.kind, q.content_type or "application/octet-stream")))
+                     precheck=pre, owner_app=meta.get("owner_app") or "docs", external_ref=meta.get("external_ref"),
+                     title=meta.get("title"))
     d.note = ((d.note or "") + f"\nReleased from the quarantine by {actor}: {' '.join(res.reasons)}").strip()
     return d
 

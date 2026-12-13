@@ -159,8 +159,8 @@ def test_tagging_from_pool_rules_learned_and_erp_source(client):
     y = upload(client, "spk3.txt", b"Kontoauszug Girokonto Saldo Buchungen Dezember", "text/plain")
     assert y["suggestions"]["correspondent"]["value"] == "Sparkasse"
     assert y["suggestions"]["correspondent"]["why"]["by"] == "learned"  # "why this suggestion?" names the learned words
-    # the ERP tags over the API; Docs shows where it came from
-    # the ERP tags over the API with its service token (S11: the actor header counts only with that token)
+    # an actor header saying "erp" grants nothing (MiniERP review 2026-12-13): with the desktop app's per-install token it
+    # is still a person's tag; the source "erp" comes only from the ERP's own service token (test_erp_link.py)
     import os
     os.environ["DOCS_SERVICE_TOKEN"] = "erp-service-token-0123456789"
     try:
@@ -168,7 +168,7 @@ def test_tagging_from_pool_rules_learned_and_erp_source(client):
                         headers={"X-Docs-Actor": "erp", "Authorization": "Bearer erp-service-token-0123456789"}).json()
     finally:
         del os.environ["DOCS_SERVICE_TOKEN"]
-    assert [(t["name"], t["group"], t["source"]) for t in e["tags"]] == [("Lieferschein", "ERP", "erp")]
+    assert [(t["name"], t["group"], t["source"]) for t in e["tags"]] == [("Lieferschein", "ERP", "user")]
 
 
 def test_folder_source_with_subfolder_tags_and_move(client, tmp_path):

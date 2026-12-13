@@ -36,7 +36,7 @@ def init(url: str | None = None) -> None:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = make_engine(url)
     SessionLocal.configure(bind=engine)
-    from . import auth, batch, devices, models, objects, reminders, reply, routing, sources  # noqa: F401
+    from . import apps, auth, batch, devices, models, objects, reminders, reply, routing, sources  # noqa: F401
     migrate(engine)
     from . import search
     search.ensure_index(engine)
@@ -159,9 +159,16 @@ def _remove_contracts_accounts(conn) -> None:
         conn.execute(text(f'DROP TABLE "{t}"'))
 
 
+def _owner_ref_index(conn) -> None:
+    """Version 3: the index of the ERP link (owner_app, external_ref kind and id; columns added before every step)."""
+    from sqlalchemy import text
+    conn.execute(text('CREATE INDEX IF NOT EXISTS ix_document_owner_ref ON document (owner_app, ext_kind, ext_id)'))
+
+
 MIGRATIONS: list[tuple[int, str, object]] = [
     (1, "baseline: schema of 0.1.0 (create_all; prototype databases get their missing nullable columns)", _baseline),
     (2, "contracts and accounts removed: rows to removed-contracts-accounts-<date>.json, tables dropped", _remove_contracts_accounts),
+    (3, "ERP link: index on document (owner_app, ext_kind, ext_id)", _owner_ref_index),
 ]
 
 

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, Up
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from . import auditlog, documents, filecheck, filing, storage, views
+from . import auditlog, documents, erp, filecheck, filing, storage, views
 from . import models as m
 from . import schemas as s
 from .api import _ctx, capture_sources, content_disposition, read_upload, store_files
@@ -26,9 +26,13 @@ class UploadResult(BaseModel):
 def upload(request: Request, files: list[UploadFile] = File(...), space_id: str | None = Form(None),
            title: str | None = Form(None, description="Title of the document (only with a single file)"),
            tags: str | None = Form(None, description="Comma separated tag names for every new document"),
+           owner_app: str | None = Form(None, description="An app's service token: its app (erp); exactly one file"),
+           external_ref: str | None = Form(None, description='An app\'s service token: {"kind": "purchase_doc", "id": "…"} as JSON'),
            session: Session = Depends(get_session)):
     from . import auth
     ctx = _ctx(session, request)
+    if ctx.how == "app" or owner_app or external_ref:  # an app's document (ERP link): one file, the answer of document.upload
+        return _app_upload(ctx, files, title, space_id, owner_app, external_ref, tags)
     added, errors = store_files(session, files, ctx.actor, auth.default_space(ctx, space_id),
                                 title=title.strip()[:300] if title and title.strip() and len(files) == 1 else None, lang=ctx.lang)
     names = [t.strip() for t in (tags or "").split(",") if t.strip()]
@@ -37,6 +41,50 @@ def upload(request: Request, files: list[UploadFile] = File(...), space_id: str 
             documents.tag_document(ctx, s.TagChangeIn(id=d.id, add=names))
         session.commit()
     return UploadResult(added=[documents.detail(d) for d in added], errors=errors)
+
+
+def _ref(raw: str | None) -> s.ExternalRef | None:
+    import json
+    if not raw:
+        return None
+    try:
+        return s.ExternalRef.model_validate(json.loads(raw))
+    except ValueError as exc:
+        raise CommandError("external_ref: JSON {\"kind\": …, \"id\": …}.", 400, code="bad_ref") from exc
+
+
+def _app_upload(ctx, files: list[UploadFile], title, space_id, owner_app, external_ref, tags):
+    from fastapi.responses import JSONResponse
+    from . import commands
+    commands.check(ctx, commands.REGISTRY["document.upload"])
+    if len(files) != 1:
+        raise CommandError("An app's document: exactly one file per request.", 400, code="one_file")
+    f = files[0]
+    try:
+        d = documents.store_upload(ctx, read_upload(f), f.filename or "document", f.content_type, title.strip()[:300] if title else None,
+                                   space_id, owner_app, _ref(external_ref))
+        if tags:
+            documents.tag_document(ctx, s.TagChangeIn(id=d.id, add=[t.strip() for t in tags.split(",") if t.strip()]))
+        ctx.session.commit()
+    except CommandError:
+        ctx.session.rollback()
+        raise
+    return JSONResponse(documents.with_check(d).model_dump(mode="json"))
+
+
+@router.post("/documents/{id}/versions", response_model=s.VersionOut, operation_id="document.add_version_file", tags=["document"],
+             summary="A new version of a document's file (multipart); the command document.add_version takes it as base64")
+def add_version_file(id: str, request: Request, file: UploadFile = File(...), session: Session = Depends(get_session)):
+    from . import commands
+    ctx = _ctx(session, request)
+    commands.check(ctx, commands.REGISTRY["document.add_version"])
+    try:
+        out = documents.new_version(ctx, id, read_upload(file), file.filename or "document", file.content_type)
+        session.commit()
+    except CommandError:
+        session.rollback()
+        raise
+    return out
 
 
 @router.post("/capture", response_model=s.DocumentDetail, operation_id="capture.upload", tags=["capture"],
@@ -63,10 +111,9 @@ def capture(request: Request, pdf: UploadFile = File(..., description="PDF made 
             summary="Content of a stored file (original, bit for bit); inline only for PDF and images",
             responses={200: {"content": {"application/octet-stream": {}}}})
 def file_content(file_id: str, request: Request, download: bool = False, session: Session = Depends(get_session)):
-    from . import auth
     ctx = _ctx(session, request)
     f = session.get(m.StoredFile, file_id)
-    if f is None or f.role == "derived" or f.document.space_id not in auth.readable(session, ctx.user_id):
+    if f is None or f.role == "derived" or not erp.can_read(ctx, f.document):  # an app's document: the app decides (erp.py)
         raise CommandError("File not found.", 404, code="not_found")
     media, headers = filecheck.safe_headers(f.content_type, f.filename, inline=not download)
     auditlog.audit(session, ctx.actor, "view" if not download else "download", f.document_id, {"file": f.id})
@@ -78,10 +125,9 @@ def file_content(file_id: str, request: Request, download: bool = False, session
             summary="The newest original of a document as a download (for dragging it out to the desktop)",
             responses={200: {"content": {"application/octet-stream": {}}}})
 def document_original(id: str, request: Request, session: Session = Depends(get_session)):
-    from . import auth
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    if d is None or d.space_id not in auth.readable(session, ctx.user_id):
+    if d is None or not erp.can_read(ctx, d):
         raise CommandError("Document not found.", 404, code="not_found")
     return file_content(filing.main_file(d).id, request, download=True, session=session)
 
@@ -89,10 +135,9 @@ def document_original(id: str, request: Request, session: Session = Depends(get_
 @router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"], summary="Preview image (derived)",
             responses={200: {"content": {"image/webp": {}}}})
 def thumbnail(id: str, request: Request, session: Session = Depends(get_session)):
-    from . import auth
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    t = filing.thumb_file(d) if d and d.space_id in auth.readable(session, ctx.user_id) else None
+    t = filing.thumb_file(d) if d and erp.can_read(ctx, d) else None
     if t is None:
         raise CommandError("No preview.", 404, code="not_found")
     return Response(storage.get(t.storage_key), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
@@ -101,10 +146,9 @@ def thumbnail(id: str, request: Request, session: Session = Depends(get_session)
 @router.get("/documents/{id}/page/{n}", operation_id="document.page_preview", tags=["document"],
             summary="One page as a picture (derived, for display; PDFs and images)", responses={200: {"content": {"image/webp": {}}}})
 def page_preview(id: str, n: int, request: Request, w: int = 1200, session: Session = Depends(get_session)):
-    from . import auth
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    if d is None or d.space_id not in auth.readable(session, ctx.user_id):
+    if d is None or not erp.can_read(ctx, d):
         raise CommandError("Document not found.", 404, code="not_found")
     f = filing.main_file(d)
     from . import sandbox

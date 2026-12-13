@@ -27,7 +27,9 @@ def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
                              correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
                              amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
                              asn=d.asn, paper_location=d.paper_location, destroy_after=d.destroy_after, tags=_doc_tags(d), snippet=snippet,
-                             created_at=d.created_at, deleted_at=d.deleted_at)
+                             created_at=d.created_at, deleted_at=d.deleted_at, owner_app=d.owner_app or "docs",
+                             external_ref=s.ExternalRef(app=d.ext_app, kind=d.ext_kind, id=d.ext_id) if d.ext_kind and d.ext_id else None,
+                             bound_at=d.bound_at)
 
 
 # False while a batch (batch.py) runs the single-document commands: nobody reads their answers, so the full document
@@ -47,10 +49,24 @@ def detail(d: m.Document) -> s.DocumentDetail:
 
 
 def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:
+    """A document the caller may read (and, with `write`, change). A service token reaches only its own app's
+    documents. A document another app owns (ERP link) is read by a person only when the app says yes (erp.py) and
+    never changed or deleted by one (409 app_owned); a denied one is simply not found."""
     from . import auth
     d = ctx.session.get(m.Document, doc_id)
     if d is None or (deleted is False and d.deleted_at is not None):
         raise CommandError("Document not found.", 404)
+    if ctx.how == "app":
+        if d.owner_app != ctx.app:
+            raise CommandError("Document not found.", 404, code="not_found")
+        return d
+    if d.owner_app != "docs":
+        from . import erp
+        if not erp.can_read(ctx, d):
+            raise CommandError("Document not found.", 404, code="not_found")
+        if write and ctx.user_id is not None:
+            raise erp.writes_refused(d)
+        return d
     auth.require(ctx, d.space_id, write=False)
     if write:
         auth.require(ctx, d.space_id, write=True)
@@ -59,16 +75,38 @@ def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = 
 
 # --- commands -------------------------------------------------------------------------------------------
 
-def _query_ids(ctx: Context, p: s.ListIn):
+def _owner(ctx: Context, p: s.ListIn) -> str:
+    """Whose documents a list shows: Docs' own (default for people), or one app's (owner_app; a service token always
+    and only its own app's)."""
+    if ctx.how == "app":
+        if p.owner_app and p.owner_app != ctx.app:
+            raise CommandError("A service token lists only its own app's documents.", 403, code="app_scope")
+        return ctx.app or ""
+    return (p.owner_app or "docs").strip().lower()
+
+
+def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None):
+    """The list's query. For an app's documents and a person, limited to the ones the app lets them read (erp.gate;
+    `among`: only these ids are candidates – the search hits)."""
     from . import auth
-    q = select(m.Document)
-    if ctx.user_id is not None:
+    owner = _owner(ctx, p)
+    q = select(m.Document).where(m.Document.owner_app == owner)
+    if owner != "docs":  # an app's documents: in the app's space, no person has rights there (erp.gate below)
+        if p.space_id:
+            q = q.where(m.Document.space_id == p.space_id)
+    elif ctx.user_id is not None:
         q = q.where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
-    if p.space_id:
+    if owner != "docs":
+        pass  # the shared inbox holds no app documents
+    elif p.space_id:
         q = q.where(m.Document.space_id == p.space_id)
     else:  # the shared inbox is its own list (routing.py), not part of the stack, the documents or the search
         from sqlalchemy import or_
         q = q.where(or_(m.Document.space_id.is_(None), m.Document.space_id.not_in(select(auth.Space.id).where(auth.Space.kind == "inbox"))))
+    if p.external_ref_kind:
+        q = q.where(m.Document.ext_kind == p.external_ref_kind)
+    if p.external_ref_id:
+        q = q.where(m.Document.ext_id == p.external_ref_id)
     q = q.where(m.Document.deleted_at.is_not(None)) if p.trash else q.where(m.Document.deleted_at.is_(None))
     if p.status:
         q = q.where(m.Document.status == p.status)
@@ -97,6 +135,9 @@ def _query_ids(ctx: Context, p: s.ListIn):
         span = region.year_range(ctx, p.year)  # current/last: the tax year of the country (UK from 6 April, …)
         if span:
             q = q.where(m.Document.doc_date >= span[0], m.Document.doc_date <= span[1])
+    if owner != "docs" and ctx.how != "app" and ctx.user_id is not None:
+        from . import erp
+        q = erp.gate(ctx, q, among)
     return q
 
 
@@ -124,11 +165,12 @@ def matching_ids(ctx: Context, p: s.ListIn, cap: int) -> list[str]:
     """Every document id the list shows for these filters (all pages, in the list's order), at most `cap` + 1 – one
     more than the cap tells the caller that there are too many (document.batch)."""
     p = _asn_query(p)
-    q = _query_ids(ctx, p)
     if p.q and p.q.strip():
         hits = [doc_id for doc_id, _ in _hits(ctx, p, limit=cap + 1)]
+        q = _query_ids(ctx, p, among=hits)
         allowed = set(ctx.session.scalars(q.with_only_columns(m.Document.id).where(m.Document.id.in_(hits or [""]))))
         return [i for i in hits if i in allowed][:cap + 1]
+    q = _query_ids(ctx, p)
     sort = _SORTS.get(p.sort, (m.Document.created_at.desc(),))
     return list(ctx.session.scalars(q.with_only_columns(m.Document.id).order_by(*sort, m.Document.id).limit(cap + 1)))
 
@@ -137,17 +179,18 @@ def matching_ids(ctx: Context, p: s.ListIn, cap: int) -> list[str]:
          input=s.ListIn, output=s.DocumentList, method="GET", path="/documents")
 def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
     p = _asn_query(p)
-    q = _query_ids(ctx, p)
     snippets: dict[str, str] = {}
     if p.q and p.q.strip():
         hits = _hits(ctx, p)
         order = {doc_id: i for i, (doc_id, _) in enumerate(hits)}
-        snippets = dict(hits)
+        snippets = dict(hits)  # only those of documents the caller may read are answered (below)
+        q = _query_ids(ctx, p, among=list(order))
         docs = [d for d in ctx.session.scalars(q.where(m.Document.id.in_(list(order) or [""]))).unique()]
         docs.sort(key=lambda d: order.get(d.id, 1 << 30))
         total = len(docs)
         docs = docs[p.offset:p.offset + p.limit]
     else:
+        q = _query_ids(ctx, p)
         total = ctx.session.scalar(select(func.count()).select_from(q.subquery())) or 0
         sort = _SORTS.get(p.sort, (m.Document.created_at.desc(),))
         docs = list(ctx.session.scalars(q.order_by(*sort).offset(p.offset).limit(p.limit)).unique())
@@ -306,7 +349,10 @@ def unfile_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
          output=s.DocumentDetail, method="POST", path="/documents/{id}/tags", kind="write")
 def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
-    source = p.source or ("erp" if ctx.actor.lower().startswith("erp") else "ai" if ctx.via == "mcp" else "user")
+    # "erp" (an app's name) only from that app's service token, never from a header or a person (MiniERP review)
+    if p.source and p.source not in ("user", "ai", "rule", "mail") and p.source != ctx.app:
+        raise CommandError("source: user, ai, rule or mail (an app's name only with its service token).", 400, code="bad_source")
+    source = p.source or (ctx.app if ctx.how == "app" else "ai" if ctx.via == "mcp" else "user")
     have = {t.id for t in d.tags}
     for name in p.add:
         t = _tag_by_name(ctx.session, name, group=p.group)
@@ -346,7 +392,7 @@ def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
 @command("document.delete", "Move a document to the trash (agents: proposal only)", input=s.IdIn, output=s.Ok,
          method="DELETE", path="/documents/{id}", kind="propose")
 def delete_document(ctx: Context, p: s.IdIn) -> s.Ok:
-    d = _doc(ctx, p.id)
+    d = _doc(ctx, p.id)  # an app's document: only its service token (persons, agents, batch: 409 app_owned)
     d.deleted_at = datetime.now(timezone.utc)
     audit(ctx.session, ctx.actor, "trash", d.id)
     return s.Ok(message=f"Moved to the trash for {settings.trash_days} days.")
@@ -435,9 +481,86 @@ def upload_base64(ctx: Context, p: s.UploadIn) -> s.DocumentDetail:
         data = base64.b64decode(p.content_base64, validate=True)
     except ValueError:
         raise CommandError("content_base64 is not valid base64.")
-    from . import auth
-    d = add_document(ctx.session, data, p.filename, p.content_type, ctx.actor, source="api" if ctx.via != "ui" else "upload", title=p.title,
-                     space_id=auth.default_space(ctx, p.space_id))
+    d = store_upload(ctx, data, p.filename, p.content_type, p.title, p.space_id, p.owner_app, p.external_ref)
+    return with_check(d)
+
+
+def owner_of(ctx: Context, owner_app: str | None, external_ref: s.ExternalRef | None) -> tuple[str, dict | None]:
+    """(owner_app, external_ref) of a new document. Only an app's service token sets another owner than docs, and only
+    its own app (403 owner_app); the reference belongs to the owner's app."""
+    owner = (owner_app or (ctx.app if ctx.how == "app" else None) or "docs").strip().lower()
+    if ctx.how == "app":
+        if owner != ctx.app:
+            raise CommandError("A service token stores documents of its own app only.", 403, code="owner_app")
+    elif owner != "docs":
+        raise CommandError("Only the app's service token may store a document another app owns.", 403, code="owner_app")
+    if external_ref is None:
+        return owner, None
+    if owner == "docs":
+        raise CommandError("external_ref belongs to documents another app owns (service token).", 403, code="owner_app")
+    if external_ref.app and external_ref.app != owner:
+        raise CommandError("external_ref.app must be the owning app.", 400, code="bad_ref")
+    return owner, {"app": owner, "kind": external_ref.kind, "id": external_ref.id}
+
+
+def store_upload(ctx: Context, data: bytes, filename: str, content_type: str | None, title: str | None, space_id: str | None,
+                 owner_app: str | None = None, external_ref: s.ExternalRef | None = None) -> m.Document:
+    """One uploaded file as a new document (document.upload, and the multipart route for an app)."""
+    from . import apps, auth
+    owner, ext = owner_of(ctx, owner_app, external_ref)
+    if owner != "docs":
+        space = apps.app_space(ctx.session, owner)
+        if space_id and space_id != space:
+            raise CommandError("An app's documents stay in the app's space.", 400, code="app_space")
+    else:
+        space = auth.default_space(ctx, space_id)
+    return add_document(ctx.session, data, filename, content_type, ctx.actor, source="api" if ctx.via != "ui" else "upload", title=title,
+                        space_id=space, owner_app=owner, external_ref=ext)
+
+
+def with_check(d: m.Document) -> s.DocumentDetail:
+    """The upload answer: the document with its file check ({status: clean, reasons})."""
+    out = detail(d)
+    f = main_file(d)
+    out.check = s.CheckOut(status="clean" if f.check_result == "clean" else "quarantined" if f.check_result == "suspicious" else
+                           f.check_result or "clean", reasons=list((f.check_detail or {}).get("reasons") or []))
+    return out
+
+
+@command("document.add_version", "Add a new version of a document's file (base64): the same checks as an upload; older versions "
+         "stay unchanged; text, suggestions and preview follow the new one. 409 duplicate when the file is already there",
+         input=s.VersionIn, output=s.VersionOut, method="POST", path="/documents/{id}/versions-base64", kind="write")
+def add_version_base64(ctx: Context, p: s.VersionIn) -> s.VersionOut:
+    try:
+        data = base64.b64decode(p.content_base64, validate=True)
+    except ValueError:
+        raise CommandError("content_base64 is not valid base64.")
+    return new_version(ctx, p.id, data, p.filename, p.content_type)
+
+
+def new_version(ctx: Context, doc_id: str, data: bytes, filename: str, content_type: str | None) -> s.VersionOut:
+    from .filing import add_version
+    d = _doc(ctx, doc_id)
+    f = add_version(ctx.session, d, data, filename, content_type, ctx.actor)
+    ctx.session.flush()
+    ctx.session.refresh(d)
+    reasons = list((f.check_detail or {}).get("reasons") or [])
+    return s.VersionOut(document_id=d.id, file_id=f.id, version=f.version, filename=f.filename, content_type=f.content_type,
+                        size_bytes=f.size_bytes, sha256=f.sha256, check=s.CheckOut(status="clean", reasons=reasons), document=detail(d))
+
+
+@command("document.bind", "The owning app confirms its document after its own commit (ERP link: first the file, then the reference); "
+         "unbound app documents go to the trash after DOCS_ERP_BIND_HOURS. Service token only",
+         input=s.IdIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/bind", kind="write")
+def bind_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
+    if ctx.how != "app":
+        raise CommandError("Only the owning app binds its documents (service token).", 403, code="app_only")
+    d = _doc(ctx, p.id, deleted=None)
+    if d.deleted_at is not None:  # the cleanup was quicker: the app gets it back by binding (it was its own commit)
+        d.deleted_at = None
+    if d.bound_at is None:
+        d.bound_at = datetime.now(timezone.utc)
+        audit(ctx.session, ctx.actor, "bind", d.id, {"external_ref": [d.ext_app, d.ext_kind, d.ext_id]})
     return detail(d)
 
 

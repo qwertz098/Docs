@@ -41,13 +41,18 @@ def _tool(cmd: commands.Command):
             except CommandError as exc:
                 return {"error": "Sign in first: send a session token as Authorization: Bearer." if exc.status == 401 else str(exc),
                         "status": exc.status}
+            if w.how == "app":  # a service token of another app: the same commands and limits as on REST (apps.py)
+                from . import apps
+                hdr = request.headers.get("X-Docs-Actor") if request is not None else None
+                ctx = Context(session=session, actor=apps.actor(w.app or "", hdr), via="api", user_id=None, how="app", app=w.app)
+                return commands.run(ctx, cmd.name, kwargs).model_dump(mode="json")
             if user is None or not user.active:
                 return {"error": "Sign in first.", "status": 401}
             out = commands.run(Context(session=session, actor=f"agent for {user.login}", via="mcp", user_id=user.id, how=w.how), cmd.name, kwargs)
             return out.model_dump(mode="json")
         except CommandError as exc:
             session.rollback()
-            return {"error": str(exc), "status": exc.status, **({"code": exc.code} if exc.code else {})}
+            return {"error": str(exc), "status": exc.status, **({"code": exc.code} if exc.code else {}), **(exc.extra or {})}
         finally:
             session.close()
 

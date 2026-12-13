@@ -1,0 +1,225 @@
+"""Service tokens of other apps (the ERP link, decision of 2026-12-13, design by the MiniERP session).
+
+An app such as MiniERP stores its files in Docs ("first the file into Docs, then the reference in the ERP"). It does
+that with a service token of its own, not as a person:
+
+- Where a token comes from: an administrator creates one under Settings › Apps (shown once, only its SHA-256 is
+  stored, revocable), or the environment names it: DOCS_APP_TOKENS=erp:<token>[,plan:<token>…] (each at least 20
+  characters; compared in constant time, never stored). The app name belongs to the token, never to a header.
+- What it may do: only the commands in APP_COMMANDS, and only on documents of its own app (owner_app = the app name);
+  everything else is refused (people-only commands with `people_only`, the rest with `app_scope`). Its documents live
+  in a space of their own (kind `app`) that no person has rights on: Docs stores no rights on the app's records and
+  asks the app whether a person may read one (erp.py).
+- X-Docs-Actor: only together with a service token, and only for the audit log (`app:erp/kkrause`); it grants nothing.
+"""
+import hashlib
+import os
+import re
+import secrets
+from datetime import datetime, timedelta
+
+from pydantic import BaseModel, Field
+from sqlalchemy import DateTime, String, delete, select
+from sqlalchemy.orm import Mapped, mapped_column
+
+from . import schemas as s
+from .commands import CommandError, Context, command
+from .db import Base
+from .models import _uuid, now
+
+PREFIX = "app_"
+TOKEN_RE = re.compile(r"app_[A-Za-z0-9_-]{43}")
+APP_RE = re.compile(r"[a-z][a-z0-9-]{1,19}")
+ENV_MIN = 20
+
+# The commands a service token may run – each enforces "only documents of the token's own app" in its handler
+# (documents._doc, documents._query_ids, quarantine._held, filing.add_document). Everything else is refused in
+# commands.check before any handler runs.
+APP_COMMANDS = frozenset({
+    "document.upload", "document.add_version", "document.get", "document.list", "document.bind", "document.delete",
+    "document.restore", "document.update", "document.tag", "document.page_image", "document.reread",
+    "quarantine.list", "quarantine.release", "quarantine.discard", "file.inspect",
+})
+
+
+class AppToken(Base):
+    """A service token made under Settings › Apps. Only the SHA-256 (hex) of the token is stored."""
+    __tablename__ = "app_token"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    app: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(80))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def env_tokens() -> dict[str, list[str]]:
+    """DOCS_APP_TOKENS: app → tokens (`erp:<token>`, several comma separated). Entries with a bad app name or a token
+    shorter than 20 characters are ignored (and listed by `env_problems`)."""
+    out: dict[str, list[str]] = {}
+    for item in os.environ.get("DOCS_APP_TOKENS", "").split(","):
+        app, _, tok = item.strip().partition(":")
+        app, tok = app.strip().lower(), tok.strip()
+        if APP_RE.fullmatch(app) and len(tok) >= ENV_MIN and tok.isascii() and "CHANGE_ME" not in tok:
+            out.setdefault(app, []).append(tok)
+    return out
+
+
+def env_problems() -> list[str]:
+    bad = []
+    for item in os.environ.get("DOCS_APP_TOKENS", "").split(","):
+        if not item.strip():
+            continue
+        app, _, tok = item.strip().partition(":")
+        if not APP_RE.fullmatch(app.strip().lower()) or len(tok.strip()) < ENV_MIN or "CHANGE_ME" in tok:
+            bad.append(app.strip()[:20] or "?")
+    return bad
+
+
+def looks_like(token: str | None) -> bool:
+    """Could this bearer be a service token (made here, or one of DOCS_APP_TOKENS)?"""
+    if not token:
+        return False
+    return token.startswith(PREFIX) or any(token in toks for toks in env_tokens().values())
+
+
+def token_app(session, token: str | None) -> str | None:
+    """The app of a service token, or None. Notes when a stored token was last used (at most once a minute)."""
+    from .tokens import ascii_equal
+    if not token or not token.isascii():
+        return None
+    for app, toks in env_tokens().items():
+        if any(ascii_equal(token, t) for t in toks):
+            return app
+    if not TOKEN_RE.fullmatch(token):
+        return None
+    row = session.scalars(select(AppToken).where(AppToken.token_hash == _sha(token))).first()
+    if row is None:
+        return None
+    from .auth import _aware
+    if row.last_used_at is None or _aware(row.last_used_at) < now() - timedelta(minutes=1):
+        row.last_used_at = now()
+        session.commit()
+    return row.app
+
+
+def actor(app: str, header: str | None) -> str:
+    """The audit actor of a service-token request: `app:<app>`, plus the person or job the app names in X-Docs-Actor
+    (`erp/kkrause` → `app:erp/kkrause`). The header only labels the entry; it grants nothing."""
+    who = re.sub(r"[^\w.@/+-]", "", (header or "").strip())[:80]
+    who = who.removeprefix(f"{app}/")
+    return f"app:{app}/{who}" if who else f"app:{app}"
+
+
+def app_space(session, app: str) -> str:
+    """The space of an app's documents (kind `app`, made on first use). No person has rights on it: persons read
+    its documents only when the app says yes (erp.py)."""
+    from . import auth, db
+    name = app.upper()
+    q = select(auth.Space.id).where(auth.Space.kind == "app", auth.Space.name == name).order_by(auth.Space.id)
+    found = session.scalars(q).first()
+    if found is not None:
+        return found
+    # made and committed on its own: a refused or quarantined first upload rolls the caller's transaction back, and the
+    # quarantine entry (written on its own, auditlog.audit_now) must not wait for or depend on it
+    with db.SessionLocal() as own:
+        sp = auth.Space(name=name, kind="app")
+        own.add(sp)
+        own.commit()
+        return sp.id
+
+
+def bind_hours() -> float:
+    try:
+        return max(0.1, float(os.environ.get("DOCS_ERP_BIND_HOURS", "24")))
+    except ValueError:
+        return 24.0
+
+
+# --- Settings › Apps -------------------------------------------------------------------------------------------------
+
+class AppTokenOut(BaseModel):
+    id: str
+    app: str
+    name: str
+    created_at: datetime
+    created_by: str | None = None
+    last_used_at: datetime | None = None
+
+
+class AppStatus(BaseModel):
+    tokens: list[AppTokenOut]
+    env_apps: list[str] = Field(description="Apps with a token in DOCS_APP_TOKENS (the tokens themselves are never shown)")
+    env_problems: list[str] = Field([], description="Entries of DOCS_APP_TOKENS that are ignored (bad name, too short, CHANGE_ME)")
+    erp_url: str | None = Field(None, description="DOCS_ERP_URL: where Docs asks whether a person may read an ERP document")
+    erp_token: bool = Field(False, description="DOCS_ERP_TOKEN is set (without it no person reads ERP documents in Docs)")
+    bind_hours: float = Field(description="DOCS_ERP_BIND_HOURS: unbound ERP documents go to the trash after this time")
+    documents: dict[str, int] = Field({}, description="Documents per app (not in the trash)")
+    unbound: dict[str, int] = Field({}, description="Of them not bound yet (document.bind)")
+
+
+class AppTokenIn(BaseModel):
+    app: str = Field("erp", description="The app's name (lower case letters, digits, '-'; e.g. erp)")
+    name: str = Field(min_length=1, max_length=80, description="A label, e.g. 'MiniERP production'")
+
+
+class AppTokenCreated(AppTokenOut):
+    token: str = Field(description="The token, shown only now: give it to the app as Authorization: Bearer")
+
+
+class AppTokenIdIn(BaseModel):
+    id: str
+
+
+def _out(t: AppToken) -> AppTokenOut:
+    return AppTokenOut(id=t.id, app=t.app, name=t.name, created_at=t.created_at, created_by=t.created_by, last_used_at=t.last_used_at)
+
+
+@command("app.status", "Settings › Apps: service tokens of other apps (the ERP), the ERP link's settings and its documents "
+         "(administrators, people only)", input=s.Empty, output=AppStatus, method="GET", path="/apps", admin=True, people_only=True)
+def status(ctx: Context, p: s.Empty) -> AppStatus:
+    from sqlalchemy import func
+
+    from . import models as m
+    from .config import settings
+    rows = ctx.session.scalars(select(AppToken).order_by(AppToken.app, AppToken.created_at))
+    live = (m.Document.owner_app != "docs", m.Document.deleted_at.is_(None))
+    docs = dict(ctx.session.execute(select(m.Document.owner_app, func.count()).where(*live).group_by(m.Document.owner_app)).all())
+    unbound = dict(ctx.session.execute(select(m.Document.owner_app, func.count()).where(*live, m.Document.bound_at.is_(None))
+                                       .group_by(m.Document.owner_app)).all())
+    return AppStatus(tokens=[_out(t) for t in rows], env_apps=sorted(env_tokens()), env_problems=env_problems(),
+                     erp_url=settings.erp_url or None, erp_token=bool(os.environ.get("DOCS_ERP_TOKEN", "").strip()),
+                     bind_hours=bind_hours(), documents={k: int(v) for k, v in docs.items()},
+                     unbound={k: int(v) for k, v in unbound.items()})
+
+
+@command("app.token_create", "Create a service token for an app (shown once; administrators, people only)", input=AppTokenIn,
+         output=AppTokenCreated, method="POST", path="/apps/tokens", kind="write", admin=True, people_only=True)
+def create_token(ctx: Context, p: AppTokenIn) -> AppTokenCreated:
+    from .auditlog import audit
+    app = p.app.strip().lower()
+    if not APP_RE.fullmatch(app) or app == "docs":
+        raise CommandError("App name: lower case letters, digits and '-', 2 to 20 characters, not 'docs'.", 400, code="bad_app")
+    token = PREFIX + secrets.token_urlsafe(32)
+    row = AppToken(app=app, name=p.name.strip()[:80], token_hash=_sha(token), created_by=ctx.actor[:120])
+    ctx.session.add(row)
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "app_token_create", None, {"app": app, "name": row.name, "id": row.id})
+    return AppTokenCreated(**_out(row).model_dump(), token=token)
+
+
+@command("app.token_revoke", "Revoke a service token (it stops working at once; administrators, people only)", input=AppTokenIdIn,
+         output=s.NoContent, method="POST", path="/apps/tokens/{id}/revoke", kind="write", admin=True, people_only=True)
+def revoke_token(ctx: Context, p: AppTokenIdIn) -> s.NoContent:
+    from .auditlog import audit
+    row = ctx.session.get(AppToken, p.id)
+    if row is None:
+        raise CommandError("Token not found.", 404, code="not_found")
+    ctx.session.execute(delete(AppToken).where(AppToken.id == row.id))
+    audit(ctx.session, ctx.actor, "app_token_revoke", None, {"app": row.app, "name": row.name, "id": row.id})
+    return s.NoContent()

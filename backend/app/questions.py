@@ -1,6 +1,8 @@
 """Questions about the documents: search (words and meaning), then an answer with references from the language model."""
 import re
 
+from sqlalchemy import select
+
 from . import models as m
 from . import schemas as s
 from . import search
@@ -26,11 +28,19 @@ def ask(ctx: Context, p: s.AskIn) -> s.AskOut:
     hits = semantic.fuse(word_hits, semantic.search(ctx.session, p.question, limit=p.limit * 3))
     from . import auth
     readable_ids = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id else set()
+    docs = {d.id: d for d in ctx.session.scalars(select(m.Document).where(m.Document.id.in_([i for i, _ in hits] or [""])))}
+    app_ok: set[str] = set()
+    if ctx.user_id:  # documents another app owns (ERP link): only those the app lets this person read, asked in one go
+        from . import erp
+        app_ok = erp.allowed(ctx.session, ctx.user_id, [(d.id, d.owner_app, d.ext_app, d.ext_kind, d.ext_id)
+                                                        for d in docs.values() if d.owner_app != "docs" and d.deleted_at is None])
     sources: list = []
     blocks: list[str] = []
     for doc_id, snip in hits:
-        d = ctx.session.get(m.Document, doc_id)
-        if d is None or d.deleted_at is not None or (ctx.user_id and d.space_id not in readable_ids):
+        d = docs.get(doc_id)
+        if d is None or d.deleted_at is not None:
+            continue
+        if ctx.user_id and (d.id not in app_ok if d.owner_app != "docs" else d.space_id not in readable_ids):
             continue
         n = len(sources) + 1
         sources.append(s.AskSource(n=n, id=d.id, title=d.title, snippet=snip))

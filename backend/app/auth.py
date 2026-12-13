@@ -462,12 +462,13 @@ def several_people(session) -> bool:
 
 class Who:
     """The person behind a request and how they came: `session` (cookie/bearer), `agent` (agent token: as an agent, like `aitools`),
-    `service` (DOCS_SERVICE_TOKEN, another app such as the ERP), `aitools` (DOCS_AI_TOKEN: AI tools, only /mcp, as an
+    `service` (DOCS_SERVICE_TOKEN, the per-install token of the desktop app's own Docs), `aitools` (DOCS_AI_TOKEN: AI tools, only /mcp, as an
     agent: `propose` commands become proposals, other writes run), `proxy` (forward-auth headers), `device` (a connected
-    desktop app: only devices.DEVICE_PATHS) or `none`."""
+    desktop app: only devices.DEVICE_PATHS), `app` (a service token of another app, apps.py: `user` is None, `app` names
+    the app; it acts as the app, never as a person) or `none`."""
 
-    def __init__(self, user: User, how: str, token: str | None = None, row: AuthSession | None = None):
-        self.user, self.how, self.token, self.row = user, how, token, row
+    def __init__(self, user: User, how: str, token: str | None = None, row: AuthSession | None = None, app: str | None = None):
+        self.user, self.how, self.token, self.row, self.app = user, how, token, row, app
 
 
 def bearer(request: Request) -> str | None:
@@ -669,10 +670,12 @@ def cookies_here() -> bool:
 
 def who(session, request: Request | None) -> Who:
     """Who is asking:
-    1. DOCS_SERVICE_TOKEN as bearer: another app (the ERP), acting for the first administrator
+    1. DOCS_SERVICE_TOKEN as bearer: the per-install token (desktop app, only this computer), acting for the first
+       administrator; apps such as the ERP use service tokens of their own (1b)
     1a. DOCS_AI_TOKEN as bearer: AI tools, only on /mcp, as the first administrator with agent semantics (propose
         commands become proposals, people-only commands are refused), refused everywhere else
-    1b. a device token (dsk_…) of a connected desktop app: only the device routes (devices.py)
+    1b. DOCS_APP_TOKENS / a token of Settings › Apps as bearer: another app (the ERP) acting as itself (apps.py)
+    1c. a device token (dsk_…) of a connected desktop app: only the device routes (devices.py)
     2. a bearer session token (the agent's short-lived token, API clients)
     3. the forward-auth headers, when a service is in front (DOCS_AUTH_PROXY) and the request comes from one of
        DOCS_TRUSTED_PROXIES; from any other address the headers are ignored
@@ -689,6 +692,12 @@ def who(session, request: Request | None) -> Who:
         if not is_mcp_path(request):
             raise CommandError("This token is only for AI tools (MCP at /mcp).", 403, code="ai_token_scope")
         return Who(_first_admin(session), "aitools")
+    from . import apps
+    if tok and apps.looks_like(tok):  # a service token of another app (the ERP): acts as the app, not as a person
+        app = apps.token_app(session, tok)
+        if app is None:
+            raise CommandError("This service token is not valid (revoked or unknown).", 401, code="unauthenticated")
+        return Who(None, "app", None, app=app)  # type: ignore[arg-type]  # an app has no person
     from . import devices
     if tok and devices.is_device_token(tok):  # a connected desktop app: only the device routes, only its own space
         dev = devices.find(session, tok)

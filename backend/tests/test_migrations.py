@@ -14,8 +14,8 @@ def _engine(tmp_path):
 def test_new_database_gets_the_baseline(tmp_path):
     from app import auth, db, models, routing, sources  # noqa: F401
     eng = _engine(tmp_path)
-    assert db.migrate(eng) == [1, 2]
-    assert db.schema_version(eng) == 2 and db.migrate(eng) == []
+    assert db.migrate(eng) == [1, 2, 3]
+    assert db.schema_version(eng) == 3 and db.migrate(eng) == []
     with eng.connect() as c:
         assert c.execute(text("SELECT name FROM schema_migration")).scalar().startswith("baseline")
     eng.dispose()
@@ -30,7 +30,7 @@ def test_prototype_database_upgrades_from_the_create_all_state(tmp_path):
         c.execute(text("INSERT INTO setting (key, value, active) VALUES ('kept', '{\"a\": 1}', :t)"), {"t": True})
     assert "destroy_after" not in {x["name"] for x in inspect(eng).get_columns("document")}
     assert db.schema_version(eng) == 0
-    assert db.migrate(eng) == [1, 2]
+    assert db.migrate(eng) == [1, 2, 3]
     assert "destroy_after" in {x["name"] for x in inspect(eng).get_columns("document")}
     with eng.connect() as c:
         assert c.execute(text("SELECT key FROM setting")).scalar() == "kept"  # data stays
@@ -43,18 +43,18 @@ def test_numbered_steps_run_once_in_order_and_a_newer_database_is_refused(tmp_pa
     db.migrate(eng)
     calls = []
 
-    def step3(conn):
-        calls.append(3)
-        conn.execute(text("UPDATE setting SET active = :f WHERE key = 'x'"), {"f": False})
-
     def step4(conn):
         calls.append(4)
-    monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, (4, "four", step4), (3, "three", step3)])
-    assert db.migrate(eng) == [3, 4] and calls == [3, 4]
-    assert db.migrate(eng) == [] and calls == [3, 4]
-    assert db.schema_version(eng) == 4
-    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:2])  # an older Docs on this database
-    with pytest.raises(RuntimeError, match="schema version 4"):
+        conn.execute(text("UPDATE setting SET active = :f WHERE key = 'x'"), {"f": False})
+
+    def step5(conn):
+        calls.append(5)
+    monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, (5, "five", step5), (4, "four", step4)])
+    assert db.migrate(eng) == [4, 5] and calls == [4, 5]
+    assert db.migrate(eng) == [] and calls == [4, 5]
+    assert db.schema_version(eng) == 5
+    monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:3])  # an older Docs on this database
+    with pytest.raises(RuntimeError, match="schema version 5"):
         db.migrate(eng)
     eng.dispose()
 
@@ -67,10 +67,10 @@ def test_a_failing_step_changes_nothing(tmp_path, monkeypatch):
     def broken(conn):
         conn.execute(text("INSERT INTO setting (key, value, active) VALUES ('half', '{}', :t)"), {"t": True})
         raise ValueError("step failed")
-    monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, (3, "broken", broken)])
+    monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, (4, "broken", broken)])
     with pytest.raises(ValueError):
         db.migrate(eng)
-    assert db.schema_version(eng) == 2
+    assert db.schema_version(eng) == 3
     with eng.connect() as c:
         assert c.execute(text("SELECT COUNT(*) FROM setting WHERE key = 'half'")).scalar() == 0
     eng.dispose()
@@ -146,7 +146,7 @@ def test_contracts_and_accounts_are_exported_then_dropped(tmp_path, monkeypatch)
         c.execute(old.tables["contract_reminder"].insert().values(contract_id="con-1", what="Kündigungsfrist", day=date(2027, 1, 31), sent_at=now))
     monkeypatch.undo()  # the updated Docs (MIGRATIONS with step 2); the data folder again for the file
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
-    assert db.migrate(eng) == [2]
+    assert db.migrate(eng) == [2, 3]
     left = set(inspect(eng).get_table_names())
     assert not left & set(db.REMOVED_TABLES) and "document" in left
     files = list((tmp_path / "data").glob("removed-contracts-accounts-*.json"))
@@ -197,7 +197,7 @@ def test_step_2_is_one_transaction_and_runs_again_after_a_crash(tmp_path, monkey
     assert db.schema_version(eng) == 1 and inspect(eng).has_table("contract") and inspect(eng).has_table("bank_account")
     monkeypatch.undo()
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
-    assert db.migrate(eng) == [2] and not inspect(eng).has_table("contract") and not inspect(eng).has_table("bank_account")
+    assert db.migrate(eng) == [2, 3] and not inspect(eng).has_table("contract") and not inspect(eng).has_table("bank_account")
     assert len(list((tmp_path / "data").glob("removed-*.json"))) == 1
     eng.dispose()
 
@@ -214,7 +214,7 @@ def test_a_database_without_those_rows_gets_no_file(tmp_path, monkeypatch):
     old.tables["contract"].create(eng)
     monkeypatch.undo()
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
-    assert db.migrate(eng) == [2] and not inspect(eng).has_table("contract") and not inspect(eng).has_table("bank_account")
+    assert db.migrate(eng) == [2, 3] and not inspect(eng).has_table("contract") and not inspect(eng).has_table("bank_account")
     assert not list(tmp_path.glob("**/removed-*.json"))
     eng.dispose()
 

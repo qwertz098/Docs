@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
-from . import __version__, agent, ai, api, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, filing, inbox, auth, backup, backup_plan, db, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, proposals, quarantine, questions, region, routing, skill, sources, tessdata, views, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, apps, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, erp, filing, inbox, inspection, auth, backup, backup_plan, db, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, proposals, quarantine, questions, region, routing, skill, sources, tessdata, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from . import reminders, reply  # noqa: F401  (replies to letters; reminders with "to")
 from . import api_auth, api_devices  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app)
@@ -68,7 +68,7 @@ def _sources(session) -> None:
 JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", routing.run_personal), ("trash", documents.purge_trash), ("sessions", auth.purge_sessions),
         ("workflows", workflows.daily), ("backup", backup_plan.scheduled),
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
-JOBS += [("reminders", reminders.due)]
+JOBS += [("reminders", reminders.due), ("unbound app documents", erp.trash_unbound)]
 
 
 async def _jobs():
@@ -233,7 +233,10 @@ class Guard:
                         w = auth.who(session, request)
                     except CommandError:
                         return await refuse(401, "Please sign in.", "unauthenticated")
-                    if w.user.must_change_password and auth.passwords_here():  # third review: the API description too
+                    if w.how == "app":  # a service token reaches commands (REST, /mcp), not the API description
+                        if not path.startswith("/mcp"):
+                            return await refuse(403, "A service token may not do this.", "app_scope")
+                    elif w.user.must_change_password and auth.passwords_here():  # third review: the API description too
                         return await refuse(403, "Please choose a new password first.", "password_change_required")
         shell = not path.startswith(("/api/", "/mcp", "/share", "/calendar/")) and path not in DOC_PATHS and not path.startswith("/docs")
 
@@ -358,6 +361,11 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     db.init(database_url)
     from . import auth
     auth.check_proxy_setup()
+    if settings.erp_url and erp.endpoint("erp") is None:  # fail closed, but say so: nobody reads ERP documents in Docs
+        log.error("DOCS_ERP_URL is set but DOCS_ERP_TOKEN is not (or is CHANGE_ME): Docs cannot ask the ERP, so no person "
+                  "reads the ERP's documents in Docs. Set DOCS_ERP_TOKEN in .env.")
+    for bad in apps.env_problems():
+        log.error("DOCS_APP_TOKENS: the entry for %r is ignored (app:token, the token at least 20 characters, not CHANGE_ME).", bad)
     check_folders()
     with db.SessionLocal() as session:
         masterdata.seed(session)

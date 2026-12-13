@@ -39,6 +39,8 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("POST", "/api/v1/device/claim", "desktop app: fetches its device token once after the approval; before that it has no credential"),
     ("POST", "/api/v1/device/upload", "desktop app: file upload (multipart stream) with the device token, which reaches nothing else"),
     ("POST", "/api/v1/documents/upload", "file upload (multipart stream); the command document.upload takes a file as base64"),
+    ("POST", "/api/v1/documents/{id}/versions", "file upload (multipart stream) of a new version; the command document.add_version "
+                                                "takes it as base64"),
     ("POST", "/api/v1/capture", "scan upload: the PDF and the unchanged camera images (multipart stream)"),
     ("GET", "/api/v1/files/{file_id}", "file download (stream)"),
     ("GET", "/api/v1/documents/{id}/original", "file download (stream)"),
@@ -73,6 +75,11 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("POST", "/i/{code}/share", "intake port: shared files from the intake app (multipart stream, forwarded)"),
 ]
 
+_NOT_COMMAND_PATHS = {path for _, path, _ in NOT_COMMANDS}
+# The routes that are not commands an app's service token may use (its own documents' files; uploads of its documents).
+APP_ROUTES = {"/api/v1/documents/upload", "/api/v1/documents/{id}/versions", "/api/v1/files/{file_id}", "/api/v1/documents/{id}/original",
+              "/api/v1/documents/{id}/thumbnail", "/api/v1/documents/{id}/page/{n}"}
+
 # Paths a person who has to choose a new password may still use.
 _PASSWORD_FREE = {("GET", "/api/v1/me"), ("POST", "/api/v1/account/password"), ("POST", "/api/v1/auth/logout")}
 
@@ -94,6 +101,14 @@ def _ctx(session: Session, request: Request) -> Context:
     from . import i18n
     w = auth.who(session, request)
     user = w.user
+    if w.how == "app":  # a service token of another app (apps.py): acts as the app, never as a person
+        from . import apps
+        route = getattr(request.scope.get("route"), "path", None)
+        if route in _NOT_COMMAND_PATHS and route not in APP_ROUTES:  # of the routes that are not commands, only its file routes
+            raise CommandError("A service token may not do this.", 403, code="app_scope")
+        return Context(session=session, actor=apps.actor(w.app or "", request.headers.get("X-Docs-Actor")), via="api", user_id=None,
+                       how="app", ip=client_ip(request), lang=i18n.lang_of(request.headers.get("accept-language")),
+                       locale=(request.headers.get("accept-language") or "")[:200], app=w.app)
     loc = {"lang": i18n.lang_of(request.headers.get("accept-language")), "locale": (request.headers.get("accept-language") or "")[:200]}
     from . import reading  # text recognition expects the reader's language for files that do not say theirs
     reading.reader_lang.set(loc["lang"] if loc["locale"] else None)
@@ -133,7 +148,8 @@ def _make_route(cmd: commands.Command):
         except CommandError as exc:
             session.rollback()
             if exc.status == 202:
-                return JSONResponse({"ok": False, "quarantined": True, "code": "quarantined", "message": str(exc)}, status_code=202)
+                return JSONResponse({"ok": False, "quarantined": True, "code": "quarantined", "message": str(exc), **(exc.extra or {})},
+                                    status_code=202)
             raise
 
     params = [inspect.Parameter("request", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Request),
@@ -143,7 +159,9 @@ def _make_route(cmd: commands.Command):
     if rest_model is not None:
         kind = Query() if cmd.method in ("GET", "DELETE") else None
         ann = Annotated[rest_model, kind] if kind is not None else rest_model
-        params.append(inspect.Parameter("payload", inspect.Parameter.KEYWORD_ONLY, annotation=ann))
+        optional = kind is None and not any(f.is_required() for f in rest_model.model_fields.values())
+        params.append(inspect.Parameter("payload", inspect.Parameter.KEYWORD_ONLY, annotation=ann,
+                                        **({"default": None} if optional else {})))  # no body needed when nothing is required
     endpoint.__signature__ = inspect.Signature(params)  # type: ignore[attr-defined]  # FastAPI reads it
     endpoint.__name__ = cmd.name.replace(".", "_")
     rights = " Administrators only." if cmd.admin else ""

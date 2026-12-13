@@ -420,6 +420,9 @@ def _check_action(ctx: Context, a: _Prepared, d: m.Document, rights: _Rights) ->
 
 def _check(ctx: Context, d: m.Document | None, prepared: list[_Prepared], rights: _Rights) -> tuple[str, str | None, list[str], list[str]]:
     """(outcome, reason, changes, outcome per action) of a document: skipped whole when one action refuses it."""
+    if d is not None and d.owner_app != "docs":  # another app's document (ERP link): never changed or deleted by a batch
+        from . import erp
+        return "skip", "app_owned" if erp.can_read(ctx, d) else "not_found", [], ["skip"] * len(prepared)
     if d is None or not rights.reads(d):
         return "skip", "not_found", [], ["skip"] * len(prepared)
     if not rights.writes(d.space_id):

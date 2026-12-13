@@ -5,6 +5,7 @@ Rights that do not depend on the object are declared on the command and checked 
 - `admin=True`: only administrators (internal jobs without a person pass)
 - `people_only=True`: refused for agents (MCP and agent tokens)
 - `shared=True`: changes shared master data; with more than one person only administrators
+- a service token of another app (`how == "app"`) runs only the commands in apps.APP_COMMANDS
 Object rights (a document's space) stay in the handlers (`documents._doc`, `auth.require`)."""
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -35,6 +36,7 @@ class Context:
     locale: str = ""  # the reader's Accept-Language (country default, region.py)
     token: str | None = None  # the bearer or cookie token of this request (kept when a password change ends the others)
     proxy_digest: str | None = None  # the sign-in service's session cookie, hashed (DOCS_AUTH=proxy)
+    app: str | None = None  # how == "app": the app of the service token (apps.py); it acts as the app, not as a person
 
 
 @dataclass
@@ -69,6 +71,13 @@ def command(name: str, summary: str, *, input: type[BaseModel], output: type[Bas
 def check(ctx: Context, cmd: Command, user_id: str | None = None) -> None:
     """The declared rights of a command for a person (default: the caller). Raises CommandError (403)."""
     from . import auth
+    if ctx.how == "app":  # a service token (apps.py): only its commands, each limited to the app's own documents
+        from .apps import APP_COMMANDS
+        if cmd.name in APP_COMMANDS:
+            return
+        if cmd.people_only:
+            raise CommandError("Only a person can do this, not an app's service token.", 403, code="people_only")
+        raise CommandError("A service token may not do this.", 403, code="app_scope")
     uid = ctx.user_id if user_id is None else user_id
     if cmd.people_only and ctx.via == "mcp":
         raise CommandError("Only a person can do this, not an agent.", 403, code="people_only")

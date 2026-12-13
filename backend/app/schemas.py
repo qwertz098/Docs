@@ -60,6 +60,20 @@ class FileOut(BaseModel):
     created_at: datetime
 
 
+class ExternalRef(BaseModel):
+    """The one reference of a document to a business record of the app that owns it (ERP link)."""
+    app: str | None = Field(None, pattern=r"^[a-z][a-z0-9-]{1,19}$", description="The app (default: the app of the service token)")
+    kind: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_.-]{0,39}$", description="Kind of record, e.g. purchase_doc")
+    id: str = Field(pattern=r"^[A-Za-z0-9._:-]{1,100}$", description="Id of the record in the app")
+
+
+class CheckOut(BaseModel):
+    """The file check of an upload or a new version (the same answer for every caller)."""
+    status: str = Field(description="clean | quarantined | rejected")
+    reasons: list[str] = []
+    quarantine_id: str | None = None
+
+
 class DocumentSummary(BaseModel):
     id: str
     space_id: str | None = Field(None, description="Personal space or entity the document belongs to")
@@ -78,6 +92,10 @@ class DocumentSummary(BaseModel):
     snippet: str | None = None
     created_at: datetime
     deleted_at: datetime | None = None
+    owner_app: str = Field("docs", description="Who owns the document: docs, or another app (erp) that stored it with its service token")
+    external_ref: ExternalRef | None = Field(None, description="The owning app's record this document belongs to (at most one)")
+    bound_at: datetime | None = Field(None, description="When the owning app confirmed it (document.bind); unbound app documents go "
+                                                        "to the trash after DOCS_ERP_BIND_HOURS")
 
 
 class DocumentDetail(DocumentSummary):
@@ -88,6 +106,7 @@ class DocumentDetail(DocumentSummary):
     suggestions: dict = {}
     source: str
     files: list[FileOut] = []
+    check: CheckOut | None = Field(None, description="Only in the answer of document.upload: the file check")
 
 
 class DocumentList(BaseModel):
@@ -112,6 +131,10 @@ class ListIn(BaseModel):
     has_asn: bool | None = Field(None, description="Only documents whose paper original is kept (with an ASN)")
     since_days: int | None = Field(None, ge=1, le=3650, description="Only documents added in the last N days")
     year: str | None = Field(None, description="Year of the document date: a calendar year, or 'current' / 'last' = this / last tax year of the country (region.py; UK from 6 April, AU from 1 July …)")
+    owner_app: str | None = Field(None, description="docs (default for people) or an app such as erp: its documents, those the app lets "
+                                                    "the person read (a service token lists only its own app's documents)")
+    external_ref_kind: str | None = Field(None, description="Only documents whose external_ref has this kind (app documents)")
+    external_ref_id: str | None = Field(None, description="Only documents whose external_ref has this id (app documents)")
     sort: str = Field("new", description="new (added) | due (due date first) | date (document date) | asn")
     limit: int = Field(50, ge=1, le=500)
     offset: int = Field(0, ge=0)
@@ -166,6 +189,28 @@ class UploadIn(BaseModel):
     content_base64: str = Field(description="File content, base64")
     content_type: str | None = None
     title: str | None = None
+    owner_app: str | None = Field(None, description="docs (default), or the app of the service token (erp); anything else than docs "
+                                                    "needs that app's service token (403 owner_app)")
+    external_ref: ExternalRef | None = Field(None, description="The app's record this document belongs to (service token only)")
+
+
+class VersionIn(BaseModel):
+    id: str = Field(description="Document id")
+    filename: str
+    content_base64: str = Field(description="File content, base64")
+    content_type: str | None = None
+
+
+class VersionOut(BaseModel):
+    document_id: str
+    file_id: str
+    version: int
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    check: CheckOut
+    document: DocumentDetail
 
 
 class PageIn(BaseModel):

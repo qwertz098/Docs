@@ -2,7 +2,7 @@
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -96,6 +96,15 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The ERP link (decision of 2026-12-13): a document another app owns (owner_app, set only with that app's service
+    # token) carries at most one reference to the app's business record. Docs stores no rights on it: a person reads
+    # it only when the app says yes (erp.py). bound_at: the app confirmed it after its own commit (document.bind);
+    # unbound ones go to the trash after DOCS_ERP_BIND_HOURS.
+    ext_app: Mapped[str | None] = mapped_column(String(20))
+    ext_kind: Mapped[str | None] = mapped_column(String(40))
+    ext_id: Mapped[str | None] = mapped_column(String(100))
+    bound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("ix_document_owner_ref", "owner_app", "ext_kind", "ext_id"),)
 
     files: Mapped[list["StoredFile"]] = relationship(back_populates="document", cascade="all, delete-orphan", order_by="StoredFile.created_at")
     tags: Mapped[list[Tag]] = relationship(secondary="document_tag", lazy="selectin")
@@ -137,6 +146,9 @@ class Quarantine(Base):
     source: Mapped[str | None] = mapped_column(String(20))  # upload | capture | mail | intake | import | api
     actor: Mapped[str | None] = mapped_column(String(160))
     space_id: Mapped[str | None] = mapped_column(String(36))  # where it would have gone
+    # A file an app sent (ERP link): {owner_app, external_ref, title, document_id (a new version of that document)},
+    # so a release stores it the way it was meant.
+    meta: Mapped[dict | None] = mapped_column(JSON)
 
 
 class AuditLog(Base):
