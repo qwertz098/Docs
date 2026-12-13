@@ -87,7 +87,9 @@ def inspect_file(ctx: Context, p: InspectIn) -> InspectOut:
                 out.text["locked"] = True
         if "read" in rest:
             from . import masterdata, suggest
-            sug = suggest.suggest(text.get("text") or "", masterdata.pool(ctx.session, None))  # Docs' rules; nothing learned
+            # the pool of the caller's own space: a person's default space, an app's own space (review 6a: the pool of
+            # all spaces told anyone which words are distinctive for which correspondent in documents they may not read)
+            sug = suggest.suggest(text.get("text") or "", masterdata.pool(ctx.session, _own_space(ctx)))
             subject = (text.get("fields") or {}).get("mail_subject")
             if subject and "title" not in sug:  # a mail is called by its subject, as on upload (filing.process_text)
                 sug["title"] = {"value": str(subject)[:300], "source": "rules", "check": "found"}
@@ -101,6 +103,15 @@ def inspect_file(ctx: Context, p: InspectIn) -> InspectOut:
             raise CommandError(err["detail"], 422, code=err["code"])
     audit(ctx.session, ctx.actor, "inspect", None, {"ops": ops, "bytes": len(data), "check": res.status})
     return out
+
+
+def _own_space(ctx: Context) -> str:
+    """The space whose learned words a suggestion may use: an app's own space (without creating it: "" learns
+    nothing), otherwise the asking person's default space (internal callers: the first administrator's)."""
+    from . import apps, auth
+    if ctx.how == "app":
+        return apps.find_space(ctx.session, ctx.app or "") or ""
+    return auth.default_space(ctx)
 
 
 def _einvoice(ctx: Context, data: bytes, name: str) -> dict:
