@@ -130,6 +130,17 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   duplicate" (`document.not_duplicate`, with Undo); never deleted automatically; documents made from each other's
   pages are never marked, nor documents of different owners (Docs, an app); a hint to an app's document shows only
   where the app lets the person read it. A background job signs older documents. Measured with 50,000 documents (README).
+- **Incomplete scans** (owner, 2026-12-13: „Fliegt das dann auch auf? … das Unvollständige dann zum Löschen
+  vorschlägt.“ – „Ok, so bauen“): a bundle scanned again because a sheet was missing is found page by page, whichever
+  was scanned first – page fingerprints from the text (MinHash of word pairs with the numbers on the page) or, without
+  text, a small picture of the page; blank backs left out, order free; documents of one template, of other owners or
+  spaces, and documents made from each other's pages are never marked. Both documents say "Incomplete scan – every
+  page is also in ‘…’, there also page 3" (stack, document page, seven languages); filter "Incomplete scans"
+  (`incomplete` in `document.list`); `document.incomplete_accept` carries over tags, type, correspondent, dates,
+  amount, own fields, ASN, place, retention, note, reminders and reply links where the complete one has nothing (a
+  choice where both differ, 409 `conflicts` otherwise), trashes the incomplete one, and `undo` takes it back; agents:
+  one proposal per pair; `document.not_incomplete` dismisses (with undo). Fingerprints rebuilt from the text, not
+  backed up; a background job fills older documents. Measured with 50,000 documents (README).
 - **Text recognition:** Tesseract with German and English in the image; more languages loaded on demand
   (`DOCS_OCR_LANGS` at the start through the one-shot service `tessdata-fetch`, or Settings › Administration › Text
   recognition languages, also for the desktop app) from the official `tesseract-ocr/tessdata_fast` 4.1.0 with pinned

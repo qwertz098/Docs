@@ -106,6 +106,34 @@ of `document.get`, 165 / 90 ms for the filtered list (the unfiltered list takes 
 KB (PostgreSQL) per document for signature and bands. The signatures are made again from the text (a background job
 fills them for older documents, 1,000 per minute), the hints and "not a duplicate" marks are in every backup.
 
+**Incomplete scans** – a sheet forgotten in the feeder, the whole bundle scanned again: Docs compares documents page by
+page and says on both "Incomplete scan – every page is also in ‘…’, there also page 3" (the other one: "‘…’ is an
+incomplete scan of this document"), on the stack and the document page, whichever was scanned first. A page matches
+another one by its text (MinHash of its word pairs, at least 0.65 equal, and the numbers on it alike – so letters of one
+template stay apart) or, for pages without text, by a small picture of the printed area (16 × 16 cells, turned any
+way); blank backs of duplex scans do not count; the order of the pages does not matter. One document is an incomplete
+scan of another of the same owner and space when every one of its pages matches its own page there, the other has
+more pages but at most twice as many, and dates and amounts do not contradict; documents made from each other's pages
+(split, merge, separator sheets) never are. **Trash the incomplete one…** shows what is carried over to the complete
+document – tags, type, correspondent, dates, amount, own fields, ASN, place, retention (only later), note, reminders,
+reply links – where it has nothing yet; where both have different values the person chooses (never overwritten
+silently); then the incomplete one goes to the trash, and **Undo** brings it back and takes back what was carried over
+(what was changed since stays). **Not incomplete** dismisses the hint (with Undo); **Filters › Status › Incomplete
+scans** lists them. Never automatic; for an agent it is a proposal a person confirms (`document.incomplete_accept`, one
+per pair; `dry_run` shows the plan), an app's document stays read only (409 `app_owned`), and hints and the filter
+name only documents the reader may read. The fingerprints (`page_print`, `page_band`) are made again from the text and
+the page offsets kept with each document, so they are not in backups; a background job fills them for older documents
+(text layer per page, pictures rendered small, no new text recognition). Measured with 50,000 documents (70 % letters
+of 400 templates with 1–4 pages, 5 % scans without text, 300 rescans with one page left out and 3 % of the words read
+wrongly): 294 of 300 found (the others lost several numbers to the slips), no letter of a template and no other
+document marked; per new document 0.2 ms per page for the fingerprints and 5.5 ms (SQLite) / 18 ms (PostgreSQL 19)
+for fingerprints, bands, the lookup and the hints (a new letter without a pair 4 / 11 ms; a scan without text, compared
+by its pictures, 19 / 41 ms); 1.5 / 4.6 ms for the hints of `document.get`; the filtered list 150 / 81 ms; 1.6 KB
+(SQLite) / 3.4 KB (PostgreSQL) per document for fingerprints and bands. The picture of a page without text costs
+about 50 ms per page (a 300 dpi scan rendered small; a JPEG photo 15 ms) – next to seconds of text recognition, or
+alone when recognition is off. Without text recognition, letters of one template look alike in their pictures: such
+a hint is more often wrong, which is why it stays a proposal a person checks.
+
 | | |
 |---|---|
 | ![Views](docs/screenshots/documents.png) | ![A question in the search](docs/screenshots/question.png) |
@@ -1161,6 +1189,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `paper.py` | paper originals: ASN (also from a label's QR code), boxes, labels, destroy dates |
 | `pages.py` | pages without changing the original: rotation for display (and the orientation detection's proposal), split and merge into new documents of copied pages, separator sheets for batch scans |
 | `duplicates.py` | possible duplicates: same correspondent, date and amount, or very similar text (MinHash signatures with LSH bands); "not a duplicate" |
+| `incomplete.py` | incomplete scans: page fingerprints (text MinHash with its numbers, picture of pages without text), LSH bands, the pair, carrying over, undo, "not incomplete" |
 | `reply.py` | replies to a letter: reading, questions, draft, PDF |
 
 `backend/app/data/` holds the bank directory (`bank_directory.json.gz`).
@@ -1187,6 +1216,7 @@ NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, previe
 NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fixed screen, buttons, speed (CPU 4×, slow 4G), tags, 44 px
 NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened once, a letter's date
 NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs    # pages: turn (OSD proposal), split, merge, possible duplicates, separator sheet; desktop, Pixel 7, 390 px (needs DOCS_OCR=tesseract)
+NODE_PATH=$(npm root -g) node e2e/incomplete.e2e.mjs  # incomplete scans: hint on the document page and the Stack, carry over and trash, Undo, filter; desktop, Pixel 7
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```
