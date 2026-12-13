@@ -317,6 +317,8 @@ class InfoOut(BaseModel):
     assistant: bool
     keep_capture_metadata: bool
     counts: dict
+    last_update: dict | None = Field(None, description="The last database update: schema versions from/to, when, the backup set made "
+                                                        "before it (or skipped: DOCS_SKIP_PRE_MIGRATION_BACKUP=1); administrators only")
 
 
 class ProposalOut(BaseModel):

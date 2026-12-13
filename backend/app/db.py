@@ -1,4 +1,6 @@
 """Database: SQLite (small installations) or PostgreSQL, same models."""
+from contextlib import contextmanager
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -38,6 +40,9 @@ def init(url: str | None = None) -> None:
     SessionLocal.configure(bind=engine)
     from . import apps, auth, batch, devices, models, objects, reminders, reply, routing, sources  # noqa: F401
     migrate(engine)
+    from . import updates
+    with SessionLocal() as session:
+        updates.record(session, LAST_MIGRATION, bool(LAST_MIGRATION.get("existed")))
     from . import search
     search.ensure_index(engine)
 
@@ -53,6 +58,9 @@ def init(url: str | None = None) -> None:
 # database newer than this program is refused, so an older version is never started on it after an update (roll back
 # with the backup taken before the update, Betrieb.md). A step that writes files (step 2) must still be re-runnable: a
 # crash after its file and before the commit leaves the database as it was, and the next start runs the step again.
+# Before the first pending step on a database with data, a backup set is made with the normal backup (updates.py,
+# Paperless comparison no. 9); it reads through the models after the additive columns are added, so a future step that
+# renames or drops a column the models still read must come with models that read the old and the new state.
 
 def _baseline(conn) -> None:
     """Version 1: nothing beyond create_all and the added columns (they run before every step)."""
@@ -188,10 +196,45 @@ def schema_version(eng=None) -> int:
         return int(conn.execute(text("SELECT COALESCE(MAX(version), 0) FROM schema_migration")).scalar() or 0)
 
 
+# What the last `migrate` did (db.init records it, updates.record): whether the database had data before, the steps
+# that ran and the backup taken before them.
+LAST_MIGRATION: dict = {}
+
+
+@contextmanager
+def _update_lock(eng):
+    """Held while the backup before the steps and the steps run: a second process starting at the same time (several
+    workers on PostgreSQL) waits, then finds nothing left to do and makes no second backup. Another key than `_lock`,
+    which each step takes in its own transaction."""
+    if eng.dialect.name != "postgresql":
+        yield
+        return
+    from sqlalchemy import text
+    with eng.connect() as conn:
+        conn.execute(text("SELECT pg_advisory_lock(4711003)"))
+        conn.commit()
+        try:
+            yield
+        finally:
+            conn.execute(text("SELECT pg_advisory_unlock(4711003)"))
+            conn.commit()
+
+
+def _versions(eng) -> set[int]:
+    from sqlalchemy import text
+    with eng.connect() as conn:
+        return {int(v) for v in conn.execute(text("SELECT version FROM schema_migration")).scalars()}
+
+
 def migrate(eng) -> list[int]:
-    """Bring the schema up to date; returns the numbers of the steps that ran now."""
+    """Bring the schema up to date; returns the numbers of the steps that ran now. Before the first numbered step on a
+    database with data, a backup set is made (updates.backup_before_steps); if it fails nothing is changed."""
     from datetime import datetime, timezone
     from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, text
+    from . import updates
+    LAST_MIGRATION.clear()
+    existed = updates.has_data(eng)
+    LAST_MIGRATION["existed"] = existed
     meta = MetaData()
     table = Table("schema_migration", meta, Column("version", Integer, primary_key=True), Column("name", String(200)),
                   Column("applied_at", DateTime(timezone=True)))
@@ -203,21 +246,29 @@ def migrate(eng) -> list[int]:
     if have and max(have) > latest:
         raise RuntimeError(f"The database has schema version {max(have)}, this Docs knows up to {latest}: start the newer "
                            "version, or restore the backup taken before the update.")
+    from .backup_tables import _models
+    _models()  # every table is known (the backup before the steps reads them all)
     Base.metadata.create_all(eng)  # additive: new tables
     _add_missing_columns(eng)  # additive: new nullable columns (also how a prototype database reaches the baseline)
-    ran = []
-    for version, name, step in sorted(MIGRATIONS, key=lambda m: m[0]):
-        if version in have:
-            continue
-        with eng.begin() as conn:
-            if conn.dialect.name == "sqlite":
-                conn.exec_driver_sql("BEGIN IMMEDIATE")  # pysqlite would commit each DDL statement on its own
-            _lock(conn)
-            if conn.execute(text("SELECT 1 FROM schema_migration WHERE version = :v"), {"v": version}).first():
-                continue  # another process was quicker
-            step(conn)  # type: ignore[operator]
-            conn.execute(table.insert().values(version=version, name=name[:200], applied_at=datetime.now(timezone.utc)))
-        ran.append(version)
+    ran: list[int] = []
+    with _update_lock(eng):
+        have = _versions(eng)
+        pending = [v for v, _, _ in MIGRATIONS if v not in have]
+        if pending and existed:
+            LAST_MIGRATION.update(updates.backup_before_steps(eng, max(have, default=0), latest))
+        for version, name, step in sorted(MIGRATIONS, key=lambda m: m[0]):
+            if version in have:
+                continue
+            with eng.begin() as conn:
+                if conn.dialect.name == "sqlite":
+                    conn.exec_driver_sql("BEGIN IMMEDIATE")  # pysqlite would commit each DDL statement on its own
+                _lock(conn)
+                if conn.execute(text("SELECT 1 FROM schema_migration WHERE version = :v"), {"v": version}).first():
+                    continue  # another process was quicker
+                step(conn)  # type: ignore[operator]
+                conn.execute(table.insert().values(version=version, name=name[:200], applied_at=datetime.now(timezone.utc)))
+            ran.append(version)
+    LAST_MIGRATION["ran"] = ran
     return ran
 
 

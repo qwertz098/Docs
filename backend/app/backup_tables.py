@@ -36,8 +36,10 @@ EXCLUDED = {
     "stored_file": "the originals are in documents[].files (bytes under files/); derived files are made again",
     "chunk": "text pieces with embeddings for the semantic search: made again from the text",
 }
-EXCLUDED_SETTINGS = {"intake_codes": "personal intake links (tokens)", "import_job": "state of a running import"}
-EXCLUDED_SETTING_PREFIXES = {"calendar:": "calendar feed tokens"}
+EXCLUDED_SETTINGS = {"intake_codes": "personal intake links (tokens)", "import_job": "state of a running import",
+                     "versions": "the versions this installation ran (updates.py): the restoring installation keeps its own",
+                     "last_update": "this installation's last database update (updates.py)"}
+EXCLUDED_SETTING_PREFIXES = {"calendar:": "calendar feed tokens", "whats_new:": "who saw \"What's new\" of this installation (updates.py)"}
 # tables the importer fills from documents[] first (document rows are completed from data/document.json afterwards)
 WITH_DOCUMENTS = {"document", "document_tag"}
 ENCRYPTED_JSON = {("notify_channel", "config")}

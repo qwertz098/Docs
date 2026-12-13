@@ -6,6 +6,12 @@ from sqlalchemy import inspect, text
 from conftest import database_url
 
 
+@pytest.fixture(autouse=True)
+def _backups(tmp_path, monkeypatch):
+    """Where the backup before the numbered steps goes (updates.backup_before_steps): never the shared default folder."""
+    monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))
+
+
 def _engine(tmp_path):
     from app import db
     return db.make_engine(database_url(tmp_path))
@@ -16,6 +22,7 @@ def test_new_database_gets_the_baseline(tmp_path):
     eng = _engine(tmp_path)
     assert db.migrate(eng) == [1, 2, 3]
     assert db.schema_version(eng) == 3 and db.migrate(eng) == []
+    assert not (tmp_path / "backups").exists()  # a brand-new database needs no backup
     with eng.connect() as c:
         assert c.execute(text("SELECT name FROM schema_migration")).scalar().startswith("baseline")
     eng.dispose()
@@ -32,6 +39,8 @@ def test_prototype_database_upgrades_from_the_create_all_state(tmp_path):
     assert db.schema_version(eng) == 0
     assert db.migrate(eng) == [1, 2, 3]
     assert "destroy_after" in {x["name"] for x in inspect(eng).get_columns("document")}
+    sets = list((tmp_path / "backups").iterdir())  # the database had data: a backup set before the steps
+    assert [x.name.split("_", 2)[-1] for x in sets] == ["before-update-0-to-3"] and (sets[0] / "docs.json").exists()
     with eng.connect() as c:
         assert c.execute(text("SELECT key FROM setting")).scalar() == "kept"  # data stays
     eng.dispose()

@@ -489,8 +489,8 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 Left out on purpose: `auth_session` (sign-ins and agent tokens), `login_throttle`, `proxy_seen` (sessions of a sign-in
 service), `schema_migration` (the restoring installation keeps its own), `stored_file` (the originals are in
 `documents[].files`, derived files are made again), `chunk` (embeddings, made again), and the settings
-`intake_codes`, `calendar:*` (tokens) and `import_job` (running state); secret mail-in addresses are removed from
-`inbox`.
+`intake_codes`, `calendar:*` (tokens), `import_job` (running state) and `versions`, `last_update`, `whats_new:*` (this
+installation's updates and who saw their notes); secret mail-in addresses are removed from `inbox`.
 
 ## Restore
 
