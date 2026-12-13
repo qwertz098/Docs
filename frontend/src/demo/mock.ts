@@ -745,9 +745,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (b.undo) {  // the state before the merge: the sources back, the merged document to the trash
       const nd = docs.find(x => x.id === b.undo)
       if (!nd || !nd._merge) return json({ detail: 'This merge cannot be taken back.', code: 'not_undoable' }, 409)
+      if (b.dry_run) return json({ ...full(nd), state: 'undo_preview', carry: [], conflicts: [], trashed: [], restored: nd._merge.trashed })  // a dry run changes nothing
       for (const x of docs) { if (nd._merge.trashed.includes(x.id)) x.deleted_at = null; if (nd._merge.filed.includes(x.id)) x.status = 'inbox' }
-      nd.deleted_at = now(); nd._merge = null
-      return json({ ...full(nd), state: 'undone', carry: [], conflicts: [], trashed: [] })
+      for (const [rid, docId] of nd._merge.reminders) { const r = reminders.find(x => x.id === rid); if (r) r.document_id = docId }
+      nd.deleted_at = now(); const restored = nd._merge.trashed; nd._merge = null
+      return json({ ...full(nd), state: 'undone', carry: [], conflicts: [], trashed: [], restored })
     }
     const src = (b.ids ?? []).map((id: string) => docs.find(x => x.id === id)).filter(Boolean) as Doc[]
     if (src.length < 2 && !(b.pages ?? []).length) return json({ detail: 'Merging needs at least two documents (or chosen pages).', code: 'no_parts' }, 400)
@@ -755,28 +757,39 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     // what the new document takes: every tag, and type, correspondent, date, amount where the sources agree (or one has it)
     const carry: Doc[] = [...new Set(src.flatMap(x => x.tags.map((t: Tag) => t.name)))].map(n => ({ key: `tag:${n}`, value: n }))
     const conflicts: Doc[] = []
-    for (const k of ['doc_type', 'correspondent', 'doc_date', 'amount']) {
-      const have = src.filter(x => x[k] != null).map(x => ({ document_id: x.id, value: k === 'amount' ? `${Number(x.amount).toFixed(2)} ${x.currency ?? ''}`.trim() : String(x[k]) }))
+    for (const k of ['doc_type', 'correspondent', 'doc_date', 'amount', 'paper_location']) {
+      const have = src.filter(x => x[k] != null && x[k] !== '').map(x => ({ document_id: x.id, value: k === 'amount' ? `${Number(x.amount).toFixed(2)} ${x.currency ?? ''}`.trim() : String(x[k]) }))
       if (!have.length) continue
       if (new Set(have.map(h => h.value)).size === 1) carry.push({ key: k, value: have[0].value }); else conflicts.push({ key: k, options: have })
     }
+    // the latest destroy date (retention is never shortened), the notes joined; with the sources to the trash also
+    // their open reminders (moved to the new document)
+    const dates = src.map(x => x.destroy_after).filter(Boolean).sort()
+    if (dates.length) carry.push({ key: 'destroy_after', value: dates[dates.length - 1] })
+    const notes = [...new Set(src.map(x => (x.note ?? '').trim()).filter(Boolean))]
+    if (notes.length) carry.push({ key: 'note', value: notes.join('\n\n') })
+    const open = b.trash_sources ? reminders.filter(r => src.some(x => x.id === r.document_id) && !r.sent_at) : []
+    for (const r of open) carry.push({ key: `reminder:${r.id}`, value: `${r.day} ${r.message ?? ''}`.trim() })
     if (b.dry_run) return json({ id: '', title: b.title || src.map(x => x.title).join(' + '), status: 'inbox', created_at: now(), source: 'merge', tags: [], files: [], fields: {}, suggestions: {}, state: 'preview', carry, conflicts, trashed: [] })
     const missing = conflicts.filter(c => !(b.choose ?? {})[c.key]).map(c => c.key)
     if (missing.length) return json({ detail: 'The documents have different values here; choose for each which one the new document takes.', code: 'conflicts', conflicts, keys: missing }, 409)
     const nd = pagesDoc(src[0], (b.title || src.map(x => x.title).join(' + ')).slice(0, 300), src.map(x => x.text).join('\n\n'), 'merge',
       src.map(x => ({ document_id: x.id, file_id: x.files[0].id, sha256: x.files[0].sha256, pages: Array.from({ length: x.files[0].pages ?? 1 }, (_, i) => i + 1) })))
     addTags(nd, carry.filter(c => c.key.startsWith('tag:')).map(c => c.value), null)
-    for (const k of ['doc_type', 'correspondent', 'doc_date', 'amount']) {
-      const pick = carry.some(c => c.key === k) ? src.find(x => x[k] != null) : src.find(x => x.id === (b.choose ?? {})[k])
+    for (const k of ['doc_type', 'correspondent', 'doc_date', 'amount', 'paper_location']) {
+      const pick = carry.some(c => c.key === k) ? src.find(x => x[k] != null && x[k] !== '') : src.find(x => x.id === (b.choose ?? {})[k])
       if (pick) { nd[k] = pick[k]; if (k === 'amount') nd.currency = pick.currency }
     }
+    for (const c of carry) { if (c.key === 'destroy_after' || c.key === 'note') nd[c.key] = c.value }
+    const moved: [string, string][] = open.map(r => [r.id, r.document_id])
+    for (const r of open) { r.document_id = nd.id; r.document_title = nd.title }
     const filed: string[] = [], trashed: string[] = []
     for (const x of src) {
       pageLinks.push({ from: nd.id, to: x.id, kind: 'merged_from' })
       if ((b.file_sources !== false || b.trash_sources) && x.status === 'inbox') { x.status = 'filed'; filed.push(x.id) }
       if (b.trash_sources) { x.deleted_at = now(); trashed.push(x.id) }
     }
-    nd._merge = { filed, trashed }
+    nd._merge = { filed, trashed, reminders: moved }
     return json({ ...full(nd), state: 'done', carry, conflicts, trashed })
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/(rotate|split|not-duplicate)$/)) && method === 'POST') {
@@ -810,6 +823,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (b.undo) {
       const c = d.carried as Doc | undefined
       if (!c) return json({ detail: 'This pair was not accepted.', code: 'not_accepted' }, 409)
+      if (b.dry_run) return json({ id: d.id, other_id: o.id, status: 'undo_preview', carry: [], conflicts: [], document: o })  // changes nothing
       o.tags = o.tags.filter((t: Tag) => !c.tags.includes(t.name)); o.note = c.note; o.asn = c.asn; d.asn = c.myAsn
       d.deleted_at = null; d.carried = undefined; d.incomplete = c.inc; o.incomplete = c.oinc
       return json({ id: d.id, other_id: o.id, status: 'undone', carry: [], conflicts: [], document: o })
