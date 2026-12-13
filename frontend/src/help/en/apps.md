@@ -1,0 +1,23 @@
+# Apps and the ERP
+
+Other apps of the suite store their files in Docs – the ERP above all: invoices, delivery notes, the documents of articles and projects. The ERP keeps a reference and a preview, Docs holds the file (versions, security check, text, retention).
+
+## Service tokens
+
+- An app reaches Docs with a **service token** of its own. It acts as the app, not as a person: it reaches only that app's documents and none of yours, and it cannot change people, settings or rights.
+- Administrators create one under [Settings › Apps](/settings/apps): app (for example `erp`) and a label. The token is shown **once**; give it to the app (for example in the ERP's `.env`). Docs keeps only a fingerprint of it.
+- **Revoke** ends it at once. A token can also come from the server's environment (`DOCS_APP_TOKENS`); the page shows which apps have one, never the token.
+
+## Who sees the ERP's documents
+
+- The ERP owns its records, so Docs stores no rights on them. When you open an ERP document in Docs, Docs **asks the ERP** whether you may read that record; without an answer within three seconds the answer is no.
+- An ERP document is **read only** in Docs: it is changed and deleted in the ERP. Workflows, changes to many documents and AI agents leave it alone.
+- ERP documents are not on your stack or in your lists; you open them from the ERP. Agents and API clients find them with the list filter `owner_app=erp` – with your rights, and only those the ERP lets you read.
+- Without the ERP's address (`DOCS_ERP_URL`) and its key (`DOCS_ERP_TOKEN`) nobody sees them in Docs – administrators included.
+
+## First the file, then the reference
+
+- The ERP stores the file in Docs first and then its record. When its own step has worked, it **confirms** the file in Docs.
+- A file the ERP does not confirm within 24 hours (`DOCS_ERP_BIND_HOURS`) goes to the trash, so nothing half-done is left behind.
+- New versions of a file are added to the same document; older versions stay unchanged.
+- Files the check holds back go to the [quarantine](/settings/quarantine). For its own files the ERP decides there, with a reason that is kept in the history.

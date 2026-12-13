@@ -47,7 +47,8 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]>([])
   const [busy, run] = useBusy()
   const me = useMe()
-  const readOnly = readOnlyIn(me?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
+  const appOwned = !!d.owner_app && d.owner_app !== 'docs'  // ERP link: another app owns it; read only here, changed in the app
+  const readOnly = appOwned || readOnlyIn(me?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
   useEffect(() => {
     api.tags().then(r => setPool(r.items)).catch(() => undefined)
     api.docTypes().then(r => setTypes(r.items)).catch(() => undefined)
@@ -92,6 +93,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
     <section>
       <div className="page-head">
         <h1>{d.title}</h1>
+        {appOwned && <span className="chip" title={t('docAppOwnedHint')}>{t('docAppOwned', d.owner_app!.toUpperCase(), d.external_ref ? `${d.external_ref.kind} ${d.external_ref.id}` : '–')}</span>}
         <div className="row">
           <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
           {!readOnly && <>

@@ -45,6 +45,8 @@ const proposals: Doc[] = []
 const USERS: Doc[] = [{ id: 'u-me', name: 'Kristian', login: 'kristian', email: 'kristian@example.org', is_admin: true, active: true, has_password: true, must_change_password: false }, { id: 'u-anna', name: 'Anna', login: 'anna', email: 'anna@example.org', is_admin: false, active: true, has_password: true, must_change_password: false }]
 const network: { allow_internal: string[]; from_env: string[] } = { allow_internal: ['nas.home.arpa'], from_env: [] }
 let calendarCode = 'demo'
+// Service tokens of other apps (Settings › Apps)
+const appTokens: Doc[] = [{ id: 'app-1', app: 'erp', name: 'MiniERP', created_at: '2026-12-13T09:00:00Z', created_by: 'kristian', last_used_at: '2026-12-13T10:15:00Z' }]
 // Connected desktop apps (Settings › Desktop app)
 const devices: Doc[] = [{ id: 'dev-1', name: 'Büro-PC', connected: true, code: null, created_at: '2026-12-02T09:12:00Z', last_used_at: '2026-12-11T08:40:00Z', expires_at: '2027-12-11T08:40:00Z', login: 'kristian', person: 'Kristian' }]
 // other people's desktop apps (administrators see them, fourth review)
@@ -540,6 +542,9 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   { const vm = path.match(/^\/shared-inbox\/variants\/(\d+)$/); if (vm) { const i = variants.findIndex(v => v.id === Number(vm[1])); if (i >= 0) variants.splice(i, 1); return json({ ok: true }) } }
   if (path === '/shared-inbox/variants') return json({ items: variants, sure_after: 2 })
   if (path === '/shared-inbox' && method === 'GET') return json({ items: docs.filter(d => d.space_id === 's-inbox' && !d.deleted_at).map(d => ({ ...d, recipient: d.suggestions?._recipient ?? null })) })
+  if (path === '/apps' && method === 'GET') return json({ tokens: appTokens, env_apps: [], env_problems: [], erp_url: 'http://erp:8000', erp_token: true, bind_hours: 24, documents: { erp: 128 }, unbound: { erp: 1 } })
+  if (path === '/apps/tokens' && method === 'POST') { const tk = { id: `app-${appTokens.length + 1}`, app: String(b.app ?? 'erp'), name: String(b.name ?? ''), created_at: new Date().toISOString(), created_by: 'kristian', last_used_at: null }; appTokens.push(tk); return json({ ...tk, token: 'app_demo-token-not-for-use-0000000000000000000' }) }
+  if ((m = path.match(/^\/apps\/tokens\/([^/]+)\/revoke$/))) { const i = appTokens.findIndex(x => x.id === m![1]); if (i >= 0) appTokens.splice(i, 1); return json({ ok: true }) }
   if (path === '/devices' && method === 'GET') return json({ items: devices })
   if (path === '/devices' && method === 'POST') {
     const key = String(b.key ?? '')

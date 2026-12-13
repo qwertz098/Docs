@@ -1,5 +1,5 @@
 // Settings: personal tabs (general, sources, filing, workflows, reminders) and, for administrators, the
-// administration (people, AI, backup, import, quarantine, bank codes, text recognition languages).
+// administration (people, AI, backup, import, quarantine, apps, bank codes, text recognition languages).
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
 import { api, type Letterhead, type User } from '../api'
@@ -26,14 +26,15 @@ const AiPage = lazy(() => import('./Ai').then(m => ({ default: m.AiPage })))
 const BackupSettings = lazy(() => import('./Backup').then(m => ({ default: m.BackupSettings })))
 const ImportSection = lazy(() => import('./Import').then(m => ({ default: m.ImportSection })))
 const QuarantinePage = lazy(() => import('./Quarantine').then(m => ({ default: m.QuarantinePage })))
+const AppsPage = lazy(() => import('./Apps').then(m => ({ default: m.AppsPage })))
 const BankCodes = lazy(() => import('./BankCodes').then(m => ({ default: m.BankCodes })))
 const OcrLanguages = lazy(() => import('./OcrLanguages').then(m => ({ default: m.OcrLanguages })))
 
 const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['learned', 'rv3Learned']]
 // Only for the administrator role.
-const ADMIN_TABS: [string, Key][] = [['people', 'people'], ['ai', 'ai'], ['backup', 'backups'], ['import', 'importNav'], ['quarantine', 'quarantine'], ['bank-codes', 'bankCodes'], ['ocr-languages', 'ocrLangNav']]
+const ADMIN_TABS: [string, Key][] = [['people', 'people'], ['ai', 'ai'], ['backup', 'backups'], ['import', 'importNav'], ['quarantine', 'quarantine'], ['apps', 'appsNav'], ['bank-codes', 'bankCodes'], ['ocr-languages', 'ocrLangNav']]
 // The help topic that explains each tab (General has one "?" per section instead).
-const HELP: Record<string, string> = { learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', people: 'people', ai: 'ai', backup: 'backup', import: 'import', quarantine: 'security', 'bank-codes': 'pay', 'ocr-languages': 'languages' }
+const HELP: Record<string, string> = { learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', people: 'people', ai: 'ai', backup: 'backup', import: 'import', quarantine: 'security', apps: 'apps', 'bank-codes': 'pay', 'ocr-languages': 'languages' }
 
 export function SettingsPage() {
   const { tab = '' } = useParams()
@@ -51,6 +52,7 @@ export function SettingsPage() {
       : tab === 'import' ? <section className="col" style={{ maxWidth: 980 }}><ImportSection /></section>
         : tab === 'backup' ? <BackupSettings />
           : tab === 'quarantine' ? <QuarantinePage />
+          : tab === 'apps' ? <AppsPage />
             : tab === 'bank-codes' ? <BankCodes />
             : tab === 'ocr-languages' ? <OcrLanguages />
               : tab === 'filing' ? <FilingPage />

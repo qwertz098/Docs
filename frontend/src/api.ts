@@ -19,6 +19,8 @@ export type DocSummary = {
   id: string; space_id?: string | null; title: string; status: 'inbox' | 'filed'; doc_type?: string | null; correspondent?: string | null; doc_date?: string | null
   amount?: number | null; currency?: string | null; due_date?: string | null; asn?: number | null; paper_location?: string | null; destroy_after?: string | null; tags: Tag[]
   snippet?: string | null; created_at: string; deleted_at?: string | null
+  // ERP link: a document another app owns (read only here; the app decides who may read it)
+  owner_app?: string; external_ref?: { app?: string | null; kind: string; id: string } | null; bound_at?: string | null
 }
 export type DocDetail = DocSummary & {
   text?: string | null; text_source?: string | null; note?: string | null; fields: Record<string, unknown>
@@ -76,6 +78,10 @@ export type DraftOut = Draft & { ai: ReplyAi; ai_model: string; ai_note?: string
   font_needed?: string | null }
 export type Letterhead = { id: string; name: string; street: string; postal_code: string; city: string; country: string; email: string; phone: string; signature: string; stored: boolean; may_edit: boolean }
 /** A connected desktop app (Settings › Desktop app); `code` while the approval waits for the app. */
+// Settings › Apps: service tokens of other apps (the ERP) and the ERP link's settings
+export type AppToken = { id: string; app: string; name: string; created_at: string; created_by?: string | null; last_used_at?: string | null }
+export type AppStatus = { tokens: AppToken[]; env_apps: string[]; env_problems: string[]; erp_url?: string | null; erp_token: boolean; bind_hours: number
+  documents: Record<string, number>; unbound: Record<string, number> }
 export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null
   expires_at?: string | null; login?: string | null; person?: string | null }
 export type Variant = { id: number; variant: string; space_id: string; name: string; count: number; sure: boolean }
@@ -188,6 +194,9 @@ export const api = {
   saveGroup: (b: { id?: string; name: string; description?: string | null; sync?: boolean }) => http.post<Group>('/groups', b),
   deleteGroup: (id: string) => http.del(`/groups/${id}`),
   groupMember: (id: string, user_id: string, member: boolean) => http.post<Group>(`/groups/${id}/members`, { user_id, member }),
+  apps: () => http.get<AppStatus>('/apps'),
+  createAppToken: (app: string, name: string) => http.post<AppToken & { token: string }>('/apps/tokens', { app, name }),
+  revokeAppToken: (id: string) => http.post(`/apps/tokens/${id}/revoke`),
   devices: () => http.get<{ items: Device[] }>('/devices'),
   approveDevice: (key: string, name: string) => http.post<Device>('/devices', { key, name }),
   removeDevice: (id: string) => http.del(`/devices/${id}`),

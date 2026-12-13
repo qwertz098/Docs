@@ -1,0 +1,23 @@
+# Aplicaciones y el ERP
+
+Otras aplicaciones de la suite guardan sus archivos en Docs – sobre todo el ERP: facturas, albaranes, los documentos de artículos y proyectos. El ERP guarda una referencia y una vista previa, Docs guarda el archivo (versiones, control de seguridad, texto, conservación).
+
+## Tokens de servicio
+
+- Una aplicación accede a Docs con un **token de servicio** propio. Actúa como la aplicación, no como una persona: solo alcanza los documentos de esa aplicación y ninguno de los suyos, y no puede cambiar personas, ajustes ni derechos.
+- Los administradores crean uno en [Ajustes › Aplicaciones](/settings/apps): aplicación (por ejemplo `erp`) y una etiqueta. El token se muestra **una sola vez**; déselo a la aplicación (por ejemplo en el `.env` del ERP). Docs solo guarda una huella.
+- **Revocar** lo anula de inmediato. Un token también puede venir del entorno del servidor (`DOCS_APP_TOKENS`); la página muestra qué aplicaciones tienen uno, nunca el token.
+
+## Quién ve los documentos del ERP
+
+- El ERP es dueño de sus registros, así que Docs no guarda derechos sobre ellos. Cuando abre un documento del ERP en Docs, Docs **pregunta al ERP** si puede leer ese registro; sin respuesta en tres segundos, la respuesta es no.
+- Un documento del ERP es **de solo lectura** en Docs: se modifica y se borra en el ERP. Los flujos de trabajo, los cambios en lote y los agentes de IA no lo tocan.
+- Los documentos del ERP no están en su pila ni en sus listas; se abren desde el ERP. Los agentes y los programas de la API los encuentran con el filtro de lista `owner_app=erp`, con sus derechos y solo los que el ERP le deja leer.
+- Sin la dirección del ERP (`DOCS_ERP_URL`) y su clave (`DOCS_ERP_TOKEN`) nadie los ve en Docs, tampoco los administradores.
+
+## Primero el archivo, después la referencia
+
+- El ERP guarda primero el archivo en Docs y después su registro. Cuando su propio paso ha funcionado, **confirma** el archivo en Docs.
+- Un archivo que el ERP no confirma en 24 horas (`DOCS_ERP_BIND_HOURS`) va a la papelera, para que no quede nada a medias.
+- Las versiones nuevas de un archivo se añaden al mismo documento; las anteriores no cambian.
+- Los archivos que el control retiene van a la [cuarentena](/settings/quarantine). Sobre sus propios archivos decide allí el ERP, con un motivo que queda en el historial.
