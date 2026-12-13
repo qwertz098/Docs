@@ -68,12 +68,24 @@ is a fixed screen that never scrolls – the page on top, one line of values, on
 buttons; everything else in a sheet.
 
 **Many documents at once** – tick documents in the list (Shift for a range, or every match of the current filter) and
-change them together: tags, type, correspondent, object, move, keep the paper longer, read again, delete. Docs first
+change them together: tags, type, correspondent, object, a custom field, move, keep the paper longer, read again, delete. Docs first
 shows what changes and what is skipped and why ("37 documents, 3 without the right to change them"), then changes
 exactly those, each through the same command and checks as one by one. Every change stays in the document's history,
 marked as part of the batch, and the whole batch is undone in one step; a workflow is applied to the documents already
 there the same way. A batch teaches Docs as one decision, and for an AI agent a batch that deletes or moves is one
 proposal for the whole group.
+
+**Custom fields, filters, number ranges** – an administrator (or the sole user) gives a space **typed custom fields**:
+text, number, amount with currency, date, yes/no, choice, web address or a link to another document. They are shown
+and edited on the document and in the stack's details sheet, checked per type (an amount always with its ISO 4217
+currency; amounts in different currencies are never compared), set for many documents at once and by workflows
+(`custom.<name>`), and kept in their own table with typed columns and an index: with 50,000 documents a condition takes
+0.5–3 ms instead of 20–45 ms on the JSON column (SQLite and PostgreSQL). The **document list** filters by document date
+and added date from/to, an amount range in one currency, tags all/any/none, several correspondents and types, custom
+field conditions (=, ≠, <, >, contains, empty) and owner or space, and sorts by a custom field; the same filter object
+goes into saved views, `document.batch` and `workflow.apply_existing`. **ASN number ranges:** besides the default range
+(the single range of before), a range per space or per paper box with its own prefix and format (`F-00012`), its own
+next number, never a number twice; labels, the label sheet, the search (`q = "F-00012"`) and the boxes show the range.
 
 | | |
 |---|---|
@@ -1119,7 +1131,8 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `money.py` | currencies (ISO 4217) |
 | `qrbill.py` | Swiss QR-bill: payload, picture, reading payment QR codes |
 | `region.py` | country of the installation and its tax year |
-| `paper.py` | paper originals: ASN, boxes, labels, destroy dates |
+| `paper.py` | paper originals: ASN number ranges (per space or box), boxes, labels, destroy dates |
+| `fields.py` | typed custom fields per space: definitions, values (own table with typed columns), filters and sorting of `document.list` |
 | `reply.py` | replies to a letter: reading, questions, draft, PDF |
 
 `backend/app/data/` holds the bank directory (`bank_directory.json.gz`).
@@ -1171,6 +1184,9 @@ texts sent to a person (reminders, notes) use their own language (`notify.TEXTS`
 0.1.0; new tables and new nullable columns are added on start, everything else is a numbered step appended to
 `MIGRATIONS` (runs once, in order, in one transaction) with a test on SQLite and PostgreSQL. Step 2 (2026-12-12)
 exports the rows of the removed contract and account tables to `removed-contracts-accounts-<date>.json` and drops them.
+Step 3 adds the index of the ERP link. Step 4 (2026-12-13) makes the single ASN range the default number range: the
+ASN is unique within its range (`uq_document_asn` on `asn_range_id, asn`); SQLite keeps the old unique column as an
+empty `asn_v1`, since dropping a column's UNIQUE would mean copying the whole table outside a transaction.
 
 **Languages:** one JSON file per language in `frontend/src/locales/`, help as Markdown in
 `frontend/src/help/<language>/` – a new language is a new file (Help › Languages).

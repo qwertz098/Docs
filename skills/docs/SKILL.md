@@ -98,10 +98,13 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
 
 - `document_list`: `q` with `mode` `hybrid` (default: words and meaning), `words` (exact words, prefix match, all
   words must occur) or `meaning` (needs an embedding service; without one, hybrid is words only). Filters:
-  `status` (`inbox`/`filed`), `tag`, `tags` (all of them), `correspondent`, `doc_type` / `doc_types` (codes),
-  `space_id`, `year` (`2025`, or `current`/`last` = the country's tax year), `since_days`, `todo`, `asn` (also
-  `q: "ASN 123"`), `has_asn`, `place`, `trash`; `sort` `new` | `due` | `date` | `asn`; `limit` ≤ 500, `offset`.
-  Prefer filters over words for correspondents and tags. With `q`, at most 500 hits are ranked.
+  `status` (`inbox`/`filed`), `tags` / `tags_any` / `tags_not` (all / any / none), `correspondents`, `doc_types`,
+  `space_ids`, `owner_id`, `year` (`2025`, or `current`/`last` = the country's tax year), `date_from`/`date_to`,
+  `added_from`/`added_to`, `amount_min`/`amount_max` **with** `currency`, `field_filters` (custom fields), `todo`,
+  `asn` (also `q: "ASN 123"` or `"F-00012"`), `has_asn`, `place`, `trash`; `sort` `new` | `due` | `date` | `asn` |
+  `field:<name>[:desc]`; `limit` ≤ 500, `offset` (table in `references/tools.md`). Prefer filters over words for
+  correspondents and tags. With `q`, at most 500 hits are ranked. The same filter object goes into a saved view,
+  `document_batch` and `workflow_apply_existing`.
 - `document_get`: text, `fields`, `suggestions`, files, tags (with `source`: user, ai, rule, erp, mail). Read the
   text before answering about a document; the summary alone is not enough.
 - `document_page_image`: one page as PNG when the text layer is poor. `document_links`: a letter and its replies.
@@ -148,13 +151,17 @@ named `keys` (e.g. `["doc_type", "doc_date"]`, `tag:<name>` for one tag) or set 
   `document_tag` creates unknown names as new labels – check spelling and existing near-duplicates first.
 - **Dates and amount**: `doc_date`, `due_date`, `amount`, `currency` (ISO 4217 code such as `EUR`, `CHF`, never a
   symbol). Clear a field with `clear`, not with an empty value.
+- **Custom fields** (`custom_fields` of `document_get`: every field of the document's space): set them with
+  `document_set_fields` (`values`: name or id → value, `null` clears; money `{"amount", "currency"}`, a choice one of
+  its options). Defining fields is for administrators (`field_save` is a proposal for agents).
 
 ### 5a. Many documents: `document_batch`
 
 - Never loop over single tools for a group. `document_batch` takes `ids`, or the `filter` that `document_list` takes
   (all pages, at most 5000, else 400 `batch_too_large`), and `actions` in order: `tag` (`add`, `remove`), `doc_type`
-  / `correspondent` (`value`, `''` clears), `object` (`object_id`; only documents of the object's space), `move`
-  (`space_id`), `retention` (`destroy_after`, only later), `reread`, `delete`.
+  / `correspondent` (`value`, `''` clears), `object` (`object_id`; only documents of the object's space), `field`
+  (`field`, `field_value`; `null` clears), `move` (`space_id`), `retention` (`destroy_after`, only later), `reread`,
+  `delete`.
 - **Preview first:** `dry_run: true` answers `total`, `change`, `same`, `skip`, `reasons` (`no_right`, `not_found`,
   `retention_shorten`, `in_trash`, …), `per_action`, the documents, `not_undoable` (a re-read)
   and `for_agents` (`propose`: running it records one proposal). Tell the person ("37 documents, 3 without the right
@@ -246,10 +253,10 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 403 `ai_token_scope` | the AI token used outside `/mcp` | use MCP |
 | 403 `password_change_required` | the person must choose a new password | stop; only `me` works |
 | 404 `not_found`, `object_not_found` | does not exist **or** not readable for this person | do not guess other ids |
-| 409 (e.g. `asn_taken`, `no_iban`, `not_euro`, "already stored") | conflict with the current state | read again, report |
+| 409 (e.g. `asn_taken`, `range_other_space`, `no_iban`, `not_euro`, "already stored") | conflict with the current state | read again, report |
 | 409 `retention_shorten` | the destroy date only moves later with `document_update` | if the person wants it earlier or gone: propose `document_retention` with a reason |
 | 400 `batch_too_large`, 409 `preview_gone`, `already_undone` | a batch over 5000 documents; a preview older than two hours or run; an undo done | narrow the filter; preview again; nothing to do |
-| 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete` | invalid value | fix the value, never round it away |
+| 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete`, `bad_option`, `bad_date`, `unknown_field`, `currency_required` | invalid value (an amount range needs its currency) | fix the value, never round it away |
 | 202 `quarantined` | a file was held by the security check (`check` says why) | tell the person; an administrator decides |
 | 409 `app_owned` | the document belongs to another app (the ERP) | tell the person to change or delete it there |
 | 403 `owner_app`, `app_only`, `app_scope` | only an app's own service token may do this | do not retry; persons and agents never set `owner_app` |

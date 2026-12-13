@@ -28,7 +28,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 
 | Tool | Kind | Limits | What |
 |---|---|---|---|
-| `document_list` | read | – | List and search documents (stack, filed, trash, filters, full text) |
+| `document_list` | read | – | List and search documents (stack, filed, trash, filters, full text); filters below |
 | `document_get` | read | – | One document with text, files, suggestions |
 | `document_page_image` | read | – | One page as PNG (base64), e.g. for an external OCR or agent |
 | `document_mail` | read | – | A mail kept as a document (.eml or Outlook .msg) as a readable view: From, To, Cc, Date, Subject, the body as plain text and the attachments' names |
@@ -36,9 +36,28 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default) |
 | `task_list` | read | – | My tasks: documents with the status tag 'todo', due first |
 | `view_list` | read | – | Saved views (search plus tags) with counts |
-| `view_create` | write | – | Save a view: a search with tag filters (documents are found under every tag they carry) |
+| `view_create` | write | – | Save a view: any `document_list` filter (also `field_filters`, date and amount ranges, `sort`) |
 | `view_update` | write | – | Rename, hide or move a view (views that come with Docs are hidden, not deleted) |
 | `view_delete` | propose | – | Delete a saved view (the documents stay) |
+
+### Filters of `document_list`
+
+The same filter object works in `view_create`, in `document_batch` (`filter`) and in `workflow_apply_existing`
+(`filter`). Every filter narrows the list (all must hold); rights stay as they are (an ERP document only when the ERP
+says yes).
+
+| Filter | What |
+|---|---|
+| `q`, `mode` | Full text (`words`), meaning or both; `q` = an ASN label (`ASN 123`, `F-00012`) finds that paper |
+| `tags` / `tags_any` / `tags_not` | Carries all / at least one / none of these tag names |
+| `correspondents`, `doc_types` | Any of these correspondent names / document type codes (`correspondent`, `doc_type`: one) |
+| `date_from`, `date_to` | Document date in this range (days included) |
+| `added_from`, `added_to` | Added in this range (days included); `since_days`: the last N days |
+| `amount_min`, `amount_max`, `currency` | Amount range **in one currency**: without `currency` 400 `currency_required`; `currency` alone: only that currency |
+| `space_id`, `space_ids`, `owner_id` | One space, several, or the personal space of this person (the owner of a document is its space) |
+| `field_filters` | Conditions on custom fields: `[{"field": "<id or name>", "op": "eq|ne|lt|gt|contains|empty|not_empty", "value": …, "currency": "EUR"}]`; by name the field of that name in every space you may read; money compares only within its currency; dates also `today`, `today+30`; in a URL each condition is one JSON text |
+| `asn`, `asn_range_id`, `has_asn`, `place` | Paper originals: number, number range, kept at all, box or folder |
+| `sort` | `new`, `date`, `due`, `asn`, `field:<id or name>` (ascending, empty last), `field:<id or name>:desc` |
 
 ## Changing a document
 
@@ -57,7 +76,8 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_add_version` | write | – | A new version of a document's file (base64); older versions stay; 409 `duplicate` if the file is already there |
 | `document_bind` | write | – | An app confirms its document after its own commit (service token only; agents and persons: 403 `app_only`) |
 | `file_inspect` | read | – | Check and read a file without storing anything: `ops` `check`, `text`, `read`, `einvoice` |
-| `document_assign_asn` | write | – | Keep the paper: give the document the next free ASN (or a given one) and its place |
+| `document_assign_asn` | write | – | Keep the paper: the next free ASN of the document's number range (or a given `asn` or `range_id`) and its place; 409 `asn_taken`, `range_other_space` |
+| `document_set_fields` | write | – | Set or clear custom field values (`values`: field id or name → value, `null` clears); checked per type, see Custom fields below |
 | `document_buttons` | read | – | Button workflows that apply to a document (e.g. Paid) |
 | `document_press` | write | – | Press a button workflow on a document |
 | `document_delete` | propose | – | Move a document to the trash |
@@ -71,7 +91,7 @@ undo, one proposal for an agent's batch that deletes or moves, and it teaches Do
 
 | Tool | Kind | Limits | What |
 |---|---|---|---|
-| `document_batch` | write | – | Tags, type, correspondent, object, move, retention (only later), read again, delete for many documents by `ids`, a `document_list` `filter` or a `preview_id`; `dry_run` first. With `delete` or `move`: one proposal for the whole group |
+| `document_batch` | write | – | Tags, type, correspondent, object, custom field (`{"type": "field", "field": "<id or name>", "field_value": …}`), move, retention (only later), read again, delete for many documents by `ids`, a `document_list` `filter` or a `preview_id`; `dry_run` first. With `delete` or `move`: one proposal for the whole group |
 | `document_batch_status` | read | – | One batch: progress (`done` of `total`, large batches run in the background) and the result per document |
 | `document_batch_list` | read | – | My recent batches, newest first |
 | `document_batch_undo` | write | – | Undo a batch on every document not changed since (`dry_run` first); undoing a move or a destroy date is a proposal for agents |
@@ -95,6 +115,34 @@ undo, one proposal for an agent's batch that deletes or moves, and it teaches Do
 | `doc_type_update` | write | shared | Rename a document type or set its matching (the code stays: workflows and the ERP use it) |
 | `doc_type_merge` | propose | shared | Merge two document types |
 | `doc_type_delete` | propose | shared | Delete a document type (documents stay, without type) |
+
+## Custom fields
+
+Typed fields per space, defined by administrators (or the sole user); values are set by people and agents on the
+documents of that space. `document_get` lists every field of the document's space (`custom_fields`, value `null` when
+empty); lists show only the set ones.
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `field_list` | read | – | Custom fields of the spaces I may read (or of one `space_id`), with how many documents have a value |
+| `field_save` | propose | shared | Define a field for a space or change one: `name`, `type`, `currency` (money), `options` (select), `position`; for agents a proposal |
+| `field_delete` | propose | shared | Delete a field with all its values |
+
+Types and values (`document_set_fields`, batch `field_value`, workflow `custom.<name>`):
+
+| Type | Value | Refused with |
+|---|---|---|
+| `text` | a string (1–1000 characters) | `bad_text` |
+| `number` | a number (finite, below 10^15; "12,5" is read) | `bad_number` |
+| `money` | `{"amount": 486.2, "currency": "CHF"}`, or a number in the field's currency | `bad_amount` (NaN, Infinity, ≥ 10^12), `bad_currency` (no ISO 4217 code) |
+| `date` | `"YYYY-MM-DD"` (also `today`, `today+30`) | `bad_date` |
+| `boolean` | `true` / `false` | `bad_boolean` |
+| `select` | one of the field's options (any case) | `bad_option` |
+| `url` | `https://…` or `http://…` | `bad_url` |
+| `document` | the id of another document you may read | `bad_link` |
+
+A field the document's space does not have: 400 `unknown_field`. Moving a document to another space takes its values
+to the fields of the same name and type there.
 
 ## Shared inbox and learning
 
@@ -160,9 +208,12 @@ undo, one proposal for an agent's batch that deletes or moves, and it teaches Do
 
 | Tool | Kind | Limits | What |
 |---|---|---|---|
-| `paper_settings` | read | – | Paper originals: ASN format, folders, label sheet, next free number |
-| `paper_save_settings` | write | – | Change the ASN format, folder size, place pattern, label sheet |
-| `paper_boxes` | read | – | Boxes and folders with the number of papers and their ASN range |
+| `paper_settings` | read | – | Paper originals: ASN format, folders, label sheet, next free number, number ranges |
+| `paper_save_settings` | write | – | Change the ASN format (of the default range), folder size, place pattern, label sheet |
+| `paper_boxes` | read | – | Boxes and folders with the number of papers and their ASN range (one entry per box and number range, with labels) |
+| `paper_ranges` | read | – | ASN number ranges: the default range and those of a space or a box, with prefix, separator, digits, next number, example label |
+| `paper_range_save` | write | shared | Add a number range or change one; `next_number` only later (409 `number_used`), the prefix of a range with labels stays (409 `range_in_use`) |
+| `paper_range_delete` | propose | shared | Delete a number range nobody used (the default range stays) |
 | `document_retention` | propose | – | Correct the destroy date of a paper original: earlier or none, with a `reason` kept in the history |
 
 ## Workflows
@@ -172,7 +223,10 @@ undo, one proposal for an agent's batch that deletes or moves, and it teaches Do
 | `workflow_list` | read | – | Workflows (trigger, conditions, actions) |
 | `workflow_save` | propose | – | Create or change a workflow |
 | `workflow_delete` | propose | – | Delete a workflow |
-| `workflow_apply_existing` | write | – | Apply a workflow to the documents already there that meet its conditions: `dry_run`, then `preview_id`; undo with `document_batch_undo`; notify steps only set their task tag |
+| `workflow_apply_existing` | write | – | Apply a workflow to the documents already there that meet its conditions (and an optional `document_list` `filter`): `dry_run`, then `preview_id`; undo with `document_batch_undo`; notify steps only set their task tag |
+
+Workflow conditions and `set_field` steps reach custom fields as `custom.<name>` (the field of that name in the
+document's space; a value its type does not take leaves the document as it was).
 
 ## This skill
 

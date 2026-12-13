@@ -120,6 +120,27 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - **PDFs with a password** are stored as they came; a person enters the password once (`document.unlock`, people
   only) and Docs keeps a machine-made unlocked copy for text, pages and payment codes. The original stays bit for bit;
   the password is stored and logged nowhere and wrong ones slow down.
+- **Custom fields** (owner, 2026-12-13: „und alles Offene dann auch noch umsetzen."): typed fields per space – text,
+  number, amount with currency, date, yes/no, choice, web address, link to another document – defined by
+  administrators (or the sole user; `field.save`/`field.delete`, for agents proposals) under Settings › Filing ›
+  Custom fields, shown and edited on the document page and in the stack's details sheet (`document.set_fields`, agents
+  may set values), checked per type (`bad_amount`, `bad_currency`, `bad_option`, `bad_date`, `bad_url`, `bad_link` …),
+  in the backup set (`field_def`, `field_value`, and per document in `docs.json`), set many at once (batch action
+  `field`, with undo) and by workflows (`custom.<name>` in conditions and `set_field`). Values live in their own table
+  with typed columns and an index (measured with 50,000 documents: 0.5–3 ms per condition instead of 20–45 ms on the
+  JSON column). A document moved to another space takes its values to the fields of the same name and type there.
+- **Better filters in `document.list`** (also in saved views, the export, `document.batch` and
+  `workflow.apply_existing`, which now takes a `filter`): document date and added date from/to, amount range in one
+  currency (`currency_required` without it), tags all/any/none (`tags`, `tags_any`, `tags_not`), several
+  correspondents, owner (`owner_id`) and spaces (`space_ids`), conditions on custom fields (`field_filters`: eq, ne,
+  lt, gt, contains, empty, not_empty) and sorting by a custom field (`sort: field:<name>[:desc]`). The document list
+  gets "More filters", several correspondents and types at once, and the order.
+- **ASN number ranges:** the single ASN range becomes the default range (migration step 4: from the paper settings'
+  prefix and digits, the next number after the highest; the ASN is unique within its range); more ranges per space or
+  per paper box with their own prefix, separator (`F-00012`), digits and next number, which only grows – a number is
+  never given twice, also not after a document was deleted (`paper.ranges`, `paper.range_save`,
+  `paper.range_delete`, `range_id` in `document.assign_asn` and the label sheet). Labels, boxes, the search
+  (`q = "F-00012"`) and labels read from a scan know the range.
 
 ### Objects, paying and bank files
 
