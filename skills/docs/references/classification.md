@@ -26,8 +26,11 @@ When a document is stored or read again, Docs fills `suggestions` (`document_get
 - `document_apply_suggestions` without `keys` applies **every** suggestion (and fires "filed" workflows). Pass
   `keys` (`doc_type`, `correspondent`, `doc_date`, `due_date`, `amount`, `currency`, `title`, `tag:<name>`, or
   `tags` for all tags). `invoice_number` and `iban` go into `fields`. `asn` sets the archive number from a label's QR
-  code: Docs suggests it (`source: "qr"`, `check: "check"`, `conflict`: `asn_taken` or `asn_differs`) instead of
-  overwriting an ASN or taking a number another document has – ask the person which is right.
+  code or text: Docs suggests it (`source: "qr"` or `"text"`, `check: "check"`, `label`, `range_id`, `conflict`:
+  `asn_taken`, `asn_differs`, or `asn_unlikely` – not written like a label of its range, or far beyond the range's next
+  number, such as the "ASN 202512345" of a delivery notice) instead of overwriting an ASN, taking a number another
+  document has or moving the number range – ask the person which is right. Without `keys` a suggestion to check is
+  left out; only `keys: ["asn"]` takes it.
 
 ## Document types
 

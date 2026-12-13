@@ -92,10 +92,12 @@ page gets `/Rotate` in its page dictionary only, and JPEG or PNG pictures become
 unchanged. The original stays byte for byte, leaves the stack and is linked to the new documents as their source; the
 new file is marked as made by Docs. Everything in the history; for agents a write (it creates, it deletes nothing).
 A merged document takes the sources' tags and what they agree on – type, correspondent, dates, amount with its
-currency (two currencies are never mixed), custom fields, the ASN when exactly one has one; where they differ the
-merge dialog asks which one (`choose`; 409 `conflicts` otherwise, `dry_run` shows it); objects follow the tags with a
-cost proposal of their own. On request the sources go to the trash (`trash_sources`; for agents then a proposal);
-**Undo** brings back the state before (sources back on the stack, the merged document in the trash).
+currency (two currencies are never mixed), own and custom fields, the paper place, the ASN when exactly one has one –
+plus the latest destroy date (retention is never shortened) and all their notes; where they differ the merge dialog
+asks which one (`choose`; 409 `conflicts` otherwise, `dry_run` shows it); objects follow the tags with a cost proposal
+of their own. On request the sources go to the trash (`trash_sources`; for agents then a proposal), and then their open
+reminders move to the new document and it gets their links; **Undo** brings back the state before (sources back on
+the stack, reminders back, the merged document in the trash; with `dry_run` it only previews).
 Buttons only, on the stack too. With the other kinds of files: a PDF with a password is shown, turned and read from
 its unlocked copy once a person opened it, and split or merged only when the PDF's own permissions allow taking pages
 out (owner password, or changing/assembling allowed; noted when it is opened; else 422 `not_copyable`, before it is
@@ -165,6 +167,9 @@ field conditions (=, ≠, <, >, contains, empty) and owner or space, and sorts b
 goes into saved views, `document.batch` and `workflow.apply_existing`. **ASN number ranges:** besides the default range
 (the single range of before), a range per space or per paper box with its own prefix and format (`F-00012`), its own
 next number, never a number twice; labels, the label sheet, the search (`q = "F-00012"`) and the boxes show the range.
+The label sheet records the highest number printed: an ASN cleared again (read wrongly, typed by mistake) moves the
+next number back to just after the numbers in use and the labels printed – never onto a printed label; for ranges
+from before 2026-12-13 the printed labels are not known, so only a person lowers it (`paper.range_save`).
 
 | | |
 |---|---|
@@ -229,8 +234,10 @@ for scanner profiles such as "Scan to Anna". Mail to `eingang@your-domain` works
 (Settings › Filing › Paper, seven languages, QR code `DOCS:SEPARATOR` on both sides): a source with "Split at separator
 sheets" (off by default, also for existing sources) makes one document of each run of pages between two sheets – in
 the shared inbox each finds its own recipient; the sheets are left out, the batch scan stays as their source. An
-**ASN label** is read from its QR code (the text is the fallback); a number in use, or a different ASN on the
-document, is offered to check, never overwritten.
+**ASN label** is read from its QR code (the text is the fallback; the labels of every number range); a number in use,
+or a different ASN on the document, is offered to check, never overwritten. A number is filed by itself only when it
+is written as its range prints labels and lies at most `DOCS_ASN_READ_WINDOW` beyond the range's next number – the
+"ASN 202512345" of a delivery notice is only offered to check and never moves the number range.
 
 **Reminders** by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook – to a person, everyone (or only the
 writers) of a space, or a group, worked out when they are sent, each person in their own language. Also: paper
@@ -1117,7 +1124,8 @@ value is set by `compose.yaml` or the image and normally not changed.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DOCS_SMTP_HOST` / `_PORT` / `_STARTTLS` / `_USER` / `_PASSWORD` / `_FROM` | – / `587` / `1` / – / – / the recipient | outgoing mail: reminders, the confirmation links of own mail addresses and "Send by mail" (there `_FROM`, else `_USER`) |
-| `DOCS_SEND_MAIL_MAX_MB` / `DOCS_SEND_MAIL_PER_HOUR` | `20` / `20` | "Send by mail": all attachments of one mail at most (413 `mail_too_large`); mails per person and hour (429 `rate_limited`) |
+| `DOCS_SEND_MAIL_MAX_MB` / `DOCS_SEND_MAIL_PER_HOUR` | `20` / `20` | "Send by mail": all attachments of one mail at most (413 `mail_too_large`, checked from the stored sizes before reading); mails per person and hour, the service token and each app token counted by themselves (429 `rate_limited`) |
+| `DOCS_ASN_READ_WINDOW` | `1000` | How far beyond its range's next number an ASN read from a scan (label text or QR code) may lie to be filed by itself; beyond, or not written like the range's labels: a suggestion to check |
 | `DOCS_NOTIFY_EMAIL` | – | messages to administrators when nobody has a channel (needs SMTP) |
 | `DOCS_TELEGRAM_TOKEN` | – | bot token: offers Telegram as a channel |
 | `DOCS_WHATSAPP_TOKEN` / `DOCS_WHATSAPP_PHONE_ID` | – | WhatsApp Cloud API: offers WhatsApp as a channel |
@@ -1337,7 +1345,9 @@ Step 3 adds the index of the ERP link. Step 4 (2026-12-13) makes the single ASN 
 ASN is unique within its range (`uq_document_asn` on `asn_range_id, asn`); SQLite keeps the old unique column as an
 empty `asn_v1`, since dropping a column's UNIQUE would mean copying the whole table outside a transaction (indexes on
 `asn` are made again on the new column). Step 5 sets up the full text on PostgreSQL (tsvector column, GIN index,
-`unaccent`; the entries are written afterwards in chunks of 500 in the background) and SQLite's FTS key table, step 6
+`unaccent`; the entries are written afterwards in chunks of 500 in the background, only into rows still without one;
+a document's body is cut to fit the tsvector limit of 1 MB of distinct words, a document PostgreSQL still refuses
+gets its title's entry and a warning, and a failing backfill never stops the start) and SQLite's FTS key table, step 6
 adds the indexes of the load test (see [Performance](#performance)) – after step 4, so none of them follows the old
 `asn` column.
 

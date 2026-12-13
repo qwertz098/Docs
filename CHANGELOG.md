@@ -434,6 +434,20 @@ Six reviews of the prototype were worked through before the release; in short:
   document loses the tag, and comes back with it, and reading objects writes nothing; retention is only extended by
   saving (`retention_shorten`), earlier or none is the correction `document.retention` with a reason (for agents a
   proposal); the objects CSV and a restore's notes are in the reader's language.
+- Review 6c (pages, custom fields, search, updates): a dry run never changes anything (a merge or incomplete-scan
+  undo with `dry_run` only previews; a real undo by an agent stays a proposal); a long Chinese or Japanese text no
+  longer breaks PostgreSQL's full text, its backfill or the start (body cut by the bytes of distinct words, a refused
+  document indexed by its title, backfills never overwrite a newer entry or page state); an ASN read from a scan is
+  filed only when it looks like a label of its range and lies within `DOCS_ASN_READ_WINDOW` of the next number (else a
+  suggestion to check), QR labels of every range are read and checked within their range, and a cleared ASN moves the
+  next number back, never onto a printed label (`printed_to`); merging with the sources to the trash keeps the latest
+  destroy date, the paper place, notes, own fields, reminders and links (undo takes them back); ASN conflicts, intake
+  notes and linked-document titles name another document only to a reader who may read it (service tokens: their
+  app's only); send by mail counts the hourly limit per person and per token, checks the size before reading and
+  turns line separators in subject and file names into spaces; amounts are never compared across currencies in
+  duplicate facts and workflow money conditions; NUL characters, out-of-range ASNs and years and odd currency types
+  answer 400/422 instead of 500; upper bounds for split parts, merge documents and list filters; the paper settings'
+  prefix must not be another range's.
 
 ### Operation
 

@@ -89,8 +89,8 @@ says yes).
 | `document_restore` | write | – | Restore a document from the trash |
 | `document_move` | propose | – | Move a document to another space (needs write access to both; agents: proposal only) |
 | `document_rotate` | write | – | Turn pages for display (the original stays unchanged); take or dismiss the rotation the orientation detection proposes |
-| `document_split` | write | – | Split into new documents of copied pages (not encoded again), also at separator sheets; the original stays, linked |
-| `document_merge` | write | – | Merge pages of several documents of one space into a new document; the originals stay, linked; it takes their tags and agreed values (`dry_run`, `choose`); with `trash_sources` or `undo` a proposal |
+| `document_split` | write | – | Split into new documents of copied pages (not encoded again; at most 100 per call), also at separator sheets; the original stays, linked |
+| `document_merge` | write | – | Merge pages of several documents of one space (at most 100 documents, 500 pages) into a new document; the originals stay, linked; it takes their tags, agreed values and paper place, the latest destroy date and their notes (`dry_run`, `choose`); with `trash_sources` (also their reminders and links) or `undo` a proposal; `undo` with `dry_run` changes nothing |
 | `document_not_duplicate` | write | – | Mark two documents that look alike as not a duplicate (the hint stays away); `undo` takes it back |
 | `document_incomplete_accept` | write | – | An incomplete scan (`incomplete` in `document_get`): `dry_run` shows what is carried over to the complete document and where both differ; running it is a proposal for agents (one per pair) – carry over, then the incomplete one to the trash; `undo` takes it back |
 | `document_not_incomplete` | write | – | Mark a pair as no incomplete scan (the hint stays away); `undo` takes it back |
@@ -220,10 +220,10 @@ to the fields of the same name and type there.
 | Tool | Kind | Limits | What |
 |---|---|---|---|
 | `paper_settings` | read | – | Paper originals: ASN format, folders, label sheet, next free number, number ranges |
-| `paper_save_settings` | write | – | Change the ASN format (of the default range), folder size, place pattern, label sheet |
+| `paper_save_settings` | write | shared | Change the ASN format (of the default range), folder size, place pattern, label sheet; another range's prefix: 409 `prefix_taken` |
 | `paper_boxes` | read | – | Boxes and folders with the number of papers and their ASN range (one entry per box and number range, with labels) |
 | `paper_ranges` | read | – | ASN number ranges: the default range and those of a space or a box, with prefix, separator, digits, next number, example label |
-| `paper_range_save` | write | shared | Add a number range or change one; `next_number` only later (409 `number_used`), the prefix of a range with labels stays (409 `range_in_use`) |
+| `paper_range_save` | write | shared | Add a number range or change one; `next_number` later, or earlier only down to just after the numbers in use and the labels printed (409 `number_used` names it; moving it earlier is a proposal for agents), the prefix of a range with labels stays (409 `range_in_use`) |
 | `paper_range_delete` | propose | shared | Delete a number range nobody used (the default range stays) |
 | `paper_separator_sheet` | read | – | The separator sheet for batch scans as a PDF (base64) to print, in seven languages |
 | `document_retention` | propose | – | Correct the destroy date of a paper original: earlier or none, with a `reason` kept in the history |
