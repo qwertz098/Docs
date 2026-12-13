@@ -17,8 +17,8 @@ export function Preview({ doc, all = false }: { doc: DocDetail; all?: boolean })
       <button type="button" className="pages-col" onClick={() => setBig(true)} title={`${t('enlarge')} · ${t('dragHint')}`} aria-label={`${t('enlarge')}: ${doc.title}`}
         draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>
         {pdf || main.content_type.startsWith('image/')
-          ? Array.from({ length: n }, (_, i) => <img key={i} src={pageUrl(doc.id, i + 1)} alt="" loading="lazy" draggable={false} />)
-          : <img src={thumbUrl(doc.id)} alt="" draggable={false} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />}
+          ? Array.from({ length: n }, (_, i) => <img key={i} src={pageUrl(doc.id, i + 1, 1200, doc.rotation?.[String(i + 1)] ?? 0)} alt="" loading="lazy" draggable={false} />)
+          : <img src={thumbUrl(doc.id, doc.rotation?.['1'] ?? 0)} alt="" draggable={false} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />}
       </button>
       {big && <Viewer doc={doc} onClose={() => setBig(false)} />}
     </>

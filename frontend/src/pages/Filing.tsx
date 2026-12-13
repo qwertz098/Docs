@@ -3,7 +3,7 @@
 // everyone else sees them read-only.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type Named, type Tag } from '../api'
+import { api, separatorUrl, type Named, type Tag } from '../api'
 import { Load } from '../components/Load'
 import { changed } from '../lib/events'
 import { http } from '../lib/http'
@@ -11,7 +11,7 @@ import { tagLabel } from '../lib/docs'
 import { useBusy, useLoad } from '../lib/hooks'
 import { canEditShared, useMe } from '../lib/session'
 import { afterUndo, useHidden } from '../lib/toast'
-import { t, type Key } from '../i18n'
+import { getLang, languageName, t, type Key } from '../i18n'
 import { useUnsaved } from '../lib/unsaved'
 
 type Tab = 'tags' | 'correspondents' | 'doc-types' | 'paper'
@@ -161,10 +161,29 @@ function PaperSettings({ edit }: { edit: boolean }) {
           <label className="f">{t('paperSkip')}<input className="field" type="number" style={{ width: 90 }} value={print.skip} onChange={e => setPrint({ ...print, skip: Number(e.target.value) })} /></label>
           <a className="btn primary" target="_blank" rel="noreferrer" href={`/api/v1/paper/labels.pdf?start=${print.start}&count=${print.count}&skip=${print.skip}&layout=${p.layout}`}>🏷 {t('paperPrint')}</a>
         </div>
+        <SeparatorCard />
       </div>
     )
   })()}</Load>
 }
+
+/** The separator sheet for batch scans of the central scanner, in the seven languages of the app. */
+function SeparatorCard() {
+  const [lang, setLang] = useState(() => (SHEET_LANGS.includes(getLang()) ? getLang() : 'en'))
+  return (
+    <div className="card col">
+      <b>✂ {t('sepTitle')}</b>
+      <span className="small muted">{t('sepHint')}</span>
+      <div className="row">
+        <select className="field" style={{ width: 160 }} value={lang} onChange={e => setLang(e.target.value)} aria-label={t('language')}>
+          {SHEET_LANGS.map(l => <option key={l} value={l}>{languageName(l)}</option>)}
+        </select>
+        <a className="btn" target="_blank" rel="noreferrer" href={separatorUrl(lang)}>{t('sepPrint')}</a>
+      </div>
+    </div>
+  )
+}
+const SHEET_LANGS = ['de', 'en', 'fr', 'es', 'it', 'zh', 'ja']
 
 export function FilingPage() {
   const hidden = useHidden()

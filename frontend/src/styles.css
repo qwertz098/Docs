@@ -529,3 +529,29 @@ fieldset.plain:disabled .field { opacity: .75; }
 /* Where new files go when it is not the own space (fourth review F1): on the upload button and the drop zone. */
 .upload-target { display: block; font-size: 11px; font-weight: 500; opacity: .9; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-target.big { font-size: 16px; max-width: 80vw; }
+
+/* Pages: turn for display, split, merge (components/Pages.tsx); the hints for a proposed rotation and a possible duplicate */
+dialog.pages-dlg { max-width: min(980px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); padding: 14px; }
+.pages-box { gap: 10px; }
+.page-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.page-tile { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--panel2); min-width: 0; }
+.page-tile.cut-before { border-left: 4px solid var(--accent); }
+.page-pic { aspect-ratio: 210 / 297; display: flex; align-items: center; justify-content: center; background: var(--panel); border-radius: 6px; overflow: hidden; }
+.page-pic img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.page-bar { flex-wrap: nowrap; gap: 6px; }
+.page-bar .btn { min-width: 44px; min-height: 40px; font-size: 18px; }
+.page-no { text-align: center; }
+.page-tile .cut { width: 100%; min-height: 40px; }
+.page-tile .cut.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.pages-actions { position: sticky; bottom: -14px; background: var(--panel); padding: 8px 0; border-top: 1px solid var(--line); }
+@media (max-width: 520px) { .page-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } dialog.pages-dlg { padding: 10px; } .pages-actions > .grow { flex-basis: 100%; } .pages-actions .btn { flex: 1 1 auto; } }
+.hint-row { display: flex; align-items: center; gap: 8px; min-width: 0; flex: none; }
+.hint-row.card { border-left: 4px solid var(--accent); }
+.hint-row.compact { background: var(--accent-soft); border-radius: 8px; padding: 4px 4px 4px 10px; min-height: 44px; }
+.hint-row.compact .btn { min-height: 36px; }
+.dup-card { border-left: 4px solid var(--warn); }
+.dup-box { border-left: 4px solid var(--warn); padding-left: 10px; }
+.dup-item { flex-wrap: nowrap; }
+.stack-note { display: flex; align-items: center; gap: 8px; min-height: 44px; width: 100%; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--warn) 10%, transparent); padding: 0 10px; text-align: left; cursor: pointer; flex: none; color: inherit; font: inherit; font-size: 14px; }
+.stack-note .sum-edit { flex: none; color: var(--warn); font-weight: 600; font-size: 13px; }
+.merge-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; }

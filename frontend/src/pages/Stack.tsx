@@ -7,11 +7,14 @@
 // The page is a fixed screen: nothing scrolls (on a phone nothing may move under the finger). On a narrow card the
 // details are a one-line summary and a tag row; everything else opens in a sheet.
 // Keys act only when the focus is on the card or on the page itself (never on a link, button or field).
+// A proposed page rotation ("page 1 is upside down") and "looks like …" (a possible duplicate) take one line on a
+// narrow card; "Pages" turns or splits pages (the original stays as it is). Buttons only.
 import { memo, useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
 import { Dialog } from '../components/Dialog'
 import { Viewer } from '../components/Viewer'
+import { DupList, PagesDialog, RotateHint, hasPages } from '../components/Pages'
 import { SuggestChip, TagChip, TagEditor } from '../components/Tags'
 import { WhyList } from '../components/Why'
 import { ErrorBox } from '../components/Load'
@@ -60,7 +63,7 @@ const listeners = new Set<() => void>()
 function pictureOf(d: DocDetail, w: number): string | null {
   const main = d.files.find(f => f.role === 'main')
   if (!main) return null
-  return main.content_type === 'application/pdf' || main.content_type.startsWith('image/') ? pageUrl(d.id, 1, w) : null
+  return main.content_type === 'application/pdf' || main.content_type.startsWith('image/') ? pageUrl(d.id, 1, w, d.rotation?.['1'] ?? 0) : null
 }
 
 function fetchDoc(id: string, w: number): Promise<DocDetail> {
@@ -111,7 +114,8 @@ function FactEdit({ k, label, value, onSave, onCancel }: { k: string; label: str
 }
 
 type How = 'file' | 'later' | 'trash'
-type Edit = { apply: (keys: string[]) => void; save: (k: string, v: string) => void; addTag: (name: string, group?: string | null) => void; removeTag: (name: string) => void }
+type Edit = { apply: (keys: string[]) => void; save: (k: string, v: string) => void; addTag: (name: string, group?: string | null) => void; removeTag: (name: string) => void
+  set: (d: DocDetail) => void; pages: () => void; trash: () => void }
 
 /** What a document offers: its sure and unsure suggestions, and what is already filled in. */
 function factsOf(d: DocDetail) {
@@ -129,6 +133,8 @@ function Details({ d, pool, edit, focusTags }: { d: DocDetail; pool: Tag[]; edit
   const { sug, tagSugs, facts, current, hasOwn, applied } = factsOf(d)
   const [editing, setEditing] = useState<string | null>(null)
   return <>
+    <RotateHint d={d} set={edit.set} compact />
+    {(d.duplicates?.length ?? 0) > 0 && <div className="dup-box"><DupList d={d} set={edit.set} onTrash={edit.trash} /></div>}
     {facts.length > 0 && (
       <div className="facts">
         {facts.map(([k, label]) => {
@@ -167,6 +173,7 @@ function Details({ d, pool, edit, focusTags }: { d: DocDetail; pool: Tag[]; edit
       </div>
     )}
     <WhyList sug={sug} />
+    {hasPages(d) && <div className="row"><button type="button" className="btn sm" onClick={edit.pages} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button></div>}
   </>
 }
 
@@ -176,7 +183,7 @@ function Page({ d, w, onOpen }: { d: DocDetail; w: number; onOpen: () => void })
   const [ready, setReady] = useState(() => !!src && !!pictures.get(src)?.complete)
   return (
     <button type="button" className="pages-col stack-page" onClick={onOpen} title={t('enlarge')} aria-label={`${t('enlarge')}: ${d.title}`}>
-      {!ready && <img className="thumb-under" src={thumbUrl(d.id)} alt="" draggable={false} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />}
+      {!ready && <img className="thumb-under" src={thumbUrl(d.id, d.rotation?.['1'] ?? 0)} alt="" draggable={false} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />}
       {src && <img className={ready ? 'page' : 'page loading'} src={src} alt="" draggable={false} decoding="async" onLoad={() => setReady(true)} />}
     </button>
   )
@@ -217,7 +224,8 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
   const wide = layout === 'wide'
   const [d, setD] = useState(doc)
   const [big, setBig] = useState(false)
-  const [sheet, setSheet] = useState<'' | 'details' | 'tags'>('')
+  const [sheet, setSheet] = useState<'' | 'details' | 'tags' | 'dup'>('')
+  const [pagesOpen, setPagesOpen] = useState(false)
   const [hintDone, setHintDone] = useStored('docs.stackHintDone')
   const card = useRef<HTMLElement>(null)
   useEffect(() => setD(doc), [doc])
@@ -242,6 +250,9 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
     },
     addTag: (n, g) => { step(async () => set(await api.tag(d.id, [n], [], g))) },
     removeTag: n => { step(async () => set(await api.tag(d.id, [], [n]))) },
+    set: x => set(x),
+    pages: () => { setSheet(''); setPagesOpen(true) },
+    trash: () => { setSheet(''); onDecide('trash', d) },
   }
   const decide = (how: How) => { if (!hintDone) setHintDone(true); onDecide(how, d) }
   useEffect(() => {
@@ -284,6 +295,10 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
             {more > 0 && <button type="button" className="chip more" onClick={() => setSheet('tags')} aria-label={t('stackMoreTags', more)}>+{more}</button>}
             <button type="button" className="chip add" onClick={() => setSheet('tags')}>+ {t('tagShort')}{tagSugs.length > 0 && <b className="badge" aria-label={t('stackTagSugs', tagSugs.length)}>{tagSugs.length}</b>}</button>
           </div>
+          {/* one line for what needs a look: a possible duplicate first, else a proposed rotation */}
+          {(d.duplicates?.length ?? 0) > 0
+            ? <button type="button" className="stack-note" onClick={() => setSheet('dup')}><span className="grow ellipsis">⧉ {t('dupLooksLike')} {d.duplicates![0].title}</span><span className="sum-edit">{t('dupCheck')}</span></button>
+            : <RotateHint d={d} set={set} compact />}
         </>}
         </div>
         {!hintDone && roomForHint && (
@@ -298,17 +313,18 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
     </article>
     {/* outside the card: its touch-action must not reach the sheet */}
     {sheet && (
-        <Dialog label={sheet === 'tags' ? t('tags') : t('stackDetails')} onClose={() => setSheet('')} className="sheet-dlg">
+        <Dialog label={sheet === 'tags' ? t('tags') : sheet === 'dup' ? t('dupLooksLike') : t('stackDetails')} onClose={() => setSheet('')} className="sheet-dlg">
           <div className="sheet stack-sheet">
             <div className="row sheet-head">
               <h2 className="grow ellipsis">{d.title}</h2>
-              <button type="button" className="btn" data-autofocus={sheet === 'details' || undefined} onClick={() => setSheet('')}>{t('close')}</button>
+              <button type="button" className="btn" data-autofocus={sheet !== 'tags' || undefined} onClick={() => setSheet('')}>{t('close')}</button>
             </div>
-            <Details d={d} pool={pool} edit={edit} focusTags={sheet === 'tags'} />
+            {sheet === 'dup' ? <DupList d={d} set={set} onTrash={edit.trash} /> : <Details d={d} pool={pool} edit={edit} focusTags={sheet === 'tags'} />}
           </div>
         </Dialog>
       )}
     {big && <Viewer doc={d} onClose={() => setBig(false)} />}
+    {pagesOpen && <PagesDialog doc={d} onClose={() => setPagesOpen(false)} onChange={set} />}
   </>
 })
 
