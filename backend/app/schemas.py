@@ -59,6 +59,18 @@ class FileOut(BaseModel):
     pages: int | None = None
     check_result: str | None = None
     created_at: datetime
+    derived: dict | None = Field(None, description="A file Docs made, not an original: from pages of other documents (split, merge, "
+                                                   "separator sheets: {how, from: [{document_id, file_id, sha256, pages}]}) or the unlocked "
+                                                   "copy of a password-protected PDF ({how: unlocked})")
+
+
+class DuplicateOut(BaseModel):
+    id: str = Field(description="The other document")
+    title: str
+    reason: str = Field(description="facts (same correspondent, date and amount) | text (very similar text) | facts+text")
+    score: float | None = Field(None, description="Estimated share of equal text (0–1), for text")
+    doc_date: date | None = None
+    created_at: datetime | None = None
 
 
 class ExternalRef(BaseModel):
@@ -97,6 +109,7 @@ class DocumentSummary(BaseModel):
     external_ref: ExternalRef | None = Field(None, description="The owning app's record this document belongs to (at most one)")
     bound_at: datetime | None = Field(None, description="When the owning app confirmed it (document.bind); unbound app documents go "
                                                         "to the trash after DOCS_ERP_BIND_HOURS")
+    rotation: dict[str, int] = Field({}, description="Display rotation per page, clockwise ({\"1\": 180}); the original is unchanged")
 
 
 class DocumentDetail(DocumentSummary):
@@ -108,6 +121,10 @@ class DocumentDetail(DocumentSummary):
     source: str
     files: list[FileOut] = []
     check: CheckOut | None = Field(None, description="Only in the answer of document.upload: the file check")
+    rotation_proposed: dict[str, dict] = Field({}, description="Rotations the orientation detection proposes, not taken yet: "
+                                                               "{page: {angle, confidence}} (document.rotate with proposal accept/dismiss)")
+    duplicates: list[DuplicateOut] = Field([], description="Documents of the same space this one looks like (possible duplicates, "
+                                                          "never deleted automatically; document.not_duplicate marks a pair as none)")
 
 
 class DocumentList(BaseModel):
@@ -130,6 +147,8 @@ class ListIn(BaseModel):
     place: str | None = Field(None, description="Paper originals in this box or folder")
     doc_types: list[str] = Field([], description="Several document type codes; a document may have any of them")
     has_asn: bool | None = Field(None, description="Only documents whose paper original is kept (with an ASN)")
+    duplicates: bool | None = Field(None, description="Only possible duplicates: documents that look like another one of their space "
+                                                      "(same correspondent, date and amount, or very similar text), not marked 'not a duplicate'")
     since_days: int | None = Field(None, ge=1, le=3650, description="Only documents added in the last N days")
     year: str | None = Field(None, description="Year of the document date: a calendar year, or 'current' / 'last' = this / last tax year of the country (region.py; UK from 6 April, AU from 1 July …)")
     owner_app: str | None = Field(None, description="docs (default for people) or an app such as erp: its documents, those the app lets "

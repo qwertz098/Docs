@@ -106,8 +106,8 @@ MAIL_FIELDS = ("mail_from", "mail_to", "mail_cc", "mail_date", "mail_subject", "
 
 
 def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: str) -> list[str]:
-    from . import reading, sandbox
-    r = sandbox.read(data, filename, ctype, lang=reading.hint_for(session))
+    from . import pages, reading, sandbox
+    r = sandbox.read(data, filename, ctype, lang=reading.hint_for(session), rotation=pages.rotation(doc))
     doc.text, doc.text_source = (r["text"] or None), r["source"]
     if r.get("fields") is not None or any(k in (doc.fields or {}) for k in MAIL_FIELDS):  # a mail's headers (mailtext.py)
         doc.fields = {**{k: v for k, v in (doc.fields or {}).items() if k not in MAIL_FIELDS}, **(r.get("fields") or {})}
@@ -115,6 +115,7 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
         doc.fields = {**(doc.fields or {}), "_locked": True}
     elif "_locked" in (doc.fields or {}) and unlocked_file(doc) is None:
         doc.fields = {k: v for k, v in (doc.fields or {}).items() if k != "_locked"}
+    pages.after_reading(doc, r)  # the angles pages were read at, rotations the orientation detection proposes
     doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id), **_kept(doc)}
     subject = (r.get("fields") or {}).get("mail_subject")
     if subject and "title" not in doc.suggestions:  # a mail is called by its subject
@@ -122,7 +123,9 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     from . import bankfiles
     bankfiles.recognise(session, doc, data, filename)  # statements and payment files: type and fields from the file itself
     from . import paper
-    note = paper.take_asn_from_text(session, doc)
+    note = paper.take_asn_from_qr(session, doc, data, ctype)  # the label's QR code first (surer than its text)
+    if note is None:
+        note = paper.take_asn_from_text(session, doc)
     if note:
         r.setdefault("notes", []).append(note)
     if r.get("pages"):
@@ -208,7 +211,8 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
                                             **({"recipient": (doc.suggestions or {})["_recipient"].get("name"),
                                                 "routed": doc.space_id != space_id} if "_recipient" in (doc.suggestions or {}) else {})})
     search.index(session, doc)
-    from . import semantic
+    from . import duplicates, semantic
+    duplicates.refresh(session, doc)  # "looks like …": a second scan of the same letter
     note = semantic.index_document(session, doc)
     if note:
         doc.fields = {**(doc.fields or {}), "_index_note": note}

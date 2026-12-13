@@ -1,7 +1,9 @@
-// One document: the pages, the values (form), paper original, tags, own fields, files, text, history.
+// One document: the pages, the values (form), paper original, tags, own fields, files, text, history. "Pages" turns
+// pages for display and splits the document into new ones (the original stays); hints for a proposed rotation and for
+// a possible duplicate stand at the top.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, fileUrl, type DocDetail, type Recipient, type Tag, type TagSug } from '../api'
+import { api, fileUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
 import { BatchUndoButton } from '../components/Batch'
 import { DocLinks, DocReminders } from '../components/DocReminders'
@@ -10,6 +12,8 @@ import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { MailView } from '../components/MailView'
 import { PdfUnlock } from '../components/PdfUnlock'
+import { DupHint, PagesDialog, RotateHint } from '../components/Pages'
+import { hasPages } from '../lib/pages'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
 import { DocSpace } from '../components/SpacePicker'
@@ -48,6 +52,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [form, setForm] = useState<Record<string, string>>(() => formOf(initial))
   const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]>([])
   const [busy, run] = useBusy()
+  const [pagesOpen, setPagesOpen] = useState(false)
   const me = useMe()
   const appOwned = !!d.owner_app && d.owner_app !== 'docs'  // ERP link: another app owns it; read only here, changed in the app
   const readOnly = appOwned || readOnlyIn(me?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
@@ -91,6 +96,14 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   // Came from the shared inbox and was put here (sure, by a marker or by hand): "wrong recipient" sends it back there.
   const rec = d.suggestions?._recipient as unknown as (Recipient & { assigned?: string }) | undefined
   const routedHere = !!rec && !d.deleted_at && (d.space_id === rec.assigned || (rec.sure && d.space_id === rec.space_id))
+  const toTrash = () => run(async () => {
+    await api.trash(d.id); changed('docs', 'counts')
+    toast(t('trashToast', d.title), () => { api.restore(d.id).then(() => changed('docs', 'counts')).catch(toastError) })
+    leave()
+  })
+  // the ASN in a label's QR code that was not taken (another document has it, or this one has another): to check
+  const qrAsn = d.suggestions?.asn as Suggestion | undefined
+  const qrAsnShown = qrAsn && Number(qrAsn.value) !== d.asn ? Number(qrAsn.value) : null
   return (
     <section>
       <div className="page-head">
@@ -104,14 +117,11 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           {main && <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>}
           {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}>↩ {t('rpReply')}</Link>}
           <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}>{t('reread')}</button>
+          {hasPages(d) && !d.deleted_at && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button>}
           {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}>{t('grpWrongRecipient')}</button>}
           {d.deleted_at
             ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}>{t('restore')}</button>
-            : <button className="btn danger" disabled={busy} onClick={() => run(async () => {
-              await api.trash(d.id); changed('docs', 'counts')
-              toast(t('trashToast', d.title), () => { api.restore(d.id).then(() => changed('docs', 'counts')).catch(toastError) })
-              leave()
-            })}>{t('toTrash')}</button>}
+            : <button className="btn danger" disabled={busy} onClick={toTrash}>{t('toTrash')}</button>}
           </>}
         </div>
       </div>
@@ -124,7 +134,9 @@ function DocumentView({ initial }: { initial: DocDetail }) {
               ? <div className="col" style={{ minWidth: 0 }}><PdfUnlock id={d.id} readOnly={readOnly} appOwned={appOwned} onDone={x => { set(x, true); changed('docs') }} /></div>
               : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
         <div className="col">
-          <DocLinks id={d.id} />
+          {!readOnly && <RotateHint d={d} set={x => set(x)} />}
+          {!readOnly && <DupHint d={d} set={x => set(x)} onTrash={toTrash} />}
+          <DocLinks id={d.id} version={d.status} />
           {(d.tags.some(x => x.name === 'unpaid') || ((d.doc_type === 'invoice' || d.doc_type === 'reminder') && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}
           <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad && !readOnly) void save() }}>
             <fieldset disabled={readOnly} className="col plain">
@@ -150,6 +162,12 @@ function DocumentView({ initial }: { initial: DocDetail }) {
                   ? <button type="button" className="btn" disabled={busy} onClick={() => run(async () => { set(await api.assignAsn(d.id), true); changed('docs') }, t('saved'))}>{t('paperKeep')}</button>
                   : <a className="btn ghost" href={`/api/v1/paper/labels.pdf?start=${d.asn}&count=1`} target="_blank" rel="noreferrer">🏷 {t('paperLabel')}</a>}
               </div>
+              {qrAsnShown != null && !readOnly && (
+                <div className="row small hint-row compact" role="note">
+                  <span className="grow">▦ {t('asnQrCheck', qrAsnShown)}</span>
+                  <button type="button" className="btn sm" disabled={busy} onClick={() => run(async () => { set(await api.apply(d.id, ['asn']), true); changed('docs') }, t('saved'))}>{t('apply')}</button>
+                </div>
+              )}
               <div className="kv">
                 {field('asn', t('asn'), 'number')}
                 {field('paper_location', t('paperPlace'))}
@@ -174,7 +192,8 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             <div className="small muted">{t('files')}</div>
             <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
               {d.files.map(f => (
-                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : f.role === 'derived' ? t('unlockedCopy') : t('original')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
+                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : f.role === 'derived' || f.derived?.how === 'unlocked' ? t('unlockedCopy') : f.derived ? t('derivedFile') : t('original')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span>
+                  {f.derived && f.derived.how !== 'unlocked' && <div className="small muted">{t(f.derived.how === 'merge' ? 'derivedMerge' : f.derived.how === 'separator' ? 'derivedSeparator' : 'derivedSplit', (f.derived.from?.length ?? 0) + (f.derived.hidden ?? 0))}</div>}</li>
               ))}
             </ul>
           </div>
@@ -195,6 +214,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           <Link to="/documents" className="small">← {t('documents')}</Link>
         </div>
       </div>
+      {pagesOpen && <PagesDialog doc={d} onClose={() => setPagesOpen(false)} onChange={x => set(x)} />}
     </section>
   )
 }

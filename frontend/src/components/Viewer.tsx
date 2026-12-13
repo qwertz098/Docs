@@ -2,7 +2,8 @@
 // Pages are pictures rendered by the server, so it works the same on phones; the original stays one click away.
 // Browsers show JPEG, PNG, GIF and WebP directly; other pictures (TIFF, HEIF, SVG …) come as server-rendered pages,
 // and if even that fails the view offers the original to open or download instead of an empty frame. A bank file
-// (statement, payment file) is shown as a table of its entries instead of XML or CSV.
+// (statement, payment file) is shown as a table of its entries instead of XML or CSV. Pages turned for display
+// (document.rotate) come turned from the server.
 import { useEffect, useRef, useState } from 'react'
 import { fileUrl, pageUrl, thumbUrl, type DocDetail } from '../api'
 import { dragOut, isBankFile } from '../lib/docs'
@@ -52,7 +53,8 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
             ? <div className="viewer-table"><BankFileTable id={doc.id} /></div>
             : (pdf || image) && !broken
             ? Array.from({ length: pages }, (_, i) => (
-              <img key={`${i}-${width}`} src={INLINE.includes(main.content_type) ? fileUrl(main.id) : pageUrl(doc.id, i + 1, width)}
+              // a turned page comes from the server (the original stays as it is, pages.py); else a picture as it is
+              <img key={`${i}-${width}`} src={INLINE.includes(main.content_type) && !doc.rotation?.['1'] ? fileUrl(main.id) : pageUrl(doc.id, i + 1, width, doc.rotation?.[String(i + 1)] ?? 0)}
                 alt={t('pageOf', i + 1, doc.title)} loading={i < 2 ? 'eager' : 'lazy'} style={{ width: `min(${zoom}%, ${10 * zoom}px)` }}
                 onError={() => setBroken(true)} />
             ))

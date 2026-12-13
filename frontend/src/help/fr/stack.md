@@ -23,6 +23,11 @@ Un toucher sur une valeur (montant, échéance, type, correspondant …) reprend
 
 Un toucher sur la page affiche le document en grand dans l’application, avec toutes les pages et le zoom ; de là, il s’ouvre aussi dans un nouvel onglet ou se télécharge.
 
+## Pages pivotées et documents semblables
+
+- **La page semble pivotée :** avant de lire un scan, Docs vérifie l'orientation ; s'il est sûr, il lit la page à l'endroit et demande *Pivoter* ou *Laisser* (une ligne sur la carte, les deux avec Annuler). **Pages** (dans les détails) fait pivoter n'importe quelle page à la main ou divise le document – le fichier original n'est jamais modifié.
+- **Ressemble à … :** un document qui ressemble à un autre de l'espace (même expéditeur, date et montant, ou texte presque identique) le signale. *Vérifier* l'affiche : ouvrez l'autre, marquez **Pas un doublon** ou mettez celui-ci à la corbeille. Docs ne supprime jamais un doublon de lui-même.
+
 ## Sur le téléphone et dans les fenêtres étroites
 
 La page remplit le haut de la carte ; en dessous viennent le titre, une ligne avec les valeurs principales, une ligne d’étiquettes et les trois boutons. Un toucher sur les valeurs (**Détails**), sur **+N** ou sur **+ Étiquette** ouvre tout dans un panneau : toutes les valeurs, toutes les étiquettes, les suggestions d’étiquettes et leur raison. Les titres et noms d’étiquettes longs finissent par « … ».

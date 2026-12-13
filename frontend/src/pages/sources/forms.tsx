@@ -1,9 +1,9 @@
 // Settings › Sources: the forms of a mailbox (IMAP) and of a folder source (scanner share, WebDAV, Microsoft 365).
 import { useState } from 'react'
-import { api, type Mailbox, type Source } from '../../api'
+import { api, separatorUrl, type Mailbox, type Source } from '../../api'
 import { ApiError } from '../../lib/http'
 import { useBusy } from '../../lib/hooks'
-import { t } from '../../i18n'
+import { getLang, t } from '../../i18n'
 import { DEFAULT_PORT } from './shared'
 import { differs, useUnsaved } from '../../lib/unsaved'
 
@@ -11,7 +11,7 @@ import { differs, useUnsaved } from '../../lib/unsaved'
 const pwRequired = (e: unknown) => e instanceof ApiError && e.code === 'password_required'
 
 const emptyBox = { name: '', host: '', port: '', security: 'ssl', username: '', password: '', folder: 'INBOX', only_keyword: '', interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false }
-const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', password: '', recursive: true, subfolder_tags: true, tags: '', after: 'move', interval_min: 5, enabled: false, shared_inbox: false, client_id: '', tenant: '' }
+const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', password: '', recursive: true, subfolder_tags: true, tags: '', after: 'move', interval_min: 5, enabled: false, shared_inbox: false, separator_sheets: false, client_id: '', tenant: '' }
 export type M365Defaults = { client_id: string; tenant: string; cloud: string }
 export const PATH_OF: Record<string, string> = { folder: '/consume', webdav: 'https://cloud.example.org/remote.php/dav/files/me/Scans/', m365: '' }
 
@@ -93,8 +93,9 @@ export function SourceForm({ init, defaults, onSaved, onCancel }: { init?: Sourc
       </div>
       {needPw && !x.password && <div className="small warn" role="alert">{t('passwordRequired')}</div>}
       {m365 && <div className="small muted">{t('m365FormHint')}</div>}
-      <div className="row">{c('recursive', t('recursive'))}{c('subfolder_tags', t('subfolderTags'))}{c('shared_inbox', t('grpSourceShared'))}{c('enabled', t('enabled'))}</div>
+      <div className="row">{c('recursive', t('recursive'))}{c('subfolder_tags', t('subfolderTags'))}{c('shared_inbox', t('grpSourceShared'))}{c('separator_sheets', t('sepSource'))}{c('enabled', t('enabled'))}</div>
       {!!x.shared_inbox && <div className="small muted">{t('grpSourceSharedHint')}</div>}
+      {!!x.separator_sheets && <div className="small muted">{t('sepSourceHint')} <a href={separatorUrl(getLang())} target="_blank" rel="noreferrer">{t('sepPrint')}</a></div>}
       <div className="row"><button className="btn primary" disabled={busy}>{t('save')}</button><button type="button" className="btn ghost" onClick={onCancel}>{t('cancel')}</button></div>
     </form>
   )

@@ -74,8 +74,9 @@ def status() -> dict:
 _PDFIUM = threading.Lock()
 
 
-def _pdf_render(pdf: bytes, index: int, scale: float | None = None, width: int | None = None):
-    """One page as a PIL image, at `scale` or at `width` pixels (at most 4× the page size); ValueError: no such page."""
+def _pdf_render(pdf: bytes, index: int, scale: float | None = None, width: int | None = None, angle: int = 0):
+    """One page as a PIL image, at `scale` or at `width` pixels (at most 4× the page size), turned clockwise by `angle`
+    (the page's display rotation, pages.py); ValueError: no such page."""
     import pypdfium2 as pdfium
     with _PDFIUM:
         doc = pdfium.PdfDocument(pdf)
@@ -84,8 +85,9 @@ def _pdf_render(pdf: bytes, index: int, scale: float | None = None, width: int |
                 raise ValueError("No such page.")
             page = doc[index]
             if scale is None:
-                scale = min(4.0, (width or 1200) / max(page.get_width(), 1))
-            img = page.render(scale=scale).to_pil()
+                across = page.get_height() if angle in (90, 270) else page.get_width()
+                scale = min(4.0, (width or 1200) / max(across, 1))
+            img = page.render(scale=scale, rotation=angle if angle in (90, 180, 270) else 0).to_pil()
             page.close()
             return img
         finally:
@@ -102,21 +104,37 @@ def page_count(pdf: bytes) -> int:
             doc.close()
 
 
-def render_page(pdf: bytes, index: int, scale: float = 2.0) -> bytes:
-    img = _pdf_render(pdf, index, scale=scale).convert("RGB")
+def render_page(pdf: bytes, index: int, scale: float = 2.0, angle: int = 0) -> bytes:
+    img = _pdf_render(pdf, index, scale=scale, angle=angle).convert("RGB")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
 
 
-def thumbnail(data: bytes, content_type: str, width: int = 360) -> bytes | None:
-    """Preview image (derived, for display only)."""
+def turned(img, angle: int):
+    """A PIL image turned clockwise by 90, 180 or 270 degrees (PIL turns counter-clockwise)."""
+    from PIL import Image
+    ops = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}
+    return img.transpose(ops[angle]) if angle in ops else img
+
+
+def image_png(data: bytes, angle: int = 0) -> bytes:
+    """A picture (any type Pillow reads) as PNG, upright after its EXIF orientation and turned by `angle`."""
+    from PIL import Image, ImageOps
+    img = turned(ImageOps.exif_transpose(Image.open(io.BytesIO(data))), angle)
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def thumbnail(data: bytes, content_type: str, width: int = 360, angle: int = 0) -> bytes | None:
+    """Preview image (derived, for display only), turned like the first page (`angle`)."""
     from PIL import Image, ImageOps
     try:
         if content_type == "application/pdf":
-            img = _pdf_render(data, 0, scale=None, width=width)
+            img = _pdf_render(data, 0, scale=None, width=width, angle=angle)
         elif content_type in IMAGE_TYPES:
-            img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+            img = turned(ImageOps.exif_transpose(Image.open(io.BytesIO(data))), angle)
         else:
             return None
         img = img.convert("RGB")
@@ -128,13 +146,14 @@ def thumbnail(data: bytes, content_type: str, width: int = 360) -> bytes | None:
         return None
 
 
-def page_webp(data: bytes, content_type: str, n: int, w: int = 1200) -> bytes:
-    """One page as a webp picture for display (PDFs and images). ValueError if there is no such page."""
+def page_webp(data: bytes, content_type: str, n: int, w: int = 1200, angle: int = 0) -> bytes:
+    """One page as a webp picture for display (PDFs and images), turned clockwise by `angle`. ValueError if there is no
+    such page."""
     from PIL import Image, ImageOps
     if content_type == "application/pdf":
-        img = _pdf_render(data, n - 1, width=max(200, min(w, 2400)))
+        img = _pdf_render(data, n - 1, width=max(200, min(w, 2400)), angle=angle)
     elif content_type in IMAGE_TYPES and n == 1:
-        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        img = turned(ImageOps.exif_transpose(Image.open(io.BytesIO(data))), angle)
         img.thumbnail((min(w, 2400), min(w, 2400) * 2))
     else:
         raise ValueError("No picture for this file type.")
@@ -282,6 +301,61 @@ def recognize_tesseract(image: bytes, langs: list[str] | None = None) -> str:
     return out.stdout.decode("utf-8", errors="replace").strip()
 
 
+# --- page orientation (Tesseract OSD) --------------------------------------------------------------------------
+
+OSD_MIN_CONFIDENCE = 5.0  # below this Tesseract's "Orientation confidence" is a guess: nothing is turned or proposed
+
+
+def osd_ready() -> bool:
+    return settings.ocr_orientation and bool(shutil.which("tesseract")) and "osd" in installed()
+
+
+def orientation(image: bytes) -> tuple[int, float] | None:
+    """How far a page picture has to be turned clockwise to stand upright, and Tesseract's confidence, from its
+    orientation and script detection (`--psm 0`); None when it cannot tell (too little text, no OSD data)."""
+    folder = installed().get("osd")
+    args = ["tesseract", "stdin", "stdout", "--psm", "0"] + (["--tessdata-dir", str(folder)] if folder else [])
+    try:
+        out = subprocess.run(args, input=image, capture_output=True, timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    text = out.stdout.decode("utf-8", errors="replace")
+    turn, conf = re.search(r"^Rotate:\s*(\d+)", text, re.M), re.search(r"^Orientation confidence:\s*([\d.]+)", text, re.M)
+    if out.returncode != 0 or not turn or not conf:
+        return None
+    angle = int(turn.group(1)) % 360
+    return (angle, float(conf.group(1))) if angle in (0, 90, 180, 270) else None
+
+
+class _Turn:
+    """The angle each recognised page is read at: the page's display rotation when a person set one, else what OSD
+    says when it is sure. Collects OSD's findings (`osd`) and the angles used (`read`) for the document's page state."""
+
+    def __init__(self, rotation: dict | None):
+        self.rotation = {str(k): int(v) for k, v in (rotation or {}).items()}
+        self.osd: dict[str, dict] = {}
+        self.read: dict[str, int] = {}
+        self.ready = osd_ready() if engine() != "off" else False
+
+    def angle(self, page: int, picture) -> int:
+        """`picture()` renders the page upright as stored (only called for OSD)."""
+        key = str(page)
+        if key in self.rotation:
+            angle = self.rotation[key]
+        else:
+            angle = 0
+            found = orientation(picture()) if self.ready else None
+            if found is not None:
+                self.osd[key] = {"angle": found[0], "confidence": round(found[1], 2)}
+                if found[1] >= OSD_MIN_CONFIDENCE:
+                    angle = found[0]
+        self.read[key] = angle
+        return angle
+
+    def result(self) -> dict:
+        return {"osd": self.osd, "read": self.read}
+
+
 def weak(text: str) -> bool:
     """Tesseract read the page badly: little text, or mostly fragments instead of words."""
     tokens = text.split()
@@ -344,7 +418,7 @@ class _Langs:
 LOCKED_NOTE = "The PDF is protected by a password; a person can enter it once to make a readable copy (the original stays as it is)."
 
 
-def _pdf(data: bytes, lang: str | None = None) -> dict:
+def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> dict:
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
     if reader.is_encrypted and not reader.decrypt(""):  # an owner password alone (print or copy limits) opens with ""
@@ -352,6 +426,7 @@ def _pdf(data: bytes, lang: str | None = None) -> dict:
     pages = [(p.extract_text() or "").replace("\x00", "").strip() for p in reader.pages]
     empty = [i for i, t in enumerate(pages) if len(t) < MIN_CHARS_PER_PAGE]
     notes, source = [], "textlayer"
+    turn = _Turn(rotation)
     if empty:
         eng = engine()
         if eng != "off":
@@ -359,7 +434,9 @@ def _pdf(data: bytes, lang: str | None = None) -> dict:
             ls = _Langs(lang, "\n".join(t for t in pages if len(t) >= MIN_CHARS_PER_PAGE)[:20000])
             for i in todo:
                 try:
-                    pages[i] = ls.read(render_page(data, i))
+                    seen: dict[int, bytes] = {}  # the upright picture OSD looked at, used again when it stays upright
+                    angle = turn.angle(i + 1, lambda i=i, seen=seen: seen.setdefault(0, render_page(data, i)))
+                    pages[i] = ls.read(seen[0] if 0 in seen and not angle else render_page(data, i, angle=angle))
                 except OcrError as exc:
                     notes.append(f"Page {i + 1}: {exc}")
             source = ("ai_ocr" if eng == "ai" else "ocr") if len(empty) == len(pages) else "mixed"
@@ -370,7 +447,7 @@ def _pdf(data: bytes, lang: str | None = None) -> dict:
             notes.append("The PDF is a scan without a text layer; text recognition is not set up.")
         else:
             notes.append(f"{len(empty)} page(s) without a text layer; text recognition is not set up.")
-    return {"text": "\n\n".join(t for t in pages if t), "source": source, "pages": len(pages), "notes": notes}
+    return {"text": "\n\n".join(t for t in pages if t), "source": source, "pages": len(pages), "notes": notes, **turn.result()}
 
 
 def unlock_pdf(data: bytes, password: str) -> bytes | None:
@@ -392,26 +469,27 @@ def unlock_pdf(data: bytes, password: str) -> bytes | None:
     return out.getvalue()
 
 
-def read(data: bytes, filename: str, content_type: str, lang: str | None = None) -> dict:
-    """`lang`: the language to expect when the file itself does not say (UI language or Tesseract name)."""
+def read(data: bytes, filename: str, content_type: str, lang: str | None = None, rotation: dict | None = None) -> dict:
+    """`lang`: the language to expect when the file itself does not say (UI language or Tesseract name). `rotation`:
+    the display rotation a person set per page ({"1": 90}); those pages are read turned so, the others as OSD says
+    when it is sure. The result has `osd` (what OSD found per page) and `read` (the angle each recognised page was read at)."""
     name = filename.lower()
     try:
         if content_type == "application/pdf" or name.endswith(".pdf"):
-            return _pdf(data, lang)
+            return _pdf(data, lang, rotation)
         if content_type in IMAGE_TYPES:
             eng = engine()
             if eng == "off":
                 return {"text": "", "source": "none", "pages": 1, "notes": ["Image without text recognition (not set up)."]}
+            turn = _Turn(rotation)
+            angle = turn.angle(1, lambda: data)
             png = data
-            if eng == "ai" and content_type != "image/png":
-                from PIL import Image
-                buf = io.BytesIO()
-                Image.open(io.BytesIO(data)).convert("RGB").save(buf, format="PNG")
-                png = buf.getvalue()
+            if angle or (eng == "ai" and content_type != "image/png"):
+                png = image_png(data, angle)
             try:
-                return {"text": _Langs(lang).read(png), "source": "ai_ocr" if eng == "ai" else "ocr", "pages": 1, "notes": []}
+                return {"text": _Langs(lang).read(png), "source": "ai_ocr" if eng == "ai" else "ocr", "pages": 1, "notes": [], **turn.result()}
             except OcrError as exc:
-                return {"text": "", "source": "none", "pages": 1, "notes": [str(exc)]}
+                return {"text": "", "source": "none", "pages": 1, "notes": [str(exc)], **turn.result()}
         from . import mailtext, officetext
         if name.endswith((".eml", ".msg")) or content_type in MAIL_TYPES or (content_type.startswith("text/") and mailtext.looks_like_mail(data)):
             try:

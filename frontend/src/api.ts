@@ -4,13 +4,17 @@ import { http, send } from './lib/http'
 export { ApiError, NetworkError } from './lib/http'
 
 export type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group?: string | null; match?: string | null; matching?: string; source?: string | null; count?: number | null }
-export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean; m365?: M365 | null }
+export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean; m365?: M365 | null; separator_sheets?: boolean }
 export type M365 = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; drive_id?: string | null; item_id?: string | null; signin_pending: boolean; writes: boolean }
 export type M365Browse = { drives: { id: string; name: string; kind: string; owner?: string | null }[]; drive_id?: string | null; item_id?: string | null; path?: string | null; parent_id?: string | null; folders: { id: string; name: string; children?: number | null }[] }
 export type OcrLang = { lang: string; size: number; builtin: boolean; installed: boolean }
 export type OcrLanguages = { builtin: string[]; installed: OcrLang[]; available: OcrLang[]; folder: string; writable: boolean; source: string
   job: { state: string; langs: string[]; current?: string | null; done_bytes: number; total_bytes: number; fetched: string[]; failed: Record<string, string> } }
-export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null }
+export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null
+  /** A file Docs made, not an original: copied pages (split, merge, separator sheets) or the unlocked copy of a locked PDF. */
+  derived?: { how: 'split' | 'merge' | 'separator' | 'unlocked' | string; from?: { document_id: string; file_id: string; sha256: string; pages: number[]; unlocked?: boolean }[]; hidden?: number } | null }
+/** "Looks like …": a possible duplicate in the same space (never deleted automatically). */
+export type Duplicate = { id: string; title: string; reason: 'facts' | 'text' | 'facts+text' | string; score?: number | null; doc_date?: string | null; created_at?: string | null }
 /** Why a suggestion was made: a matching rule, the name occurring, or words learned in this space (Settings › Learned). */
 export type Why = { kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; by: 'rule' | 'name' | 'learned'; words?: string[] }
 export type Suggestion = { value: unknown; source: string; check: 'found' | 'check'; existing?: boolean; why?: Why }
@@ -21,11 +25,17 @@ export type DocSummary = {
   snippet?: string | null; created_at: string; deleted_at?: string | null
   // ERP link: a document another app owns (read only here; the app decides who may read it)
   owner_app?: string; external_ref?: { app?: string | null; kind: string; id: string } | null; bound_at?: string | null
+  /** Display rotation per page, clockwise ({"1": 180}); the original is unchanged. */
+  rotation?: Record<string, number>
 }
 export type DocDetail = DocSummary & {
   text?: string | null; text_source?: string | null; note?: string | null; fields: Record<string, unknown>
   suggestions: Record<string, Suggestion | TagSug[] | string[]>; source: string; files: FileInfo[]
+  /** Rotations the orientation detection proposes, not taken yet. */
+  rotation_proposed?: Record<string, { angle: number; confidence?: number | null }>
+  duplicates?: Duplicate[]
 }
+export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into'
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
 export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string; ocr_languages?: string[]; ocr_languages_missing?: string[] }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
 export type Proposal = { id: string; command: string; payload: Record<string, unknown>; actor: string; created_at: string; document_id?: string | number | null; document_title?: string | null
@@ -227,7 +237,12 @@ export const api = {
   saveReminder: (b: { id?: string; document_id: string; day: string; hour?: number; message?: string; to: Target[] }) => http.post<Reminder>('/reminders', b),
   deleteReminder: (id: string) => http.del(`/reminders/${id}`),
   reminderTargets: (space_id?: string | null) => http.get<Targets>('/reminders/targets', space_id ? { space_id } : {}),
-  links: (id: string) => http.get<{ items: { kind: 'reply' | 'reply_to'; id: string; title: string; doc_date?: string | null }[] }>(`/documents/${id}/links`),
+  links: (id: string) => http.get<{ items: { kind: LinkKind; id: string; title: string; doc_date?: string | null }[] }>(`/documents/${id}/links`),
+  /** Turn pages for display (absolute clockwise angles), or take / dismiss / restore the proposed rotation. */
+  rotate: (id: string, b: { pages?: Record<string, number>; proposal?: 'accept' | 'dismiss' | 'restore' }) => http.post<DocDetail>(`/documents/${id}/rotate`, b),
+  split: (id: string, b: { parts?: number[][]; separators?: boolean; titles?: string[]; file_source?: boolean }) => http.post<{ source_id: string; documents: DocSummary[]; separator_pages: number[] }>(`/documents/${id}/split`, b),
+  merge: (b: { ids: string[]; pages?: { id: string; page: number }[]; title?: string | null; file_sources?: boolean }) => http.post<DocDetail>('/documents/merge', b),
+  notDuplicate: (id: string, other_id: string, undo = false) => http.post<DocDetail>(`/documents/${id}/not-duplicate`, { other_id, undo }),
   replyPrepare: (id: string, b: { use_ai?: boolean; allow_external?: boolean; ui_lang?: string }) => http.post<ReplyPrep>(`/documents/${id}/reply/prepare`, b),
   replyDraft: (id: string, b: Letter & { answers: Record<string, unknown>; use_ai?: boolean; allow_external?: boolean }) => http.post<DraftOut>(`/documents/${id}/reply/draft`, b),
   replyRender: (id: string, draft: Draft) => http.post<{ filename: string; pdf_base64?: string | null; text: string; mail_subject: string; mail_body: string }>(`/documents/${id}/reply/render`, { draft }),
@@ -267,5 +282,7 @@ export const api = {
 const media = (path: string) => (window as unknown as { __docsDemo?: { url: (p: string) => string } }).__docsDemo?.url(path) ?? path
 export const fileUrl = (id: string, download = false) => media(`/api/v1/files/${id}${download ? '?download=true' : ''}`)
 export const originalUrl = (docId: string) => media(`/api/v1/documents/${docId}/original`)
-export const thumbUrl = (id: string) => media(`/api/v1/documents/${id}/thumbnail`)
-export const pageUrl = (id: string, n: number, w = 1200) => media(`/api/v1/documents/${id}/page/${n}?w=${w}`)
+/** `r`: the page's display rotation; it keeps the browser's cached pictures apart per rotation (the server turns them). */
+export const thumbUrl = (id: string, r = 0) => media(`/api/v1/documents/${id}/thumbnail${r ? `?r=${r}` : ''}`)
+export const pageUrl = (id: string, n: number, w = 1200, r = 0) => media(`/api/v1/documents/${id}/page/${n}?w=${w}${r ? `&r=${r}` : ''}`)
+export const separatorUrl = (lang: string) => `/api/v1/paper/separator.pdf?lang=${encodeURIComponent(lang)}`

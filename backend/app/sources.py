@@ -60,6 +60,7 @@ class Source(Base):
     last_error: Mapped[str | None] = mapped_column(String(300))
     shared_inbox: Mapped[bool | None] = mapped_column(Boolean)  # central scanner: documents get a recipient (routing.py)
     m365: Mapped[dict | None] = mapped_column(JSON)  # Microsoft 365: client id, tenant, drive, folder, delta state (m365.py)
+    separator_sheets: Mapped[bool | None] = mapped_column(Boolean)  # batch scans are split at Docs' separator sheets (pages.py); off when None
 
 
 class SourceIn(s.BaseModel):
@@ -81,6 +82,8 @@ class SourceIn(s.BaseModel):
                                                     "letter when that is sure, else it waits in the shared inbox")
     client_id: str | None = s.Field(None, description="m365: application (client) id of your own app registration")
     tenant: str | None = s.Field(None, description="m365: common | organizations | consumers | tenant id or domain")
+    separator_sheets: bool = s.Field(False, description="Split batch scans at Docs' separator sheets (paper.separator_sheet): each run of "
+                                                        "pages between two sheets becomes its own document, the scan stays as their source")
 
 
 class M365Out(s.BaseModel):
@@ -112,6 +115,7 @@ class SourceOut(s.BaseModel):
     last_error: str | None
     shared_inbox: bool = False
     m365: M365Out | None = None
+    separator_sheets: bool = False
 
 
 class SourceList(s.BaseModel):
@@ -140,7 +144,7 @@ def _out(x: Source) -> SourceOut:
     return SourceOut(id=x.id, name=x.name, kind=x.kind, path=x.path, username=x.username, has_password=bool(x.password_enc),
                      recursive=x.recursive, subfolder_tags=x.subfolder_tags, tags=x.tags or [], after=x.after,
                      interval_min=x.interval_min, enabled=x.enabled, last_run_at=x.last_run_at, last_error=x.last_error,
-                     shared_inbox=bool(x.shared_inbox), m365=m)
+                     shared_inbox=bool(x.shared_inbox), m365=m, separator_sheets=bool(x.separator_sheets))
 
 
 def _get(session, sid: str) -> Source:
@@ -328,9 +332,15 @@ def consume_files(ctx: Context, x: Source, out: RunOut, limit: int = 200, space_
                 _after(x, ref, key, refused=True)
                 ctx.session.commit()
                 continue
-            d = add_document(ctx.session, data, name, None, ctx.actor, source="import", space_id=target, route=bool(x.shared_inbox))
+            made, precheck = (None, None)
+            if getattr(x, "separator_sheets", None):  # a batch scan: one document per run of pages between separator sheets
+                from .pages import add_separated
+                made, precheck = add_separated(ctx, data, name, ctx.actor, "import", target)
+            if made is None:
+                made = [add_document(ctx.session, data, name, None, ctx.actor, source="import", space_id=target, route=bool(x.shared_inbox),
+                                     precheck=precheck)]
             tags = list(x.tags or []) + (subdirs if x.subfolder_tags else [])
-            if tags:
+            for d in made if tags else []:
                 tag_document(ctx, s.TagChangeIn(id=d.id, add=tags, group=None, source="rule"))
             _after(x, ref, key)
             ctx.session.commit()
@@ -441,7 +451,7 @@ def save_source(ctx: Context, p: SourceIn) -> SourceOut:
     ctx.session.add(x)
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "source_save", None, {"name": x.name, "kind": x.kind, "path": x.path, "after": x.after,
-                                                       "shared_inbox": bool(x.shared_inbox)})
+                                                       "shared_inbox": bool(x.shared_inbox), "separator_sheets": bool(x.separator_sheets)})
     return _out(x)
 
 
@@ -449,6 +459,7 @@ def _common(ctx: Context, x: Source, p: SourceIn) -> None:
     from . import auth, routing
     for k in ("name", "kind", "recursive", "subfolder_tags", "tags", "after", "interval_min", "enabled"):
         setattr(x, k, getattr(p, k))
+    x.separator_sheets = p.separator_sheets or None
     x.shared_inbox = p.shared_inbox or None
     x.space_id = routing.inbox_space(ctx.session, create=True).id if p.shared_inbox else auth.default_space(ctx, p.space_id)
 

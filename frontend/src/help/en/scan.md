@@ -58,6 +58,10 @@ An administrator marks a folder source as **shared inbox** under [Settings › S
 - **Wrong recipient:** on the document, *Wrong recipient* sends it back to the shared inbox; such letters then always wait there.
 - Who sees the shared inbox is a setting: **administrators only** (default) or **all members**. Nobody else ever sees its documents.
 
+## Batch scans: separator sheets
+
+Print the **separator sheet** under [Settings › Filing › Paper](/settings/filing) (seven languages; both sides carry the code) and put it between the documents in the scanner's feeder. With **Split at separator sheets** on a source ([Settings › Sources](/settings/sources); off by default, also for existing sources) each run of pages between two sheets becomes its own document – with the shared inbox each one finds its own recipient. The sheets are left out; the batch scan stays as the source document (filed) and is linked to the new documents. An ASN label on a document's first page is read from its QR code.
+
 ## Personal drop folder
 
 With **Personal drop folders** switched on (administrators, [Settings › Sources](/settings/sources)) Docs creates `/consume/personal/<login>/` for every active person. What lands there – for example from a scanner profile "Scan to Anna" – goes into that person's personal space; sub-folders become tags (`Steuer/2026/beleg.pdf` gets the tags *Steuer* and *2026*). Your folder is shown under [Settings › General](/settings). Links in the folder are refused, the path cannot be chosen, and the folder of a switched-off person is ignored.

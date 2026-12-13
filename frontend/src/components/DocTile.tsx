@@ -9,7 +9,7 @@ import { t } from '../i18n'
 export function DocTile({ d, selected, onSelect }: { d: DocSummary; selected?: boolean; onSelect?: (range: boolean) => void }) {
   const tile = (
     <Link to={`/documents/${d.id}`} className={`tile ${selected ? 'selected' : ''}`} onDragStart={e => dragOut(e, originalUrl(d.id), `${d.title}.pdf`)}>
-      <div className="thumb"><img src={thumbUrl(d.id)} alt="" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} /></div>
+      <div className="thumb"><img src={thumbUrl(d.id, d.rotation?.['1'] ?? 0)} alt="" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} /></div>
       <div className="meta">
         <div className="t" title={d.title}>{d.title}</div>
         <div className="small muted">{[d.correspondent, fmtDate(d.doc_date), fmtAmount(d.amount, d.currency)].filter(Boolean).join(' · ') || fmtDate(d.created_at)}</div>

@@ -36,7 +36,7 @@ def init(url: str | None = None) -> None:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = make_engine(url)
     SessionLocal.configure(bind=engine)
-    from . import apps, auth, batch, devices, models, objects, reminders, reply, routing, sources  # noqa: F401
+    from . import apps, auth, batch, devices, duplicates, models, objects, reminders, reply, routing, sources  # noqa: F401
     migrate(engine)
     from . import search
     search.ensure_index(engine)
@@ -46,8 +46,8 @@ def init(url: str | None = None) -> None:
 # A small own migration mechanism instead of Alembic (no new dependency; third review R5). The table
 # `schema_migration` records every numbered step that ran. Version 1 is the baseline: the schema of 0.1.0 as
 # create_all makes it; a database from the prototype (made by create_all, perhaps missing newer nullable columns) is
-# brought to it and recorded the same way. Additive changes – new tables, new nullable columns – keep being applied on
-# every start; everything else (renames, data changes, NOT NULL, constraints) is a numbered step appended to
+# brought to it and recorded the same way. Additive changes – new tables, new nullable columns, new indexes declared
+# on existing tables – keep being applied on every start; everything else (renames, data changes, NOT NULL, constraints) is a numbered step appended to
 # MIGRATIONS, run once, in order, in one transaction each – also on SQLite, where pysqlite would commit every DROP or
 # ALTER on its own: there the step runs inside an explicit BEGIN IMMEDIATE (which also keeps a second process out). A
 # database newer than this program is refused, so an older version is never started on it after an update (roll back
@@ -160,7 +160,9 @@ def _remove_contracts_accounts(conn) -> None:
 
 
 def _owner_ref_index(conn) -> None:
-    """Version 3: the index of the ERP link (owner_app, external_ref kind and id; columns added before every step)."""
+    """Version 3: the index of the ERP link (owner_app, external_ref kind and id; columns added before every step). Since
+    declared indexes are also created on every start (`_add_missing_indexes`, before the steps), this step usually finds
+    it there already; it stays so the numbering of databases that recorded it keeps meaning the same."""
     from sqlalchemy import text
     conn.execute(text('CREATE INDEX IF NOT EXISTS ix_document_owner_ref ON document (owner_app, ext_kind, ext_id)'))
 
@@ -205,6 +207,7 @@ def migrate(eng) -> list[int]:
                            "version, or restore the backup taken before the update.")
     Base.metadata.create_all(eng)  # additive: new tables
     _add_missing_columns(eng)  # additive: new nullable columns (also how a prototype database reaches the baseline)
+    _add_missing_indexes(eng)  # additive: new indexes on existing tables
     ran = []
     for version, name, step in sorted(MIGRATIONS, key=lambda m: m[0]):
         if version in have:
@@ -227,6 +230,14 @@ def get_session():
         yield session
     finally:
         session.close()
+
+
+def _add_missing_indexes(eng) -> None:
+    """Additive schema updates: indexes declared on existing tables are created when missing (see `migrate`)."""
+    with eng.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            for ix in table.indexes:
+                ix.create(conn, checkfirst=True)
 
 
 def _add_missing_columns(eng) -> None:

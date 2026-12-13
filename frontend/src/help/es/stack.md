@@ -23,6 +23,11 @@ Un toque en un valor (importe, vencimiento, tipo, interlocutor …) toma la suge
 
 Un toque en la página muestra el documento en grande dentro de la app, con todas las páginas y zoom; desde ahí también se abre en una pestaña nueva o se descarga.
 
+## Páginas giradas y documentos parecidos
+
+- **La página parece girada:** antes de leer un escaneo, Docs comprueba la orientación; si está seguro, lee la página derecha y pregunta *Girar* o *Dejar* (una línea en la tarjeta, ambas con Deshacer). **Páginas** (en los detalles) gira cualquier página a mano o divide el documento: el archivo original nunca se modifica.
+- **Se parece a …:** un documento que se parece a otro del espacio (mismo remitente, fecha e importe, o casi el mismo texto) lo indica. *Revisar* lo muestra: abre el otro, marca **No es un duplicado** o mueve este a la papelera. Docs nunca borra un duplicado por sí solo.
+
 ## En el móvil y en ventanas estrechas
 
 La página ocupa la parte superior de la tarjeta; debajo están el título, una línea con los valores principales, una línea de etiquetas y los tres botones. Un toque en los valores (**Detalles**), en **+N** o en **+ Etiqueta** lo abre todo en una hoja: todos los valores, todas las etiquetas, las sugerencias de etiquetas y su motivo. Los títulos y nombres de etiqueta largos terminan en «…».

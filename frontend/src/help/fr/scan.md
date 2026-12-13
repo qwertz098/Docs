@@ -58,6 +58,10 @@ Un administrateur marque un dossier source comme **boîte commune** dans [Param�
 - **Mauvais destinataire :** sur le document, *Mauvais destinataire* le renvoie dans la boîte commune ; de telles lettres y attendent ensuite toujours.
 - Qui voit la boîte commune se règle : **administrateurs seulement** (par défaut) ou **tous les membres**. Personne d'autre ne voit jamais ses documents.
 
+## Numérisations par lots : feuilles de séparation
+
+Imprimez la **feuille de séparation** sous [Paramètres › Classement › Papier](/settings/filing) (sept langues ; le code figure des deux côtés) et placez-la entre les documents dans le chargeur du scanner. Avec **Diviser aux feuilles de séparation** sur une source ([Paramètres › Sources](/settings/sources) ; désactivé par défaut, aussi pour les sources existantes), chaque suite de pages entre deux feuilles devient un document – avec l'entrée commune, chacun trouve son propre destinataire. Les feuilles sont retirées ; la numérisation par lots reste comme document source (classé) et est liée aux nouveaux documents. Une étiquette ASN sur la première page d'un document est lue dans son code QR.
+
 ## Dossier de dépôt personnel
 
 Avec **Dossiers de dépôt personnels** activé (administrateurs, [Paramètres › Sources](/settings/sources)), Docs crée `/consume/personal/<login>/` pour chaque personne active. Ce qui y arrive – par exemple depuis un profil de scanner « Scan pour Anna » – va dans l'espace personnel de cette personne ; les sous-dossiers deviennent des étiquettes (`Steuer/2026/beleg.pdf` reçoit *Steuer* et *2026*). Votre dossier est indiqué dans [Paramètres › Général](/settings). Les liens dans le dossier sont refusés, le chemin ne peut pas être choisi et le dossier d'une personne désactivée est ignoré.

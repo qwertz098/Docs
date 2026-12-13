@@ -1,11 +1,11 @@
 // On a document: its reminders (when, what, to whom, sent or open) and a small form for a new one with the "To" field,
-// plus the links between a letter and the replies to it.
+// plus the links between a letter and the replies to it, and between split or merged pages and their source.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type Target } from '../api'
+import { api, type LinkKind, type Target } from '../api'
 import { useBusy, useLoad } from '../lib/hooks'
 import { afterUndo, useHidden } from '../lib/toast'
-import { fmtDate, t } from '../i18n'
+import { fmtDate, t, type Key } from '../i18n'
 import { targetLabel, useTargets } from '../lib/recipients'
 import { RecipientsField } from './Recipients'
 
@@ -44,16 +44,20 @@ export function DocReminders({ id, spaceId, due }: { id: string; spaceId?: strin
   )
 }
 
-/** "Reply to …" on a reply, "Replies" on a letter. */
-export function DocLinks({ id }: { id: string }) {
-  const links = useLoad(async () => (await api.links(id)).items, [id])
+const LINK_LABEL: Record<LinkKind, Key> = { reply_to: 'rpReplyTo', reply: 'rpReplies', split_from: 'lnSplitFrom', split_into: 'lnSplitInto', merged_from: 'lnMergedFrom', merged_into: 'lnMergedInto' }
+
+/** "Reply to …" on a reply, "Replies" on a letter; the source of split or merged pages and what was made of them. */
+export function DocLinks({ id, version }: { id: string; version?: string }) {
+  const links = useLoad(async () => (await api.links(id)).items, [id, version])
   const items = links.data ?? []
   if (!items.length) return null
-  const to = items.filter(x => x.kind === 'reply_to'), replies = items.filter(x => x.kind === 'reply')
   return (
     <div className="card col">
-      {to.length > 0 && <div className="small"><span className="muted">{t('rpReplyTo')}: </span>{to.map(x => <Link key={x.id} to={`/documents/${x.id}`}>{x.title}</Link>)}</div>}
-      {replies.length > 0 && <div className="small"><span className="muted">{t('rpReplies')}: </span>{replies.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<Link to={`/documents/${x.id}`}>{x.title}</Link>{x.doc_date ? ` (${fmtDate(x.doc_date)})` : ''}</span>)}</div>}
+      {(Object.keys(LINK_LABEL) as LinkKind[]).map(kind => {
+        const list = items.filter(x => x.kind === kind)
+        if (!list.length) return null
+        return <div key={kind} className="small"><span className="muted">{t(LINK_LABEL[kind])}: </span>{list.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<Link to={`/documents/${x.id}`}>{x.title}</Link>{x.doc_date && kind === 'reply' ? ` (${fmtDate(x.doc_date)})` : ''}</span>)}</div>
+      })}
     </div>
   )
 }

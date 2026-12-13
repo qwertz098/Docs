@@ -2,13 +2,15 @@
 // a search or a tile shows the hits with filters on the left (phone: a sheet), and a question gets an answer card
 // with sources above the hits. Hits come page by page ("Load more"); the export takes the same filters.
 // Editing tags, correspondents and types lives in Settings › Filing. Every hit has a tick box: ticked documents (or all
-// matches of the filter) are changed together through the bar at the bottom (document.batch, preview first).
+// matches of the filter) are changed together through the bar at the bottom (document.batch, preview first); a few ticked
+// documents can be merged into a new one (the originals stay). The filter "possible duplicates" shows what looks alike.
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
 import { BatchBar, BatchDialog } from '../components/Batch'
 import type { BatchKind } from '../lib/batch'
 import { DocTile } from '../components/DocTile'
+import { MergeDialog } from '../components/Pages'
 import { NONE, batchTarget, isSelected, keepShown, offerMatches, selectMatches, selectShown, selectedCount, toggle, type Selection } from '../lib/selection'
 import { TargetSpacePicker } from '../components/SpacePicker'
 import { useMe } from '../lib/session'
@@ -116,10 +118,12 @@ export function DocumentsPage() {
   // the selection belongs to one filter: another filter starts with nothing ticked; gone documents drop out
   const [picks, setPicks] = useState<{ key: string; sel: Selection }>({ key: '', sel: NONE })
   const [batch, setBatch] = useState<BatchKind | null>(null)
+  const [merging, setMerging] = useState(false)
+  const nav = useNavigate()
   const [exporting, runExport] = useBusy()
   const corr = params.get('correspondent') ?? '', q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
   const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', type = params.get('doc_type') ?? '', all = params.get('all') === '1'
-  const space = params.get('space') ?? ''
+  const space = params.get('space') ?? '', dups = params.get('dups') === '1'
   const mySpaces = (useMe()?.spaces ?? []).filter(s => s.kind !== 'inbox')
   const facets = useLoad(async () => {
     const [a, b, c, v] = await Promise.all([api.tags(), api.correspondents(), api.docTypes(), api.views()])
@@ -128,14 +132,14 @@ export function DocumentsPage() {
   }, [], ['tags', 'views', 'counts'])
   const { tags = [], corrs = [], types = [], views = [], boxes = [] } = facets.data ?? {}
   const view = viewId ? views.find(v => v.id === viewId) ?? null : null
-  const home = !q && !viewId && !all && !corr && !status && !trash && !place && !type && !space && chosen.length === 0
+  const home = !q && !viewId && !all && !corr && !status && !trash && !place && !type && !space && !dups && chosen.length === 0
   usePageTitle(view ? viewName(view) : q ? t('quoted', q) : t('documents'))
   const update = (fn: (p: URLSearchParams) => void) => { const p = new URLSearchParams(params); fn(p); p.delete('all'); if (![...p.keys()].length) p.set('all', '1'); setParams(p) }
   const setOne = (k: string, v: string) => update(p => { if (p.get(k) === v || !v) p.delete(k); else p.set(k, v); p.delete('view') })
   const toggleTag = (name: string) => update(p => { const list = p.getAll('tag'); const next = list.includes(name) ? list.filter(n => n !== name) : [...list, name]; p.delete('tag'); next.forEach(n => p.append('tag', n)); p.delete('view') })
   useEffect(() => setAskAnyway(false), [q])
-  const query = (): Record<string, unknown> => view ? { ...view.query } : { q, mode, status, trash, tags: chosen, correspondent: corr || undefined, doc_type: type || undefined, place: place || undefined, space_id: space || undefined }
-  const key = [home, q, mode, status, trash, corr, place, type, space, chosen.join('|'), viewId, view?.id].join('¦')
+  const query = (): Record<string, unknown> => view ? { ...view.query } : { q, mode, status, trash, tags: chosen, correspondent: corr || undefined, doc_type: type || undefined, place: place || undefined, space_id: space || undefined, duplicates: dups || undefined }
+  const key = [home, q, mode, status, trash, corr, place, type, space, dups, chosen.join('|'), viewId, view?.id].join('¦')
   const load = async (offset = 0) => {
     const r = await api.list({ ...query(), limit: PAGE, offset })
     setRes(prev => (offset && prev ? { total: r.total, items: [...prev.items, ...r.items.filter(x => !prev.items.some(y => y.id === x.id))] } : r))
@@ -177,6 +181,7 @@ export function DocumentsPage() {
     ...(place ? [[`📦 ${place}`, () => setOne('place', '')] as [string, () => void]] : []),
     ...(space ? [[mySpaces.find(s => s.id === space)?.name ?? t('spaces'), () => setOne('space', '')] as [string, () => void]] : []),
     ...(trash ? [[t('trash'), () => setOne('trash', '')] as [string, () => void]] : []),
+    ...(dups ? [[`⧉ ${t('dupFilter')}`, () => setOne('dups', '')] as [string, () => void]] : []),
   ]
   const groups = useMemo(() => groupTags(tags), [tags])
   const filters = (
@@ -185,6 +190,7 @@ export function DocumentsPage() {
       <Facet title={t('statusGroup')} items={[
         { key: 'inbox', label: t('inbox'), on: status === 'inbox', toggle: () => setOne('status', 'inbox') },
         { key: 'filed', label: t('filed'), on: status === 'filed', toggle: () => setOne('status', 'filed') },
+        { key: 'dups', label: `⧉ ${t('dupFilter')}`, on: dups, toggle: () => setOne('dups', '1') },
         ...(groups.find(([g]) => g === t('statusGroup'))?.[1] ?? []).map(x => ({ key: x.id, label: tagLabel(x), count: x.count, color: x.color, on: chosen.includes(x.name), toggle: () => toggleTag(x.name) })),
       ]} />
       {groups.filter(([g]) => g !== t('statusGroup')).map(([g, list]) => (
@@ -238,10 +244,13 @@ export function DocumentsPage() {
         )}
         {picked > 0 && res && (
           <BatchBar count={picked} total={res.total} allSelected={sel.all} offerAll={offerMatches(sel, order, res.total)} onShown={() => setSel(selectShown(order))}
-            onAll={() => setSel(selectMatches(sel))} onClear={() => setSel(NONE)} onAction={setBatch} />
+            onAll={() => setSel(selectMatches(sel))} onClear={() => setSel(NONE)} onAction={setBatch}
+            onMerge={!sel.all && !trash && sel.ids.length >= 2 && sel.ids.length <= 50 ? () => setMerging(true) : undefined} />
         )}
       </div>
       {batch && <BatchDialog kind={batch} count={picked} target={batchTarget(sel, query())} onClose={() => setBatch(null)} onDone={() => setSel(NONE)} />}
+      {merging && res && <MergeDialog docs={sel.ids.map(id => res.items.find(x => x.id === id)).filter((x): x is DocSummary => !!x)} onClose={() => setMerging(false)}
+        onDone={d => { setMerging(false); setSel(NONE); toast(t('mgDone', d.title)); nav(`/documents/${d.id}`) }} />}
       {sheet && (
         <Dialog label={t('filters')} onClose={() => setSheet(false)} className="sheet-dlg">
           <div className="sheet filters-sheet">

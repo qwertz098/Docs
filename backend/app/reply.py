@@ -37,7 +37,8 @@ REPLY_TAG, REPLY_COLOR = "reply", "#00838F"
 
 
 class DocLink(Base):
-    """A link between two documents: `reply_to` (the reply points to the letter it answers)."""
+    """A link between two documents: `reply_to` (the reply points to the letter it answers), `split_from` (a document made
+    of pages of another, also at separator sheets) and `merged_from` (a merged document points to each source; pages.py)."""
     __tablename__ = "document_link"
     document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
     target_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True, index=True)
@@ -465,7 +466,9 @@ class SaveIn(s.BaseModel):
 
 
 class LinksOut(s.BaseModel):
-    items: list[dict] = s.Field(description="[{kind: reply_to | reply, id, title, doc_date}] linked documents I may read")
+    items: list[dict] = s.Field(description="[{kind, id, title, doc_date}] linked documents I may read; kind: reply_to | reply (a "
+                                            "letter and its replies), split_from | split_into (pages split off, also at separator sheets), "
+                                            "merged_from | merged_into (merged pages)")
 
 
 def _letter(ctx: Context, doc_id: str) -> m.Document:
@@ -821,7 +824,8 @@ def save(ctx: Context, p: SaveIn) -> s.DocumentDetail:
     return detail(new)
 
 
-@command("document.links", "Documents linked to this one: the letter a reply answers, and the replies to a letter", input=s.IdIn,
+@command("document.links", "Documents linked to this one: the letter a reply answers and the replies to a letter; the source of "
+         "split or merged pages and the documents made from them", input=s.IdIn,
          output=LinksOut, method="GET", path="/documents/{id}/links")
 def links(ctx: Context, p: s.IdIn) -> LinksOut:
     from . import auth
@@ -829,8 +833,9 @@ def links(ctx: Context, p: s.IdIn) -> LinksOut:
     d = _doc(ctx, p.id, deleted=None, write=False)
     mine = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id else None
     out = []
-    rows = [("reply_to", r.target_id) for r in ctx.session.scalars(select(DocLink).where(DocLink.document_id == d.id))]
-    rows += [("reply", r.document_id) for r in ctx.session.scalars(select(DocLink).where(DocLink.target_id == d.id))]
+    back = {"reply_to": "reply", "split_from": "split_into", "merged_from": "merged_into"}
+    rows = [(r.kind, r.target_id) for r in ctx.session.scalars(select(DocLink).where(DocLink.document_id == d.id))]
+    rows += [(back.get(r.kind, r.kind), r.document_id) for r in ctx.session.scalars(select(DocLink).where(DocLink.target_id == d.id))]
     for kind, other_id in rows:
         o = ctx.session.get(m.Document, other_id)
         if o is None or o.deleted_at is not None or (mine is not None and o.space_id not in mine):

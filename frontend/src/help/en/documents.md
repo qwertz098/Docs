@@ -43,3 +43,10 @@ Tick documents in the list (the box in a tile's corner; **Shift** ticks everythi
 - **Mails** (`.eml`, Outlook `.msg`) show as a mail: from, to, copy, date, subject, the text and the names of the attachments. The text is shown as plain text – no pictures, nothing loaded from outside, no scripts. The header values are also under *Own fields*, and everything is searchable. Attachments are only listed; a mailbox ([Mail](/help/mail)) stores them as documents of their own.
 - **Office files** (Word, Excel, PowerPoint, LibreOffice: docx, xlsx, pptx, odt, ods, odp) get their text without extra services: spreadsheets one line per row, presentations slide by slide with the speaker notes.
 - **PDFs with a password** (payslips, some invoices) are stored as they came. On the document, enter the password once and choose **Open**: Docs makes a machine-made copy for text and pages; it appears under *Files* as *unlocked copy*. The original stays unchanged, the password is not stored. Only people can do this, not AI agents; after several wrong passwords Docs waits a while.
+
+## Pages: turn, split, merge
+
+- **Pages** on a document shows every page: ↺ ↻ turn a page for display (pictures, preview, large view; a page read by text recognition is read again), ✂ between two pages marks a split, **Split into N** makes new documents from copies of the pages. **At separator sheets** splits a batch scan at Docs' separator sheets.
+- **Merge:** tick two or more documents in the list and choose **Merge** in the bar; put them in order with ↑ ↓ – a new document is made from copies of their pages (all from one space).
+- The originals are never changed: they stay as they are, leave the stack and are linked to the new documents (*Split into*, *Pages of*, *Merged from*). Copied pages are not encoded again; pages of PDFs, JPEG and PNG pictures can be copied.
+- **Filters › Status › Possible duplicates** lists documents that look like another one of their space (same correspondent, date and amount, or almost the same text). Nothing is ever deleted by itself; **Not a duplicate** on the document removes the hint.

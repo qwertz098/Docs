@@ -46,6 +46,16 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   or all members). One-click assign with undo teaches; a learned variant decides alone only after two identical
   assignments; "wrong recipient" sends back and unteaches. **Personal drop folders** `/consume/personal/<login>/`,
   sub-folders as tags, shown as people know the share (`DOCS_CONSUME_DISPLAY`).
+- **Separator sheets for batch scans** (owner, 2026-12-13: „und alles Offene dann auch noch umsetzen.“): a sheet to
+  print (Settings › Filing › Paper, `paper.separator_sheet`, seven languages – Chinese and Japanese with the Noto font,
+  else English; QR code `DOCS:SEPARATOR` on both sides). A source with "Split at separator sheets" (off by default,
+  also for existing sources; folder, WebDAV, Microsoft 365) makes one document of each run of pages between two
+  sheets, from copied pages, the sheets left out; in the shared inbox each finds its own recipient. The batch scan
+  stays as the source document (filed, not read) and is linked to them. `document.split` with `separators` does the
+  same for a document already stored.
+- **ASN from the label's QR code:** the QR code of Docs' ASN label on the first page sets the ASN (the page text is the
+  fallback); a number another document has, or a different ASN on the document, is never overwritten but suggested to
+  check (`asn`, `conflict`), shown on the document's paper part with "Apply".
 - **Import** from Paperless-ngx (export, zip, API), Papra (data folder, API) and Docs backup sets, with tags, matching
   rules, correspondents, types, text, ASN, notes and custom fields.
 
@@ -100,6 +110,20 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   with its count and documents and confirmed once. A batch teaches Docs as one decision: only its first document per
   space teaches a tag, type or correspondent, and a recipient's way of writing counts once (one batch never makes it
   sure).
+- **Pages without touching the original** (owner, 2026-12-13): `document.rotate` turns pages for display (page
+  pictures, thumbnail, large view, the PNG for agents; a page recognised at another angle is read again); Tesseract's
+  orientation detection (`--psm 0`, `DOCS_OCR_ORIENTATION`) reads a turned scan upright and proposes the turn, taken or
+  left on the stack and the document page with Undo. `document.split` and `document.merge` make new documents from
+  copied pages (pypdf copies content and image streams as they are; a turn is `/Rotate` in the page dictionary; JPEG
+  and PNG pictures become pages without decoding; other types 422 `not_copyable`); the originals stay byte for byte,
+  leave the stack and are linked (`document.links`: `split_from`/`split_into`, `merged_from`/`merged_into`); the new
+  file is marked as made by Docs. "Pages" dialog on the document page and the stack (buttons only), "Merge" in the
+  list's bar.
+- **Possible duplicates:** "looks like …" on the stack and the document page for documents of one space with the same
+  correspondent, date and amount, or almost the same text (MinHash signature of word pairs, LSH bands, threshold
+  0.85, dates and amounts not contradicting); filter "Possible duplicates" (`duplicates` in `document.list`); "Not a
+  duplicate" (`document.not_duplicate`, with Undo); never deleted automatically; documents made from each other's
+  pages are never marked. A background job signs older documents. Measured with 50,000 documents (README).
 - **Text recognition:** Tesseract with German and English in the image; more languages loaded on demand
   (`DOCS_OCR_LANGS` at the start through the one-shot service `tessdata-fetch`, or Settings › Administration › Text
   recognition languages, also for the desktop app) from the official `tesseract-ocr/tessdata_fast` 4.1.0 with pinned
@@ -325,6 +349,7 @@ Six reviews of the prototype were worked through before the release; in short:
   document's pages loading side by side) crashed the server process when no sandbox is set up.
 - Schema versions: an own migration table (`schema_migration`) with the baseline of 0.1.0; later changes come as
   numbered steps (step 2: contracts and accounts exported and dropped); a database newer than the program is refused.
+  New tables, nullable columns and indexes on existing tables are added at every start.
 - Backup: readable backup sets (index.html, CSV, JSON, originals, checksums, `SPEC.md`), scheduled full or
   differential and rolling, to a folder, WebDAV or any rclone remote; integrity check of every original before each
   backup; restore in the app or completely from the command line. `data/<table>.json` holds every table with user
@@ -338,7 +363,8 @@ Six reviews of the prototype were worked through before the release; in short:
 
 - Backend tests (pytest) on SQLite and PostgreSQL, ruff, mypy; web unit tests (vitest), oxlint; end-to-end checks
   (Playwright) of Android sharing, objects and bank files, the fourth review's fixes, batch editing, the phone by
-  touch and mails, locked PDFs and letter dates; desktop unit tests (cargo). A learning test suite (marker `learning`, part of every
+  touch, mails, locked PDFs and letter dates, and pages (turn with the orientation detection, split, merge, possible
+  duplicates, separator sheet; desktop, Pixel 7 and 390 px); desktop unit tests (cargo). A learning test suite (marker `learning`, part of every
   run) measures on a synthetic corpus how suggestions, shared-inbox recipients, cost categories and mail markers
   learn, and prints an accuracy table. The backend is split by area with one command registry behind REST and MCP.
 - **Everything over API and MCP** (owner, 2026-12-12: „Alles immer über api und mcp.“): every function is a command

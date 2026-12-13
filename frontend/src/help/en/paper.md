@@ -2,7 +2,8 @@
 
 Paper you keep gets an **archive serial number (ASN)** and is kept strictly in number order – the order by topic lives in Docs.
 
-- Put a label "ASN 00123" on the first page before scanning: Docs reads the number. Or press **Keep paper** on a document – Docs gives the next number.
+- Put a label "ASN 00123" on the first page before scanning: Docs reads the number from the label's QR code (or its text). A number another document has, or a different ASN on the document, is never overwritten – Docs offers it to check. Or press **Keep paper** on a document – Docs gives the next number.
 - **Boxes:** one box (like fileee), by year, by type or your own rules (for example tag Car → box Car).
 - **Labels** as PDF for common sheets, a **destroy date** with a reminder. The destroy date can always be moved later; setting it earlier or removing it is a correction with a reason (kept in the history), which an AI agent can only propose.
+- **Separator sheet** for batch scans of a central scanner: printed from [Filing › Paper](/settings/filing), see [Scanning](/help/scan).
 - Settings: [Filing › Paper](/settings/filing).
