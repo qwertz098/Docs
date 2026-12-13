@@ -1059,6 +1059,7 @@ NODE_PATH=$(npm root -g) node e2e/objects.e2e.mjs  # objects, bank files as tabl
 NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 320 px, share dialog, back button
 NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, preview, run, undo, phone, workflow, agent proposal (AI_TOKEN)
 NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fixed screen, buttons, speed (CPU 4×, slow 4G), tags, 44 px
+NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened once, a letter's date
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```

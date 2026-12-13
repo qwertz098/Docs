@@ -310,8 +310,8 @@ Six reviews of the prototype were worked through before the release; in short:
 ### Development
 
 - Backend tests (pytest) on SQLite and PostgreSQL, ruff, mypy; web unit tests (vitest), oxlint; end-to-end checks
-  (Playwright) of Android sharing, objects and bank files, the fourth review's fixes, batch editing and the phone by
-  touch; desktop unit tests (cargo). A learning test suite (marker `learning`, part of every
+  (Playwright) of Android sharing, objects and bank files, the fourth review's fixes, batch editing, the phone by
+  touch and mails, locked PDFs and letter dates; desktop unit tests (cargo). A learning test suite (marker `learning`, part of every
   run) measures on a synthetic corpus how suggestions, shared-inbox recipients, cost categories and mail markers
   learn, and prints an accuracy table. The backend is split by area with one command registry behind REST and MCP.
 - **Everything over API and MCP** (owner, 2026-12-12: „Alles immer über api und mcp.“): every function is a command
