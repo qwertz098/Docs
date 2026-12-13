@@ -238,14 +238,17 @@ def refresh(session, doc: m.Document, text_changed: bool = True, recheck_text: b
 
 
 def backfill(session, limit: int = 1000) -> int:
-    """Background job: signatures and hints for documents that have none yet (older documents, after a restore)."""
+    """Background job: signatures and hints for documents that have none yet (older documents, after a restore). Commits
+    every 50 documents, so an upload never waits long for the database (SQLite has one writer)."""
     D = m.Document
     ids = list(session.scalars(select(D.id).where(D.deleted_at.is_(None), ~exists().where(DocSignature.document_id == D.id))
                                .order_by(D.created_at).limit(limit)))
-    for doc_id in ids:
+    for n, doc_id in enumerate(ids, 1):
         d = session.get(D, doc_id)
         if d is not None:
             refresh(session, d)
+        if n % 50 == 0:
+            session.commit()
     session.commit()
     return len(ids)
 
