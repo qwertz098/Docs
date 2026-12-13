@@ -1462,5 +1462,7 @@
   "mfSort_due": "Fälligkeit",
   "mfSort_asn": "ASN",
   "prop_incomplete": "Den unvollständigen Scan {0} in den Papierkorb legen und das Eingetragene ins vollständige Dokument übernehmen",
-  "propDecideOnDoc": "Am Dokument entscheiden:"
+  "propDecideOnDoc": "Am Dokument entscheiden:",
+  "pdfStoredOpened": "{0, plural, =0 {Kein gespeichertes gesperrtes PDF des Bereichs damit geöffnet} one {# gespeichertes Dokument des Bereichs geöffnet} other {# gespeicherte Dokumente des Bereichs geöffnet}}",
+  "pdfStoredPending": "{0, plural, one {Bisher # gespeichertes Dokument des Bereichs geöffnet} other {Bisher # gespeicherte Dokumente des Bereichs geöffnet}}; die übrigen werden im Hintergrund versucht"
 }

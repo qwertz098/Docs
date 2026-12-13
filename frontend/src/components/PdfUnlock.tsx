@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { api, type DocDetail } from '../api'
 import { useBusy } from '../lib/hooks'
 import { confirmDialog } from './Dialog'
+import { toast } from '../lib/toast'
 import { t } from '../i18n'
 
 export function PdfUnlock({ id, readOnly, appOwned = false, onDone }: { id: string; readOnly: boolean; appOwned?: boolean; onDone: (d: DocDetail) => void }) {
@@ -16,7 +17,12 @@ export function PdfUnlock({ id, readOnly, appOwned = false, onDone }: { id: stri
   const [label, setLabel] = useState('')
   const [busy, run] = useBusy()
   const submit = () => run(async () => {
-    try { onDone(await api.unlock(id, pw, remember ? { remember, remember_for: scope, ...(label.trim() ? { label: label.trim() } : {}) } : {})) } finally { setPw('') }
+    try {
+      const out = await api.unlock(id, pw, remember ? { remember, remember_for: scope, ...(label.trim() ? { label: label.trim() } : {}) } : {})
+      onDone(out)
+      // a new known password of the space was also tried on the space's PDFs stored still locked
+      if (out.stored) toast(t(out.stored.pending ? 'pdfStoredPending' : 'pdfStoredOpened', out.stored.opened))
+    } finally { setPw('') }
   }, t('pdfUnlocked'))
   return (
     <form className="card col pdf-lock" onSubmit={e => { e.preventDefault(); if (pw && !busy) void submit() }}>

@@ -171,6 +171,11 @@ class PdfPassword(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     opened_count: Mapped[int] = mapped_column(Integer, default=0)  # documents it opened
+    # a known password of a space, newly remembered: tried once on the space's documents stored still locked
+    # (pdflock.try_stored; owner 2026-12-13 „2 ja“): pending | done, where it stands (document id), what it opened
+    stored_state: Mapped[str | None] = mapped_column(String(10))
+    stored_cursor: Mapped[str | None] = mapped_column(String(36))
+    stored_opened: Mapped[int | None] = mapped_column(Integer)
 
 
 class Quarantine(Base):

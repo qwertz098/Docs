@@ -70,7 +70,8 @@ JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", r
         ("workflows", workflows.daily), ("backup", backup_plan.scheduled),
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
 JOBS += [("reminders", reminders.due), ("unbound app documents", erp.trash_unbound), ("duplicates", duplicates.backfill),
-         ("incomplete scans", incomplete.backfill), ("full text", lambda session: search.backfill_for(30.0))]
+         ("incomplete scans", incomplete.backfill), ("full text", lambda session: search.backfill_for(30.0)),
+         ("stored locked PDFs", pdflock.stored_job)]
 
 
 async def _jobs():

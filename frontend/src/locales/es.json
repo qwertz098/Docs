@@ -1462,5 +1462,7 @@
   "mfSort_due": "Vencimiento",
   "mfSort_asn": "ASN",
   "prop_incomplete": "Mover el escaneo incompleto {0} a la papelera y pasar sus valores al documento completo",
-  "propDecideOnDoc": "Decídelo en el documento:"
+  "propDecideOnDoc": "Decídelo en el documento:",
+  "pdfStoredOpened": "{0, plural, =0 {Ningún PDF bloqueado ya guardado del espacio abierto con ella} one {Abierto # documento guardado del espacio} other {Abiertos # documentos guardados del espacio}}",
+  "pdfStoredPending": "{0, plural, one {Hasta ahora abierto # documento guardado del espacio} other {Hasta ahora abiertos # documentos guardados del espacio}}; los demás se prueban en segundo plano"
 }

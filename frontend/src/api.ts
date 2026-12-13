@@ -55,7 +55,9 @@ export type MailGroup = {
 }
 /** A remembered password of locked PDFs in a space's settings; the value is never sent. */
 export type PdfPassword = { id: string; scope: 'document' | 'space'; label: string; document_id?: string | null; document_title?: string | null
-  created_at: string; created_by: string; last_used_at?: string | null; opened_count: number; usable: boolean }
+  created_at: string; created_by: string; last_used_at?: string | null; opened_count: number; usable: boolean
+  /** A known password of the space: stored locked documents it opened when remembered, and whether it is still at it. */
+  stored_opened?: number; stored_pending?: boolean }
 export type UnlockOpts = { remember?: boolean; remember_for?: 'document' | 'space'; label?: string }
 export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into'
 /** Typed custom fields per space (Settings › Filing › Fields). */
@@ -315,7 +317,7 @@ export const api = {
   bankFile: (id: string, limit = 500) => http.get<BankFile>(`/documents/${id}/bank-file`, { limit }),
   mail: (id: string) => http.get<MailView>(`/documents/${id}/mail`),
   /** Opens a password-protected PDF once; the password is sent in the body and stored nowhere. */
-  unlock: (id: string, password: string, opts: UnlockOpts = {}) => http.post<DocDetail>(`/documents/${id}/unlock`, { password, ...opts }),
+  unlock: (id: string, password: string, opts: UnlockOpts = {}) => http.post<DocDetail & { stored?: { opened: number; pending: boolean } | null }>(`/documents/${id}/unlock`, { password, ...opts }),
   pdfPasswords: (space: string) => http.get<{ items: PdfPassword[] }>(`/spaces/${space}/pdf-passwords`).then(r => r.items),
   forgetPdfPassword: (id: string) => http.del(`/pdf-passwords/${id}`),
   bankDirectory: () => http.get<BankDirectory>('/banking/directory'),

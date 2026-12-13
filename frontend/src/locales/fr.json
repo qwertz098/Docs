@@ -1462,5 +1462,7 @@
   "mfSort_due": "Échéance",
   "mfSort_asn": "ASN",
   "prop_incomplete": "Mettre le scan incomplet {0} à la corbeille et reporter ses valeurs sur le document complet",
-  "propDecideOnDoc": "Décidez-le sur le document :"
+  "propDecideOnDoc": "Décidez-le sur le document :",
+  "pdfStoredOpened": "{0, plural, =0 {Aucun PDF verrouillé déjà enregistré de l’espace ouvert avec} one {# document enregistré de l’espace ouvert} other {# documents enregistrés de l’espace ouverts}}",
+  "pdfStoredPending": "{0, plural, one {# document enregistré de l’espace ouvert pour l’instant} other {# documents enregistrés de l’espace ouverts pour l’instant}} ; les autres sont essayés en arrière-plan"
 }

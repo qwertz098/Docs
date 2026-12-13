@@ -1462,5 +1462,7 @@
   "mfSort_due": "Scadenza",
   "mfSort_asn": "ASN",
   "prop_incomplete": "Spostare la scansione incompleta {0} nel cestino e riportarne i valori sul documento completo",
-  "propDecideOnDoc": "Decidilo sul documento:"
+  "propDecideOnDoc": "Decidilo sul documento:",
+  "pdfStoredOpened": "{0, plural, =0 {Nessun PDF bloccato già archiviato dello spazio aperto con essa} one {Aperto # documento archiviato dello spazio} other {Aperti # documenti archiviati dello spazio}}",
+  "pdfStoredPending": "{0, plural, one {Finora aperto # documento archiviato dello spazio} other {Finora aperti # documenti archiviati dello spazio}}; gli altri vengono provati in background"
 }

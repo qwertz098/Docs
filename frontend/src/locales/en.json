@@ -1462,5 +1462,7 @@
   "mfSort_due": "Due date",
   "mfSort_asn": "ASN",
   "prop_incomplete": "Trash the incomplete scan {0} and carry what was set over to the complete document",
-  "propDecideOnDoc": "Decide it on the document:"
+  "propDecideOnDoc": "Decide it on the document:",
+  "pdfStoredOpened": "{0, plural, =0 {No stored locked PDF of the space opened with it} one {Opened # stored document of the space} other {Opened # stored documents of the space}}",
+  "pdfStoredPending": "{0, plural, one {Opened # stored document of the space so far} other {Opened # stored documents of the space so far}}; the others are tried in the background"
 }

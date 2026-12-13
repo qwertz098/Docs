@@ -1462,5 +1462,7 @@
   "mfSort_due": "到期日",
   "mfSort_asn": "ASN",
   "prop_incomplete": "将不完整的扫描 {0} 移入回收站，并把已填写的内容转到完整文档",
-  "propDecideOnDoc": "请在文档页面决定："
+  "propDecideOnDoc": "请在文档页面决定：",
+  "pdfStoredOpened": "{0, plural, =0 {未用它打开此空间中已存的锁定 PDF} other {已打开此空间中 # 份已存文档}}",
+  "pdfStoredPending": "{0, plural, other {目前已打开此空间中 # 份已存文档}}；其余的在后台尝试"
 }

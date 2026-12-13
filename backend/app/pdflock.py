@@ -21,6 +21,13 @@ is guessed. A stored password that does not open the PDF, or that cannot be decr
 skipped silently and logged by its id only. Backups carry the encrypted values (useless without the key); the unlocked
 copies make them unnecessary for documents already opened.
 
+**A newly remembered password of a space** (owner 2026-12-13, asked whether it should also open the PDFs stored
+before: „2 ja“) is also tried once on the space's documents that are still locked (`try_stored`): that one password,
+once per document, in chunks of STORED_CHUNK – the first chunk right away (the answer of document.unlock says how many
+it opened), the rest by the job every minute – with the same rules as for new PDFs (sandbox, wrong ones skipped and
+logged by id, an app's document never). The list of remembered passwords shows how many stored documents it opened and
+whether it is still at it.
+
 Only people enter, remember, list and forget passwords; agents (MCP, agent tokens) and apps' service tokens are refused
 (they could try passwords one after the other) but profit from the automatic unlocking. Wrong attempts at
 `document.unlock` slow down like failed sign-ins, per document and per address.
@@ -51,6 +58,7 @@ from .commands import CommandError, Context, command
 log = logging.getLogger("docs.pdflock")
 MAX_TRIES = 10  # remembered passwords tried on one new locked PDF; nothing is guessed
 MAX_KNOWN = 20  # known passwords per space
+STORED_CHUNK = 20  # stored locked documents a newly remembered space password is tried on per run (one try each)
 
 
 class UnlockIn(s.BaseModel):
@@ -73,6 +81,18 @@ class PdfPasswordOut(s.PdfPasswordRef):
     opened_count: int = s.Field(0, description="Documents it opened")
     usable: bool = s.Field(True, description="False: this installation's key does not decrypt it (a restore on another machine); "
                                              "it is skipped and can be forgotten")
+    stored_opened: int = s.Field(0, description="A known password of the space: stored locked documents it opened when it was remembered")
+    stored_pending: bool = s.Field(False, description="Still being tried on the space's stored locked documents")
+
+
+class StoredTry(s.BaseModel):
+    opened: int = s.Field(description="Stored locked documents of the space the newly remembered password opened so far")
+    pending: bool = s.Field(description="More stored documents are still being tried (in the background, every minute)")
+
+
+class UnlockOut(s.DocumentDetail):
+    stored: StoredTry | None = s.Field(None, description="remember_for space: the new known password tried on the space's documents "
+                                                         "stored still locked (the first ones right away, the rest in the background)")
 
 
 class PdfPasswordList(s.BaseModel):
@@ -129,6 +149,8 @@ def _remember(session, d: m.Document, password: str, scope: str, label: str | No
             session.add(row)
         else:
             row.label = label
+        # tried once on the documents stored still locked (try_stored); remembered again: tried again from the start
+        row.stored_state, row.stored_cursor, row.stored_opened = "pending", None, row.stored_opened or 0
     row.last_used_at, row.opened_count = datetime.now(timezone.utc), (row.opened_count or 0) + 1
     session.flush()
     return row
@@ -226,6 +248,81 @@ def try_known(session, d: m.Document, actor: str, data: bytes | None = None) -> 
     return False
 
 
+def try_stored(session, row: m.PdfPassword, limit: int | None = None) -> int:
+    """One chunk for a newly remembered known password of a space: try it (only it, once each) on the space's documents
+    stored still locked, in the order of their ids from where the last chunk stopped; at most `limit` tries. Documents
+    of another app (ERP link), in the trash, already opened or not PDFs are passed over. Returns how many it opened;
+    `stored_state` becomes done when the space has no more."""
+    from . import duplicates, filing, sandbox, semantic
+    if row.stored_state != "pending" or not row.space_id:
+        return 0
+    password = _decrypt(row)
+    if password is None:
+        row.stored_state = "done"
+        return 0
+    limit = limit or STORED_CHUNK
+    opened = tried = 0
+    try:
+        while tried < limit:
+            q = select(m.Document).where(m.Document.space_id == row.space_id, m.Document.owner_app == "docs", m.Document.deleted_at.is_(None))
+            if row.stored_cursor:
+                q = q.where(m.Document.id > row.stored_cursor)
+            batch = list(session.scalars(q.order_by(m.Document.id).limit(200)))
+            if not batch:
+                row.stored_state = "done"
+                break
+            for d in batch:
+                row.stored_cursor = d.id
+                if not (d.fields or {}).get("_locked") or filing.unlocked_file(d) is not None:
+                    continue
+                f = filing.main_file(d)
+                if f.content_type != "application/pdf":
+                    continue
+                tried += 1
+                try:
+                    pdf, copyable = sandbox.unlock_pdf(storage.get(f.storage_key), password)
+                except sandbox.WrongPassword:
+                    log.info("remembered PDF password %s does not open stored document %s; skipped", row.id, d.id)
+                except (ValueError, OSError) as exc:
+                    log.info("stored document %s cannot be opened with a remembered password: %s", d.id, str(exc)[:200])
+                else:
+                    if _keep_copy(session, d, f, pdf, copyable, "system", "auto", opened_with=row.id, auto=True) is not None:
+                        opened += 1
+                        row.last_used_at, row.opened_count = datetime.now(timezone.utc), (row.opened_count or 0) + 1
+                        search.index(session, d)
+                        semantic.index_document(session, d)
+                        duplicates.refresh(session, d)
+                if tried >= limit:
+                    break
+            if tried >= limit:
+                break
+            if len(batch) < 200:  # every document of the space was looked at
+                row.stored_state = "done"
+                break
+    finally:
+        del password
+    row.stored_opened = (row.stored_opened or 0) + opened
+    session.flush()
+    if opened:
+        log.info("remembered PDF password %s opened %d stored documents", row.id, opened)
+    return opened
+
+
+def stored_job(session, seconds: float = 30.0) -> int:
+    """The job every minute: newly remembered known passwords on the stored locked documents of their space, chunk by
+    chunk, each chunk its own transaction, for at most about `seconds`."""
+    import time
+    end, done = time.monotonic() + seconds, 0
+    for row_id in list(session.scalars(select(m.PdfPassword.id).where(m.PdfPassword.stored_state == "pending"))):
+        while time.monotonic() < end:
+            row = session.get(m.PdfPassword, row_id)
+            if row is None or row.stored_state != "pending":
+                break
+            done += try_stored(session, row)
+            session.commit()
+    return done
+
+
 def restore_copy(session, d: m.Document, pdf: bytes, filename: str, info: dict, actor: str) -> m.StoredFile | None:
     """A backup set's unlocked copy (importer, restore): kept as it was, after the same check, when it belongs to the
     restored original (`from_sha256`). No password is needed."""
@@ -270,8 +367,8 @@ def _keys(ctx: Context, doc_id: str) -> list[str]:
          "protection for text, pictures and payment codes (in backups too); the original stays unchanged. `remember` stores the "
          "password encrypted for this document or as a known password of the space (tried on new locked PDFs there); it is "
          "never shown again. A document another app owns (ERP link): 409 app_owned",
-         input=UnlockIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/unlock", kind="write", people_only=True)
-def unlock(ctx: Context, p: UnlockIn) -> s.DocumentDetail:
+         input=UnlockIn, output=UnlockOut, method="POST", path="/documents/{id}/unlock", kind="write", people_only=True)
+def unlock(ctx: Context, p: UnlockIn) -> UnlockOut:
     from . import auth, documents, filing, sandbox, semantic
     d = documents._doc(ctx, p.id)  # an app's document: 409 app_owned (the copy is a change), 404 when not readable
     f = filing.main_file(d)
@@ -314,7 +411,13 @@ def unlock(ctx: Context, p: UnlockIn) -> s.DocumentDetail:
     semantic.index_document(ctx.session, d)
     from . import duplicates
     duplicates.refresh(ctx.session, d)  # the text came from the copy: compared anew
-    return documents.detail(d)
+    stored = None
+    if remembered is not None and p.remember_for == "space":  # also the space's documents stored still locked: the first chunk now
+        n = try_stored(ctx.session, remembered)
+        stored = StoredTry(opened=n, pending=remembered.stored_state == "pending")
+        if n:
+            audit(ctx.session, ctx.actor, "pdf_password_stored", d.id, {"password": remembered.id, "opened": n, "pending": stored.pending})
+    return UnlockOut(**documents.detail(d).model_dump(), stored=stored)
 
 
 def _may_manage(ctx: Context, space_id: str | None) -> bool:
@@ -348,7 +451,8 @@ def list_cmd(ctx: Context, p: SpacePasswordsIn) -> PdfPasswordList:
         items.append(PdfPasswordOut(id=r.id, scope="document" if r.document_id else "space", label=r.label,
                                     document_id=r.document_id if shown else None, document_title=d.title if shown and d is not None else None,
                                     created_at=r.created_at, created_by=r.created_by, last_used_at=r.last_used_at,
-                                    opened_count=r.opened_count or 0, usable=_decrypt(r) is not None))
+                                    opened_count=r.opened_count or 0, usable=_decrypt(r) is not None,
+                                    stored_opened=r.stored_opened or 0, stored_pending=r.stored_state == "pending"))
     return PdfPasswordList(items=items)
 
 

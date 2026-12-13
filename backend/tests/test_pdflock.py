@@ -181,7 +181,7 @@ def test_a_known_password_of_the_space_opens_new_locked_pdfs(client, caplog):
     assert len(items) == 1 and items[0]["label"] == "Kontoauszüge Bank" and items[0]["scope"] == "space"
     assert items[0]["opened_count"] == 2 and items[0]["last_used_at"] and items[0]["usable"] is True
     assert set(items[0]) == {"id", "scope", "label", "document_id", "document_title", "created_at", "created_by", "last_used_at",
-                             "opened_count", "usable"}
+                             "opened_count", "usable", "stored_opened", "stored_pending"}
     # the same password remembered again is kept once
     d = upload(client, "konto-03.pdf", locked_pdf("Kontoauszug Maerz 2025", user="anders"))
     assert _unlock(client, d["id"], "anders", remember=True, remember_for="space", label="Zweite Bank").status_code == 200
@@ -347,3 +347,50 @@ def test_restore_with_the_database_copy_brings_the_copy_back(client, tmp_path, m
     copy = client.get(f"{API}/documents/{a['id']}").json()["files"][1]
     assert copy["role"] == "derived" and not PdfReader(io.BytesIO(client.get(f"{API}/files/{copy['id']}").content)).is_encrypted
     assert client.get(f"{API}/documents/{a['id']}/page/1").status_code == 200
+
+
+def test_a_newly_remembered_space_password_opens_the_stored_locked_pdfs(client, caplog, monkeypatch):
+    """Owner 2026-12-13 („2 ja“): a password remembered for the space is also tried on the space's PDFs stored still
+    locked – only it, once each, in chunks (the first right away, the rest by the job), never on other passwords' PDFs."""
+    from app import db, pdflock
+    caplog.set_level(logging.DEBUG)
+    stored = [upload(client, f"konto-0{i}.pdf", locked_pdf(f"Kontoauszug {month} 2025", user=BANK)) for i, month in
+              enumerate(("Januar", "Februar", "Maerz", "April"), 1)]
+    other = upload(client, "lohn.pdf", locked_pdf())  # another password: stays locked
+    monkeypatch.setattr(pdflock, "STORED_CHUNK", 2)
+    r = _unlock(client, stored[0]["id"], BANK, remember=True, remember_for="space", label="Bank")
+    assert r.status_code == 200, r.text
+    first = r.json()["stored"]  # the first chunk: two tries (the other password's PDF may be one of them)
+    assert first["pending"] is True and first["opened"] in (1, 2)
+    space = r.json()["space_id"]
+    item = client.get(f"{API}/spaces/{space}/pdf-passwords").json()["items"][0]
+    assert (item["stored_opened"], item["stored_pending"]) == (first["opened"], True)
+    with db.SessionLocal() as s:  # the job every minute does the rest
+        assert pdflock.stored_job(s) == 3 - first["opened"]
+    item = client.get(f"{API}/spaces/{space}/pdf-passwords").json()["items"][0]
+    assert (item["stored_opened"], item["stored_pending"], item["opened_count"]) == (3, False, 4)
+    for d in stored:
+        got = client.get(f"{API}/documents/{d['id']}").json()
+        assert "Kontoauszug" in got["text"] and got["pdf_password"]["label"] == "Bank"
+    assert client.get(f"{API}/documents/{other['id']}").json()["text"] is None
+    hist = client.get(f"{API}/audit", params={"document_id": stored[2]["id"]}).json()["items"]
+    assert any(h["action"] == "unlock" and h["detail"].get("auto") for h in hist)
+    assert BANK not in caplog.text and BANK not in _everything_said(client, [d["id"] for d in stored])
+    with db.SessionLocal() as s:  # nothing pending: the job does nothing
+        assert pdflock.stored_job(s) == 0
+
+
+def test_the_stored_try_leaves_app_documents_and_the_trash_alone(client):
+    from app import db, models as m, pdflock
+    a = upload(client, "konto-01.pdf", locked_pdf("Kontoauszug Januar 2025", user=BANK))
+    b = upload(client, "konto-02.pdf", locked_pdf("Kontoauszug Februar 2025", user=BANK))
+    c = upload(client, "konto-03.pdf", locked_pdf("Kontoauszug Maerz 2025", user=BANK))
+    client.delete(f"{API}/documents/{c['id']}")
+    with db.SessionLocal() as s:  # as if an app owned it (in a person's space only for this test)
+        s.get(m.Document, b["id"]).owner_app = "erp"
+        s.commit()
+    r = _unlock(client, a["id"], BANK, remember=True, remember_for="space")
+    assert r.json()["stored"] == {"opened": 0, "pending": False}
+    with db.SessionLocal() as s:
+        assert len([f for f in s.get(m.Document, b["id"]).files if f.role == "derived" and (f.check_detail or {}).get("derived") == "unlocked"]) == 0
+        assert pdflock.stored_job(s) == 0

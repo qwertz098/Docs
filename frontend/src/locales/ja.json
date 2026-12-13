@@ -1462,5 +1462,7 @@
   "mfSort_due": "期日",
   "mfSort_asn": "ASN",
   "prop_incomplete": "不完全なスキャン {0} をごみ箱に移し、入力済みの値を完全な文書に引き継ぐ",
-  "propDecideOnDoc": "文書のページで決めてください："
+  "propDecideOnDoc": "文書のページで決めてください：",
+  "pdfStoredOpened": "{0, plural, =0 {このスペースの保存済みロック PDF は開きませんでした} other {このスペースの保存済み文書を # 件開きました}}",
+  "pdfStoredPending": "{0, plural, other {このスペースの保存済み文書をこれまでに # 件開きました}}。残りはバックグラウンドで試します"
 }

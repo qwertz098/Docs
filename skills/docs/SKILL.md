@@ -124,8 +124,8 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   in `hidden`. A mail forwarded as an attachment is kept as the original (its own sender and date; the forwarder in
   `fields.mail_forwarded_by`). Mailboxes keep only attachments unless `store_mail` is on or the mail said `#mail`.
 - A PDF with a password has `fields._locked`; until it is opened (then a file of role `derived`, the machine-made
-  unlocked copy, is listed and kept, also in backups) it has no text. Docs opens new ones by itself with passwords a
-  person remembered for the space (`pdf_password` shows the name, never the value). Otherwise only a person can open
+  unlocked copy, is listed and kept, also in backups) it has no text. Docs opens new ones (and, once one is remembered,
+  the stored ones) by itself with passwords a person remembered for the space (`pdf_password`: the name only). Otherwise only a person can open
   it (`document_unlock`, `pdf_password_list` and `pdf_password_forget` are people only): ask them to enter the password
   in Docs; never ask for the password in the chat or try any.
 - `ask`: searches and lets Docs' language model answer with `[n]` references to `sources`. Without a model you get

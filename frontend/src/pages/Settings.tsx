@@ -334,7 +334,7 @@ function SpacePdfPasswords({ space }: { space: Space }) {
           <b>{x.label}</b>
           <span className="chip">{x.scope === 'space' ? t('pdfPwScopeSpace') : x.document_id ? <Link to={`/documents/${x.document_id}`}>{x.document_title ?? t('pdfPwScopeDoc')}</Link> : t('pdfPwScopeDoc')}</span>
           {!x.usable && <span className="chip" style={{ color: 'var(--bad)', borderColor: 'var(--bad)' }}>{t('pdfPwUnusable')}</span>}
-          <span className="muted grow">{t('pdfPwCreated', fmtDate(x.created_at), x.created_by)}{x.last_used_at ? ` · ${t('pdfPwUsed', fmtDate(x.last_used_at))}` : ''} · {t('pdfPwOpened', x.opened_count)}</span>
+          <span className="muted grow">{t('pdfPwCreated', fmtDate(x.created_at), x.created_by)}{x.last_used_at ? ` · ${t('pdfPwUsed', fmtDate(x.last_used_at))}` : ''} · {t('pdfPwOpened', x.opened_count)}{x.scope === 'space' && (x.stored_opened || x.stored_pending) ? ` · ${t(x.stored_pending ? 'pdfStoredPending' : 'pdfStoredOpened', x.stored_opened ?? 0)}` : ''}</span>
           <button className="btn ghost sm" disabled={busy} onClick={async () => {
             if (await confirmDialog(t('pdfPwForget'), { text: `${x.label}: ${t('pdfPwForgetHint')}`, ok: t('pdfPwForget'), danger: true }))
               void run(async () => { await api.forgetPdfPassword(x.id); setItems(await api.pdfPasswords(space.id)) }, t('pdfPwForgotten'))

@@ -197,7 +197,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   Passwort mit ablegen und oder entsperren“): it is in every backup set next to its original, comes back with a
   restore (no password needed afterwards), and the integrity run checks it. **Remember password** (off by default):
   for this document (its new versions open by themselves) or as a known password of the space, tried on new locked
-  PDFs there – only the stored ones, at most 10, in the sandbox; wrong ones are skipped silently and logged by id
+  PDFs there and, once when it is remembered, on the space's PDFs stored still locked (owner: „2 ja“; only that
+  password, once each, in chunks of 20 – the first right away, the rest by a job; the message and the list say how
+  many it opened) – only the stored ones, at most 10, in the sandbox; wrong ones are skipped silently and logged by id
   only. Stored encrypted with the installation key, write-only (never in an answer, the history or a log); listed by
   name, last use and documents opened under Settings › Spaces and forgotten there or on the document
   (`pdf_password.list`, `pdf_password.forget`, people only, administrators and space writers). Backups carry them

@@ -657,7 +657,9 @@ came (bit for bit, never re-encoded) and marks it (`fields._locked`); until it i
   is needed.
 - **Remember the password** (optional, off by default): tick *Remember password* when opening and choose *only this
   document* (a new version opens by itself) or *known password of this space* (tried on new locked PDFs there, e.g.
-  the statements of a bank that always uses the same password). The password is stored only encrypted with the
+  the statements of a bank that always uses the same password; once remembered it is also tried on the space's PDFs
+  stored still locked – that one password, once each, the first 20 at once and the rest by a job every minute; the
+  message and the list of remembered passwords say how many it opened). The password is stored only encrypted with the
   installation key (`DOCS_SECRET_KEY` or `secret.key`, Fernet as for mailbox passwords) and is write-only: no answer,
   history entry, log line or address contains it; the app shows only its name and *Forget*.
 - **Automatic opening:** a new locked PDF (upload, scan, mail, folder, intake) and a new version are tried with the
