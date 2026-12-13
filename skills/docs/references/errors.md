@@ -1,0 +1,25 @@
+# Errors and what to do
+
+Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over REST `{"detail": text, "code": c}`.
+
+| Status / code | Meaning | Do |
+|---|---|---|
+| 401 (`unauthenticated`) | not signed in, token expired or ended | stop; the person must sign in or renew the token |
+| 403 `people_only` | only a person may do this | tell the person to do it in Docs |
+| 403 `admin_required`, `forbidden` | missing right (shared master data, a space) | tell the person; do not look for another way |
+| 403 `ai_token_scope` | the AI token used outside `/mcp` | use MCP |
+| 403 `password_change_required` | the person must choose a new password | stop; only `me` works |
+| 404 `not_found`, `object_not_found` | does not exist **or** not readable for this person | do not guess other ids |
+| 409 (e.g. `asn_taken`, `no_iban`, `not_euro`, "already stored") | conflict with the current state | read again, report |
+| 409 `retention_shorten` | the destroy date only moves later with `document_update` | if the person wants it earlier or gone: propose `document_retention` with a reason |
+| 400 `batch_too_large`, 409 `preview_gone`, `already_undone` | a batch over 5000 documents; a preview older than two hours or run; an undo done | narrow the filter; preview again; nothing to do |
+| 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete` | invalid value | fix the value, never round it away |
+| 202 `quarantined` | a file was held by the security check (`check` says why) | tell the person; an administrator decides |
+| 409 `app_owned` | the document belongs to another app (the ERP) | tell the person to change or delete it there |
+| 403 `owner_app`, `app_only`, `app_scope` | only an app's own service token may do this | do not retry; persons and agents never set `owner_app` |
+| 409 `duplicate` | the same file is already stored (`document_id` names it) | use that document |
+| 422 `rejected`, `no_einvoice`, `unsupported_format`, `unreadable_xml` | the file was refused / holds no readable e-invoice | report the reasons |
+| 422 `bank_file_unreadable`, `no_page`, `not_copyable` | the file cannot be read or its pages copied that way | report; do not retry blindly |
+| 422 `pdf_locked` | a PDF with a password that nobody opened yet | ask the person to open it in Docs; never ask for the password |
+| 400 `no_pages`, `no_parts`, `nothing_to_split`, `no_separators`, `spaces_differ`, `bad_angle` | pages: a file without pages, no pages named, the whole document unchanged, no separator sheet found, documents of different spaces, an angle not 0/90/180/270 | fix the request or report |
+| validation error (MCP `isError`, REST 422) | wrong input shape | check the tool's input schema |
