@@ -101,7 +101,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   (schema step 5; existing documents are indexed afterwards in chunks of 500 in the background), configuration
   `docs_search` = `simple` plus `unaccent` when the extension can be created (else Docs removes the accents itself),
   ranking with `ts_rank_cd`, `ts_headline` snippets. SQLite and PostgreSQL search the same body (title, text, note,
-  correspondent, tags, own fields) by the same rules: every word, the last one also as a prefix, `"phrases"` in
+  correspondent, tags, own fields and custom field values) by the same rules: every word, the last one also as a prefix, `"phrases"` in
   order, accents, case and punctuation ignored (`2025` finds "RE-2025-001"), the title counts more (bm25 /
   ts_rank_cd). Hits are ranked only among the documents the list shows, so the best hits of other spaces no longer
   push a person's own out of the 500; snippets are plain text and made only for the page. SQLite's FTS rows get a key

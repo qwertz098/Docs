@@ -1,7 +1,8 @@
 """Full text (Docs.md 3d): SQLite FTS5, PostgreSQL a maintained tsvector column with a GIN index. One small interface,
 the same text body and the same query rules on both:
 
-- the body is title, text, note, correspondent, tags and the values of the own fields (`_body`);
+- the body is title, text, note, correspondent, tags, the values of the own fields and those of the typed custom
+  fields of the document's space (`_body`, `custom_words`);
 - words are split at everything that is not a letter or digit, case and accents do not matter;
 - every word must occur; the last word also matches as a prefix ("rech" finds "Rechnung"); "words in quotes" must
   occur in this order; best hits first (SQLite bm25, PostgreSQL ts_rank_cd; a hit in the title counts more).
@@ -58,9 +59,37 @@ def create_sqlite(conn) -> None:
 DEFER: ContextVar[dict | None] = ContextVar("docs_search_defer", default=None)
 
 
-def _body(doc) -> str:
+def _body(doc, custom: str = "") -> str:
     return " ".join(filter(None, [doc.text, doc.note, doc.correspondent.name if doc.correspondent else None,
-                                  " ".join(t.name for t in doc.tags), " ".join(str(v) for v in (doc.fields or {}).values())]))
+                                  " ".join(t.name for t in doc.tags), " ".join(str(v) for v in (doc.fields or {}).values()), custom]))
+
+
+def custom_words(session, ids: list[str]) -> dict[str, str]:
+    """The values of the typed custom fields (fields.py) of these documents as words, one query for many: text, choice
+    and web address as they are, numbers and amounts (with their currency) and dates as written in Docs; yes/no and
+    links to other documents are not words. Only fields of the document's own space count (as in document.get)."""
+    from decimal import Decimal
+    from sqlalchemy import select
+    from . import models as m
+    from .fields import FieldDef, FieldValue
+    out: dict[str, list[str]] = {}
+    for start in range(0, len(ids), 500):
+        rows = session.execute(select(FieldValue.document_id, FieldDef.type, FieldValue.v_text, FieldValue.v_num, FieldValue.v_date,
+                                      FieldValue.currency)
+                               .join(FieldDef, FieldDef.id == FieldValue.field_id).join(m.Document, m.Document.id == FieldValue.document_id)
+                               .where(FieldValue.document_id.in_(ids[start:start + 500]), FieldDef.space_id == m.Document.space_id)).all()
+        for doc_id, kind, v_text, v_num, v_date, currency in rows:
+            if kind in ("text", "select", "url") and v_text:
+                word = v_text
+            elif kind in ("number", "money") and v_num is not None:
+                n = Decimal(str(v_num))
+                word = f"{n:.2f} {currency or ''}".strip() if kind == "money" else format(n.normalize(), "f")
+            elif kind == "date" and v_date is not None:
+                word = v_date.isoformat()
+            else:
+                continue
+            out.setdefault(doc_id, []).append(word)
+    return {k: " ".join(v) for k, v in out.items()}
 
 
 def fold(s: str) -> str:
@@ -105,7 +134,7 @@ def index(session, doc) -> None:
         later[doc.id] = doc
         return
     session.flush()  # the document's row exists before its entry is written (PostgreSQL: the same row)
-    index_rows(session, [(doc.id, doc.title or "", _body(doc))])
+    index_rows(session, [(doc.id, doc.title or "", _body(doc, custom_words(session, [doc.id]).get(doc.id, "")))])
 
 
 def flush(session) -> None:
@@ -116,7 +145,8 @@ def flush(session) -> None:
     docs = list(later.values())
     later.clear()
     session.flush()
-    index_rows(session, [(d.id, d.title or "", _body(d)) for d in docs])
+    custom = custom_words(session, [d.id for d in docs])
+    index_rows(session, [(d.id, d.title or "", _body(d, custom.get(d.id, ""))) for d in docs])
 
 
 def forget(session, ids: list[str]) -> None:
@@ -142,7 +172,8 @@ def backfill(session, chunk: int = 500) -> int:
     if not ids:
         return 0
     docs = session.scalars(select(m.Document).options(selectinload(m.Document.tags)).where(m.Document.id.in_(ids))).all()
-    index_rows(session, [(d.id, d.title or "", _body(d)) for d in docs])
+    custom = custom_words(session, ids)
+    index_rows(session, [(d.id, d.title or "", _body(d, custom.get(d.id, ""))) for d in docs])
     session.commit()
     return len(docs)
 

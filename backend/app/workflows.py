@@ -145,6 +145,9 @@ def run_actions(ctx: Context, wf: Workflow, d: m.Document, send: bool = True) ->
     try:
         _actions(ctx, wf, d, send, notes)
         ctx.session.flush()
+        if any(a.get("type") == "set_field" for a in wf.actions or []):  # title, note, own or custom fields: searched words
+            from . import search
+            search.index(ctx.session, d)
     finally:
         if before is None:
             ctx.session.info.pop(_RUNNING, None)

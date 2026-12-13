@@ -609,6 +609,7 @@ def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
     ctx.session.flush()
     from . import duplicates, fields, objects
     fields.moved(ctx.session, d, before)
+    search.index(ctx.session, d)  # custom field values count only in the fields of the document's space
     objects.sync_document(ctx.session, d)
     duplicates.refresh(ctx.session, d, text_changed=False)  # duplicates are looked for within a space
     audit(ctx.session, ctx.actor, "move", d.id, {"from": before, "to": p.space_id})

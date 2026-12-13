@@ -592,8 +592,15 @@ def delete_field(ctx: Context, p: FieldIdIn) -> s.Ok:
         raise CommandError("Field not found.", 404, code="not_found")
     _manage(ctx, f.space_id)
     n = ctx.session.scalar(select(func.count()).select_from(FieldValue).where(FieldValue.field_id == f.id)) or 0
+    had = list(ctx.session.scalars(select(FieldValue.document_id).where(FieldValue.field_id == f.id)))
     ctx.session.execute(delete(FieldValue).where(FieldValue.field_id == f.id))
     ctx.session.delete(f)
+    ctx.session.flush()
+    from . import search
+    from sqlalchemy.orm import selectinload
+    for start in range(0, len(had), 500):  # their values are no longer searched words
+        for d in ctx.session.scalars(select(m.Document).options(selectinload(m.Document.tags)).where(m.Document.id.in_(had[start:start + 500]))):
+            search.index(ctx.session, d)
     audit(ctx.session, ctx.actor, "field_delete", None, {"field": f.id, "name": f.name, "values": n})
     return s.Ok(message=f"{n} values removed")
 
