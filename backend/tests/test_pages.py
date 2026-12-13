@@ -346,3 +346,55 @@ def test_asn_from_the_qr_code_never_overwrites(client):
     assert x["asn"] == 7 and x["suggestions"]["asn"]["conflict"] == "asn_differs"
     x = client.post(f"{API}/documents/{f['id']}/apply-suggestions", json={"keys": ["asn"]}).json()
     assert x["asn"] == 43
+
+
+def test_agents_split_merge_and_turn_directly_and_delete_nothing(client):
+    """For an agent (MCP) split, merge and turn are writes that run (they create, they delete nothing); the originals
+    stay; trashing one of them is still a proposal."""
+    from app import db
+    from app.commands import Context, run
+    a = upload(client, "a.pdf", scan_pdf(2))
+    b = upload(client, "b.pdf", scan_pdf(1, "Brief"))
+    with db.SessionLocal() as session:
+        ctx = Context(session, "agent for me", "mcp")
+        out = run(ctx, "document.split", {"id": a["id"], "parts": [[1], [2]]})
+        assert len(out.documents) == 2
+        merged = run(ctx, "document.merge", {"ids": [a["id"], b["id"]], "title": "Agent merge"})
+        assert merged.title == "Agent merge"
+        assert run(ctx, "document.rotate", {"id": b["id"], "pages": {1: 90}}).rotation == {"1": 90}
+        assert run(ctx, "document.delete", {"id": a["id"]}).status == "open"  # still a proposal
+    assert client.get(f"{API}/documents/{a['id']}").json()["deleted_at"] is None
+    assert original(client, client.get(f"{API}/documents/{a['id']}").json()) == original(client, a)
+    actors = {e["actor"] for e in client.get(f"{API}/audit", params={"document_id": a["id"]}).json()["items"] if e["action"] in ("split", "merged_into")}
+    assert actors == {"agent for me"}
+
+
+def test_central_scanner_batch_goes_to_each_recipient(client, people, tmp_path):
+    """Shared inbox with separator sheets: each letter of the batch finds its own recipient; the batch scan stays in the
+    shared inbox as their source (filed), out of every person's stack."""
+    from pypdf import PdfReader, PdfWriter
+    from app import pages
+    from test_groups import login, titles
+    from test_shared_inbox import ANNA, FAMILY
+    login(client, "me")
+    folder = tmp_path / "consume" / "scanner"
+    folder.mkdir(parents=True)
+    src = client.post(f"{API}/sources", json={"name": "Scanner", "kind": "folder", "path": str(folder), "shared_inbox": True,
+                                              "separator_sheets": True}).json()
+    w = PdfWriter()
+    for part in (pdf_with_text(ANNA), pages.separator_pdf("de")[0], pdf_with_text(FAMILY.format(n=7))):
+        for p in PdfReader(io.BytesIO(part)).pages:
+            w.add_page(p)
+    buf = io.BytesIO()
+    w.write(buf)
+    (folder / "stapel.pdf").write_bytes(buf.getvalue())
+    r = client.post(f"{API}/sources/{src['id']}/run").json()
+    assert r["documents"] == 1 and r["failed"] == 0, r
+    sp = client.get(f"{API}/scan-settings").json()["shared_inbox_space_id"]
+    waiting = client.get(f"{API}/documents", params={"space_id": sp}).json()["items"]
+    assert sorted(d["status"] for d in waiting) == ["filed", "inbox"]  # the batch (filed) and the unsure letter
+    assert titles(client) == []
+    login(client, "anna")
+    mine = client.get(f"{API}/documents").json()["items"]
+    assert len(mine) == 1 and "4711" in (client.get(f"{API}/documents/{mine[0]['id']}").json()["text"] or "")
+    assert next(f for f in client.get(f"{API}/documents/{mine[0]['id']}").json()["files"] if f["role"] == "main")["derived"]["how"] == "separator"
