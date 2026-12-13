@@ -5,10 +5,10 @@ import { fmtDate, typeName } from './docs'
 import { toast, toastError } from './toast'
 import { t, tMaybe } from '../i18n'
 
-export type BatchKind = 'tag' | 'doc_type' | 'correspondent' | 'object' | 'move' | 'retention' | 'reread' | 'delete'
-export const BATCH_KINDS: BatchKind[] = ['tag', 'doc_type', 'correspondent', 'object', 'move', 'retention', 'reread', 'delete']
-export const label = (k: BatchKind) => ({ tag: t('tags'), doc_type: t('type'), correspondent: t('correspondent'), object: t('btObject'), move: t('btMove'),
-  retention: t('btRetention'), reread: t('reread'), delete: t('btDelete') })[k]
+export type BatchKind = 'tag' | 'doc_type' | 'correspondent' | 'object' | 'field' | 'move' | 'retention' | 'reread' | 'delete'
+export const BATCH_KINDS: BatchKind[] = ['tag', 'doc_type', 'correspondent', 'object', 'field', 'move', 'retention', 'reread', 'delete']
+export const label = (k: BatchKind) => ({ tag: t('tags'), doc_type: t('type'), correspondent: t('correspondent'), object: t('btObject'), field: t('btField'),
+  move: t('btMove'), retention: t('btRetention'), reread: t('reread'), delete: t('btDelete') })[k]
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 /** Follow a batch that runs (or is undone) in the background until it is finished. */
@@ -32,6 +32,8 @@ export function actionText(a: BatchAction, names: { spaces?: Record<string, stri
     case 'object': return t('btDo_object', names.objects?.[a.object_id ?? ''] ?? a.object_id ?? '')
     case 'move': return t('btDo_move', names.spaces?.[a.space_id ?? ''] ?? a.space_id ?? '')
     case 'retention': return t('btDo_retention', fmtDate(a.destroy_after))
+    case 'field': return a.field_value == null ? t('btDo_field_clear', a.field ?? '')
+      : t('btDo_field', a.field ?? '', typeof a.field_value === 'object' ? Object.values(a.field_value as object).join(' ') : String(a.field_value))
     case 'reread': return t('reread')
     case 'delete': return t('toTrash')
     default: return a.type

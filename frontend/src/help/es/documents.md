@@ -4,6 +4,7 @@
 
 - **Búsqueda** arriba: palabras, significado o ambos. Si lo que escribes parece una pregunta, la IA responde encima de los resultados con fuentes [1], [2].
 - **Filtros** a la izquierda (en el móvil: el botón «Filtros»): estado, grupos de etiquetas, remitentes, tipos, cajas. Se pueden combinar varios filtros.
+- **Más filtros** (al final de los filtros): fecha del documento y fecha de alta desde/hasta, un rango de importes en una moneda, etiquetas que un documento no lleva, *alguna* en lugar de *todas* las etiquetas elegidas, condiciones sobre campos propios (es, no es, antes/menor, después/mayor, contiene, vacío, rellenado) y el orden – también por un campo propio. Se pueden elegir varios interlocutores o tipos. Las vistas guardadas, la exportación y *Seleccionar los N resultados* usan los mismos filtros.
 - **Guardar como vista** convierte la búsqueda y los filtros en un mosaico nuevo. Los mosaicos se pueden ordenar y ocultar («Editar vistas»).
 - **Exportar ZIP** descarga los originales de todos los resultados de la búsqueda, los filtros o la vista actual como ZIP con una lista (CSV). Por encima de 5000 documentos (`DOCS_EXPORT_MAX`) el archivo contiene los primeros y Docs lo indica.
 - Las listas largas se cargan por partes: **Cargar más** al final.
@@ -33,6 +34,7 @@ Cada documento está en un espacio. La página del documento lo muestra; si pued
 Marca documentos en la lista (la casilla en la esquina de una tarjeta; **Mayús** marca todo hasta la última marca, también con Mayús+Espacio; Esc quita la selección). Con todo lo mostrado marcado, **Seleccionar los N resultados** toma cada resultado de la búsqueda o del filtro, también los aún no cargados.
 
 - La barra de abajo los cambia juntos: **Etiquetas** (añadir o quitar), **Tipo**, **Remitente**, **Objeto** (solo los documentos del espacio del objeto reciben su etiqueta), **Mover**, **Conservar más tiempo** (solo más tarde), **Leer de nuevo**, **Eliminar** (a la papelera).
+- **Campo** en la barra rellena un campo propio en todos los documentos marcados (o lo vacía); por nombre es el campo con ese nombre en el espacio de cada documento, los documentos de un espacio sin ese campo se omiten.
 - Primero Docs muestra qué cambia: cuántos documentos cambian, cuáles ya están así, cuáles se omiten y por qué (sin derecho, acortaría la conservación, …). Después **Cambiar N documentos** cambia exactamente esos.
 - Cada cambio queda en el historial de su documento, marcado como *lote*. **Deshacer** en el mensaje, o **Deshacer el lote** en el historial de un documento, restablece cada documento del lote que no se cambió desde entonces; la nueva lectura del texto se queda. Los lotes grandes se ejecutan en segundo plano con su avance.
 - Un lote es una sola decisión para lo que aprende Docs: etiquetar 40 cartas a la vez enseña como una carta, no como 40.

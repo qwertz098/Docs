@@ -3,8 +3,9 @@
 // everyone else sees them read-only.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type Named, type Tag } from '../api'
+import { api, type AsnRange, type Named, type Tag } from '../api'
 import { Load } from '../components/Load'
+import { AsnRanges, FieldSettings } from '../components/FieldSettings'
 import { changed } from '../lib/events'
 import { http } from '../lib/http'
 import { tagLabel } from '../lib/docs'
@@ -14,7 +15,7 @@ import { afterUndo, useHidden } from '../lib/toast'
 import { t, type Key } from '../i18n'
 import { useUnsaved } from '../lib/unsaved'
 
-type Tab = 'tags' | 'correspondents' | 'doc-types' | 'paper'
+type Tab = 'tags' | 'correspondents' | 'doc-types' | 'fields' | 'paper'
 const MATCHING: [string, Key][] = [['auto', 'mAuto'], ['any', 'mAny'], ['all', 'mAll'], ['exact', 'mExact'], ['regex', 'mRegex'], ['none', 'mNone']]
 
 /** Merge into another entry or delete; documents stay. Used for tags, correspondents and document types. */
@@ -79,16 +80,16 @@ function NamedRow({ kind, item, all, onSaved, edit }: { kind: Tab; item: Named; 
 
 type Rule = { box: string; conditions: { field: string; op: string; value?: unknown }[] }
 type Paper = { prefix: string; digits: number; per_folder: number; location: string; layout: string; keep_years: number; next_asn: number; layouts: Record<string, string>; papers: number
-  mode: string; box_year: string; box_type: string; rules: Rule[]; fallback: string }
-type BoxRow = { place: string; papers: number; first_asn: number; last_asn: number }
+  mode: string; box_year: string; box_type: string; rules: Rule[]; fallback: string; ranges: AsnRange[] }
+type BoxRow = { place: string; papers: number; first_asn: number; last_asn: number; range_id?: string | null; first_label?: string | null; last_label?: string | null }
 const RULE_FIELDS: [string, Key][] = [['tag', 'tags'], ['doc_type', 'type'], ['correspondent', 'correspondent'], ['space_id', 'spaces'], ['text', 'f_text']]
 
 function PaperSettings({ edit }: { edit: boolean }) {
   const [p, setP] = useState<Paper | null>(null)
-  const [print, setPrint] = useState({ start: 0, count: 27, skip: 0 })
+  const [print, setPrint] = useState({ start: 0, count: 27, skip: 0, range: '' })
   const state = useLoad(async () => {
     const [paper, boxes] = await Promise.all([http.get<Paper>('/paper'), http.get<{ items?: BoxRow[] }>('/paper/boxes')])
-    setP(paper); setPrint(x => ({ ...x, start: paper.next_asn }))
+    setP(paper); setPrint(x => ({ ...x, start: ((paper.ranges ?? []).find(r => r.id === x.range) ?? (paper.ranges ?? []).find(r => r.default))?.next_number ?? paper.next_asn }))
     return boxes.items ?? []
   }, [])
   const [busy, run] = useBusy()
@@ -147,19 +148,23 @@ function PaperSettings({ edit }: { edit: boolean }) {
         {boxes.length > 0 && (
           <div className="acc-grid">
             {boxes.map(b => (
-              <Link key={b.place} className="card acc" to={`/documents?place=${encodeURIComponent(b.place)}`} style={{ minHeight: 0, textDecoration: 'none' }}>
+              <Link key={b.place + (b.range_id ?? '')} className="card acc" to={`/documents?place=${encodeURIComponent(b.place)}`} style={{ minHeight: 0, textDecoration: 'none' }}>
                 <b>📦 {b.place}</b>
-                <span className="small muted">{t('count', b.papers)} · {p.prefix} {String(b.first_asn).padStart(p.digits, '0')}–{String(b.last_asn).padStart(p.digits, '0')}</span>
+                <span className="small muted">{t('count', b.papers)} · {b.first_label ?? b.first_asn}–{b.last_label ?? b.last_asn}</span>
               </Link>
             ))}
           </div>
         )}
+        <AsnRanges edit={edit} ranges={p.ranges ?? []} onSaved={state.reload} />
         <div className="card row" style={{ alignItems: 'flex-end' }}>
+          {(p.ranges ?? []).length > 1 && <label className="f">{t('asnRange')}<select className="field" value={print.range} onChange={e => {
+            const r = p.ranges.find(x => x.id === e.target.value); setPrint({ ...print, range: e.target.value, start: r?.next_number ?? p.next_asn })
+          }}>{p.ranges.map(r => <option key={r.id} value={r.default ? '' : r.id}>{r.name} ({r.example})</option>)}</select></label>}
           <label className="f grow">{t('paperSheet')}<select className="field" value={p.layout} onChange={e => setP({ ...p, layout: e.target.value })}>{Object.entries(p.layouts).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label className="f">{t('paperFrom')}<input className="field" type="number" style={{ width: 100 }} value={print.start} onChange={e => setPrint({ ...print, start: Number(e.target.value) })} /></label>
           <label className="f">{t('paperCount')}<input className="field" type="number" style={{ width: 90 }} value={print.count} onChange={e => setPrint({ ...print, count: Number(e.target.value) })} /></label>
           <label className="f">{t('paperSkip')}<input className="field" type="number" style={{ width: 90 }} value={print.skip} onChange={e => setPrint({ ...print, skip: Number(e.target.value) })} /></label>
-          <a className="btn primary" target="_blank" rel="noreferrer" href={`/api/v1/paper/labels.pdf?start=${print.start}&count=${print.count}&skip=${print.skip}&layout=${p.layout}`}>🏷 {t('paperPrint')}</a>
+          <a className="btn primary" target="_blank" rel="noreferrer" href={`/api/v1/paper/labels.pdf?start=${print.start}&count=${print.count}&skip=${print.skip}&layout=${p.layout}${print.range ? `&range_id=${print.range}` : ''}`}>🏷 {t('paperPrint')}</a>
         </div>
       </div>
     )
@@ -184,17 +189,17 @@ export function FilingPage() {
     setNu({ name: '', group: '' }); state.reload(); changed('tags')
   })
   const d = state.data
-  const tabs: [Tab, Key, number][] = [['tags', 'tags', d?.tags.length ?? 0], ['correspondents', 'correspondents', d?.corrs.length ?? 0], ['doc-types', 'docTypes', d?.types.length ?? 0], ['paper', 'paper', 0]]
+  const tabs: [Tab, Key, number][] = [['tags', 'tags', d?.tags.length ?? 0], ['correspondents', 'correspondents', d?.corrs.length ?? 0], ['doc-types', 'docTypes', d?.types.length ?? 0], ['fields', 'cfTitle', 0], ['paper', 'paper', 0]]
   return (
     <div className="col" style={{ gap: 14 }}>
       <p className="small muted" style={{ margin: 0 }}>{t('filingHint')}</p>
       {!edit && <p className="small note" role="note" style={{ margin: 0 }}>{t('sharedAdminOnly')}</p>}
       <div className="row" role="tablist">
         {tabs.map(([k, label, n]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} onClick={() => setTab(k)}>{t(label)} {k !== 'paper' && <span className="small">{n}</span>}</button>
+          <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} onClick={() => setTab(k)}>{t(label)} {k !== 'paper' && k !== 'fields' && <span className="small">{n}</span>}</button>
         ))}
       </div>
-      {tab === 'paper' ? <PaperSettings edit={edit} /> : <>
+      {tab === 'paper' ? <PaperSettings edit={edit} /> : tab === 'fields' ? <FieldSettings edit={edit} /> : <>
         {edit && (
           <form className="row" onSubmit={e => { e.preventDefault(); add() }}>
             <input className="field" style={{ width: 260 }} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })}

@@ -1,7 +1,7 @@
 // Settings › Workflows: the toolbox. When (trigger) and (conditions) then (actions); buttons are workflows too.
 // Shared workflows (no space) are changed by administrators only when more than one person uses Docs; new workflows
 // that are not saved yet stay while another one is saved.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, type Action, type Cond, type Target, type Targets, type Workflow } from '../api'
 import { WorkflowApplyDialog } from '../components/Batch'
 import { Load } from '../components/Load'
@@ -21,6 +21,18 @@ const FIELDS: [string, Key][] = [['doc_type', 'type'], ['tag', 'tags'], ['corres
 const ACTIONS = ['add_tags', 'remove_tags', 'set_field', 'notify', 'log']
 const CHANNELS = ['mail', 'push', 'telegram', 'whatsapp', 'ntfy', 'webhook']
 const SET_FIELDS = ['due_date', 'doc_date', 'amount', 'title', 'note', 'fields.paid_on']
+/** Names of the custom fields (fields.py): workflows read and set them as `custom.<name>`. */
+let customNames: Promise<string[]> | null = null
+function useCustomNames(): string[] {
+  const [names, setNames] = useState<string[]>([])
+  useEffect(() => {
+    customNames ??= api.fields().then(r => [...new Set(r.items.map(f => f.name))]).catch(() => [])
+    let on = true
+    customNames.then(n => { if (on) setNames(n) }).catch(() => undefined)
+    return () => { on = false }
+  }, [])
+  return names
+}
 const weekday = (n: number) => new Date(2026, 0, 4 + n).toLocaleDateString(getLang(), { weekday: 'long' })  // 2026-01-05 is a Monday
 
 const sel = (value: string, opts: [string, string][], onChange: (v: string) => void, label: string, width = 170) => (
@@ -92,6 +104,9 @@ function WorkflowCard({ wf, onSaved, edit, onDiscard, targets }: { wf: Workflow;
   const [w, setW] = useState(wf)
   const [busy, run] = useBusy()
   const [applying, setApplying] = useState(false)
+  const customs = useCustomNames()
+  const condFields: [string, string][] = [...FIELDS.map(([v, k]) => [v, t(k)] as [string, string]), ...customs.map(n => [`custom.${n}`, `✎ ${n}`] as [string, string]),
+    ...w.conditions.filter(c => !FIELDS.some(([v]) => v === c.field) && !customs.some(n => `custom.${n}` === c.field)).map(c => [c.field, c.field] as [string, string])]
   const dirty = JSON.stringify(w) !== JSON.stringify(wf) || !wf.id
   useUnsaved(differs(w, wf))
   const setCond = (i: number, c: Cond | null) => setW({ ...w, conditions: c ? w.conditions.map((x, j) => (j === i ? c : x)) : w.conditions.filter((_, j) => j !== i) })
@@ -111,7 +126,7 @@ function WorkflowCard({ wf, onSaved, edit, onDiscard, targets }: { wf: Workflow;
       {w.conditions.map((c, i) => (
         <div key={i} className="row" style={{ paddingLeft: 68 }}>
           <span className="small muted" style={{ width: 30 }}>{t('andIf')}</span>
-          {sel(c.field, FIELDS.map(([v, k]) => [v, t(k)]), v => setCond(i, { ...c, field: v }), t('field'), 150)}
+          {sel(c.field, condFields, v => setCond(i, { ...c, field: v }), t('field'), 150)}
           {sel(c.op, OPS.map(o => [o, t(`op_${o}` as Key)]), v => setCond(i, { ...c, op: v }), t('operator'), 140)}
           {c.op !== 'set' && c.op !== 'unset' && <input className="field grow" style={{ minWidth: 120 }} value={String(c.value ?? '')} onChange={e => setCond(i, { ...c, value: e.target.value })} aria-label={t('value')}
             placeholder={c.field === 'doc_type' ? 'invoice' : c.field === 'status' ? 'inbox' : ''} />}
@@ -139,11 +154,12 @@ export function WorkflowsPage() {
   // New workflows that are not saved yet live apart from the loaded list, so saving another one keeps them.
   const [drafts, setDrafts] = useState<{ key: string; wf: Workflow }[]>([])
   const mayEdit = (w: Workflow) => admin || !!w.space_id
+  const customs = useCustomNames()
   return (
     <div className="col" style={{ gap: 14 }}>
       <p className="small muted" style={{ margin: 0 }}>{t('workflowsHint')}</p>
       {!admin && <p className="small note" role="note" style={{ margin: 0 }}>{t('sharedAdminOnly')}</p>}
-      <datalist id="wf-fields">{SET_FIELDS.map(f => <option key={f} value={f} />)}</datalist>
+      <datalist id="wf-fields">{[...SET_FIELDS, ...customs.map(n => `custom.${n}`)].map(f => <option key={f} value={f} />)}</datalist>
       <Load state={state}>{items => items.filter(w => !w.id || !hidden.has(w.id)).map(w => <WorkflowCard key={w.id + JSON.stringify(w)} wf={w} edit={mayEdit(w)} onSaved={state.reload} targets={targets.data} />)}</Load>
       {drafts.map(d => <WorkflowCard key={d.key} wf={d.wf} edit targets={targets.data} onSaved={() => { setDrafts(x => x.filter(y => y.key !== d.key)); state.reload() }} onDiscard={() => setDrafts(x => x.filter(y => y.key !== d.key))} />)}
       {admin && <div className="row">

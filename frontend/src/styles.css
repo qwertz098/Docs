@@ -533,3 +533,19 @@ fieldset.plain:disabled .field { opacity: .75; }
 /* Where new files go when it is not the own space (fourth review F1): on the upload button and the drop zone. */
 .upload-target { display: block; font-size: 11px; font-weight: 500; opacity: .9; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-target.big { font-size: 16px; max-width: 80vw; }
+
+/* Custom fields (components/CustomFields.tsx), more filters (components/MoreFilters.tsx), number ranges */
+.cf .kv > .f { min-width: 0; }
+.cf-hits { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+.cf-hits .btn { justify-content: flex-start; text-align: left; }
+.cf-line { margin-top: 2px; }
+.stack-cf { align-self: flex-start; }
+.more-filters .mf-row { gap: 6px; flex-wrap: nowrap; align-items: flex-end; }
+.more-filters .mf-row > .f { flex: 1 1 0; min-width: 0; }
+.more-filters .mf-cur { flex: 0 0 64px !important; }
+.more-filters .field { min-width: 0; width: 100%; }
+.more-filters .mf-cond select.field[style] { width: auto; }
+.asn-range { flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.cf-cur { flex: 0 0 72px; width: 72px !important; min-width: 0; }
+.more-filters label.row { flex-wrap: nowrap; align-items: center; }
+.more-filters label.row input[type=checkbox] { flex: none; min-height: 0; }

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fileUrl, type DocDetail, type Recipient, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
 import { BatchUndoButton } from '../components/Batch'
+import { CustomFields } from '../components/CustomFields'
 import { DocLinks, DocReminders } from '../components/DocReminders'
 import { promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
@@ -148,7 +149,10 @@ function DocumentView({ initial }: { initial: DocDetail }) {
               <div className="row small"><b className="grow">📁 {t('paperOriginal')}</b>
                 {d.asn == null
                   ? <button type="button" className="btn" disabled={busy} onClick={() => run(async () => { set(await api.assignAsn(d.id), true); changed('docs') }, t('saved'))}>{t('paperKeep')}</button>
-                  : <a className="btn ghost" href={`/api/v1/paper/labels.pdf?start=${d.asn}&count=1`} target="_blank" rel="noreferrer">🏷 {t('paperLabel')}</a>}
+                  : <>
+                    {d.asn_label && <span className="chip mono" title={t('asnRange')}>{d.asn_label}</span>}
+                    <a className="btn ghost" href={`/api/v1/paper/labels.pdf?start=${d.asn}&count=1${d.asn_range_id ? `&range_id=${d.asn_range_id}` : ''}`} target="_blank" rel="noreferrer">🏷 {t('paperLabel')}</a>
+                  </>}
               </div>
               <div className="kv">
                 {field('asn', t('asn'), 'number')}
@@ -160,6 +164,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             {!readOnly && <div className="row"><button className="btn primary" disabled={busy || amountBad}>{t('save')}</button></div>}
             </fieldset>
           </form>
+          <CustomFields doc={d} readOnly={readOnly} onSaved={x => { set(x); changed('docs') }} />
           <div className="card col">
             <TagEditor disabled={readOnly} tags={d.tags} pool={pool} onAdd={(n, g) => tagOp(() => api.tag(d.id, [n], [], g))} onRemove={n => tagOp(() => api.tag(d.id, [], [n]))} />
             {tagSugs.length > 0 && !readOnly && <div className="tag-row"><span className="group">{t('suggestions')}</span>{tagSugs.map((s, i) => <SuggestChip key={s.name} s={s} index={i + 1} onTake={() => tagOp(() => api.tag(d.id, [s.name], [], s.group))} />)}</div>}

@@ -57,7 +57,8 @@ function withQuery(url: string, query?: Record<string, unknown>): string {
   const u = new URL(url, location.href)
   for (const [k, v] of Object.entries(query)) {
     if (v === undefined || v === null || v === '' || v === false) continue
-    if (Array.isArray(v)) v.forEach(x => u.searchParams.append(k, String(x)))
+    // a list of objects (field_filters): each as JSON text, as the server reads it
+    if (Array.isArray(v)) v.forEach(x => u.searchParams.append(k, typeof x === 'object' && x !== null ? JSON.stringify(x) : String(x)))
     else u.searchParams.set(k, String(v))
   }
   return u.origin === location.origin ? u.pathname + u.search : u.href

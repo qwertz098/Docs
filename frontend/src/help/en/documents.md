@@ -4,6 +4,7 @@
 
 - **Search** at the top: words, meaning or both. If the input sounds like a question, the AI answers above the hits with sources [1], [2].
 - **Filters** on the left (phone: the "Filters" button): status, tag groups, correspondents, types, boxes. Several filters combine.
+- **More filters** (at the end of the filters): document date and added date from/to, an amount range in one currency, tags none of which a document carries, *any* instead of *all* chosen tags, conditions on custom fields (is, is not, before/below, after/above, contains, empty, set) and the order – also by a custom field. Several correspondents or types may be chosen. Saved views, the export and *Select all N matches* take the same filters.
 - **Save as view** turns search and filters into a new tile. Tiles can be ordered and hidden ("Edit views").
 - **Export ZIP** downloads the originals of every hit of the current search, filters or view as a ZIP with a list (CSV). Above 5,000 documents (`DOCS_EXPORT_MAX`) the file holds the first ones and Docs says so.
 - Long lists load piece by piece: **Load more** at the end.
@@ -33,6 +34,7 @@ Every document lies in one space. The document page shows it; if you may write i
 Tick documents in the list (the box in a tile's corner; **Shift** ticks everything up to the last tick, also with Shift+Space; Esc clears). With everything shown ticked, **Select all N matches** takes every hit of the search or filter, also those not loaded yet.
 
 - The bar at the bottom changes them together: **Tags** (add or remove), **Type**, **Correspondent**, **Object** (only documents of the object's space get its tag), **Move**, **Keep paper longer** (only later), **Read again**, **Delete** (into the trash).
+- **Field** in the bar sets one custom field on all ticked documents (or clears it); by name it is the field of that name in each document's space, documents of a space without it are skipped.
 - First Docs shows what changes: how many documents change, which are already so, which are skipped and why (no right, would shorten the retention, …). Then **Change N documents** changes exactly those.
 - Each change is in the history of its document, marked *batch*. **Undo** in the message, or **Undo batch** in a document's history, puts back every document of the batch that was not changed since; reading the text again stays. Large batches run in the background with progress.
 - A batch is one decision for what Docs learns: tagging 40 letters at once teaches like one letter, not like 40.
