@@ -265,7 +265,8 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
   const [busy, run] = useBusy()
   const move = (i: number, by: number) => setOrder(o => { const x = [...o]; const [it] = x.splice(i, 1); x.splice(i + by, 0, it); return x })
   // what the new document takes from the sources and where they differ (the same for any order)
-  useEffect(() => { api.merge({ ids: docs.map(x => x.id), dry_run: true }).then(setPlan, () => setPlan(null)) }, [docs])
+  // (with the sources to the trash, their open reminders and links come along too)
+  useEffect(() => { api.merge({ ids: docs.map(x => x.id), dry_run: true, trash_sources: trash }).then(setPlan, () => setPlan(null)) }, [docs, trash])
   const titleOf = (id: string) => docs.find(x => x.id === id)?.title ?? id
   const open = (plan?.conflicts ?? []).filter(c => !choose[c.key])
   return (
@@ -286,7 +287,7 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
         <label className="f">{t('title')}<input className="field" value={title} placeholder={order.map(x => x.title).join(' + ').slice(0, 80)} onChange={e => setTitle(e.target.value)} /></label>
         {plan && <div className="col" style={{ gap: 6 }} data-testid="merge-carry">
           <b className="small">{t('mgCarry')}</b>
-          {plan.carry.length ? <ul className="small inc-carry">{plan.carry.map(c => <li key={c.key}>{carryLabel(c.key, c.value)}{!c.key.startsWith('tag:') && c.value ? `: ${c.value}` : ''}</li>)}</ul>
+          {plan.carry.length ? <ul className="small inc-carry">{plan.carry.map(c => <li key={c.key}>{carryLabel(c.key, c.value)}{!c.key.startsWith('tag:') && !c.key.startsWith('reminder:') && c.value ? `: ${c.value}` : ''}</li>)}</ul>
             : <p className="small muted" style={{ margin: 0 }}>{t('incNothing')}</p>}
           {plan.conflicts.length > 0 && <>
             <b className="small">{t('mgConflicts')}</b>

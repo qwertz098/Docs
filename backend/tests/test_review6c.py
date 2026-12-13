@@ -311,3 +311,48 @@ def test_6_link_title_on_routes_that_are_not_commands(client, people):
     assert client.get(f"{API}/documents/{shared['id']}").json()["custom_fields"][0]["link_title"] is None
     r = client.post(f"{API}/documents/{shared['id']}/versions", files={"file": ("firma2.pdf", scan_pdf(1, "Firmenbrief zwei"), "application/pdf")})
     assert r.status_code == 200 and "Annas" not in r.text
+
+
+# --- 4: merging with the sources to the trash loses nothing they had ----------------------------------------------------
+
+def test_4_merge_carries_retention_place_note_fields_reminders_and_undo_restores(client):
+    a = upload(client, "a.pdf", scan_pdf(1, "Brief A"))
+    b = upload(client, "b.pdf", scan_pdf(1, "Brief B"))
+    c = upload(client, "c.pdf", scan_pdf(1, "Antwort"))
+    r = client.patch(f"{API}/documents/{a['id']}", json={"asn": 5, "destroy_after": "2036-12-31", "paper_location": "Ordner 9", "note": "wichtig",
+                                                        "fields": {"vertragsnummer": "V-1"}})
+    assert r.status_code == 200, r.text
+    client.patch(f"{API}/documents/{b['id']}", json={"destroy_after": "2040-12-31", "note": "Seite 2 nachgereicht"})
+    rem = client.post(f"{API}/reminders", json={"document_id": b["id"], "day": "2030-01-15", "message": "Frist"}).json()
+    from app import db
+    from app.reply import DocLink
+    with db.SessionLocal() as s:
+        s.add(DocLink(document_id=c["id"], target_id=a["id"], kind="reply_to"))
+        s.commit()
+    pre = _merge(client, [a["id"], b["id"]], dry_run=True, trash_sources=True).json()
+    keys = {x["key"] for x in pre["carry"]}
+    assert {"asn", "destroy_after", "paper_location", "note", "field:vertragsnummer", f"reminder:{rem['id']}", f"link:reply_to:{c['id']}"} <= keys
+    merged = _merge(client, [a["id"], b["id"]], trash_sources=True).json()
+    assert (merged["asn"], merged["destroy_after"], merged["paper_location"]) == (5, "2040-12-31", "Ordner 9")  # the latest date
+    assert merged["note"] == "wichtig\n\nSeite 2 nachgereicht" and merged["fields"]["vertragsnummer"] == "V-1"
+    assert client.get(f"{API}/reminders").json()["items"][0]["document_id"] == merged["id"]
+    with db.SessionLocal() as s:
+        assert s.get(DocLink, (c["id"], merged["id"], "reply_to")) is not None
+    back = _merge(client, [], undo=merged["id"]).json()
+    assert back["state"] == "undone"
+    assert client.get(f"{API}/reminders").json()["items"][0]["document_id"] == b["id"]
+    got_a = client.get(f"{API}/documents/{a['id']}").json()
+    assert (got_a["deleted_at"], got_a["asn"], got_a["destroy_after"], got_a["note"]) == (None, 5, "2036-12-31", "wichtig")
+    with db.SessionLocal() as s:
+        assert s.get(DocLink, (c["id"], merged["id"], "reply_to")) is None and s.get(DocLink, (c["id"], a["id"], "reply_to")) is not None
+
+
+def test_4_different_paper_places_need_a_choice(client):
+    a = upload(client, "a.pdf", scan_pdf(1, "Brief A"))
+    b = upload(client, "b.pdf", scan_pdf(1, "Brief B"))
+    client.patch(f"{API}/documents/{a['id']}", json={"paper_location": "Ordner 9"})
+    client.patch(f"{API}/documents/{b['id']}", json={"paper_location": "Karton 2"})
+    r = _merge(client, [a["id"], b["id"]], trash_sources=True)
+    assert r.status_code == 409 and "paper_location" in r.json()["keys"]
+    done = _merge(client, [a["id"], b["id"]], trash_sources=True, choose={"paper_location": b["id"]}).json()
+    assert done["paper_location"] == "Karton 2"

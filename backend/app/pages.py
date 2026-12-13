@@ -631,12 +631,15 @@ class MergeOption(s.BaseModel):
 
 
 class MergeConflict(s.BaseModel):
-    key: str = s.Field(description="doc_type | correspondent | doc_date | due_date | amount (with its currency) | custom:<name>")
+    key: str = s.Field(description="doc_type | correspondent | doc_date | due_date | amount (with its currency) | paper_location | "
+                                   "field:<own field> | custom:<name>")
     options: list[MergeOption] = s.Field(description="The sources that have a value, each with it")
 
 
 class MergeCarry(s.BaseModel):
-    key: str = s.Field(description="tag:<name> | doc_type | correspondent | doc_date | due_date | amount | asn | custom:<name>")
+    key: str = s.Field(description="tag:<name> | doc_type | correspondent | doc_date | due_date | amount | asn | paper_location | "
+                                   "destroy_after (the latest of the sources) | note (the sources' notes, joined) | field:<own field> | "
+                                   "custom:<name> | with trash_sources also reminder:<id> (moved) and link:<kind>:<document id>")
     value: str | None = None
 
 
@@ -663,11 +666,37 @@ def _merge_value(d: m.Document, key: str) -> str | None:
     return v.isoformat() if v is not None else None
 
 
-def merge_plan(session, docs: list[m.Document]) -> tuple[list[MergeCarry], list[MergeConflict]]:
+def _own_fields(d: m.Document) -> dict:
+    return {k: v for k, v in (d.fields or {}).items() if not k.startswith("_") and v not in (None, "")}
+
+
+def _source_value(session, d: m.Document, key: str):
+    """A source's value of a carried key (None: it has none)."""
+    from .incomplete import _customs
+    if key.startswith("custom:"):
+        return _customs(session, d).get(key[7:])
+    if key.startswith("field:"):
+        return _own_fields(d).get(key[6:])
+    if key == "paper_location":
+        return d.paper_location or None
+    return _merge_value(d, key)
+
+
+def _links_of(session, d: m.Document) -> list:
+    from .reply import DocLink
+    from sqlalchemy import or_
+    return list(session.scalars(select(DocLink).where(or_(DocLink.document_id == d.id, DocLink.target_id == d.id),
+                                                      DocLink.kind.not_in(("split_from", "merged_from")))))
+
+
+def merge_plan(session, docs: list[m.Document], moving: bool = False) -> tuple[list[MergeCarry], list[MergeConflict]]:
     """What a document merged from `docs` takes over: tags (all of them), type, correspondent, dates, amount with its
-    currency and custom field values where every source that has one agrees (or only one has it), the ASN when exactly
-    one source has one; where they differ, a conflict with each source's value."""
-    from .incomplete import _custom_text, _customs
+    currency, paper place, own and custom field values where every source that has one agrees (or only one has it), the
+    ASN when exactly one source has one, the latest destroy date (retention is never shortened), the sources' notes
+    joined; where they differ, a conflict with each source's value. `moving` (the sources go to the trash): also their
+    open reminders (moved) and links to other documents (the new document gets them too) – nothing the sources had is
+    left behind in the trash."""
+    from .incomplete import _custom_text, _customs, _text
     carry: list[MergeCarry] = []
     conflicts: list[MergeConflict] = []
     seen: set[str] = set()
@@ -687,6 +716,9 @@ def merge_plan(session, docs: list[m.Document]) -> tuple[list[MergeCarry], list[
             conflicts.append(MergeConflict(key=key, options=[MergeOption(document_id=i, value=v) for i, v in have]))
     for key in _MERGE_VALUES:
         decide(key, [(d.id, _merge_value(d, key)) for d in docs])
+    decide("paper_location", [(d.id, d.paper_location or None) for d in docs])
+    for k in dict.fromkeys(k for d in docs for k in _own_fields(d)):
+        decide(f"field:{k}", [(d.id, _text(_own_fields(d)[k]) if k in _own_fields(d) else None) for d in docs])
     customs = [(d, _customs(session, d)) for d in docs]
     for name in dict.fromkeys(n for _, c in customs for n in c):
         decide(f"custom:{name}", [(d.id, _custom_text(*c[name]) if name in c else None) for d, c in customs])
@@ -694,6 +726,25 @@ def merge_plan(session, docs: list[m.Document]) -> tuple[list[MergeCarry], list[
     if len(with_asn) == 1:
         from .paper import label_of
         carry.append(MergeCarry(key="asn", value=label_of(session, with_asn[0])))
+    dates = [d.destroy_after for d in docs if d.destroy_after is not None]
+    if dates:
+        carry.append(MergeCarry(key="destroy_after", value=max(dates).isoformat()))
+    notes = list(dict.fromkeys(n for d in docs if (n := (d.note or "").strip())))
+    if notes:
+        carry.append(MergeCarry(key="note", value="\n\n".join(notes)))
+    if moving:
+        from .reminders import Reminder
+        ids = [d.id for d in docs]
+        for r in session.scalars(select(Reminder).where(Reminder.document_id.in_(ids), Reminder.sent_at.is_(None)).order_by(Reminder.day)):
+            carry.append(MergeCarry(key=f"reminder:{r.id}", value=f"{r.day.isoformat()} {r.message or ''}".strip()))
+        seen_links: set[str] = set()
+        for d in docs:
+            for link in _links_of(session, d):
+                other = link.target_id if link.document_id == d.id else link.document_id
+                key = f"link:{link.kind}:{other}"
+                if other not in ids and key not in seen_links:
+                    seen_links.add(key)
+                    carry.append(MergeCarry(key=key, value=link.kind))
     return carry, conflicts
 
 
@@ -705,9 +756,8 @@ def _merge_apply(ctx: Context, docs: list[m.Document], new: m.Document, carry: l
     by_id = {d.id: d for d in docs}
     src_of: dict[str, m.Document | None] = {}
     for c in carry:
-        if c.key in _MERGE_VALUES or c.key.startswith("custom:"):
-            src_of[c.key] = next((d for d in docs if (_merge_value(d, c.key) if not c.key.startswith("custom:") else
-                                                      _customs(ctx.session, d).get(c.key[7:])) is not None), None)
+        if c.key in _MERGE_VALUES or c.key.startswith(("custom:", "field:")) or c.key == "paper_location":
+            src_of[c.key] = next((d for d in docs if _source_value(ctx.session, d, c.key) is not None), None)
     for k in conflicts:
         pick = choose.get(k.key)
         src_of[k.key] = by_id.get(pick) if pick and pick != "none" else None
@@ -734,6 +784,35 @@ def _merge_apply(ctx: Context, docs: list[m.Document], new: m.Document, carry: l
                 row = ctx.session.get(FieldValue, (new.id, f.id)) or FieldValue(document_id=new.id, field_id=f.id)
                 row.v_text, row.v_num, row.v_date, row.v_bool, row.currency = v.v_text, v.v_num, v.v_date, v.v_bool, v.currency
                 ctx.session.add(row)
+        elif key.startswith("field:"):
+            new.fields = {**(new.fields or {}), key[6:]: _own_fields(src).get(key[6:])}
+        elif key == "paper_location":
+            new.paper_location = src.paper_location
+    from datetime import date as _date
+    from .reminders import Reminder
+    from .reply import DocLink
+    moved_reminders, added_links = [], []
+    for c in carry:
+        if c.key == "destroy_after" and c.value:
+            new.destroy_after = _date.fromisoformat(c.value)  # the latest of the sources: retention is only extended
+        elif c.key == "note":
+            new.note = c.value
+        elif c.key.startswith("reminder:"):
+            r = ctx.session.get(Reminder, c.key[9:])
+            if r is not None and r.document_id in by_id and r.sent_at is None:
+                moved_reminders.append([r.id, r.document_id])
+                r.document_id = new.id
+        elif c.key.startswith("link:"):
+            _, kind, other = c.key.split(":", 2)
+            for d in docs:
+                for link in _links_of(ctx.session, d):
+                    if link.kind != kind or other not in (link.document_id, link.target_id):
+                        continue
+                    pair = (new.id, other) if link.document_id == d.id else (other, new.id)
+                    if ctx.session.get(DocLink, (*pair, kind)) is None:
+                        ctx.session.add(DocLink(document_id=pair[0], target_id=pair[1], kind=kind))
+                        ctx.session.flush()
+                        added_links.append([pair[0], pair[1], kind])
     moved = None
     if any(c.key == "asn" for c in carry):  # the paper original's number goes to the new document (its record now)
         owner = next(d for d in docs if d.asn is not None)
@@ -744,7 +823,7 @@ def _merge_apply(ctx: Context, docs: list[m.Document], new: m.Document, carry: l
         new.asn, new.asn_range_id = number, rng
     ctx.session.flush()
     ctx.session.expire(new, ["tags"])
-    return {"asn": moved}
+    return {"asn": moved, "reminders": moved_reminders, "links": added_links}
 
 
 def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
@@ -767,6 +846,16 @@ def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
             audit(ctx.session, ctx.actor, "restore", d.id, {"reason": "merge_undo", "merged": new.id, "via": ctx.via})
         if d.id in (state.get("filed") or []) and d.status == "filed":
             d.status = "inbox"
+    from .reminders import Reminder
+    from .reply import DocLink
+    for rid, src_id in state.get("reminders") or []:  # reminders moved over go back to their source
+        r = ctx.session.get(Reminder, rid)
+        if r is not None and r.document_id == new.id:
+            r.document_id = src_id
+    for a, b, kind in state.get("links") or []:  # links the merged document got go with it
+        link = ctx.session.get(DocLink, (a, b, kind))
+        if link is not None:
+            ctx.session.delete(link)
     asn = state.get("asn")
     if asn and new.asn == asn["asn"]:  # the number back to its source
         new.asn, new.asn_range_id = None, None
@@ -824,7 +913,7 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
                 raise CommandError(f"The pages of „{docs[i].title}“ cannot be counted.", 422, code="not_copyable")
             plan += [(i, k) for k in range(1, n + 1)]
     used = [x for n, x in enumerate(docs) if any(i == n for i, _ in plan)]  # only sources whose pages go in
-    carry, conflicts = merge_plan(ctx.session, used)
+    carry, conflicts = merge_plan(ctx.session, used, moving=p.trash_sources)
     title = (p.title or "").strip()[:300] or " + ".join(x.title for x in docs)[:300]
     if p.dry_run:
         return MergeOut(id="", title=title, status="inbox", space_id=docs[0].space_id, created_at=datetime.now(timezone.utc), source="merge",
@@ -858,7 +947,8 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     from .filing import main_file
     mf = main_file(new)  # what the undo needs, kept with the merged file
     mf.check_detail = {**(mf.check_detail or {}), "derived": {**(mf.check_detail or {}).get("derived", {}), "merge": {
-        "sources": [x.id for n, x in enumerate(docs) if origin[n]["pages"]], "filed": filed, "trashed": trashed, "asn": undo_info["asn"]}}}
+        "sources": [x.id for n, x in enumerate(docs) if origin[n]["pages"]], "filed": filed, "trashed": trashed, "asn": undo_info["asn"],
+        "reminders": undo_info["reminders"], "links": undo_info["links"]}}}
     audit(ctx.session, ctx.actor, "merged_from", new.id, {"sources": [o["document_id"] for o in origin if o["pages"]],
                                                           "carried": [c.key for c in carry], "choose": p.choose, "trashed": trashed, "via": ctx.via})
     from . import duplicates, objects, search
