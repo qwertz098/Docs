@@ -456,6 +456,7 @@ class ProposalOut(BaseModel):
     batch: dict | None = Field(None, description="document.batch / document.batch_undo: count, actions, titles of the documents (the first 50 "
                                                  "the reader may read)")
     result: dict | None = Field(None, description="proposal.decide of a batch: the batch it ran (batch_id, status, change, skip)")
+    asks: list[str] = Field([], description="Input the person may give when accepting (proposal.decide `input`), e.g. choose")
     message: str = "Proposal recorded; a person confirms it in Docs."
 
 
@@ -466,6 +467,10 @@ class ProposalList(BaseModel):
 class DecideIn(BaseModel):
     id: str
     accept: bool
+    input: dict | None = Field(None, description="What the person adds when accepting a proposal that needs a choice; only the keys "
+                                                 "its command takes here (document.incomplete_accept: {\"choose\": {key: incomplete | "
+                                                 "complete}} for the values both documents have differently – a proposal without them "
+                                                 "answers 409 conflicts with the list)")
 
 
 class AuditOut(BaseModel):

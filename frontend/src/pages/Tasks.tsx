@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom'
 import { api, type DocSummary, type Proposal } from '../api'
 import { actionText, doneToast, follow } from '../lib/batch'
 import { confirmDialog } from '../components/Dialog'
+import { IncompleteChoice } from '../components/Pages'
+import { ApiError, errorText } from '../lib/http'
 import { Load } from '../components/Load'
 import { WorkflowButtons } from '../components/WorkflowButtons'
 import { changed } from '../lib/events'
@@ -39,6 +41,7 @@ function proposalText(p: Proposal, names: Parameters<typeof actionText>[1] = {})
     case 'user.save': return t('prop_user', list(x.name ?? x.login), changes)
     case 'quarantine.release': return t('prop_release', p.document_title ?? list(x.filename ?? x.id))
     case 'document.retention': return t('prop_retention', doc, x.destroy_after ? fmtDate(String(x.destroy_after)) : t('propNoDestroyDate'), list(x.reason))
+    case 'document.incomplete_accept': return t('prop_incomplete', doc)
     case 'document.send_mail': {  // sending outside: the recipients and what goes, plainly
       const ids = Array.isArray(x.ids) ? x.ids : []
       return t('prop_send_mail', ids.length === 1 ? doc : t('count', ids.length), list(x.to))
@@ -53,14 +56,31 @@ function ProposalCard({ p, onDone }: { p: Proposal; onDone: () => void }) {
   const names = { spaces: Object.fromEntries((me?.spaces ?? []).map(s => [s.id, s.name])) }
   const risky = RISKY.includes(p.command)
   const text = proposalText(p, names)
+  // an incomplete scan: accepting shows what is carried over and asks where both documents differ (input.choose)
+  const [choosing, setChoosing] = useState<{ fullTitle: string } | null>(null)
+  // a proposal the server could not run without a choice it cannot be given here: said plainly, with the document
+  const [needs, setNeeds] = useState<string | null>(null)
+  const finish = (accept: boolean, r?: Proposal) => {
+    if (accept && r?.result?.batch_id && p.command === 'document.batch') {  // one batch for the whole group: its result, with Undo
+      void (async () => doneToast(r.result!.status === 'running' ? await follow(await api.batchStatus(r.result!.batch_id)) : { id: r.result!.batch_id, ...r.result! }))()
+    } else toast(accept ? t('propAccepted') : t('rejected'))
+    onDone(); changed('docs', 'counts')
+  }
   const decide = async (accept: boolean) => {
+    if (accept && p.asks?.includes('choose') && p.command === 'document.incomplete_accept') {
+      const other = String(p.payload.other_id ?? '')
+      const fullTitle = await api.get(other).then(x => x.title, () => '…')
+      setChoosing({ fullTitle })
+      return
+    }
     if (accept && risky && !(await confirmDialog(t('propConfirmTitle'), { text, ok: t('accept'), danger: true }))) return
     run(async () => {
-      const r = await api.decide(p.id, accept)
-      if (accept && r?.result?.batch_id && p.command === 'document.batch') {  // one batch for the whole group: its result, with Undo
-        doneToast(r.result.status === 'running' ? await follow(await api.batchStatus(r.result.batch_id)) : { id: r.result.batch_id, ...r.result })
-      } else toast(accept ? t('propAccepted') : t('rejected'))
-      onDone(); changed('docs', 'counts')
+      try {
+        finish(accept, await api.decide(p.id, accept))
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409 && p.document_id != null) { setNeeds(errorText(e)); return }
+        throw e
+      }
     })
   }
   return (
@@ -77,10 +97,14 @@ function ProposalCard({ p, onDone }: { p: Proposal; onDone: () => void }) {
       )}
       <div className="small muted">{t('propBy', p.actor, fmtDate(p.created_at))}</div>
       <details className="small muted"><summary>{t('details')}</summary><code className="mono" style={{ wordBreak: 'break-all' }}>{p.command} {JSON.stringify(p.payload)}</code></details>
+      {needs && <p className="small warn" role="alert" style={{ margin: 0 }}>{needs} {t('propDecideOnDoc')} <Link to={`/documents/${p.document_id}`}>{t('open')}</Link></p>}
       <div className="row">
-        <button className="btn primary" disabled={busy} onClick={() => decide(true)}>{t('accept')}</button>
+        <button className="btn primary" disabled={busy} onClick={() => decide(true)}>{p.asks?.includes('choose') ? `${t('accept')}…` : t('accept')}</button>
         <button className="btn" disabled={busy} onClick={() => decide(false)}>{t('reject')}</button>
       </div>
+      {choosing && <IncompleteChoice partId={String(p.payload.id ?? p.document_id ?? '')} fullId={String(p.payload.other_id ?? '')}
+        partTitle={p.document_title ?? '…'} fullTitle={choosing.fullTitle} onClose={() => setChoosing(null)}
+        onGo={async choose => { const r = await api.decide(p.id, true, { choose }); setChoosing(null); finish(true, r) }} />}
     </li>
   )
 }

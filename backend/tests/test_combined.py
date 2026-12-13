@@ -80,3 +80,30 @@ def test_incomplete_scan_carries_custom_fields_and_the_asn_with_its_range(client
                                                                                    "Beitrag": {"amount": 14.0, "currency": "EUR"}}
     a = get(client, pid)
     assert (a["asn"], a["asn_label"]) == (7, "W-00007") and back["document"]["asn"] is None
+
+
+def test_an_agents_incomplete_scan_proposal_with_conflicts_is_decided_with_the_persons_choice(client, people):
+    from test_groups import login
+    from test_incomplete import BUNDLE, bundle_pdf, get, rescan
+    from test_incomplete import upload as up
+    from test_security import _agent_token
+    login(client, "anna")
+    full = up(client, "a.pdf", bundle_pdf(BUNDLE))
+    part = up(client, "b.pdf", rescan([1, 2, 4, 5]))
+    client.patch(f"{API}/documents/{part['id']}", json={"correspondent": "Hausverwaltung Meier"})
+    client.patch(f"{API}/documents/{full['id']}", json={"correspondent": "Meier Hausverwaltung"})
+    agent = _agent_token(people["anna"])
+    r = client.post(f"{API}/documents/{part['id']}/incomplete-accept", json={"other_id": full["id"]}, headers=agent)
+    assert r.status_code == 202
+    prop = client.get(f"{API}/proposals").json()["items"][0]
+    assert prop["asks"] == ["choose"]
+    # accepted as it is: the command needs a choice; the proposal stays open and nothing changed
+    r = client.post(f"{API}/proposals/{prop['id']}/decide", json={"accept": True})
+    assert r.status_code == 409 and r.json()["code"] == "conflicts" and r.json()["keys"] == ["correspondent"]
+    assert client.get(f"{API}/proposals").json()["items"][0]["status"] == "open" and get(client, part["id"])["deleted_at"] is None
+    # input only where the command takes it, and only when accepting
+    assert client.post(f"{API}/proposals/{prop['id']}/decide", json={"accept": True, "input": {"other_id": "x"}}).json()["code"] == "bad_input"
+    assert client.post(f"{API}/proposals/{prop['id']}/decide", json={"accept": False, "input": {"choose": {}}}).json()["code"] == "bad_input"
+    done = client.post(f"{API}/proposals/{prop['id']}/decide", json={"accept": True, "input": {"choose": {"correspondent": "incomplete"}}})
+    assert done.status_code == 200 and done.json()["status"] == "done" and done.json()["payload"]["choose"] == {"correspondent": "incomplete"}
+    assert get(client, full["id"])["correspondent"] == "Hausverwaltung Meier" and get(client, part["id"])["deleted_at"] is not None

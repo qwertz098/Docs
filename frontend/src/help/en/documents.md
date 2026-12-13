@@ -55,7 +55,7 @@ Tick documents in the list (the box in a tile's corner; **Shift** ticks everythi
 - The originals are never changed: they stay as they are, leave the stack and are linked to the new documents (*Split into*, *Pages of*, *Merged from*). Copied pages are not encoded again; pages of PDFs, JPEG and PNG pictures can be copied.
 - **Mails and Office files** cannot be split or merged (they have no pages to copy), nor can **PDFs with a password** until they are opened – then only if the PDF's protection allows taking pages out; turning always works once opened. Documents of **another app** (ERP) are read only here: the app changes their pages.
 - **Filters › Status › Possible duplicates** lists documents that look like another one of their space (same correspondent, date and amount, or almost the same text). Nothing is ever deleted by itself; **Not a duplicate** on the document removes the hint.
-- **Filters › Status › Incomplete scans** lists documents whose every page is also in another document of their space that has more pages (a bundle scanned again with the missing sheet). The hint on the document carries over what was set and trashes the incomplete one; never by itself.
+- **Filters › Status › Incomplete scans** lists documents whose every page is also in another document of their space that has more pages (a bundle scanned again with the missing sheet). The hint on the document carries over what was set and trashes the incomplete one; never by itself. When an AI agent proposes it, **Accept…** under [Tasks](/tasks) shows the same check and asks where both have different values.
 
 ## File versions and sending by mail
 

@@ -1460,5 +1460,7 @@
   "mfSort_new": "Plus récents d’abord",
   "mfSort_date": "Date du document",
   "mfSort_due": "Échéance",
-  "mfSort_asn": "ASN"
+  "mfSort_asn": "ASN",
+  "prop_incomplete": "Mettre le scan incomplet {0} à la corbeille et reporter ses valeurs sur le document complet",
+  "propDecideOnDoc": "Décidez-le sur le document :"
 }

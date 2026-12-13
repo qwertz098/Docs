@@ -75,6 +75,8 @@ export type Info = { version: string; database: string; ocr: { engine: string; l
 /** "What's new" after an update: per version the keys of its short texts (locales wn_<key>). */
 export type WhatsNew = { version: string; show: boolean; entries: { version: string; keys: string[] }[] }
 export type Proposal = { id: string; command: string; payload: Record<string, unknown>; actor: string; created_at: string; document_id?: string | number | null; document_title?: string | null
+  /** What the person may add when accepting (proposal.decide `input`): `choose` for an incomplete scan's differing values. */
+  asks?: string[]
   /** document.batch / document.batch_undo: one proposal for a whole group of documents. */
   batch?: { count: number; actions: BatchAction[]; titles: string[]; undo: boolean } | null
   /** After deciding a batch: the batch that ran. */
@@ -227,7 +229,7 @@ export const api = {
   runSource: (id: string) => http.post<{ found: number; documents: number; failed: number; errors: string[] }>(`/sources/${id}/run`),
   tasks: () => http.get<{ total: number; items: DocSummary[] }>('/tasks'),
   proposals: () => http.get<{ items: Proposal[] }>('/proposals'),
-  decide: (id: string, accept: boolean) => http.post<Proposal>(`/proposals/${id}/decide`, { id, accept }),
+  decide: (id: string, accept: boolean, input?: Record<string, unknown>) => http.post<Proposal>(`/proposals/${id}/decide`, { id, accept, ...(input ? { input } : {}) }),
   ask: (question: string) => http.post<{ answer?: string | null; model: boolean; sources: { n: number; id: string; title: string; snippet?: string | null }[] }>('/ask', { question }),
   audit: (document_id: string) => http.get<{ items: { id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]; chain_ok: boolean }>('/audit', { document_id }),
   /** Many documents at once: `dry_run` previews, `preview_id` runs exactly that preview. */

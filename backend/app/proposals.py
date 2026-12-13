@@ -105,7 +105,8 @@ def _proposal(ctx: Context, p: m.Proposal) -> s.ProposalOut:
         from . import batch
         group = batch.summary(ctx, p)
     return s.ProposalOut(id=p.id, command=p.command, payload=p.payload, actor=p.actor, status=p.status, created_at=p.created_at,
-                         document_id=p.document_id, document_title=title, space_id=p.space_id, batch=group)
+                         document_id=p.document_id, document_title=title, space_id=p.space_id, batch=group,
+                         asks=list(DECIDE_INPUT.get(p.command, ())))
 
 
 def may_decide(ctx: Context, p: m.Proposal) -> bool:
@@ -136,6 +137,12 @@ def list_proposals(ctx: Context, p: s.Empty) -> s.ProposalList:
     return s.ProposalList(items=[_proposal(ctx, x) for x in rows if may_decide(ctx, x)])
 
 
+
+# Proposals whose command needs a person's choice when it is accepted: the keys proposal.decide takes in `input`
+# (the Tasks page asks for them; without them the command answers 409 with what is to be chosen).
+DECIDE_INPUT: dict[str, tuple[str, ...]] = {"document.incomplete_accept": ("choose",)}
+
+
 @command("proposal.decide", "Confirm or reject a proposal (people only, not available to agents); it runs with my rights",
          input=s.DecideIn, output=s.ProposalOut, method="POST", path="/proposals/{id}/decide", kind="write", people_only=True)
 def decide_proposal(ctx: Context, p: s.DecideIn) -> s.ProposalOut:
@@ -143,6 +150,11 @@ def decide_proposal(ctx: Context, p: s.DecideIn) -> s.ProposalOut:
     if prop is None or prop.status != "open" or not may_decide(ctx, prop):
         raise CommandError("Proposal not found or already decided.", 404, code="not_found")
     result = None
+    if p.input:
+        allowed = DECIDE_INPUT.get(prop.command, ())
+        if not p.accept or set(p.input) - set(allowed):
+            raise CommandError(f"This proposal takes no such input (only: {', '.join(allowed) or 'none'}).", 400, code="bad_input")
+        prop.payload = {**(prop.payload or {}), **p.input}  # what the person chose is part of what was decided
     if p.accept:
         cmd = REGISTRY[prop.command]
         out = cmd.handler(Context(ctx.session, ctx.actor, "ui", ctx.user_id, ctx.how), cmd.input.model_validate(prop.payload))

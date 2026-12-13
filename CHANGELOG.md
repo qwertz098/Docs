@@ -171,7 +171,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   (`incomplete` in `document.list`); `document.incomplete_accept` carries over tags, type, correspondent, dates,
   amount, own and custom fields, the ASN with its range, place, retention, note, reminders and reply links where the complete one has nothing (a
   choice where both differ, 409 `conflicts` otherwise), trashes the incomplete one, and `undo` takes it back; agents:
-  one proposal per pair; `document.not_incomplete` dismisses (with undo). Fingerprints rebuilt from the text, not
+  one proposal per pair, accepted on the Tasks page with the same check and choice (`proposal.decide` takes `input`:
+  `choose`; a proposal shows what it `asks`); `document.not_incomplete` dismisses (with undo). Fingerprints rebuilt from the text, not
   backed up; a background job fills older documents. Measured with 50,000 documents (README).
 - **Text recognition:** Tesseract with German and English in the image; more languages loaded on demand
   (`DOCS_OCR_LANGS` at the start through the one-shot service `tessdata-fetch`, or Settings › Administration › Text

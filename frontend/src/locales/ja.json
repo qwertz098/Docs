@@ -1460,5 +1460,7 @@
   "mfSort_new": "新しい順",
   "mfSort_date": "文書の日付",
   "mfSort_due": "期日",
-  "mfSort_asn": "ASN"
+  "mfSort_asn": "ASN",
+  "prop_incomplete": "不完全なスキャン {0} をごみ箱に移し、入力済みの値を完全な文書に引き継ぐ",
+  "propDecideOnDoc": "文書のページで決めてください："
 }

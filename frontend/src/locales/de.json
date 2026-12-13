@@ -1460,5 +1460,7 @@
   "mfSort_new": "Neueste zuerst",
   "mfSort_date": "Dokumentdatum",
   "mfSort_due": "Fälligkeit",
-  "mfSort_asn": "ASN"
+  "mfSort_asn": "ASN",
+  "prop_incomplete": "Den unvollständigen Scan {0} in den Papierkorb legen und das Eingetragene ins vollständige Dokument übernehmen",
+  "propDecideOnDoc": "Am Dokument entscheiden:"
 }

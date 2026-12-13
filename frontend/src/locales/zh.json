@@ -1460,5 +1460,7 @@
   "mfSort_new": "最新优先",
   "mfSort_date": "文档日期",
   "mfSort_due": "到期日",
-  "mfSort_asn": "ASN"
+  "mfSort_asn": "ASN",
+  "prop_incomplete": "将不完整的扫描 {0} 移入回收站，并把已填写的内容转到完整文档",
+  "propDecideOnDoc": "请在文档页面决定："
 }

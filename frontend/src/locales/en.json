@@ -1460,5 +1460,7 @@
   "mfSort_new": "Newest first",
   "mfSort_date": "Document date",
   "mfSort_due": "Due date",
-  "mfSort_asn": "ASN"
+  "mfSort_asn": "ASN",
+  "prop_incomplete": "Trash the incomplete scan {0} and carry what was set over to the complete document",
+  "propDecideOnDoc": "Decide it on the document:"
 }

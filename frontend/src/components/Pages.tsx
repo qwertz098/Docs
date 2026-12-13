@@ -207,6 +207,17 @@ function IncompleteDialog({ d, other, onClose, onDone }: { d: DocDetail; other: 
   const fullId = other.role === 'incomplete' ? other.id : d.id
   const partTitle = other.role === 'incomplete' ? d.title : other.title
   const fullTitle = other.role === 'incomplete' ? other.title : d.title
+  return <IncompleteChoice partId={partId} fullId={fullId} partTitle={partTitle} fullTitle={fullTitle} onClose={onClose}
+    onGo={async choose => onDone(await api.incompleteAccept(partId, { other_id: fullId, choose }), partId)} />
+}
+
+/** The check before an incomplete scan goes: what is carried over (a fresh dry run) and a choice for every value both
+ *  documents have differently. `onGo` runs it with the choices – on the document page directly, on the Tasks page as
+ *  the decision on an agent's proposal (proposal.decide with `input.choose`). */
+export function IncompleteChoice({ partId, fullId, partTitle, fullTitle, onClose, onGo }: {
+  partId: string; fullId: string; partTitle: string; fullTitle: string; onClose: () => void
+  onGo: (choose: Record<string, 'incomplete' | 'complete'>) => Promise<void>
+}) {
   const [plan, setPlan] = useState<IncompleteAccept | null>(null)
   const [choose, setChoose] = useState<Record<string, 'incomplete' | 'complete'>>({})
   const [busy, run] = useBusy()
@@ -215,7 +226,7 @@ function IncompleteDialog({ d, other, onClose, onDone }: { d: DocDetail; other: 
   const open = (plan?.conflicts ?? []).filter(c => !choose[c.key])
   return (
     <Dialog label={t('incAcceptTitle')} onClose={onClose} className="inc-dlg">
-      <form className="col" onSubmit={e => { e.preventDefault(); run(async () => onDone(await api.incompleteAccept(partId, { other_id: fullId, choose }), partId)) }}>
+      <form className="col" onSubmit={e => { e.preventDefault(); run(async () => onGo(choose)) }}>
         <h2 style={{ margin: 0 }}>{t('incAcceptTitle')}</h2>
         <p className="small" style={{ margin: 0 }}>{t('incAcceptHint', partTitle, fullTitle)}</p>
         {error ? <p className="small error" role="alert">{errorText(error)}</p> : null}
