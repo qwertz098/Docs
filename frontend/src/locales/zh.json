@@ -1197,5 +1197,20 @@
   "tagShort": "标签",
   "tagRemovedToast": "已移除标签：{0}",
   "stackHint": "先核对数值，再点“归档”。每一步都可以撤销。",
-  "stackHintWide": "先核对数值（单击即可采用或修改），再点“归档”。每一步都可以撤销。"
+  "stackHintWide": "先核对数值（单击即可采用或修改），再点“归档”。每一步都可以撤销。",
+  "mailNoSubject": "（无主题）",
+  "mailFrom": "发件人",
+  "mailTo": "收件人",
+  "mailCc": "抄送",
+  "mailNoBody": "这封邮件没有正文。",
+  "mailAttachments": "{0, plural, other {# 个附件}}",
+  "mailPlainNote": "以纯文本显示。附件在此仅列出；邮箱会把它们存为单独的文档。",
+  "mailAsTextNote": "以纯文本显示：不显示图片，不从外部加载任何内容，不运行脚本。附件在此仅列出；邮箱会把它们存为单独的文档。",
+  "pdfLocked": "此 PDF 受密码保护",
+  "pdfLockedHint": "输入一次密码：Docs 会生成一份可读副本（机器生成），用于文本和图片。原件保持不变，密码不会被保存。",
+  "pdfLockedReadOnly": "有权修改此文档的人可以输入一次密码，生成可读副本。",
+  "pdfPassword": "PDF 密码",
+  "pdfUnlock": "打开",
+  "pdfUnlocked": "已打开：文本和页面来自机器生成的副本。",
+  "unlockedCopy": "已解锁副本（机器生成）"
 }

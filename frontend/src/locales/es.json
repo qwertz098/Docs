@@ -1197,5 +1197,20 @@
   "tagShort": "Etiqueta",
   "tagRemovedToast": "Etiqueta quitada: {0}",
   "stackHint": "Revise los valores y luego Archivar. Cada paso se puede deshacer.",
-  "stackHintWide": "Revise los valores (un clic toma o cambia uno) y luego Archivar. Cada paso se puede deshacer."
+  "stackHintWide": "Revise los valores (un clic toma o cambia uno) y luego Archivar. Cada paso se puede deshacer.",
+  "mailNoSubject": "(sin asunto)",
+  "mailFrom": "De",
+  "mailTo": "Para",
+  "mailCc": "Cc",
+  "mailNoBody": "El correo no tiene texto.",
+  "mailAttachments": "{0, plural, one {# adjunto} other {# adjuntos}}",
+  "mailPlainNote": "Se muestra como texto. Los adjuntos solo se listan aquí; un buzón los guarda como documentos propios.",
+  "mailAsTextNote": "Se muestra como texto sin formato: sin imágenes, nada cargado desde fuera, sin scripts. Los adjuntos solo se listan aquí; un buzón los guarda como documentos propios.",
+  "pdfLocked": "Este PDF está protegido con contraseña",
+  "pdfLockedHint": "Introduce la contraseña una vez: Docs crea una copia legible (generada automáticamente) para el texto y las imágenes. El original queda como está y la contraseña no se guarda.",
+  "pdfLockedReadOnly": "Quien pueda modificar este documento puede introducir la contraseña una vez para crear una copia legible.",
+  "pdfPassword": "Contraseña del PDF",
+  "pdfUnlock": "Abrir",
+  "pdfUnlocked": "Abierto: el texto y las páginas proceden de una copia generada automáticamente.",
+  "unlockedCopy": "copia desbloqueada (generada automáticamente)"
 }

@@ -507,6 +507,10 @@ input.field, select.field { min-width: 0; }
 .data-table tr.sum td { font-weight: 700; border-top: 2px solid var(--line); }
 .data-table .out { color: var(--danger, #C62828); }
 .bank-file { min-width: 0; }
+.mail-view { min-width: 0; }
+.mail-head { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 0; }
+.mail-head dd { margin: 0; }
+.mail-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; max-height: 70vh; overflow: auto; background: var(--panel2); border-radius: 8px; padding: 12px; }
 .bank-file .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 14px; }
 /* objects: the bars of the cost chart (one per year), the cost cards to confirm */
 .cost-bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; padding: 4px 0; }

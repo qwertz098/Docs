@@ -1197,5 +1197,20 @@
   "tagShort": "Tag",
   "tagRemovedToast": "Tag removed: {0}",
   "stackHint": "Check the values, then File. Every step can be undone.",
-  "stackHintWide": "Check the values (a click takes or changes one), then File. Every step can be undone."
+  "stackHintWide": "Check the values (a click takes or changes one), then File. Every step can be undone.",
+  "mailNoSubject": "(no subject)",
+  "mailFrom": "From",
+  "mailTo": "To",
+  "mailCc": "Cc",
+  "mailNoBody": "The mail has no text.",
+  "mailAttachments": "{0, plural, one {# attachment} other {# attachments}}",
+  "mailPlainNote": "Shown as text. Attachments are listed here; a mailbox stores them as documents of their own.",
+  "mailAsTextNote": "Shown as plain text: no pictures, nothing loaded from outside, no scripts. Attachments are listed here; a mailbox stores them as documents of their own.",
+  "pdfLocked": "This PDF is protected by a password",
+  "pdfLockedHint": "Enter the password once: Docs makes a readable copy (machine-made) for text and pictures. The original stays as it is, and the password is not stored.",
+  "pdfLockedReadOnly": "Someone who may change this document can enter the password once to make a readable copy.",
+  "pdfPassword": "Password of the PDF",
+  "pdfUnlock": "Open",
+  "pdfUnlocked": "Opened: the text and pages come from a machine-made copy.",
+  "unlockedCopy": "unlocked copy (machine-made)"
 }

@@ -1197,5 +1197,20 @@
   "tagShort": "Tag",
   "tagRemovedToast": "Tag rimosso: {0}",
   "stackHint": "Controlla i valori, poi Archivia. Ogni passo si può annullare.",
-  "stackHintWide": "Controlla i valori (un clic ne prende o cambia uno), poi Archivia. Ogni passo si può annullare."
+  "stackHintWide": "Controlla i valori (un clic ne prende o cambia uno), poi Archivia. Ogni passo si può annullare.",
+  "mailNoSubject": "(nessun oggetto)",
+  "mailFrom": "Da",
+  "mailTo": "A",
+  "mailCc": "Cc",
+  "mailNoBody": "La mail non contiene testo.",
+  "mailAttachments": "{0, plural, one {# allegato} other {# allegati}}",
+  "mailPlainNote": "Mostrata come testo. Gli allegati sono solo elencati qui; una casella di posta li salva come documenti a sé.",
+  "mailAsTextNote": "Mostrata come testo semplice: niente immagini, nulla caricato dall'esterno, nessuno script. Gli allegati sono solo elencati qui; una casella di posta li salva come documenti a sé.",
+  "pdfLocked": "Questo PDF è protetto da password",
+  "pdfLockedHint": "Inserisci la password una volta: Docs crea una copia leggibile (generata automaticamente) per testo e immagini. L'originale resta com'è e la password non viene salvata.",
+  "pdfLockedReadOnly": "Chi può modificare questo documento può inserire la password una volta per creare una copia leggibile.",
+  "pdfPassword": "Password del PDF",
+  "pdfUnlock": "Apri",
+  "pdfUnlocked": "Aperto: testo e pagine provengono da una copia generata automaticamente.",
+  "unlockedCopy": "copia sbloccata (generata automaticamente)"
 }

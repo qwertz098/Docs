@@ -1197,5 +1197,20 @@
   "tagShort": "Étiquette",
   "tagRemovedToast": "Étiquette retirée : {0}",
   "stackHint": "Vérifiez les valeurs, puis Classer. Chaque étape peut être annulée.",
-  "stackHintWide": "Vérifiez les valeurs (un clic en reprend ou modifie une), puis Classer. Chaque étape peut être annulée."
+  "stackHintWide": "Vérifiez les valeurs (un clic en reprend ou modifie une), puis Classer. Chaque étape peut être annulée.",
+  "mailNoSubject": "(sans objet)",
+  "mailFrom": "De",
+  "mailTo": "À",
+  "mailCc": "Cc",
+  "mailNoBody": "Le courriel ne contient pas de texte.",
+  "mailAttachments": "{0, plural, one {# pièce jointe} other {# pièces jointes}}",
+  "mailPlainNote": "Affiché comme texte. Les pièces jointes sont seulement listées ici ; une boîte mail les enregistre comme documents à part.",
+  "mailAsTextNote": "Affiché en texte brut : pas d'images, rien n'est chargé de l'extérieur, aucun script. Les pièces jointes sont seulement listées ici ; une boîte mail les enregistre comme documents à part.",
+  "pdfLocked": "Ce PDF est protégé par un mot de passe",
+  "pdfLockedHint": "Saisissez le mot de passe une fois : Docs crée une copie lisible (générée par machine) pour le texte et les images. L'original reste tel quel et le mot de passe n'est pas enregistré.",
+  "pdfLockedReadOnly": "Une personne autorisée à modifier ce document peut saisir le mot de passe une fois pour créer une copie lisible.",
+  "pdfPassword": "Mot de passe du PDF",
+  "pdfUnlock": "Ouvrir",
+  "pdfUnlocked": "Ouvert : le texte et les pages proviennent d'une copie générée par machine.",
+  "unlockedCopy": "copie déverrouillée (générée par machine)"
 }

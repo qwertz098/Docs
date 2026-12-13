@@ -1197,5 +1197,20 @@
   "tagShort": "Schlagwort",
   "tagRemovedToast": "Schlagwort entfernt: {0}",
   "stackHint": "Werte prüfen, dann Ablegen. Jeder Schritt lässt sich rückgängig machen.",
-  "stackHintWide": "Werte prüfen (ein Klick übernimmt oder ändert einen), dann Ablegen. Jeder Schritt lässt sich rückgängig machen."
+  "stackHintWide": "Werte prüfen (ein Klick übernimmt oder ändert einen), dann Ablegen. Jeder Schritt lässt sich rückgängig machen.",
+  "mailNoSubject": "(kein Betreff)",
+  "mailFrom": "Von",
+  "mailTo": "An",
+  "mailCc": "Cc",
+  "mailNoBody": "Die Mail hat keinen Text.",
+  "mailAttachments": "{0, plural, one {# Anhang} other {# Anhänge}}",
+  "mailPlainNote": "Als Text gezeigt. Anhänge stehen hier nur in der Liste; ein Postfach legt sie als eigene Dokumente ab.",
+  "mailAsTextNote": "Als reiner Text gezeigt: keine Bilder, nichts von außen geladen, keine Skripte. Anhänge stehen hier nur in der Liste; ein Postfach legt sie als eigene Dokumente ab.",
+  "pdfLocked": "Dieses PDF ist mit einem Passwort geschützt",
+  "pdfLockedHint": "Passwort einmal eingeben: Docs macht eine lesbare Kopie (maschinell erstellt) für Text und Bilder. Das Original bleibt, wie es ist, und das Passwort wird nicht gespeichert.",
+  "pdfLockedReadOnly": "Wer dieses Dokument ändern darf, kann das Passwort einmal eingeben und so eine lesbare Kopie machen.",
+  "pdfPassword": "Passwort des PDFs",
+  "pdfUnlock": "Öffnen",
+  "pdfUnlocked": "Geöffnet: Text und Seiten kommen aus einer maschinell erstellten Kopie.",
+  "unlockedCopy": "geöffnete Kopie (maschinell erstellt)"
 }
