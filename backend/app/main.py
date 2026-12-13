@@ -414,7 +414,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
                   description="Document management of the Werkbank suite. Every route is a command; the same commands are MCP tools at /mcp.")
     app.add_exception_handler(CommandError, _command_error)  # type: ignore[arg-type]  # Starlette types the base Exception
     from pydantic import ValidationError
-    app.add_exception_handler(ValidationError, _validation_error)  # type: ignore[arg-type]
+    app.add_exception_handler(ValidationError, _validation_error)
     api.include(app)  # the intake routes too: refused by the guard when the internal listener serves them
     app.mount("/mcp", mcp_app)
     app.add_middleware(Guard, internal_only=bool(socket_path))

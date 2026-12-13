@@ -572,7 +572,7 @@ def save_range(ctx: Context, p: RangeIn) -> RangeOut:
         return proposals.make_proposal(ctx, REGISTRY["paper.range_save"], p)  # type: ignore[return-value]
     if lower:  # back to just after the numbers in use and the labels printed; never a number on a document or a printed label
         floor = (max(top_used(ctx.session, r), int(r.printed_to or 0)) + 1) if r.id else 1
-        if p.next_number < floor:
+        if (p.next_number or 0) < floor:
             raise CommandError(f"The next number can only move back to {floor}: lower numbers are on documents or on printed labels "
                                "(numbers are never given twice).", 409, code="number_used", next_number=floor)
     r.name, r.prefix, r.separator, r.digits = " ".join(p.name.split())[:80], prefix, p.separator, p.digits

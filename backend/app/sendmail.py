@@ -22,7 +22,7 @@ from email.utils import formataddr, make_msgid
 from pathlib import PurePath
 
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from . import models as m
 from . import storage
