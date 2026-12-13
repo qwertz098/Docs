@@ -51,7 +51,7 @@ Los buzones, carpetas en la nube, webhooks, ntfy e importaciones llegan a direcc
 
 En [Ajustes › Fuentes](/settings/sources) cada persona mantiene dos listas (los administradores pueden editar las de todos):
 
-- **Direcciones de correo propias**: las direcciones desde las que escribe (por ejemplo `anna@gmx.de`, `anna.schmidt@gmail.com`). Cada una pertenece a una sola persona. Una nueva solo cuenta cuando está confirmada: Docs le envía un enlace (si el envío de correo está configurado; ábralo con la sesión iniciada); si no, la confirma un administrador. El correo de su cuenta siempre es suyo. Hasta entonces aparece como *aún sin confirmar*; Docs nunca dice de quién es una dirección. Indican a Docs quién reenvía un correo.
+- **Direcciones de correo propias**: las direcciones desde las que escribe (por ejemplo `anna@example.net`, `anna.schmidt@example.org`). Cada una pertenece a una sola persona. Una nueva solo cuenta cuando está confirmada: Docs le envía un enlace (si el envío de correo está configurado; ábralo con la sesión iniciada); si no, la confirma un administrador. El correo de su cuenta siempre es suyo. Hasta entonces aparece como *aún sin confirmar*; Docs nunca dice de quién es una dirección. Indican a Docs quién reenvía un correo.
 - **Remitentes permitidos**: otros cuyos correos pueden llegar para usted, como `rechnung@stadtwerke.de` o un dominio entero `@stadtwerke.de`. Varias personas pueden indicar el mismo remitente.
 
 ## Dirección de la bandeja común

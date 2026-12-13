@@ -51,7 +51,7 @@ Caselle di posta, cartelle cloud, webhook, ntfy e importazioni raggiungono gli i
 
 In [Impostazioni › Fonti](/settings/sources) ogni persona tiene due elenchi (gli amministratori possono modificare quelli di tutti):
 
-- **Indirizzi mail propri** – gli indirizzi da cui scrivi (per esempio `anna@gmx.de`, `anna.schmidt@gmail.com`). Ognuno appartiene a una sola persona. Uno nuovo vale solo quando è confermato: Docs gli invia un link (se l'invio di mail è configurato – aprilo con l'accesso effettuato), altrimenti lo conferma un amministratore. L'indirizzo mail del tuo account è sempre tuo. Fino ad allora appare come *non ancora confermato*; Docs non dice mai di chi è un indirizzo. Dicono a Docs chi inoltra una mail.
+- **Indirizzi mail propri** – gli indirizzi da cui scrivi (per esempio `anna@example.net`, `anna.schmidt@example.org`). Ognuno appartiene a una sola persona. Uno nuovo vale solo quando è confermato: Docs gli invia un link (se l'invio di mail è configurato – aprilo con l'accesso effettuato), altrimenti lo conferma un amministratore. L'indirizzo mail del tuo account è sempre tuo. Fino ad allora appare come *non ancora confermato*; Docs non dice mai di chi è un indirizzo. Dicono a Docs chi inoltra una mail.
 - **Mittenti consentiti** – altri le cui mail possono arrivare per te, come `rechnung@stadtwerke.de` o un intero dominio `@stadtwerke.de`. Più persone possono indicare lo stesso mittente.
 
 ## Indirizzo della posta comune

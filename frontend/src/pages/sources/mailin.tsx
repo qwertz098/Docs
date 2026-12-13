@@ -74,7 +74,7 @@ export function MailIn() {
           {admin && users.length > 1 && <label className="f" style={{ maxWidth: 280 }}>{t('grpListsOf')}
             <select className="field" value={person} onChange={e => setWho(e.target.value)}>{users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>}
           <div className="row">
-            <label className="f grow">{t('grpOwnAddresses')}<input className="field" value={lists.own} placeholder="ich@example.org, ich@gmx.de" onChange={e => setLists({ ...lists, own: e.target.value })} /></label>
+            <label className="f grow">{t('grpOwnAddresses')}<input className="field" value={lists.own} placeholder="ich@example.org, ich@example.net" onChange={e => setLists({ ...lists, own: e.target.value })} /></label>
             <label className="f grow">{t('mailInSenders')}<input className="field" value={lists.allowed} placeholder={t('sendersExample')} onChange={e => setLists({ ...lists, allowed: e.target.value })} /></label>
             <button className="btn primary" disabled={busy}>{t('save')}</button>
           </div>

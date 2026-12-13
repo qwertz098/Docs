@@ -51,7 +51,7 @@ Postfächer, Cloud-Ordner, Webhooks, ntfy und Importe erreichen Adressen im Inte
 
 Unter [Einstellungen › Quellen](/settings/sources) pflegt jede Person zwei Listen (Administratoren können die aller bearbeiten):
 
-- **Eigene Mailadressen** – die Adressen, von denen du schreibst (z. B. `anna@gmx.de`, `anna.schmidt@gmail.com`). Jede gehört nur einer Person. Eine neue zählt erst, wenn sie bestätigt ist: Docs schickt einen Link an sie (wenn Mailversand eingerichtet ist – angemeldet öffnen), sonst bestätigt sie eine Administratorin oder ein Administrator. Deine Konto-Mailadresse ist immer deine. Bis dahin steht sie als *noch nicht bestätigt* da; Docs verrät nie, wem eine Adresse gehört. Sie sagen Docs, wer eine Mail weiterleitet.
+- **Eigene Mailadressen** – die Adressen, von denen du schreibst (z. B. `anna@example.net`, `anna.schmidt@example.org`). Jede gehört nur einer Person. Eine neue zählt erst, wenn sie bestätigt ist: Docs schickt einen Link an sie (wenn Mailversand eingerichtet ist – angemeldet öffnen), sonst bestätigt sie eine Administratorin oder ein Administrator. Deine Konto-Mailadresse ist immer deine. Bis dahin steht sie als *noch nicht bestätigt* da; Docs verrät nie, wem eine Adresse gehört. Sie sagen Docs, wer eine Mail weiterleitet.
 - **Erlaubte Absender** – andere, deren Mails für dich ankommen dürfen, etwa `rechnung@stadtwerke.de` oder eine ganze Domain als `@stadtwerke.de`. Mehrere Personen dürfen denselben Absender eintragen.
 
 ## Adresse des gemeinsamen Eingangs
