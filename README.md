@@ -63,6 +63,29 @@ marked as part of the batch, and the whole batch is undone in one step; a workfl
 there the same way. A batch teaches Docs as one decision, and for an AI agent a batch that deletes or moves is one
 proposal for the whole group.
 
+**Pages, without touching the original** – a page is turned only for display (page pictures, thumbnail, large view,
+the PNG for agents; a page read by text recognition is read again turned). Before a scan is read, Tesseract's
+orientation detection (OSD) looks at each page; when it is sure, the page is read upright and the turn is proposed on
+the stack and the document page (*Turn* or *Leave*, both with Undo). **Split** (✂ between pages, or at Docs'
+separator sheets) and **Merge** (tick documents in the list) make *new* documents from copied pages: pypdf copies a
+page's content and image streams as they are – nothing is decoded or encoded again (tested byte for byte), a turned
+page gets `/Rotate` in its page dictionary only, and JPEG or PNG pictures become pages with their compressed data
+unchanged. The original stays byte for byte, leaves the stack and is linked to the new documents as their source; the
+new file is marked as made by Docs. Everything in the history; for agents a write (it creates, it deletes nothing).
+Buttons only, on the stack too.
+
+**Possible duplicates** – a bit-identical file is refused (409); a second scan of the same letter is not identical. Such
+a document says "looks like …" on the stack and its page when another one of the same space has the same
+correspondent, date and amount, or almost the same text (an estimated Jaccard similarity of at least 0.85 over word
+pairs, with dates and amounts – set or suggested – not contradicting, so monthly letters of one template stay apart).
+Open the other one, mark **Not a duplicate** (stays, with Undo) or move one to the trash; Docs never deletes one by
+itself. **Filters › Status › Possible duplicates** lists them all. Measured with 50,000 documents (70 % letters of 400
+templates, 300 rescans with OCR slips): 298 of 300 rescans found, no template letter marked; per new document 0.4 ms
+for the signature and 5 ms (SQLite) / 15 ms (PostgreSQL 19) to look up and store the hints, 1.3 / 3.3 ms for the hints
+of `document.get`, 165 / 90 ms for the filtered list (the unfiltered list takes 395 / 127 ms); 0.7 KB (SQLite) / 1.2
+KB (PostgreSQL) per document for signature and bands. The signatures are made again from the text (a background job
+fills them for older documents, 1,000 per minute), the hints and "not a duplicate" marks are in every backup.
+
 | | |
 |---|---|
 | ![Views](docs/screenshots/documents.png) | ![A question in the search](docs/screenshots/question.png) |
@@ -122,7 +145,12 @@ there); every right counts at once, everywhere – lists, search, questions, exp
 **Central scanner** – a folder source can be the **shared inbox**: Docs reads the recipient from the letter's address
 block, sends sure ones straight into that person's or entity's space and keeps unsure ones for an administrator; one
 click assigns, and Docs learns how that recipient is written. **Personal drop folders** (`consume/personal/<login>/`)
-for scanner profiles such as "Scan to Anna". Mail to `eingang@your-domain` works the same way.
+for scanner profiles such as "Scan to Anna". Mail to `eingang@your-domain` works the same way. **Separator sheets**
+(Settings › Filing › Paper, seven languages, QR code `DOCS:SEPARATOR` on both sides): a source with "Split at separator
+sheets" (off by default, also for existing sources) makes one document of each run of pages between two sheets – in
+the shared inbox each finds its own recipient; the sheets are left out, the batch scan stays as their source. An
+**ASN label** is read from its QR code (the text is the fallback); a number in use, or a different ASN on the
+document, is offered to check, never overwritten.
 
 **Reminders** by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook – to a person, everyone (or only the
 writers) of a space, or a group, worked out when they are sent, each person in their own language. Also: paper
@@ -366,6 +394,7 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/views/{id}/export` | ZIP download (stream) |
 | GET | `/api/v1/export` | ZIP download (stream) |
 | GET | `/api/v1/paper/labels.pdf` | PDF download (stream) |
+| GET | `/api/v1/paper/separator.pdf` | PDF download (stream); the command paper.separator_sheet answers it as base64 |
 | GET | `/api/v1/agent/skill.zip` | ZIP download (stream) of the agent skill; the command agent.skill answers it as base64 |
 | GET | `/api/v1/intake/{code}` | intake port (internal socket): the intake container asks for the person of an intake link; keyed by the link and the internal token, not by a sign-in |
 | POST | `/api/v1/intake/{code}` | intake port (internal socket): files for the person of an intake link (multipart stream) |
@@ -807,6 +836,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_OCR` | `auto` | `auto` (AI reader if `DOCS_OCR_URL` is set, else Tesseract), `tesseract`, `ai`, `off` |
 | `DOCS_OCR_URL` / `DOCS_OCR_MODEL` / `DOCS_OCR_PROTOCOL` / `DOCS_OCR_API_KEY` / `DOCS_OCR_EXTERNAL_OK` | – / `ocr` / `openai` / – / – | the AI reader (`http://ocr:8080`) or another vision service; `_EXTERNAL_OK=1` for one outside your network |
 | `DOCS_OCR_MAX_PAGES` | `20` | pages without text per document that go to text recognition |
+| `DOCS_OCR_ORIENTATION` | `1` | before a page is recognised, Tesseract's orientation detection (OSD, about a second per page) reads a turned page upright and proposes the turn; `0` switches it off |
 | `DOCS_OCR_AGENT_MODE` | `weak` | an agent as reader: `weak` (only pages Tesseract reads badly) or `always` |
 | `DOCS_OCR_LANGS` | – | more Tesseract languages, loaded at the start (`fra spa ita chi_sim jpn` …; German and English are built in) |
 | `DOCS_OCR_LANGUAGES` | automatic | a fixed Tesseract language list for every page (`deu+fra`) |
@@ -1016,7 +1046,9 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `money.py` | currencies (ISO 4217) |
 | `qrbill.py` | Swiss QR-bill: payload, picture, reading payment QR codes |
 | `region.py` | country of the installation and its tax year |
-| `paper.py` | paper originals: ASN, boxes, labels, destroy dates |
+| `paper.py` | paper originals: ASN (also from a label's QR code), boxes, labels, destroy dates |
+| `pages.py` | pages without changing the original: rotation for display (and the orientation detection's proposal), split and merge into new documents of copied pages, separator sheets for batch scans |
+| `duplicates.py` | possible duplicates: same correspondent, date and amount, or very similar text (MinHash signatures with LSH bands); "not a duplicate" |
 | `reply.py` | replies to a letter: reading, questions, draft, PDF |
 
 `backend/app/data/` holds the bank directory (`bank_directory.json.gz`).
@@ -1041,6 +1073,7 @@ NODE_PATH=$(npm root -g) node e2e/objects.e2e.mjs  # objects, bank files as tabl
 NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 320 px, share dialog, back button
 NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, preview, run, undo, phone, workflow, agent proposal (AI_TOKEN)
 NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fixed screen, buttons, speed (CPU 4×, slow 4G), tags, 44 px
+NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs    # pages: turn (OSD proposal), split, merge, possible duplicates, separator sheet; desktop, Pixel 7, 390 px (needs DOCS_OCR=tesseract)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```
