@@ -4,6 +4,7 @@
 
 - **Suche** oben: Wörter, Bedeutung oder beides. Klingt die Eingabe wie eine Frage, antwortet die KI über den Treffern mit Quellen [1], [2].
 - **Filter** links (Telefon: Knopf „Filter“): Status, Schlagwort-Gruppen, Kommunikationspartner, Arten, Kartons. Mehrere Filter kombinieren sich.
+- **Weitere Filter** (am Ende der Filter): Dokumentdatum und Hinzufügedatum von/bis, ein Betragsbereich in einer Währung, Schlagworte, die ein Dokument nicht trägt, *eines* statt *alle* der gewählten Schlagworte, Bedingungen auf eigene Felder (ist, ist nicht, vor/unter, nach/über, enthält, leer, gesetzt) und die Reihenfolge – auch nach einem eigenen Feld. Mehrere Partner oder Arten lassen sich wählen. Gespeicherte Ansichten, der Export und *Alle N Treffer auswählen* nehmen dieselben Filter.
 - **Als Ansicht speichern** macht aus Suche und Filtern eine neue Kachel. Kacheln lassen sich ordnen und ausblenden („Ansichten bearbeiten“).
 - **Als ZIP ausgeben** lädt die Originale aller Treffer der aktuellen Suche, Filter oder Ansicht als ZIP mit einer Liste (CSV). Über 5.000 Dokumenten (`DOCS_EXPORT_MAX`) enthält die Datei die ersten, und Docs sagt es.
 - Lange Listen laden stückweise: **Mehr laden** am Ende.
@@ -33,6 +34,7 @@ Jedes Dokument liegt in einem Bereich. Die Dokumentseite zeigt ihn; darfst du in
 Dokumente in der Liste anhaken (das Kästchen in der Ecke einer Kachel; **Umschalt** hakt alles bis zum letzten Haken an, auch mit Umschalt+Leertaste; Esc hebt die Auswahl auf). Sind alle angezeigten angehakt, nimmt **Alle N Treffer auswählen** jeden Treffer der Suche oder des Filters, auch noch nicht geladene.
 
 - Die Leiste unten ändert sie gemeinsam: **Schlagworte** (hinzufügen oder entfernen), **Belegart**, **Korrespondent**, **Objekt** (nur Dokumente aus dem Bereich des Objekts bekommen sein Schlagwort), **Verschieben**, **Aufbewahrung verlängern** (nur später), **Erneut erkennen**, **Löschen** (in den Papierkorb).
+- **Feld** in der Leiste setzt ein eigenes Feld an allen angehakten Dokumenten (oder leert es); nach Namen ist es das gleichnamige Feld im Bereich jedes Dokuments, Dokumente eines Bereichs ohne dieses Feld werden übersprungen.
 - Zuerst zeigt Docs, was sich ändert: wie viele Dokumente sich ändern, welche schon so sind, welche übersprungen werden und warum (kein Recht, würde die Aufbewahrung verkürzen, …). Dann ändert **N Dokumente ändern** genau diese.
 - Jede Änderung steht im Verlauf ihres Dokuments, markiert als *Stapel*. **Rückgängig** in der Meldung oder **Stapel rückgängig** im Verlauf eines Dokuments setzt jedes Dokument des Stapels zurück, das seitdem nicht geändert wurde; das erneute Erkennen bleibt. Große Stapel laufen im Hintergrund mit Fortschritt.
 - Ein Stapel ist für das Lernen eine Entscheidung: 40 Briefe auf einmal verschlagworten lehrt wie ein Brief, nicht wie 40.

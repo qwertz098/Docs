@@ -10,10 +10,10 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 403 `ai_token_scope` | the AI token used outside `/mcp` | use MCP |
 | 403 `password_change_required` | the person must choose a new password | stop; only `me` works |
 | 404 `not_found`, `object_not_found` | does not exist **or** not readable for this person | do not guess other ids |
-| 409 (e.g. `asn_taken`, `no_iban`, `not_euro`, "already stored") | conflict with the current state | read again, report |
+| 409 (e.g. `asn_taken`, `range_other_space`, `no_iban`, `not_euro`, "already stored") | conflict with the current state | read again, report |
 | 409 `retention_shorten` | the destroy date only moves later with `document_update` | if the person wants it earlier or gone: propose `document_retention` with a reason |
 | 400 `batch_too_large`, 409 `preview_gone`, `already_undone` | a batch over 5000 documents; a preview older than two hours or run; an undo done | narrow the filter; preview again; nothing to do |
-| 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete` | invalid value | fix the value, never round it away |
+| 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete`, `bad_option`, `bad_date`, `unknown_field`, `currency_required` | invalid value (an amount range needs its currency) | fix the value, never round it away |
 | 202 `quarantined` | a file was held by the security check (`check` says why) | tell the person; an administrator decides |
 | 409 `app_owned` | the document belongs to another app (the ERP) | tell the person to change or delete it there |
 | 403 `owner_app`, `app_only`, `app_scope` | only an app's own service token may do this | do not retry; persons and agents never set `owner_app` |

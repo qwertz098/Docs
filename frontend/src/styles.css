@@ -571,3 +571,18 @@ dialog.pages-dlg { max-width: min(980px, calc(100vw - 16px)); max-height: calc(1
 .stack-note { display: flex; align-items: center; gap: 8px; min-height: 44px; width: 100%; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--warn) 10%, transparent); padding: 0 10px; text-align: left; cursor: pointer; flex: none; color: inherit; font: inherit; font-size: 14px; }
 .stack-note .sum-edit { flex: none; color: var(--warn); font-weight: 600; font-size: 13px; }
 .merge-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; }
+/* Custom fields (components/CustomFields.tsx), more filters (components/MoreFilters.tsx), number ranges */
+.cf .kv > .f { min-width: 0; }
+.cf-hits { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+.cf-hits .btn { justify-content: flex-start; text-align: left; }
+.cf-line { margin-top: 2px; }
+.stack-cf { align-self: flex-start; }
+.more-filters .mf-row { gap: 6px; flex-wrap: nowrap; align-items: flex-end; }
+.more-filters .mf-row > .f { flex: 1 1 0; min-width: 0; }
+.more-filters .mf-cur { flex: 0 0 64px !important; }
+.more-filters .field { min-width: 0; width: 100%; }
+.more-filters .mf-cond select.field[style] { width: auto; }
+.asn-range { flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.cf-cur, .main .row > input.field.cf-cur { flex: 0 0 72px !important; width: 72px !important; min-width: 0; }
+.more-filters label.row { flex-wrap: nowrap; align-items: center; }
+.more-filters label.row input[type=checkbox] { flex: none; min-height: 0; }

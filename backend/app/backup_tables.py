@@ -52,7 +52,7 @@ ENCRYPTED_JSON = {("notify_channel", "config")}
 
 
 def _models() -> None:
-    from . import auth, batch, devices, duplicates, incomplete, models, notify, objects, reminders, reply, routing, sources, workflows  # noqa: F401  (register tables)
+    from . import auth, batch, devices, duplicates, fields, incomplete, models, notify, objects, reminders, reply, routing, sources, workflows  # noqa: F401  (register tables)
 
 
 def tables():
@@ -175,10 +175,11 @@ def _self_ref_order(table, rows: list[dict]) -> list[dict]:
 # all their costs, spaces) was skipped. `space`: a personal space by its owner, the shared inbox by its kind.
 NATURAL_KEYS: dict[str, tuple[str, ...]] = {
     "app_user": ("login",), "access_group": ("name",), "correspondent": ("name",), "doc_type": ("code",),
-    "object_kind": ("code",), "tag": ("name", "kind", "parent_id"), "saved_view": ("builtin",), "workflow": ("name",)}
+    "object_kind": ("code",), "tag": ("name", "kind", "parent_id"), "saved_view": ("builtin",), "workflow": ("name",),
+    "asn_range": ("builtin",), "field_def": ("space_id", "name")}
 # Into an installation without documents (a new one, started once) the set's values replace what its first start made;
 # into one in use, rows already there stay as they are. People and spaces always stay (passwords are never overwritten).
-TAKE_WHEN_FRESH = {"tag", "doc_type", "saved_view", "workflow"}
+TAKE_WHEN_FRESH = {"tag", "doc_type", "saved_view", "workflow", "asn_range"}
 # Columns that hold the id of a person or space without a foreign key.
 SOFT_REFS = {("saved_view", "owner_id"): "app_user", ("quarantine", "space_id"): "space", ("proposal", "user_id"): "app_user",
              ("proposal", "space_id"): "space", ("mailbox", "space_id"): "space", ("source", "space_id"): "space",

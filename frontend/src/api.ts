@@ -27,6 +27,10 @@ export type TagSug = { name: string; group?: string | null; existing: boolean; s
 export type DocSummary = {
   id: string; space_id?: string | null; title: string; status: 'inbox' | 'filed'; doc_type?: string | null; correspondent?: string | null; doc_date?: string | null
   amount?: number | null; currency?: string | null; due_date?: string | null; asn?: number | null; paper_location?: string | null; destroy_after?: string | null; tags: Tag[]
+  /** The ASN's number range and the label as printed ("ASN 00012", "F-00012"). */
+  asn_range_id?: string | null; asn_label?: string | null
+  /** Custom fields: in lists the ones with a value, in one document every field of its space (value null when empty). */
+  custom_fields?: CustomValue[]
   snippet?: string | null; created_at: string; deleted_at?: string | null
   // ERP link: a document another app owns (read only here; the app decides who may read it)
   owner_app?: string; external_ref?: { app?: string | null; kind: string; id: string } | null; bound_at?: string | null
@@ -54,6 +58,16 @@ export type PdfPassword = { id: string; scope: 'document' | 'space'; label: stri
   created_at: string; created_by: string; last_used_at?: string | null; opened_count: number; usable: boolean }
 export type UnlockOpts = { remember?: boolean; remember_for?: 'document' | 'space'; label?: string }
 export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into'
+/** Typed custom fields per space (Settings › Filing › Fields). */
+export type FieldType = 'text' | 'number' | 'money' | 'date' | 'boolean' | 'select' | 'url' | 'document'
+export type FieldDef = { id: string; space_id: string; name: string; type: FieldType; currency?: string | null; options: string[]; position: number; used: number }
+export type Money = { amount: number; currency: string }
+export type CustomValue = { field_id: string; name: string; type: FieldType; value: string | number | boolean | Money | null; link_title?: string | null }
+/** A condition on a custom field in document.list (field_filters). */
+export type FieldCond = { field: string; op: 'eq' | 'ne' | 'lt' | 'gt' | 'contains' | 'empty' | 'not_empty'; value?: unknown; currency?: string }
+/** An ASN number range: the default one and those of a space or a box. */
+export type AsnRange = { id: string; name: string; prefix: string; separator: string; digits: number; next_number: number; space_id?: string | null; box?: string | null
+  location?: string | null; default: boolean; papers: number; example: string }
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
 export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string; ocr_languages?: string[]; ocr_languages_missing?: string[] }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number>
   /** The last database update (administrators): schema versions, the backup set made before it. */
@@ -66,8 +80,10 @@ export type Proposal = { id: string; command: string; payload: Record<string, un
   /** After deciding a batch: the batch that ran. */
   result?: { batch_id: string; status: string; change: number; skip: number } | null }
 /** One action of a batch (document.batch); the server checks each document as one by one. */
-export type BatchAction = { type: 'tag' | 'doc_type' | 'correspondent' | 'object' | 'move' | 'retention' | 'reread' | 'delete' | 'workflow' | string
-  add?: string[]; remove?: string[]; value?: string; object_id?: string; space_id?: string; destroy_after?: string; workflow_id?: string }
+export type BatchAction = { type: 'tag' | 'doc_type' | 'correspondent' | 'object' | 'move' | 'retention' | 'reread' | 'delete' | 'field' | 'workflow' | string
+  add?: string[]; remove?: string[]; value?: string; object_id?: string; space_id?: string; destroy_after?: string; workflow_id?: string
+  /** field: the custom field (id or name) and its value (null clears). */
+  field?: string; field_value?: unknown }
 export type BatchDoc = { id: string; title?: string | null; outcome: string; reason?: string | null; changes: string[] }
 /** A batch: its preview, its run (with progress while it runs in the background) or its undo. */
 export type BatchOut = { id: string; command: string; status: 'preview' | 'running' | 'done' | 'failed' | 'undoing' | 'undone' | 'undo_preview' | string
@@ -173,7 +189,14 @@ export const api = {
   updateNamed: (kind: string, id: string, b: Record<string, unknown>) => http.patch<Named>(`/${kind}/${id}`, { id, ...b }),
   deleteNamed: (kind: string, id: string) => http.del(`/${kind}/${id}`),
   mergeNamed: (kind: string, id: string, into: string) => http.post(`/${kind}/${id}/merge`, { id, into }),
-  assignAsn: (id: string, asn?: number) => http.post<DocDetail>(`/documents/${id}/asn`, asn ? { asn } : {}),
+  assignAsn: (id: string, asn?: number, range_id?: string) => http.post<DocDetail>(`/documents/${id}/asn`, { ...(asn ? { asn } : {}), ...(range_id ? { range_id } : {}) }),
+  fields: (space_id?: string) => http.get<{ items: FieldDef[] }>('/fields', space_id ? { space_id } : undefined),
+  saveField: (b: Partial<FieldDef>) => http.post<FieldDef>('/fields', b),
+  deleteField: (id: string) => http.del(`/fields/${id}`),
+  setFields: (id: string, values: Record<string, unknown>) => http.post<DocDetail>(`/documents/${id}/fields`, { values }),
+  ranges: () => http.get<{ items: AsnRange[] }>('/paper/ranges'),
+  saveRange: (b: Partial<AsnRange>) => http.post<AsnRange>('/paper/ranges', b),
+  deleteRange: (id: string) => http.del(`/paper/ranges/${id}`),
   buttons: (id: string) => http.get<{ items: { id: string; name: string }[] }>(`/documents/${id}/buttons`),
   press: (id: string, workflow_id: string) => http.post<DocDetail>(`/documents/${id}/press`, { workflow_id }),
   workflows: () => http.get<{ items: Workflow[] }>('/workflows'),

@@ -693,8 +693,12 @@ def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: 
         doc.correspondent_id = masterdata._correspondent(session, rec.correspondent).id
     if rec.doc_type:
         doc.doc_type_id = _doc_type(session, rec.doc_type).id
-    if rec.asn is not None and not session.scalars(select(m.Document.id).where(m.Document.asn == rec.asn)).first():
-        doc.asn = rec.asn
+    if rec.asn is not None:
+        from . import paper
+        r = paper.default_range(session)
+        if paper.taken(session, r, rec.asn, doc.id) is None:
+            doc.asn, doc.asn_range_id = rec.asn, r.id
+            r.next_number = max(int(r.next_number or 1), rec.asn + 1)
     if rec.note:
         doc.note = rec.note
     if rec.fields:

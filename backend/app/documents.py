@@ -3,7 +3,7 @@ output shapes of a document and the rights check of one (`_doc`)."""
 import base64
 import re
 from contextvars import ContextVar
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import object_session
@@ -23,12 +23,16 @@ def _doc_tags(d: m.Document) -> list[s.TagOut]:
     return [_tag(t, src.get(t.id)) for t in d.tags]
 
 
-def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
+def summary(d: m.Document, snippet: str | None = None, custom: list[s.CustomValue] | None = None) -> s.DocumentSummary:
     from .pages import rotation
+    from .paper import label_of
+    session = object_session(d)
     return s.DocumentSummary(id=d.id, space_id=d.space_id, title=d.title, status=d.status, doc_type=d.doc_type.code if d.doc_type else None,
                              correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
                              amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
-                             asn=d.asn, paper_location=d.paper_location, destroy_after=d.destroy_after, tags=_doc_tags(d), snippet=snippet,
+                             asn=d.asn, asn_range_id=d.asn_range_id, asn_label=label_of(session, d) if session is not None else None,
+                             paper_location=d.paper_location, destroy_after=d.destroy_after, tags=_doc_tags(d), custom_fields=custom or [],
+                             snippet=snippet,
                              created_at=d.created_at, deleted_at=d.deleted_at, owner_app=d.owner_app or "docs",
                              external_ref=s.ExternalRef(app=d.ext_app, kind=d.ext_kind, id=d.ext_id) if d.ext_kind and d.ext_id else None,
                              bound_at=d.bound_at, rotation=rotation(d))
@@ -79,7 +83,14 @@ def _mail_group(d: m.Document, session) -> s.MailGroupOut | None:
 def detail(d: m.Document) -> s.DocumentDetail:
     if not ANSWER.get():
         return s.DocumentDetail.model_construct(id=d.id, title=d.title, status=d.status, created_at=d.created_at, source=d.source)
+    from sqlalchemy.orm import object_session
+    from . import fields
+    session = object_session(d)
     base = summary(d).model_dump()
+    if session is not None:
+        from .commands import CURRENT
+        who = CURRENT.get()  # the reader: titles of linked documents only when they may read them
+        base["custom_fields"] = fields.custom_of(who if who is not None and who.session is session else Context(session=session), d)
     files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
                        derived=_derived_out(f, object_session(d)),
@@ -161,8 +172,42 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None):
         q = q.where(m.Document.tags.any((m.Tag.name == "todo") & (m.Tag.kind == "status")))
     for name in p.tags:
         q = q.where(m.Document.tags.any(func.lower(m.Tag.name) == name.lower()))
+    if p.tags_any:
+        q = q.where(m.Document.tags.any(func.lower(m.Tag.name).in_([n.lower() for n in p.tags_any])))
+    if p.tags_not:
+        q = q.where(~m.Document.tags.any(func.lower(m.Tag.name).in_([n.lower() for n in p.tags_not])))
     if p.correspondent:
         q = q.where(m.Document.correspondent.has(func.lower(m.Correspondent.name) == p.correspondent.lower()))
+    if p.correspondents:
+        q = q.where(m.Document.correspondent.has(func.lower(m.Correspondent.name).in_([n.lower() for n in p.correspondents])))
+    if p.space_ids:
+        q = q.where(m.Document.space_id.in_(p.space_ids))
+    if p.owner_id:
+        from . import auth
+        q = q.where(m.Document.space_id.in_(select(auth.Space.id).where(auth.Space.kind == "personal", auth.Space.owner_id == p.owner_id)))
+    if p.date_from:
+        q = q.where(m.Document.doc_date >= p.date_from)
+    if p.date_to:
+        q = q.where(m.Document.doc_date <= p.date_to)
+    if p.added_from:
+        q = q.where(m.Document.created_at >= datetime.combine(p.added_from, time.min, timezone.utc))
+    if p.added_to:
+        q = q.where(m.Document.created_at < datetime.combine(p.added_to + timedelta(days=1), time.min, timezone.utc))
+    if p.currency or p.amount_min is not None or p.amount_max is not None:
+        from .money import amount, required
+        if p.currency is None:
+            raise CommandError("An amount range needs its currency (amounts in different currencies are never compared).", 400,
+                               code="currency_required")
+        q = q.where(m.Document.currency == required(p.currency))
+        if p.amount_min is not None:
+            q = q.where(m.Document.amount >= amount(p.amount_min, "amount_min"))
+        if p.amount_max is not None:
+            q = q.where(m.Document.amount <= amount(p.amount_max, "amount_max"))
+    if p.field_filters:
+        from . import fields
+        q = fields.apply_conditions(ctx, q, p.field_filters)
+    if p.asn_range_id:
+        q = q.where(m.Document.asn_range_id == p.asn_range_id)
     if p.doc_type:
         q = q.where(m.Document.doc_type.has(m.DocType.code == p.doc_type))
     if p.asn is not None:
@@ -196,10 +241,14 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None):
     return q
 
 
-def _asn_query(p: s.ListIn) -> s.ListIn:
-    asn_q = re.fullmatch(r"\s*(?:asn\s*[:#-]?\s*)0*(\d{1,9})\s*", p.q or "", re.IGNORECASE)
-    if asn_q:  # "ASN 00123": the paper original's number, not a text search
-        p = p.model_copy(update={"asn": int(asn_q.group(1)), "q": None})
+def _asn_query(ctx: Context, p: s.ListIn) -> s.ListIn:
+    """'ASN 00123', 'F-00012': the paper original's number in that range, not a text search."""
+    if not p.q or not re.search(r"\d", p.q) or len(p.q) > 30:
+        return p
+    from . import paper
+    hit = paper.parse_label(ctx.session, p.q)
+    if hit:
+        p = p.model_copy(update={"asn": hit[1], "asn_range_id": hit[0].id, "q": None})
     return p
 
 
@@ -213,27 +262,34 @@ def _hits(ctx: Context, p: s.ListIn, limit: int = 500) -> list[tuple[str, str]]:
 
 _SORTS: dict[str, tuple] = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
                             "date": (m.Document.doc_date.is_(None), m.Document.doc_date.desc(), m.Document.created_at.desc()),
-                            "asn": (m.Document.asn,)}
+                            "asn": (m.Document.asn_range_id, m.Document.asn)}
+
+
+def _sorted(ctx: Context, p: s.ListIn, q):
+    """The query and its order: a built-in sort, or `field:<id or name>[:desc]` (fields.sort_by)."""
+    if p.sort.startswith("field:"):
+        from . import fields
+        return fields.sort_by(ctx, q, p.sort)
+    return q, _SORTS.get(p.sort, (m.Document.created_at.desc(),))
 
 
 def matching_ids(ctx: Context, p: s.ListIn, cap: int) -> list[str]:
     """Every document id the list shows for these filters (all pages, in the list's order), at most `cap` + 1 – one
     more than the cap tells the caller that there are too many (document.batch)."""
-    p = _asn_query(p)
+    p = _asn_query(ctx, p)
     if p.q and p.q.strip():
         hits = [doc_id for doc_id, _ in _hits(ctx, p, limit=cap + 1)]
         q = _query_ids(ctx, p, among=hits)
         allowed = set(ctx.session.scalars(q.with_only_columns(m.Document.id).where(m.Document.id.in_(hits or [""]))))
         return [i for i in hits if i in allowed][:cap + 1]
-    q = _query_ids(ctx, p)
-    sort = _SORTS.get(p.sort, (m.Document.created_at.desc(),))
+    q, sort = _sorted(ctx, p, _query_ids(ctx, p))
     return list(ctx.session.scalars(q.with_only_columns(m.Document.id).order_by(*sort, m.Document.id).limit(cap + 1)))
 
 
 @command("document.list", "List and search documents (stack, filed, trash, filters, full text)",
          input=s.ListIn, output=s.DocumentList, method="GET", path="/documents")
 def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
-    p = _asn_query(p)
+    p = _asn_query(ctx, p)
     snippets: dict[str, str] = {}
     if p.q and p.q.strip():
         hits = _hits(ctx, p)
@@ -247,9 +303,11 @@ def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
     else:
         q = _query_ids(ctx, p)
         total = ctx.session.scalar(select(func.count()).select_from(q.subquery())) or 0
-        sort = _SORTS.get(p.sort, (m.Document.created_at.desc(),))
+        q, sort = _sorted(ctx, p, q)
         docs = list(ctx.session.scalars(q.order_by(*sort).offset(p.offset).limit(p.limit)).unique())
-    return s.DocumentList(total=total, items=[summary(d, snippets.get(d.id)) for d in docs])
+    from . import fields
+    custom = fields.values_for(ctx, docs)
+    return s.DocumentList(total=total, items=[summary(d, snippets.get(d.id), custom.get(d.id)) for d in docs])
 
 
 @command("document.get", "One document with text, files, suggestions", input=s.IdIn, output=s.DocumentDetail, method="GET", path="/documents/{id}")
@@ -297,18 +355,25 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
         elif k == "fields":
             d.fields = {**(d.fields or {}), **(v or {})}
         elif k == "asn" and v is not None:
-            other = ctx.session.scalars(select(m.Document).where(m.Document.asn == v, m.Document.id != d.id)).first()
+            from . import paper
+            r = (ctx.session.get(m.AsnRange, d.asn_range_id) if d.asn_range_id else None) or \
+                paper.range_for(ctx.session, paper.settings_of(ctx.session), d)
+            other = paper.taken(ctx.session, r, v, d.id)
             if other:  # the title only when the person may read that document (S10)
                 from . import auth
                 seen = ctx.user_id is None or other.space_id in auth.readable(ctx.session, ctx.user_id)
-                raise CommandError(f"ASN {v} is already used by „{other.title}“." if seen else f"ASN {v} is already used by another document.",
+                label = paper.fmt(r, v)
+                raise CommandError(f"{label} is already used by „{other.title}“." if seen else f"{label} is already used by another document.",
                                    409, code="asn_taken")
-            d.asn = v
+            d.asn, d.asn_range_id = v, r.id
+            r.next_number = max(int(r.next_number or 1), v + 1)
         elif v is not None:
             setattr(d, k, v)
     for k in p.clear:
         if k in ("doc_date", "amount", "due_date", "asn", "currency", "note", "paper_location", "destroy_after"):
             setattr(d, k, None)
+        if k == "asn":
+            d.asn_range_id = None
     ctx.session.flush()
     ctx.session.refresh(d)
     if {"doc_type", "correspondent"} & set(changes):
@@ -478,7 +543,8 @@ def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
         raise CommandError("Documents are not moved into the shared inbox.", 400, code="inbox_space")
     before, d.space_id = d.space_id, p.space_id
     ctx.session.flush()
-    from . import duplicates, objects
+    from . import duplicates, fields, objects
+    fields.moved(ctx.session, d, before)
     objects.sync_document(ctx.session, d)
     duplicates.refresh(ctx.session, d, text_changed=False)  # duplicates are looked for within a space
     audit(ctx.session, ctx.actor, "move", d.id, {"from": before, "to": p.space_id})

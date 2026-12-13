@@ -378,7 +378,7 @@ def test_6_an_older_database_gets_the_new_column(tmp_path):
     with eng.begin() as c:  # the state before this change: schema version 2 without object_cost.detached_at
         c.execute(text('ALTER TABLE "object_cost" DROP COLUMN "detached_at"'))
     assert "detached_at" not in {x["name"] for x in inspect(eng).get_columns("object_cost")}
-    assert db.migrate(eng) == [] and db.schema_version(eng) == 3  # added as a nullable column, no numbered step
+    assert db.migrate(eng) == [] and db.schema_version(eng) == max(v for v, _, _ in db.MIGRATIONS)  # a nullable column, no numbered step
     assert "detached_at" in {x["name"] for x in inspect(eng).get_columns("object_cost")}
     eng.dispose()
 

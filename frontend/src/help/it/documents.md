@@ -4,6 +4,7 @@
 
 - **Ricerca** in alto: parole, significato o entrambi. Se il testo sembra una domanda, l'IA risponde sopra i risultati con le fonti [1], [2].
 - **Filtri** a sinistra (telefono: il pulsante "Filtri"): stato, gruppi di tag, corrispondenti, tipi, scatole. Più filtri si combinano.
+- **Altri filtri** (alla fine dei filtri): data del documento e data di aggiunta dal/al, un intervallo di importi in una valuta, tag che un documento non ha, *uno* invece di *tutti* i tag scelti, condizioni sui campi personalizzati (è, non è, prima/sotto, dopo/sopra, contiene, vuoto, compilato) e l’ordine – anche per un campo personalizzato. Si possono scegliere più corrispondenti o tipi. Le viste salvate, l’esportazione e *Seleziona tutti gli N risultati* usano gli stessi filtri.
 - **Salva come vista** trasforma ricerca e filtri in un nuovo riquadro. I riquadri si possono ordinare e nascondere ("Modifica viste").
 - **Esporta ZIP** scarica gli originali di tutti i risultati della ricerca, dei filtri o della vista attuale come ZIP con un elenco (CSV). Oltre 5.000 documenti (`DOCS_EXPORT_MAX`) il file contiene i primi e Docs lo segnala.
 - Gli elenchi lunghi si caricano a pezzi: **Carica altri** in fondo.
@@ -33,6 +34,7 @@ Ogni documento si trova in uno spazio. La pagina del documento lo mostra; se puo
 Spunta i documenti nell’elenco (la casella nell’angolo di una scheda; **Maiusc** spunta tutto fino all’ultima spunta, anche con Maiusc+Spazio; Esc annulla). Con tutti quelli mostrati spuntati, **Seleziona tutti gli N risultati** prende ogni risultato della ricerca o del filtro, anche quelli non ancora caricati.
 
 - La barra in basso li modifica insieme: **Etichette** (aggiungere o rimuovere), **Tipo**, **Corrispondente**, **Bene** (solo i documenti dello spazio del bene ricevono la sua etichetta), **Sposta**, **Prolunga la conservazione** (solo più tardi), **Rileggi**, **Elimina** (nel cestino).
+- **Campo** nella barra imposta un campo personalizzato su tutti i documenti spuntati (o lo svuota); per nome è il campo con quel nome nello spazio di ogni documento, i documenti di uno spazio senza quel campo vengono saltati.
 - Prima Docs mostra cosa cambia: quanti documenti cambiano, quali sono già così, quali vengono saltati e perché (nessun diritto, accorcerebbe la conservazione, …). Poi **Modifica N documenti** modifica esattamente quelli.
 - Ogni modifica è nella cronologia del suo documento, segnata come *lotto*. **Annulla** nel messaggio, o **Annulla il lotto** nella cronologia di un documento, ripristina ogni documento del lotto non modificato nel frattempo; la nuova lettura del testo resta. I lotti grandi girano in background con il loro avanzamento.
 - Un lotto è una sola decisione per ciò che Docs impara: etichettare 40 lettere insieme insegna come una lettera, non come 40.

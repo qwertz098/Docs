@@ -43,11 +43,11 @@ SYNC_LIMIT = 200  # more run in the background (progress: document.batch_status)
 CHUNK = 100  # documents per transaction
 SHOWN = 500  # documents listed in an answer (counts always cover all)
 PREVIEW_HOURS = 2
-ACTIONS = ("tag", "doc_type", "correspondent", "object", "move", "retention", "reread", "delete")
+ACTIONS = ("tag", "doc_type", "correspondent", "object", "move", "retention", "reread", "delete", "field")
 PROPOSE = {"delete", "move"}  # their single command is a proposal for agents: the whole batch becomes one
 NOT_UNDOABLE = {"reread": "text read again and new suggestions cannot be taken back"}
 COMPARED = ("tags", "doc_type", "correspondent", "space_id", "destroy_after", "deleted", "status", "title", "note", "due_date",
-            "doc_date", "amount", "fields")
+            "doc_date", "amount", "fields", "custom")
 
 
 def _uuid() -> str:
@@ -94,7 +94,7 @@ class BatchItem(Base):
 # --- schemas ------------------------------------------------------------------------------------------------------------
 
 class BatchAction(s.BaseModel):
-    type: str = s.Field(description="tag | doc_type | correspondent | object | move | retention | reread | delete")
+    type: str = s.Field(description="tag | doc_type | correspondent | object | move | retention | reread | delete | field")
     add: list[str] = s.Field([], description="tag: tag names to add (created as labels if new)")
     remove: list[str] = s.Field([], description="tag: tag names to remove")
     value: str | None = s.Field(None, description="doc_type: the type's code; correspondent: the name (created if new); '' clears")
@@ -103,6 +103,9 @@ class BatchAction(s.BaseModel):
                                                      "assigned to it, which needs a person's or an entity's space")
     destroy_after: date | None = s.Field(None, description="retention: the new destroy date of the paper originals, only later "
                                                            "(earlier or none: document.retention for one document, with a reason)")
+    field: str | None = s.Field(None, description="field: the custom field, by id or name (by name: the field of that name in each "
+                                                  "document's space; documents of a space without it are skipped, field_other_space)")
+    field_value: Any = s.Field(None, description="field: the value as document.set_fields takes it; null clears")
 
 
 class BatchIn(s.BaseModel):
@@ -128,8 +131,8 @@ class BatchDoc(s.BaseModel):
     title: str | None = s.Field(None, description="Empty for documents the caller cannot read")
     outcome: str = s.Field(description="Run and preview: change | same | skip; undo: undone | changed_since | no_right | same")
     reason: str | None = s.Field(None, description="Why skipped: not_found, no_right, in_trash, retention_shorten, object_other_space, "
-                                                   "target_forbidden, bad_recipient, inactive, conditions, erp, no_file, or the code of "
-                                                   "the refusal")
+                                                   "target_forbidden, bad_recipient, inactive, conditions, erp, no_file, "
+                                                   "field_other_space, or the code of the refusal (bad_amount, bad_currency, bad_option …)")
     changes: list[str] = s.Field([], description="What changes, e.g. 'tag+:tax', 'doc_type:invoice', 'move:<space id>'")
 
 
@@ -171,6 +174,8 @@ class UndoIn(s.BaseModel):
 
 class ApplyExistingIn(s.BaseModel):
     id: str = s.Field(description="Workflow id")
+    filter: s.ListIn | None = s.Field(None, description="Only documents document.list shows for this filter (and that meet the workflow's "
+                                                        "conditions)")
     dry_run: bool = s.Field(False, description="Preview only")
     preview_id: str | None = s.Field(None, description="Run exactly the documents of this preview")
 
@@ -237,6 +242,8 @@ class _Prepared:
         self.tag_name: str | None = None
         self.when: date | None = None
         self.workflow: Any = None  # workflows.Workflow (workflow.apply_existing)
+        self.field: str = ""  # field: id or name
+        self.field_value: Any = None
 
 
 def _names(values) -> list[str]:
@@ -285,6 +292,11 @@ def _prepare(ctx: Context, actions: list[dict], allow_workflow: bool = False) ->
                 raise CommandError("Space not found.", 404, code="not_found")
             if a.space.kind == "inbox":
                 raise CommandError("Documents are not moved into the shared inbox.", 400, code="inbox_space")
+        elif a.type == "field":
+            from .fields import _visible_defs
+            a.field, a.field_value = str(raw.get("field") or "").strip(), raw.get("field_value")
+            if not a.field or not _visible_defs(ctx, a.field):
+                raise CommandError("field: no custom field of that id or name in a space you may read.", 404, code="unknown_field")
         elif a.type == "retention":
             if not raw.get("destroy_after"):
                 raise CommandError("retention: destroy_after is needed (only later; none or earlier: document.retention).", 400,
@@ -328,6 +340,15 @@ def _wf_value_changes(ctx: Context, a: _Prepared, d: m.Document) -> list[str]:
         elif kind == "set_field" and act.get("field"):
             field, value = act["field"], _resolve(d, act["field"], act.get("value"))
             if value in (None, "") and act.get("value") == "suggestion":
+                continue
+            if field.startswith("custom."):
+                from . import fields
+                f = fields.field_of(ctx.session, d, field[7:])
+                try:
+                    if f is not None and not fields.same(ctx, d, f, value):
+                        out.append(f"{field}:{value}")
+                except CommandError:
+                    pass  # the step leaves a value its field does not take
                 continue
             current = getattr(d, field, None) if not field.startswith("fields.") and field in ("due_date", "doc_date", "amount", "title", "note") \
                 else (d.fields or {}).get(field.removeprefix("fields."))
@@ -408,6 +429,17 @@ def _check_action(ctx: Context, a: _Prepared, d: m.Document, rights: _Rights) ->
         return "change", None, ["reread"]
     if a.type == "delete":
         return "change", None, ["trash"]
+    if a.type == "field":
+        from . import fields
+        f = fields.field_of(ctx.session, d, a.field)
+        if f is None:
+            return "skip", "field_other_space", []
+        try:
+            if fields.same(ctx, d, f, a.field_value):
+                return "same", None, []
+        except CommandError as exc:
+            return "skip", (exc.code or "bad_value")[:40], []
+        return "change", None, [f"field:{f.name}={'' if a.field_value is None else a.field_value}"[:200]]
     if a.type == "workflow":
         if d.owner_app != "docs":
             return "skip", "erp", []
@@ -463,6 +495,12 @@ def _apply(ctx: Context, a: _Prepared, d: m.Document, rights: _Rights) -> None:
         docs.reread_document(ctx, s.IdIn(id=d.id))
     elif a.type == "delete":
         docs.delete_document(ctx, s.IdIn(id=d.id))
+    elif a.type == "field":
+        from . import fields
+        f = fields.field_of(ctx.session, d, a.field)
+        if f is None:
+            raise CommandError("No such field in the document's space.", 400, code="field_other_space")
+        fields.set_fields(ctx, fields.SetFieldsIn(id=d.id, values={f.id: a.field_value}))
     elif a.type == "workflow":
         from .workflows import run_actions
         docs._doc(ctx, d.id)  # the caller's write right, as for a button
@@ -472,11 +510,12 @@ def _apply(ctx: Context, a: _Prepared, d: m.Document, rights: _Rights) -> None:
 
 
 def _snap(session, d: m.Document) -> dict:
+    from .fields import snapshot
     tags = dict(session.execute(select(m.DocumentTag.tag_id, m.DocumentTag.source).where(m.DocumentTag.document_id == d.id)).all())
     return {"tags": tags, "doc_type": d.doc_type_id, "correspondent": d.correspondent_id, "space_id": d.space_id,
             "destroy_after": _iso(d.destroy_after), "deleted": d.deleted_at is not None, "status": d.status, "title": d.title, "note": d.note,
             "due_date": _iso(d.due_date), "doc_date": _iso(d.doc_date), "amount": str(d.amount) if d.amount is not None else None,
-            "fields": d.fields or {}, "recipient": (d.suggestions or {}).get("_recipient")}
+            "fields": d.fields or {}, "recipient": (d.suggestions or {}).get("_recipient"), "custom": snapshot(session, d)}
 
 
 def _diff(before: dict, after: dict) -> list[str]:
@@ -786,6 +825,10 @@ def _undo_one(ctx: Context, b: Batch, it: BatchItem, d: m.Document | None, right
                 setattr(d, k, v)
         forget_pool(d.space_id)
         audit(ctx.session, ctx.actor, "update", d.id, {"changes": {k: str(before.get(k)) for k in plain}, "before": {k: str(after.get(k)) for k in plain}})
+    if "custom" in keys:
+        from .fields import restore
+        restore(ctx.session, d, before.get("custom") or {})
+        audit(ctx.session, ctx.actor, "fields", d.id, {"undo": b.id})
     if "destroy_after" in keys:  # back to the earlier date: a correction, recorded as one
         d.destroy_after = date.fromisoformat(before["destroy_after"]) if before.get("destroy_after") else None
         audit(ctx.session, ctx.actor, "retention", d.id, {"before": after.get("destroy_after"), "after": before.get("destroy_after"),
@@ -858,7 +901,7 @@ def summary(ctx: Context, p: m.Proposal) -> dict:
 
 
 @command("document.batch", "Change many documents at once: tags, type, correspondent, object, move, retention (only later), read "
-         "again, delete – by ids, by a document.list filter or by a preview; dry_run first shows what changes and what is skipped "
+         "again, delete, set a custom field – by ids, by a document.list filter or by a preview; dry_run first shows what changes and what is skipped "
          "and why. Every change goes through the single-document command with the caller's rights; agents: a batch that deletes "
          "or moves becomes one proposal for the whole group", input=BatchIn, output=BatchOut, method="POST", path="/documents/batch",
          kind="write")
@@ -920,10 +963,15 @@ def batch_undo(ctx: Context, p: UndoIn) -> BatchOut | s.ProposalOut:
     return _undo(ctx, b, dry=False)
 
 
-def _workflow_ids(ctx: Context, a: _Prepared) -> list[str]:
-    """The documents a workflow's conditions (and its trigger's condition) hold for, of the spaces the caller may read."""
+def _workflow_ids(ctx: Context, a: _Prepared, among: s.ListIn | None = None) -> list[str]:
+    """The documents a workflow's conditions (and its trigger's condition) hold for, of the spaces the caller may read;
+    `among`: only those a document.list filter shows."""
     from . import auth
     q = select(m.Document).where(m.Document.deleted_at.is_(None), m.Document.owner_app == "docs")
+    if among is not None:
+        from .documents import matching_ids
+        found = matching_ids(ctx, among.model_copy(update={"trash": False}), 50000)
+        q = q.where(m.Document.id.in_(found or [""]))
     if a.workflow.space_id:
         q = q.where(m.Document.space_id == a.workflow.space_id)
     if ctx.user_id is not None:
@@ -955,7 +1003,7 @@ def apply_existing(ctx: Context, p: ApplyExistingIn) -> BatchOut:
         ids = list(row.ids)
     prepared = _prepare(ctx, actions, allow_workflow=True)
     if row is None:
-        ids = _workflow_ids(ctx, prepared[0])
+        ids = _workflow_ids(ctx, prepared[0], p.filter)
     if p.dry_run:
         return _preview(ctx, "workflow.apply_existing", ids, actions, prepared)
     return _start(ctx, "workflow.apply_existing", ids, actions, row)

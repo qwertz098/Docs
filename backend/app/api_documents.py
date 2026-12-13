@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from . import auditlog, documents, erp, filecheck, filing, storage, views
 from . import models as m
 from . import schemas as s
-from .api import _ctx, capture_sources, content_disposition, read_upload, store_files
+from .api import _ctx, capture_sources, content_disposition, query_model, read_upload, store_files
 from .commands import CommandError
 from .db import get_session
 
@@ -183,28 +183,39 @@ def export_view(id: str, request: Request, session: Session = Depends(get_sessio
     return _zip_response(data, name, truncated)
 
 
+_LIST_QUERY = query_model(s.ListIn, "ListIn_export")
+
+
 @router.get("/export", operation_id="document.export", tags=["document"],
             summary="Any search as ZIP (the same filters as document.list; limit and offset are ignored). If more documents "
                     "match than DOCS_EXPORT_MAX (default 5000), the ZIP holds the first ones and the header X-Docs-Truncated is 1",
             responses={200: {"content": {"application/zip": {}}}})
-def export_search(request: Request, q: Annotated[s.ListIn, Query()], session: Session = Depends(get_session)):
-    query = q.model_dump(exclude_defaults=True, exclude={"limit", "offset"})
+def export_search(request: Request, raw: Annotated[_LIST_QUERY, Query()], session: Session = Depends(get_session)):  # type: ignore[valid-type]
+    q = s.ListIn.model_validate(raw.model_dump(exclude_unset=True))  # type: ignore[attr-defined]  # field_filters: JSON texts in the URL
+    query = q.model_dump(mode="json", exclude_defaults=True, exclude={"limit", "offset"})
     data, name, truncated = views.export_query(_ctx(session, request), query, q.q or q.tag or "export")
     return _zip_response(data, name, truncated)
 
 
 
 @router.get("/paper/labels.pdf", operation_id="paper.labels", tags=["paper"],
-            summary="ASN labels as a PDF for a label sheet (text and QR code), from a number on, skipping used labels",
+            summary="ASN labels as a PDF for a label sheet (text and QR code), from a number on, skipping used labels; range_id: the "
+                    "labels of that number range (its prefix and format; default: the default range)",
             responses={200: {"content": {"application/pdf": {}}}})
 def paper_labels(request: Request, start: int | None = Query(None, ge=1), count: int = Query(27, ge=1, le=2000),
-                 layout: str | None = None, skip: int = Query(0, ge=0, le=500), session: Session = Depends(get_session)):
+                 layout: str | None = None, skip: int = Query(0, ge=0, le=500), range_id: str | None = None,
+                 session: Session = Depends(get_session)):
     from . import paper
     _ctx(session, request)
     cfg = paper.settings_of(session)
-    first = start or paper.next_asn(session)
-    data = paper.labels_pdf(cfg, first, count, layout or cfg["layout"], skip)
-    name = f"asn-{first:0{int(cfg['digits'])}d}-{first + count - 1:0{int(cfg['digits'])}d}.pdf"
+    r = session.get(m.AsnRange, range_id) if range_id else paper.default_range(session)
+    if r is None:
+        raise CommandError("Number range not found.", 404, code="not_found")
+    first = start or paper.next_in(session, r)
+    data = paper.labels_pdf(cfg, first, count, layout or cfg["layout"], skip, r=r)
+    session.commit()  # a default range made just now
+    stem = f"{r.prefix}{r.separator or ''}".strip().replace(" ", "-").replace("/", "-").lower() or "asn"
+    name = f"{stem}-{first:0{int(r.digits)}d}-{first + count - 1:0{int(r.digits)}d}.pdf".replace("--", "-")
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("inline", name)})
 
 

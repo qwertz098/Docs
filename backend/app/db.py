@@ -38,7 +38,7 @@ def init(url: str | None = None) -> None:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = make_engine(url)
     SessionLocal.configure(bind=engine)
-    from . import apps, auth, batch, devices, duplicates, incomplete, models, objects, reminders, reply, routing, sources  # noqa: F401
+    from . import apps, auth, batch, devices, duplicates, fields, incomplete, models, objects, reminders, reply, routing, sources  # noqa: F401
     migrate(engine)
     from . import updates
     with SessionLocal() as session:
@@ -175,10 +175,53 @@ def _owner_ref_index(conn) -> None:
     conn.execute(text('CREATE INDEX IF NOT EXISTS ix_document_owner_ref ON document (owner_app, ext_kind, ext_id)'))
 
 
+def _asn_ranges(conn) -> None:
+    """Version 4: several ASN ranges (Paperless-ngx comparison, item 10). The ASN is unique within its range, no longer
+    across all documents: the default range is made from the paper settings (prefix, digits; the next number after the
+    highest one given), every document with an ASN gets it, and the unique index moves to (asn_range_id, asn).
+    PostgreSQL drops the old unique constraint. SQLite cannot drop a column's UNIQUE without copying the whole table
+    (with foreign keys switched off, outside a transaction); so the old column is renamed to `asn_v1` (keeping its
+    UNIQUE, now holding only NULLs), a new `asn` column takes the numbers – all inside this step's transaction."""
+    import json
+    import uuid
+    from datetime import datetime, timezone
+    from sqlalchemy import inspect, text
+    insp = inspect(conn)
+    cols = {c["name"] for c in insp.get_columns("document")}
+    if conn.dialect.name == "postgresql":
+        for uc in insp.get_unique_constraints("document"):
+            if uc["column_names"] == ["asn"] and uc.get("name"):
+                conn.execute(text(f'ALTER TABLE document DROP CONSTRAINT "{uc["name"]}"'))
+    else:
+        unique = any(u["column_names"] == ["asn"] for u in insp.get_unique_constraints("document")) or \
+            any(i["column_names"] == ["asn"] and i.get("unique") for i in insp.get_indexes("document"))
+        if unique and "asn_v1" not in cols:
+            conn.execute(text('ALTER TABLE document RENAME COLUMN asn TO asn_v1'))
+            conn.execute(text('ALTER TABLE document ADD COLUMN asn INTEGER'))
+            conn.execute(text('UPDATE document SET asn = asn_v1, asn_v1 = NULL WHERE asn_v1 IS NOT NULL'))
+    if "asn_range_id" not in {c["name"] for c in inspect(conn).get_columns("document")}:
+        conn.execute(text('ALTER TABLE document ADD COLUMN asn_range_id VARCHAR(36)'))
+    row = conn.execute(text("SELECT id FROM asn_range WHERE builtin = 'default'")).first()
+    if row is None:
+        raw = conn.execute(text("SELECT value FROM setting WHERE key = 'paper'")).scalar()
+        cfg = (json.loads(raw) if isinstance(raw, str) else raw) or {}
+        top = conn.execute(text("SELECT COALESCE(MAX(asn), 0) FROM document")).scalar() or 0
+        rid = str(uuid.uuid4())
+        conn.execute(text("INSERT INTO asn_range (id, name, prefix, separator, digits, next_number, builtin, created_at) "
+                          "VALUES (:id, :name, :prefix, ' ', :digits, :next, 'default', :at)"),
+                     {"id": rid, "name": "Standard", "prefix": str(cfg.get("prefix") or "ASN")[:8], "digits": int(cfg.get("digits") or 5),
+                      "next": int(top) + 1, "at": datetime.now(timezone.utc)})
+    else:
+        rid = row[0]
+    conn.execute(text("UPDATE document SET asn_range_id = :r WHERE asn IS NOT NULL AND asn_range_id IS NULL"), {"r": rid})
+    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_document_asn ON document (asn_range_id, asn)"))
+
+
 MIGRATIONS: list[tuple[int, str, object]] = [
     (1, "baseline: schema of 0.1.0 (create_all; prototype databases get their missing nullable columns)", _baseline),
     (2, "contracts and accounts removed: rows to removed-contracts-accounts-<date>.json, tables dropped", _remove_contracts_accounts),
     (3, "ERP link: index on document (owner_app, ext_kind, ext_id)", _owner_ref_index),
+    (4, "several ASN ranges: default range from the paper settings, ASN unique within its range", _asn_ranges),
 ]
 
 

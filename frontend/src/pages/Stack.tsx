@@ -14,6 +14,7 @@ import { memo, useCallback, useEffect, useReducer, useRef, useState } from 'reac
 import { Link } from 'react-router-dom'
 import { api, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
 import { Dialog } from '../components/Dialog'
+import { CustomFields } from '../components/CustomFields'
 import { Viewer } from '../components/Viewer'
 import { DupList, IncompleteList, PagesDialog, RotateHint } from '../components/Pages'
 import { hasPages } from '../lib/pages'
@@ -131,7 +132,7 @@ function factsOf(d: DocDetail) {
 }
 
 /** The values, tags, tag suggestions and their reasons: on a wide card next to the page, on a narrow one in the sheet. */
-function Details({ d, pool, edit, focusTags }: { d: DocDetail; pool: Tag[]; edit: Edit; focusTags?: boolean }) {
+function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: Tag[]; edit: Edit; focusTags?: boolean; onFields?: () => void }) {
   const { sug, tagSugs, facts, current, hasOwn, applied } = factsOf(d)
   const [editing, setEditing] = useState<string | null>(null)
   return <>
@@ -177,6 +178,11 @@ function Details({ d, pool, edit, focusTags }: { d: DocDetail; pool: Tag[]; edit
     )}
     <WhyList sug={sug} />
     {hasPages(d) && !isLocked(d) && <div className="row"><button type="button" className="btn sm" onClick={edit.pages} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button></div>}
+    {onFields && (d.custom_fields?.length ?? 0) > 0 && (
+      <button type="button" className="chip stack-cf" onClick={onFields}>
+        ✎ {t('cfTitle')} · {t('cfSet', d.custom_fields!.filter(c => c.value != null).length, d.custom_fields!.length)}
+      </button>
+    )}
   </>
 }
 
@@ -290,7 +296,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
           {wide && <div className="small muted">{tMaybe(`via_${d.source}`) ?? d.source} · {fmtDate(d.created_at)} · {d.text_source ? `${t('textSource')}: ${d.text_source}` : t('noText')}</div>}
           <h2 title={d.title}><Link to={`/documents/${d.id}`} className="plain">{d.title}</Link></h2>
         </div>
-        {wide ? <Details d={d} pool={pool} edit={edit} /> : <>
+        {wide ? <Details d={d} pool={pool} edit={edit} onFields={() => setSheet('details')} /> : <>
           <button type="button" className="stack-sum" onClick={() => setSheet('details')} aria-label={`${t('stackDetails')}: ${summary.map(s => `${s.label} ${s.value}`).join(', ')}`}>
             <span className="vals">{summary.length ? summary.map(s => <span key={s.k} className={s.sure ? 'sure' : 'tocheck'}>{s.sure ? '' : '? '}{s.value}</span>) : <span className="muted">{t('stackNoValues')}</span>}</span>
             <span className="sum-edit">✎ {t('stackDetails')}</span>
@@ -327,6 +333,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
               <button type="button" className="btn" data-autofocus={sheet !== 'tags' || undefined} onClick={() => setSheet('')}>{t('close')}</button>
             </div>
             {sheet === 'inc' ? <IncompleteList d={d} set={set} onGone={edit.gone} onBack={edit.back} /> : sheet === 'dup' ? <DupList d={d} set={set} onTrash={edit.trash} /> : <Details d={d} pool={pool} edit={edit} focusTags={sheet === 'tags'} />}
+            {sheet === 'details' && <CustomFields doc={d} readOnly={false} onSaved={set} plain />}
           </div>
         </Dialog>
       )}

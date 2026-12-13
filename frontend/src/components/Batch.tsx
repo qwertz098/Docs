@@ -2,7 +2,8 @@
 // action's values, shows the server's preview ("37 documents: 34 change, 3 skipped – no right"), runs exactly that
 // preview, follows a batch that runs in the background, and the toast with "Undo" (document.batch_undo).
 import { useEffect, useMemo, useState } from 'react'
-import { api, type BatchAction, type BatchOut, type Named, type Obj, type Tag } from '../api'
+import { api, type BatchAction, type BatchOut, type FieldDef, type Named, type Obj, type Tag } from '../api'
+import { parseAmount } from '../lib/format'
 import { Dialog, confirmDialog } from './Dialog'
 import { BATCH_KINDS, actionText, doneToast, follow, label, reasonText, undoBatch, type BatchKind } from '../lib/batch'
 import { tagLabel, typeName } from '../lib/docs'
@@ -55,29 +56,48 @@ function useParams(kind: BatchKind) {
   const [add, setAdd] = useState('')
   const [remove, setRemove] = useState('')
   const [value, setValue] = useState('')
-  const [lists, setLists] = useState<{ tags: Tag[]; types: Named[]; corrs: Named[]; objects: Obj[] }>({ tags: [], types: [], corrs: [], objects: [] })
+  const [cur, setCur] = useState('')
+  const [lists, setLists] = useState<{ tags: Tag[]; types: Named[]; corrs: Named[]; objects: Obj[]; fields: FieldDef[] }>({ tags: [], types: [], corrs: [], objects: [], fields: [] })
   const me = useMe()
   const spaces = writableSpaces(me?.spaces)
   useEffect(() => {
     let on = true
     const load = async () => {
-      const [tags, types, corrs, objects] = await Promise.all([
+      const [tags, types, corrs, objects, fields] = await Promise.all([
         kind === 'tag' ? api.tags().then(r => r.items) : [],
         kind === 'doc_type' ? api.docTypes().then(r => r.items) : [],
         kind === 'correspondent' ? api.correspondents().then(r => r.items) : [],
         kind === 'object' ? api.objects().then(r => r.items.filter(o => o.writable)) : [],
+        kind === 'field' ? api.fields().then(r => r.items) : [],
       ])
-      if (on) setLists({ tags: tags as Tag[], types: types as Named[], corrs: corrs as Named[], objects: objects as Obj[] })
+      // fields by name: a field of that name in each document's space (spaces without it are skipped)
+      const byName = new Map<string, FieldDef>()
+      for (const f of fields as FieldDef[]) if (!byName.has(f.name.toLowerCase())) byName.set(f.name.toLowerCase(), f)
+      if (on) setLists({ tags: tags as Tag[], types: types as Named[], corrs: corrs as Named[], objects: objects as Obj[], fields: [...byName.values()] })
     }
     load().catch(toastError)
     return () => { on = false }
   }, [kind])
   const split = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean)
+  const fld = lists.fields.find(f => f.name === add)
+  const fieldValue = (): unknown => {
+    if (!fld || remove === 'clear') return null
+    if (fld.type === 'boolean') return value === '' ? undefined : value === 'true'
+    if (!value.trim()) return undefined
+    if (fld.type === 'number' || fld.type === 'money') {
+      const n = parseAmount(value)
+      if (n === null || Number.isNaN(n)) return undefined
+      return fld.type === 'money' ? { amount: n, currency: (cur || fld.currency || '').toUpperCase() } : n
+    }
+    return value.trim()
+  }
+  const fv = kind === 'field' ? fieldValue() : undefined
   const action: BatchAction | null = kind === 'tag' ? (split(add).length || split(remove).length ? { type: 'tag', add: split(add), remove: split(remove) } : null)
     : kind === 'doc_type' || kind === 'correspondent' ? { type: kind, value }
     : kind === 'object' ? (value ? { type: 'object', object_id: value } : null)
     : kind === 'move' ? (value ? { type: 'move', space_id: value } : null)
     : kind === 'retention' ? (value ? { type: 'retention', destroy_after: value } : null)
+    : kind === 'field' ? (fld && fv !== undefined ? { type: 'field', field: fld.name, field_value: fv } : null)
     : { type: kind }
   const names = { spaces: Object.fromEntries((me?.spaces ?? []).map(s => [s.id, s.name])), objects: Object.fromEntries(lists.objects.map(o => [o.id, o.name])) }
   const form = (
@@ -107,6 +127,24 @@ function useParams(kind: BatchKind) {
           <option value="" disabled>…</option>
           {spaces.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select></label>}
+      {kind === 'field' && <>
+        <label className="f">{t('btField')}
+          <select className="field" value={add} onChange={e => { setAdd(e.target.value); setValue(''); setCur('') }} autoFocus>
+            <option value="" disabled>…</option>
+            {lists.fields.map(f => <option key={f.id} value={f.name}>{f.name}</option>)}
+          </select></label>
+        {fld && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={remove === 'clear'} onChange={e => setRemove(e.target.checked ? 'clear' : '')} />{t('btFieldClear')}</label>}
+        {fld && remove !== 'clear' && <label className="f">{t('value')}
+          {fld.type === 'select' ? <select className="field" value={value} onChange={e => setValue(e.target.value)}><option value="" disabled>…</option>{fld.options.map(o => <option key={o} value={o}>{o}</option>)}</select>
+            : fld.type === 'boolean' ? <select className="field" value={value} onChange={e => setValue(e.target.value)}><option value="" disabled>…</option><option value="true">{t('cfYes')}</option><option value="false">{t('cfNo')}</option></select>
+              : fld.type === 'date' ? <input className="field" type="date" value={value} onChange={e => setValue(e.target.value)} />
+                : <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                  <input className="field grow" inputMode={fld.type === 'number' || fld.type === 'money' ? 'decimal' : undefined} value={value} onChange={e => setValue(e.target.value)} />
+                  {fld.type === 'money' && <input className="field mono cf-cur" maxLength={3} value={cur || fld.currency || ''} aria-label={t('cfCurrency')} onChange={e => setCur(e.target.value.toUpperCase())} />}
+                </span>}
+        </label>}
+        <span className="small muted">{t('btFieldHint')}</span>
+      </>}
       {kind === 'retention' && <label className="f">{t('btDestroyAfter')}
         <input className="field" type="date" value={value} onChange={e => setValue(e.target.value)} autoFocus />
         <span className="small muted">{t('btRetentionHint')}</span></label>}

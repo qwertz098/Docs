@@ -57,6 +57,7 @@ class Command:
 
 
 REGISTRY: dict[str, Command] = {}
+CURRENT: ContextVar["Context | None"] = ContextVar("docs_command_context", default=None)  # the caller of the running command
 
 
 def command(name: str, summary: str, *, input: type[BaseModel], output: type[BaseModel], method: str, path: str,
@@ -109,6 +110,7 @@ def _run(ctx: Context, name: str, payload: BaseModel | dict) -> BaseModel:
     cmd = REGISTRY[name]
     data = payload if isinstance(payload, cmd.input) else cmd.input.model_validate(payload)
     check(ctx, cmd)
+    CURRENT.set(ctx)
     from . import auth
     auth.require_password_ok(ctx.session, ctx.user_id, cmd.name)  # the forced password change, for REST and MCP alike
     if cmd.kind == "propose" and ctx.via == "mcp":

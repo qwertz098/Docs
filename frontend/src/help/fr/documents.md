@@ -4,6 +4,7 @@
 
 - **Recherche** en haut : mots, sens ou les deux. Si la saisie ressemble à une question, l’IA répond au-dessus des résultats, avec les sources [1], [2].
 - **Filtres** à gauche (téléphone : le bouton « Filtres ») : statut, groupes d’étiquettes, correspondants, types, boîtes. Plusieurs filtres se combinent.
+- **Plus de filtres** (à la fin des filtres) : date du document et date d’ajout du/au, une fourchette de montants dans une devise, des étiquettes qu’un document ne porte pas, *une* au lieu de *toutes* les étiquettes choisies, des conditions sur les champs personnalisés (est, n’est pas, avant/sous, après/au-dessus, contient, vide, rempli) et l’ordre – aussi selon un champ personnalisé. Plusieurs correspondants ou types peuvent être choisis. Les vues enregistrées, l’export et *Sélectionner les N résultats* prennent les mêmes filtres.
 - **Enregistrer comme vue** transforme la recherche et les filtres en une nouvelle tuile. Les tuiles peuvent être réordonnées et masquées (« Modifier les vues »).
 - **Exporter en ZIP** télécharge les originaux de tous les résultats de la recherche, des filtres ou de la vue en cours dans un ZIP avec une liste (CSV). Au-delà de 5 000 documents (`DOCS_EXPORT_MAX`), le fichier contient les premiers et Docs le signale.
 - Les longues listes se chargent par morceaux : **Charger plus** à la fin.
@@ -33,6 +34,7 @@ Chaque document se trouve dans un espace. La page du document l'affiche ; si vou
 Cochez des documents dans la liste (la case dans le coin d’une vignette ; **Maj** coche tout jusqu’à la dernière case cochée, aussi avec Maj+Espace ; Échap annule). Quand tout l’affichage est coché, **Sélectionner les N résultats** prend chaque résultat de la recherche ou du filtre, même ceux pas encore chargés.
 
 - La barre en bas les modifie ensemble : **Étiquettes** (ajouter ou retirer), **Type**, **Correspondant**, **Bien** (seuls les documents de l’espace du bien reçoivent son étiquette), **Déplacer**, **Prolonger la conservation** (seulement plus tard), **Relire**, **Supprimer** (dans la corbeille).
+- **Champ** dans la barre remplit un champ personnalisé sur tous les documents cochés (ou le vide) ; par nom, c’est le champ de ce nom dans l’espace de chaque document, les documents d’un espace sans ce champ sont ignorés.
 - D’abord Docs montre ce qui change : combien de documents changent, lesquels sont déjà ainsi, lesquels sont ignorés et pourquoi (pas le droit, raccourcirait la conservation, …). Puis **Modifier N documents** modifie exactement ceux-là.
 - Chaque modification figure dans l’historique de son document, marquée *lot*. **Annuler** dans le message, ou **Annuler le lot** dans l’historique d’un document, rétablit chaque document du lot qui n’a pas été modifié depuis ; la nouvelle lecture du texte reste. Les grands lots tournent en arrière-plan avec leur avancement.
 - Un lot compte comme une seule décision pour l’apprentissage : étiqueter 40 lettres d’un coup apprend comme une lettre, pas comme 40.

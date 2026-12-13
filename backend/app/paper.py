@@ -39,36 +39,126 @@ def label_text(cfg: dict, asn: int) -> str:
     return f"{cfg['prefix']} {asn:0{int(cfg['digits'])}d}"
 
 
-def location_for(cfg: dict, asn: int) -> str | None:
-    per = int(cfg.get("per_folder") or 0)
-    if not per or not cfg.get("location"):
+# --- number ranges (Paperless-ngx comparison, item 10) ---------------------------------------------------------------
+# The default range is the single range of before (made by migration step 4 from the paper settings, whose prefix and
+# digits it keeps in step with); more ranges belong to a space or a paper box, each with its own prefix and format.
+
+SEPARATORS = (" ", "-", "/", ".", "")
+
+
+def default_range(session) -> m.AsnRange:
+    r = session.scalars(select(m.AsnRange).where(m.AsnRange.builtin == "default")).first()
+    if r is None:
+        cfg = settings_of(session)
+        top = session.scalar(select(func.max(m.Document.asn)).where(m.Document.asn_range_id.is_(None))) or 0
+        r = m.AsnRange(name="Standard", prefix=cfg["prefix"], separator=" ", digits=int(cfg["digits"]), next_number=top + 1, builtin="default")
+        session.add(r)
+        session.flush()
+    return r
+
+
+def all_ranges(session) -> list[m.AsnRange]:
+    default_range(session)
+    return list(session.scalars(select(m.AsnRange).order_by(m.AsnRange.builtin.is_(None), m.AsnRange.name)))
+
+
+def fmt(r: m.AsnRange, n: int) -> str:
+    """The ASN as the label shows it: 'ASN 00012', 'F-00012'."""
+    return f"{r.prefix}{r.separator or ''}{n:0{int(r.digits or 1)}d}"
+
+
+def label_of(session, d: m.Document) -> str | None:
+    if d.asn is None:
         return None
-    n = (asn - 1) // per + 1
-    return cfg["location"].replace("{n}", str(n)).replace("{from}", str((n - 1) * per + 1)).replace("{to}", str(n * per))
+    r = session.get(m.AsnRange, d.asn_range_id) if d.asn_range_id else None
+    return fmt(r, d.asn) if r is not None else f"{d.asn}"
+
+
+def next_in(session, r: m.AsnRange) -> int:
+    """The next number of a range: never one given before (also not the number of a deleted document)."""
+    top = session.scalar(select(func.max(m.Document.asn)).where(m.Document.asn_range_id == r.id)) or 0
+    return max(int(r.next_number or 1), top + 1)
 
 
 def next_asn(session) -> int:
-    return (session.scalar(select(func.max(m.Document.asn))) or 0) + 1
+    return next_in(session, default_range(session))
 
 
-def _pattern(cfg: dict) -> re.Pattern:
-    return re.compile(rf"\b{re.escape(cfg['prefix'])}[\s:#-]*0*(\d{{1,9}})\b", re.IGNORECASE)
+def taken(session, r: m.AsnRange, n: int, doc_id: str | None = None) -> m.Document | None:
+    return session.scalars(select(m.Document).where(m.Document.asn_range_id == r.id, m.Document.asn == n,
+                                                    m.Document.id != (doc_id or ""))).first()
+
+
+def range_for(session, cfg: dict, doc: m.Document, wanted: str | None = None) -> m.AsnRange:
+    """The range a document's ASN comes from: the one asked for (it must not belong to another space), else the range of
+    the document's box and space, of its box, of its space, else the default range."""
+    if wanted:
+        r = session.get(m.AsnRange, wanted)
+        if r is None:
+            raise CommandError("Number range not found.", 404, code="not_found")
+        if r.space_id and r.space_id != doc.space_id:
+            raise CommandError(f"The number range „{r.name}“ belongs to another space.", 409, code="range_other_space")
+        return r
+    box = box_for(cfg, doc)
+    best, score = None, 0
+    for r in session.scalars(select(m.AsnRange).where(m.AsnRange.builtin.is_(None)).order_by(m.AsnRange.created_at, m.AsnRange.name)):
+        if (r.box and r.box != box) or (r.space_id and r.space_id != doc.space_id) or not (r.box or r.space_id):
+            continue
+        sc = (2 if r.box else 0) + (1 if r.space_id else 0)
+        if sc > score:
+            best, score = r, sc
+    return best or default_range(session)
+
+
+def location_for(cfg: dict, asn: int, r: m.AsnRange | None = None) -> str | None:
+    per = int(cfg.get("per_folder") or 0)
+    pattern = (r.location if r is not None and r.location else None) or cfg.get("location")
+    if not per or not pattern:
+        return None
+    if r is not None and not r.location and r.builtin is None:  # another range's folders are its own: "Firma / Ordner 1"
+        pattern = f"{r.name} / {pattern}"
+    n = (asn - 1) // per + 1
+    return pattern.replace("{n}", str(n)).replace("{from}", str((n - 1) * per + 1)).replace("{to}", str(n * per))
+
+
+def _pattern(r: m.AsnRange) -> re.Pattern:
+    """The label on a scan: the prefix, then the number; a prefix of one or two characters only with the full number of
+    digits (an "F 12" in a letter is no label)."""
+    digits = r"0*(\d{1,9})" if len(r.prefix) >= 3 else rf"(\d{{{max(1, int(r.digits or 1))},9}})"
+    return re.compile(rf"\b{re.escape(r.prefix)}[\s:#/.-]*{digits}\b", re.IGNORECASE)
+
+
+def parse_label(session, text: str, space_id: str | None = None) -> tuple[m.AsnRange, int] | None:
+    """A search for one ASN ('ASN 123', 'F-00012'): its range and number."""
+    t = (text or "").strip()
+    for r in sorted(all_ranges(session), key=lambda x: -len(x.prefix)):
+        if space_id is not None and r.space_id and r.space_id != space_id:
+            continue
+        hit = re.fullmatch(rf"{re.escape(r.prefix)}\s*[\s:#/.-]?\s*0*(\d{{1,9}})", t, re.IGNORECASE)
+        if hit:
+            return r, int(hit.group(1))
+    return None
 
 
 def take_asn_from_text(session, doc: m.Document) -> str | None:
-    """A label read on the scan ("ASN 00123") files the document under that number, if it is free."""
+    """A label read on the scan ("ASN 00123", "F-00012") files the document under that number of its range, if free."""
     if doc.asn is not None or not doc.text:
         return None
     cfg = settings_of(session)
-    hit = _pattern(cfg).search(doc.text[:4000])
-    if not hit:
-        return None
-    n = int(hit.group(1))
-    other = session.scalars(select(m.Document).where(m.Document.asn == n, m.Document.id != doc.id)).first()
-    if other is not None:
-        return f"{label_text(cfg, n)} on the page is already used by „{other.title}“; not taken."
-    _set(cfg, doc, n, session)
-    return f"{label_text(cfg, n)} read from the page."
+    head = doc.text[:4000]
+    for r in sorted(all_ranges(session), key=lambda x: -len(x.prefix)):
+        if r.space_id and r.space_id != doc.space_id:
+            continue
+        hit = _pattern(r).search(head)
+        if not hit:
+            continue
+        n = int(hit.group(1))
+        other = taken(session, r, n, doc.id)
+        if other is not None:
+            return f"{fmt(r, n)} on the page is already used by „{other.title}“; not taken."
+        _set(cfg, doc, n, session, r)
+        return f"{fmt(r, n)} read from the page."
+    return None
 
 
 def asn_of_codes(cfg: dict, codes: list[str]) -> int | None:
@@ -128,10 +218,10 @@ def box_for(cfg: dict, doc: m.Document) -> str | None:
     return None
 
 
-def place_for(session, cfg: dict, doc: m.Document, n: int) -> str | None:
-    box = box_for(cfg, doc)
+def place_for(session, cfg: dict, doc: m.Document, n: int, r: m.AsnRange | None = None) -> str | None:
+    box = box_for(cfg, doc) or (r.box if r is not None else None)
     if box is None:
-        return location_for(cfg, n)
+        return location_for(cfg, n, r)
     per = int(cfg.get("per_folder") or 0)
     if not per:
         return box
@@ -142,10 +232,12 @@ def place_for(session, cfg: dict, doc: m.Document, n: int) -> str | None:
     return box if part == 1 else f"{box} / {part}"
 
 
-def _set(cfg: dict, doc: m.Document, n: int, session=None) -> None:
-    doc.asn = n
+def _set(cfg: dict, doc: m.Document, n: int, session, r: m.AsnRange | None = None) -> None:
+    r = r or default_range(session)
+    doc.asn, doc.asn_range_id = n, r.id
+    r.next_number = max(int(r.next_number or 1), n + 1)  # never given again
     if not doc.paper_location:
-        doc.paper_location = place_for(session, cfg, doc, n) if session is not None else location_for(cfg, n)
+        doc.paper_location = place_for(session, cfg, doc, n, r)
     if not doc.destroy_after and int(cfg.get("keep_years") or 0):
         base = doc.doc_date or date.today()
         try:
@@ -180,7 +272,7 @@ def _qr_ops(text: str, x: float, y: float, size: float) -> list[str]:
     return ops + ["f"]
 
 
-def labels_pdf(cfg: dict, start: int, count: int, layout: str, skip: int = 0, with_location: bool = True) -> bytes:
+def labels_pdf(cfg: dict, start: int, count: int, layout: str, skip: int = 0, with_location: bool = True, r: m.AsnRange | None = None) -> bytes:
     lay = LAYOUTS.get(layout) or LAYOUTS["avery-l4731"]
     per_page = lay["cols"] * lay["rows"]
     slots = list(range(skip, skip + count))
@@ -196,13 +288,13 @@ def labels_pdf(cfg: dict, start: int, count: int, layout: str, skip: int = 0, wi
         n = start + idx
         pad = min(w, h) * 0.08
         q = h - 2 * pad
-        text = label_text(cfg, n)
+        text = fmt(r, n) if r is not None else label_text(cfg, n)
         ops = pages[page]
-        ops += _qr_ops(f"{cfg['prefix']}{n:0{int(cfg['digits'])}d}", x + pad, y_top - h + pad, q)
+        ops += _qr_ops(text.replace(" ", ""), x + pad, y_top - h + pad, q)
         tx = x + 2 * pad + q
         room = w - (tx - x) - pad
         size = max(4.0, min(h * 0.42, room / (len(text) * 0.6)))
-        loc = location_for(cfg, n) if with_location and cfg.get("mode", "single") == "single" else None
+        loc = location_for(cfg, n, r) if with_location and cfg.get("mode", "single") == "single" and not (r is not None and r.box) else None
         ty = y_top - h / 2 - size * 0.35 + (size * 0.45 if loc and h > 14 * MM else 0)
         ops.append(f"BT /F1 {size:.1f} Tf {tx:.2f} {ty:.2f} Td ({_esc(text)}) Tj ET")
         if loc and h > 14 * MM:
@@ -251,23 +343,65 @@ class PaperSettings(s.BaseModel):
     fallback: str = s.Field("Sammelkarton", description="Box when no rule fits")
 
 
+class RangeIn(s.BaseModel):
+    id: str | None = s.Field(None, description="Empty: a new range; else the range to change")
+    name: str = s.Field(min_length=1, max_length=80)
+    prefix: str = s.Field(description="1–8 letters or digits, starting with a letter: ASN, F, PRIV")
+    separator: str = s.Field(" ", description="Between prefix and number: ' ', '-', '/', '.' or '' (F-00012)")
+    digits: int = s.Field(5, ge=1, le=9)
+    next_number: int | None = s.Field(None, ge=1, description="The next number; only later than every number given (never reused)")
+    space_id: str | None = s.Field(None, description="The range of this space's documents")
+    box: str | None = s.Field(None, max_length=120, description="The range of the papers of this box (paper settings: box by year, "
+                                                                "type or rules; in single mode the papers of this range go into it)")
+    location: str | None = s.Field(None, max_length=120, description="Place pattern ({n} folder, {from}/{to}); empty: the paper settings'")
+
+
+class RangeOut(s.BaseModel):
+    id: str
+    name: str
+    prefix: str
+    separator: str
+    digits: int
+    next_number: int
+    space_id: str | None = None
+    box: str | None = None
+    location: str | None = None
+    default: bool = False
+    papers: int = s.Field(0, description="Documents with an ASN of this range (also in the trash)")
+    example: str = s.Field(description="The next label, e.g. F-00012")
+
+
+class RangeList(s.BaseModel):
+    items: list[RangeOut]
+
+
 class PaperOut(PaperSettings):
     next_asn: int
     layouts: dict
     papers: int
+    ranges: list[RangeOut] = []
 
 
 class AssignIn(s.BaseModel):
     id: str = s.Field(description="Document id")
-    asn: int | None = s.Field(None, description="Number; empty = the next free one")
+    asn: int | None = s.Field(None, description="Number; empty = the next free one of the range")
+    range_id: str | None = s.Field(None, description="The number range; empty = the document's range (box and space, else the default)")
 
 
-@command("paper.settings", "Paper originals: ASN format, folders, label sheet, next free number", input=s.Empty, output=PaperOut,
+def _range_out(session, r: m.AsnRange) -> RangeOut:
+    papers = session.scalar(select(func.count()).select_from(m.Document).where(m.Document.asn_range_id == r.id)) or 0
+    nxt = next_in(session, r)
+    return RangeOut(id=r.id, name=r.name, prefix=r.prefix, separator=r.separator or "", digits=int(r.digits or 1), next_number=nxt,
+                    space_id=r.space_id, box=r.box, location=r.location, default=r.builtin == "default", papers=papers, example=fmt(r, nxt))
+
+
+@command("paper.settings", "Paper originals: ASN format, folders, label sheet, next free number, number ranges", input=s.Empty, output=PaperOut,
          method="GET", path="/paper")
 def paper_settings(ctx: Context, p: s.Empty) -> PaperOut:
     cfg = settings_of(ctx.session)
     papers = ctx.session.scalar(select(func.count()).select_from(m.Document).where(m.Document.asn.is_not(None), m.Document.deleted_at.is_(None))) or 0
-    return PaperOut(**{k: cfg[k] for k in DEFAULTS}, next_asn=next_asn(ctx.session), layouts={k: v["label"] for k, v in LAYOUTS.items()}, papers=papers)
+    return PaperOut(**{k: cfg[k] for k in DEFAULTS}, next_asn=next_asn(ctx.session), layouts={k: v["label"] for k, v in LAYOUTS.items()}, papers=papers,
+                    ranges=[_range_out(ctx.session, r) for r in all_ranges(ctx.session)])
 
 
 @command("paper.save_settings", "Change the ASN format, folder size, place pattern, label sheet", input=PaperSettings, output=PaperOut,
@@ -281,31 +415,110 @@ def paper_save(ctx: Context, p: PaperSettings) -> PaperOut:
     for r in p.rules:
         if not str(r.get("box", "")).strip() or any(c.get("op") not in OPS for c in r.get("conditions", [])):
             raise CommandError("Every rule needs a box and conditions with a known operator.")
-    if not re.fullmatch(r"[A-Za-z]{1,8}", p.prefix):
-        raise CommandError("prefix: 1–8 letters, e.g. ASN")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,7}", p.prefix):
+        raise CommandError("prefix: 1–8 letters or digits, starting with a letter, e.g. ASN")
     row = ctx.session.get(m.Setting, "paper")
     if row is None:
         ctx.session.add(m.Setting(key="paper", value=p.model_dump()))
     else:
         row.value = p.model_dump()
+    dr = default_range(ctx.session)  # the default range keeps the paper settings' format
+    dr.prefix, dr.digits = p.prefix, p.digits
     ctx.session.flush()
     return paper_settings(ctx, s.Empty())
 
 
-@command("document.assign_asn", "Keep the paper: give the document the next free ASN (or a given one) and its place",
-         input=AssignIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/asn", kind="write")
+@command("paper.ranges", "ASN number ranges: the default range and those of a space or a box, with prefix, format, next number",
+         input=s.Empty, output=RangeList, method="GET", path="/paper/ranges")
+def list_ranges(ctx: Context, p: s.Empty) -> RangeList:
+    from . import auth
+    mine = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id and not auth.is_admin(ctx.session, ctx.user_id) else None
+    return RangeList(items=[_range_out(ctx.session, r) for r in all_ranges(ctx.session) if mine is None or not r.space_id or r.space_id in mine])
+
+
+@command("paper.range_save", "Add an ASN number range (for a space or a box) or change one: name, prefix, separator, digits, next number "
+         "(only later: numbers are never given twice)", input=RangeIn, output=RangeOut, method="POST", path="/paper/ranges", kind="write",
+         shared=True)
+def save_range(ctx: Context, p: RangeIn) -> RangeOut:
+    from . import auth
+    from .auditlog import audit
+    r = ctx.session.get(m.AsnRange, p.id) if p.id else None
+    if p.id and r is None:
+        raise CommandError("Number range not found.", 404, code="not_found")
+    prefix = p.prefix.strip()
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,7}", prefix):
+        raise CommandError("prefix: 1–8 letters or digits, starting with a letter, e.g. F", 400, code="bad_prefix")
+    if p.separator not in SEPARATORS:
+        raise CommandError("separator: ' ', '-', '/', '.' or none", 400, code="bad_separator")
+    clash = ctx.session.scalars(select(m.AsnRange).where(func.lower(m.AsnRange.prefix) == prefix.lower(), m.AsnRange.id != (r.id if r else ""))).first()
+    if clash is not None:
+        raise CommandError(f"The prefix {prefix} belongs to the range „{clash.name}“.", 409, code="prefix_taken")
+    if p.space_id:
+        sp = ctx.session.get(auth.Space, p.space_id)
+        if sp is None or sp.kind in ("inbox", "app"):
+            raise CommandError("A range belongs to a person's or an entity's space.", 400, code="bad_space")
+        if ctx.user_id is not None and not auth.is_admin(ctx.session, ctx.user_id):
+            auth.require(ctx, p.space_id, write=True)
+    is_default = r is not None and r.builtin == "default"
+    if is_default and (p.space_id or (p.box or "").strip()):
+        raise CommandError("The default range takes every document no other range takes; it has no space or box.", 400, code="default_range")
+    if r is None:
+        r = m.AsnRange(builtin=None, next_number=1)
+        ctx.session.add(r)
+    elif r.prefix != prefix and ctx.session.scalars(select(m.Document.id).where(m.Document.asn_range_id == r.id)).first() is not None \
+            and not is_default:
+        raise CommandError("The prefix of a range with labels cannot change (the labels on the paper carry it).", 409, code="range_in_use")
+    current = next_in(ctx.session, r) if r.id else 1
+    if p.next_number is not None and p.next_number < current:
+        raise CommandError(f"The next number can only move later than {current} (numbers are never given twice).", 409, code="number_used",
+                           next_number=current)
+    r.name, r.prefix, r.separator, r.digits = " ".join(p.name.split())[:80], prefix, p.separator, p.digits
+    r.space_id, r.box, r.location = p.space_id or None, (p.box or "").strip() or None, (p.location or "").strip() or None
+    r.next_number = max(current, p.next_number or 0)
+    if is_default:  # the paper settings' prefix and digits follow
+        row = ctx.session.get(m.Setting, "paper")
+        cfg = {**settings_of(ctx.session), "prefix": prefix, "digits": p.digits}
+        if row is None:
+            ctx.session.add(m.Setting(key="paper", value=cfg))
+        else:
+            row.value = cfg
+    ctx.session.flush()
+    audit(ctx.session, ctx.actor, "asn_range_save", None, {"range": r.id, "name": r.name, "prefix": prefix, "next": r.next_number})
+    return _range_out(ctx.session, r)
+
+
+@command("paper.range_delete", "Delete an ASN number range nobody used (the default range stays)", input=s.IdIn, output=s.Ok,
+         method="DELETE", path="/paper/ranges/{id}", kind="propose", shared=True)
+def delete_range(ctx: Context, p: s.IdIn) -> s.Ok:
+    from .auditlog import audit
+    r = ctx.session.get(m.AsnRange, p.id)
+    if r is None:
+        raise CommandError("Number range not found.", 404, code="not_found")
+    if r.builtin == "default":
+        raise CommandError("The default range stays.", 409, code="default_range")
+    if ctx.session.scalars(select(m.Document.id).where(m.Document.asn_range_id == r.id)).first() is not None:
+        raise CommandError("Documents carry numbers of this range; it stays (its numbers are never given again).", 409, code="range_in_use")
+    ctx.session.delete(r)
+    audit(ctx.session, ctx.actor, "asn_range_delete", None, {"range": r.id, "name": r.name})
+    return s.Ok()
+
+
+@command("document.assign_asn", "Keep the paper: give the document the next free ASN of its number range (or a given number or range) "
+         "and its place", input=AssignIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/asn", kind="write")
 def assign_asn(ctx: Context, p: AssignIn) -> s.DocumentDetail:
     from .documents import _doc, detail
     from .auditlog import audit
     d = _doc(ctx, p.id)
     cfg = settings_of(ctx.session)
-    n = p.asn or next_asn(ctx.session)
-    other = ctx.session.scalars(select(m.Document).where(m.Document.asn == n, m.Document.id != d.id)).first()
+    keep = d.asn_range_id if d.asn is not None and not p.range_id else None
+    r = range_for(ctx.session, cfg, d, p.range_id or keep)
+    n = p.asn or (d.asn if d.asn is not None and d.asn_range_id == r.id else next_in(ctx.session, r))
+    other = taken(ctx.session, r, n, d.id)
     if other is not None:
-        raise CommandError(f"{label_text(cfg, n)} is already used by „{other.title}“.", 409)
-    d.paper_location = None if d.asn != n else d.paper_location
-    _set(cfg, d, n, ctx.session)
-    audit(ctx.session, ctx.actor, "asn", d.id, {"asn": n, "place": d.paper_location})
+        raise CommandError(f"{fmt(r, n)} is already used by „{other.title}“.", 409, code="asn_taken")
+    d.paper_location = None if (d.asn, d.asn_range_id) != (n, r.id) else d.paper_location
+    _set(cfg, d, n, ctx.session, r)
+    audit(ctx.session, ctx.actor, "asn", d.id, {"asn": n, "range": r.id, "label": fmt(r, n), "place": d.paper_location})
     return detail(d)
 
 
@@ -314,19 +527,28 @@ class Box(s.BaseModel):
     papers: int
     first_asn: int
     last_asn: int
+    range_id: str | None = s.Field(None, description="The number range of these papers")
+    first_label: str | None = s.Field(None, description="e.g. F-00001")
+    last_label: str | None = None
 
 
 class BoxList(s.BaseModel):
     items: list[Box]
 
 
-@command("paper.boxes", "Boxes and folders with the number of papers and their ASN range", input=s.Empty, output=BoxList,
-         method="GET", path="/paper/boxes")
+@command("paper.boxes", "Boxes and folders with the number of papers and their ASN range (one entry per box and number range)",
+         input=s.Empty, output=BoxList, method="GET", path="/paper/boxes")
 def boxes(ctx: Context, p: s.Empty) -> BoxList:
     from . import auth
-    q = select(m.Document.paper_location, func.count(), func.min(m.Document.asn), func.max(m.Document.asn)).where(
+    q = select(m.Document.paper_location, m.Document.asn_range_id, func.count(), func.min(m.Document.asn), func.max(m.Document.asn)).where(
         m.Document.asn.is_not(None), m.Document.deleted_at.is_(None))
     if ctx.user_id:
         q = q.where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]))
-    rows = ctx.session.execute(q.group_by(m.Document.paper_location)).all()
-    return BoxList(items=sorted((Box(place=r[0] or "—", papers=r[1], first_asn=r[2], last_asn=r[3]) for r in rows), key=lambda b: b.place))
+    rows = ctx.session.execute(q.group_by(m.Document.paper_location, m.Document.asn_range_id)).all()
+    ranges = {r.id: r for r in all_ranges(ctx.session)}
+    out = []
+    for place, rid, n, lo, hi in rows:
+        r = ranges.get(rid) if rid else None
+        out.append(Box(place=place or "—", papers=n, first_asn=lo, last_asn=hi, range_id=rid, first_label=fmt(r, lo) if r and lo is not None else str(lo),
+                       last_label=fmt(r, hi) if r and hi is not None else str(hi)))
+    return BoxList(items=sorted(out, key=lambda b: (b.place, b.first_label or "")))

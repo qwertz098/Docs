@@ -6,4 +6,5 @@ El papel que conservas recibe un **número de serie de archivo (ASN)** y se guar
 - **Cajas:** una caja (como en fileee), por año, por tipo o con reglas propias (por ejemplo etiqueta Coche → caja Coche).
 - **Etiquetas** en PDF para las hojas habituales, una **fecha de destrucción** con recordatorio. La fecha de destrucción siempre se puede retrasar; adelantarla o quitarla es una corrección con un motivo (queda en el historial), que un agente de IA solo puede proponer.
 - **Hoja separadora** para escaneos por lotes de un escáner central: se imprime en [Clasificación › Papel](/settings/filing), ver [Escanear](/help/scan).
+- **Series de números:** además de la serie predeterminada, una serie por espacio o por caja con su propio prefijo y formato – `F-00012` para la empresa, `PRIV 0007` en casa. Cada serie cuenta por sí misma; un número nunca se da dos veces, tampoco después de eliminar un documento. Las etiquetas y *Conservar el papel* usan la serie del documento; la hoja de etiquetas imprime la serie elegida.
 - Ajustes: [Clasificación › Papel](/settings/filing).

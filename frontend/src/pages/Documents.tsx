@@ -13,6 +13,8 @@ import { SendMailDialog } from '../components/SendMail'
 import type { BatchKind } from '../lib/batch'
 import { DocTile } from '../components/DocTile'
 import { MergeDialog } from '../components/Pages'
+import { MoreFilters } from '../components/MoreFilters'
+import { moreChips, moreQuery } from '../lib/filters'
 import { NONE, addShown, batchTarget, isSelected, keepShown, offerMatches, selectMatches, selectShown, selectedCount, toggle, type Selection } from '../lib/selection'
 import { TargetSpacePicker } from '../components/SpacePicker'
 import { useMe } from '../lib/session'
@@ -124,8 +126,13 @@ export function DocumentsPage() {
   const nav = useNavigate()
   const [mail, setMail] = useState<string[] | null>(null)
   const [exporting, runExport] = useBusy()
-  const corr = params.get('correspondent') ?? '', q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
-  const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', type = params.get('doc_type') ?? '', all = params.get('all') === '1'
+  const q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
+  const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', all = params.get('all') === '1'
+  // correspondents and types: several may be chosen (any of them)
+  const corrList = params.getAll('correspondent'), typeList = params.getAll('doc_type')
+  const corr = corrList.join(', '), type = typeList.join(',')
+  const extra = moreQuery(params)
+  const extraOn = ['from', 'to', 'added_from', 'added_to', 'amin', 'amax', 'not', 'ff', 'sort', 'tagmode'].some(k => params.has(k))
   const space = params.get('space') ?? '', dups = params.get('dups') === '1', partial = params.get('incomplete') === '1'
   const mySpaces = (useMe()?.spaces ?? []).filter(s => s.kind !== 'inbox')
   const facets = useLoad(async () => {
@@ -135,14 +142,18 @@ export function DocumentsPage() {
   }, [], ['tags', 'views', 'counts'])
   const { tags = [], corrs = [], types = [], views = [], boxes = [] } = facets.data ?? {}
   const view = viewId ? views.find(v => v.id === viewId) ?? null : null
-  const home = !q && !viewId && !all && !corr && !status && !trash && !place && !type && !space && !dups && !partial && chosen.length === 0
+  const home = !q && !viewId && !all && !corr && !status && !trash && !place && !type && !space && !dups && !partial && chosen.length === 0 && !extraOn
   usePageTitle(view ? viewName(view) : q ? t('quoted', q) : t('documents'))
   const update = (fn: (p: URLSearchParams) => void) => { const p = new URLSearchParams(params); fn(p); p.delete('all'); if (![...p.keys()].length) p.set('all', '1'); setParams(p) }
   const setOne = (k: string, v: string) => update(p => { if (p.get(k) === v || !v) p.delete(k); else p.set(k, v); p.delete('view') })
-  const toggleTag = (name: string) => update(p => { const list = p.getAll('tag'); const next = list.includes(name) ? list.filter(n => n !== name) : [...list, name]; p.delete('tag'); next.forEach(n => p.append('tag', n)); p.delete('view') })
+  const toggleIn = (k: string, name: string) => update(p => { const list = p.getAll(k); const next = list.includes(name) ? list.filter(n => n !== name) : [...list, name]; p.delete(k); next.forEach(n => p.append(k, n)); p.delete('view') })
+  const toggleTag = (name: string) => toggleIn('tag', name)
   useEffect(() => setAskAnyway(false), [q])
-  const query = (): Record<string, unknown> => view ? { ...view.query } : { q, mode, status, trash, tags: chosen, correspondent: corr || undefined, doc_type: type || undefined, place: place || undefined, space_id: space || undefined, duplicates: dups || undefined, incomplete: partial || undefined }
-  const key = [home, q, mode, status, trash, corr, place, type, space, dups, partial, chosen.join('|'), viewId, view?.id].join('¦')
+  const query = (): Record<string, unknown> => view ? { ...view.query } : {
+    q, mode, status, trash, ...(params.get('tagmode') === 'any' ? { tags_any: chosen } : { tags: chosen }), correspondents: corrList, doc_types: typeList,
+    place: place || undefined, space_id: space || undefined, duplicates: dups || undefined, incomplete: partial || undefined, ...extra,
+  }
+  const key = [home, params.toString(), view?.id].join('¦')
   const load = async (offset = 0) => {
     const r = await api.list({ ...query(), limit: PAGE, offset })
     setRes(prev => (offset && prev ? { total: r.total, items: [...prev.items, ...r.items.filter(x => !prev.items.some(y => y.id === x.id))] } : r))
@@ -189,8 +200,9 @@ export function DocumentsPage() {
     ...(view ? [[viewName(view), () => update(p => p.delete('view'))] as [string, () => void]] : []),
     ...(status ? [[status === 'inbox' ? t('inbox') : t('filed'), () => setOne('status', '')] as [string, () => void]] : []),
     ...chosen.map(n => [tagLabel(tags.find(x => x.name === n) ?? ({ name: n, kind: 'label' } as Tag)), () => toggleTag(n)] as [string, () => void]),
-    ...(corr ? [[corr, () => setOne('correspondent', '')] as [string, () => void]] : []),
-    ...(type ? [[typeName(type, types.find(x => x.code === type)?.name), () => setOne('doc_type', '')] as [string, () => void]] : []),
+    ...corrList.map(c => [c, () => toggleIn('correspondent', c)] as [string, () => void]),
+    ...typeList.map(c => [typeName(c, types.find(x => x.code === c)?.name), () => toggleIn('doc_type', c)] as [string, () => void]),
+    ...moreChips(params, update),
     ...(place ? [[`📦 ${place}`, () => setOne('place', '')] as [string, () => void]] : []),
     ...(space ? [[mySpaces.find(s => s.id === space)?.name ?? t('spaces'), () => setOne('space', '')] as [string, () => void]] : []),
     ...(trash ? [[t('trash'), () => setOne('trash', '')] as [string, () => void]] : []),
@@ -211,10 +223,11 @@ export function DocumentsPage() {
       {groups.filter(([g]) => g !== t('statusGroup')).map(([g, list]) => (
         <Facet key={g} title={g} items={list.map(x => ({ key: x.id, label: tagLabel(x), count: x.count, color: x.color, on: chosen.includes(x.name), toggle: () => toggleTag(x.name) }))} />
       ))}
-      <Facet title={t('correspondent')} open={false} items={corrs.map(c => ({ key: c.id, label: c.name, count: c.count, on: corr === c.name, toggle: () => setOne('correspondent', c.name) }))} />
-      <Facet title={t('type')} open={false} items={types.map(c => ({ key: c.id, label: typeName(c.code, c.name), count: c.count, on: type === c.code, toggle: () => setOne('doc_type', c.code ?? '') }))} />
+      <Facet title={t('correspondent')} open={false} items={corrs.map(c => ({ key: c.id, label: c.name, count: c.count, on: corrList.includes(c.name), toggle: () => toggleIn('correspondent', c.name) }))} />
+      <Facet title={t('type')} open={false} items={types.map(c => ({ key: c.id, label: typeName(c.code, c.name), count: c.count, on: typeList.includes(c.code ?? ''), toggle: () => toggleIn('doc_type', c.code ?? '') }))} />
       {mySpaces.length > 1 && <Facet title={t('spaces')} open={false} items={mySpaces.map(s => ({ key: s.id, label: s.name, on: space === s.id, toggle: () => setOne('space', s.id) }))} />}
-      {boxes.length > 0 && <Facet title={t('boxMode')} open={false} items={boxes.map(b => ({ key: b.place, label: `📦 ${b.place}`, count: b.papers, on: place === b.place, toggle: () => setOne('place', b.place) }))} />}
+      {boxes.length > 0 && <Facet title={t('boxMode')} open={false} items={[...new Map(boxes.map(b => [b.place, b])).values()].map(b => ({ key: b.place, label: `📦 ${b.place}`, count: boxes.filter(x => x.place === b.place).reduce((n, x) => n + x.papers, 0), on: place === b.place, toggle: () => setOne('place', b.place) }))} />}
+      <MoreFilters params={params} update={fn => update(p => { fn(p); p.delete('view') })} tags={tags} />
       <Link className="small" to="/settings/filing">{t('editInSettings')}</Link>
     </>
   )
