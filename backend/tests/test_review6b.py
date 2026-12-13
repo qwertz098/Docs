@@ -479,3 +479,81 @@ def test_2d_html_mail_bodies_are_turned_into_text_in_linear_time():
     assert mailtext.html_to_text("<td>" * 160_000) == ""
     assert mailtext.html_to_text("<table><tr><td>a</td><td>b</td></tr>\n<tr> <td> c </td></tr></table>") == "a\tb\n\nc"  # as before
     assert time.perf_counter() - t < 1
+
+
+# --- 2: without a sandbox, files are read in a child process with limits ------------------------------------------------
+
+def _limited(monkeypatch, method: str = "forkserver", **env: str) -> None:
+    from app import sandbox_server
+    monkeypatch.delenv("DOCS_SANDBOX_URL", raising=False)
+    monkeypatch.setenv("DOCS_READ_LIMITS", "1")
+    monkeypatch.setattr(sandbox_server, "START_METHOD", method)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+
+
+def test_2_without_a_sandbox_documents_are_read_in_a_limited_child(client, monkeypatch):
+    from app import reading, sandbox, sandbox_server
+    from conftest import pdf_with_text
+    from test_core import API, upload
+    _limited(monkeypatch)
+    assert sandbox.limited() and not sandbox.direct()
+    seen = []
+    real = sandbox_server.run_isolated
+    monkeypatch.setattr(sandbox_server, "run_isolated", lambda op, *a, **k: seen.append(op) or real(op, *a, **k))
+    d = upload(client, "brief.pdf", pdf_with_text("Stadtwerke Rechnung 4711\nGesamtbetrag 88,20 EUR"))
+    full = client.get(f"{API}/documents/{d['id']}").json()
+    assert "Rechnung 4711" in full["text"] and {"read", "codes", "thumbnail"} <= set(seen)
+    assert client.get(f"{API}/documents/{d['id']}/page/1").status_code == 200 and "page" in seen
+    # an image: the child asks Docs for text recognition, with the engine and readers chosen here (not seen by the
+    # fork server's child), and the time that takes does not count against the time limit
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 20), "white").save(buf, format="PNG")
+    monkeypatch.setattr(reading, "engine", lambda: "tesseract")
+    monkeypatch.setattr(reading, "recognize_tesseract", lambda image, langs=None: time.sleep(2) or "Erkannt im Docs-Prozess")
+    monkeypatch.setenv("DOCS_SANDBOX_TIMEOUT_S", "1")
+    r = sandbox.read(buf.getvalue(), "scan.png", "image/png")
+    assert r["text"] == "Erkannt im Docs-Prozess" and r["source"] == "ocr", r
+
+
+def test_2_a_reader_that_reaches_a_limit_ends_alone_and_the_file_gets_a_note(monkeypatch):
+    from app import reading, sandbox
+    _limited(monkeypatch, "fork", DOCS_SANDBOX_MEM_MB=str(512), DOCS_SANDBOX_TIMEOUT_S="2", DOCS_SANDBOX_CPU_S="1")
+    vm = next(int(x.split()[1]) // 1024 for x in open("/proc/self/status") if x.startswith("VmSize:"))
+    monkeypatch.setenv("DOCS_SANDBOX_MEM_MB", str(vm + 512))  # the forked child starts with this process's address space
+    monkeypatch.setattr(reading, "read", lambda *a, **k: bytearray(4 << 30))
+    r = sandbox.read(b"x", "big.txt", "text/plain")
+    assert r["text"] == "" and "memory limit" in r["notes"][0] and "within the reader's limits" in r["notes"][0]
+    monkeypatch.setattr(reading, "read", lambda *a, **k: time.sleep(30))
+    t = time.perf_counter()
+    r = sandbox.read(b"x", "slow.txt", "text/plain")
+    assert time.perf_counter() - t < 10 and "time limit" in r["notes"][0]
+
+    def spin(*a, **k):
+        while True:
+            pass
+    monkeypatch.setattr(reading, "read", spin)
+    monkeypatch.setenv("DOCS_SANDBOX_TIMEOUT_S", "20")
+    r = sandbox.read(b"x", "spin.txt", "text/plain")
+    assert "signal" in r["notes"][0]  # SIGXCPU after one second of CPU time
+
+
+def test_2_a_forked_reader_starts_with_a_free_pdfium_lock(monkeypatch):
+    from app import reading, sandbox
+    from conftest import pdf_with_text
+    _limited(monkeypatch, "fork", DOCS_SANDBOX_TIMEOUT_S="10")
+    with reading._PDFIUM:  # another thread renders in Docs right now
+        assert sandbox.thumbnail(pdf_with_text("Brief"), "application/pdf")
+
+
+def test_2_off_and_on_windows_files_are_read_in_the_process(monkeypatch):
+    from app import sandbox
+    monkeypatch.delenv("DOCS_SANDBOX_URL", raising=False)
+    monkeypatch.setenv("DOCS_READ_LIMITS", "0")
+    assert sandbox.direct()
+    monkeypatch.setenv("DOCS_READ_LIMITS", "1")
+    monkeypatch.setattr(sandbox.os, "name", "nt")
+    assert sandbox.direct()

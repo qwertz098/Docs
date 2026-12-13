@@ -22,20 +22,28 @@ Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
 - prints:    the text layer of each page and picture fingerprints of pages without one (incomplete scans, for documents
              read before these existed; no text recognition)
 Pages turned for display come as `rot` ("1:90,3:180").
+
+`run_isolated` is also what Docs itself uses without a sandbox (sandbox.py, DOCS_READ_LIMITS): the same child process
+with the same limits, started from a fork server in the Docs process; text recognition is then asked back from Docs
+(`ask`), so the engines set up there (Settings › AI, the agent, Tesseract) are used and their time does not count.
 """
 import base64
 import multiprocessing as mp
 import os
-import resource
+import threading
+import time
 import traceback
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
 OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr", "einvoice", "msg_parts", "unlock", "codes", "assemble",
        "prints")  # every op `work` knows (test_review6b compares them)
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
-PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading", "app.pages"]
+# Loaded once by the fork server, so a child costs milliseconds: the main module (else every child imports it again), the
+# readers and the libraries they render and parse with
+PRELOAD = ["__main__", "app.sandbox_server", "app.filecheck", "app.reading", "app.pages", "app.mailtext", "app.officetext", "app.einvoice",
+           "app.qrbill", "PIL.Image", "pypdf", "pypdfium2", "zxingcpp"]
 
 
 def _env(name: str, default: str) -> str:
@@ -43,12 +51,16 @@ def _env(name: str, default: str) -> str:
 
 
 def _limits(mem_mb: int, cpu_s: float) -> None:
+    import resource  # POSIX only (Docs on Windows reads in its own process, sandbox.limited)
     mem = mem_mb * 1024 * 1024
-    resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
     cpu = max(1, int(cpu_s))
-    resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))
+    for what, value in ((resource.RLIMIT_AS, (mem, mem)), (resource.RLIMIT_CPU, (cpu, cpu + 1)), (resource.RLIMIT_CORE, (0, 0)),
+                        (resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))):
+        try:
+            resource.setrlimit(what, value)
+        except (ValueError, OSError):  # macOS has no address-space limit: CPU time and the wall clock still hold
+            if what != resource.RLIMIT_AS:
+                raise
 
 
 def _turns(rot: str) -> dict[str, int]:
@@ -124,8 +136,14 @@ def page_png(data: bytes, content_type: str, n: int, angle: int = 0) -> tuple[by
     return reading.image_png(data, angle), 1
 
 
-def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="", rot="", secret="") -> None:
+def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="", rot="", secret="", engine=None) -> None:
     try:
+        from . import reading
+        # A forked child may have copied the PDFium lock while another thread of the parent held it; this process is
+        # alone with its own PDFium, so it starts with a free lock (a fork server's children have one anyway).
+        reading._PDFIUM = threading.Lock()
+        if engine is not None:  # text recognition is asked back from Docs (run_isolated `ask`)
+            reading.ask_parent(engine, lambda req: (conn.send({"ask": req}), conn.recv())[1])
         _limits(mem_mb, cpu_s)
         conn.send({"ok": True, "result": work(op, data, filename, content_type, n, w, opt, rot, secret)})
     except MemoryError:
@@ -136,25 +154,59 @@ def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="", 
         conn.close()
 
 
-def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "", rot: str = "",
-                 secret: str = "") -> dict:
-    timeout = float(_env("DOCS_SANDBOX_TIMEOUT_S", "180"))
+_preloaded = False
+_preload_lock = threading.Lock()
+
+
+def _context() -> Any:
+    """The multiprocessing context for readers; a fork server preloads the reading modules once (first use)."""
+    global _preloaded
     ctx: Any = mp.get_context(START_METHOD)  # a concrete context (fork/forkserver/spawn) has Process
-    parent, child = ctx.Pipe(duplex=False)
+    if START_METHOD == "forkserver" and not _preloaded:
+        with _preload_lock:
+            if not _preloaded:
+                ctx.set_forkserver_preload(PRELOAD)
+                _preloaded = True
+    return ctx
+
+
+def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "", rot: str = "",
+                 secret: str = "", ask: Callable[[dict], dict] | None = None, engine: str | None = None) -> dict:
+    """`op` in a child process with the limits DOCS_SANDBOX_MEM_MB, DOCS_SANDBOX_CPU_S and DOCS_SANDBOX_TIMEOUT_S:
+    {"ok": True, "result"} or {"ok": False, "error"}. With `ask` (and `engine`, the text recognition engine) the child
+    asks the caller for text recognition; the time that takes does not count against the time limit."""
+    timeout = float(_env("DOCS_SANDBOX_TIMEOUT_S", "180"))
+    ctx = _context()
+    parent, child = ctx.Pipe(duplex=ask is not None)
     proc = ctx.Process(target=_child, args=(child, op, data, filename, content_type, n, w, int(_env("DOCS_SANDBOX_MEM_MB", "1536")),
-                                            float(_env("DOCS_SANDBOX_CPU_S", "120")), opt, rot, secret), daemon=True)
+                                            float(_env("DOCS_SANDBOX_CPU_S", "120")), opt, rot, secret,
+                                            engine if ask is not None else None), daemon=True)
     proc.start()
     child.close()
+    deadline = time.monotonic() + timeout
     try:
-        if parent.poll(timeout):
+        while True:
+            if not parent.poll(max(0.0, deadline - time.monotonic())):
+                proc.kill()
+                proc.join(5)
+                return {"ok": False, "error": f"time limit ({timeout:.0f} s)"}
             try:
-                return parent.recv()
+                msg = parent.recv()
             except EOFError:
-                pass
-        else:
-            proc.kill()
-            proc.join(5)
-            return {"ok": False, "error": f"time limit ({timeout:.0f} s)"}
+                break
+            if ask is not None and isinstance(msg, dict) and "ask" in msg:
+                started = time.monotonic()
+                try:
+                    answer = ask(msg["ask"])
+                except Exception as exc:  # noqa: BLE001  the child gets the error as an answer
+                    answer = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+                deadline += time.monotonic() - started
+                try:
+                    parent.send(answer)
+                except OSError:  # the child is gone; its exit code says why
+                    break
+                continue
+            return msg
     finally:
         parent.close()
     proc.join(5)
@@ -203,7 +255,7 @@ def main() -> None:
         raise SystemExit("Set DOCS_SANDBOX_TOKEN (at least 16 characters, the same in Docs and the sandbox).")
     if os.environ.get("DOCS_DATABASE_URL"):
         print("Warning: DOCS_DATABASE_URL is set in the sandbox; it is not used and should be removed.", flush=True)
-    mp.get_context("forkserver").set_forkserver_preload(PRELOAD)
+    _context()
     uvicorn.run(app, host="0.0.0.0", port=int(_env("DOCS_SANDBOX_PORT", "8090")), workers=1, access_log=False)
 
 

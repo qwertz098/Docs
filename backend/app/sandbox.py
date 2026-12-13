@@ -2,9 +2,15 @@
 from outside: upload, scan, share, IMAP, folders and WebDAV, mail-in, intake port, bank files. All of them go through
 filing.add_document, which calls this module.
 
-Without DOCS_SANDBOX_URL Docs checks and reads itself. With it, nothing the sandbox does not answer (unreachable,
-time or memory limit) is done in Docs instead: the check becomes "suspicious" (quarantine), reading gives no text and
-a note the person sees.
+With DOCS_SANDBOX_URL nothing the sandbox does not answer (unreachable, time or memory limit) is done in Docs instead:
+the check becomes "suspicious" (quarantine), reading gives no text and a note the person sees.
+
+Without it Docs checks files itself and reads them in a child process with the sandbox's limits (DOCS_READ_LIMITS, on by
+default; fable review 6b, 2): memory DOCS_SANDBOX_MEM_MB (1536), CPU time DOCS_SANDBOX_CPU_S (120 s) and wall-clock time
+DOCS_SANDBOX_TIMEOUT_S (180 s, the time text recognition takes in Docs not counted). A file that reaches a limit is
+stored without text, with a note, as with the sandbox. The children come from a fork server that has the reading modules
+loaded, so each costs some milliseconds. On Windows (no such limits) and with DOCS_READ_LIMITS=0 Docs reads in its own
+process.
 """
 import base64
 import json
@@ -23,6 +29,31 @@ def enabled() -> bool:
     return bool(url())
 
 
+def limited() -> bool:
+    """No sandbox: files are read in a child process with limits (DOCS_READ_LIMITS, default on where the system has
+    them: Linux and macOS – macOS without the memory limit –, not Windows)."""
+    if enabled() or os.name != "posix":
+        return False
+    return os.environ.get("DOCS_READ_LIMITS", "1").strip().lower() not in ("0", "off", "false", "no")
+
+
+def direct() -> bool:
+    """Read in the Docs process itself (no sandbox, no limits)."""
+    return not enabled() and not limited()
+
+
+def could_not(verb: str, done: str, exc: object) -> str:
+    """The note when a file could not be read: "The sandbox could not read the file (…)." or, reading in a child
+    process, "The file could not be read within the reader's limits (…)"."""
+    if enabled():
+        return f"The sandbox could not {verb} the file ({exc})."
+    return f"The file could not be {done} within the reader's limits ({exc})."
+
+
+def _tag() -> str:
+    return "sandbox" if enabled() else "reader"
+
+
 class SandboxUnavailable(Exception):
     pass
 
@@ -32,7 +63,21 @@ class SandboxDown(ValueError):
     of answers and logs where a password was sent along."""
 
 
+def _local(op: str, data: bytes, filename: str, content_type: str | None, secret: str | None = None, n: int = 1, w: int = 1200,
+           opt: str = "", rot: str = "") -> dict:
+    """`op` in a reader child process with limits (no sandbox); errors as from the sandbox (SandboxUnavailable)."""
+    from . import reading, sandbox_server
+    ocr = op == "read"  # only reading recognises text: asked back from here, with the engine chosen here
+    out = sandbox_server.run_isolated(op, data, filename or "", content_type or "", int(n), int(w), str(opt), str(rot), secret or "",
+                                      ask=reading.answer_child if ocr else None, engine=reading.engine() if ocr else None)
+    if out.get("ok"):
+        return out["result"]
+    raise SandboxUnavailable(out.get("error") or "unknown error")
+
+
 def _call(op: str, data: bytes, filename: str, content_type: str | None, secret: str | None = None, **params) -> dict:
+    if not enabled():
+        return _local(op, data, filename, content_type, secret, **params)
     headers = {"Content-Type": "application/octet-stream"}
     if os.environ.get("DOCS_SANDBOX_TOKEN"):
         headers["X-Sandbox-Token"] = os.environ["DOCS_SANDBOX_TOKEN"]
@@ -79,17 +124,17 @@ def _rot(rotation: dict | None) -> str:
 def read(data: bytes, filename: str, content_type: str, lang: str | None = None, rotation: dict | None = None) -> dict:
     """`lang`: the language to expect for text recognition (reading.languages); `rotation`: pages turned by a person."""
     from . import reading
-    if not enabled():
+    if direct():
         return reading.read(data, filename, content_type, lang, rotation)
     try:
         return _call("read", data, filename, content_type, opt=lang or "", rot=_rot(rotation))
     except SandboxUnavailable as exc:
-        return {"text": "", "source": "none", "pages": None, "notes": [f"The sandbox could not read the file ({exc})."]}
+        return {"text": "", "source": "none", "pages": None, "notes": [could_not("read", "read", exc)]}
 
 
 def thumbnail(data: bytes, content_type: str, angle: int = 0) -> bytes | None:
     from . import reading
-    if not enabled():
+    if direct():
         return reading.thumbnail(data, content_type, angle=angle)
     try:
         b = _call("thumbnail", data, "", content_type, rot=f"1:{angle}" if angle else "").get("webp")
@@ -100,24 +145,24 @@ def thumbnail(data: bytes, content_type: str, angle: int = 0) -> bytes | None:
 
 def page(data: bytes, content_type: str, n: int, w: int, angle: int = 0) -> bytes:
     from . import reading
-    if not enabled():
+    if direct():
         return reading.page_webp(data, content_type, n, w, angle)
     try:
         return base64.b64decode(_call("page", data, "", content_type, n=n, w=w, rot=f"{n}:{angle}" if angle else "")["webp"])
     except SandboxUnavailable as exc:
-        raise ValueError(f"sandbox: {exc}") from exc
+        raise ValueError(f"{_tag()}: {exc}") from exc
 
 
 def page_png(data: bytes, content_type: str, n: int, angle: int = 0) -> tuple[bytes, int]:
     """One page as PNG (turned by `angle`) and the page count; in the sandbox when one is set up. ValueError: no such
     page / not readable."""
     from .sandbox_server import page_png as local
-    if not enabled():
+    if direct():
         return local(data, content_type, n, angle)
     try:
         out = _call("page_png", data, "", content_type, n=n, rot=f"{n}:{angle}" if angle else "")
     except SandboxUnavailable as exc:
-        raise ValueError(f"sandbox: {exc}") from exc
+        raise ValueError(f"{_tag()}: {exc}") from exc
     return base64.b64decode(out["png"]), int(out["pages"])
 
 
@@ -126,34 +171,34 @@ def bank_file(data: bytes, filename: str) -> dict | None:
     summary and entries (bankfiles.read), in the sandbox when one is set up (the file came from outside). None: not a
     bank file. ValueError: it looked like one but could not be read."""
     from . import bankfiles
-    if not enabled():
+    if direct():
         return bankfiles.read(data, filename)
     try:
         return _call("bankfile", data, filename, "")["file"]
     except SandboxUnavailable as exc:
         if "ValueError" in str(exc) or "KeyError" in str(exc):
             raise ValueError(str(exc).split(": ", 1)[-1]) from exc
-        raise ValueError(f"the sandbox could not read the file ({exc})") from exc
+        raise ValueError(could_not("read", "read", exc).rstrip(".")) from exc
 
 
 def payment_qr(data: bytes, content_type: str) -> list[dict]:
     """Payment QR codes (Swiss QR-bill, GiroCode) on the pages of a document. ImportError: no QR reader installed."""
     from . import qrbill
-    if not enabled():
+    if direct():
         return qrbill.read_document(data, content_type)
     try:
         return _call("payment_qr", data, "", content_type)["codes"]
     except SandboxUnavailable as exc:
         if "ImportError" in str(exc) or "ModuleNotFoundError" in str(exc):
             raise ImportError(str(exc)) from exc
-        raise ValueError(f"sandbox: {exc}") from exc
+        raise ValueError(f"{_tag()}: {exc}") from exc
 
 
 def einvoice(data: bytes, filename: str) -> dict:
     """{result} of an electronic invoice, or {error: {code, detail}} (einvoice.py), in the sandbox when one is set up.
     SandboxUnavailable when the sandbox does not answer (the caller fails closed)."""
     from . import einvoice as reader
-    if not enabled():
+    if direct():
         try:
             return {"result": reader.read_result(data, filename)}
         except reader.EInvoiceError as exc:
@@ -165,12 +210,12 @@ def msg_parts(data: bytes, limit: int) -> dict:
     """The attachments of an Outlook message (mailtext.msg_parts), in the sandbox when one is set up. ValueError: no
     Outlook message, or the sandbox could not read it."""
     from . import mailtext
-    if not enabled():
+    if direct():
         return mailtext.msg_parts(data, limit)
     try:
         return _call("msg_parts", data, "", "application/vnd.ms-outlook", opt=str(limit))
     except SandboxUnavailable as exc:
-        raise ValueError(f"sandbox: {exc}") from exc
+        raise ValueError(f"{_tag()}: {exc}") from exc
 
 
 class WrongPassword(Exception):
@@ -182,7 +227,7 @@ def unlock_pdf(data: bytes, password: str) -> tuple[bytes, bool]:
     and whether the PDF allows taking its pages out. WrongPassword: the password does not open it. SandboxDown: the
     sandbox did not answer (says nothing about the password). ValueError: no such PDF, or it cannot be opened."""
     from . import reading
-    if not enabled():
+    if direct():
         got = reading.unlock_pdf(data, password)
         if got is None:
             raise WrongPassword()
@@ -190,7 +235,7 @@ def unlock_pdf(data: bytes, password: str) -> tuple[bytes, bool]:
     try:
         out = _call("unlock", data, "", "application/pdf", secret=password)
     except SandboxUnavailable as exc:  # the reader in the sandbox failed: its own error (never the password)
-        raise ValueError(str(exc).split(": ", 1)[-1] if "ValueError" in str(exc) else "the sandbox could not open the PDF") from None
+        raise ValueError(str(exc).split(": ", 1)[-1] if "ValueError" in str(exc) else could_not("open", "opened", "limit").rstrip(".")) from None
     if out.get("wrong"):
         raise WrongPassword()
     return base64.b64decode(out["pdf"]), out.get("copyable") is True
@@ -200,7 +245,7 @@ def codes(data: bytes, content_type: str, max_pages: int = 1, scale: float = 4.0
     """QR codes on the first `max_pages` pages ({"count", "pages": [[texts]]}; 0: only the page count), for separator
     sheets and ASN labels (pages.read_codes). ImportError: no QR reader; ValueError: not readable."""
     from . import pages
-    if not enabled():
+    if direct():
         try:
             return pages.read_codes(data, content_type, max_pages, scale)
         except ImportError:
@@ -212,14 +257,14 @@ def codes(data: bytes, content_type: str, max_pages: int = 1, scale: float = 4.0
     except SandboxUnavailable as exc:
         if "ImportError" in str(exc) or "ModuleNotFoundError" in str(exc):
             raise ImportError(str(exc)) from exc
-        raise ValueError(f"sandbox: {exc}") from exc
+        raise ValueError(f"{_tag()}: {exc}") from exc
 
 
 def assemble(sources: list[tuple[bytes, str]], outputs: list[list[tuple[int, int, int]]]) -> list[bytes]:
     """New PDFs of copied pages (pages.assemble), in the sandbox when one is set up (the originals came from outside).
     ValueError: no such page; pages.NotCopyable: a page that cannot be copied as it is."""
     from . import pages
-    if not enabled():
+    if direct():
         return pages.assemble(sources, outputs)
     body, plan = pages.pack(sources, outputs)
     try:
@@ -230,7 +275,7 @@ def assemble(sources: list[tuple[bytes, str]], outputs: list[list[tuple[int, int
             raise pages.NotCopyable(text.split(": ", 1)[-1]) from exc
         if "ValueError" in text:
             raise ValueError(text.split(": ", 1)[-1]) from exc
-        raise ValueError(f"the sandbox could not copy the pages ({exc})") from exc
+        raise ValueError(could_not("copy the pages of", "copied", exc).rstrip(".")) from exc
     return [base64.b64decode(x) for x in out["pdfs"]]
 
 
@@ -238,7 +283,7 @@ def page_prints(data: bytes, content_type: str) -> dict:
     """The text layer of each page and the picture fingerprints of pages without one (reading.page_prints), in the
     sandbox when one is set up. ValueError: not readable."""
     from . import reading
-    if not enabled():
+    if direct():
         try:
             return reading.page_prints(data, content_type)
         except Exception as exc:  # noqa: BLE001  a broken file: nothing to compare
@@ -246,7 +291,7 @@ def page_prints(data: bytes, content_type: str) -> dict:
     try:
         return _call("prints", data, "", content_type)
     except SandboxUnavailable as exc:
-        raise ValueError(f"sandbox: {exc}") from exc
+        raise ValueError(f"{_tag()}: {exc}") from exc
 
 
 def health() -> tuple[bool, str]:
