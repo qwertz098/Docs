@@ -192,7 +192,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   `app_owned`).
 - **`document.bind`** after the ERP's commit; unbound ERP documents go to the trash after `DOCS_ERP_BIND_HOURS` (24).
 - **`file.inspect`**: check, text, read and e-invoice (UBL, CII, ZUGFeRD/Factur-X in a PDF) without storing anything,
-  in the sandbox, fail closed; output like MiniERP's reader, warnings in seven languages with codes.
+  in the sandbox, fail closed; output like MiniERP's reader, warnings in seven languages with codes. The op `text`
+  reads mails and Office files like an upload (a mail's headers as `fields`) and answers `locked` for a PDF with a
+  password.
+- New versions are read like uploads: a mail gets its headers, a PDF with a password its mark, and the unlocked copy
+  of an older version goes. A person does not unlock an ERP document (409 `app_owned`: the copy would be a change);
+  the ERP sends a version without the password.
 - Help topic "Apps and the ERP" in seven languages; the agent skill explains ERP documents.
 
 ### Desktop app

@@ -576,11 +576,11 @@ belongs to the token, never to a header. It acts as the app (`app:erp` in the hi
 | Command | In | Out | Errors |
 |---|---|---|---|
 | `POST /api/v1/documents/upload-base64` → `document_upload` (or multipart `/documents/upload` with the form fields `owner_app`, `external_ref` as JSON, one file) | `filename`, `content_base64`, `content_type`, `title`, `owner_app: "erp"`, `external_ref: {app, kind, id}` | the document (`owner_app`, `external_ref`, `bound_at`, files with `sha256`) and `check: {status: "clean", reasons}` | 202 `quarantined` with `quarantine_id` and `check`; 422 `rejected` with `reasons` and `check`, nothing stored; 409 `duplicate` with `document_id` (same file for the same reference); 403 `owner_app` |
-| `POST /api/v1/documents/{id}/versions-base64` → `document_add_version` (or multipart `/documents/{id}/versions`, field `file`) | `filename`, `content_base64`, `content_type` | `document_id`, `file_id`, `version`, `sha256`, `size_bytes`, `check`, `document` – text, suggestions and preview follow the new version; older versions stay as they are | as upload; 409 `duplicate` when the file is a version of this document or of another one with the same reference |
+| `POST /api/v1/documents/{id}/versions-base64` → `document_add_version` (or multipart `/documents/{id}/versions`, field `file`) | `filename`, `content_base64`, `content_type` | `document_id`, `file_id`, `version`, `sha256`, `size_bytes`, `check`, `document` – text, suggestions and preview follow the new version as for an upload (a mail's headers, the mark of a PDF with a password; the unlocked copy of an older version goes); older versions stay as they are | as upload; 409 `duplicate` when the file is a version of this document or of another one with the same reference |
 | `GET /api/v1/documents` → `document_list` | the usual filters plus `owner_app`, `external_ref_kind`, `external_ref_id`; with `q` each hit has a `snippet` (PostgreSQL `ts_headline`, SQLite FTS5 `snippet()`) | `{total, items}` | 403 `app_scope` for another app's documents |
 | `POST /api/v1/documents/{id}/bind` → `document_bind` | – | the document with `bound_at` (a document the clean-up had trashed comes back) | 403 `app_only` for anyone but the owning app |
 | `POST /api/v1/quarantine/{id}/release` / `discard` | `reason` (required for the token, kept in the history) | `{document_id, readable}` / 204 | 400 `reason_required`; 404 for files of other apps or persons |
-| `POST /api/v1/files/inspect` → `file_inspect` | `filename`, `content_base64`, `content_type`, `ops: [check, text, read, einvoice]` | `check: {status: clean\|suspicious\|rejected, reasons, kind}`, per op `text {text, source, pages, notes}`, `read {suggestions}`, `einvoice {result, warnings, warning_codes}` or `{error: {code, detail}}`, `skipped` | with `einvoice` as the only op: 422 `no_einvoice`, `unsupported_format`, `unreadable_xml` |
+| `POST /api/v1/files/inspect` → `file_inspect` | `filename`, `content_base64`, `content_type`, `ops: [check, text, read, einvoice]` | `check: {status: clean\|suspicious\|rejected, reasons, kind}`, per op `text {text, source, pages, notes}` (a mail also `fields` with its headers, a PDF with a password `locked: true`), `read {suggestions}`, `einvoice {result, warnings, warning_codes}` or `{error: {code, detail}}`, `skipped` | with `einvoice` as the only op: 422 `no_einvoice`, `unsupported_format`, `unreadable_xml` |
 
 `file_inspect` stores nothing (no document, no quarantine entry, no file left behind; the history notes only the ops,
 the size and the verdict), runs in the sandbox when one is set up and fails closed: when the sandbox does not answer
@@ -614,7 +614,9 @@ document without `external_ref` cannot be asked about and is denied. Denied docu
 not show their titles, snippets or count.
 
 **Read only for people.** An ERP document is changed and deleted only by the ERP: persons and agents get 409
-`app_owned`, batches skip it (`app_owned`), workflows never touch it. ERP documents are not in the default lists (the
+`app_owned`, batches skip it (`app_owned`), workflows never touch it. That includes `document.unlock`: the unlocked
+copy of a PDF with a password would be a new file on the document, so the ERP sends a version without the password
+instead (`document_add_version`). ERP documents are not in the default lists (the
 stack, views, tasks); `document_list` with `owner_app: "erp"` lists those the person may read.
 
 **Binding and clean-up.** After its own commit the ERP calls `document_bind`. Documents not bound within
