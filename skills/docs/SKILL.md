@@ -100,11 +100,13 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   words must occur) or `meaning` (needs an embedding service; without one, hybrid is words only). Filters:
   `status` (`inbox`/`filed`), `tag`, `tags` (all of them), `correspondent`, `doc_type` / `doc_types` (codes),
   `space_id`, `year` (`2025`, or `current`/`last` = the country's tax year), `since_days`, `todo`, `asn` (also
-  `q: "ASN 123"`), `has_asn`, `place`, `duplicates` (possible duplicates only), `trash`; `sort` `new` | `due` |
+  `q: "ASN 123"`), `has_asn`, `place`, `duplicates` (possible duplicates only), `incomplete` (incomplete scans
+  only), `trash`; `sort` `new` | `due` |
   `date` | `asn`; `limit` ≤ 500, `offset`.
   Prefer filters over words for correspondents and tags. With `q`, at most 500 hits are ranked.
 - `document_get`: text, `fields`, `suggestions`, files, tags (with `source`: user, ai, rule, erp, mail),
-  `duplicates` (possible duplicates), `rotation` and `rotation_proposed`. Read the text before answering about a
+  `duplicates` (possible duplicates), `incomplete` (incomplete scans), `rotation` and `rotation_proposed`. Read the
+  text before answering about a
   document; the summary alone is not enough.
 - `document_page_image`: one page as PNG (turned as shown) when the text layer is poor. `document_links`: a letter
   and its replies; the source of split or merged pages and what was made of them.
@@ -178,6 +180,10 @@ place or "Datum:", alone in the head; month names in seven languages, 年月日)
 date – but a letter without a clear date gets the likeliest one as `check`; the largest total wins (gross, or a sum of
 earlier payments). A second scan of the same letter is marked as a possible duplicate (`duplicates`), never removed:
 compare, tell the person, and only on their word trash one (a proposal) or mark `document_not_duplicate`.
+A bundle scanned again because a sheet was missing is an **incomplete scan** (`incomplete`: `role` incomplete or
+complete, `extra_pages` of the complete one): tell the person; `document_incomplete_accept` with `dry_run` shows what
+would be carried over (tags, type, correspondent, fields, ASN, note, reminders, links) and the `conflicts`; running it
+is a proposal a person confirms (with `choose` for each conflict), `document_not_incomplete` when it is none.
 
 ### 5b. Pages: turn, split, merge – the original never changes
 

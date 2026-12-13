@@ -145,6 +145,16 @@ notes.
   `document_not_duplicate` (`other_id`; `undo: true` takes it back) – the hint then stays away.
 - An invoice and its payment reminder, or two monthly invoices of one sender, are usually **not** marked (different
   type, date or amount) – before counting or paying, still compare correspondent, number, date and amount.
+- **Incomplete scans:** every page of one document is also in another of the same space that has more pages (a bundle
+  scanned again because a sheet was forgotten; compared page by page: text with its numbers, or the page picture when
+  there is no text). `document_get` lists `incomplete` (`role`: `incomplete` = this one lacks pages, `complete` = the
+  other one does; `extra_pages`: the pages only the complete one has), `document_list` with `incomplete: true` lists
+  the incomplete ones. Such a pair is not also listed under `duplicates`. Check the pages named, then
+  `document_incomplete_accept` (`id` = the incomplete one, `other_id`; `dry_run: true` first: `carry` and
+  `conflicts`) – for an agent a proposal a person confirms; it carries over tags, type, correspondent, dates, amount,
+  own fields, ASN, place, retention, note, reminders and reply links where the complete one has none, asks via
+  `choose` (`incomplete` | `complete`) where both differ, then trashes the incomplete one. `undo: true` takes it back.
+  Not the same bundle: `document_not_incomplete`.
 
 ## Learning
 

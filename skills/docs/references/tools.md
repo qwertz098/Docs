@@ -67,6 +67,8 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_split` | write | – | Split into new documents of copied pages (not encoded again), also at separator sheets; the original stays, linked |
 | `document_merge` | write | – | Merge pages of several documents of one space into a new document; the originals stay, linked |
 | `document_not_duplicate` | write | – | Mark two documents that look alike as not a duplicate (the hint stays away); `undo` takes it back |
+| `document_incomplete_accept` | write | – | An incomplete scan (`incomplete` in `document_get`): `dry_run` shows what is carried over to the complete document and where both differ; running it is a proposal for agents (one per pair) – carry over, then the incomplete one to the trash; `undo` takes it back |
+| `document_not_incomplete` | write | – | Mark a pair as no incomplete scan (the hint stays away); `undo` takes it back |
 
 ## Many documents at once
 
