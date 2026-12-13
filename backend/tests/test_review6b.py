@@ -322,6 +322,34 @@ def test_6_attachments_together_get_at_most_the_size_of_the_item():
     assert len(mailtext.msg_parts(big, 50 << 20)["attachments"]) == 3  # honest copies have their own sectors
 
 
+# --- 7: e-invoice amounts that are no numbers -------------------------------------------------------------------------
+
+UBL_AMOUNTS = '''<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2">
+<cbc:ID>R-1</cbc:ID><cbc:IssueDate>2026-12-01</cbc:IssueDate><cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+<cac:AccountingSupplierParty><cac:Party><cac:PartyName><cbc:Name>S</cbc:Name></cac:PartyName></cac:Party></cac:AccountingSupplierParty>
+<cac:TaxTotal><cbc:TaxAmount>%s</cbc:TaxAmount></cac:TaxTotal>
+<cac:LegalMonetaryTotal><cbc:TaxExclusiveAmount>%s</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount>%s</cbc:TaxInclusiveAmount><cbc:PayableAmount>%s</cbc:PayableAmount></cac:LegalMonetaryTotal>
+</Invoice>'''
+
+
+def test_7_amounts_that_are_no_numbers_are_left_out_with_a_warning():
+    import json
+
+    from app import einvoice
+    ok = einvoice.read((UBL_AMOUNTS % ("19", "100", "119", "119")).encode(), "a.xml")
+    assert ok["result"]["totals"] == {"net": 100.0, "tax": 19.0, "gross": 119.0, "due": 119.0} and ok["warning_codes"] == []
+    assert ok["result"]["confidence"] == 1.0 and "bad_amounts" not in ok["result"]
+    assert einvoice.read((UBL_AMOUNTS % ("+19.", "100.00", ".5", "-1")).encode())["result"]["totals"]["gross"] == 0.5
+    for vals in (("nan", "nan", "nan", "nan"), ("0", "1e400", "inf", "Infinity"), ("1_9", "1_00", "１１９", "1,190.00"), ("19", "100", "1" * 400, "119")):
+        r = einvoice.read((UBL_AMOUNTS % vals).encode(), "a.xml")
+        assert "bad_amount" in r["warning_codes"] and r["result"]["confidence"] == 0.5, vals
+        assert r["result"]["bad_amounts"] and json.dumps(r, allow_nan=False)  # strict JSON: the sandbox can answer it
+    assert "no_gross" in einvoice.read((UBL_AMOUNTS % (("nan",) * 4)).encode())["warning_codes"]
+    de = einvoice.check(einvoice.read((UBL_AMOUNTS % ("nan", "1", "1", "1")).encode())["result"], "de")[0]
+    assert "keine Zahl" in de[0]
+
+
 # --- 8: no DTD in any encoding ------------------------------------------------------------------------------------------
 
 def _dtd_xml(root: str, encoding: str) -> bytes:
