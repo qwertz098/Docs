@@ -390,22 +390,22 @@ def find(session, doc: m.Document, pages: list[Page]) -> dict[tuple[str, str], t
     n = sum(1 for p in pages if not p.blank)
     hits = select(PageBand.print_id.label("pid"), func.count().label("n")).where(PageBand.band.in_(qb)).group_by(PageBand.print_id).subquery()
     D = m.Document
-    mine_facts = _facts(doc.doc_date, doc.amount, doc.suggestions)
+    mine_facts = _facts(doc.doc_date, doc.amount, doc.suggestions, doc.currency)
     cand = {r[2]: r[3] for r in session.execute(
-        select(D.space_id, D.owner_app, PagePrint.id, D.id, D.doc_date, D.amount)
+        select(D.space_id, D.owner_app, PagePrint.id, D.id, D.doc_date, D.amount, D.currency)
         .select_from(hits).join(PagePrint, PagePrint.id == hits.c.pid).join(D, D.id == PagePrint.document_id)
         .where(PagePrint.pages >= (n + 1) // 2, PagePrint.pages <= 2 * n, PagePrint.pages != n, D.deleted_at.is_(None), D.id != doc.id)
         .order_by(hits.c.n.desc()).limit(MAX_CANDIDATES)).all()
-        if r[0] == doc.space_id and r[1] == doc.owner_app and not _contradict(mine_facts, _facts(r[4], r[5], None))}  # set dates differ: next
+        if r[0] == doc.space_id and r[1] == doc.owner_app and not _contradict(mine_facts, _facts(r[4], r[5], None, r[6]))}  # set dates differ: next
     if not cand:
         return {}
     linked: set[str] | None = None
     found = {}
-    rows = session.execute(select(PagePrint.id, D.doc_date, D.amount, D.suggestions, PagePrint.prints).join(D, D.id == PagePrint.document_id)
+    rows = session.execute(select(PagePrint.id, D.doc_date, D.amount, D.suggestions, PagePrint.prints, D.currency).join(D, D.id == PagePrint.document_id)
                            .where(PagePrint.id.in_(list(cand)))).all()  # the fingerprints only of those left (letters of one template are not)
-    for pid, odate, oamount, osug, blob in rows:
+    for pid, odate, oamount, osug, blob, ocur in rows:
         oid = cand[pid]
-        if _contradict(mine_facts, _facts(odate, oamount, osug)):
+        if _contradict(mine_facts, _facts(odate, oamount, osug, ocur)):
             continue  # suggested dates or amounts differ
         theirs = unpack(blob)
         got = incomplete_of(pages, theirs)

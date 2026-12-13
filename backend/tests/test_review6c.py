@@ -436,3 +436,37 @@ def test_10_bounds_nul_and_odd_types(client):
     r = client.post(f"{API}/documents/{a['id']}/fields", json={"values": {"M": {"amount": 1, "currency": 5}}})
     assert r.status_code == 400 and r.json()["code"] == "bad_currency"
     assert client.put(f"{API}/documents/{a['id']}/text", json={"text": "a\x00b"}).status_code == 200
+
+
+# --- 11: amounts are never compared across currencies ----------------------------------------------------------------
+
+def test_11_duplicate_facts_need_the_same_currency(client):
+    a = upload(client, "a.pdf", pdf_with_text("Rechnung A"))
+    b = upload(client, "b.pdf", pdf_with_text("Ganz anderes Schreiben B"))
+    c = upload(client, "c.pdf", pdf_with_text("Noch ein drittes Schreiben C"))
+    for d, cur in ((a, "EUR"), (b, "USD"), (c, "EUR")):
+        r = client.patch(f"{API}/documents/{d['id']}", json={"correspondent": "Musterfirma", "doc_date": "2026-03-01", "amount": 100, "currency": cur})
+        assert r.status_code == 200
+    dups = {x["id"] for x in client.get(f"{API}/documents/{a['id']}").json()["duplicates"]}
+    assert c["id"] in dups and b["id"] not in dups
+    from app.duplicates import _contradict, _facts
+    assert _contradict(_facts(None, 100, None, "EUR"), _facts(None, 100, None, "USD"))
+    assert not _contradict(_facts(None, 100, None, "EUR"), _facts(None, 100, None, None))
+
+
+def test_11_workflow_money_conditions_hold_only_in_their_currency(client):
+    from app import db, workflows
+    from app import models as m
+    assert client.post(f"{API}/fields", json={"name": "Preis", "type": "money", "currency": "EUR"}).status_code == 200
+    a = upload(client, "a.pdf", pdf_with_text("Rechnung A"))
+    assert client.post(f"{API}/documents/{a['id']}/fields", json={"values": {"Preis": {"amount": 150, "currency": "JPY"}}}).status_code == 200
+    with db.SessionLocal() as s:
+        d = s.get(m.Document, a["id"])
+        assert not workflows.holds(d, {"field": "custom.Preis", "op": "gt", "value": 100})  # 150 JPY is not more than 100 EUR
+        assert workflows.holds(d, {"field": "custom.Preis", "op": "gt", "value": 100, "currency": "JPY"})
+        assert workflows.holds(d, {"field": "custom.Preis", "op": "gt", "value": {"amount": 100, "currency": "jpy"}})
+        assert workflows.holds(d, {"field": "custom.Preis", "op": "is_not", "value": 150})
+        assert workflows.holds(d, {"field": "custom.Preis", "op": "set"})
+        d.amount, d.currency = 150, "JPY"
+        assert not workflows.holds(d, {"field": "amount", "op": "gt", "value": 100, "currency": "EUR"})
+        assert workflows.holds(d, {"field": "amount", "op": "gt", "value": 100, "currency": "JPY"})

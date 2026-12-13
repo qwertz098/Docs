@@ -20,7 +20,7 @@ import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, and_, delete, func, or_, select
@@ -317,8 +317,15 @@ def field_of(session, d: m.Document, key: str) -> FieldDef | None:
     return session.scalars(select(FieldDef).where(FieldDef.space_id == d.space_id, func.lower(FieldDef.name) == key.strip().lower())).first()
 
 
+class Money(NamedTuple):
+    """A money value for a workflow condition: compared only with an amount of its currency."""
+    amount: float
+    currency: str | None
+    default: str | None  # the field's currency: the one a condition means when it names none
+
+
 def value_of(session, d: m.Document, key: str):
-    """A field's value on a document (workflow conditions `custom.<name>`): money as its amount."""
+    """A field's value on a document (workflow conditions `custom.<name>`): money with its currency (`Money`)."""
     f = field_of(session, d, key)
     if f is None:
         return None
@@ -327,7 +334,7 @@ def value_of(session, d: m.Document, key: str):
         return None
     out = plain(f, v)
     if f.type == "money" and isinstance(out, dict):
-        return out["amount"]
+        return Money(out["amount"], out["currency"], f.currency)
     if f.type == "date" and out:
         return date.fromisoformat(out)
     return out
