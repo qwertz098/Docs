@@ -130,6 +130,18 @@ def payment_qr(data: bytes, content_type: str) -> list[dict]:
         raise ValueError(f"sandbox: {exc}") from exc
 
 
+def einvoice(data: bytes, filename: str) -> dict:
+    """{result} of an electronic invoice, or {error: {code, detail}} (einvoice.py), in the sandbox when one is set up.
+    SandboxUnavailable when the sandbox does not answer (the caller fails closed)."""
+    from . import einvoice as reader
+    if not enabled():
+        try:
+            return {"result": reader.read_result(data, filename)}
+        except reader.EInvoiceError as exc:
+            return {"error": {"code": exc.code, "detail": exc.detail}}
+    return _call("einvoice", data, filename, "")
+
+
 def health() -> tuple[bool, str]:
     try:
         r = httpx.get(f"{url()}/health", timeout=10)

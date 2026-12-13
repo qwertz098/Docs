@@ -12,6 +12,7 @@ Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
 - page:      one page as a picture (webp, base64; query n and w)
 - bankfile: a bank exchange file (camt.053/052, MT940, CSV statement of a recognised layout, pain.001): summary and entries
 - payment_qr: payment QR codes (Swiss QR-bill, GiroCode) on the pages of a document
+- einvoice: an electronic invoice (UBL, CII, or embedded in a PDF as ZUGFeRD/Factur-X): {result} or {error: {code, detail}}
 """
 import base64
 import multiprocessing as mp
@@ -22,7 +23,7 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr")
+OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr", "einvoice")
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
 PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading"]
 
@@ -63,6 +64,12 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
     if op == "payment_qr":
         from . import qrbill
         return {"codes": qrbill.read_document(data, content_type)}
+    if op == "einvoice":
+        from . import einvoice
+        try:
+            return {"result": einvoice.read_result(data, filename)}
+        except einvoice.EInvoiceError as exc:
+            return {"error": {"code": exc.code, "detail": exc.detail}}
     raise ValueError(op)
 
 
