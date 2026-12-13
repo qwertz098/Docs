@@ -131,7 +131,7 @@ def _raw_error(r: httpx.Response) -> str:
     return str(body.get("error_description") or err or "")[:500]
 
 
-_TRACE = re.compile(r"\s*(Trace ID|Correlation ID|Timestamp|request-id|client-request-id)\s*:\s*\S+(\s+\S+Z)?", re.I)
+_TRACE = re.compile(r"(?<!\s)\s*+(Trace ID|Correlation ID|Timestamp|request-id|client-request-id)\s*+:\s*+\S+(\s+\S+Z)?", re.I)  # blanks: from the start of a run, possessive
 
 
 def _error_text(r: httpx.Response) -> str:

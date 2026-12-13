@@ -63,10 +63,10 @@ _LETTER = re.compile(
     r"rechnungsdatum|belegdatum|briefdatum|ausstellungsdatum|bescheiddatum|ausgestellt\s+am|erstellt\s+am|"
     r"invoice\s+date|date\s+of\s+(?:issue|invoice|the\s+letter)|issue\s+date|issued(?:\s+on)?|"
     r"date\s+de\s+(?:la\s+)?facture|date\s+d['’]émission|fait\s+le|"
-    r"fecha\s+de\s+(?:la\s+)?(?:factura|emisión|emision)|data\s+(?:della\s+)?fattura|data\s+di\s+emissione)\s*[:.]?\s*$|(?:日付|日期|発行日|開票日|开票日期|作成日|請求日|发票日期)\s*[:：]?\s*$", re.I)
+    r"fecha\s+de\s+(?:la\s+)?(?:factura|emisión|emision)|data\s+(?:della\s+)?fattura|data\s+di\s+emissione)\s*+[:.]?\s*+$|(?:日付|日期|発行日|開票日|开票日期|作成日|請求日|发票日期)\s*+[:：]?\s*+$", re.I)
 # A place before the date: "Berlin, den", "Paris, le", "Madrid,", "Roma, lì", "München, Montag," – at most four words
 # that start with a capital letter, and no salutation ("Sehr geehrte Frau Muster, am …")
-_PLACE = re.compile(r"^\s*([^\W\d_][^\n,:;\d]{0,40}),(?:\s*[^\W\d_]{2,12}\.?,)?\s*(?:den|der|le|el|il|lì|li|am|a)?\s*$", re.I)
+_PLACE = re.compile(r"^\s*+([^\W\d_][^\n,:;\d]{0,40}),(?:\s*+[^\W\d_]{2,12}\.?,)?\s*+(?:den|der|le|el|il|lì|li|am|a)?\s*+$", re.I)
 _SALUTATION = re.compile(r"(?<![^\W\d_])(?:sehr|liebe|lieber|hallo|dear|hello|hi|madame|monsieur|cher|chère|estimad[oa]s?|"
                          r"querid[oa]|gentile|egregi[oa]|caro|cara|gentili)(?![^\W\d_])", re.I)
 # Words before a date that make it a due date
@@ -95,6 +95,7 @@ _RANGE = re.compile(r"^\s*+(?:-|–|—|~|～|至|bis(?:\s+zum)?|to|until|till|a
 _GAP = 40  # characters between two dates that can still be a period's "bis", "-", "to" …
 _NEAR = 200  # characters of a line around a date that are looked at (a long line costs no more than a short one)
 MAX_DATES = 5000  # dates taken from one text (a statement with thousands of bookings: the first ones are enough)
+WINDOW = 200_000  # characters searched for a due date or a given date (some 60 pages; the whole text took seconds)
 
 
 @dataclass
@@ -296,7 +297,7 @@ def letter_date(text: str, order: str = "DMY", sure: bool = False, today: date |
 def due_date(text: str, order: str = "DMY", sure: bool = False, today: date | None = None) -> tuple[date, bool] | None:
     """The first date the text calls the due date ("fällig am", "zahlbar bis", "due date", "échéance" …) and whether
     it is sure."""
-    f = next((f for f in find(text, order, sure, today, limit=len(text or "")) if f.kind == "due"), None)
+    f = next((f for f in find(text, order, sure, today, limit=WINDOW) if f.kind == "due"), None)
     return (f.value, not f.ambiguous) if f else None
 
 
@@ -306,5 +307,5 @@ def occurs(text: str, value: str | date) -> bool:
         v = value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
     except ValueError:
         return False
-    t = unicodedata.normalize("NFKC", text or "")
+    t = unicodedata.normalize("NFKC", (text or "")[:WINDOW])
     return any(v == f.value or v in f.alternatives for f in _scan(t, "DMY", False, date.today()))

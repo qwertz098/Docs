@@ -449,7 +449,7 @@ def _probe(agent: str, home: Path, run: str) -> dict:
         write_restrictions(home)
     except OSError as exc:  # e.g. the agent replaced a configuration folder: its commands do not start either
         return {"restricted": False, "restriction_note": "check_failed", "restriction_detail": str(exc)[:200]}
-    m = re.search(r"\d+\.\d+\.\d+", _run([run, "--version"], home, 20) or "")
+    m = re.search(r"(?<!\d)\d{1,6}\.\d{1,6}\.\d{1,6}", _run([run, "--version"], home, 20) or "")  # bounded: no quadratic digit runs
     version = m.group(0) if m else ""
     probe = _run(["codex-acp", "cli", "debug", "prompt-input"] if agent == "codex" else ["opencode", "debug", "agent", "build"], home)
     try:

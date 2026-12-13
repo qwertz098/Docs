@@ -245,12 +245,16 @@ _QUOTE_START = re.compile(r"^\s*(>|-{2,}.*(original|forward|weitergeleitet|urspr
                           r"(von|from|de|da|发件人|差出人)\s*:|on .* wrote:|am .* schrieb .*:)", re.IGNORECASE)
 
 
+QUOTE_LOOK = 300  # characters of a line that can start a quote ("-----Original Message-----"): a line of 100,000 dashes
+# took hours with `-{2,}.*(original|…)` (ReDoS sweep after fable review 6b)
+
+
 def _head_lines(text: str, limit: int = 5) -> tuple[list[str], int]:
     """The first non-empty lines of the mail body, before any quoted or forwarded part; and where they end."""
     lines = (text or "").splitlines()
     out, end = [], 0
     for i, line in enumerate(lines):
-        if _QUOTE_START.match(line):
+        if _QUOTE_START.match(line[:QUOTE_LOOK]):
             break
         if line.strip():
             out.append(line)
@@ -578,14 +582,14 @@ _ALLOWED = re.compile(r"[^@\s]*@[^@\s]+\.[^@\s]+")
 
 def _clean_own(lst: list[str]) -> list[str]:
     out = sorted({a.strip().lower() for a in lst if a.strip()})
-    bad = [a for a in out if not _ADDR.fullmatch(a)]
+    bad = [a for a in out if len(a) > 254 or not _ADDR.fullmatch(a)]  # the length first: no quadratic match on a long entry
     if bad:
-        raise CommandError(f"Not a mail address: {bad[0]} (own addresses are full addresses, no @domain).", 400, code="bad_address")
+        raise CommandError(f"Not a mail address: {bad[0][:80]} (own addresses are full addresses, no @domain).", 400, code="bad_address")
     return out
 
 
 def _clean_allowed(lst: list[str]) -> list[str]:
-    return sorted({a.strip().lower() for a in lst if _ALLOWED.fullmatch(a.strip())})
+    return sorted({a.strip().lower() for a in lst if len(a.strip()) <= 254 and _ALLOWED.fullmatch(a.strip())})
 
 
 def _taken_by(session, cfg: dict, address: str, user_id: str) -> str | None:
@@ -660,7 +664,7 @@ def get_settings(ctx: Context, p: s.Empty) -> InboxSettings:
          output=InboxSettings, method="POST", path="/inbox", kind="write", admin=True, people_only=True)
 def save_settings(ctx: Context, p: InboxSettings) -> InboxSettings:
     dom = p.domain.strip().lower()
-    if dom and not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", dom):
+    if dom and (len(dom) > 253 or not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", dom)):
         raise CommandError("domain: e.g. docs.example.com")
     cfg = settings_of(ctx.session)
     shared = sorted({a.strip().lower() for a in p.shared_addresses if re.fullmatch(r"[a-z0-9._-]{1,64}", a.strip().lower())})

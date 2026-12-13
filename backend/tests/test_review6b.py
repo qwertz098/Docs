@@ -557,3 +557,37 @@ def test_2_off_and_on_windows_files_are_read_in_the_process(monkeypatch):
     monkeypatch.setenv("DOCS_READ_LIMITS", "1")
     monkeypatch.setattr(sandbox.os, "name", "nt")
     assert sandbox.direct()
+
+
+# --- 1: what the ReDoS sweep over every pattern in backend/app found -------------------------------------------------
+
+def _mail_markers(body: str) -> None:
+    from app import inbox
+    assert inbox.markers("Fwd", body + "\nHallo @anna #steuer")["tags"] in ([], ["steuer"])
+
+
+def _place_and_label(text: str) -> None:
+    from app import dates
+    dates._LETTER.search(text)
+    dates._PLACE.match(text)
+
+
+def test_1_sweep_mail_quote_lines_labels_and_long_texts_stay_linear():
+    for body in ("-" * KB100, "am " + "schrieb " * (KB100 // 8), "on " + "x wrote" * (KB100 // 7)):
+        assert _within(5, _mail_markers, body) < 1.0
+    for text in ("date" + "\xa0" * KB100 + "!", "Berlin," + "\r\n" * (KB100 // 2) + "!"):
+        assert _within(5, _place_and_label, text) < 1.0
+    assert _within(10, _all_rules, "x 1" + " " * 500_000) < 2.0  # the whole kept text: due dates look at 200,000
+
+
+def test_1_sweep_typed_addresses_and_values_are_checked_by_length_first():
+    import pytest
+
+    from app import fields, inbox
+    from app.commands import CommandError
+    t = time.perf_counter()
+    assert inbox._clean_allowed(["a@" + "a." * 50_000 + " x", "anna@example.org"]) == ["anna@example.org"]
+    with pytest.raises(CommandError):
+        inbox._clean_own(["a@" + "a." * 50_000 + "!"])
+    assert fields._today_plus("today" + " " * 50_000 + "!") is None
+    assert time.perf_counter() - t < 1

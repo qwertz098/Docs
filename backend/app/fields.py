@@ -121,7 +121,7 @@ def _err(f: FieldDef, code: str, what: str) -> CommandError:
 
 
 def _today_plus(v: str) -> date | None:
-    mm = re.fullmatch(r"\s*today\s*(?:([+-])\s*(\d{1,5}))?\s*", v)
+    mm = re.fullmatch(r"\s*+today\s*+(?:([+-])\s*+(\d{1,5}))?\s*+", v)  # possessive: no quadratic blank runs
     if not mm:
         return None
     days = int(mm.group(2) or 0) * (-1 if mm.group(1) == "-" else 1)

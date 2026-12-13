@@ -365,7 +365,7 @@ def _recipients(f: cfb.CompoundFile, prefix: str) -> tuple[str, str]:
             continue
         r = _Msg(f, storage)
         name, addr = r.string(PR_DISPLAY_NAME), r.string(PR_SMTP_ADDRESS) or r.string(PR_EMAIL_ADDRESS)
-        if addr and not re.fullmatch(r"[^@\s]+@[^@\s]+", addr):
+        if addr and (len(addr) > 320 or not re.fullmatch(r"[^@\s]+@[^@\s]+", addr)):
             addr = ""  # an Exchange address (/O=…/CN=…) says nothing to a person
         one = f"{name} <{addr}>" if name and addr and name != addr else name or addr
         (cc if r.fixed.get(PR_RECIPIENT_TYPE) == 2 else to if r.fixed.get(PR_RECIPIENT_TYPE, 1) == 1 else []).append(one)
