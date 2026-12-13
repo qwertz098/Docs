@@ -31,7 +31,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_list` | read | – | List and search documents (stack, filed, trash, filters, full text) |
 | `document_get` | read | – | One document with text, files, suggestions |
 | `document_page_image` | read | – | One page as PNG (base64), e.g. for an external OCR or agent |
-| `document_links` | read | – | Documents linked to this one: the letter a reply answers, and the replies to a letter |
+| `document_links` | read | – | Documents linked to this one: the letter a reply answers and its replies; the source of split or merged pages and the documents made from them |
 | `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default) |
 | `task_list` | read | – | My tasks: documents with the status tag 'todo', due first |
 | `view_list` | read | – | Saved views (search plus tags) with counts |
@@ -58,6 +58,10 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_delete` | propose | – | Move a document to the trash |
 | `document_restore` | write | – | Restore a document from the trash |
 | `document_move` | propose | – | Move a document to another space (needs write access to both; agents: proposal only) |
+| `document_rotate` | write | – | Turn pages for display (the original stays unchanged); take or dismiss the rotation the orientation detection proposes |
+| `document_split` | write | – | Split into new documents of copied pages (not encoded again), also at separator sheets; the original stays, linked |
+| `document_merge` | write | – | Merge pages of several documents of one space into a new document; the originals stay, linked |
+| `document_not_duplicate` | write | – | Mark two documents that look alike as not a duplicate (the hint stays away); `undo` takes it back |
 
 ## Many documents at once
 
@@ -158,6 +162,7 @@ undo, one proposal for an agent's batch that deletes or moves, and it teaches Do
 | `paper_settings` | read | – | Paper originals: ASN format, folders, label sheet, next free number |
 | `paper_save_settings` | write | – | Change the ASN format, folder size, place pattern, label sheet |
 | `paper_boxes` | read | – | Boxes and folders with the number of papers and their ASN range |
+| `paper_separator_sheet` | read | – | The separator sheet for batch scans as a PDF (base64) to print, in seven languages |
 | `document_retention` | propose | – | Correct the destroy date of a paper original: earlier or none, with a `reason` kept in the history |
 
 ## Workflows

@@ -19,13 +19,15 @@ When a document is stored or read again, Docs fills `suggestions` (`document_get
   start with `_` (`_recipient`, `_notes`) are not values.
 - `existing: false` on a tag or correspondent from the model means a *new* name. Prefer an existing one.
 - `document_suggest` renews suggestions from the stored text. `document_reread` first **replaces the stored text**
-  with a fresh recognition (also a text set from outside), may take an ASN printed on the page, and refreshes the
+  with a fresh recognition (also a text set from outside), may take an ASN from the label's QR code or text, and refreshes the
   exact fields of a bank file; type, dates and amount a person set stay. `document_set_text` replaces the text with
   yours – only when yours is clearly better (e.g. you read a poor scan from `document_page_image`), and say so.
   Values change only with `document_apply_suggestions` or `document_update`.
 - `document_apply_suggestions` without `keys` applies **every** suggestion (and fires "filed" workflows). Pass
   `keys` (`doc_type`, `correspondent`, `doc_date`, `due_date`, `amount`, `currency`, `title`, `tag:<name>`, or
-  `tags` for all tags). `invoice_number` and `iban` go into `fields`.
+  `tags` for all tags). `invoice_number` and `iban` go into `fields`. `asn` sets the archive number from a label's QR
+  code: Docs suggests it (`source: "qr"`, `check: "check"`, `conflict`: `asn_taken` or `asn_differs`) instead of
+  overwriting an ASN or taking a number another document has – ask the person which is right.
 
 ## Document types
 
@@ -125,9 +127,16 @@ notes.
 ## Duplicates
 
 - A byte-identical file in the same space is refused (409 "already stored (document <id>)").
-- The same letter scanned twice, mailed and scanned, or an invoice and its reminder are **not** detected. Before
-  counting, tagging for an object or paying, compare correspondent, invoice number, date and amount; report
-  suspected duplicates, do not trash them yourself (`document_delete` is a proposal anyway).
+- **Possible duplicates** are marked, never removed: `document_get` lists `duplicates` (`id`, `title`, `reason`:
+  `facts` = same correspondent, date and amount; `text` = at least 85 % the same text, dates and amounts not
+  contradicting; `facts+text`; `score`), and `document_list` with `duplicates: true` lists every document that has
+  one. Only documents of the same space are compared; documents made from each other's pages (split, merge,
+  separator sheets) never are.
+- A mark is a hint, not proof: compare the two (text, invoice number, date, amount) and tell the person. Do not trash
+  either yourself (`document_delete` is a proposal anyway). When the person says they are different, mark it with
+  `document_not_duplicate` (`other_id`; `undo: true` takes it back) – the hint then stays away.
+- An invoice and its payment reminder, or two monthly invoices of one sender, are usually **not** marked (different
+  type, date or amount) – before counting or paying, still compare correspondent, number, date and amount.
 
 ## Learning
 

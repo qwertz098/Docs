@@ -36,7 +36,7 @@ More detail, loaded only when needed (read the file next to this one, or – wit
    `document_batch` instead of a loop (section 5a): `dry_run` first, show its counts and skipped documents, then run
    the `preview_id`.
 5. **Never delete on your own.** `document_delete` and every other `propose` tool only record a proposal (section 3);
-   propose deleting, moving, merging or sharing only when the person asked for exactly that. A confirmed delete
+   propose deleting, moving, merging tags or sharing only when the person asked for exactly that. A confirmed delete
    moves the document to the trash, which is emptied for good after 30 days.
 6. **What a person corrected stays.** Do not overwrite a value a person set (a corrected type, date, amount, category,
    period) with a suggestion or a re-read. `document_apply_suggestions` with no `keys` applies *all* suggestions:
@@ -77,7 +77,7 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
 | Kind | Over MCP (any token) | Examples |
 |---|---|---|
 | `read` | runs | `document_list`, `document_get`, `ask`, `object_get` |
-| `write` | **runs directly** with the person's rights, logged as "agent for <login>" | `document_update`, `document_tag`, `document_batch`, `document_set_text`, `tag_create`, `object_save`, `object_cost_save` |
+| `write` | **runs directly** with the person's rights, logged as "agent for <login>" | `document_update`, `document_tag`, `document_batch`, `document_set_text`, `document_rotate`, `document_split`, `tag_create`, `object_save`, `object_cost_save` |
 | `propose` | recorded as a **proposal**; nothing changes until a person confirms it in Docs | `document_delete`, `document_move`, `tag_merge`, `space_member`, `reminder_save`, `reply_save`, `shared_inbox_assign`, `learned_forget`, `workflow_save`, `document_retention` |
 | people only | refused: 403, `code: "people_only"` | `proposal_decide`, `account_password`, `import_start`, `backup_restore`, `ai_save`, `inbox_save` |
 
@@ -100,11 +100,14 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   words must occur) or `meaning` (needs an embedding service; without one, hybrid is words only). Filters:
   `status` (`inbox`/`filed`), `tag`, `tags` (all of them), `correspondent`, `doc_type` / `doc_types` (codes),
   `space_id`, `year` (`2025`, or `current`/`last` = the country's tax year), `since_days`, `todo`, `asn` (also
-  `q: "ASN 123"`), `has_asn`, `place`, `trash`; `sort` `new` | `due` | `date` | `asn`; `limit` ≤ 500, `offset`.
+  `q: "ASN 123"`), `has_asn`, `place`, `duplicates` (possible duplicates only), `trash`; `sort` `new` | `due` |
+  `date` | `asn`; `limit` ≤ 500, `offset`.
   Prefer filters over words for correspondents and tags. With `q`, at most 500 hits are ranked.
-- `document_get`: text, `fields`, `suggestions`, files, tags (with `source`: user, ai, rule, erp, mail). Read the
-  text before answering about a document; the summary alone is not enough.
-- `document_page_image`: one page as PNG when the text layer is poor. `document_links`: a letter and its replies.
+- `document_get`: text, `fields`, `suggestions`, files, tags (with `source`: user, ai, rule, erp, mail),
+  `duplicates` (possible duplicates), `rotation` and `rotation_proposed`. Read the text before answering about a
+  document; the summary alone is not enough.
+- `document_page_image`: one page as PNG (turned as shown) when the text layer is poor. `document_links`: a letter
+  and its replies; the source of split or merged pages and what was made of them.
 - `ask`: searches and lets Docs' language model answer with `[n]` references to `sources`. Without a model you get
   only the sources. It reads at most 2500 characters per document: verify figures with `document_get`.
 - `task_list`: documents tagged `todo`, due first. `view_list`: saved searches.
@@ -148,8 +151,23 @@ or credit note (`credit_note`) is recognised only by its heading near the top �
 paying, a reminder is no new invoice and a credit note's `amount` is positive (objects count it negative); an
 amount written `1,234` or `1.234`
 (no decimals) is read as 1234; the rules know EUR, CHF, USD and GBP only; the first date in the text becomes
-`doc_date`; the largest total wins (gross, or a sum of earlier payments). Same letter scanned twice is not detected
-(only byte-identical files are refused with 409): compare correspondent, number, date and amount.
+`doc_date`; the largest total wins (gross, or a sum of earlier payments). A second scan of the same letter is marked
+as a possible duplicate (`duplicates`), never removed: compare, tell the person, and only on their word trash one
+(a proposal) or mark `document_not_duplicate`.
+
+### 5b. Pages: turn, split, merge – the original never changes
+
+- `document_rotate`: `pages` `{"1": 180}` (clockwise, absolute) turns pages **for display** – pictures, thumbnail,
+  `document_page_image`; the original file stays byte for byte. Docs' orientation detection proposes turns
+  (`rotation_proposed`); take them with `proposal: "accept"`, leave them with `"dismiss"` (`"restore"` undoes that).
+  A page recognised at another angle is read again.
+- `document_split` (`parts`: pages per new document, or `separators: true` for Docs' separator sheets) and
+  `document_merge` (`ids` in order, optional `pages`) **create new documents** from copied pages (nothing encoded
+  again; PDF, JPEG and PNG pages, else 422 `not_copyable`). The originals stay and are linked
+  (`document_links`); they leave the stack unless `file_source` / `file_sources` is false. Both run directly for
+  you (they delete nothing): show the person the plan (which pages go where) first.
+- A batch scan from a source with separator sheets on (Settings › Sources) is split by itself; the scan stays as the
+  source document. `paper_separator_sheet` gives the sheet to print (seven languages).
 
 ## 6. Learning – do not teach Docs wrong things
 
@@ -227,7 +245,8 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 400 `batch_too_large`, 409 `preview_gone`, `already_undone` | a batch over 5000 documents; a preview older than two hours or run; an undo done | narrow the filter; preview again; nothing to do |
 | 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete` | invalid value | fix the value, never round it away |
 | 202 `quarantined` | a file was held by the security check | tell the person; an administrator decides |
-| 422 `bank_file_unreadable`, `no_page` | the file cannot be read that way | report; do not retry blindly |
+| 422 `bank_file_unreadable`, `no_page`, `not_copyable` | the file cannot be read or its pages copied that way | report; do not retry blindly |
+| 400 `no_pages`, `no_parts`, `nothing_to_split`, `no_separators`, `spaces_differ`, `bad_angle` | pages: a file without pages, no pages named, the whole document unchanged, no separator sheet found, documents of different spaces, an angle not 0/90/180/270 | fix the request or report |
 | validation error (MCP `isError`, REST 422) | wrong input shape | check the tool's input schema |
 
 ## 13. Checklist before a change
