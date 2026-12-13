@@ -115,6 +115,11 @@ class CompoundFile:
     def size(self, path: str) -> int:
         return int(self.entries[self.paths[path]]["size"])
 
+    def start(self, path: str) -> tuple[bool, int]:
+        """Where a stream's data starts: (in the mini stream, first sector); two streams that start alike share data."""
+        e = self.entries[self.paths[path]]
+        return e["size"] < self.cutoff, int(e["start"])
+
     def read(self, path: str) -> bytes:
         """A stream's bytes; KeyError when there is none."""
         e = self.entries[self.paths[path]]

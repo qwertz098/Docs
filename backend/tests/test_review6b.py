@@ -275,3 +275,48 @@ def test_5_a_sandbox_that_does_not_answer_counts_no_attempt_and_logs_nothing_of_
             assert pdflock.try_known(s, doc, "system") is True
         s.commit()
     assert len(calls) == 2 and "did not answer" in caplog.text and "passwort" not in caplog.text
+
+
+# --- 6: an Outlook item's attachments cannot be larger than the item ---------------------------------------------------
+
+def test_6_attachments_on_one_sector_chain_are_taken_once():
+    import struct
+
+    from app import cfb, mailtext
+    from msgfile import outlook
+    n, big = 60, 200_000
+    item = bytearray(outlook("S", "N", "n@example.org", body="b",
+                             attachments=[("big.bin", b"A" * big)] + [(f"a{i}.bin", bytes([i]) * 5000) for i in range(n - 1)]))
+    f = cfb.CompoundFile(bytes(item))
+    first_dir = struct.unpack_from("<I", item, 0x30)[0]
+    target = f.entries[f.paths["__attach_version1.0_#00000000/__substg1.0_37010102"]]
+    for k in range(1, n):  # every other attachment names the big one's chain, each with another size
+        i = f.paths[f"__attach_version1.0_#{k:08X}/__substg1.0_37010102"]
+        struct.pack_into("<IQ", item, (first_dir + 1) * 512 + i * 128 + 116, target["start"], big - k)
+    out = mailtext.msg_parts(bytes(item), 50 << 20)
+    assert len(out["attachments"]) == 1 and len(out["dropped"]) == n - 1
+    assert sum(len(a["data"]) * 3 // 4 for a in out["attachments"]) <= len(item)
+
+
+def test_6_attachments_together_get_at_most_the_size_of_the_item():
+    import struct
+
+    from app import cfb, mailtext
+    from msgfile import outlook
+    n, big = 40, 200_000
+    item = bytearray(outlook("S", "N", "n@example.org", body="b",
+                             attachments=[("big.bin", b"A" * big)] + [(f"a{i}.bin", bytes([i]) * 5000) for i in range(n - 1)]))
+    f = cfb.CompoundFile(bytes(item))
+    first_dir = struct.unpack_from("<I", item, 0x30)[0]
+    target = f.entries[f.paths["__attach_version1.0_#00000000/__substg1.0_37010102"]]
+    for k in range(1, n):  # each starts one sector further into the big one's chain: other starts, the same data
+        i = f.paths[f"__attach_version1.0_#{k:08X}/__substg1.0_37010102"]
+        struct.pack_into("<IQ", item, (first_dir + 1) * 512 + i * 128 + 116, target["start"] + k, big - 512 * k)
+    out = mailtext.msg_parts(bytes(item), 50 << 20)
+    assert sum(len(a["data"]) * 3 // 4 for a in out["attachments"]) <= len(item)
+    assert any("larger than the message itself" in x for x in out["dropped"])
+    item = outlook("S", "N", "n@example.org", body="b", attachments=[(f"a{i}.bin", bytes([i]) * 20_000) for i in range(5)])
+    out = mailtext.msg_parts(item, 50 << 20)
+    assert len(out["attachments"]) == 5 and not out["dropped"]
+    big = outlook("S", "N", "n@example.org", body="b", attachments=[("x.bin", b"x" * 20_000)] * 3)
+    assert len(mailtext.msg_parts(big, 50 << 20)["attachments"]) == 3  # honest copies have their own sectors

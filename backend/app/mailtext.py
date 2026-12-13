@@ -432,17 +432,34 @@ def msg_parts(data: bytes, limit: int) -> dict:
     view = read_msg(data)["mail"]
     out: list[dict] = []
     dropped: list[str] = []
+    # Honest attachments fit into their message: all of them together get at most its size, and two attachments whose
+    # data starts at the same sector are one (fable review 6b, 6: 200 entries on one 1 MB chain gave 200 MB of files)
+    budget = len(data)
+    starts: set[tuple[bool, int]] = set()
     for storage in f.storages(""):
-        if not storage.startswith("__attach_version1.0_") or len(out) >= MAX_ATTACHMENTS:
+        if not storage.startswith("__attach_version1.0_"):
             continue
+        if len(out) >= MAX_ATTACHMENTS:
+            dropped.append(f"more than {MAX_ATTACHMENTS} attachments")
+            break
         a = _Msg(f, storage)
         name = (a.string(PR_ATTACH_LONG_FILENAME) or a.string(PR_ATTACH_FILENAME) or a.string(PR_DISPLAY_NAME) or f"attachment{len(out) + 1}")[:255]
         path = f"{storage}__substg1.0_{PR_ATTACH_DATA:04X}{PT_BINARY:04X}"
         if not f.exists(path):  # an attached message (a storage, not a stream) or a link: listed in the mail view only
             continue
-        if f.size(path) > limit:
+        size = f.size(path)
+        if size > limit:
             dropped.append(f"{name}: larger than {limit // 2**20} MB")
             continue
+        if size > budget:
+            dropped.append(f"{name}: the attachments are larger than the message itself")
+            continue
+        start = f.start(path)
+        if size and start in starts:
+            dropped.append(f"{name}: its data is that of another attachment")
+            continue
+        starts.add(start)
+        budget -= size
         out.append({"name": name, "content_type": a.string(PR_ATTACH_MIME) or "application/octet-stream",
                     "data": base64.b64encode(f.read(path)).decode()})
     return {"subject": view.get("subject") or "", "sender": view.get("sender") or "", "attachments": out, "dropped": dropped}
