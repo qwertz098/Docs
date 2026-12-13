@@ -10,12 +10,20 @@ The output has the shape of MiniERP's einvoice reader (agreed with the MiniERP s
 here on its own, no code taken over): `{result, warnings}` – numbers as floats, dates ISO 8601 – plus
 `warning_codes`, a stable machine code per warning (the texts come in the reader's language, `check`).
 
-XML is read with the same rule as bank files: no DTD, no entities (refused before parsing). Errors are
-EInvoiceError with a code: no_einvoice | unsupported_format | unreadable_xml (422 in file.inspect).
+XML is read with the same rule as bank files: no DTD, no entities (safexml.py: refused by the parser, in any encoding).
+Errors are EInvoiceError with a code: no_einvoice | unsupported_format | unreadable_xml (422 in file.inspect).
+
+Amounts, quantities and rates are decimal numbers as XML Schema writes them ("-12.50", "+3", ".5"); anything else ("nan",
+"inf", "1e400", "1_00", full-width digits, "1,190.00") is no number: the value is missing, the result names the element in
+`bad_amounts`, its confidence drops to 0.5 and the warning `bad_amount` says so (fable review 6b, 7).
 """
 import io
+import math
 import re
 import xml.etree.ElementTree as ET
+from contextvars import ContextVar
+
+from . import safexml
 
 MAX_XML = 20 * 1024 * 1024
 # Names of the invoice XML in a PDF (Factur-X / ZUGFeRD 2.x, ZUGFeRD 1.0, XRechnung in a PDF)
@@ -52,14 +60,21 @@ def _text(el, *path) -> str | None:
     return t or None
 
 
+_DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
+_bad: ContextVar[list[str] | None] = ContextVar("einvoice_bad_amounts", default=None)
+
+
 def _num(el, *path) -> float | None:
     t = _text(el, *path)
     if t is None:
         return None
-    try:
-        return float(t.replace(" ", ""))
-    except ValueError:
+    t = t.replace(" ", "")
+    v = float(t) if len(t) <= 40 and _DECIMAL.fullmatch(t) else math.nan
+    if not math.isfinite(v):  # no decimal number, or one no float holds: missing, and said so
+        if (bad := _bad.get()) is not None and len(bad) < 20:
+            bad.append(path[-1] if path else _local(getattr(el, "tag", "")))
         return None
+    return v
 
 
 def _iso(t: str | None, fmt: str | None = None) -> str | None:
@@ -80,11 +95,10 @@ def parse_xml(data: bytes, embedded: bool = False):
     where = "embedded XML" if embedded else "XML"
     if len(data) > MAX_XML:
         raise EInvoiceError("unreadable_xml", f"The {where} cannot be read: larger than {MAX_XML // (1024 * 1024)} MB.")
-    head = data.lower()
-    if b"<!doctype" in head or b"<!entity" in head:  # no DTD, no entities (as bankfiles._xml)
-        raise EInvoiceError("unreadable_xml", f"The {where} cannot be read: a DTD or entity declaration is not allowed.")
     try:
-        return ET.fromstring(data)
+        return safexml.parse(data)  # no DTD, no entities, in any encoding (as bankfiles._xml)
+    except safexml.Refused as exc:
+        raise EInvoiceError("unreadable_xml", f"The {where} cannot be read: a DTD or entity declaration is not allowed.") from exc
     except ET.ParseError as exc:
         raise EInvoiceError("unreadable_xml", f"The {where} cannot be read: {exc}") from exc
 
@@ -229,14 +243,21 @@ def _cii(root) -> dict:
 def read_xml(data: bytes, embedded: bool = False) -> dict:
     root = parse_xml(data, embedded)
     name = _local(root.tag)
-    if name in ("Invoice", "CreditNote"):
-        out = _ubl(root)
-    elif name == "CrossIndustryInvoice":
-        out = _cii(root)
-    else:
-        raise EInvoiceError("unsupported_format", f"The XML format \"{name[:60]}\" is not supported (expected: CII or UBL).")
+    bad: list[str] = []
+    token = _bad.set(bad)
+    try:
+        if name in ("Invoice", "CreditNote"):
+            out = _ubl(root)
+        elif name == "CrossIndustryInvoice":
+            out = _cii(root)
+        else:
+            raise EInvoiceError("unsupported_format", f"The XML format \"{name[:60]}\" is not supported (expected: CII or UBL).")
+    finally:
+        _bad.reset(token)
     out["source"] = "pdf" if embedded else "xml"
-    out["confidence"] = 1.0
+    out["confidence"] = 0.5 if bad else 1.0
+    if bad:
+        out["bad_amounts"] = sorted(set(bad))
     return out
 
 
@@ -295,6 +316,9 @@ WARNINGS = {
                     "缺少币种。", "通貨がありません。"),
     "no_gross": ("The gross amount is missing.", "Der Bruttobetrag fehlt.", "Le montant TTC manque.", "Falta el importe bruto.",
                  "Manca l'importo lordo.", "缺少总额。", "税込金額がありません。"),
+    "bad_amount": ("An amount is not a number and was left out.", "Ein Betrag ist keine Zahl und wurde weggelassen.",
+                   "Un montant n'est pas un nombre et a été ignoré.", "Un importe no es un número y se ha omitido.",
+                   "Un importo non è un numero ed è stato tralasciato.", "某个金额不是数字，已忽略。", "数値でない金額があり、省略しました。"),
 }
 
 
@@ -310,6 +334,8 @@ def lang_of(accept_language: str | None) -> str:
 def check_codes(result: dict) -> list[str]:
     """Plausibility of a read invoice, as codes (the ERP decides what to do with them)."""
     codes = []
+    if result.get("bad_amounts"):
+        codes.append("bad_amount")
     if not result.get("number"):
         codes.append("no_number")
     if not result.get("issue_date"):

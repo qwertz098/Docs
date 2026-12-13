@@ -6,6 +6,12 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Files are read in the test process itself, so tests can stand in for readers and engines; test_review6b reads in the
+# limited child process as Docs does by default (DOCS_READ_LIMITS=1 runs every test that way, children forked).
+os.environ.setdefault("DOCS_READ_LIMITS", "0")
+if os.environ["DOCS_READ_LIMITS"] != "0":
+    from app import sandbox_server as _sandbox_server
+    _sandbox_server.START_METHOD = "fork"
 
 
 def database_url(tmp_path) -> str:

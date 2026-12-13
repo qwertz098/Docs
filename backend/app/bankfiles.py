@@ -17,7 +17,7 @@ from collections import Counter
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
-from . import bankcsv, i18n
+from . import bankcsv, i18n, safexml
 from . import schemas as s
 from .commands import CommandError, Context, command
 
@@ -90,9 +90,11 @@ def _text(el, *path) -> str | None:
 
 
 def _xml(data: bytes):
-    if b"<!doctype" in data[:2000].lower() or b"<!entity" in data.lower():
-        raise ValueError(i18n.bank("st_doctype", "en"))
-    return ET.fromstring(data)
+    """No DTD, no entities, in any encoding (safexml.py; a UTF-16 file passed the byte check before, fable review 6b, 8)."""
+    try:
+        return safexml.parse(data)
+    except safexml.Refused as exc:
+        raise ValueError(i18n.bank("st_doctype", "en")) from exc
 
 
 def parse_camt(data: bytes) -> tuple[str | None, list[dict], tuple[date | None, date | None]]:

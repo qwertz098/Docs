@@ -8,13 +8,11 @@
   keywords; "todo" sets \\Flagged, "done" removes it. Gmail keeps labels elsewhere (X-GM-LABELS) and is not covered yet.
 """
 import base64
-import email
 import hashlib
 import imaplib
 import re
 import socket
 from datetime import datetime, timezone
-from email import policy
 
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
@@ -284,6 +282,8 @@ def delete_box(ctx: Context, p: MailboxIdIn) -> s.Ok:
     b = _box(ctx.session, p.id)
     auth.require(ctx, b.space_id, write=True)
     ctx.session.delete(b)
+    if (row := ctx.session.get(m.Setting, _attempts_key(b))) is not None:
+        ctx.session.delete(row)
     audit(ctx.session, ctx.actor, "mailbox_delete", None, {"name": b.name})
     return s.Ok()
 
@@ -356,7 +356,8 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
                 ctx.session.rollback()
                 b = _box(ctx.session, b.id)
                 stats.failed += 1
-                stats.errors.append(f"UID {uid}: {exc}"[:300])
+                stats.errors.append(_give_up(ctx, b, uid, validity, exc))
+        _forget_attempts(ctx.session, b)
         b.last_error = stats.errors[-1][:300] if stats.failed else None
     except CommandError as exc:
         b.last_error = str(exc)[:300]
@@ -367,6 +368,48 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
         ctx.session.commit()
         _close(conn)
     return stats
+
+
+MAX_ATTEMPTS = 3  # runs a mail that fails is tried in; then it is passed over with a note (fable review 6b, 3)
+
+
+def _attempts_key(b: m.Mailbox) -> str:
+    return f"mail_attempts:{b.id}"
+
+
+def _give_up(ctx: Context, b: m.Mailbox, uid: int, validity: int | None, exc: Exception) -> str:
+    """Count a failed attempt at one mail (in a setting, per mailbox). After MAX_ATTEMPTS runs the mail is passed over:
+    `last_uid` moves past it, so it is not tried for ever; it stays in the mailbox, and the run's error and the audit
+    log say so. The error text for the run."""
+    from .auditlog import audit
+    row = ctx.session.get(m.Setting, _attempts_key(b))
+    seen = dict(row.value) if row is not None and row.value else {}
+    key = f"{validity or 0}:{uid}"
+    n = int(seen.get(key, 0)) + 1
+    if n >= MAX_ATTEMPTS:
+        seen.pop(key, None)
+        b.last_uid = max(b.last_uid, uid)
+        audit(ctx.session, ctx.actor, "mail_failed", None, {"mailbox": b.name, "uid": uid, "attempts": n, "error": str(exc)[:200]})
+        text = f"UID {uid}: {exc} – passed over after {n} attempts; the mail stays in the mailbox"
+    else:
+        seen[key] = n
+        text = f"UID {uid}: {exc} (attempt {n} of {MAX_ATTEMPTS})"
+    if row is None:
+        ctx.session.add(m.Setting(key=_attempts_key(b), value=seen))
+    else:
+        row.value = seen
+    ctx.session.commit()
+    return text[:300]
+
+
+def _forget_attempts(session, b: m.Mailbox) -> None:
+    """Drop the counts of mails at or below `last_uid` (stored or passed over since)."""
+    row = session.get(m.Setting, _attempts_key(b))
+    if row is None or not row.value:
+        return
+    keep = {k: v for k, v in row.value.items() if int(k.rpartition(":")[2] or 0) > b.last_uid}
+    if keep != row.value:
+        row.value = keep
 
 
 def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: int = 0, validity: int | None = None,
@@ -384,7 +427,7 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
     from .masterdata import _tag_by_name
     from . import inbox, mailparts
     keywords = keywords or []
-    msg = email.message_from_bytes(raw, policy=policy.default)
+    msg, problem = mailparts.parse(raw)
     message_id = (msg["Message-ID"] or "").strip()[:300] or None
     if message_id and ctx.session.scalars(select(m.MailRef).where(m.MailRef.message_id == message_id)).first():
         return None
@@ -405,7 +448,7 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
     elif planned["how"] == "shared" and planned["route"] == "hold":
         route = {**planned, "how": "kept"}  # a refused @name in a mailbox: it stays in the mailbox's space
     subject = ((route["subject"] if route else inbox.drop_mail_marker(subject) if planned["keep_mail"] else subject) or subject)[:250]
-    delivery = mailparts.split(msg, raw, subject, keep=b.store_mail or planned["keep_mail"])
+    delivery = mailparts.split(msg, raw, subject, keep=b.store_mail or planned["keep_mail"], problem=problem)
     dropped = list(delivery.dropped)
 
     def add(f: mailparts.File, title: str | None):

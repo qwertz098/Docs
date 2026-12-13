@@ -383,7 +383,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Security
 
-Six reviews of the prototype were worked through before the release; in short:
+Six reviews of the prototype (and a seventh in three parts: 6a ERP link and sign-in, 6b parsers and mail, 6c pages and
+search) were worked through before the release; in short:
 
 - Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
   errors carry a machine-readable `code` and a text in the reader's language.
@@ -445,6 +446,17 @@ Six reviews of the prototype were worked through before the release; in short:
   the ERP's documents asks the ERP page by page until 500 hits are allowed; one space per app and one number per
   version are unique indexes (mended at start), and the same file sent twice at once for the same reference is stored
   once.
+- Review 6b (parsers, mail, locked PDFs): the date and invoice-number rules are linear (100 kB of digits followed by
+  blanks took hours, now well under a second; a sweep over every pattern also bounded the mail quote-line check, the
+  date labels and typed addresses); without a sandbox files are read in a child process with the sandbox's
+  limits (`DOCS_READ_LIMITS`, not on Windows; text recognition is asked back from Docs and not counted); pages are
+  rendered within 25 megapixels, a compound file's FAT cannot outgrow the file, Office files have per-part, per-file,
+  element and sheet limits, HTML mail bodies become text in linear time; whatever a mail contains it is stored (a part
+  that cannot be taken out is named, the mail kept as it came) and a mailbox passes over a mail after three failed runs;
+  the sandbox serves `msg_parts` and takes PDF passwords with umlauts (base64), a sandbox that does not answer counts no
+  wrong attempt and logs nothing of the password; an Outlook item's attachments get at most its size; e-invoice
+  amounts that are no decimal numbers are left out with the warning `bad_amount`; XML from outside is refused with a
+  DTD in any encoding (UTF-16 slipped past).
 - Review 6c (pages, custom fields, search, updates): a dry run never changes anything (a merge or incomplete-scan
   undo with `dry_run` only previews; a real undo by an agent stays a proposal); a long Chinese or Japanese text no
   longer breaks PostgreSQL's full text, its backfill or the start (body cut by the bytes of distinct words, a refused

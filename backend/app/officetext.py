@@ -2,9 +2,10 @@
 XML (docx, xlsx, pptx) and OpenDocument (odt, ods, odp), read with `zipfile` and the standard library's XML parser.
 
 Safe for files from outside (and run where those are read, the sandbox if set up): an XML part that declares a DTD or
-entities is not read (no entity expansion, nothing fetched), every part is read with a size limit whatever the archive
-says about it, the number of parts and the text are capped, and repeated empty rows and cells of a spreadsheet are not
-expanded. Spreadsheets give one line per row with tabs between the cells; numbers as stored in the file.
+entities is not read (safexml.py: no entity expansion, nothing fetched, in any encoding), every part is read with a size
+limit whatever the archive says about it and all parts of a file share a budget, the number of parts, elements, sheets,
+slides and the text are capped, a part named twice (20 sheets on one part) is read once, and repeated empty rows and
+cells of a spreadsheet are not expanded. Spreadsheets give one line per row with tabs between the cells; numbers as stored in the file.
 """
 import io
 import posixpath
@@ -12,7 +13,13 @@ import re
 import zipfile
 from xml.etree import ElementTree
 
-MAX_PART = 64 * 1024 * 1024  # one XML part, unpacked
+from . import safexml
+
+# Limits for files from outside (fable review 6b, 2c: 64 MB of "<w:p/>" from a 70 kB file took 740 MB as a tree)
+MAX_PART = 16 * 1024 * 1024  # one XML part, unpacked
+MAX_TOTAL = 48 * 1024 * 1024  # all parts of one file, unpacked
+MAX_ELEMENTS = 1_500_000  # elements of one part (some 100 bytes of memory each)
+MAX_SHEETS = 500  # sheets of a workbook, slides of a presentation
 MAX_PARTS = 2000
 MAX_TEXT = 500_000
 MAX_ROWS = 50_000
@@ -46,14 +53,18 @@ class _Zip:
         if len(infos) > MAX_PARTS:
             raise Unsafe(f"more than {MAX_PARTS} parts")
         self.names = {i.filename for i in infos}
+        self.left = MAX_TOTAL  # unpacked bytes this file may still use
 
     def raw(self, name: str) -> bytes | None:
         if name not in self.names:
             return None
         with self.z.open(name) as f:
-            out = f.read(MAX_PART + 1)  # the real size, not the one the archive claims
+            out = f.read(min(MAX_PART, self.left) + 1)  # the real size, not the one the archive claims
         if len(out) > MAX_PART:
             raise Unsafe(f"{name} is larger than {MAX_PART // 2**20} MB unpacked")
+        if len(out) > self.left:
+            raise Unsafe(f"the parts are larger than {MAX_TOTAL // 2**20} MB unpacked together")
+        self.left -= len(out)
         return out
 
     def xml(self, name: str) -> ElementTree.Element | None:
@@ -64,10 +75,12 @@ class _Zip:
 
 
 def parse(raw: bytes) -> ElementTree.Element:
-    """XML without a DTD: a part that declares one (or an entity) is refused before it is parsed."""
-    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
-        raise Unsafe("XML with a DTD or entities is not read")
-    return ElementTree.fromstring(raw)
+    """XML without a DTD (safexml.parse): a part that declares one (or an entity), in any encoding, is refused, as is a
+    part with more than MAX_ELEMENTS elements."""
+    try:
+        return safexml.parse(raw, MAX_ELEMENTS)
+    except safexml.Refused as exc:
+        raise Unsafe(str(exc)) from exc
 
 
 def kind_of(data: bytes, filename: str) -> str | None:
@@ -144,9 +157,15 @@ def _xlsx(z: _Zip, notes: list[str]) -> str:
     book = z.xml("xl/workbook.xml")
     rels = _rels(z, "xl/workbook.xml")
     sheets = [(s.get("name") or "", rels.get(s.get(f"{R}id") or "", "")) for s in (book.iter(f"{S}sheet") if book is not None else [])]
+    if len(sheets) > MAX_SHEETS:
+        notes.append(f"Only the first {MAX_SHEETS} sheets were read.")
     lines: list[str] = []
     rows = 0
-    for name, part in sheets:
+    seen: set[str] = set()
+    for name, part in sheets[:MAX_SHEETS]:
+        if part in seen:  # two sheets on one part: read once
+            continue
+        seen.add(part)
         root = z.xml(part) if part else None
         if root is None:
             continue
@@ -175,7 +194,7 @@ def _xlsx(z: _Zip, notes: list[str]) -> str:
 
 
 def _slide_number(part: str) -> int:
-    m = re.search(r"(\d+)\.xml$", part)
+    m = re.search(r"(?<!\d)(\d{1,9})\.xml$", part)  # one start per digit run: linear on a long name
     return int(m.group(1)) if m else 0
 
 
@@ -184,6 +203,10 @@ def _pptx(z: _Zip, notes: list[str]) -> str:
     rels = _rels(z, "ppt/presentation.xml")
     order = [rels.get(s.get(f"{R}id") or "", "") for s in (pres.iter(f"{P}sldId") if pres is not None else [])]
     slides = [x for x in order if x] or sorted((n for n in z.names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)), key=_slide_number)
+    slides = list(dict.fromkeys(slides))  # a slide part named twice is read once
+    if len(slides) > MAX_SHEETS:
+        notes.append(f"Only the first {MAX_SHEETS} slides were read.")
+        slides = slides[:MAX_SHEETS]
     lines: list[str] = []
     for i, part in enumerate(slides, 1):
         root = z.xml(part)

@@ -4,6 +4,7 @@
 
 - **Controllo all'arrivo:** il contenuto deve corrispondere al nome del file; i PDF con JavaScript, azioni all'apertura, file incorporati o moduli che inviano dati, i file Office con macro e gli archivi con programmi vanno in quarantena invece che nella pila.
 - **Sandbox (facoltativa):** controlla e legge ogni file da fuori in un proprio container senza internet, database né archivio. Se non risponde, il file va in quarantena.
+- **Senza sandbox:** Docs legge ogni file in un proprio processo figlio con i limiti di memoria e di tempo della sandbox; un file che raggiunge un limite viene conservato senza testo e con una nota. Solo su Windows Docs legge nel proprio processo.
 - **Quarantena:** i file che sembrano pericolosi o che non si sono potuti controllare vengono messi da parte invece di essere archiviati. Gli amministratori li vedono in [Impostazioni › Quarantena](/settings/quarantine) con motivo e provenienza e li **rilasciano** (diventano un documento nella pila) o li **scartano**. Un agente IA può solo proporre un rilascio; una persona lo conferma in [Attività](/tasks).
 - **Antivirus (facoltativo):** ClamAV accanto alla sandbox, senza internet; un aiutante a parte scarica le firme.
 - **Mail:** i mittenti consentiti vengono riconosciuti solo dall'indirizzo del mittente (From), senza SPF né DKIM – vedi [Mail](/help/mail).

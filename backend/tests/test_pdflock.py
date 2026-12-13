@@ -2,6 +2,7 @@
 they came and marked; a person enters the password once and Docs keeps a machine-made unlocked copy for text and
 pictures; the original stays bit for bit; the password is stored and logged nowhere; agents may not try passwords,
 and wrong passwords slow down."""
+import base64
 import hashlib
 import io
 import logging
@@ -132,7 +133,7 @@ def test_unlocking_in_the_sandbox_sends_the_password_only_in_a_header(client, mo
         server.should_exit = True
         th.join(5)
     unlocks = [x for x in sent if x[0].endswith("/v1/unlock")]
-    assert len(unlocks) == 2 and unlocks[1][2]["X-Sandbox-Secret"] == PASSWORD
+    assert len(unlocks) == 2 and base64.b64decode(unlocks[1][2]["X-Sandbox-Secret-B64"]).decode() == PASSWORD
     assert all(PASSWORD not in repr(url) + repr(params) for url, params, _ in sent)
 
 

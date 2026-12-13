@@ -7,6 +7,7 @@ the attachments (name, type, size). An HTML body becomes plain text here; nothin
 can neither run a script nor load anything from outside. Attachments are listed, not stored: a mailbox stores them as
 documents of their own (mail.py). Runs where files from outside are read (the sandbox, if set up).
 """
+import codecs
 import email
 import re
 import struct
@@ -88,7 +89,9 @@ def html_to_text(markup: str) -> str:
     except Exception:  # noqa: BLE001  broken markup: what was read so far
         pass
     text = "".join(p.out).replace("\xa0", " ")
-    text = re.sub(r"[ \t\r\f\v]*\n[ \t\r\f\v]*", "\n", re.sub(r"[ \f\v\r]+", " ", text))
+    # blanks around line breaks go line by line: a regex over the whole text was quadratic on a long run of tabs (one per
+    # table cell) without a line break (fable review 6b, 2d: 640 kB of <td> took 21 s)
+    text = "\n".join(line.strip(" \t\r\f\v") for line in re.sub(r"[ \f\v\r]+", " ", text).split("\n"))
     return re.sub(r"\n{3,}", "\n\n", text).strip()[:MAX_BODY]
 
 
@@ -183,6 +186,10 @@ class _Msg:
         self.fixed = self._fixed(prefix + "__properties_version1.0", 32 if not prefix else 8)
         cp = self.fixed.get(PR_INTERNET_CPID) or self.fixed.get(PR_CODEPAGE)
         self.codepage = f"cp{cp}" if isinstance(cp, int) and cp not in (1200, 65001) else ("utf-8" if cp == 65001 else "cp1252")
+        try:
+            codecs.lookup(self.codepage)
+        except LookupError:  # a code page Python has no codec for (fable review 6b, 3b: 99999 crashed the HTML body)
+            self.codepage = "cp1252"
 
     def _fixed(self, path: str, header: int) -> dict[int, object]:
         """The fixed-length properties (numbers, times) of a message, attachment or recipient."""
@@ -358,7 +365,7 @@ def _recipients(f: cfb.CompoundFile, prefix: str) -> tuple[str, str]:
             continue
         r = _Msg(f, storage)
         name, addr = r.string(PR_DISPLAY_NAME), r.string(PR_SMTP_ADDRESS) or r.string(PR_EMAIL_ADDRESS)
-        if addr and not re.fullmatch(r"[^@\s]+@[^@\s]+", addr):
+        if addr and (len(addr) > 320 or not re.fullmatch(r"[^@\s]+@[^@\s]+", addr)):
             addr = ""  # an Exchange address (/O=…/CN=…) says nothing to a person
         one = f"{name} <{addr}>" if name and addr and name != addr else name or addr
         (cc if r.fixed.get(PR_RECIPIENT_TYPE) == 2 else to if r.fixed.get(PR_RECIPIENT_TYPE, 1) == 1 else []).append(one)
@@ -427,17 +434,34 @@ def msg_parts(data: bytes, limit: int) -> dict:
     view = read_msg(data)["mail"]
     out: list[dict] = []
     dropped: list[str] = []
+    # Honest attachments fit into their message: all of them together get at most its size, and two attachments whose
+    # data starts at the same sector are one (fable review 6b, 6: 200 entries on one 1 MB chain gave 200 MB of files)
+    budget = len(data)
+    starts: set[tuple[bool, int]] = set()
     for storage in f.storages(""):
-        if not storage.startswith("__attach_version1.0_") or len(out) >= MAX_ATTACHMENTS:
+        if not storage.startswith("__attach_version1.0_"):
             continue
+        if len(out) >= MAX_ATTACHMENTS:
+            dropped.append(f"more than {MAX_ATTACHMENTS} attachments")
+            break
         a = _Msg(f, storage)
         name = (a.string(PR_ATTACH_LONG_FILENAME) or a.string(PR_ATTACH_FILENAME) or a.string(PR_DISPLAY_NAME) or f"attachment{len(out) + 1}")[:255]
         path = f"{storage}__substg1.0_{PR_ATTACH_DATA:04X}{PT_BINARY:04X}"
         if not f.exists(path):  # an attached message (a storage, not a stream) or a link: listed in the mail view only
             continue
-        if f.size(path) > limit:
+        size = f.size(path)
+        if size > limit:
             dropped.append(f"{name}: larger than {limit // 2**20} MB")
             continue
+        if size > budget:
+            dropped.append(f"{name}: the attachments are larger than the message itself")
+            continue
+        start = f.start(path)
+        if size and start in starts:
+            dropped.append(f"{name}: its data is that of another attachment")
+            continue
+        starts.add(start)
+        budget -= size
         out.append({"name": name, "content_type": a.string(PR_ATTACH_MIME) or "application/octet-stream",
                     "data": base64.b64encode(f.read(path)).decode()})
     return {"subject": view.get("subject") or "", "sender": view.get("sender") or "", "attachments": out, "dropped": dropped}

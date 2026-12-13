@@ -9,6 +9,7 @@ from xml.etree import ElementTree
 
 import httpx
 
+from . import safexml
 from .commands import CommandError
 from .net import same_origin
 
@@ -55,7 +56,11 @@ class Client:
         url = url or self.base
         r = self.request("PROPFIND", url, headers={"Depth": "1"})
         out = []
-        for resp in ElementTree.fromstring(r.content).findall("d:response", NS):
+        try:
+            listing = safexml.parse(r.content)  # no DTD, no entities (the answer comes from another server)
+        except (safexml.Refused, ElementTree.ParseError) as exc:
+            raise CommandError(f"WebDAV answers with a listing that cannot be read: {exc}"[:300], 502, code="webdav_error") from None
+        for resp in listing.findall("d:response", NS):
             href = (resp.findtext("d:href", default="", namespaces=NS) or "").strip()
             full = urljoin(url, href)
             if not self.inside(full) or full.rstrip("/") == url.rstrip("/"):

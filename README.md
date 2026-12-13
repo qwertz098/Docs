@@ -49,7 +49,8 @@ that person or entity (only from your own confirmed address, only where you may 
 (the mail text as their note); the mail itself too when the mailbox is set to (*Keep every mail itself*, off for new
 mailboxes) or the mail says `#mail`. A mail and its attachments link to each other; a mail **forwarded as an
 attachment** (Outlook, Thunderbird) is kept as the original with its own sender, date and headers, its attachments as
-documents of their own.
+documents of their own. A mail that cannot be taken apart is kept as it came, with a note; a mailbox passes over a mail
+that failed in three runs (it stays in the mailbox, the run's error and the history say so).
 
 **Read without extra services** – text comes from PDFs (text layer, else text recognition), pictures, **mails**
 (`.eml`, Outlook `.msg`: From, To, Cc, Date, Subject and the attachments' names become fields, the body becomes
@@ -630,9 +631,12 @@ The intake port is never behind the sign-in service: the personal code in the li
 
 - **Files from outside:** whole-file checks first (type against name, active PDF content, macros, archives with
   programs); the optional sandbox checks and reads each in its own container without internet, next to the virus
-  scanner; if it does not answer, the file goes to **quarantine**. Mails and Office files are read there too: XML
-  without DTDs or entities, every part with a size limit, mail HTML only as plain text. A PDF's password goes to the
-  sandbox in a request header only, is logged nowhere and stored only if the person ticks *Remember password* –
+  scanner; if it does not answer, the file goes to **quarantine**. Without a sandbox Docs reads each file in a child
+  process of its own with the same limits for memory, CPU and time (`DOCS_READ_LIMITS`, not on Windows); a file that
+  reaches one is kept without text and with a note. Mails and Office files are read there too: XML without DTDs or
+  entities (refused by the parser in any encoding), every part and every file with a size limit, pages rendered within a
+  pixel budget, mail HTML only as plain text. A PDF's password goes to the sandbox in a request header only (base64 of
+  its UTF-8 bytes, so umlauts work), is logged nowhere and stored only if the person ticks *Remember password* –
   then encrypted with the installation key and never shown again (see [Password-protected PDFs](#password-protected-pdfs));
   only people may enter one (`document.unlock`), and wrong ones slow down like failed sign-ins; the unlocked copy is
   checked like a new file. Administrators see quarantined files in Settings ›
@@ -730,7 +734,9 @@ space for its token, a person's personal space), never words of documents the ca
 the check is `suspicious` with the reason and the other ops are skipped. The e-invoice op reads UBL (Invoice,
 CreditNote) and CII, also embedded in a PDF (ZUGFeRD, Factur-X), with the same safe XML rules as bank files (no DTD,
 no entities); its output has the shape of MiniERP's reader (floats, ISO dates; `source` is `xml`, or `pdf` for an
-embedded invoice) plus a machine code per warning; the warning texts follow `Accept-Language` (seven languages).
+embedded invoice) plus a machine code per warning; the warning texts follow `Accept-Language` (seven languages). An
+amount that is no decimal number (`nan`, `inf`, `1e400`, `1_00`) is left out and named in `bad_amounts`, the warning
+is `bad_amount` and the confidence 0.5.
 `backend/app/einvoice.py` is an adapter, to be replaced by the shared e-invoice library (owner's decision of
 2026-12-13). Mail-in with `DOCS_ERP_URL`: Docs has no own mailboxes then; the ERP's inbox can check attachments with
 `file_inspect` before it stores them.
@@ -1096,7 +1102,8 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_MAX_UPLOAD_MB` | `100` | largest file (upload, intake, mail, sandbox) |
 | `DOCS_KEEP_CAPTURE_METADATA` | `1` | `0`: drop EXIF/XMP of camera captures by default |
 | `DOCS_SANDBOX_URL` / `DOCS_SANDBOX_TOKEN` | – | check every file from outside in the sandbox (`http://sandbox:8090`, the same token in both) |
-| `DOCS_SANDBOX_TIMEOUT_S` / `DOCS_SANDBOX_MEM_MB` / `DOCS_SANDBOX_CPU_S` / `DOCS_SANDBOX_PORT` | `180` / `1536` / `120` / `8090` | limits per file in the sandbox, its port |
+| `DOCS_SANDBOX_TIMEOUT_S` / `DOCS_SANDBOX_MEM_MB` / `DOCS_SANDBOX_CPU_S` / `DOCS_SANDBOX_PORT` | `180` / `1536` / `120` / `8090` | limits per file in the sandbox – or, without one, in Docs' reader child process (text recognition time not counted) –, the sandbox's port |
+| `DOCS_READ_LIMITS` | `1` | without a sandbox: read each file in a child process with the limits above (about 10–50 ms per file); `0`: in the Docs process itself, as always on Windows |
 | `DOCS_CLAMAV_HOST` / `DOCS_CLAMAV_PORT` | – / `3310` | virus scanner (`clamav`) |
 
 **Intake port and mail receiver (profiles `intake`, `mx`)**
@@ -1234,13 +1241,14 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `i18n.py` | server texts by Accept-Language (English, German) |
 | `filing.py` | storing files as documents: checks, quarantine, originals, text, suggestions, shared-inbox recipient |
 | `filecheck.py` | whole-file checks (type against name, active PDF content, macros, archives) |
-| `sandbox.py` | client of the sandbox container |
-| `sandbox_server.py` | the sandbox server: checks and reads files in its own container |
+| `sandbox.py` | client of the sandbox container; without one, reading in a child process with limits |
+| `sandbox_server.py` | the sandbox server: checks and reads files in its own container; its child processes with limits (`reader_warmup.py` prepares their fork server) |
 | `quarantine.py` | the quarantine: list, release, discard (agents only propose) |
 | `storage.py` | file storage (a folder) |
 | `reading.py` | files to text: text layer, Tesseract (language per document), AI reader; locked PDFs and their unlocked copy |
 | `mailtext.py`, `cfb.py` | mails to text and a readable view: `.eml` (Python's `email`), Outlook `.msg` (a small compound-file reader after MS-CFB/MS-OXMSG) |
 | `officetext.py` | Office files to text: docx, xlsx, pptx, odt, ods, odp (zipfile, XML without DTDs, size limits) |
+| `safexml.py` | XML from outside without a DTD in any encoding, elements capped (Office, e-invoices, bank files, WebDAV) |
 | `pdflock.py` | password-protected PDFs: `document.unlock`, the machine-made unlocked copy (kept, backed up), remembered passwords (encrypted, `pdf_password.*`, automatic opening) |
 | `dates.py` | dates in a text without AI: seven languages, the country's order, the letter date before other dates |
 | `tessdata.py` | Tesseract languages: `tessdata-fetch` and Settings › Administration |

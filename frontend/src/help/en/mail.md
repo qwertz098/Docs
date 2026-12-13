@@ -79,6 +79,7 @@ A mailbox keeps only the **attachments** by default; the mail's text becomes a n
 - **Without attachments:** at your Docs address the mail itself is kept. In a mailbox it is kept when it was addressed to Docs (a mail-in address or an `@name`) or carries `#mail`; otherwise nothing of it is stored.
 - **Mail and attachments belong together:** an attachment shows *From the mail* with a link to the mail (or *the mail itself was not kept*), the mail lists its attachments. In the document list **With mail and attachments** ticks them along with the ticked documents.
 - **Forward as attachment** (Outlook: *More › Forward as attachment*, Ctrl+Alt+F; Thunderbird: *Message › Forward As › Attachment*): Docs keeps the **original mail** with its own sender, date and headers instead of your forwarding mail, and its attachments as documents of their own. Your `@name`, `#tag` and `#mail` in the forwarding mail still count.
+- **A mail that cannot be taken apart** (a broken attachment header, mails nested very deeply) is kept as it came, with a note naming what could not be taken out. A mailbox mail that fails in three runs is passed over: it stays in the mailbox, and the mailbox's last error and the history say so.
 - **Drag and drop:** a mail saved as `.eml` or `.msg` (drag it from Thunderbird or Outlook onto the desktop, or *Save as*) can be uploaded or put into the desktop app's watched folder like any file; Docs shows it as a mail, its attachments stay inside it.
 
 ## Secret personal address

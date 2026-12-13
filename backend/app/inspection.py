@@ -119,7 +119,7 @@ def _einvoice(ctx: Context, data: bytes, name: str) -> dict:
     try:
         got = sandbox.einvoice(data, name)
     except sandbox.SandboxUnavailable as exc:  # fail closed: no answer is no invoice
-        return {"error": {"code": "unreadable_xml", "detail": f"The sandbox could not read the file ({exc})."}}
+        return {"error": {"code": "unreadable_xml", "detail": sandbox.could_not("read", "read", exc)}}
     if "error" in got:
         return {"error": got["error"]}
     warnings, codes = einvoice.check(got["result"], einvoice.lang_of(ctx.locale) if ctx.locale else ctx.lang)
