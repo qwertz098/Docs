@@ -38,9 +38,15 @@ def page_tags(session, ids: list[str]) -> dict[str, list[s.TagOut]]:
 def summaries(ctx: Context, docs: list[m.Document], snippets: dict[str, str] | None = None) -> list[s.DocumentSummary]:
     """A list page: tags and custom field values of all its documents in one query each."""
     from . import fields
+    from .paper import fmt
     tags = page_tags(ctx.session, [d.id for d in docs])
     custom = fields.values_for(ctx, docs)
-    return [summary(d, (snippets or {}).get(d.id), custom.get(d.id), tags.get(d.id)) for d in docs]
+    # the number ranges of the page in one query, held here: the session keeps loaded objects only while referenced,
+    # so label_of would load a range again for every document (load test: 50 queries for a stack of 500)
+    want = {d.asn_range_id for d in docs if d.asn is not None and d.asn_range_id}
+    ranges = {r.id: r for r in ctx.session.scalars(select(m.AsnRange).where(m.AsnRange.id.in_(want)))} if want else {}
+    labels = {d.id: (fmt(ranges[d.asn_range_id], d.asn) if d.asn_range_id in ranges else str(d.asn)) for d in docs if d.asn is not None}
+    return [summary(d, (snippets or {}).get(d.id), custom.get(d.id), tags.get(d.id), labels.get(d.id, "")) for d in docs]
 
 
 # A list page needs no text, suggestions, own fields or tag objects of its own (page_tags): left out of its query
@@ -50,14 +56,15 @@ LIST_LOAD = (defer(m.Document.text), defer(m.Document.suggestions), defer(m.Docu
 
 
 def summary(d: m.Document, snippet: str | None = None, custom: list[s.CustomValue] | None = None,
-            tags: list[s.TagOut] | None = None) -> s.DocumentSummary:
+            tags: list[s.TagOut] | None = None, label: str | None = None) -> s.DocumentSummary:
+    """One document's summary; `label`: its ASN label when the caller knows it ("" for none; summaries)."""
     from .pages import rotation
     from .paper import label_of
     session = object_session(d)
     return s.DocumentSummary(id=d.id, space_id=d.space_id, title=d.title, status=d.status, doc_type=d.doc_type.code if d.doc_type else None,
                              correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
                              amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
-                             asn=d.asn, asn_range_id=d.asn_range_id, asn_label=label_of(session, d) if session is not None else None,
+                             asn=d.asn, asn_range_id=d.asn_range_id, asn_label=(label or None) if label is not None else label_of(session, d) if session is not None else None,
                              paper_location=d.paper_location, destroy_after=d.destroy_after, tags=_doc_tags(d) if tags is None else tags,
                              custom_fields=custom or [], snippet=snippet,
                              created_at=d.created_at, deleted_at=d.deleted_at, owner_app=d.owner_app or "docs",
