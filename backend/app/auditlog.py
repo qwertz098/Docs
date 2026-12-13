@@ -85,6 +85,28 @@ def chain_ok(session) -> bool:
     return True
 
 
+def _purged_app_documents(session, rows) -> dict[str, str]:
+    """Of the entries' documents those that are gone and were another app's (ERP link): document id → app. Their
+    entries are shown without details (title, file name, checksum, tags): the app decided who read them, and nobody
+    can ask it any more (review 6a). Known by the app's own entries (`app:` actors) or an `owner_app` in the detail."""
+    from sqlalchemy import or_
+    ids = {r.document_id for r in rows if r.document_id}
+    if not ids:
+        return {}
+    ids -= set(session.scalars(select(m.Document.id).where(m.Document.id.in_(ids))))
+    out: dict[str, str] = {}
+    for doc_id, actor, detail in session.execute(
+            select(m.AuditLog.document_id, m.AuditLog.actor, m.AuditLog.detail).where(
+                m.AuditLog.document_id.in_(ids or {""}),
+                or_(m.AuditLog.actor.like("app:%"), m.AuditLog.action.in_(("create", "purge", "trash_unbound", "bind"))))):
+        app = (detail or {}).get("owner_app") if isinstance(detail, dict) else None
+        if isinstance(app, str) and app != "docs":
+            out[doc_id] = app
+        elif actor.startswith("app:") and doc_id not in out:
+            out[doc_id] = actor[4:].split("/")[0] or "app"
+    return out
+
+
 def _actor_names(login: str) -> list[str]:
     return [login, f"agent for {login}", f"intake:{login}", f"{login} (agent)", f"agent for {login} (agent)"]
 
@@ -111,7 +133,10 @@ def list_audit(ctx: Context, p: s.AuditIn) -> s.AuditList:
             q = q.where(or_(m.AuditLog.document_id.is_(None), readable_docs, gone))
         else:
             q = q.where(or_(readable_docs, mine))
-    rows = [s.AuditOut(id=r.id, at=r.at, actor=r.actor, action=r.action, document_id=r.document_id, detail=r.detail, hash=r.hash)
-            for r in ctx.session.scalars(q)]
+    found = list(ctx.session.scalars(q))
+    hidden = _purged_app_documents(ctx.session, found) if ctx.user_id is not None else {}
+    rows = [s.AuditOut(id=r.id, at=r.at, actor=r.actor, action=r.action, document_id=r.document_id, hash=r.hash,
+                       detail={"owner_app": hidden[r.document_id], "hidden": True} if r.document_id in hidden else r.detail)
+            for r in found]
     last = integrity.settings_of(ctx.session)
     return s.AuditList(items=rows, chain_ok=bool(last.get("chain_ok", True)), chain_checked_at=last.get("last_run"))
