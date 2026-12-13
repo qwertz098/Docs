@@ -71,6 +71,7 @@ const notifications: Doc[] = [{ time: '2026-12-11T08:02:00', recipient: 'anna@ex
 const reminders: Doc[] = []
 const letterheads: Record<string, Doc> = { 's-me': { name: 'Kristian Krause', street: 'Lindenweg 3', postal_code: '30159', city: 'Hannover', email: 'kristian@example.org' } }
 const links: { from: string; to: string }[] = []
+const pageLinks: { from: string; to: string; kind: string }[] = []  // split_from / merged_from (pages)
 const pictures = new Map<string, string>()
 const blobs = new Map<string, Blob>()
 
@@ -85,6 +86,14 @@ function sample(title: string, corr: string, text: string, opts: Doc = {}): Doc 
     files: [{ id: fid, role: 'main', version: 1, filename: `${title}.pdf`, content_type: 'application/pdf', size_bytes: 48213, sha256: 'demo' + id.replace(/-/g, '').slice(0, 56), pages: 1, check_result: 'clean' }],
     suggestions: opts.sug ?? {},
   }
+}
+// A new document of copied pages (split, merge): the demo keeps the text and makes a new file marked as made by Docs
+function pagesDoc(like: Doc, title: string, text: string, how: string, from: Doc[], pages = 1): Doc {
+  const nd = sample(title, like.correspondent ?? '', String(text ?? '').split('\n').slice(1).join('\n'), { space: like.space_id, status: 'inbox', type: like.doc_type, source: how })
+  nd.text = text
+  nd.files[0] = { ...nd.files[0], filename: `${title.slice(0, 120)}.pdf`, pages, derived: { how, from } }
+  docs.unshift(nd)
+  return nd
 }
 const docs: Doc[] = [
   sample('HDI Beitragsrechnung Kfz 2027', 'HDI Versicherung AG', 'Beitragsrechnung Kfz-Haftpflicht\nKennzeichen H-KK 2026\nJahresbeitrag 486,20 EUR\nfällig am 01.01.2027', {
@@ -271,13 +280,15 @@ function objectRoutes(method: string, path: string, q: URLSearchParams, b: Doc):
   return null
 }
 
-function pagePicture(d: Doc): string {
-  const key = d.id
+function pagePicture(d: Doc, angle = 0): string {
+  const key = `${d.id}:${angle}`
   if (pictures.has(key)) return pictures.get(key)!
   const c = document.createElement('canvas')
-  c.width = 620; c.height = 877
+  const side = angle === 90 || angle === 270
+  c.width = side ? 877 : 620; c.height = side ? 620 : 877
   const g = c.getContext('2d')!
-  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
+  g.translate(c.width / 2, c.height / 2); g.rotate(angle * Math.PI / 180); g.translate(-310, -438.5)  // turned as shown (document.rotate)
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 620, 877)
   g.fillStyle = '#0b3d91'; g.font = 'bold 26px system-ui'; g.fillText(d.correspondent || String(d.text ?? '').split('\n')[0] || d.title, 50, 80)
   g.fillStyle = '#1B2330'; g.font = '600 20px system-ui'; g.fillText(d.title, 50, 140)
   g.font = '16px system-ui'
@@ -291,8 +302,8 @@ function pagePicture(d: Doc): string {
 
 /** Image and file URLs the UI puts into <img>/<a>: answered here, since no server exists. */
 export function demoUrl(path: string): string {
-  const m = path.match(/documents\/([^/]+)\/(?:page\/\d+|thumbnail)/)
-  if (m) { const d = docs.find(x => x.id === m[1]); if (d) return d._picture ?? pagePicture(d) }
+  const m = path.match(/documents\/([^/]+)\/(?:page\/(\d+)|thumbnail)/)
+  if (m) { const d = docs.find(x => x.id === m[1]); if (d) return d._picture ?? pagePicture(d, Number(d.rotation?.[m[2] ?? '1'] ?? 0)) }
   const f = path.match(/files\/([^/?]+)/)
   if (f) {
     if (blobs.has(f[1])) return URL.createObjectURL(blobs.get(f[1])!)
@@ -613,6 +624,8 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/links$/))) {
     const id = m[1], out = links.filter(l => l.from === id || l.to === id).map(l => { const o = docs.find(x => x.id === (l.from === id ? l.to : l.from))!; return { kind: l.from === id ? 'reply_to' : 'reply', id: o.id, title: o.title, doc_date: o.doc_date } })
+    const back: Record<string, string> = { split_from: 'split_into', merged_from: 'merged_into' }
+    for (const l of pageLinks.filter(x => x.from === id || x.to === id)) { const o = docs.find(x => x.id === (l.from === id ? l.to : l.from)); if (o) out.push({ kind: l.from === id ? l.kind : back[l.kind], id: o.id, title: o.title, doc_date: o.doc_date }) }
     return json({ items: out })
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/reply(?:\/(prepare|draft|render))?$/))) {
@@ -671,6 +684,40 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   { const r = batchRoutes(method, path, b); if (r) return r }
   if (path === '/documents' && method === 'GET') return json(list(q))
   if (path === '/export') return json({ detail: 'Not available in the demo.' }, 400)
+  // pages (document.rotate, split, merge, not_duplicate): in the browser, the original stays as it is here too
+  if (path === '/documents/merge' && method === 'POST') {
+    const src = (b.ids ?? []).map((id: string) => docs.find(x => x.id === id)).filter(Boolean) as Doc[]
+    if (src.length < 2 && !(b.pages ?? []).length) return json({ detail: 'Merging needs at least two documents (or chosen pages).', code: 'no_parts' }, 400)
+    if (new Set(src.map(x => x.space_id)).size > 1) return json({ detail: 'The documents are in different spaces; move them into one space first.', code: 'spaces_differ' }, 400)
+    const nd = pagesDoc(src[0], (b.title || src.map(x => x.title).join(' + ')).slice(0, 300), src.map(x => x.text).join('\n\n'), 'merge',
+      src.map(x => ({ document_id: x.id, file_id: x.files[0].id, sha256: x.files[0].sha256, pages: Array.from({ length: x.files[0].pages ?? 1 }, (_, i) => i + 1) })))
+    for (const x of src) { pageLinks.push({ from: nd.id, to: x.id, kind: 'merged_from' }); if (b.file_sources !== false && x.status === 'inbox') x.status = 'filed' }
+    return json(nd)
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/(rotate|split|not-duplicate)$/)) && method === 'POST') {
+    const d = docs.find(x => x.id === m![1])
+    if (!d) return json({ detail: 'Not found', code: 'not_found' }, 404)
+    if (m[2] === 'rotate') {
+      const rot: Record<string, number> = { ...(d.rotation ?? {}) }
+      for (const [k, v] of Object.entries((b.pages ?? {}) as Record<string, number>)) { if (v % 360) rot[k] = v % 360; else delete rot[k] }
+      if (b.proposal === 'accept') for (const [k, v] of Object.entries((d.rotation_proposed ?? {}) as Record<string, Doc>)) rot[k] = v.angle
+      if (b.proposal === 'accept' || b.proposal === 'dismiss') d.rotation_proposed = {}
+      d.rotation = rot
+      return json(d)
+    }
+    if (m[2] === 'not-duplicate') { d.duplicates = (d.duplicates ?? []).filter((x: Doc) => x.id !== b.other_id); return json(d) }
+    if (b.separators) return json({ detail: 'No separator sheet was found in this document.', code: 'no_separators' }, 400)
+    const parts = ((b.parts ?? []) as number[][]).filter(x => x.length)
+    if (!parts.length) return json({ detail: 'Name the pages of at least one new document.', code: 'no_parts' }, 400)
+    const made = parts.map((part, i) => {
+      const nd = pagesDoc(d, (b.titles ?? [])[i] || `${d.title} (${part.join(', ')})`, d.text, 'split', [{ document_id: d.id, file_id: d.files[0].id, sha256: d.files[0].sha256, pages: part }], part.length)
+      pageLinks.push({ from: nd.id, to: d.id, kind: 'split_from' })
+      return nd
+    })
+    if (b.file_source !== false && d.status === 'inbox') d.status = 'filed'
+    return json({ source_id: d.id, documents: made.map(summary), separator_pages: [] })
+  }
+  if (path === '/paper/separator-sheet' || path === '/paper/separator.pdf') return json({ detail: 'Not available in the demo.' }, 400)
   if ((m = path.match(/^\/documents\/([^/]+)$/))) {
     const d = docs.find(x => x.id === m![1])
     if (!d) return json({ detail: 'Not found' }, 404)
