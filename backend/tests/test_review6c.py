@@ -410,3 +410,29 @@ def test_8_size_is_checked_before_the_files_are_read(client, monkeypatch):
     monkeypatch.setattr(storage, "get", lambda key: read.append(key) or real(key))
     r = client.post(f"{API}/documents/send-mail", json={"ids": [d["id"] for d in docs], "to": ["x@example.net"]})
     assert r.status_code == 413 and r.json()["code"] == "mail_too_large" and read == []
+
+
+# --- 10: unchecked input answers 400/422, never 500 (SQLite and PostgreSQL) ----------------------------------------------
+
+def test_10_bounds_nul_and_odd_types(client):
+    a = upload(client, "a.pdf", pdf_with_text("Rechnung 4711"))
+    client.patch(f"{API}/documents/{a['id']}", json={"doc_type": "invoice"})
+    for name, typ, extra in (("T", "text", {}), ("M", "money", {"currency": "EUR"})):
+        assert client.post(f"{API}/fields", json={"name": name, "type": typ, **extra}).status_code == 200
+    gets = [{"asn": 99999999999}, {"asn": -5}, {"asn": 0}, {"year": "99999"}, {"year": "0"}, {"year": "abc"},
+            {"field_filters": json.dumps({"field": "M", "op": "gt", "value": 1, "currency": 5})}]
+    for params in gets:
+        r = client.get(f"{API}/documents", params=params)
+        assert r.status_code in (400, 422), (params, r.status_code, r.text[:200])
+    for params in ({"field_filters": json.dumps({"field": "T", "op": "eq", "value": "a\u0000b"})}, {"tag": "a\x00b"},
+                   {"correspondents": ["a\x00b"]}, {"field_filters": json.dumps({"field": "M", "op": "gt", "value": {"amount": 1, "currency": 5}})}):
+        assert client.get(f"{API}/documents", params=params).status_code == 200, params
+    for body in ({"asn": 99999999999}, {"asn": -5}, {"asn": 0}):
+        assert client.patch(f"{API}/documents/{a['id']}", json=body).status_code == 422
+        assert client.post(f"{API}/documents/{a['id']}/asn", json=body).status_code == 422
+    r = client.patch(f"{API}/documents/{a['id']}", json={"title": "Titel\x00mit Null"})
+    assert r.status_code == 200 and r.json()["title"] == "Titelmit Null" and r.json()["doc_type"] == "invoice"  # nothing else cleared
+    assert client.post(f"{API}/documents/{a['id']}/fields", json={"values": {"T": "a\x00b"}}).status_code == 200
+    r = client.post(f"{API}/documents/{a['id']}/fields", json={"values": {"M": {"amount": 1, "currency": 5}}})
+    assert r.status_code == 400 and r.json()["code"] == "bad_currency"
+    assert client.put(f"{API}/documents/{a['id']}/text", json={"text": "a\x00b"}).status_code == 200

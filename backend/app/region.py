@@ -87,7 +87,7 @@ def year_range(ctx: Context, value: str) -> tuple[date, date] | None:
     """The date range of a view's "year" filter: current | last (tax years of the country) | a calendar year."""
     if value in ("current", "last"):
         return tax_year(country(ctx.session, ctx.locale), value)
-    if value.isdigit():
+    if value.isdigit() and 1 <= int(value) <= 9999:
         y = int(value)
         return date(y, 1, 1), date(y, 12, 31)
     return None

@@ -106,9 +106,34 @@ def run(ctx: Context, name: str, payload: BaseModel | dict) -> BaseModel:
         READER.reset(token)
 
 
+def _without_nul(v):
+    """The input without NUL characters: PostgreSQL stores no NUL in text (a 500 otherwise), and no word holds one."""
+    if isinstance(v, str):
+        return v.replace("\x00", "")
+    if isinstance(v, dict):
+        return {_without_nul(k): _without_nul(x) for k, x in v.items()}
+    if isinstance(v, list | tuple):
+        return [_without_nul(x) for x in v]
+    return v
+
+
+def _has_nul(v) -> bool:
+    if isinstance(v, str):
+        return "\x00" in v
+    if isinstance(v, BaseModel):
+        return any(_has_nul(getattr(v, k)) for k in type(v).model_fields)
+    if isinstance(v, dict):
+        return any(_has_nul(k) or _has_nul(x) for k, x in v.items())
+    if isinstance(v, list | tuple | set):
+        return any(_has_nul(x) for x in v)
+    return False
+
+
 def _run(ctx: Context, name: str, payload: BaseModel | dict) -> BaseModel:
     cmd = REGISTRY[name]
     data = payload if isinstance(payload, cmd.input) else cmd.input.model_validate(payload)
+    if _has_nul(data):  # also a NUL a JSON text in the URL carried (field_filters)
+        data = cmd.input.model_validate(_without_nul(data.model_dump(exclude_unset=True)))
     check(ctx, cmd)
     CURRENT.set(ctx)
     from . import auth

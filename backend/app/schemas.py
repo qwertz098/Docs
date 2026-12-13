@@ -243,6 +243,14 @@ class ListIn(BaseModel):
     limit: int = Field(50, ge=1, le=500)
     offset: int = Field(0, ge=0)
 
+    @field_validator("year")
+    @classmethod
+    def _year(cls, v):
+        """current, last or a calendar year 1–9999."""
+        if v is None or v in ("current", "last") or (v.isdigit() and 1 <= int(v) <= 9999):
+            return v
+        raise ValueError("year: current, last or a year from 1 to 9999")
+
     @field_validator("field_filters", mode="before")
     @classmethod
     def _json_conditions(cls, v):
