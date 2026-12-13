@@ -171,9 +171,17 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   (`mail_from`, `mail_to`, `mail_cc`, `mail_date`, `mail_subject`, `mail_attachments`), the subject as title and a
   searchable text; the document page shows a mail as a mail, as plain text only (`document.mail`). xlsx, pptx, odt,
   ods and odp give their text like docx; everything is read in the sandbox when one is set up.
-- **PDFs with a password** are stored as they came; a person enters the password once (`document.unlock`, people
-  only) and Docs keeps a machine-made unlocked copy for text, pages and payment codes. The original stays bit for bit;
-  the password is stored and logged nowhere and wrong ones slow down.
+- **PDFs with a password** are stored as they came; a person enters the password (`document.unlock`, people only)
+  and Docs keeps a machine-made unlocked copy for text, pages and payment codes. The original stays bit for bit and
+  the source of truth; wrong passwords slow down. The copy is kept for good (owner, 2026-12-13: „Gesperrte PDFs.
+  Passwort mit ablegen und oder entsperren“): it is in every backup set next to its original, comes back with a
+  restore (no password needed afterwards), and the integrity run checks it. **Remember password** (off by default):
+  for this document (its new versions open by themselves) or as a known password of the space, tried on new locked
+  PDFs there – only the stored ones, at most 10, in the sandbox; wrong ones are skipped silently and logged by id
+  only. Stored encrypted with the installation key, write-only (never in an answer, the history or a log); listed by
+  name, last use and documents opened under Settings › Spaces and forgotten there or on the document
+  (`pdf_password.list`, `pdf_password.forget`, people only, administrators and space writers). Backups carry them
+  encrypted; agents never see or set one but profit from the automatic opening; ERP documents stay untouched.
 - **File versions on the document page** (owner, 2026-12-13: „und alles Offene dann auch noch umsetzen."): every
   version of the file with date, size, short SHA-256 and who stored it (`created_by` on each file), each to open and
   download, the current one marked; "New version" stores another one on the person's own documents (an app's: 409
@@ -339,7 +347,8 @@ Six reviews of the prototype were worked through before the release; in short:
   checked goes to the quarantine, which administrators release or discard (agents may only propose).
 - Mails and Office files are parsed in the sandbox too: XML without DTDs or entities, every part read with a size
   limit, repeated empty spreadsheet rows not expanded, a mail's HTML only as plain text. A PDF's password reaches the
-  sandbox only in a request header; the unlocked copy is checked like a new file.
+  sandbox only in a request header and is stored only when remembered, encrypted; the unlocked copy is checked like a
+  new file.
 - Outgoing requests to addresses people enter refuse internal addresses unless an administrator lists them, and
   connect to the address that was checked.
 - Intake port and mail receiver: code format check, bounded reads, rate limits, a Unix socket to Docs; the intake page

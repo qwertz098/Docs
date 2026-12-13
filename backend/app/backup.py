@@ -57,9 +57,14 @@ def _sha(path: Path) -> str:
     return h.hexdigest()
 
 
+def _kept_copy(f: m.StoredFile) -> bool:
+    """The unlocked copy of a password-protected PDF: kept for good, so it is in the set next to its original (pdflock.py)."""
+    return f.role == "derived" and (f.check_detail or {}).get("derived") == "unlocked"
+
+
 def collect(session) -> dict:
-    """Everything except passwords, keys and derived files."""
-    from . import auth
+    """Everything except passwords, keys and derived files (but the unlocked copies of password-protected PDFs)."""
+    from . import auth, pdflock
     users = [{"id": u.id, "name": u.name, "login": u.login, "is_admin": u.is_admin, "active": u.active, "email": u.email,
               "password_hash": u.password_hash, "must_change_password": bool(u.must_change_password)}
              for u in session.scalars(select(auth.User))]
@@ -86,8 +91,9 @@ def collect(session) -> dict:
             "tags": [{"name": t.name, "group": t.group, "kind": t.kind, "source": src.get(t.id)} for t in d.tags],
             "files": [{"id": f.id, "role": f.role, "version": f.version, "filename": f.filename, "content_type": f.content_type,
                        "size_bytes": f.size_bytes, "sha256": f.sha256, "storage_key": f.storage_key, "created_at": f.created_at.isoformat(),
-                       "created_by": f.created_by}
-                      for f in d.files if f.role in ("main", "source")]})
+                       "created_by": f.created_by,
+                       **({"derived": pdflock.copy_info(f)} if f.role == "derived" else {})}
+                      for f in d.files if f.role in ("main", "source") or _kept_copy(f)]})
     return {"format": FORMAT, "docs_version": __version__, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "users": users, "spaces": spaces, "memberships": members, "groups": groups, "tags": tags, "views": views, "documents": docs,
             "learned": learned_data(session)}
@@ -156,7 +162,8 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
                 f["backup_path"] = f"../{base_set['name']}/{base_set['files'][f['id']]}"
                 continue
             ext = PurePath(f["filename"]).suffix.lower() or ".bin"
-            rel = base + (f"_camera-{len([x for x in used if x.startswith(base + '_camera')]) + 1}" if f["role"] == "source" else "")
+            rel = base + (f"_camera-{len([x for x in used if x.startswith(base + '_camera')]) + 1}" if f["role"] == "source"
+                          else "_unlocked" if f["role"] == "derived" else "")
             n = 2
             candidate = rel + ext
             while candidate in used:
@@ -348,7 +355,8 @@ This folder is a complete backup and can be read without Docs.
 
 - index.html: open it in a browser to search, filter by tag, space and year, and open the files.
 - index.csv: one row per document for a spreadsheet (separator ;).
-- files/<space>/<year>/: the originals, bit for bit; camera images lie next to their PDF (_camera-1, ...).
+- files/<space>/<year>/: the originals, bit for bit; camera images lie next to their PDF (_camera-1, ...), and so does
+  the unlocked copy Docs made of a password-protected PDF (_unlocked, machine-made; the original is unchanged).
 - docs.json: all metadata (tags, correspondent, amounts, text, ASN) for a restore or an import elsewhere.
 - database/: exact copy of the database (SQLite installations only).
 - checksums.sha256: check that nothing changed with `sha256sum -c checksums.sha256`.
@@ -361,9 +369,10 @@ restored as valid: each person signs in again and makes new links.
 
 data/ holds every table with user data, one JSON file per table (SPEC.md), so a restore without the database copy is
 complete. It contains the people's password hashes (scrypt, as stored: people sign in with their passwords after a
-restore). Stored secrets (mailbox, source and backup passwords, AI keys, notification channels) stay encrypted with
-the installation's key (DOCS_SECRET_KEY or secret.key in the data folder), which is NOT in this set: keep it apart;
-without it those secrets have to be entered again. quarantine/ holds files held in the quarantine (unchecked files from
+restore). Stored secrets (mailbox, source and backup passwords, AI keys, notification channels, remembered passwords
+of password-protected PDFs) stay encrypted with the installation's key (DOCS_SECRET_KEY or secret.key in the data
+folder), which is NOT in this set: keep it apart; without it those secrets have to be entered again (documents already
+opened need no PDF password: their unlocked copies are in files/). quarantine/ holds files held in the quarantine (unchecked files from
 outside – do not open them).
 
 docs.json, index.* and files/ contain no keys. The database copy (database/, SQLite only) is the
@@ -431,10 +440,12 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
     "text": "extracted or recognised text|null", "text_source": "textlayer|ocr|ai_ocr|mixed|docx|office|mail|text|external|none",
     "source": "upload|capture|mail|import|api", "created_by": "login", "created_at": "ISO 8601", "deleted_at": "ISO 8601|null",
     "tags": [{"name": "Auto", "group": "Bereich", "kind": "label", "source": "user|ai|rule|erp|mail"}],
-    "files": [{"id": "uuid", "role": "main|source (several main files: the versions, the highest version is the current one)", "version": 1, "filename": "original name", "content_type": "application/pdf",
-               "size_bytes": 12345, "sha256": "hex", "storage_key": "v/<file id>", "created_at": "ISO 8601",
+    "files": [{"id": "uuid", "role": "main|source|derived (several main files: the versions, the highest version is the current one)", "version": 1, "filename": "original name", "content_type": "application/pdf",
+               "size_bytes": 12345, "sha256": "hex", "storage_key": "v/<file id>|r/<file id>", "created_at": "ISO 8601",
                "created_by": "login|null (who stored this version)",
-               "backup_path": "files/P1/2026/2026-12-03_HDI Beitragsrechnung Kfz.pdf"}]
+               "backup_path": "files/P1/2026/2026-12-03_HDI Beitragsrechnung Kfz.pdf",
+               "derived": {"how": "unlocked", "machine_made": true, "from_file": "uuid", "from_sha256": "hex", "pages_copyable": false,
+                           "at": "ISO 8601", "by": "login", "opened_with": "uuid (remembered password)|absent"}}]
   }]
 }
 ```
@@ -448,7 +459,9 @@ Meaning:
 - **Tags** are the only order (there are no folders). A document carries any number; `status` tags are fixed states
   (`todo`, `done`, `important`, `paid`, `tax`). `source` says who set a tag.
 - **Files**: `role: main` is the document (versions by `version`), `role: source` are the unchanged camera images behind a
-  capture. Files are never re-encoded; `sha256` is of the exact bytes.
+  capture. Files are never re-encoded; `sha256` is of the exact bytes. `role: derived` (with `derived.how: unlocked`) is
+  the machine-made copy without the password protection of a password-protected PDF (`from_sha256`: the original it was
+  made from, which stays the source of truth); it is restored with the set, so no password is needed afterwards.
 - **Learned** (`learned`): what Docs learned and shows in Settings › Learned. Suggestion words are learned from the
   documents of a space that carry a tag, correspondent or type (so they come back with the documents); `learned:<space>`
   keeps the words a person deleted (`forgot`), the documents such an entry no longer learns from (`skip`) and usage counts;
@@ -459,9 +472,9 @@ Meaning:
 - **Text** is for search only; `text_source` tells whether it is exact (`textlayer`; `docx`, `office`, `mail`, `text`
   read from the file itself) or recognised (`ocr`, `ai_ocr`). A mail's headers are in `fields` (`mail_from`, `mail_to`,
   `mail_cc`, `mail_date`, `mail_subject`, `mail_attachments`); `fields._locked` marks a PDF that needs a password.
-- Not in `docs.json`: keys and derived files (thumbnails, search index, embeddings, the unlocked copy of a PDF with a
-  password – enter the password again after a restore); passwords only as the hashes in
-  `users` and `data/app_user.json`.
+- Not in `docs.json`: keys and derived files (thumbnails, search index, embeddings) other than the unlocked copies;
+  passwords only as the hashes in `users` and `data/app_user.json`; remembered PDF passwords only encrypted in
+  `data/pdf_password.json`.
   The SQLite copy in `database/` is the complete database: password hashes, intake codes and encrypted secrets
   (decryptable only with the installation's secret key, which no set contains). Protect the set like the server.
 
@@ -481,6 +494,7 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 | `workflow` | workflows with their state |
 | `object_kind`, `docs_object`, `object_cost` | object kinds with their cost categories, objects (property, vehicle …) with their tag, and the costs read from their documents (proposed, confirmed, not a cost) |
 | `notify_channel` | reminder channels; `config` is `{"encrypted": "…"}` (Fernet, installation key) |
+| `pdf_password` | remembered passwords of password-protected PDFs: for one document (`document_id`) or known in a space (`space_id`), `label`, `secret_enc` (Fernet, installation key; useless without it), created, last used, documents opened |
 | `mailbox`, `mail_ref`, `mail_part`, `source` | IMAP mailboxes and folder/WebDAV sources (`password_enc` encrypted as stored), which mail went to which document, which documents came with the same mail |
 | `proposal` | agents' proposals and what was decided |
 | `quarantine` | quarantine records (the held files under `quarantine/`) |
@@ -490,7 +504,7 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 
 Left out on purpose: `auth_session` (sign-ins and agent tokens), `login_throttle`, `proxy_seen` (sessions of a sign-in
 service), `schema_migration` (the restoring installation keeps its own), `stored_file` (the originals are in
-`documents[].files`, derived files are made again), `chunk` (embeddings, made again), and the settings
+`documents[].files` with the unlocked copies of password-protected PDFs, other derived files are made again), `chunk` (embeddings, made again), and the settings
 `intake_codes`, `calendar:*` (tokens), `import_job` (running state) and `versions`, `last_update`, `whats_new:*` (this
 installation's updates and who saw their notes); secret mail-in addresses are removed from `inbox`.
 

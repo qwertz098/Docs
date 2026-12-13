@@ -1,12 +1,12 @@
-"""Integrity runs: every original is read again and compared with the SHA-256 kept since it was stored, the audit log's
-hash chain is checked, and optionally the newest backup sets. A run happens before every backup and, if set, on its
-own rhythm. Findings go to the administrators (reminder channels) and stay visible in Settings."""
+"""Integrity runs: every original (and the unlocked copy of a password-protected PDF) is read again and compared with
+the SHA-256 kept since it was stored, the audit log's hash chain is checked, and optionally the newest backup sets. A
+run happens before every backup and, if set, on its own rhythm. Findings go to the administrators (reminder channels) and stay visible in Settings."""
 import hashlib
 import logging
 import time
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from . import models as m
 from . import schedule, storage
@@ -37,9 +37,14 @@ def check(session, backups: bool | None = None) -> dict:
     from .auditlog import chain_ok
     cfg = settings_of(session)
     started, problems, files, size = time.monotonic(), [], 0, 0
+    # The originals, and the unlocked copies of password-protected PDFs (kept for good and backed up, pdflock.py); other
+    # derived files (previews) are made again.
     rows = session.execute(select(m.StoredFile.id, m.StoredFile.storage_key, m.StoredFile.sha256, m.StoredFile.size_bytes,
-                                  m.Document.title).join(m.Document).where(m.StoredFile.role != "derived")).all()
-    for fid, key, sha, n, title in rows:
+                                  m.Document.title, m.StoredFile.role, m.StoredFile.check_detail).join(m.Document)
+                           .where(or_(m.StoredFile.role != "derived", m.StoredFile.content_type == "application/pdf"))).all()
+    for fid, key, sha, n, title, role, detail in rows:
+        if role == "derived" and (detail or {}).get("derived") != "unlocked":
+            continue
         files += 1
         try:
             data = storage.get(key)
@@ -139,7 +144,7 @@ def save_cmd(ctx: Context, p: IntegrityIn) -> IntegrityOut:
     return _out(ctx.session)
 
 
-@command("integrity.run", "Check every original against its checksum, the audit chain and the newest backups now",
+@command("integrity.run", "Check every original (and unlocked PDF copy) against its checksum, the audit chain and the newest backups now",
          input=s.Empty, output=IntegrityOut, method="POST", path="/integrity/run", kind="write", admin=True)
 def run_cmd(ctx: Context, p: s.Empty) -> IntegrityOut:
     check(ctx.session)

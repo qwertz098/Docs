@@ -54,8 +54,10 @@ documents of their own.
 (`.eml`, Outlook `.msg`: From, To, Cc, Date, Subject and the attachments' names become fields, the body becomes
 searchable and is shown as a readable mail – as plain text, nothing loaded from outside) and **Office files** (docx,
 xlsx, pptx, odt, ods, odp) – read by Docs itself, in the sandbox when one is set up, without Tika or Gotenberg. A
-**PDF with a password** is kept as it came; enter the password once and Docs makes a machine-made copy for text and
-pages – the original stays bit for bit and the password is stored nowhere.
+**PDF with a password** is kept as it came; enter the password once and Docs keeps a machine-made copy for text and
+pages (in backups too, so no password is needed after a restore) – the original stays bit for bit. If you want, Docs
+remembers the password, encrypted: for that document, or as a known password of the space that opens the next
+statement of the same bank by itself.
 
 **File** – suggestions say whether they were found in the text or need a check, and *Why these suggestions?* names the
 matching rule, the name in the text or the learned words. The **date of a letter** is found without AI: the date after
@@ -605,8 +607,10 @@ The intake port is never behind the sign-in service: the personal code in the li
   programs); the optional sandbox checks and reads each in its own container without internet, next to the virus
   scanner; if it does not answer, the file goes to **quarantine**. Mails and Office files are read there too: XML
   without DTDs or entities, every part with a size limit, mail HTML only as plain text. A PDF's password goes to the
-  sandbox in a request header for that one step, is stored and logged nowhere, only people may enter one
-  (`document.unlock`), and wrong ones slow down like failed sign-ins; the unlocked copy is checked like a new file. Administrators see quarantined files in Settings ›
+  sandbox in a request header only, is logged nowhere and stored only if the person ticks *Remember password* –
+  then encrypted with the installation key and never shown again (see [Password-protected PDFs](#password-protected-pdfs));
+  only people may enter one (`document.unlock`), and wrong ones slow down like failed sign-ins; the unlocked copy is
+  checked like a new file. Administrators see quarantined files in Settings ›
   Quarantine and release or discard them; an AI agent may only propose a release.
 - **Mail:** the allowed-senders list checks the From address only, without SPF/DKIM – anyone who knows your Docs
   address and an allowed sender can deliver documents to you (they land on the stack, unchecked). A secret personal
@@ -626,6 +630,37 @@ The intake port is never behind the sign-in service: the personal code in the li
   (the model and the signatures are fetched by separate helpers, `ocr-fetch` and `clamav-update`). NPM needs root and
   keeps Docker's default capabilities.
 - **Secrets:** `.env` holds them once filled in (its header lists which); keep it out of Git and `chmod 600`.
+
+### Password-protected PDFs
+
+Payslips, bank and phone statements often come as PDFs that open only with a password. Docs stores such a file as it
+came (bit for bit, never re-encoded) and marks it (`fields._locked`); until it is opened it has no text and no pages.
+
+- **Open (keep the copy):** a person enters the password on the document page (`document.unlock`, people only). Docs
+  makes a copy without the protection, checks it like a file from outside and reads text, pages and payment codes from
+  it. The copy is a derived file marked as made by Docs (`derived: {how: "unlocked"}`); the original stays the source
+  of truth. The copy is kept for good: it is in every backup set (next to the original, `…_unlocked.pdf`), comes back
+  with a restore, and the integrity run compares it with its checksum like an original – after a restore no password
+  is needed.
+- **Remember the password** (optional, off by default): tick *Remember password* when opening and choose *only this
+  document* (a new version opens by itself) or *known password of this space* (tried on new locked PDFs there, e.g.
+  the statements of a bank that always uses the same password). The password is stored only encrypted with the
+  installation key (`DOCS_SECRET_KEY` or `secret.key`, Fernet as for mailbox passwords) and is write-only: no answer,
+  history entry, log line or address contains it; the app shows only its name and *Forget*.
+- **Automatic opening:** a new locked PDF (upload, scan, mail, folder, intake) and a new version are tried with the
+  document's own remembered password and the space's known passwords – only those, at most 10 (most recently used
+  first), in the sandbox when one is set up; nothing is guessed. A password that does not fit, or that this
+  installation's key cannot decrypt, is skipped silently and logged by its id only. A space keeps at most 20 known
+  passwords.
+- **Manage:** Settings › Spaces › *Remembered PDF passwords* (administrators and who may write in the space): name,
+  created, last used, documents opened, *Forget* – never the value (`pdf_password.list`, `pdf_password.forget`,
+  people only). Documents already opened keep their copy when a password is forgotten.
+- **Agents** never see or set a password (all of this is people only), but documents they upload are opened with the
+  known passwords like any other. **ERP documents** are never unlocked or tried in Docs (409 `app_owned`).
+- **Backups** carry the remembered passwords encrypted (`data/pdf_password.json`), useless without the key. To use them
+  after a restore on another machine, that installation needs the same `DOCS_SECRET_KEY` / `secret.key`; without it
+  they are listed as not usable and can be forgotten – the documents opened before need none, their unlocked copies
+  are in the set.
 
 ## ERP link
 
@@ -715,14 +750,14 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
 - **Targets:** the backup folder (its own Compose volume, `DOCS_BACKUP_PATH`), WebDAV (Nextcloud, NAS) or any rclone
   remote (OneDrive/SharePoint, S3, SFTP – use a `crypt` remote for other providers' clouds;
   `docker compose exec docs rclone config`).
-- **Integrity:** before every backup (and on its own rhythm if wanted) every original is read again and compared with
-  its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
+- **Integrity:** before every backup (and on its own rhythm if wanted) every original (and the unlocked copy of a PDF
+  with a password) is read again and compared with its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
   is removed; administrators get a message.
 - **Complete without a database copy:** `data/<table>.json` holds every table with user data (also objects and
   their costs, workflows, channels, settings and everything Docs learned; people with their password hashes), so the
   restore from the set brings everything back on PostgreSQL too. Stored secrets stay encrypted with the installation
   key (`DOCS_SECRET_KEY` or `secret.key` in the data volume) – keep that key apart from the backups; without it
-  mailbox, source and AI passwords have to be entered again. Sessions, agent and device tokens, intake links,
+  mailbox, source and AI passwords and remembered PDF passwords have to be entered again. Sessions, agent and device tokens, intake links,
   calendar feeds and secret mail-in addresses never come back as valid.
 - **Restore:** in Settings › Backup "Restore" brings back every missing document of a set (same ids, nothing
   overwritten); what the installation made on its first start (built-in tags, document types, object kinds, views,
@@ -939,7 +974,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 |---|---|---|
 | `DOCS_AUTH` | `none` | `none` (one person, no password) or `local` (accounts, login card, https) |
 | `DOCS_ADMIN_LOGIN` / `DOCS_ADMIN_PASSWORD` / `DOCS_ADMIN_EMAIL` | – | first administrator (used once); the e-mail is needed with Authelia |
-| `DOCS_SECRET_KEY` | `secret.key` in the data volume | encrypts stored passwords and tokens (mailboxes, sources, AI keys) |
+| `DOCS_SECRET_KEY` | `secret.key` in the data volume | encrypts stored passwords and tokens (mailboxes, sources, AI keys, remembered PDF passwords) |
 | `DOCS_INSECURE_COOKIE` | – | `1`: sign-in over plain http (only in a network you trust completely) |
 | `DOCS_HASH_CONCURRENCY` | `2` | password checks at the same time (1–8) |
 | `DOCS_AUTH_PROXY` | `off` | `authelia` (people managed in Docs) or `external` (Authentik …), next to the login card |
@@ -1166,7 +1201,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `reading.py` | files to text: text layer, Tesseract (language per document), AI reader; locked PDFs and their unlocked copy |
 | `mailtext.py`, `cfb.py` | mails to text and a readable view: `.eml` (Python's `email`), Outlook `.msg` (a small compound-file reader after MS-CFB/MS-OXMSG) |
 | `officetext.py` | Office files to text: docx, xlsx, pptx, odt, ods, odp (zipfile, XML without DTDs, size limits) |
-| `pdflock.py` | password-protected PDFs: `document.unlock`, the machine-made unlocked copy |
+| `pdflock.py` | password-protected PDFs: `document.unlock`, the machine-made unlocked copy (kept, backed up), remembered passwords (encrypted, `pdf_password.*`, automatic opening) |
 | `dates.py` | dates in a text without AI: seven languages, the country's order, the letter date before other dates |
 | `tessdata.py` | Tesseract languages: `tessdata-fetch` and Settings › Administration |
 | `suggest.py` | suggestions: rules, learned words, optional language model; found or check, and why |
@@ -1244,7 +1279,7 @@ NODE_PATH=$(npm root -g) node e2e/objects.e2e.mjs  # objects, bank files as tabl
 NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 320 px, share dialog, back button
 NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, preview, run, undo, phone, workflow, agent proposal (AI_TOKEN)
 NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fixed screen, buttons, speed (CPU 4×, slow 4G), tags, 44 px
-NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened once, a letter's date
+NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened, its password remembered for the space (next one opens by itself), a letter's date
 NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs    # pages: turn (OSD proposal), split, merge, possible duplicates, separator sheet; desktop, Pixel 7, 390 px (needs DOCS_OCR=tesseract)
 NODE_PATH=$(npm root -g) node e2e/incomplete.e2e.mjs  # incomplete scans: hint on the document page and the Stack, carry over and trash, Undo, filter; desktop, Pixel 7
 NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, send by mail, "changed" trigger, no history swipe on the Stack (touch)

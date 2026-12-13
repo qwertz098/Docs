@@ -137,6 +137,22 @@ class StoredFile(Base):
     document: Mapped[Document] = relationship(back_populates="files")
 
 
+class PdfPassword(Base):
+    """A remembered password of password-protected PDFs (pdflock.py): for one document (`document_id`) or a known password
+    of a space (`space_id`), tried on new locked PDFs there. Only encrypted with the installation's key (`secret_enc`,
+    Fernet as mailbox passwords); never shown, logged or put into an answer."""
+    __tablename__ = "pdf_password"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    space_id: Mapped[str | None] = mapped_column(ForeignKey("space.id", ondelete="CASCADE"), index=True)  # a known password of the space
+    document_id: Mapped[str | None] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), index=True)  # for this document only
+    label: Mapped[str] = mapped_column(String(120))
+    secret_enc: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(String(160))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    opened_count: Mapped[int] = mapped_column(Integer, default=0)  # documents it opened
+
+
 class Quarantine(Base):
     __tablename__ = "quarantine"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)

@@ -4,6 +4,8 @@
 //   attachments; no picture or anything else is fetched from outside, nothing of the HTML runs; it fits a phone;
 // - a PDF with a password shows the box to open it; a wrong password says so, the right one makes the unlocked copy:
 //   text, page picture and the file list with the machine-made copy; the original stays as uploaded;
+// - "Remember password" as a known password of the space: the next locked PDF of the space opens by itself; the
+//   space's settings list it by name (never the value) and forget it;
 // - a French letter gets its date from "Paris, le 1er mars 2025", not from the due date.
 //   Run: NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs     (DOCS_URL, LOGIN, PASSWORD to change; SHOTS: a folder)
 import assert from 'node:assert/strict'
@@ -20,6 +22,7 @@ const run = Date.now().toString(36)
 const step = s => console.log(`- ${s}`)
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: false }) }
 const LOCKED = fs.readFileSync(new URL('./fixtures/locked.pdf', import.meta.url))  // password "e2e-Passwort"
+const STATEMENT = fs.readFileSync(new URL('./fixtures/locked-statement.pdf', import.meta.url))  // the same password
 
 const api = await request.newContext({ baseURL: DOCS, extraHTTPHeaders: { 'Accept-Language': 'en' } })
 assert.equal((await api.post('/api/v1/auth/login', { data: { login: LOGIN, password: PASSWORD } })).status(), 200)
@@ -86,6 +89,11 @@ try {
   await page.getByText('The password does not open this PDF.').waitFor()
   assert.equal(await box.locator('input[type=password]').inputValue(), '', 'the field is emptied after a try')
   await box.locator('input[type=password]').fill('e2e-Passwort')
+  assert.equal(await box.locator('input[name=remember]').isChecked(), false, 'remembering is off by default')
+  await box.locator('input[name=remember]').check()
+  await box.locator('input[name=remember_for][value=space]').check()
+  await box.locator('input[name=label]').fill(`Payslips ${run}`)
+  await shot(page, 'remember-pixel7')
   await box.locator('button').click()
   await page.locator('.pages-col img').first().waitFor()
   await page.waitForFunction(() => { const img = document.querySelector('.pages-col img'); return img && img.complete && img.naturalWidth > 0 })
@@ -97,6 +105,29 @@ try {
   const original = detail.files.find(f => f.role === 'main')
   assert.equal(original.sha256, crypto.createHash('sha256').update(LOCKED).digest('hex'), 'the original is unchanged')
   step('pixel7: a locked PDF asks for its password, a wrong one says so, the right one shows text, page and the copy')
+  assert.match(await page.locator('.pdf-password').innerText(), new RegExp(`known password “Payslips ${run}” of this space`))
+  assert.equal(detail.pdf_password.scope, 'space')
+  // the next locked PDF of the space opens by itself with the remembered password
+  const statement = await upload(`statement-${run}.pdf`, STATEMENT, 'application/pdf')
+  await page.goto(`${DOCS}/documents/${statement.id}`)
+  await page.locator('.pdf-password').waitFor()
+  assert.equal(await page.locator('.pdf-lock').count(), 0)
+  assert.match(await page.locator('.textbox').innerText(), /Kontoauszug Nr\. 7/)
+  assert.ok(!(await page.content()).includes('e2e-Passwort'), 'the password is in no page')
+  // the space's settings: by name, never the value; forgotten there
+  await page.goto(`${DOCS}/settings`)
+  await page.getByRole('button', { name: /Remembered PDF passwords/ }).first().click()
+  const list = page.locator('.pdf-passwords')
+  await list.getByText(`Payslips ${run}`).waitFor()
+  assert.match(await list.innerText(), /2 documents opened/)
+  assert.ok(!(await page.content()).includes('e2e-Passwort'), 'the password is in no page')
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  assert.ok(wide <= 1, `no sideways scrolling (${wide} px)`)
+  await shot(page, 'pdf-passwords-pixel7')
+  await list.getByRole('button', { name: 'Forget password' }).click()
+  await page.locator('dialog[open]').getByRole('button', { name: 'Forget password' }).click()
+  await list.getByText('No remembered passwords in this space.').waitFor()
+  step('pixel7: remembered as a known password of the space, the next locked PDF opens by itself; listed by name and forgotten')
   await ctx.close()
 
   // --- the date of a French letter --------------------------------------------------------------------------------------

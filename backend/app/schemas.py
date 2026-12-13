@@ -140,6 +140,12 @@ class DocumentSummary(BaseModel):
     rotation: dict[str, int] = Field({}, description="Display rotation per page, clockwise ({\"1\": 180}); the original is unchanged")
 
 
+class PdfPasswordRef(BaseModel):
+    id: str
+    scope: str = Field(description="document | space")
+    label: str
+
+
 class DocumentDetail(DocumentSummary):
     text: str | None = None
     text_source: str | None = None
@@ -159,6 +165,8 @@ class DocumentDetail(DocumentSummary):
                                                            "document.not_incomplete dismisses the hint")
     mail_group: MailGroupOut | None = Field(None, description="Came with a mail: the mail and its other attachments (forwarded as an "
                                                                "attachment: the original mail), as far as I may read them")
+    pdf_password: PdfPasswordRef | None = Field(None, description="A password-protected PDF: the remembered password that belongs to it "
+                                                                  "or opened it (name and scope only, never the password; pdf_password.forget)")
 
 
 class DocumentList(BaseModel):
