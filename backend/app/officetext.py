@@ -2,7 +2,7 @@
 XML (docx, xlsx, pptx) and OpenDocument (odt, ods, odp), read with `zipfile` and the standard library's XML parser.
 
 Safe for files from outside (and run where those are read, the sandbox if set up): an XML part that declares a DTD or
-entities is not read (no entity expansion, nothing fetched), every part is read with a size limit whatever the archive
+entities is not read (safexml.py: no entity expansion, nothing fetched, in any encoding), every part is read with a size limit whatever the archive
 says about it, the number of parts and the text are capped, and repeated empty rows and cells of a spreadsheet are not
 expanded. Spreadsheets give one line per row with tabs between the cells; numbers as stored in the file.
 """
@@ -11,6 +11,8 @@ import posixpath
 import re
 import zipfile
 from xml.etree import ElementTree
+
+from . import safexml
 
 MAX_PART = 64 * 1024 * 1024  # one XML part, unpacked
 MAX_PARTS = 2000
@@ -64,10 +66,11 @@ class _Zip:
 
 
 def parse(raw: bytes) -> ElementTree.Element:
-    """XML without a DTD: a part that declares one (or an entity) is refused before it is parsed."""
-    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
-        raise Unsafe("XML with a DTD or entities is not read")
-    return ElementTree.fromstring(raw)
+    """XML without a DTD (safexml.parse): a part that declares one (or an entity), in any encoding, is refused."""
+    try:
+        return safexml.parse(raw)
+    except safexml.Refused as exc:
+        raise Unsafe(str(exc)) from exc
 
 
 def kind_of(data: bytes, filename: str) -> str | None:

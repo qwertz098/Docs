@@ -10,12 +10,14 @@ The output has the shape of MiniERP's einvoice reader (agreed with the MiniERP s
 here on its own, no code taken over): `{result, warnings}` – numbers as floats, dates ISO 8601 – plus
 `warning_codes`, a stable machine code per warning (the texts come in the reader's language, `check`).
 
-XML is read with the same rule as bank files: no DTD, no entities (refused before parsing). Errors are
-EInvoiceError with a code: no_einvoice | unsupported_format | unreadable_xml (422 in file.inspect).
+XML is read with the same rule as bank files: no DTD, no entities (safexml.py: refused by the parser, in any encoding).
+Errors are EInvoiceError with a code: no_einvoice | unsupported_format | unreadable_xml (422 in file.inspect).
 """
 import io
 import re
 import xml.etree.ElementTree as ET
+
+from . import safexml
 
 MAX_XML = 20 * 1024 * 1024
 # Names of the invoice XML in a PDF (Factur-X / ZUGFeRD 2.x, ZUGFeRD 1.0, XRechnung in a PDF)
@@ -80,11 +82,10 @@ def parse_xml(data: bytes, embedded: bool = False):
     where = "embedded XML" if embedded else "XML"
     if len(data) > MAX_XML:
         raise EInvoiceError("unreadable_xml", f"The {where} cannot be read: larger than {MAX_XML // (1024 * 1024)} MB.")
-    head = data.lower()
-    if b"<!doctype" in head or b"<!entity" in head:  # no DTD, no entities (as bankfiles._xml)
-        raise EInvoiceError("unreadable_xml", f"The {where} cannot be read: a DTD or entity declaration is not allowed.")
     try:
-        return ET.fromstring(data)
+        return safexml.parse(data)  # no DTD, no entities, in any encoding (as bankfiles._xml)
+    except safexml.Refused as exc:
+        raise EInvoiceError("unreadable_xml", f"The {where} cannot be read: a DTD or entity declaration is not allowed.") from exc
     except ET.ParseError as exc:
         raise EInvoiceError("unreadable_xml", f"The {where} cannot be read: {exc}") from exc
 

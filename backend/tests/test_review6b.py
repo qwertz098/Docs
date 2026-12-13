@@ -320,3 +320,50 @@ def test_6_attachments_together_get_at_most_the_size_of_the_item():
     assert len(out["attachments"]) == 5 and not out["dropped"]
     big = outlook("S", "N", "n@example.org", body="b", attachments=[("x.bin", b"x" * 20_000)] * 3)
     assert len(mailtext.msg_parts(big, 50 << 20)["attachments"]) == 3  # honest copies have their own sectors
+
+
+# --- 8: no DTD in any encoding ------------------------------------------------------------------------------------------
+
+def _dtd_xml(root: str, encoding: str) -> bytes:
+    text = (f'<?xml version="1.0" encoding="{encoding.upper()[:6]}"?><!DOCTYPE x [<!ENTITY a "{"A" * 1000}">'
+            f'<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]>{root.replace("&b;", "&b;&b;&b;")}')
+    bom = {"utf-16": b"\xff\xfe", "utf-16-le": b"", "utf-16-be": b"", "utf-8": b""}[encoding]
+    return bom + text.encode("utf-16-le" if encoding == "utf-16" else encoding)
+
+
+def test_8_a_dtd_is_refused_in_utf16_with_and_without_a_byte_order_mark():
+    import io
+    import zipfile
+
+    import pytest
+
+    from app import bankfiles, einvoice, officetext, safexml
+    invoice = ('<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID xmlns="urn:oasis:names:specification:'
+               'ubl:schema:xsd:CommonBasicComponents-2">&b;</ID></Invoice>')
+    for enc in ("utf-16", "utf-16-le", "utf-16-be", "utf-8"):
+        with pytest.raises(einvoice.EInvoiceError, match="DTD"):
+            einvoice.read(_dtd_xml(invoice, enc), "a.xml")
+        with pytest.raises(officetext.Unsafe, match="DTD"):
+            officetext.parse(_dtd_xml("<r>&b;</r>", enc))
+        with pytest.raises(ValueError, match="DOCTYPE"):
+            bankfiles._xml(_dtd_xml('<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">&b;</Document>', enc))
+    # UTF-32 and EBCDIC are not read at all; a comment that mentions a DOCTYPE is no DTD
+    with pytest.raises(Exception):
+        safexml.parse(_dtd_xml("<r/>", "utf-8").decode().replace("UTF-8", "UTF-32").encode("utf-32"))
+    assert safexml.parse(b"<r><!-- <!DOCTYPE x> --><a>1</a></r>").find("a").text == "1"
+    assert safexml.parse('<?xml version="1.0" encoding="UTF-16"?><r>ü</r>'.encode("utf-16")).text == "ü"
+    with pytest.raises(safexml.Refused, match="elements"):
+        safexml.parse(b"<r>" + b"<a/>" * 101 + b"</r>", max_elements=100)
+    # an Office part in UTF-16 with a DTD: not read, a note instead
+    sheet = _dtd_xml('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c t="inlineStr">'
+                     '<is><t>&b;</t></is></c></row></sheetData></worksheet>', "utf-16")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://'
+                   'schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="a" r:id="rId1"/></sheets></workbook>')
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr("xl/worksheets/sheet1.xml", sheet)
+    from app import reading
+    r = reading.read(buf.getvalue(), "a.xlsx", "")
+    assert r["text"] == "" and "DTD" in r["notes"][0]
