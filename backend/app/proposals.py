@@ -17,6 +17,10 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
     if cmd.name in ("document.batch", "document.batch_undo"):  # one proposal for a whole group of documents
         from . import batch
         return batch.target(ctx, cmd.name, values)
+    if cmd.name == "document.send_mail":  # several documents: each readable now; the space when they share one
+        docs = [_doc(ctx, i, write=False) for i in values["ids"]]
+        spaces = {d.space_id for d in docs}
+        return (spaces.pop() if len(spaces) == 1 else None), (docs[0].id if len(docs) == 1 else None)
     if cmd.name.startswith(("reminder.save",)):
         d = _doc(ctx, values["document_id"], write=False)
         return d.space_id, d.id
