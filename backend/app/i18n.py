@@ -133,6 +133,7 @@ BY_CODE = {
     "password_missing": "Bitte das Passwort eingeben.",
     "wrong_password": "Das Passwort öffnet dieses PDF nicht.",
     "not_unlockable": "Das PDF lässt sich nicht öffnen.",
+    "sandbox_unavailable": "Die Sandbox antwortet nicht; bitte später erneut versuchen.",
     "unlocked_suspicious": "Das geöffnete PDF wurde nicht behalten: Die Prüfung hat Auffälliges gefunden.",
     "label_is_password": "Der Name darf nicht das Passwort sein.",
     "too_many_passwords": "Ein Bereich behält höchstens 20 bekannte Passwörter; zuerst eines in den Einstellungen des Bereichs vergessen.",

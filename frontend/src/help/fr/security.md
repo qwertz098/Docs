@@ -4,6 +4,7 @@
 
 - **Contrôle à l’arrivée :** le contenu doit correspondre au nom du fichier ; les PDF avec JavaScript, actions à l’ouverture, fichiers intégrés ou formulaires qui envoient des données, les fichiers Office avec macros et les archives contenant des programmes vont en quarantaine au lieu d’arriver sur la pile.
 - **Bac à sable (facultatif) :** vérifie et lit chaque fichier venant de l’extérieur dans son propre conteneur, sans Internet, base de données ni stockage. S’il ne répond pas, le fichier va en quarantaine.
+- **Sans bac à sable :** Docs lit chaque fichier dans un processus enfant à part, avec les limites de mémoire et de temps du bac à sable ; un fichier qui atteint une limite est conservé sans texte, avec une remarque. Sous Windows seulement, Docs lit dans son propre processus.
 - **Quarantaine :** les fichiers qui semblent dangereux ou n’ont pas pu être vérifiés sont mis de côté au lieu d’être classés. Les administrateurs les voient sous [Paramètres › Quarantaine](/settings/quarantine) avec motif et provenance, et les **libèrent** (ils deviennent un document sur la pile) ou les **rejettent**. Un agent IA peut seulement proposer une libération ; une personne la confirme sous [Tâches](/tasks).
 - **Antivirus (facultatif) :** ClamAV à côté du bac à sable, sans Internet ; un assistant à part récupère les signatures.
 - **E-mail :** les expéditeurs autorisés sont reconnus uniquement à l’adresse d’expédition (From), sans SPF ni DKIM – voir [E-mail](/help/mail).

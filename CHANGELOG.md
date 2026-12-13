@@ -383,7 +383,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Security
 
-Six reviews of the prototype were worked through before the release; in short:
+Six reviews of the prototype (and a seventh on parsers and mail) were worked through before the release; in short:
 
 - Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
   errors carry a machine-readable `code` and a text in the reader's language.
@@ -434,6 +434,17 @@ Six reviews of the prototype were worked through before the release; in short:
   document loses the tag, and comes back with it, and reading objects writes nothing; retention is only extended by
   saving (`retention_shorten`), earlier or none is the correction `document.retention` with a reason (for agents a
   proposal); the objects CSV and a restore's notes are in the reader's language.
+- Review 6b (parsers, mail, locked PDFs): the date and invoice-number rules are linear (100 kB of digits followed by
+  blanks took hours, now well under a second; a sweep over every pattern also bounded the mail quote-line check, the
+  date labels and typed addresses); without a sandbox files are read in a child process with the sandbox's
+  limits (`DOCS_READ_LIMITS`, not on Windows; text recognition is asked back from Docs and not counted); pages are
+  rendered within 25 megapixels, a compound file's FAT cannot outgrow the file, Office files have per-part, per-file,
+  element and sheet limits, HTML mail bodies become text in linear time; whatever a mail contains it is stored (a part
+  that cannot be taken out is named, the mail kept as it came) and a mailbox passes over a mail after three failed runs;
+  the sandbox serves `msg_parts` and takes PDF passwords with umlauts (base64), a sandbox that does not answer counts no
+  wrong attempt and logs nothing of the password; an Outlook item's attachments get at most its size; e-invoice
+  amounts that are no decimal numbers are left out with the warning `bad_amount`; XML from outside is refused with a
+  DTD in any encoding (UTF-16 slipped past).
 
 ### Operation
 

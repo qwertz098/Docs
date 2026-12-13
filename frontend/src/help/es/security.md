@@ -4,6 +4,7 @@
 
 - **Comprobación al llegar:** el contenido debe corresponder al nombre del archivo; los PDF con JavaScript, acciones al abrirse, archivos incrustados o formularios que envían datos, los archivos de Office con macros y los archivos comprimidos con programas van a la cuarentena en lugar de a la bandeja.
 - **Sandbox (opcional):** comprueba y lee cada archivo que llega de fuera en su propio contenedor, sin internet, base de datos ni almacenamiento. Si no responde, el archivo va a cuarentena.
+- **Sin sandbox:** Docs lee cada archivo en un proceso hijo propio con los límites de memoria y tiempo de la sandbox; un archivo que alcanza un límite se guarda sin texto y con una nota. Solo en Windows Docs lee en su propio proceso.
 - **Cuarentena:** los archivos que parecen peligrosos o no se pudieron comprobar se apartan en lugar de archivarse. Los administradores los ven en [Ajustes › Cuarentena](/settings/quarantine) con motivo y origen, y los **liberan** (pasan a ser un documento en la bandeja) o los **descartan**. Un agente de IA solo puede proponer una liberación; una persona la confirma en [Tareas](/tasks).
 - **Antivirus (opcional):** ClamAV junto al sandbox, sin internet; un ayudante aparte obtiene las firmas.
 - **Correo:** los remitentes permitidos se reconocen solo por la dirección del remitente (From), sin SPF ni DKIM; ver [Correo](/help/mail).
