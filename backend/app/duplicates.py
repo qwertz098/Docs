@@ -15,7 +15,8 @@ The text similarity is a MinHash signature per document (64 values by one-permut
 sensitive hashing: 8 bands of 8 values (`doc_band`); only documents sharing a band are compared. Both are made
 again from the text (left out of backups); a background job fills them for documents that have none (older documents,
 a restore). The hints themselves (`near_duplicate`, both directions, with the "not a duplicate" mark) are kept and
-backed up. Documents made from each other's pages (split, merge, separator sheets) are never hints.
+backed up. Documents made from each other's pages (split, merge, separator sheets) are never hints, nor two documents of
+different owners (Docs and an app, ERP link); a hint to an app's document is shown only to a reader the app lets read it.
 Measured with 50,000 documents: see README "Possible duplicates"."""
 import hashlib
 import re
@@ -183,7 +184,8 @@ def find(session, doc: m.Document, sig: bytes | None, keep_text: dict | None = N
     if doc.deleted_at is not None:
         return {}
     D = m.Document
-    alive = and_(D.deleted_at.is_(None), D.id != doc.id, D.space_id.is_(None) if doc.space_id is None else D.space_id == doc.space_id)
+    alive = and_(D.deleted_at.is_(None), D.id != doc.id, D.owner_app == doc.owner_app,  # never across owners (ERP link)
+                 D.space_id.is_(None) if doc.space_id is None else D.space_id == doc.space_id)
     found: dict[str, tuple[str, float | None]] = {}
     if doc.correspondent_id and doc.doc_date and doc.amount is not None:
         for (oid,) in session.execute(select(D.id).where(alive, D.correspondent_id == doc.correspondent_id, D.doc_date == doc.doc_date,
@@ -198,10 +200,10 @@ def find(session, doc: m.Document, sig: bytes | None, keep_text: dict | None = N
         ids = list(dict.fromkeys(session.scalars(select(DocBand.sig_id).where(DocBand.band.in_(bands(sig))).limit(MAX_CANDIDATES * 2))))
         rows = []
         for i in range(0, min(len(ids), MAX_CANDIDATES), 500):  # the space is checked here, not in SQL (it would lead the plan)
-            rows += [r[1:] for r in session.execute(select(D.space_id, D.id, D.doc_date, D.amount, D.suggestions, DocSignature.sig)
+            rows += [r[2:] for r in session.execute(select(D.space_id, D.owner_app, D.id, D.doc_date, D.amount, D.suggestions, DocSignature.sig)
                                                     .join(D, D.id == DocSignature.document_id)
                                                     .where(DocSignature.id.in_(ids[i:i + 500]), D.deleted_at.is_(None), D.id != doc.id)).all()
-                     if r[0] == doc.space_id]
+                     if r[0] == doc.space_id and r[1] == doc.owner_app]
         for oid, odate, oamount, osug, osig in rows:
             if oid in found and found[oid][0] != "facts":
                 continue  # shares more than one band: compared once
@@ -256,10 +258,29 @@ def backfill(session, limit: int = 1000) -> int:
 # --- reading the hints -------------------------------------------------------------------------------------------
 
 def has_hint():
-    """For document.list: the document looks like another document that is not in the trash (and not dismissed)."""
+    """For document.list: the document looks like another document of its owner and space that is not in the trash
+    (and not dismissed). Whether a person may read the other one: `readable_hinted` for an app's documents (Docs'
+    own: the same space, so the same rights)."""
     O = aliased(m.Document)
     return exists().where(NearDuplicate.document_id == m.Document.id, NearDuplicate.dismissed_at.is_(None),
-                          NearDuplicate.other_id == O.id, O.deleted_at.is_(None))
+                          NearDuplicate.other_id == O.id, O.deleted_at.is_(None), O.owner_app == m.Document.owner_app,
+                          O.space_id.is_not_distinct_from(m.Document.space_id))
+
+
+def readable_hinted(ctx: Context, owner: str) -> set[str]:
+    """Of an app's documents (ERP link), those with a hint to another document the person may read (asked of the app
+    like the list itself; at most erp.CHECK_MAX pairs, the newest first): the filter "possible duplicates" and its
+    count never tell about a document the person may not see."""
+    from . import erp
+    O = aliased(m.Document)
+    pairs = ctx.session.execute(select(NearDuplicate.document_id, O.id, O.owner_app, O.ext_app, O.ext_kind, O.ext_id)
+                                .join(O, O.id == NearDuplicate.other_id)
+                                .where(NearDuplicate.dismissed_at.is_(None), O.deleted_at.is_(None), O.owner_app == owner)
+                                .order_by(O.created_at.desc()).limit(erp.CHECK_MAX)).all()
+    if not pairs or ctx.user_id is None:
+        return set()
+    ok = erp.allowed(ctx.session, ctx.user_id, list({r[1]: r[1:] for r in pairs}.values()))
+    return {r[0] for r in pairs if r[1] in ok}
 
 
 def hints(doc: m.Document, limit: int = 5) -> list[s.DuplicateOut]:
@@ -270,8 +291,12 @@ def hints(doc: m.Document, limit: int = 5) -> list[s.DuplicateOut]:
     rows = session.execute(select(m.Document, NearDuplicate.reason, NearDuplicate.score).join(NearDuplicate, NearDuplicate.other_id == m.Document.id)
                            .where(NearDuplicate.document_id == doc.id, NearDuplicate.dismissed_at.is_(None), m.Document.deleted_at.is_(None))
                            .order_by(NearDuplicate.score.desc().nulls_first(), m.Document.created_at).limit(limit * 4)).all()
+    rows = [r for r in rows if r[0].space_id == doc.space_id and r[0].owner_app == doc.owner_app]  # here: in SQL it would lead the plan
+    from . import erp
+    from .commands import READER
+    ok = erp.readable_ids(READER.get(), [o for o, _, _ in rows])  # another document of an app: only when the reader may read it
     return [s.DuplicateOut(id=o.id, title=o.title, reason=reason, score=score, doc_date=o.doc_date, created_at=o.created_at)
-            for o, reason, score in rows if o.space_id == doc.space_id][:limit]  # the space here: in SQL it would lead the plan
+            for o, reason, score in rows if o.id in ok][:limit]
 
 
 # --- command ------------------------------------------------------------------------------------------------------

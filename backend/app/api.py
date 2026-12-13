@@ -98,6 +98,12 @@ def client_ip(request: Request) -> str | None:
 
 
 def _ctx(session: Session, request: Request) -> Context:
+    ctx = _make_ctx(session, request)
+    commands.READER.set(ctx)  # who reads the answer (documents.detail shows only documents they may read)
+    return ctx
+
+
+def _make_ctx(session: Session, request: Request) -> Context:
     from . import auth
     from . import i18n
     w = auth.who(session, request)

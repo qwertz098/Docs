@@ -7,6 +7,7 @@ Rights that do not depend on the object are declared on the command and checked 
 - `shared=True`: changes shared master data; with more than one person only administrators
 - a service token of another app (`how == "app"`) runs only the commands in apps.APP_COMMANDS
 Object rights (a document's space) stay in the handlers (`documents._doc`, `auth.require`)."""
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -90,7 +91,21 @@ def check(ctx: Context, cmd: Command, user_id: str | None = None) -> None:
                            code="admin_required")
 
 
+# Who reads the answer being built: documents.detail and duplicates.hints show other documents (sources of a derived
+# file, possible duplicates) only to a reader who may read them (erp.readable_ids). Set by `run` and by the REST
+# context (api._ctx); None: an internal job, which reads everything.
+READER: ContextVar["Context | None"] = ContextVar("docs_reader", default=None)
+
+
 def run(ctx: Context, name: str, payload: BaseModel | dict) -> BaseModel:
+    token = READER.set(ctx)
+    try:
+        return _run(ctx, name, payload)
+    finally:
+        READER.reset(token)
+
+
+def _run(ctx: Context, name: str, payload: BaseModel | dict) -> BaseModel:
     cmd = REGISTRY[name]
     data = payload if isinstance(payload, cmd.input) else cmd.input.model_validate(payload)
     check(ctx, cmd)

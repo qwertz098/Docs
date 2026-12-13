@@ -39,13 +39,21 @@ def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
 ANSWER: ContextVar[bool] = ContextVar("docs_document_answer", default=True)
 
 
-def _derived_out(f: m.StoredFile) -> dict | None:
-    """What the file was made from (FileOut.derived): the unlocked copy of a password-protected PDF (pdflock.py, stored
-    as the mark "unlocked") or a file of copied pages (pages.py, {how, from})."""
+def _derived_out(f: m.StoredFile, session) -> dict | None:
+    """What the file was made from (FileOut.derived): the unlocked copy of a password-protected PDF ({"how": "unlocked"});
+    a file of copied pages ({how, from}). A source document's id, file and hash are shown only to a reader who may read
+    that source; the others are counted (`hidden`), so the file still says it is not an original."""
     der = (f.check_detail or {}).get("derived")
     if der is None:
         return None
-    return der if isinstance(der, dict) else {"how": str(der)}
+    if not isinstance(der, dict):
+        return {"how": str(der)}
+    origin = [o for o in der.get("from") or [] if isinstance(o, dict)]
+    from . import erp
+    from .commands import READER
+    ok = erp.readable_ids(READER.get(), [session.get(m.Document, o.get("document_id")) for o in origin]) if origin and session else set()
+    shown = [o for o in origin if o.get("document_id") in ok]
+    return {"how": der.get("how"), "from": shown, **({"hidden": len(origin) - len(shown)} if len(shown) < len(origin) else {})}
 
 
 def detail(d: m.Document) -> s.DocumentDetail:
@@ -54,7 +62,7 @@ def detail(d: m.Document) -> s.DocumentDetail:
     base = summary(d).model_dump()
     files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
-                       derived=_derived_out(f))
+                       derived=_derived_out(f, object_session(d)))
              for f in d.files if f.role in ("main", "source") or (f.check_detail or {}).get("derived") == "unlocked"]
     from . import duplicates
     from .pages import open_proposals
@@ -146,6 +154,8 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None):
     if p.duplicates:
         from . import duplicates
         q = q.where(duplicates.has_hint())
+        if owner != "docs" and ctx.how != "app" and ctx.user_id is not None:  # only hints to documents the person may read
+            q = q.where(m.Document.id.in_(duplicates.readable_hinted(ctx, owner) or {""}))
     if p.since_days:
         q = q.where(m.Document.created_at >= datetime.now(timezone.utc) - timedelta(days=p.since_days))
     if p.year:

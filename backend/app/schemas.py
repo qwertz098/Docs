@@ -60,8 +60,9 @@ class FileOut(BaseModel):
     check_result: str | None = None
     created_at: datetime
     derived: dict | None = Field(None, description="A file Docs made, not an original: from pages of other documents (split, merge, "
-                                                   "separator sheets: {how, from: [{document_id, file_id, sha256, pages}]}) or the unlocked "
-                                                   "copy of a password-protected PDF ({how: unlocked})")
+                                                   "separator sheets: {how, from: [{document_id, file_id, sha256, pages}], hidden}) or the "
+                                                   "unlocked copy of a password-protected PDF ({how: unlocked}). `from` names only sources "
+                                                   "the reader may read; `hidden` counts the others")
 
 
 class DuplicateOut(BaseModel):

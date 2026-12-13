@@ -179,6 +179,27 @@ def can_read(ctx: Context, d: m.Document) -> bool:
     return d.id in allowed(ctx.session, ctx.user_id, [(d.id, d.owner_app, d.ext_app, d.ext_kind, d.ext_id)])
 
 
+def readable_ids(ctx: Context | None, docs) -> set[str]:
+    """Of these documents the ids the reader may read, like `can_read`, asking an app once for all of its documents.
+    For answers that name other documents (possible duplicates, the sources of a derived file). None: an internal
+    job, which reads everything."""
+    docs = [d for d in docs if d is not None]
+    if ctx is None or (ctx.how != "app" and ctx.user_id is None):
+        return {d.id for d in docs}
+    if ctx.how == "app" or ctx.user_id is None:
+        return {d.id for d in docs if d.owner_app == ctx.app}
+    out: set[str] = set()
+    own = [d for d in docs if d.owner_app == "docs"]
+    if own:
+        from . import auth
+        spaces = set(auth.readable(ctx.session, ctx.user_id))
+        out |= {d.id for d in own if d.space_id in spaces}
+    others = [(d.id, d.owner_app, d.ext_app, d.ext_kind, d.ext_id) for d in docs if d.owner_app != "docs"]
+    if others:
+        out |= allowed(ctx.session, ctx.user_id, others)
+    return out
+
+
 def writes_refused(d: m.Document) -> CommandError:
     """The error a person gets for changing or deleting a document another app owns."""
     app = d.owner_app.upper()
