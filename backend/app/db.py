@@ -384,6 +384,9 @@ def migrate(eng) -> list[int]:
                 step(conn)  # type: ignore[operator]
                 conn.execute(table.insert().values(version=version, name=name[:200], applied_at=datetime.now(timezone.utc)))
             ran.append(version)
+    if ran and not existed:  # a new database: no label was printed before, so the printed labels are known from the start
+        with eng.begin() as conn:
+            conn.execute(text("UPDATE asn_range SET printed_to = 0 WHERE printed_to IS NULL"))
     LAST_MIGRATION["ran"] = ran
     return ran
 

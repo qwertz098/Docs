@@ -121,7 +121,9 @@ class Document(Base):
 class AsnRange(Base):
     """A number range for the ASN of paper originals (Paperless-ngx comparison, item 10): the default range (the single
     range of before, `builtin = "default"`) and more for a space or a paper box, each with its prefix and format. Numbers
-    are never given twice: `next_number` only grows (a deleted document's number is not handed out again)."""
+    are never given twice: `next_number` grows with every number given or set by a person; it moves back only to just
+    after the highest number in use and the highest label printed (`printed_to`, paper.release) – a printed label is
+    never handed out again."""
     __tablename__ = "asn_range"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(80))
@@ -129,6 +131,7 @@ class AsnRange(Base):
     separator: Mapped[str] = mapped_column(String(1), default=" ")  # between prefix and number: " ", "-", "/", "." or none
     digits: Mapped[int] = mapped_column(Integer, default=5)
     next_number: Mapped[int] = mapped_column(Integer, default=1)
+    printed_to: Mapped[int | None] = mapped_column(Integer)  # highest number printed on a label sheet; None: not known (before 2026-12-13)
     space_id: Mapped[str | None] = mapped_column(ForeignKey("space.id", ondelete="SET NULL"))  # the range of this space
     box: Mapped[str | None] = mapped_column(String(120))  # or of this paper box (paper.box_for)
     location: Mapped[str | None] = mapped_column(String(120))  # place pattern ({n}, {from}, {to}); empty: the paper settings'

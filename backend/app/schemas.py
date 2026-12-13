@@ -222,7 +222,8 @@ class ListIn(BaseModel):
     amount_max: float | None = Field(None, description="Amount at most this (needs `currency`)")
     currency: str | None = Field(None, description="Only documents in this currency (ISO 4217); required with amount_min/amount_max")
     field_filters: list[FieldCond] = Field([], description="Conditions on custom fields; all must hold")
-    asn: int | None = Field(None, description="Archive serial number of the paper original (also found by q = 'ASN 123' or 'F-00012')")
+    asn: int | None = Field(None, ge=1, le=999_999_999, description="Archive serial number of the paper original (also found by q = 'ASN 123' "
+                                                                  "or 'F-00012')")
     asn_range_id: str | None = Field(None, description="Only ASNs of this number range (paper.ranges)")
     place: str | None = Field(None, description="Paper originals in this box or folder")
     doc_types: list[str] = Field([], description="Several document type codes; a document may have any of them")
@@ -275,7 +276,7 @@ class UpdateIn(BaseModel):
     amount: float | None = None
     currency: str | None = Field(None, description="ISO 4217 code (EUR, CHF, USD …; any case); anything else: 400 bad_currency")
     due_date: date | None = None
-    asn: int | None = Field(None, description="ASN in the document's number range (its range, else the range document.assign_asn "
+    asn: int | None = Field(None, ge=1, le=999_999_999, description="ASN in the document's number range (its range, else the range document.assign_asn "
                                               "would choose); 409 asn_taken when used")
     paper_location: str | None = None
     destroy_after: date | None = Field(None, description="Destroy date of the paper original: set where there is none, or move "

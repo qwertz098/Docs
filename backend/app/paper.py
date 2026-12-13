@@ -6,6 +6,7 @@ Docs. A label "ASN 00123" (text and QR code) goes on the first page before scann
 page text and files it. Without a label, "ASN vergeben" gives the next free number, and the label sheet prints it.
 """
 import io
+import os
 import re
 from typing import Any
 from datetime import date
@@ -51,7 +52,8 @@ def default_range(session) -> m.AsnRange:
     if r is None:
         cfg = settings_of(session)
         top = session.scalar(select(func.max(m.Document.asn)).where(m.Document.asn_range_id.is_(None))) or 0
-        r = m.AsnRange(name="Standard", prefix=cfg["prefix"], separator=" ", digits=int(cfg["digits"]), next_number=top + 1, builtin="default")
+        r = m.AsnRange(name="Standard", prefix=cfg["prefix"], separator=" ", digits=int(cfg["digits"]), next_number=top + 1, builtin="default",
+                       printed_to=0 if not top else None)
         session.add(r)
         session.flush()
     return r
@@ -78,6 +80,34 @@ def next_in(session, r: m.AsnRange) -> int:
     """The next number of a range: never one given before (also not the number of a deleted document)."""
     top = session.scalar(select(func.max(m.Document.asn)).where(m.Document.asn_range_id == r.id)) or 0
     return max(int(r.next_number or 1), top + 1)
+
+
+def top_used(session, r: m.AsnRange) -> int:
+    """The highest number of a range on any document, also one in the trash."""
+    return session.scalar(select(func.max(m.Document.asn)).where(m.Document.asn_range_id == r.id)) or 0
+
+
+def floor_of(session, r: m.AsnRange) -> int:
+    """The lowest next number a range may have: after every number in use and every label printed. Labels printed
+    before 2026-12-13 are not known (`printed_to` None): then the next number stays where it is unless a person lowers
+    it (paper.range_save, vouching that no label beyond was printed)."""
+    return max(top_used(session, r), int(r.printed_to or 0)) + 1
+
+
+def release(session, range_id: str | None) -> None:
+    """After a document's ASN was cleared or changed: the range's next number moves back to just after the highest number
+    in use and the highest label printed, so a number read wrongly from a letter or typed by mistake does not stay
+    burnt – but only when the printed labels are known; a printed label is never handed out again."""
+    r = session.get(m.AsnRange, range_id) if range_id else None
+    if r is None or r.printed_to is None:
+        return
+    session.flush()
+    r.next_number = min(int(r.next_number or 1), floor_of(session, r))
+
+
+def printed(session, r: m.AsnRange, last: int) -> None:
+    """A label sheet up to `last` was made: those numbers are never handed out again once their documents are gone."""
+    r.printed_to = max(int(r.printed_to or 0), last)
 
 
 def next_asn(session) -> int:
@@ -121,11 +151,49 @@ def location_for(cfg: dict, asn: int, r: m.AsnRange | None = None) -> str | None
     return pattern.replace("{n}", str(n)).replace("{from}", str((n - 1) * per + 1)).replace("{to}", str(n * per))
 
 
+MAX_ASN = 999_999_999  # nine digits: the number column (a 32-bit integer) and the labels
+
+
+def read_window() -> int:
+    """How far beyond its range's next number a label read on a scan may lie and still be filed by itself
+    (DOCS_ASN_READ_WINDOW, default 1000): labels are printed ahead (a sheet holds up to 189), but "ASN 202512345" in a
+    delivery notice ("advance shipping notice") is no label of this installation and must not move the next number."""
+    try:
+        return max(0, int(os.environ.get("DOCS_ASN_READ_WINDOW", "").strip() or 1000))
+    except ValueError:
+        return 1000
+
+
 def _pattern(r: m.AsnRange) -> re.Pattern:
     """The label on a scan: the prefix, then the number; a prefix of one or two characters only with the full number of
     digits (an "F 12" in a letter is no label)."""
-    digits = r"0*(\d{1,9})" if len(r.prefix) >= 3 else rf"(\d{{{max(1, int(r.digits or 1))},9}})"
+    digits = r"(\d{1,10})" if len(r.prefix) >= 3 else rf"(\d{{{max(1, int(r.digits or 1))},10}})"
     return re.compile(rf"\b{re.escape(r.prefix)}[\s:#/.-]*{digits}\b", re.IGNORECASE)
+
+
+def plausible(session, r: m.AsnRange, raw: str) -> bool:
+    """A number read from a scan (text or QR code) is taken by itself only when it looks like this range's label – as
+    many digits as the range prints (leading zeros) – and lies at most `read_window` beyond the range's next number.
+    Anything else becomes a suggestion a person checks; it never moves the next number."""
+    n = int(raw)
+    return 1 <= n <= MAX_ASN and len(raw) == max(int(r.digits or 1), len(str(n))) and n <= next_in(session, r) + read_window()
+
+
+def named(other: m.Document, ctx: Context | None = None, doc: m.Document | None = None) -> str:
+    """How a message names the document that has a number already: its title only for a reader who may read it
+    (`ctx`: space rights or the owning app's answer; a service token only its app's documents), and in a note kept with
+    `doc` (its history, read by everybody who reads `doc`) only when both are of one space and owner."""
+    if ctx is not None:
+        from . import erp
+        seen = erp.can_read(ctx, other)
+    else:
+        seen = doc is not None and other.space_id == doc.space_id and other.owner_app == doc.owner_app
+    return f"„{other.title}“" if seen else "another document"
+
+
+def _suggest(doc: m.Document, r: m.AsnRange, n: int, source: str, conflict: str) -> None:
+    doc.suggestions = {**(doc.suggestions or {}), "asn": {"value": n, "label": fmt(r, n), "range_id": r.id, "source": source,
+                                                          "check": "check", "conflict": conflict}}
 
 
 def parse_label(session, text: str, space_id: str | None = None) -> tuple[m.AsnRange, int] | None:
@@ -140,34 +208,49 @@ def parse_label(session, text: str, space_id: str | None = None) -> tuple[m.AsnR
     return None
 
 
+def _ranges_for(session, doc: m.Document) -> list[m.AsnRange]:
+    """The ranges whose labels may be on a document's scan: those of no space and of its space, longest prefix first."""
+    return [r for r in sorted(all_ranges(session), key=lambda x: -len(x.prefix)) if not r.space_id or r.space_id == doc.space_id]
+
+
 def take_asn_from_text(session, doc: m.Document) -> str | None:
-    """A label read on the scan ("ASN 00123", "F-00012") files the document under that number of its range, if free."""
+    """A label read on the scan ("ASN 00123", "F-00012") files the document under that number of its range, if free and
+    `plausible`; a number that does not look like a label of the range becomes a suggestion to check."""
     if doc.asn is not None or not doc.text:
         return None
     cfg = settings_of(session)
     head = doc.text[:4000]
-    for r in sorted(all_ranges(session), key=lambda x: -len(x.prefix)):
-        if r.space_id and r.space_id != doc.space_id:
-            continue
-        hit = _pattern(r).search(head)
-        if not hit:
-            continue
-        n = int(hit.group(1))
-        other = taken(session, r, n, doc.id)
-        if other is not None:
-            return f"{fmt(r, n)} on the page is already used by „{other.title}“; not taken."
-        _set(cfg, doc, n, session, r)
-        return f"{fmt(r, n)} read from the page."
+    doubt: tuple[m.AsnRange, int] | None = None
+    for r in _ranges_for(session, doc):
+        for hit in _pattern(r).finditer(head):
+            raw = hit.group(1)
+            n = int(raw)
+            if not plausible(session, r, raw):
+                if doubt is None and 1 <= n <= MAX_ASN:
+                    doubt = (r, n)
+                continue
+            other = taken(session, r, n, doc.id)
+            if other is not None:
+                return f"{fmt(r, n)} on the page is already used by {named(other, doc=doc)}; not taken."
+            _set(cfg, doc, n, session, r)
+            return f"{fmt(r, n)} read from the page."
+    if doubt is not None:
+        r, n = doubt
+        _suggest(doc, r, n, "text", "asn_unlikely")
+        return (f"{fmt(r, n)} on the page does not look like a label of the range „{r.name}“ (its format, or far beyond its next "
+                f"number {fmt(r, next_in(session, r))}); suggested to check, not taken.")
     return None
 
 
-def asn_of_codes(cfg: dict, codes: list[str]) -> int | None:
-    """The number of an ASN label's QR code ("ASN00123", the configured prefix) among the codes of a page."""
-    pat = re.compile(rf"{re.escape(cfg['prefix'])}[\s:#-]*0*(\d{{1,9}})", re.IGNORECASE)
+def label_of_codes(session, doc: m.Document, codes: list[str]) -> tuple[m.AsnRange, str] | None:
+    """The range and the digits of an ASN label's QR code ("ASN00123", "F-00012": a range's prefix and number) among the
+    codes of a page."""
+    ranges = _ranges_for(session, doc)
     for c in codes:
-        hit = pat.fullmatch(c.strip())
-        if hit and int(hit.group(1)) > 0:
-            return int(hit.group(1))
+        for r in ranges:
+            hit = re.fullmatch(rf"{re.escape(r.prefix)}[\s:#/.-]*(\d{{1,10}})", c.strip(), re.IGNORECASE)
+            if hit and int(hit.group(1)) > 0:
+                return r, hit.group(1)
     return None
 
 
@@ -186,20 +269,26 @@ def take_asn_from_qr(session, doc: m.Document, data: bytes, content_type: str) -
     except (ImportError, ValueError):
         return None
     cfg = settings_of(session)
-    n = asn_of_codes(cfg, (found.get("pages") or [[]])[0] if found.get("pages") else [])
-    if n is None:
+    found_label = label_of_codes(session, doc, (found.get("pages") or [[]])[0] if found.get("pages") else [])
+    if found_label is None:
         return None
-    if doc.asn == n:
+    r, raw = found_label
+    n = int(raw)
+    if doc.asn == n and doc.asn_range_id in (r.id, None):
         return ""
-    other = session.scalars(select(m.Document).where(m.Document.asn == n, m.Document.id != doc.id)).first()
-    if doc.asn is not None or other is not None:
-        doc.suggestions = {**(doc.suggestions or {}), "asn": {"value": n, "source": "qr", "check": "check",
-                                                              "conflict": "asn_taken" if other is not None else "asn_differs"}}
+    other = taken(session, r, n, doc.id)  # within the label's range: F-00042 and ASN 00042 are two numbers
+    if doc.asn is not None or other is not None or not plausible(session, r, raw):
+        conflict = "asn_taken" if other is not None else "asn_differs" if doc.asn is not None else "asn_unlikely"
+        if n <= MAX_ASN:
+            _suggest(doc, r, n, "qr", conflict)
         if other is not None:
-            return f"{label_text(cfg, n)} in the QR code is already used by „{other.title}“; please check."
-        return f"{label_text(cfg, n)} in the QR code differs from {label_text(cfg, doc.asn or 0)}; please check."
-    _set(cfg, doc, n, session)
-    return f"{label_text(cfg, n)} read from the QR code."
+            return f"{fmt(r, n)} in the QR code is already used by {named(other, doc=doc)}; please check."
+        if doc.asn is not None:
+            return f"{fmt(r, n)} in the QR code differs from {label_of(session, doc)}; please check."
+        return (f"{fmt(r, n)} in the QR code does not look like a label of the range „{r.name}“ (its format, or far beyond its next "
+                f"number {fmt(r, next_in(session, r))}); please check.")
+    _set(cfg, doc, n, session, r)
+    return f"{fmt(r, n)} read from the QR code."
 
 
 def box_for(cfg: dict, doc: m.Document) -> str | None:
@@ -349,7 +438,9 @@ class RangeIn(s.BaseModel):
     prefix: str = s.Field(description="1–8 letters or digits, starting with a letter: ASN, F, PRIV")
     separator: str = s.Field(" ", description="Between prefix and number: ' ', '-', '/', '.' or '' (F-00012)")
     digits: int = s.Field(5, ge=1, le=9)
-    next_number: int | None = s.Field(None, ge=1, description="The next number; only later than every number given (never reused)")
+    next_number: int | None = s.Field(None, ge=1, le=MAX_ASN, description="The next number: later, or earlier down to just after the "
+                                                                       "highest number in use and the highest label printed (409 "
+                                                                       "number_used names it); never a number given twice")
     space_id: str | None = s.Field(None, description="The range of this space's documents")
     box: str | None = s.Field(None, max_length=120, description="The range of the papers of this box (paper settings: box by year, "
                                                                 "type or rules; in single mode the papers of this range go into it)")
@@ -384,7 +475,7 @@ class PaperOut(PaperSettings):
 
 class AssignIn(s.BaseModel):
     id: str = s.Field(description="Document id")
-    asn: int | None = s.Field(None, description="Number; empty = the next free one of the range")
+    asn: int | None = s.Field(None, ge=1, le=MAX_ASN, description="Number; empty = the next free one of the range")
     range_id: str | None = s.Field(None, description="The number range; empty = the document's range (box and space, else the default)")
 
 
@@ -437,7 +528,8 @@ def list_ranges(ctx: Context, p: s.Empty) -> RangeList:
 
 
 @command("paper.range_save", "Add an ASN number range (for a space or a box) or change one: name, prefix, separator, digits, next number "
-         "(only later: numbers are never given twice)", input=RangeIn, output=RangeOut, method="POST", path="/paper/ranges", kind="write",
+         "(later; earlier only down to just after the numbers in use and the labels printed – numbers are never given twice; agents: "
+         "moving it earlier is a proposal)", input=RangeIn, output=RangeOut, method="POST", path="/paper/ranges", kind="write",
          shared=True)
 def save_range(ctx: Context, p: RangeIn) -> RangeOut:
     from . import auth
@@ -463,18 +555,27 @@ def save_range(ctx: Context, p: RangeIn) -> RangeOut:
     if is_default and (p.space_id or (p.box or "").strip()):
         raise CommandError("The default range takes every document no other range takes; it has no space or box.", 400, code="default_range")
     if r is None:
-        r = m.AsnRange(builtin=None, next_number=1)
+        r = m.AsnRange(builtin=None, next_number=1, printed_to=0)
         ctx.session.add(r)
     elif r.prefix != prefix and ctx.session.scalars(select(m.Document.id).where(m.Document.asn_range_id == r.id)).first() is not None \
             and not is_default:
         raise CommandError("The prefix of a range with labels cannot change (the labels on the paper carry it).", 409, code="range_in_use")
     current = next_in(ctx.session, r) if r.id else 1
-    if p.next_number is not None and p.next_number < current:
-        raise CommandError(f"The next number can only move later than {current} (numbers are never given twice).", 409, code="number_used",
-                           next_number=current)
+    lower = p.next_number is not None and p.next_number < current
+    if lower and ctx.via == "mcp":  # moving numbers back is a person's word that no label beyond was printed
+        from . import proposals
+        from .commands import REGISTRY
+        return proposals.make_proposal(ctx, REGISTRY["paper.range_save"], p)  # type: ignore[return-value]
+    if lower:  # back to just after the numbers in use and the labels printed; never a number on a document or a printed label
+        floor = (max(top_used(ctx.session, r), int(r.printed_to or 0)) + 1) if r.id else 1
+        if p.next_number < floor:
+            raise CommandError(f"The next number can only move back to {floor}: lower numbers are on documents or on printed labels "
+                               "(numbers are never given twice).", 409, code="number_used", next_number=floor)
     r.name, r.prefix, r.separator, r.digits = " ".join(p.name.split())[:80], prefix, p.separator, p.digits
     r.space_id, r.box, r.location = p.space_id or None, (p.box or "").strip() or None, (p.location or "").strip() or None
-    r.next_number = max(current, p.next_number or 0)
+    r.next_number = p.next_number if lower and p.next_number is not None else max(current, p.next_number or 0)
+    if lower:  # the person vouches that no label beyond was printed: from now on the printed labels are known
+        r.printed_to = int(r.next_number) - 1
     if is_default:  # the paper settings' prefix and digits follow
         row = ctx.session.get(m.Setting, "paper")
         cfg = {**settings_of(ctx.session), "prefix": prefix, "digits": p.digits}
@@ -514,10 +615,13 @@ def assign_asn(ctx: Context, p: AssignIn) -> s.DocumentDetail:
     r = range_for(ctx.session, cfg, d, p.range_id or keep)
     n = p.asn or (d.asn if d.asn is not None and d.asn_range_id == r.id else next_in(ctx.session, r))
     other = taken(ctx.session, r, n, d.id)
-    if other is not None:
-        raise CommandError(f"{fmt(r, n)} is already used by „{other.title}“.", 409, code="asn_taken")
+    if other is not None:  # the title only for a reader who may read that document (review 6c, 5)
+        raise CommandError(f"{fmt(r, n)} is already used by {named(other, ctx)}.", 409, code="asn_taken")
+    before = d.asn_range_id if d.asn is not None and (d.asn, d.asn_range_id) != (n, r.id) else None
     d.paper_location = None if (d.asn, d.asn_range_id) != (n, r.id) else d.paper_location
     _set(cfg, d, n, ctx.session, r)
+    if before:
+        release(ctx.session, before)
     audit(ctx.session, ctx.actor, "asn", d.id, {"asn": n, "range": r.id, "label": fmt(r, n), "place": d.paper_location})
     return detail(d)
 

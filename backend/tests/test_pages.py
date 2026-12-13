@@ -338,7 +338,9 @@ def test_asn_from_the_qr_code_never_overwrites(client):
     assert any("QR code" in n for n in notes[0])
     # the same number on another document: a suggestion to check, not taken
     e = upload(client, "b.pdf", labelled(42, "Ein anderer Brief"))
-    assert e["asn"] is None and e["suggestions"]["asn"] == {"value": 42, "source": "qr", "check": "check", "conflict": "asn_taken"}
+    sug = e["suggestions"]["asn"]
+    assert e["asn"] is None and {k: sug[k] for k in ("value", "source", "check", "conflict", "label")} == {
+        "value": 42, "source": "qr", "check": "check", "conflict": "asn_taken", "label": "ASN 00042"}
     assert client.post(f"{API}/documents/{e['id']}/apply-suggestions", json={"keys": ["asn"]}).json()["code"] == "asn_taken"
     # a document with another ASN keeps it
     f = upload(client, "c.pdf", labelled(43, "Dritter Brief"))

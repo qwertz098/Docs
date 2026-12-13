@@ -109,9 +109,10 @@ function DocumentView({ initial }: { initial: DocDetail }) {
     toast(t('trashToast', d.title), () => { api.restore(d.id).then(() => changed('docs', 'counts')).catch(toastError) })
     leave()
   })
-  // the ASN in a label's QR code that was not taken (another document has it, or this one has another): to check
-  const qrAsn = d.suggestions?.asn as Suggestion | undefined
-  const qrAsnShown = qrAsn && Number(qrAsn.value) !== d.asn ? Number(qrAsn.value) : null
+  // the ASN of a label's QR code or of the page text that was not taken (another document has it, this one has another, or it
+  // does not look like a label of the range): to check
+  const qrAsn = d.suggestions?.asn as (Suggestion & { label?: string }) | undefined
+  const qrAsnShown = qrAsn && (qrAsn.label ? qrAsn.label !== d.asn_label : Number(qrAsn.value) !== d.asn) ? (qrAsn.label ?? `ASN ${Number(qrAsn.value)}`) : null
   return (
     <section>
       <div className="page-head">
@@ -178,7 +179,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
               </div>
               {qrAsnShown != null && !readOnly && (
                 <div className="row small hint-row compact" role="note">
-                  <span className="grow">▦ {t('asnQrCheck', qrAsnShown)}</span>
+                  <span className="grow">▦ {t(qrAsn?.source === 'text' ? 'asnTextCheck' : 'asnQrCheck', qrAsnShown)}</span>
                   <button type="button" className="btn sm" disabled={busy} onClick={() => run(async () => { set(await api.apply(d.id, ['asn']), true); changed('docs') }, t('saved'))}>{t('apply')}</button>
                 </div>
               )}

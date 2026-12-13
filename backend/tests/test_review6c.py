@@ -5,6 +5,7 @@ import json
 import pytest
 
 from conftest import pdf_with_text
+from test_erp_link import erp  # noqa: F401  (fixture)
 from test_incomplete import BUNDLE, bundle_pdf, rescan
 from test_pages import _merge, labelled, scan_pdf, upload
 
@@ -167,3 +168,123 @@ def test_12_page_backfill_keeps_a_rotation_made_meanwhile(client, monkeypatch):
     assert got["rotation"] == {"2": 90}
     with db.SessionLocal() as s:
         assert s.get(m.Document, d["id"]).page_state["prints"]["starts"][0] == 0
+
+
+# --- 3: a number in a letter's text never burns the number range ----------------------------------------------------------
+
+def _next(client) -> int:
+    return client.get(f"{API}/paper").json()["next_asn"]
+
+
+def test_3_a_number_far_beyond_or_unlike_a_label_is_only_suggested(client):
+    assert _next(client) == 1
+    avis = upload(client, "avis.pdf", pdf_with_text("Lieferavis\nASN: 202512345\nIhre Sendung ist unterwegs"))
+    assert avis["asn"] is None and _next(client) == 1
+    sug = avis["suggestions"]["asn"]
+    assert (sug["value"], sug["check"], sug["conflict"], sug["source"]) == (202512345, "check", "asn_unlikely", "text")
+    short = upload(client, "kurz.pdf", pdf_with_text("Bitte ASN 42 angeben"))  # not as the range prints it (ASN 00042)
+    assert short["asn"] is None and short["suggestions"]["asn"]["value"] == 42 and _next(client) == 1
+    # "apply all" leaves a number to check alone; asked for by its key, a person takes it (and the range follows)
+    client.post(f"{API}/documents/{avis['id']}/apply-suggestions", json={"keys": []})
+    assert client.get(f"{API}/documents/{avis['id']}").json()["asn"] is None
+    got = client.post(f"{API}/documents/{avis['id']}/apply-suggestions", json={"keys": ["asn"]}).json()
+    assert got["asn"] == 202512345 and _next(client) == 202512346
+    # cleared again: no label beyond was printed, so the next number moves back
+    client.patch(f"{API}/documents/{avis['id']}", json={"clear": ["asn"]})
+    assert _next(client) == 1
+    ok = upload(client, "label.pdf", pdf_with_text("ASN 00003\nZulassungsbescheinigung"))
+    assert ok["asn"] == 3 and _next(client) == 4  # a label in the window is filed (labels are printed ahead)
+
+
+def test_3_a_printed_label_is_never_handed_out_again(client):
+    a = upload(client, "a.pdf", scan_pdf(1, "Brief A"))
+    assert client.get(f"{API}/paper/labels.pdf", params={"count": 5}).status_code == 200  # labels 1 to 5 printed
+    assert client.post(f"{API}/documents/{a['id']}/asn", json={"asn": 9}).json()["asn"] == 9
+    assert _next(client) == 10
+    client.patch(f"{API}/documents/{a['id']}", json={"clear": ["asn"]})
+    assert _next(client) == 6  # back, but not onto a printed label
+    rng = next(x for x in client.get(f"{API}/paper/ranges").json()["items"] if x["default"])
+    body = {k: rng[k] for k in ("id", "name", "prefix", "separator", "digits")}
+    r = client.post(f"{API}/paper/ranges", json={**body, "next_number": 3})
+    assert r.status_code == 409 and r.json()["code"] == "number_used" and r.json()["next_number"] == 6
+
+
+def test_3_ranges_from_before_lower_only_by_a_person(client):
+    from sqlalchemy import update
+    from app import db
+    from app import models as m
+    a = upload(client, "a.pdf", scan_pdf(1, "Brief A"))
+    assert client.post(f"{API}/documents/{a['id']}/asn", json={"asn": 500}).status_code == 200
+    with db.SessionLocal() as s:  # a range of an installation from before: its printed labels are not known
+        s.execute(update(m.AsnRange).values(printed_to=None))
+        s.commit()
+    client.patch(f"{API}/documents/{a['id']}", json={"clear": ["asn"]})
+    assert _next(client) == 501  # unknown whether labels were printed: it stays
+    rng = next(x for x in client.get(f"{API}/paper/ranges").json()["items"] if x["default"])
+    body = {k: rng[k] for k in ("id", "name", "prefix", "separator", "digits")}
+    r = client.post(f"{API}/paper/ranges", json={**body, "next_number": 1})  # the person vouches: nothing printed beyond
+    assert r.status_code == 200 and r.json()["next_number"] == 1
+
+
+# --- 5 (6a #2): ASN conflicts name a title only to a reader who may read that document --------------------------------------
+
+def test_5_asn_conflicts_and_notes_do_not_reveal_titles(client, people):
+    from test_groups import login
+    login(client, "anna")
+    a = upload(client, "geheim.pdf", scan_pdf(1, "Geheim"))
+    assert client.patch(f"{API}/documents/{a['id']}", json={"title": "Annas Kuendigung geheim", "asn": 77}).status_code == 200
+    login(client, "bob")
+    b = upload(client, "b.pdf", scan_pdf(1, "Bobs Brief"))
+    for r in (client.post(f"{API}/documents/{b['id']}/asn", json={"asn": 77}), client.patch(f"{API}/documents/{b['id']}", json={"asn": 77})):
+        assert r.status_code == 409 and "Annas" not in r.text and "another document" in r.text
+    for data in (labelled(77, "Noch ein Brief von Bob"), pdf_with_text("ASN 00077\nNoch ein Brief")):
+        c = upload(client, "c.pdf", data)
+        hist = client.get(f"{API}/audit", params={"document_id": c["id"]}).json()["items"]
+        notes = json.dumps([h["detail"].get("notes") for h in hist])
+        assert "Annas" not in notes and "another document" in notes
+    login(client, "anna")  # her own: she may read it
+    a2 = upload(client, "a2.pdf", scan_pdf(1, "Annas zweiter Brief"))
+    r = client.post(f"{API}/documents/{a2['id']}/asn", json={"asn": 77})
+    assert r.status_code == 409 and "Annas Kuendigung geheim" in r.text
+
+
+def test_5_an_apps_service_token_gets_no_title_of_a_persons_document(client, erp):  # noqa: F811
+    from test_erp_link import APP_H, app_upload
+    from test_groups import login
+    login(client, "anna")
+    a = upload(client, "geheim.pdf", scan_pdf(1, "Geheim"))
+    client.patch(f"{API}/documents/{a['id']}", json={"title": "Annas Kuendigung geheim", "asn": 77})
+    client.cookies.clear()
+    d = app_upload(client, "ls.txt", b"Lieferschein 4711", ref="PD-1").json()
+    r = client.patch(f"{API}/documents/{d['id']}", json={"asn": 77}, headers=APP_H)
+    assert r.status_code == 409 and "Annas" not in r.text
+
+
+# --- 7: a QR label of a range is checked within that range; every range's QR labels are read ------------------------------
+
+def _labelled_in(prefix: str, sep: str, asn: int, words: str) -> bytes:
+    import io
+    from pypdf import PdfReader, PdfWriter
+    from app import models as m
+    from app import paper
+    r = m.AsnRange(name="x", prefix=prefix, separator=sep, digits=5)
+    label = PdfReader(io.BytesIO(paper.labels_pdf(paper.DEFAULTS, asn, 1, "avery-l4731", r=r))).pages[0]
+    w = PdfWriter()
+    page = w.add_page(PdfReader(io.BytesIO(pdf_with_text(words))).pages[0])
+    page.mediabox = label.mediabox
+    page.merge_page(label)
+    buf = io.BytesIO()
+    w.write(buf)
+    return buf.getvalue()
+
+
+def test_7_qr_labels_of_ranges(client):
+    rid = client.post(f"{API}/paper/ranges", json={"name": "Firma", "prefix": "F", "separator": "-", "digits": 5}).json()["id"]
+    x = upload(client, "x.pdf", scan_pdf(1, "Firmenbrief"))
+    assert client.post(f"{API}/documents/{x['id']}/asn", json={"asn": 42, "range_id": rid}).json()["asn_label"] == "F-00042"
+    d = upload(client, "a.pdf", labelled(42, "Kaufvertrag Auto"))  # ASN 00042 of the default range is free
+    assert (d["asn"], d["asn_label"]) == (42, "ASN 00042") and "asn" not in d["suggestions"]
+    f = upload(client, "f.pdf", _labelled_in("F", "-", 12, "Firmenrechnung"))  # the QR code of another range's label
+    assert (f["asn"], f["asn_label"]) == (12, "F-00012")
+    g = upload(client, "g.pdf", _labelled_in("F", "-", 42, "Noch ein Firmenbrief"))  # taken within its range
+    assert g["asn"] is None and g["suggestions"]["asn"]["conflict"] == "asn_taken" and g["suggestions"]["asn"]["label"] == "F-00042"

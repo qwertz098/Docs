@@ -418,6 +418,7 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
     for k in ("doc_type", "correspondent"):
         if k in changes:  # a learned suggestion corrected by a person: counted on the Learned page
             learned.note_corrected(ctx.session, d.space_id, d.suggestions, k, changes[k])
+    released: list[str | None] = []  # ranges whose number was cleared or changed: their next number may move back
     for k, v in changes.items():
         if k == "doc_type":
             d.doc_type_id = _doc_type(ctx.session, v).id if v else None
@@ -430,22 +431,25 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
             r = (ctx.session.get(m.AsnRange, d.asn_range_id) if d.asn_range_id else None) or \
                 paper.range_for(ctx.session, paper.settings_of(ctx.session), d)
             other = paper.taken(ctx.session, r, v, d.id)
-            if other:  # the title only when the person may read that document (S10)
-                from . import auth
-                seen = ctx.user_id is None or other.space_id in auth.readable(ctx.session, ctx.user_id)
-                label = paper.fmt(r, v)
-                raise CommandError(f"{label} is already used by „{other.title}“." if seen else f"{label} is already used by another document.",
-                                   409, code="asn_taken")
+            if other:  # the title only when the caller may read that document (S10; a service token: its app's only)
+                raise CommandError(f"{paper.fmt(r, v)} is already used by {paper.named(other, ctx)}.", 409, code="asn_taken")
+            if d.asn is not None and (d.asn, d.asn_range_id) != (v, r.id):
+                released.append(d.asn_range_id)
             d.asn, d.asn_range_id = v, r.id
-            r.next_number = max(int(r.next_number or 1), v + 1)
+            r.next_number = max(int(r.next_number or 1), v + 1)  # set by a person: never given again
         elif v is not None:
             setattr(d, k, v)
     for k in p.clear:
         if k in ("doc_date", "amount", "due_date", "asn", "currency", "note", "paper_location", "destroy_after"):
             setattr(d, k, None)
         if k == "asn":
+            released.append(d.asn_range_id)
             d.asn_range_id = None
     ctx.session.flush()
+    if released:
+        from . import paper
+        for rid in dict.fromkeys(released):
+            paper.release(ctx.session, rid)
     ctx.session.refresh(d)
     if {"doc_type", "correspondent"} & set(changes):
         forget_pool(d.space_id)  # learned words of names and types come from the documents that carry them
@@ -480,11 +484,14 @@ def correct_retention(ctx: Context, p: s.RetentionIn) -> s.DocumentDetail:
 def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     sug = {k: v for k, v in (d.suggestions or {}).items() if not k.startswith("_") and (not p.keys or k in p.keys)}
+    if not p.keys and isinstance(sug.get("asn"), dict) and sug["asn"].get("check") == "check":
+        sug.pop("asn")  # a number read from a scan to check is only taken when asked for by its key
     if p.keys and "tags" not in p.keys and any(k.startswith("tag:") for k in p.keys):
         wanted = {k[4:] for k in p.keys if k.startswith("tag:")}
         sug["tags"] = [t for t in (d.suggestions or {}).get("tags", []) if isinstance(t, dict) and t.get("name") in wanted]
     upd: dict = {"id": d.id}
     fields: dict = {}
+    asn_in_range: tuple[int, str] | None = None
     for k, v in sug.items():
         if k == "tags" or not isinstance(v, dict):
             continue
@@ -497,8 +504,11 @@ def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
             upd[k] = str(val)
         elif k in ("doc_date", "due_date", "amount"):
             upd[k] = val
-        elif k == "asn":  # read from a label's QR code (paper.take_asn_from_qr); a number in use answers 409 asn_taken
-            upd[k] = int(str(val))
+        elif k == "asn":  # read from a label (paper.take_asn_from_qr/_text), to check; a number in use answers 409 asn_taken
+            if v.get("range_id"):
+                asn_in_range = (int(str(val)), str(v["range_id"]))
+            else:
+                upd[k] = int(str(val))
         elif k == "tags" or not isinstance(v, dict):
             continue
         else:
@@ -506,6 +516,9 @@ def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
     if fields:
         upd["fields"] = fields
     update_document(ctx, s.UpdateIn.model_validate(upd))
+    if asn_in_range is not None:  # the number with its range (the label's prefix), checked as document.assign_asn does
+        from . import paper
+        paper.assign_asn(ctx, paper.AssignIn(id=d.id, asn=asn_in_range[0], range_id=asn_in_range[1]))
     tag_sug = sug.get("tags")
     if isinstance(tag_sug, list) and tag_sug:
         by_group: dict = {}

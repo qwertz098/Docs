@@ -202,7 +202,7 @@ def export_search(request: Request, raw: Annotated[_LIST_QUERY, Query()], sessio
             summary="ASN labels as a PDF for a label sheet (text and QR code), from a number on, skipping used labels; range_id: the "
                     "labels of that number range (its prefix and format; default: the default range)",
             responses={200: {"content": {"application/pdf": {}}}})
-def paper_labels(request: Request, start: int | None = Query(None, ge=1), count: int = Query(27, ge=1, le=2000),
+def paper_labels(request: Request, start: int | None = Query(None, ge=1, le=999_999_999), count: int = Query(27, ge=1, le=2000),
                  layout: str | None = None, skip: int = Query(0, ge=0, le=500), range_id: str | None = None,
                  session: Session = Depends(get_session)):
     from . import paper
@@ -213,7 +213,8 @@ def paper_labels(request: Request, start: int | None = Query(None, ge=1), count:
         raise CommandError("Number range not found.", 404, code="not_found")
     first = start or paper.next_in(session, r)
     data = paper.labels_pdf(cfg, first, count, layout or cfg["layout"], skip, r=r)
-    session.commit()  # a default range made just now
+    paper.printed(session, r, first + count - 1)  # these labels exist now: never handed out again
+    session.commit()  # and a default range made just now
     stem = f"{r.prefix}{r.separator or ''}".strip().replace(" ", "-").replace("/", "-").lower() or "asn"
     name = f"{stem}-{first:0{int(r.digits)}d}-{first + count - 1:0{int(r.digits)}d}.pdf".replace("--", "-")
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("inline", name)})
