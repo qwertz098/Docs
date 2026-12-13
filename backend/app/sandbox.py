@@ -155,22 +155,23 @@ class WrongPassword(Exception):
     pass
 
 
-def unlock_pdf(data: bytes, password: str) -> bytes:
-    """A copy of a password-protected PDF without the protection (reading.unlock_pdf), in the sandbox when one is set up.
-    WrongPassword: the password does not open it. ValueError: no such PDF, or the sandbox could not do it."""
+def unlock_pdf(data: bytes, password: str) -> tuple[bytes, bool]:
+    """A copy of a password-protected PDF without the protection (reading.unlock_pdf), in the sandbox when one is set up,
+    and whether the PDF allows taking its pages out. WrongPassword: the password does not open it. ValueError: no such
+    PDF, or the sandbox could not do it."""
     from . import reading
     if not enabled():
-        pdf = reading.unlock_pdf(data, password)
-        if pdf is None:
+        got = reading.unlock_pdf(data, password)
+        if got is None:
             raise WrongPassword()
-        return pdf
+        return got
     try:
         out = _call("unlock", data, "", "application/pdf", secret=password)
     except SandboxUnavailable as exc:
         raise ValueError(str(exc).split(": ", 1)[-1] if "ValueError" in str(exc) else f"sandbox: {exc}") from exc
     if out.get("wrong"):
         raise WrongPassword()
-    return base64.b64decode(out["pdf"])
+    return base64.b64decode(out["pdf"]), out.get("copyable") is True
 
 
 def codes(data: bytes, content_type: str, max_pages: int = 1, scale: float = 4.0) -> dict:

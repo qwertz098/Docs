@@ -96,8 +96,8 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
             return {"error": {"code": exc.code, "detail": exc.detail}}
     if op == "unlock":
         from . import reading
-        pdf = reading.unlock_pdf(data, secret)
-        return {"wrong": True} if pdf is None else {"pdf": base64.b64encode(pdf).decode()}
+        got = reading.unlock_pdf(data, secret)
+        return {"wrong": True} if got is None else {"pdf": base64.b64encode(got[0]).decode(), "copyable": got[1]}
     raise ValueError(op)
 
 

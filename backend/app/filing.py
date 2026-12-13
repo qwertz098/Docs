@@ -263,6 +263,9 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
     for old in [x for x in doc.files if x.role == "derived"]:
         storage.remove(old.storage_key)
         session.delete(old)
+    # So do the page state (pages.py: rotation per page, proposed turns, the angles pages were read at – they were of the
+    # older version's pages) and the text signature of the possible duplicates: both are made again from the new version.
+    doc.page_state = None
     thumb = sandbox.thumbnail(data, ctype)
     if thumb:
         _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", version, None)
@@ -271,8 +274,9 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
     notes = process_text(session, doc, data, filename, ctype)
     audit(session, actor, "add_version", doc.id, {"file": filename, "sha256": sha, "version": version, "notes": notes})
     search.index(session, doc)
-    from . import semantic
+    from . import duplicates, semantic
     semantic.index_document(session, doc)
+    duplicates.refresh(session, doc)  # a new signature from the new text, the hints looked for again
     return f
 
 

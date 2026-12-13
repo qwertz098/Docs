@@ -15,6 +15,9 @@ whoever may not read it gets 404. A new version removes the copy of the older on
 
 A backup does not carry the copy (derived files are made again, and this one needs the password): after a restore the
 text is there, and a person enters the password again for pictures.
+
+The copy notes whether the PDF's permissions allow taking pages out (`pages_copyable`: the owner password, or the
+permission to change or assemble it); only then may split and merge copy its pages (pages.py).
 """
 import hashlib
 from datetime import datetime, timezone
@@ -60,7 +63,7 @@ def unlock(ctx: Context, p: UnlockIn) -> s.DocumentDetail:
                            code="too_many_attempts", retry_after=exc.extra.get("retry_after")) from None
     original = storage.get(f.storage_key)
     try:
-        pdf = sandbox.unlock_pdf(original, password)
+        pdf, copyable = sandbox.unlock_pdf(original, password)
     except sandbox.WrongPassword:
         audit_now(ctx.session, ctx.actor, "unlock_failed", d.id, {"via": ctx.via})
         raise CommandError("The password does not open this PDF.", 400, code="wrong_password") from None
@@ -75,7 +78,7 @@ def unlock(ctx: Context, p: UnlockIn) -> s.DocumentDetail:
         raise CommandError(f"The opened PDF was not kept: {' '.join(check.reasons)}", 422, code="unlocked_suspicious")
     check.findings.append(f"Machine-made copy without the password protection of {f.filename} (SHA-256 {f.sha256[:12]}…); the original is unchanged.")
     copy = filing._store_file(ctx.session, d, pdf, f"{PurePath(f.filename).stem} (unlocked).pdf"[:255], "application/pdf", "derived", f.version, check)
-    copy.check_detail = {**(copy.check_detail or {}), "derived": "unlocked", "machine_made": True, "from_file": f.id,
+    copy.check_detail = {**(copy.check_detail or {}), "derived": "unlocked", "machine_made": True, "from_file": f.id, "pages_copyable": copyable,
                          "from_sha256": f.sha256, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": ctx.actor}
     if filing.thumb_file(d) is None and (thumb := sandbox.thumbnail(pdf, "application/pdf")):
         filing._store_file(ctx.session, d, thumb, "thumbnail.webp", "image/webp", "derived", f.version, None)
@@ -86,4 +89,6 @@ def unlock(ctx: Context, p: UnlockIn) -> s.DocumentDetail:
                                                    "notes": notes, "via": ctx.via})
     search.index(ctx.session, d)
     semantic.index_document(ctx.session, d)
+    from . import duplicates
+    duplicates.refresh(ctx.session, d)  # the text came from the copy: compared anew
     return documents.detail(d)

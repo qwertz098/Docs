@@ -450,23 +450,40 @@ def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> 
     return {"text": "\n\n".join(t for t in pages if t), "source": source, "pages": len(pages), "notes": notes, **turn.result()}
 
 
-def unlock_pdf(data: bytes, password: str) -> bytes | None:
+def unlock_pdf(data: bytes, password: str) -> tuple[bytes, bool] | None:
     """The PDF without its password protection, as a new file (a machine-made copy for text and pictures; the original
-    is never changed). None: the password is wrong. ValueError: no PDF with a password. The password is used here
-    only and goes nowhere else."""
+    is never changed), and whether the PDF's permissions allow taking its pages out (the owner password, or the
+    permission to assemble or change it: pages.py copies pages of the copy only then). None: the password is wrong.
+    ValueError: no PDF with a password. The password is used here only and goes nowhere else."""
     from pypdf import PdfReader, PdfWriter
     from pypdf.errors import PdfReadError
     try:
         reader = PdfReader(io.BytesIO(data))
         if not reader.is_encrypted:
             raise ValueError("The PDF has no password.")
-        if not reader.decrypt(password):
+        how = reader.decrypt(password)
+        if not how:
             return None
+        copyable = _pages_copyable(reader, int(how))
         out = io.BytesIO()
         PdfWriter(clone_from=reader).write(out)
     except (PdfReadError, NotImplementedError, KeyError) as exc:
         raise ValueError(f"The PDF cannot be opened: {exc}"[:200]) from exc
-    return out.getvalue()
+    return out.getvalue(), copyable
+
+
+def _pages_copyable(reader, how: int) -> bool:
+    """The owner password opens everything; with the user password the permissions count: changing the document (bit 4)
+    or, from revision 3 on, assembling it (bit 11: insert, rotate, delete pages)."""
+    from pypdf.constants import UserAccessPermissions as U
+    if how == 2:  # PasswordType.OWNER_PASSWORD
+        return True
+    try:
+        perm = int(reader.user_access_permissions or 0)
+        rev = int(reader.trailer["/Encrypt"].get_object().get("/R", 2))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+    return bool(perm & U.MODIFY) or (rev >= 3 and bool(perm & U.ASSEMBLE_DOC))
 
 
 def read(data: bytes, filename: str, content_type: str, lang: str | None = None, rotation: dict | None = None) -> dict:

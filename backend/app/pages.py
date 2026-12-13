@@ -18,6 +18,14 @@ on 2026-12-13: „und alles Offene dann auch noch umsetzen.“). Paperless edits
   batch scan itself stays as the source document (filed, not read again). Off by default, also for existing sources.
 
 Splitting and merging create documents and so are `write` for people and agents alike; nothing here deletes anything.
+With the other kinds of files:
+- a **password-protected PDF** (pdflock.py) shows, turns and reads the pages of its unlocked copy, once a person made
+  one; split and merge copy that copy's pages only when the PDF's own permissions allow taking pages out (assembling,
+  noted when it was opened; 422 `not_copyable` otherwise), and before it was opened they answer 422 `pdf_locked`;
+- a **mail or an Office file** has no pages to copy (422 `not_copyable`);
+- a document **another app owns** (ERP link) is read-only for people: turning, splitting, merging and "not a duplicate"
+  answer 409 `app_owned` (documents._doc); an app's service token cannot run these commands at all (403 `app_scope`,
+  apps.APP_COMMANDS) – the app keeps its file as it sent it and sends a new version instead.
 Files from outside are parsed in the sandbox when one is set up (ops `codes` and `assemble`, sandbox_server.py)."""
 import base64
 import io
@@ -381,6 +389,12 @@ def _derived(session, new: m.Document, how: str, origin: list[dict]) -> None:
     f.check_detail = {**(f.check_detail or {}), "derived": {"how": how, "from": origin}}
 
 
+def _origin(d: m.Document, f: m.StoredFile, pages: list[int]) -> dict:
+    """Where copied pages came from; `unlocked`: from the unlocked copy of a password-protected PDF."""
+    return {"document_id": d.id, "file_id": f.id, "sha256": f.sha256, "pages": pages,
+            **({"unlocked": True} if (f.check_detail or {}).get("derived") == "unlocked" else {})}
+
+
 def _link(session, new_id: str, source_id: str, kind: str) -> None:
     from .reply import DocLink
     if session.get(DocLink, (new_id, source_id, kind)) is None:
@@ -394,12 +408,12 @@ def _route_of(session, doc: m.Document) -> bool:
 
 
 def split_into(ctx: Context, d: m.Document, parts: list[list[int]], how: str = "split", titles: list[str] | None = None,
-               source: str | None = None, data: bytes | None = None) -> list[m.Document]:
+               source: str | None = None, data: bytes | None = None, f: m.StoredFile | None = None) -> list[m.Document]:
     """New documents from runs of pages of `d` (1-based page numbers): each a PDF of copied pages, turned as the pages
     are shown, linked to `d` (split_from), in `d`'s space (from the shared inbox: each part goes to its own recipient)."""
     from . import duplicates
     from .filing import add_document, main_file
-    f = main_file(d)
+    f = f or main_file(d)
     data = storage.get(f.storage_key) if data is None else data
     pdfs = _make(ctx.session, [(data, f.content_type)], [[(0, p - 1, angle_of(d, p)) for p in part] for part in parts])
     stem = PurePath(f.filename).stem[:150] or "document"
@@ -409,7 +423,7 @@ def split_into(ctx: Context, d: m.Document, parts: list[list[int]], how: str = "
         title = ((titles or [])[i] if i < len(titles or []) else "") or None
         new = add_document(ctx.session, pdf, f"{stem} ({_label(part)}).pdf", "application/pdf", ctx.actor, source=source or how,
                            title=title, space_id=d.space_id, route=route)
-        _derived(ctx.session, new, how, [{"document_id": d.id, "file_id": f.id, "sha256": f.sha256, "pages": part}])
+        _derived(ctx.session, new, how, [_origin(d, f, part)])
         _link(ctx.session, new.id, d.id, "split_from")
         duplicates.refresh(ctx.session, new, text_changed=False, recheck_text=False)  # made from the source's pages: not its duplicate
         audit(ctx.session, ctx.actor, "split_from", new.id, {"source": d.id, "pages": part, "how": how})
@@ -430,11 +444,27 @@ def _count(f: m.StoredFile) -> int:
         return 0
 
 
-def _paged_file(d: m.Document) -> m.StoredFile:
-    from .filing import main_file
+def _paged_file(d: m.Document, copy: bool = False) -> m.StoredFile:
+    """The file whose pages are shown, turned and (`copy`: split, merge) copied: the original, or the unlocked copy of a
+    password-protected PDF (see the module's docstring for what is refused)."""
+    from . import reading
+    from .filing import main_file, unlocked_file
     f = main_file(d)
     if not pageable(f):
+        mail = f.content_type in reading.MAIL_TYPES or d.text_source == "mail"
+        office = d.text_source in ("office", "docx") or f.filename.lower().rsplit(".", 1)[-1] in ("docx", "xlsx", "pptx", "odt", "ods", "odp")
+        if copy and (mail or office):
+            raise CommandError(f"{'A mail' if mail else 'An Office file'} has no pages that could be copied; only PDFs and pictures "
+                               "can be split or merged.", 422, code="not_copyable")
         raise CommandError("This file type has no pages.", 400, code="no_pages")
+    if f.content_type == "application/pdf" and (d.fields or {}).get("_locked") is True:
+        u = unlocked_file(d)
+        if u is None:
+            raise CommandError("The PDF is protected by a password: open it once with its password first.", 422, code="pdf_locked")
+        if copy and not (u.check_detail or {}).get("pages_copyable"):
+            raise CommandError("The PDF's protection does not allow taking its pages out; only the owner of the PDF can allow it "
+                               "(the readable copy is for text and pictures).", 422, code="not_copyable")
+        return u
     return f
 
 
@@ -443,7 +473,7 @@ def _thumb(session, d: m.Document, data: bytes, f: m.StoredFile) -> None:
     from . import sandbox
     from .filing import _store_file
     thumb = sandbox.thumbnail(data, f.content_type, angle_of(d, 1))
-    for old in [x for x in d.files if x.role == "derived"]:
+    for old in [x for x in d.files if x.role == "derived" and (x.check_detail or {}).get("derived") != "unlocked"]:  # the preview only
         storage.remove(old.storage_key)
         d.files.remove(old)
         session.delete(old)
@@ -532,8 +562,8 @@ class SplitOut(s.BaseModel):
          "unchanged and linked as their source", input=SplitIn, output=SplitOut, method="POST", path="/documents/{id}/split", kind="write")
 def split(ctx: Context, p: SplitIn) -> SplitOut:
     from .documents import _doc, summary
-    d = _doc(ctx, p.id)
-    f = _paged_file(d)
+    d = _doc(ctx, p.id)  # an app's document: 409 app_owned (people read it only)
+    f = _paged_file(d, copy=True)
     data = storage.get(f.storage_key)
     sheets: list[int] = []
     if p.separators:
@@ -558,7 +588,7 @@ def split(ctx: Context, p: SplitIn) -> SplitOut:
             raise CommandError("That would copy the whole document unchanged.", 400, code="nothing_to_split")
     if not parts:
         raise CommandError("There are no pages between the separator sheets.", 400, code="no_parts")
-    made = split_into(ctx, d, parts, titles=p.titles, data=data)
+    made = split_into(ctx, d, parts, titles=p.titles, data=data, f=f)
     if p.file_source and d.status == "inbox":
         d.status = "filed"
     audit(ctx.session, ctx.actor, "split", d.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets, "via": ctx.via})
@@ -583,10 +613,10 @@ def merge(ctx: Context, p: MergeIn) -> s.DocumentDetail:
     from .documents import _doc, detail
     from .filing import add_document
     ids = list(dict.fromkeys(p.ids))
-    docs = [_doc(ctx, i) for i in ids]
+    docs = [_doc(ctx, i) for i in ids]  # an app's document: 409 app_owned (its pages stay with the app)
     if len({x.space_id for x in docs}) > 1:
         raise CommandError("The documents are in different spaces; move them into one space first.", 400, code="spaces_differ")
-    files = [_paged_file(x) for x in docs]
+    files = [_paged_file(x, copy=True) for x in docs]
     index = {x.id: i for i, x in enumerate(docs)}
     if p.pages:
         if any(r.id not in index for r in p.pages):
@@ -607,7 +637,7 @@ def merge(ctx: Context, p: MergeIn) -> s.DocumentDetail:
     stem = PurePath(files[0].filename).stem[:120] or "document"
     new = add_document(ctx.session, pdf, f"{stem} (+{len(docs) - 1}).pdf" if len(docs) > 1 else f"{stem} ({_label([k for _, k in plan])}).pdf",
                        "application/pdf", ctx.actor, source="merge", title=title, space_id=docs[0].space_id, route=_route_of(ctx.session, docs[0]))
-    origin = [{"document_id": x.id, "file_id": f.id, "sha256": f.sha256, "pages": [k for i, k in plan if i == n]} for n, (x, f) in enumerate(zip(docs, files))]
+    origin = [_origin(x, f, [k for i, k in plan if i == n]) for n, (x, f) in enumerate(zip(docs, files))]
     _derived(ctx.session, new, "merge", [o for o in origin if o["pages"]])
     for n, x in enumerate(docs):
         if not origin[n]["pages"]:
