@@ -75,14 +75,33 @@ def check_file(session, data: bytes, filename: str, ctype: str, actor: str, sour
         storage.put(q.storage_key, data)
         audit_now(session, actor, "quarantine", None, {"file": filename, "check": res.as_dict(), "quarantine": q.id}, extra=[q])
         raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=q.id)
-    return res, KIND_MIME.get(res.kind, ctype or "application/octet-stream")
+    return res, stored_type(res.kind, filename, ctype)
+
+
+def stored_type(kind: str, filename: str, declared: str | None) -> str:
+    """The media type a file is stored with: from its content (a sender's or browser's claim does not count), a mail
+    as a mail (an .eml is text, an .msg a compound file)."""
+    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    if kind == "text" and ext == "eml":
+        return "message/rfc822"
+    if kind == "ole" and ext == "msg":
+        return "application/vnd.ms-outlook"
+    return KIND_MIME.get(kind, declared or "application/octet-stream")
+
+
+MAIL_FIELDS = ("mail_from", "mail_to", "mail_cc", "mail_date", "mail_subject", "mail_attachments")
 
 
 def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: str) -> list[str]:
     from . import reading, sandbox
     r = sandbox.read(data, filename, ctype, lang=reading.hint_for(session))
     doc.text, doc.text_source = (r["text"] or None), r["source"]
+    if r.get("fields") is not None or any(k in (doc.fields or {}) for k in MAIL_FIELDS):  # a mail's headers (mailtext.py)
+        doc.fields = {**{k: v for k, v in (doc.fields or {}).items() if k not in MAIL_FIELDS}, **(r.get("fields") or {})}
     doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id), **_kept(doc)}
+    subject = (r.get("fields") or {}).get("mail_subject")
+    if subject and "title" not in doc.suggestions:  # a mail is called by its subject
+        doc.suggestions["title"] = {"value": str(subject)[:300], "source": "rules", "check": "found"}
     from . import bankfiles
     bankfiles.recognise(session, doc, data, filename)  # statements and payment files: type and fields from the file itself
     from . import paper
@@ -184,7 +203,7 @@ def store_released(session, data: bytes, q: m.Quarantine, actor: str, space_id: 
                                 reasons=list(f.get("reasons") or []), scanner=f.get("scanner"))
     res.findings.append(f"Released from the quarantine by {actor}.")
     d = add_document(session, data, q.filename, q.content_type, actor, source=q.source or "upload", space_id=space_id,
-                     precheck=(res, KIND_MIME.get(res.kind, q.content_type or "application/octet-stream")))
+                     precheck=(res, stored_type(res.kind, q.filename, q.content_type)))
     d.note = ((d.note or "") + f"\nReleased from the quarantine by {actor}: {' '.join(res.reasons)}").strip()
     return d
 

@@ -31,6 +31,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_list` | read | – | List and search documents (stack, filed, trash, filters, full text) |
 | `document_get` | read | – | One document with text, files, suggestions |
 | `document_page_image` | read | – | One page as PNG (base64), e.g. for an external OCR or agent |
+| `document_mail` | read | – | A mail kept as a document (.eml or Outlook .msg) as a readable view: From, To, Cc, Date, Subject, the body as plain text and the attachments' names |
 | `document_links` | read | – | Documents linked to this one: the letter a reply answers, and the replies to a letter |
 | `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default) |
 | `task_list` | read | – | My tasks: documents with the status tag 'todo', due first |
