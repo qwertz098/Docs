@@ -109,6 +109,21 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   only the sources. It reads at most 2500 characters per document: verify figures with `document_get`.
 - `task_list`: documents tagged `todo`, due first. `view_list`: saved searches.
 
+### Documents of the ERP (another app)
+
+Some documents belong to the ERP (`owner_app: "erp"`, with `external_ref` {`app`, `kind`, `id`} – the ERP's record,
+e.g. a purchase document). The ERP owns the record, so Docs stores no rights on it and **asks the ERP** whether the
+person you act for may read it, every time (no answer = no). For you as an agent that means:
+
+- They are not in the default lists. Ask for them with `document_list` `owner_app: "erp"` (optionally
+  `external_ref_kind`, `external_ref_id`, `q` – each hit with a `snippet`); you see only those the ERP lets the person
+  read, and the `total` counts only those. `document_get` of any other one answers 404 `not_found`: do not guess ids.
+- They are **read only** for persons and agents: `document_update`, `document_tag`, `document_delete`, a batch or a
+  workflow answer 409 `app_owned` (or skip them with the reason `app_owned`). Changes and deletions happen in the ERP;
+  tell the person to do it there. Never try to copy an ERP document into a space to change it.
+- `ask` uses them as sources only where the ERP allows it; the same holds for files, pages and exports.
+- `file_inspect` checks and reads a file (also an e-invoice: `ops: ["einvoice"]`) without storing it.
+
 ## 5. Classifying
 
 Docs suggests values in `suggestions` (`{field: {value, source, check}}`): `check: "found"` means the value occurs in
@@ -226,7 +241,11 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 409 `retention_shorten` | the destroy date only moves later with `document_update` | if the person wants it earlier or gone: propose `document_retention` with a reason |
 | 400 `batch_too_large`, 409 `preview_gone`, `already_undone` | a batch over 5000 documents; a preview older than two hours or run; an undo done | narrow the filter; preview again; nothing to do |
 | 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete` | invalid value | fix the value, never round it away |
-| 202 `quarantined` | a file was held by the security check | tell the person; an administrator decides |
+| 202 `quarantined` | a file was held by the security check (`check` says why) | tell the person; an administrator decides |
+| 409 `app_owned` | the document belongs to another app (the ERP) | tell the person to change or delete it there |
+| 403 `owner_app`, `app_only`, `app_scope` | only an app's own service token may do this | do not retry; persons and agents never set `owner_app` |
+| 409 `duplicate` | the same file is already stored (`document_id` names it) | use that document |
+| 422 `rejected`, `no_einvoice`, `unsupported_format`, `unreadable_xml` | the file was refused / holds no readable e-invoice | report the reasons |
 | 422 `bank_file_unreadable`, `no_page` | the file cannot be read that way | report; do not retry blindly |
 | validation error (MCP `isError`, REST 422) | wrong input shape | check the tool's input schema |
 

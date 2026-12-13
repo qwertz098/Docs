@@ -51,7 +51,10 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_tag` | write | – | Add or remove tags (labels and status such as todo, done, paid, tax) |
 | `document_file` | write | – | Take a document off the unsorted stack (mark as filed) |
 | `document_unfile` | write | – | Put a document back on the unsorted stack |
-| `document_upload` | write | – | Store a file (base64) as a new document on the unsorted stack |
+| `document_upload` | write | – | Store a file (base64) as a new document on the unsorted stack (`owner_app`/`external_ref`: only an app's service token) |
+| `document_add_version` | write | – | A new version of a document's file (base64); older versions stay; 409 `duplicate` if the file is already there |
+| `document_bind` | write | – | An app confirms its document after its own commit (service token only; agents and persons: 403 `app_only`) |
+| `file_inspect` | read | – | Check and read a file without storing anything: `ops` `check`, `text`, `read`, `einvoice` |
 | `document_assign_asn` | write | – | Keep the paper: give the document the next free ASN (or a given one) and its place |
 | `document_buttons` | read | – | Button workflows that apply to a document (e.g. Paid) |
 | `document_press` | write | – | Press a button workflow on a document |
@@ -261,6 +264,9 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `quarantine_list` | read | admins | Files held in the quarantine |
 | `quarantine_release` | propose | admins | Release a file from the quarantine: it becomes a document on the stack |
 | `quarantine_discard` | write | people only, admins | Delete a file from the quarantine for good |
+| `app_status` | read | people only, admins | Settings › Apps: service tokens of other apps (the ERP), the ERP link's settings and its documents |
+| `app_token_create` | write | people only, admins | Create a service token for an app (shown once) |
+| `app_token_revoke` | write | people only, admins | Revoke a service token (it stops working at once) |
 | `region_save` | write | people only, shared | Set the country (tax year of the tax views; IBANs abroad); empty: from the locale |
 | `scan_settings` | read | admins | Shared inbox (who sees it) and personal drop folders; administrators |
 | `scan_settings_save` | propose | admins | Who sees the shared inbox (admins | all) and personal drop folders on or off; administrators |

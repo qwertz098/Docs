@@ -159,6 +159,28 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   follows groups, and a removal counts at once. With `DOCS_AUTH_PROXY=external` a group can take its members from the
   sign-in service; with `authelia` Docs writes the group names into Authelia's user file.
 
+### ERP link
+
+- **Service tokens per app** (Settings › Apps or `DOCS_APP_TOKENS=erp:<token>`): stored hashed, shown once, revocable;
+  the token acts as the app (`app:erp`), runs only the app's commands and reaches only its own documents, on REST and
+  `/mcp`. `X-Docs-Actor` only labels the history and only with the token (an actor text starting with "erp" no longer
+  makes a tag's source "erp").
+- **`owner_app` and `external_ref`** {app, kind, id} on `document.upload` (only the app's token sets them), shown in
+  `document.get`/`document.list`; the list filters by `owner_app`, `external_ref_kind`, `external_ref_id`, and with `q`
+  each hit has a snippet. App documents live in a space no person has rights on.
+- **`document.add_version`** (base64; multipart `/documents/{id}/versions`): a new version in the version chain with
+  the same checks as an upload; text, suggestions and preview follow it; 409 `duplicate` with the document id.
+- **Check result** in every upload answer (`check: {status, reasons, quarantine_id}`); 422 `rejected` with reasons,
+  202 `quarantined` with the quarantine id. The app releases or discards its own quarantined files with a reason.
+- **Docs asks the ERP** (`POST {DOCS_ERP_URL}/api/v1/docs/can-read`, `DOCS_ERP_TOKEN`, batch form, 3 s, ≤ 60 s cache)
+  before a person or agent reads an ERP document – get, lists, search, files, pages, previews, ZIP, batch, `ask`. No
+  answer means no; without `DOCS_ERP_URL`/`DOCS_ERP_TOKEN` nobody reads them. For people they are read only (409
+  `app_owned`).
+- **`document.bind`** after the ERP's commit; unbound ERP documents go to the trash after `DOCS_ERP_BIND_HOURS` (24).
+- **`file.inspect`**: check, text, read and e-invoice (UBL, CII, ZUGFeRD/Factur-X in a PDF) without storing anything,
+  in the sandbox, fail closed; output like MiniERP's reader, warnings in seven languages with codes.
+- Help topic "Apps and the ERP" in seven languages; the agent skill explains ERP documents.
+
 ### Desktop app
 
 - Windows, Linux, macOS (Tauri 2): Docs in its own window with profiles per person, a watched folder per profile
