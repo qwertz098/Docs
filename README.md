@@ -689,7 +689,8 @@ the ERP**. The ERP owns its business records; Docs stores no rights on them and 
 one (no answer = no). Designed by the MiniERP session and approved on 2026-12-13 ([decisions](docs/decisions.md)).
 
 **Service token.** The ERP talks to Docs with a service token of its own, sent as `Authorization: Bearer <token>` on
-REST and `/mcp`: from `DOCS_APP_TOKENS=erp:<token>` (several comma-separated, each at least 20 characters) or created
+REST and `/mcp`: from `DOCS_APP_TOKENS=erp:<token>` (several comma-separated, each at least 20 characters, compared
+in constant time; the names `docs` and `system` are reserved – such an entry is ignored and logged at start) or created
 by an administrator under Settings › Apps (shown once, only its SHA-256 is stored, revocable at once). The app name
 belongs to the token, never to a header. It acts as the app (`app:erp` in the history), not as a person:
 
@@ -698,8 +699,10 @@ belongs to the token, never to a header. It acts as the app (`app:erp` in the hi
   `quarantine_list`, `quarantine_release`, `quarantine_discard` and `file_inspect` – every other command answers 403
   (`people_only` for people-only ones, else `app_scope`), as do the routes that are not commands except the file
   routes (`/files/{id}`, original, thumbnail, page) and the uploads (`/documents/upload`, `/documents/{id}/versions`);
-- it reaches only documents with its own `owner_app`, which live in a space of their own (kind `app`) that no person
-  has rights on; it reads them without asking;
+- it reaches only documents with its own `owner_app`, which live in a space of their own (kind `app`, one per app)
+  that no person has rights on, administrators included: it cannot be shared with a person or a group (400
+  `app_space`), and memberships or group rights an older version let in grant nothing and are removed at start
+  (logged); it reads them without asking;
 - only it may set `owner_app` other than `docs` (a person or agent: 403 `owner_app`);
 - `X-Docs-Actor: erp/kkrause` is accepted only with the token and only labels the history (`app:erp/kkrause`).
 
@@ -710,12 +713,13 @@ belongs to the token, never to a header. It acts as the app (`app:erp` in the hi
 | `POST /api/v1/documents/upload-base64` → `document_upload` (or multipart `/documents/upload` with the form fields `owner_app`, `external_ref` as JSON, one file) | `filename`, `content_base64`, `content_type`, `title`, `owner_app: "erp"`, `external_ref: {app, kind, id}` | the document (`owner_app`, `external_ref`, `bound_at`, files with `sha256`) and `check: {status: "clean", reasons}` | 202 `quarantined` with `quarantine_id` and `check`; 422 `rejected` with `reasons` and `check`, nothing stored; 409 `duplicate` with `document_id` (same file for the same reference); 403 `owner_app` |
 | `POST /api/v1/documents/{id}/versions-base64` → `document_add_version` (or multipart `/documents/{id}/versions`, field `file`) | `filename`, `content_base64`, `content_type` | `document_id`, `file_id`, `version`, `sha256`, `size_bytes`, `check`, `document` – text, suggestions and preview follow the new version as for an upload (a mail's headers, the mark of a PDF with a password; the unlocked copy of an older version goes); older versions stay as they are | as upload; 409 `duplicate` when the file is a version of this document or of another one with the same reference |
 | `GET /api/v1/documents` → `document_list` | the usual filters plus `owner_app`, `external_ref_kind`, `external_ref_id`; with `q` each hit has a `snippet` (PostgreSQL `ts_headline`, SQLite FTS5 `snippet()`) | `{total, items}` | 403 `app_scope` for another app's documents |
-| `POST /api/v1/documents/{id}/bind` → `document_bind` | – | the document with `bound_at` (a document the clean-up had trashed comes back) | 403 `app_only` for anyone but the owning app |
+| `POST /api/v1/documents/{id}/bind` → `document_bind` | – | the document with `bound_at` (a document the clean-up had trashed comes back) | 403 `app_only` for anyone but the owning app; 409 `in_trash` for a document the app deleted itself (`document_restore` first) |
 | `POST /api/v1/quarantine/{id}/release` / `discard` | `reason` (required for the token, kept in the history) | `{document_id, readable}` / 204 | 400 `reason_required`; 404 for files of other apps or persons |
 | `POST /api/v1/files/inspect` → `file_inspect` | `filename`, `content_base64`, `content_type`, `ops: [check, text, read, einvoice]` | `check: {status: clean\|suspicious\|rejected, reasons, kind}`, per op `text {text, source, pages, notes}` (a mail also `fields` with its headers, a PDF with a password `locked: true`), `read {suggestions}`, `einvoice {result, warnings, warning_codes}` or `{error: {code, detail}}`, `skipped` | with `einvoice` as the only op: 422 `no_einvoice`, `unsupported_format`, `unreadable_xml` |
 
 `file_inspect` stores nothing (no document, no quarantine entry, no file left behind; the history notes only the ops,
-the size and the verdict), runs in the sandbox when one is set up and fails closed: when the sandbox does not answer
+the size and the verdict); the suggestions of `read` use what was learned in the caller's own space only (the app's
+space for its token, a person's personal space), never words of documents the caller may not read. It runs in the sandbox when one is set up and fails closed: when the sandbox does not answer
 the check is `suspicious` with the reason and the other ops are skipped. The e-invoice op reads UBL (Invoice,
 CreditNote) and CII, also embedded in a PDF (ZUGFeRD, Factur-X), with the same safe XML rules as bank files (no DTD,
 no entities); its output has the shape of MiniERP's reader (floats, ISO dates; `source` is `xml`, or `pdf` for an
@@ -738,8 +742,11 @@ Authorization: Bearer <DOCS_ERP_TOKEN>
 ```
 
 Up to 200 refs per request; a list asks for its candidates in one go (at most 2000 per list, the newest – narrow it
-with `external_ref_kind`/`external_ref_id` or `q`). Timeout 3 s; no answer, another status or another shape: deny.
-Answers are kept per (user, ref) for at most 60 s (`DOCS_ERP_CACHE_SECONDS`), a failure for 5 s. Without
+with `external_ref_kind`/`external_ref_id` or `q`). A search (`q`) ranks up to 2000 hits and asks the ERP about them
+page by page (500 each) until 500 are allowed, so a person with few allowed documents still finds them. Timeout 3 s;
+no answer, another status or another shape: deny. After a failure the ERP is not asked for 5 s (the rest of that
+question is denied without asking), and one question takes at most 5 s altogether (what is not answered by then is
+denied). Answers are kept per (user, ref) for at most 60 s (`DOCS_ERP_CACHE_SECONDS`). Without
 `DOCS_ERP_URL` or `DOCS_ERP_TOKEN` nobody is asked and no person reads ERP documents – administrators and the sole
 user of an installation without sign-in included (fail closed; Docs logs it at start, Settings › Apps shows it). A
 document without `external_ref` cannot be asked about and is denied. Denied documents are not found (404): lists do
@@ -753,6 +760,11 @@ stack, views, tasks); `document_list` with `owner_app: "erp"` lists those the pe
 
 **Binding and clean-up.** After its own commit the ERP calls `document_bind`. Documents not bound within
 `DOCS_ERP_BIND_HOURS` (24) go to the trash (background job every minute; the trash empties after 30 days as usual).
+The clean-up trashes only what is still unbound at that moment, so a bind at the same time wins; a late bind brings
+back only what the clean-up trashed, never a document the ERP deleted itself. One space per app and one number per
+version are held by unique indexes (made at start, after mending what an older version let in); the same file sent
+twice at once for the same reference is stored once (409 `duplicate`). Once an ERP document is purged, its history
+shows only that something happened (`{"owner_app": "erp", "hidden": true}`), not its title, file names or checksums.
 Retention of ERP documents is only extended, as always. Backups carry `owner_app`, `external_ref` and `bound_at`.
 
 ## Backup, integrity, restore
@@ -1108,7 +1120,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_M365_DOWNLOAD_HOSTS` | – | more download host suffixes, only if Microsoft sends files from another host |
 | `DOCS_ERP_URL` | – | Docs as the ERP's file service: mail comes through the ERP, no own mailboxes; Docs asks it who may read ERP documents ([ERP link](#erp-link)) |
 | `DOCS_ERP_TOKEN` | – | Docs' bearer token for the ERP's can-read endpoint (secret); without it no person reads ERP documents in Docs |
-| `DOCS_APP_TOKENS` | – | service tokens of apps, `erp:<token>` comma-separated (each ≥ 20 characters; secret); or Settings › Apps |
+| `DOCS_APP_TOKENS` | – | service tokens of apps, `erp:<token>` comma-separated (each ≥ 20 characters, not the names `docs` or `system`; secret); or Settings › Apps |
 | `DOCS_ERP_BIND_HOURS` | `24` | ERP documents not confirmed by `document_bind` go to the trash after this |
 | `DOCS_ERP_CACHE_SECONDS` | `60` | how long an answer of the ERP's can-read is kept (at most 60) |
 

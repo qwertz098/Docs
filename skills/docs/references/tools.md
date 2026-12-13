@@ -78,8 +78,8 @@ says yes).
 | `document_unfile` | write | – | Put a document back on the unsorted stack |
 | `document_upload` | write | – | Store a file (base64) as a new document on the unsorted stack (`owner_app`/`external_ref`: only an app's service token) |
 | `document_add_version` | write | – | A new version of a document's file (base64); older versions stay; 409 `duplicate` if the file is already there; an app's document: 409 `app_owned`. `document_get` lists every version in `files` (role `main`, `version`, `created_at`, `created_by`; the highest is current) |
-| `document_bind` | write | – | An app confirms its document after its own commit (service token only; agents and persons: 403 `app_only`) |
-| `file_inspect` | read | – | Check and read a file without storing anything: `ops` `check`, `text`, `read`, `einvoice` |
+| `document_bind` | write | – | An app confirms its document after its own commit (service token only; agents and persons: 403 `app_only`; a document the app deleted itself: 409 `in_trash`) |
+| `file_inspect` | read | – | Check and read a file without storing anything: `ops` `check`, `text`, `read` (suggestions learned in the caller's own space only), `einvoice` |
 | `document_assign_asn` | write | – | Keep the paper: the next free ASN of the document's number range (or a given `asn` or `range_id`) and its place; 409 `asn_taken`, `range_other_space` |
 | `document_set_fields` | write | – | Set or clear custom field values (`values`: field id or name → value, `null` clears); checked per type, see Custom fields below |
 | `document_buttons` | read | – | Button workflows that apply to a document (e.g. Paid) |
