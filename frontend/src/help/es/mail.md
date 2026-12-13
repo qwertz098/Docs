@@ -71,6 +71,16 @@ Cuando reenvía un correo desde una de **sus direcciones propias**, escriba `@no
 - **Gmail:** *Reenviar*, escriba `@nombre #etiqueta` en la primera línea encima de «---------- Forwarded message ---------».
 - **Outlook / Apple Mail / Thunderbird:** igual, en el asunto o en la primera línea.
 
+## Guardar el correo en sí (#mail)
+
+Un buzón guarda por defecto solo los **adjuntos**; el texto del correo pasa a ser una nota en ellos. Con *Guardar cada correo también* en [Ajustes › Fuentes](/settings/sources) cada correo se guarda además como documento. Los buzones configurados antes mantienen su ajuste.
+
+- **`#mail`** en el asunto o en las primeras líneas – desde una de tus propias direcciones, como `@nombre` y `#etiqueta` – guarda además este correo como documento, en tu dirección de Docs y en un buzón. Docs quita la marca; nunca se convierte en etiqueta, aunque exista una etiqueta *mail* (esa se pone a mano o en la dirección).
+- **Sin adjuntos:** en tu dirección de Docs se guarda el correo en sí. En un buzón solo si iba dirigido a Docs (una dirección de entrada de correo o un `@nombre`) o lleva `#mail`; si no, no se guarda nada de él.
+- **Correo y adjuntos van juntos:** un adjunto muestra *Del correo* con un enlace al correo (o *el correo en sí no se guardó*), el correo muestra sus adjuntos. En la lista de documentos **Con correo y adjuntos** los selecciona junto con los documentos marcados.
+- **Reenviar como adjunto** (Outlook: *Más › Reenviar como datos adjuntos*, Ctrl+Alt+F; Thunderbird: *Mensaje › Reenviar como › Adjunto*): Docs guarda el **correo original** con su propio remitente, fecha y encabezados en lugar de tu reenvío, y sus adjuntos como documentos propios. Tus `@nombre`, `#etiqueta` y `#mail` en el reenvío siguen contando.
+- **Arrastrar y soltar:** un correo guardado como `.eml` o `.msg` (arrástralo desde Thunderbird u Outlook al escritorio, o *Guardar como*) se puede subir o dejar en la carpeta vigilada de la app de escritorio como cualquier archivo; Docs lo muestra como correo, sus adjuntos quedan dentro.
+
 ## Dirección personal secreta
 
 Las direcciones de remitente se pueden falsificar: un correo no demuestra quién lo envió. En [Ajustes › Fuentes](/settings/sources) puede crear una **dirección personal secreta** como `anna.k7x2m9q4@docs.example.com` que solo usted conoce, y reenviar a ella como a su dirección normal. Con **Tener en cuenta @nombre y #etiqueta solo en correos a esta dirección**, sus marcas solo cuentan allí; un correo falsificado a su dirección normal no puede asignar nada. **Renovar** crea una nueva; la anterior deja de funcionar.

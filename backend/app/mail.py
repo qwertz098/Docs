@@ -26,7 +26,6 @@ from .config import settings
 
 SECURITY = ("ssl", "starttls", "none")
 SYSTEM_FLAGS = {"\\seen", "\\answered", "\\flagged", "\\deleted", "\\draft", "\\recent", "$mdnsent", "$forwarded", "$junk", "$notjunk", "$phishing"}
-MAX_ATTACHMENT = 50 * 1024 * 1024
 
 
 # --- secret for stored passwords ---------------------------------------------------------------------
@@ -76,7 +75,9 @@ class MailboxIn(s.BaseModel):
     space_id: str | None = s.Field(None, description="Space its documents go to; default the personal space")
     read_only: bool = s.Field(True, description="Never write flags or keywords to the server")
     sync_tags: bool = s.Field(True, description="IMAP keywords <-> tags, \\Flagged <-> todo")
-    store_mail: bool = s.Field(True, description="Keep the mail itself as a document, else attachments only")
+    store_mail: bool | None = s.Field(None, description="Keep every mail itself as a document (.eml); off: only the attachments, the "
+                                                          "mail text as their note, the mail itself only with the marker #mail. Empty: off "
+                                                          "for a new mailbox, unchanged for an existing one")
     mark_filed: bool = s.Field(True, description="Tag the mail on the server once stored (needs read_only false)")
     filed_keyword: str = "DocsFiled"
     enabled: bool = False
@@ -261,7 +262,8 @@ def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
     b.port = p.port or (993 if p.security == "ssl" else 143)
     b.username, b.folder = (p.username or "").strip() or None, p.folder.strip()
     b.only_keyword = keyword_atom(p.only_keyword or "") if (p.only_keyword or "").strip() else None
-    b.interval_min, b.read_only, b.sync_tags, b.store_mail = p.interval_min, p.read_only, p.sync_tags, p.store_mail
+    b.interval_min, b.read_only, b.sync_tags = p.interval_min, p.read_only, p.sync_tags
+    b.store_mail = bool(p.store_mail) if p.store_mail is not None or not p.id else b.store_mail  # default off (2026-12-13)
     b.mark_filed, b.filed_keyword, b.enabled = p.mark_filed, keyword_atom(p.filed_keyword), p.enabled
     if p.password:
         b.password_enc = encrypt(p.password)
@@ -369,12 +371,18 @@ def fetch(ctx: Context, b: m.Mailbox, limit: int = 100) -> FetchOut:
 
 def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: int = 0, validity: int | None = None,
                  keywords: list[str] | None = None, flagged: bool = False) -> list | None:
-    """One mail (RFC 822) into Docs – the same for IMAP and Microsoft 365 mailboxes: the mail and its attachments as
-    documents, the mail-in rules (allowed senders, @name/#tag markers, the shared-inbox address, notes for refused
-    attachments), `keywords` (IMAP keywords or Outlook categories) as tags, `flagged` as todo. None: already stored
-    (same Message-ID)."""
+    """One mail (RFC 822) into Docs – the same for IMAP and Microsoft 365 mailboxes: its attachments as documents, the
+    mail itself too when the mailbox keeps mails or the mail says #mail (else its text is a note on the attachments),
+    an original mail forwarded as an attachment as the mail (mailparts.py), all of them linked as one group; the mail-in
+    rules (allowed senders, @name/#tag markers, the shared-inbox address, notes for refused attachments), `keywords`
+    (IMAP keywords or Outlook categories) as tags, `flagged` as todo. None: already stored (same Message-ID).
+
+    Without attachments and without #mail a mailbox that keeps only attachments stores nothing of a mail, unless it
+    was addressed to Docs (a mail-in address of a catch-all mailbox, or an @name that decided): then the mail is kept,
+    as the own receiver does."""
     from .filing import add_document
     from .masterdata import _tag_by_name
+    from . import inbox, mailparts
     keywords = keywords or []
     msg = email.message_from_bytes(raw, policy=policy.default)
     message_id = (msg["Message-ID"] or "").strip()[:300] or None
@@ -382,38 +390,9 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
         return None
     subject = (msg["Subject"] or "(no subject)").strip()[:250]
     sender = (msg["From"] or "").strip()
-    docs = []
-    if b.store_mail:
-        docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail", title=subject,
-                                  space_id=b.space_id), "mail"))
-    dropped = []
-    for i, att in enumerate(msg.iter_attachments(), 1):
-        payload = att.get_payload(decode=True)
-        data_att = payload if isinstance(payload, bytes) else b""
-        name = att.get_filename() or f"attachment{i}"
-        if not data_att:
-            continue
-        if len(data_att) > MAX_ATTACHMENT:
-            dropped.append(f"{name}: larger than {MAX_ATTACHMENT // 2**20} MB")
-            continue
-        try:
-            docs.append((add_document(ctx.session, data_att, name, att.get_content_type(), ctx.actor, source="mail",
-                                      space_id=b.space_id), "attachment"))
-        except CommandError as exc:
-            if exc.status == 409:  # already stored: nothing lost
-                continue
-            dropped.append(f"{name}: {exc}")
-            stats.errors.append(f"{subject}: {exc}"[:300])
-    if dropped:
-        stats.failed += 1  # W7: refused or quarantined attachments count as errors (last_error shows them)
-    if not docs and dropped:  # nothing stored: keep the mail itself so the text and the note are not lost
-        docs.append((add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", ctx.actor, source="mail",
-                                  title=subject, space_id=b.space_id), "mail"))
-    from . import inbox
     icfg = inbox.settings_of(ctx.session)
     local = next(iter(inbox.addresses_for(icfg, msg)), None)
     planned = inbox.plan(ctx.session, icfg, msg, sender, local)
-    inbox.note_mail([d for d, _ in docs], msg, dropped, with_text=not b.store_mail, text=planned["text"])
     route: dict | None = planned
     if planned["how"] in ("refuse", "none"):
         # catch-all or a plain mailbox: unknown senders and refused markers are filed plainly in the
@@ -421,11 +400,31 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
         route = None
     elif planned["how"] == "shared" and planned["route"] == "hold":
         route = {**planned, "how": "kept"}  # a refused @name in a mailbox: it stays in the mailbox's space
-    for d, _ in docs:
+    subject = ((route["subject"] if route else inbox.drop_mail_marker(subject) if planned["keep_mail"] else subject) or subject)[:250]
+    delivery = mailparts.split(msg, raw, subject, keep=b.store_mail or planned["keep_mail"])
+    dropped = list(delivery.dropped)
+
+    def add(f: mailparts.File, title: str | None):
+        try:
+            return add_document(ctx.session, f.data, f.name, f.content_type, ctx.actor, source="mail", title=title, space_id=b.space_id)
+        except CommandError as exc:
+            if exc.status != 409:  # already stored: nothing lost
+                dropped.append(f"{f.name}: {exc}")
+                stats.errors.append(f"{subject}: {exc}"[:300])
+            return None
+    mailparts.store(delivery, add)
+    if not delivery.docs and (dropped or route is not None):
+        # nothing stored: keep the mail itself so the text and the note are not lost; or it was meant for Docs
+        mailparts.keep_incoming(delivery, raw, subject, add)
+    if dropped:
+        stats.failed += 1  # W7: refused or quarantined attachments count as errors (last_error shows them)
+    docs = delivery.docs
+    kept = any(part == "mail" and not g.original for _, part, g in docs)
+    inbox.note_mail([d for d, _, _ in docs], msg, dropped, with_text=not kept, text=planned["text"])
+    for d, _, _ in docs:
         if (why := inbox.marker_note(planned, inbox.note_lang(ctx.session, d.space_id, planned.get("user_id")))) is not None:
             d.note = "\n\n".join(x for x in [d.note, why] if x)
-    subject = (route["subject"] if route else subject) or subject
-    for d, part in docs:
+    for d, part, g in docs:
         if route:
             if route["how"] in ("marker", "shared", "address") and route["space_id"] and d.space_id != route["space_id"]:
                 from . import routing
@@ -433,10 +432,8 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
             inbox.apply(ctx.session, d, {**route, "space_id": None})
             if local:
                 d.fields = {**(d.fields or {}), "mail_to": local}
-        if part == "mail" and route:
-            d.title = subject[:300]
         ctx.session.add(m.MailRef(document_id=d.id, mailbox_id=b.id, uid=uid, uid_validity=validity, message_id=message_id, part=part))
-        d.fields = {**(d.fields or {}), "mail_from": sender, "mail_subject": subject}
+        d.fields = {**(d.fields or {}), **mailparts.fields(g, part, sender, subject)}
         if b.sync_tags:
             wanted = [_tag_by_name(ctx.session, k, group="Mail") for k in keywords]
             if flagged:
@@ -448,9 +445,10 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
                     have.add(t.id)
             ctx.session.flush()
             ctx.session.expire(d, ["tags"])
+    mailparts.link(ctx.session, delivery)
     stats.documents += len(docs)
     stats.new += 1
-    return docs
+    return [(d, part) for d, part, _ in docs]
 
 
 def push_tags(session, doc: m.Document, added: list[str], removed: list[str]) -> list[str]:

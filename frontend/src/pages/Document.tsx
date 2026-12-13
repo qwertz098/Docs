@@ -7,6 +7,7 @@ import { api, fileUrl, type DocDetail, type Recipient, type Suggestion, type Tag
 import { BankFileTable } from '../components/BankFile'
 import { BatchUndoButton } from '../components/Batch'
 import { DocLinks, DocReminders } from '../components/DocReminders'
+import { MailGroup } from '../components/MailGroup'
 import { promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
@@ -136,6 +137,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
         <div className="col">
           {!readOnly && <RotateHint d={d} set={x => set(x)} />}
           {!readOnly && <DupHint d={d} set={x => set(x)} onTrash={toTrash} />}
+          <MailGroup d={d} />
           <DocLinks id={d.id} version={d.status} />
           {(d.tags.some(x => x.name === 'unpaid') || ((d.doc_type === 'invoice' || d.doc_type === 'reminder') && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}
           <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad && !readOnly) void save() }}>

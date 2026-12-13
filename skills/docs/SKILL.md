@@ -111,6 +111,10 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
 - Mails (`.eml`, Outlook `.msg`) and Office files (docx, xlsx, pptx, odt, ods, odp) have text like PDFs; a mail's
   `fields` hold `mail_from`, `mail_to`, `mail_cc`, `mail_date`, `mail_subject`, `mail_attachments`, and
   `document_mail` gives the readable view (body as plain text, attachments listed, not stored by an upload).
+  Documents that came by mail carry `mail_group` in `document_get`: the mail itself (`mail`, or `mail_kept: false`
+  when only the attachments were kept) and its other attachments – only those the person may read, the rest counted
+  in `hidden`. A mail forwarded as an attachment is kept as the original (its own sender and date; the forwarder in
+  `fields.mail_forwarded_by`). Mailboxes keep only attachments unless `store_mail` is on or the mail said `#mail`.
 - A PDF with a password has `fields._locked`; until a person opened it (then a file of role `derived`, the
   machine-made unlocked copy, is listed) it has no text. Only a person can open it (`document_unlock` is people
   only): ask them to enter the password in Docs; never ask for the password in the chat or try any.

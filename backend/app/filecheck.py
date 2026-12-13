@@ -94,6 +94,8 @@ def _ext(filename: str) -> str:
 def sniff(data: bytes) -> str:
     """Inhaltsart aus den ersten Bytes, nicht aus Endung oder angegebenem Typ."""
     head = data[:16]
+    if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):  # old Office or an Outlook message; before the loose PDF search:
+        return "ole"  # a small PDF attached to an Outlook message can lie in its first kilobyte
     if head.startswith(b"%PDF") or b"%PDF-" in data[:1024]:
         return "pdf"
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -116,8 +118,6 @@ def sniff(data: bytes) -> str:
         return "elf"
     if head[:4] in (b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):
         return "macho"
-    if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
-        return "ole"  # altes Office (doc, xls, ppt) oder Outlook-Nachricht (msg)
     if head.startswith(b"PK\x03\x04") or head.startswith(b"PK\x05\x06"):
         return "zip"
     if head.startswith(b"Rar!") or head.startswith(b"7z\xbc\xaf\x27\x1c") or head.startswith(b"\x1f\x8b"):

@@ -88,6 +88,20 @@ class CheckOut(BaseModel):
     quarantine_id: str | None = None
 
 
+class MailGroupItem(BaseModel):
+    id: str
+    title: str
+
+
+class MailGroupOut(BaseModel):
+    subject: str = Field(description="The mail's subject")
+    part: str = Field(description="This document: mail (the mail itself) | attachment")
+    mail: MailGroupItem | None = Field(None, description="The mail itself, when it is a document I may read")
+    mail_kept: bool = Field(description="False: only the attachments were kept, not the mail itself")
+    attachments: list[MailGroupItem] = Field([], description="The other attachments of the mail I may read")
+    hidden: int = Field(0, description="Documents of the mail I may not read (only counted)")
+
+
 class DocumentSummary(BaseModel):
     id: str
     space_id: str | None = Field(None, description="Personal space or entity the document belongs to")
@@ -126,6 +140,8 @@ class DocumentDetail(DocumentSummary):
                                                                "{page: {angle, confidence}} (document.rotate with proposal accept/dismiss)")
     duplicates: list[DuplicateOut] = Field([], description="Documents of the same space this one looks like (possible duplicates, "
                                                           "never deleted automatically; document.not_duplicate marks a pair as none)")
+    mail_group: MailGroupOut | None = Field(None, description="Came with a mail: the mail and its other attachments (forwarded as an "
+                                                               "attachment: the original mail), as far as I may read them")
 
 
 class DocumentList(BaseModel):

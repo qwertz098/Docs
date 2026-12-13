@@ -71,6 +71,16 @@ Quand vous transférez un mail depuis une de **vos adresses personnelles**, écr
 - **Gmail :** *Transférer*, écrivez `@nom #étiquette` sur la première ligne au-dessus de « ---------- Forwarded message --------- ».
 - **Outlook / Apple Mail / Thunderbird :** pareil – dans l'objet ou la première ligne.
 
+## Conserver l’e-mail lui-même (#mail)
+
+Une boîte aux lettres ne conserve par défaut que les **pièces jointes** ; le texte de l’e-mail devient une note sur elles. Avec *Conserver chaque e-mail lui-même* sous [Paramètres › Sources](/settings/sources), chaque e-mail est aussi conservé comme document. Les boîtes configurées auparavant gardent leur réglage.
+
+- **`#mail`** dans l’objet ou les premières lignes – depuis une de vos propres adresses, comme `@nom` et `#étiquette` – conserve aussi cet e-mail comme document, à votre adresse Docs et dans une boîte aux lettres. Docs retire le marqueur ; il ne devient jamais une étiquette, même si une étiquette *mail* existe (celle-ci se pose à la main ou dans l’adresse).
+- **Sans pièce jointe :** à votre adresse Docs, l’e-mail lui-même est conservé. Dans une boîte aux lettres seulement s’il était adressé à Docs (une adresse de réception Docs ou un `@nom`) ou porte `#mail` ; sinon rien n’en est enregistré.
+- **E-mail et pièces jointes vont ensemble :** une pièce jointe affiche *De l’e-mail* avec un lien vers l’e-mail (ou *l’e-mail lui-même n’a pas été conservé*), l’e-mail affiche ses pièces jointes. Dans la liste des documents, **Avec e-mail et pièces jointes** les sélectionne avec les documents cochés.
+- **Transférer en pièce jointe** (Outlook : *Plus › Transférer en tant que pièce jointe*, Ctrl+Alt+F ; Thunderbird : *Message › Transférer en tant que › Pièce jointe*) : Docs conserve l’**e-mail d’origine** avec son propre expéditeur, sa date et ses en-têtes au lieu de votre transfert, et ses pièces jointes comme documents à part. Vos `@nom`, `#étiquette` et `#mail` dans le transfert comptent toujours.
+- **Glisser-déposer :** un e-mail enregistré en `.eml` ou `.msg` (glissez-le de Thunderbird ou Outlook sur le bureau, ou *Enregistrer sous*) peut être téléversé ou déposé dans le dossier surveillé de l’application de bureau comme tout fichier ; Docs l’affiche comme e-mail, ses pièces jointes restent dedans.
+
 ## Adresse personnelle secrète
 
 Les adresses d'expéditeur peuvent être falsifiées : un mail ne prouve pas qui l'a envoyé. Sous [Paramètres › Sources](/settings/sources), vous pouvez créer une **adresse personnelle secrète** comme `anna.k7x2m9q4@docs.example.com` que vous seul connaissez, et y transférer comme à votre adresse habituelle. Avec **Ne tenir compte de @nom et #tag que pour les mails à cette adresse**, vos marques ne comptent que là ; un mail falsifié envoyé à votre adresse habituelle ne peut alors rien attribuer. **Renouveler** en crée une nouvelle ; l'ancienne ne fonctionne plus.

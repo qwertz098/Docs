@@ -144,7 +144,7 @@ def outlook(monkeypatch):
 
 
 def _box(client, **kw) -> dict:
-    r = client.post(f"{API}/mailboxes/m365", json={"name": "Outlook", "client_id": CLIENT, "tenant": "common", **kw})
+    r = client.post(f"{API}/mailboxes/m365", json={"name": "Outlook", "client_id": CLIENT, "tenant": "common", "store_mail": True, **kw})
     assert r.status_code == 200, r.text
     return r.json()
 

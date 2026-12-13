@@ -114,7 +114,7 @@ export function M365BoxForm({ init, defaults, onSaved, onCancel }: { init?: Mail
   const m = init?.m365
   const [b, setB] = useState<Record<string, unknown>>({ name: init?.name ?? 'Outlook', client_id: m?.client_id ?? defaults?.client_id ?? '', tenant: m?.tenant ?? defaults?.tenant ?? 'common',
     after: m?.after ?? 'keep', move_to: m?.move_to ?? 'Docs-abgelegt', category: m?.category ?? 'Docs', only_category: m?.only_category ?? '', categories: mapText(m?.categories ?? {}),
-    sync_tags: init?.sync_tags ?? true, store_mail: init?.store_mail ?? true, interval_min: init?.interval_min ?? 15, enabled: init?.enabled ?? false })
+    sync_tags: init?.sync_tags ?? true, store_mail: init?.store_mail ?? false, interval_min: init?.interval_min ?? 15, enabled: init?.enabled ?? false })
   const [start] = useState(b)
   useUnsaved(differs(b, start))
   const [busy, run] = useBusy()

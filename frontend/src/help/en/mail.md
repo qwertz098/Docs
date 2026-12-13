@@ -71,6 +71,16 @@ When you forward a mail from one of **your own addresses**, write `@name` and `#
 - **Gmail:** *Forward*, write `@name #tag` in the first line above "---------- Forwarded message ---------".
 - **Outlook / Apple Mail / Thunderbird:** the same – in the subject or the first line.
 
+## Keeping the mail itself (#mail)
+
+A mailbox keeps only the **attachments** by default; the mail's text becomes a note on them. With *Keep every mail itself* under [Settings › Sources](/settings/sources) each mail is kept as a document too. Mailboxes set up earlier keep their setting.
+
+- **`#mail`** in the subject or the first lines – from one of your own addresses, like `@name` and `#tag` – keeps this one mail as a document as well, at your Docs address and in a mailbox. Docs removes the marker; it never becomes a tag, also when a tag *mail* exists (set that one by hand or in the address).
+- **Without attachments:** at your Docs address the mail itself is kept. In a mailbox it is kept when it was addressed to Docs (a mail-in address or an `@name`) or carries `#mail`; otherwise nothing of it is stored.
+- **Mail and attachments belong together:** an attachment shows *From the mail* with a link to the mail (or *the mail itself was not kept*), the mail lists its attachments. In the document list **With mail and attachments** ticks them along with the ticked documents.
+- **Forward as attachment** (Outlook: *More › Forward as attachment*, Ctrl+Alt+F; Thunderbird: *Message › Forward As › Attachment*): Docs keeps the **original mail** with its own sender, date and headers instead of your forwarding mail, and its attachments as documents of their own. Your `@name`, `#tag` and `#mail` in the forwarding mail still count.
+- **Drag and drop:** a mail saved as `.eml` or `.msg` (drag it from Thunderbird or Outlook onto the desktop, or *Save as*) can be uploaded or put into the desktop app's watched folder like any file; Docs shows it as a mail, its attachments stay inside it.
+
 ## Secret personal address
 
 Sender addresses can be forged: a mail does not prove who sent it. Under [Settings › Sources](/settings/sources) you can make a **secret personal address** such as `anna.k7x2m9q4@docs.example.com` that only you know, and forward to it like to your normal address. With **Honour @name and #tag only on mails to this address** your markers count only there, so a forged mail to your normal address cannot route anything. **Renew** makes a new one; the old one stops working.

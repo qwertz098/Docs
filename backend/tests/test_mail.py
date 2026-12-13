@@ -106,7 +106,7 @@ def box(client, **kw):
 
 
 def test_folder_only_keyword_filter_tags_and_filed_marker(client, imap):
-    bid = box(client, only_keyword="Steuer", read_only=False)
+    bid = box(client, only_keyword="Steuer", read_only=False, store_mail=True)
     t = client.post(f"{API}/mailboxes/{bid}/test").json()
     assert t["matching"] == 1 and t["keywords_allowed"]
     r = client.post(f"{API}/mailboxes/{bid}/fetch").json()

@@ -48,7 +48,9 @@ class M365MailIn(s.BaseModel):
     only_category: str | None = s.Field(None, description="Optional: only mails with this Outlook category")
     categories: dict[str, str] = s.Field({}, description="Outlook category -> tag name (empty: ignore); unmapped categories keep their name")
     sync_tags: bool = s.Field(True, description="Categories -> tags, flagged -> todo")
-    store_mail: bool = s.Field(True, description="Keep the mail itself as a document, else attachments only")
+    store_mail: bool | None = s.Field(None, description="Keep every mail itself as a document (.eml); off: only the attachments, the "
+                                                          "mail text as their note, the mail itself only with the marker #mail. Empty: off "
+                                                          "for a new mailbox, unchanged for an existing one")
     interval_min: int = s.Field(15, ge=1)
     enabled: bool = False
     space_id: str | None = s.Field(None, description="Space its documents go to; default the personal space")
@@ -141,7 +143,8 @@ def save(ctx: Context, p: M365MailIn) -> MailboxOut:
     _, graph = m365.hosts()
     b.host, b.port, b.security = graph, 443, "ssl"
     b.folder = b.folder or ""
-    b.interval_min, b.sync_tags, b.store_mail, b.enabled = p.interval_min, p.sync_tags, p.store_mail, p.enabled
+    b.interval_min, b.sync_tags, b.enabled = p.interval_min, p.sync_tags, p.enabled
+    b.store_mail = bool(p.store_mail) if p.store_mail is not None or not p.id else b.store_mail  # default off (2026-12-13)
     b.read_only = p.after == "keep"
     b.mark_filed = p.after != "keep"
     b.only_keyword, b.filed_keyword = st["only_category"], st["category"]

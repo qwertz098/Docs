@@ -56,6 +56,26 @@ def _derived_out(f: m.StoredFile, session) -> dict | None:
     return {"how": der.get("how"), "from": shown, **({"hidden": len(origin) - len(shown)} if len(shown) < len(origin) else {})}
 
 
+def _mail_group(d: m.Document, session) -> s.MailGroupOut | None:
+    """The documents that came with the same mail (mailparts.py), as far as the reader may read them; the others are
+    only counted (`hidden`), as for derived files. Documents in the trash are left out."""
+    me = session.get(m.MailPart, d.id) if session else None
+    if me is None:
+        return None
+    rows = session.execute(select(m.MailPart.document_id, m.MailPart.part).join(m.Document, m.Document.id == m.MailPart.document_id)
+                           .where(m.MailPart.group_id == me.group_id, m.MailPart.document_id != d.id, m.Document.deleted_at.is_(None))).all()
+    others = {x.id: x for x in session.scalars(select(m.Document).where(m.Document.id.in_([r[0] for r in rows] or [""])))}
+    from . import erp
+    from .commands import READER
+    ok = erp.readable_ids(READER.get(), list(others.values()))
+    shown = [(r[1], others[r[0]]) for r in rows if r[0] in ok]
+    mail = next((o for part, o in shown if part == "mail"), None)
+    return s.MailGroupOut(subject=me.subject, part=me.part, mail=s.MailGroupItem(id=mail.id, title=mail.title) if mail else None,
+                          mail_kept=me.part == "mail" or any(part == "mail" for _, part in rows),
+                          attachments=sorted((s.MailGroupItem(id=o.id, title=o.title) for part, o in shown if part == "attachment"), key=lambda x: x.title.lower()),
+                          hidden=len(rows) - len(shown))
+
+
 def detail(d: m.Document) -> s.DocumentDetail:
     if not ANSWER.get():
         return s.DocumentDetail.model_construct(id=d.id, title=d.title, status=d.status, created_at=d.created_at, source=d.source)
@@ -68,7 +88,7 @@ def detail(d: m.Document) -> s.DocumentDetail:
     from .pages import open_proposals
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
                             suggestions=d.suggestions or {}, source=d.source, files=files, rotation_proposed=open_proposals(d),
-                            duplicates=duplicates.hints(d))
+                            duplicates=duplicates.hints(d), mail_group=_mail_group(d, object_session(d)))
 
 
 def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:

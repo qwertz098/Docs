@@ -71,6 +71,16 @@ Wenn du eine Mail von einer **deiner eigenen Adressen** weiterleitest, schreib `
 - **Gmail:** *Weiterleiten*, `@name #schlagwort` in die erste Zeile über „---------- Forwarded message ---------“ schreiben.
 - **Outlook / Apple Mail / Thunderbird:** genauso – im Betreff oder in der ersten Zeile.
 
+## Die Mail selbst aufbewahren (#mail)
+
+Ein Postfach bewahrt standardmäßig nur die **Anhänge** auf; der Text der Mail wird eine Notiz an ihnen. Mit *Jede Mail selbst aufbewahren* unter [Einstellungen › Quellen](/settings/sources) wird jede Mail zusätzlich als Dokument aufbewahrt. Früher eingerichtete Postfächer behalten ihre Einstellung.
+
+- **`#mail`** im Betreff oder in den ersten Zeilen – von einer deiner eigenen Adressen, wie `@name` und `#schlagwort` – bewahrt diese eine Mail zusätzlich als Dokument auf, an deiner Docs-Adresse und in einem Postfach. Docs entfernt die Markierung; sie wird nie ein Schlagwort, auch wenn es ein Schlagwort *mail* gibt (das setzt du von Hand oder in der Adresse).
+- **Ohne Anhänge:** an deiner Docs-Adresse wird die Mail selbst aufbewahrt. In einem Postfach nur, wenn sie an Docs gerichtet war (eine Mail-Adresse von Docs oder ein `@name`) oder `#mail` trägt; sonst wird nichts von ihr gespeichert.
+- **Mail und Anhänge gehören zusammen:** ein Anhang zeigt *Aus der Mail* mit einem Link zur Mail (oder *die Mail selbst wurde nicht aufbewahrt*), die Mail zeigt ihre Anhänge. In der Dokumentliste wählt **Mit Mail und Anhängen** sie zu den ausgewählten Dokumenten dazu.
+- **Als Anlage weiterleiten** (Outlook: *Weitere › Als Anlage weiterleiten*, Strg+Alt+F; Thunderbird: *Nachricht › Weiterleiten als › Anhang*): Docs bewahrt die **ursprüngliche Mail** mit ihrem eigenen Absender, Datum und Kopfzeilen statt deiner Weiterleitung auf, und ihre Anhänge als eigene Dokumente. Deine `@name`, `#schlagwort` und `#mail` in der Weiterleitung zählen weiter.
+- **Ziehen und ablegen:** eine als `.eml` oder `.msg` gespeicherte Mail (aus Thunderbird oder Outlook auf den Schreibtisch ziehen oder *Speichern unter*) lässt sich hochladen oder in den überwachten Ordner der Desktop-App legen wie jede Datei; Docs zeigt sie als Mail, ihre Anhänge bleiben in ihr.
+
 ## Geheime persönliche Adresse
 
 Absenderadressen lassen sich fälschen: eine Mail beweist nicht, wer sie geschickt hat. Unter [Einstellungen › Quellen](/settings/sources) kannst du eine **geheime persönliche Adresse** wie `anna.k7x2m9q4@docs.example.com` anlegen, die nur du kennst, und an sie weiterleiten wie an deine normale Adresse. Mit **@name und #tag nur bei Mails an diese Adresse beachten** zählen deine Markierungen nur dort; eine gefälschte Mail an deine normale Adresse kann dann nichts zuordnen. **Neu erzeugen** legt eine neue an; die alte funktioniert nicht mehr.

@@ -479,7 +479,7 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 | `workflow` | workflows with their state |
 | `object_kind`, `docs_object`, `object_cost` | object kinds with their cost categories, objects (property, vehicle …) with their tag, and the costs read from their documents (proposed, confirmed, not a cost) |
 | `notify_channel` | reminder channels; `config` is `{"encrypted": "…"}` (Fernet, installation key) |
-| `mailbox`, `mail_ref`, `source` | IMAP mailboxes and folder/WebDAV sources (`password_enc` encrypted as stored), which mail went to which document |
+| `mailbox`, `mail_ref`, `mail_part`, `source` | IMAP mailboxes and folder/WebDAV sources (`password_enc` encrypted as stored), which mail went to which document, which documents came with the same mail |
 | `proposal` | agents' proposals and what was decided |
 | `quarantine` | quarantine records (the held files under `quarantine/`) |
 | `recipient_variant` | shared-inbox recipient variants (count > 0 assignments, < 0 "not this one") |
