@@ -215,7 +215,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   each document's history names the recipients and checksums, never the content. Never automatic – no workflow
   action sends documents; an AI agent's call becomes a proposal a person confirms.
 - **Workflow trigger "changed":** runs when chosen values of a document really change (tags, type, correspondent,
-  dates, amount, title, status, note, own fields `fields.<name>`), not on every save; a workflow's own change never
+  dates, amount, title, status, note, own fields `fields.<name>`, custom fields `custom.<name>`), not on every save; a workflow's own change never
   starts it again, each workflow runs at most once per document per command, changes of changes are followed three
   rounds deep; in a batch and `workflow.apply_existing` its notify steps only set their task tag, and undoing a batch
   starts nothing.

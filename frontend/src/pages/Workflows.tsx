@@ -76,12 +76,18 @@ function ChangedFields({ tr, set }: { tr: Record<string, unknown>; set: (x: Reco
   const own = fields.filter(f => f.startsWith('fields.')).map(f => f.slice(7))
   const [text, setText] = useState(own.join(', '))  // own field names: taken over when leaving the field
   const toggle = (f: string, on: boolean) => set({ ...tr, fields: on ? [...fields, f] : fields.filter(x => x !== f) })
+  const custom = useCustomNames()  // typed custom fields: watched as custom.<name>
   return (
     <span className="row small" style={{ gap: 4 }} role="group" aria-label={t('wfWatch')}>
       <span>{t('wfWatch')}</span>
       {WATCH.map(([f, label]) => (
         <label key={f} className="chip" style={{ cursor: 'pointer' }}>
           <input type="checkbox" checked={fields.includes(f)} onChange={e => toggle(f, e.target.checked)} />{t(label)}
+        </label>
+      ))}
+      {custom.map(n => (
+        <label key={`custom.${n}`} className="chip" style={{ cursor: 'pointer' }}>
+          <input type="checkbox" checked={fields.includes(`custom.${n}`)} onChange={e => toggle(`custom.${n}`, e.target.checked)} />✎ {n}
         </label>
       ))}
       <input className="field" style={{ width: 170 }} value={text} placeholder={t('wfWatchOwn')} aria-label={t('wfWatchOwn')} onChange={e => setText(e.target.value)}

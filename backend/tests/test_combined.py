@@ -178,3 +178,20 @@ def test_send_mail_of_an_erp_document_follows_the_read_rule(client, erp, smtp): 
     assert client.post(f"{API}/documents/send-mail", json={"ids": [a["id"], b["id"]], "to": ["einkauf@example.net"]}).status_code == 404
     assert len(smtp.sent) == 1
     assert client.patch(f"{API}/documents/{a['id']}", json={"title": "x"}).json()["code"] == "app_owned"  # still read only
+
+
+def test_the_changed_trigger_watches_custom_fields(client):
+    from test_extras import _wf
+    _field(client, "Vertragsnummer", "text")
+    _wf(client, "geprueft", ["custom.Vertragsnummer"], [{"type": "add_tags", "tags": ["pruefen"]}])
+    d = upload(client, "a.pdf", pdf_with_text("Versicherung"))
+    tags = lambda: {t["name"] for t in client.get(f"{API}/documents/{d['id']}").json()["tags"]}  # noqa: E731
+    assert "pruefen" not in tags()
+    client.post(f"{API}/documents/{d['id']}/fields", json={"values": {"Vertragsnummer": "KV-1"}})
+    assert "pruefen" in tags()
+    client.post(f"{API}/documents/{d['id']}/tags", json={"remove": ["pruefen"]})
+    client.post(f"{API}/documents/{d['id']}/fields", json={"values": {"Vertragsnummer": "KV-1"}})  # the same value: no change
+    assert "pruefen" not in tags()
+    client.post(f"{API}/documents/{d['id']}/fields", json={"values": {"Vertragsnummer": None}})  # cleared: a change
+    assert "pruefen" in tags()
+    assert client.post(f"{API}/workflows", json={"name": "x", "trigger": {"type": "changed", "fields": ["custom."]}, "actions": []}).json()["code"] == "bad_trigger"

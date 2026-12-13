@@ -251,11 +251,29 @@ def _record(session, flush_context, instances) -> None:
             for key in set(before) | set(after):
                 if not str(key).startswith("_") and before.get(key) != after.get(key):  # _wf_… bookkeeping is no change
                     _mark(changes, obj.id, f"fields.{key}", origin)
+    _record_custom(session, changes, new, origin)
+
+
+def _record_custom(session, changes: dict, new: set, origin: str | None) -> None:
+    """Custom field values (fields.py, their own table) set, changed or cleared: `custom.<field name>`."""
+    from sqlalchemy import inspect as sa_inspect
+    from .fields import FieldDef, FieldValue
+    cols = ("v_text", "v_num", "v_date", "v_bool", "currency")
+    touched = [v for v in list(session.new) + list(session.deleted) if isinstance(v, FieldValue)]
+    touched += [v for v in session.dirty if isinstance(v, FieldValue) and any(sa_inspect(v).attrs[c].history.has_changes() for c in cols)]
+    with session.no_autoflush:
+        for v in touched:
+            if v.document_id in new:
+                continue
+            f = session.get(FieldDef, v.field_id)
+            if f is not None:
+                _mark(changes, v.document_id, f"custom.{f.name.lower()}", origin)
 
 
 def _watched(wf: "Workflow", field: str) -> bool:
     watch = set((wf.trigger or {}).get("fields") or [])
-    return field in watch or (field.startswith("fields.") and "fields" in watch)
+    return field in watch or (field.startswith("fields.") and "fields" in watch) or \
+        (field.startswith("custom.") and field in {w.lower() for w in watch if w.startswith("custom.")})
 
 
 def fire_changed(ctx: Context, send: bool = True) -> int:
@@ -549,7 +567,7 @@ class WorkflowIn(s.BaseModel):
     name: str
     enabled: bool = True
     position: int = 0
-    trigger: dict = s.Field(description='{"type": "added|filed|tagged|changed|date|schedule|button", "tag": "for tagged", "fields": ["tag", "doc_type", "correspondent", "amount", "fields.x", ...] for changed (the values whose change starts it), "field": "due_date", "days": 3, "hour": 8, "every": "daily|weekly|monthly", "weekday": 1, "day": 1}')
+    trigger: dict = s.Field(description='{"type": "added|filed|tagged|changed|date|schedule|button", "tag": "for tagged", "fields": ["tag", "doc_type", "correspondent", "amount", "fields.x", "custom.<custom field name>", ...] for changed (the values whose change starts it), "field": "due_date", "days": 3, "hour": 8, "every": "daily|weekly|monthly", "weekday": 1, "day": 1}')
     conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x|custom.<field name>", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ...}]')
     actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "due_date|doc_date|amount|title|note|fields.x|custom.<field name>", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "...", "to": [{"type": "person", "id"}, {"type": "space", "id", "who": "read|write"}, {"type": "doc_space", "who": "read|write"}, {"type": "group", "id"}] (empty: the creator of the workflow)}, {"type": "log", "text": "..."}]')
     space_id: str | None = None
@@ -585,9 +603,10 @@ def _check(p: WorkflowIn) -> None:
         raise CommandError(f"trigger.every: {', '.join(RHYTHMS)}")
     if p.trigger["type"] == "changed":
         watch = p.trigger.get("fields")
-        if not isinstance(watch, list) or not watch or any(not isinstance(f, str) or not (f in CHANGE_FIELDS or (f.startswith("fields.") and len(f) > 7))
-                                                          for f in watch):
-            raise CommandError(f"trigger.fields: one or more of {', '.join(CHANGE_FIELDS)} or fields.<name>", code="bad_trigger")
+        if not isinstance(watch, list) or not watch or any(not isinstance(f, str) or not (
+                f in CHANGE_FIELDS or (f.startswith("fields.") and len(f) > 7) or (f.startswith("custom.") and len(f) > 7)) for f in watch):
+            raise CommandError(f"trigger.fields: one or more of {', '.join(CHANGE_FIELDS)}, fields.<name> or custom.<custom field name>",
+                               code="bad_trigger")
     for c in p.conditions:
         if c.get("op") not in OPS:
             raise CommandError(f"condition op: {', '.join(OPS)}")
