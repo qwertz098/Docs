@@ -16,7 +16,8 @@ _IBAN = re.compile(r"\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4
 # two decimals; a number that runs on into another separator and digit (a date 12.03.2025) is no amount.
 _NUM = r"-?(?:\d{1,3}(?:[.,'’\u00a0\u202f ]\d{3})+(?:[.,]\d{2})?|\d+[.,]\d{2})(?![.,'’]?\d)"
 _AMOUNT = re.compile(r"(?:gesamt|summe|total|betrag|rechnungsbetrag|zu zahlen|amount due|brutto)[^\d\n]{0,40}?(" + _NUM + ")", re.I)
-_INVOICE = re.compile(r"(?:rechnungs?[- ]?(?:nr|nummer)|invoice (?:no|number)|beleg[- ]?nr)\.?\s*[:#]?\s*([A-Z0-9][A-Z0-9\-/]{2,30})", re.I)
+# Possessive whitespace (`\s*+`): a label followed by a long run of blanks is one pass, not every split (fable review 6b, 1)
+_INVOICE = re.compile(r"(?:rechnungs?[- ]?(?:nr|nummer)|invoice (?:no|number)|beleg[- ]?nr)\.?\s*+[:#]?\s*+([A-Z0-9][A-Z0-9\-/]{2,30})", re.I)
 
 # Currencies by code, symbol and name, on word boundaries ("eur" inside "Neuregelung" or "Europa" is none). "Fr." also
 # abbreviates Frau and Freitag: it counts only right next to the amount.

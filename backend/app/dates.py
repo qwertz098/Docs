@@ -17,6 +17,7 @@ The letter date is the date the letter is written on: near the top, after a plac
 ("vom … bis …"), birth dates, "gültig bis", order and delivery dates and references to other letters ("Ihr Schreiben
 vom …") are other dates. A date more than DOC_FUTURE_DAYS in the future is never a letter date.
 """
+import bisect
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -43,13 +44,16 @@ MONTHS: dict[str, int] = {w: n for n, words in _MONTH_WORDS.items() for w in wor
 _MONTH = r"(?<![^\W\d_])(" + "|".join(sorted(map(re.escape, MONTHS), key=len, reverse=True)) + r")(?![^\W\d_])\.?"
 
 _NUMERIC = re.compile(r"(?<![\d.,/\-])(?<!\d[./\-]\s)(\d{1,4})\s?([./\-])\s?(\d{1,2})\s?\2\s?(\d{1,4})(?!\d)(?![./\-]\s?\d)")
-_DAY_MONTH = re.compile(r"(?<![\d.,/])(\d{1,2})(?:st|nd|rd|th|er|ère|re|°|o|\.)?\s*(?:of\s+|de\s+|-|/)?\s*" + _MONTH +
-                        r"(?:\s*,)?\s*(?:(?:de|del)\s+)?(?:(\d{4})|([-/'’])\s?(\d{2}))(?![\d.,]\d)", re.I)
-_MONTH_DAY = re.compile(_MONTH + r"\s*(\d{1,2})(?:st|nd|rd|th)?\s*,?\s+(\d{4})(?!\d)", re.I)
+# Whitespace runs are possessive (`\s*+`): they never give back what they took, so a digit or month name followed by
+# thousands of blanks costs one pass over them instead of trying every split (fable review 6b, 1: two adjacent `\s*` took
+# minutes on a few kilobytes). Nothing but whitespace can stand between them, so the matches are the same.
+_DAY_MONTH = re.compile(r"(?<![\d.,/])(\d{1,2})(?:st|nd|rd|th|er|ère|re|°|o|\.)?\s*+(?:of\s++|de\s++|-|/)?\s*+" + _MONTH +
+                        r"(?:\s*+,)?\s*+(?:(?:de|del)\s++)?(?:(\d{4})|([-/'’])\s?(\d{2}))(?![\d.,]\d)", re.I)
+_MONTH_DAY = re.compile(_MONTH + r"\s*+(\d{1,2})(?:st|nd|rd|th)?(?:\s*+,)?\s++(\d{4})(?!\d)", re.I)
 _HAN = "〇○零一二三四五六七八九十"
-_CJK = re.compile(r"(\d{4}|[〇○零一二三四五六七八九]{4})\s*年\s*(\d{1,2}|[一二三四五六七八九十]{1,3})\s*月\s*"
-                  r"(\d{1,2}|[一二三四五六七八九十]{1,3})\s*[日号號]")
-_ERA = re.compile(r"(令和|平成|昭和)\s*(\d{1,2}|元)\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日")
+_CJK = re.compile(r"(\d{4}|[〇○零一二三四五六七八九]{4})\s{0,3}年\s{0,3}(\d{1,2}|[一二三四五六七八九十]{1,3})\s{0,3}月\s{0,3}"
+                  r"(\d{1,2}|[一二三四五六七八九十]{1,3})\s{0,3}[日号號]")
+_ERA = re.compile(r"(令和|平成|昭和)\s{0,3}(\d{1,2}|元)\s{0,3}年\s{0,3}(\d{1,2})\s{0,3}月\s{0,3}(\d{1,2})\s{0,3}日")
 ERA_START = {"令和": 2018, "平成": 1988, "昭和": 1925}
 
 # Words before a date that make it the letter's date (the end of the text before it, case folded)
@@ -87,7 +91,10 @@ _OTHER = re.compile(
     r"jusqu['’]au|avant\s+le|au\s+plus\s+tard|hasta(?:\s+el)?|antes\s+del?|entro\s+il|fino\s+al|non\s+oltre\s+il|"
     r"frist|deadline|stichtag|zum)\b[^\n\d]{0,25}$|(?:生年月日|出生日期|出生|有効期限|有效期|期限|截止|至|まで|から)\s*[:：]?\s*$", re.I)
 # Between two dates of a period: "12.03.2025 - 11.04.2025", "vom 1. bis 31. März", "du … au …"
-_RANGE = re.compile(r"^\s*(?:-|–|—|~|～|至|bis(?:\s+zum)?|to|until|till|au|al|hasta(?:\s+el)?|fino\s+al|a|à|から)\s*$", re.I)
+_RANGE = re.compile(r"^\s*+(?:-|–|—|~|～|至|bis(?:\s+zum)?|to|until|till|au|al|hasta(?:\s+el)?|fino\s+al|a|à|から)\s*+$", re.I)
+_GAP = 40  # characters between two dates that can still be a period's "bis", "-", "to" …
+_NEAR = 200  # characters of a line around a date that are looked at (a long line costs no more than a short one)
+MAX_DATES = 5000  # dates taken from one text (a statement with thousands of bookings: the first ones are enough)
 
 
 @dataclass
@@ -161,33 +168,51 @@ def find(text: str, order: str = "DMY", sure: bool = False, today: date | None =
     month could be swapped is `ambiguous`."""
     today = today or date.today()
     t = unicodedata.normalize("NFKC", (text or "")[:limit])
+    out = _scan(t, order, sure, today)
+    _classify(t, out, today)
+    return out
+
+
+def _scan(t: str, order: str, sure: bool, today: date) -> list[Found]:
+    """The dates of a (normalised) text without their kind, in the order they occur; at most MAX_DATES. Where two
+    readings overlap the first pattern wins (eras, 年月日, month names, then numbers)."""
     out: list[Found] = []
-    taken: list[tuple[int, int]] = []
+    starts: list[int] = []  # the spans taken so far, sorted; they never overlap, so their ends are sorted too
+    ends: list[int] = []
 
     def add(f: Found | None) -> None:
-        if f is None or any(f.start < e and s < f.end for s, e in taken):
+        if f is None:
             return
-        taken.append((f.start, f.end))
+        i = bisect.bisect_left(starts, f.end)  # of the spans that start before f ends only the last can reach into f
+        if i and ends[i - 1] > f.start:
+            return
+        starts.insert(i, f.start)
+        ends.insert(i, f.end)
         out.append(f)
 
-    for m in _ERA.finditer(t):
+    def matches(rx: re.Pattern):
+        for m in rx.finditer(t):
+            if len(out) >= MAX_DATES:
+                return
+            yield m
+
+    for m in matches(_ERA):
         n = 1 if m.group(2) == "元" else int(m.group(2))
         v = _make(ERA_START[m.group(1)] + n, int(m.group(3)), int(m.group(4)))
         add(Found(v, m.start(), m.end(), m.group(0)) if v else None)
-    for m in _CJK.finditer(t):
+    for m in matches(_CJK):
         v = _make(_han_number(m.group(1)), _han_number(m.group(2)), _han_number(m.group(3)))
         add(Found(v, m.start(), m.end(), m.group(0)) if v else None)
-    for m in _DAY_MONTH.finditer(t):
+    for m in matches(_DAY_MONTH):
         y = m.group(3) or m.group(5)
         v = _make(_year(y, today), MONTHS[m.group(2).lower()], int(m.group(1)))
         add(Found(v, m.start(), m.end(), m.group(0)) if v else None)
-    for m in _MONTH_DAY.finditer(t):
+    for m in matches(_MONTH_DAY):
         v = _make(int(m.group(3)), MONTHS[m.group(1).lower()], int(m.group(2)))
         add(Found(v, m.start(), m.end(), m.group(0)) if v else None)
-    for m in _NUMERIC.finditer(t):
+    for m in matches(_NUMERIC):
         add(_numeric(m, order, sure, today))
     out.sort(key=lambda f: f.start)
-    _classify(t, out, today)
     return out
 
 
@@ -200,26 +225,41 @@ def _place(prefix: str) -> bool:
     return len(words) <= 4 and words[0][:1].isupper()
 
 
+_CONTENT = re.compile(r"[^ \t,]")  # the first thing on a line that is not blank (the line's own newline at the latest)
+_LETTERS = re.compile(r"[^\W\d_]{3}")
+
+
 def _classify(t: str, found: list[Found], today: date) -> None:
-    """Set `kind` and `score` of every date from the words before it, its place in the text and its neighbours."""
+    """Set `kind` and `score` of every date from the words before it, its place in the text and its neighbours. Every
+    look is bounded (_NEAR, _GAP, 80 characters before), so a long line full of dates costs no more than short ones."""
     lines_before = 0
     pos = 0
+    line_start = 0
+    lead: dict[int, int] = {}  # line start -> where its first non-blank character is
     for i, f in enumerate(found):
+        nl = t.rfind("\n", pos, f.start)
+        if nl >= 0:
+            line_start = nl + 1
         lines_before += t.count("\n", pos, f.start)
         pos = f.start
-        line_start = t.rfind("\n", 0, f.start) + 1
         prev_end = found[i - 1].end if i and found[i - 1].end > line_start else line_start
         before = t[max(prev_end, f.start - 80):f.start]
-        line_end = t.find("\n", f.end)
-        after = t[f.end:line_end if line_end >= 0 else len(t)]
-        alone = not t[line_start:f.start].strip(" \t,") and not re.search(r"[^\W\d_]{3}", after)
+        line_end = t.find("\n", f.end, f.end + _NEAR)
+        after = t[f.end:line_end if line_end >= 0 else f.end + _NEAR]
+        if line_start not in lead:
+            c = _CONTENT.search(t, line_start)
+            lead[line_start] = c.start() if c else len(t)
+        alone = lead[line_start] >= f.start and not _LETTERS.search(after)
         if not re.search(r"[^\W\d_]", before) and line_start > 0:  # a label in the line above ("Datum\n12.03.2025")
-            above = t[t.rfind("\n", 0, line_start - 1) + 1:line_start - 1]
-            if len(above.strip()) <= 40 and not re.search(r"\d", above):
-                before = above.strip() + " "
+            lo = max(0, line_start - 1 - _NEAR)
+            up = t.rfind("\n", lo, line_start - 1)
+            if up >= 0 or lo == 0:
+                above = t[up + 1:line_start - 1]
+                if len(above.strip()) <= 40 and not re.search(r"\d", above):
+                    before = above.strip() + " "
         low = before.lower()
-        in_range = bool(i and _RANGE.match(t[found[i - 1].end:f.start])) or \
-            bool(i + 1 < len(found) and _RANGE.match(t[f.end:found[i + 1].start]))
+        in_range = bool(i and f.start - found[i - 1].end <= _GAP and _RANGE.match(t[found[i - 1].end:f.start])) or \
+            bool(i + 1 < len(found) and found[i + 1].start - f.end <= _GAP and _RANGE.match(t[f.end:found[i + 1].start]))
         score = 0.0
         if lines_before < 15 or f.start < 800:
             score += 2  # the header block
@@ -231,7 +271,7 @@ def _classify(t: str, found: list[Found], today: date) -> None:
             f.kind, score = "due", score - 10
         elif _OTHER.search(low):
             f.kind, score = "other", score - 10
-        elif _LETTER.search(low) or _place(t[line_start:f.start]):
+        elif _LETTER.search(low) or (f.start - line_start <= _NEAR and _place(t[line_start:f.start])):
             f.kind, score = "letter", score + 6
         if f.value > today + timedelta(days=DOC_FUTURE_DAYS):
             score -= 20  # never the date of a letter
@@ -266,4 +306,5 @@ def occurs(text: str, value: str | date) -> bool:
         v = value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
     except ValueError:
         return False
-    return any(v == f.value or v in f.alternatives for f in find(text, limit=len(text or "")))
+    t = unicodedata.normalize("NFKC", text or "")
+    return any(v == f.value or v in f.alternatives for f in _scan(t, "DMY", False, date.today()))
