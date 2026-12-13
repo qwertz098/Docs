@@ -262,20 +262,35 @@ def _head_lines(text: str, limit: int = 5) -> tuple[list[str], int]:
     return out, end
 
 
+# `#mail` is no tag but an instruction (owner 2026-12-13: „nur der Mail-Tag, der ist natürlich so“): keep the mail itself
+# as a document too, also where a mailbox stores only attachments. Exactly this word (any case), no typos, no
+# translations; it never becomes or matches a tag.
+MAIL_MARKER = "mail"
+
+
 def markers(subject: str, text: str) -> dict:
-    """@names and #tags from the subject and the beginning of the body; both come back without the markers."""
+    """@names and #tags from the subject and the beginning of the body; all come back without the markers. `mail`:
+    the control marker #mail was there (it is not among the tags)."""
     head, end = _head_lines(text)
     names, tags = [], []
     for part in [subject or "", *head]:
         names += [x.rstrip(".-") for x in _AT.findall(part)]
         tags += [x.rstrip("-/") for x in _HASH.findall(part)]
+    keep = any(t.lower() == MAIL_MARKER for t in tags)
+    tags = [t for t in tags if t.lower() != MAIL_MARKER]
 
     def strip(t: str) -> str:
         return re.sub(r"[ \t]{2,}", " ", _HASH.sub("", _AT.sub("", t))).strip()
+    found = bool(names or tags or keep)
     lines = (text or "").splitlines()
-    body = "\n".join([strip(x) for x in lines[:end]] + lines[end:]).strip() if (names or tags) else (text or "")
+    body = "\n".join([strip(x) for x in lines[:end]] + lines[end:]).strip() if found else (text or "")
     return {"names": list(dict.fromkeys(n for n in names if n)), "tags": list(dict.fromkeys(t for t in tags if t)),
-            "subject": strip(subject or "") if (names or tags) else (subject or ""), "text": body}
+            "subject": strip(subject or "") if found else (subject or ""), "text": body, "mail": keep}
+
+
+def drop_mail_marker(subject: str) -> str:
+    """The subject without #mail (only that marker), for a mail whose other markers decided nothing."""
+    return re.sub(r"[ \t]{2,}", " ", _HASH.sub(lambda x: "" if x.group(1).rstrip("-/").lower() == MAIL_MARKER else x.group(0), subject or "")).strip()
 
 
 def resolve_target(session, names: list[str]) -> tuple[Any, str | None]:
@@ -336,8 +351,8 @@ def plan(session, cfg: dict, msg, sender: str, local: str | None) -> dict:
     """Where a mail goes. Precedence: an explicit @marker (from someone's own address, only into a space that person
     may write) > the person in the address > the shared-inbox address. Result keys: `how` (marker | address | shared |
     refuse | none), `space_id`, `route` (True: the letter decides, "hold": shared inbox without auto-assignment),
-    `recipient`, `tags`/`unknown`/`corrected`, `user_id`, `why`, `refused` (why an @name decided nothing), plus the
-    cleaned `subject` and `text`. An unclear or forbidden @name never sends a mail to the shared inbox unless it was
+    `recipient`, `tags`/`unknown`/`corrected`, `user_id`, `why`, `refused` (why an @name decided nothing), `keep_mail`
+    (#mail from a known forwarder: keep the mail itself too), plus the cleaned `subject` and `text`. An unclear or forbidden @name never sends a mail to the shared inbox unless it was
     addressed there: the person in the address keeps it, with a note."""
     from .auth import writable
     from . import routing
@@ -347,7 +362,8 @@ def plan(session, cfg: dict, msg, sender: str, local: str | None) -> dict:
     names, mtags = (mk["names"], mk["tags"]) if forwarder is not None else ([], [])
     out: dict[str, Any] = {"how": "none", "space_id": None, "route": False, "recipient": None, "tags": [], "unknown": [], "corrected": {},
            "user_id": forwarder.id if forwarder else None, "why": None, "subject": mk["subject"] if forwarder else subject,
-           "text": mk["text"] if forwarder else mail_text(msg), "markers": names}
+           "text": mk["text"] if forwarder else mail_text(msg), "markers": names,
+           "keep_mail": bool(mk["mail"] and forwarder is not None)}  # #mail: same sender rule as the other markers
     if mtags:
         out.update(tag_words(session, mtags))
     if names and forwarder is not None:  # names are only read from a known forwarder
@@ -437,7 +453,8 @@ def note_mail(docs: list, msg, dropped: list[str], with_text: bool, text: str | 
 
 def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope_to: list[str] | None = None) -> dict:
     """One message from the own receiver: decide where it goes (markers, address, shared inbox, see `plan`), check the
-    sender, store attachments (or the mail)."""
+    sender, store the attachments (without any, the mail; with #mail, both; an original forwarded as an attachment as
+    the mail, mailparts.py), linked as one group."""
     from .filing import add_document
     from .auditlog import audit
     if len(raw) > MAX_MESSAGE:
@@ -459,29 +476,34 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
             raise CommandError("The @name in the mail is unclear or not allowed for this sender.", 403, code="marker_refused")
         raise CommandError("No person found in the address.", 403, code="no_person")
     subject = (route["subject"] or "(ohne Betreff)").strip()[:250]
-    made, dropped = [], []
+    from . import mailparts
     kw = {"space_id": route["space_id"], "route": route["route"], "recipient": route["recipient"]}
-    for i, att in enumerate(msg.iter_attachments(), 1):
-        payload = att.get_payload(decode=True)
-        data = payload if isinstance(payload, bytes) else b""
-        if not data:
-            continue
-        name = att.get_filename() or f"anhang{i}"
+    dropped: list[str] = []
+    # the attachments; the mail itself too with #mail, or an original mail forwarded as an attachment in its place
+    delivery = mailparts.split(msg, raw, subject, keep=route["keep_mail"], label="anhang")
+    dropped += delivery.dropped
+
+    def add(f: mailparts.File, title: str | None):
         try:
-            made.append(add_document(ctx.session, data, name, att.get_content_type(), "inbox", source="mail", **kw))
+            return add_document(ctx.session, f.data, f.name, f.content_type, "inbox", source="mail", title=title, **kw)
         except CommandError as exc:
             if exc.status != 409:  # duplicates are no loss; refused and quarantined files are named on the documents
-                dropped.append(f"{name}: {exc}")
-    stored_mail = not made
-    if not made:
-        made.append(add_document(ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", "inbox", source="mail", title=subject, **kw))
+                dropped.append(f"{f.name}: {exc}")
+            return None
+    mailparts.store(delivery, add)
+    if not delivery.docs:  # nothing else came in: the mail itself (a duplicate of a stored mail is refused, as before)
+        delivery.groups.insert(0, mailparts.Group(subject=subject, docs=[(add_document(
+            ctx.session, raw, f"{subject[:80]}.eml", "message/rfc822", "inbox", source="mail", title=subject, **kw), "mail")]))
+    made = [d for d, _, _ in delivery.docs]
+    stored_mail = any(part == "mail" and not g.original for _, part, g in delivery.docs)
     note_mail(made, msg, dropped, with_text=not stored_mail, text=route["text"])
     for d in made:
         if (why := marker_note(route, note_lang(ctx.session, d.space_id, route.get("user_id")))) is not None:
             d.note = "\n\n".join(x for x in [d.note, why] if x)
-    for d in made:
-        d.fields = {**(d.fields or {}), "mail_from": parseaddr(sender)[1], "mail_subject": subject, "mail_to": locals_[0]}
+    for d, part, g in delivery.docs:
+        d.fields = {**(d.fields or {}), **mailparts.fields(g, part, parseaddr(sender)[1], subject), "mail_to": locals_[0]}
         apply(ctx.session, d, {**route, "space_id": None})
+    mailparts.link(ctx.session, delivery)
     audit(ctx.session, "inbox", "inbox_receive", None, {"to": locals_[0], "how": route["how"], "documents": [d.id for d in made],
                                                          "tags": route["tags"], "unknown": route["unknown"], "dropped": len(dropped)})
     return {"documents": [d.id for d in made], "how": route["how"], "user": route.get("user"), "space": route.get("space"),

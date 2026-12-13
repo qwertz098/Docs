@@ -31,7 +31,19 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   shared-inbox address (`eingang@`, `inbox@`) where the letter decides the recipient. Forwarding markers `@name` and
   `#tag` in the subject or the first lines (only from a confirmed own address, `@name` only into a space that person
   may write; unclear or not allowed decides nothing – the person in the address keeps the mail with a note in the
-  reader's language), also in IMAP and Outlook mailboxes.
+  reader's language), also in IMAP and Outlook mailboxes. The marker `#mail` (same sender rule, removed from title and
+  note, never a tag) keeps the mail itself as a document besides its attachments. Mailboxes keep only the attachments
+  by default (new mailboxes; existing ones keep their setting; saving without the field leaves it unchanged), the mail
+  text as their note; a mail without attachments is kept when it was addressed to Docs (mail-in address, `@name`) or
+  says `#mail`. The mail and its attachments are linked as one group (`mail_group` in `document.get`: the mail, the
+  other attachments, only those the reader may read, the rest counted; "mail not kept"), with "With mail and
+  attachments" in the document list's selection. A mail forwarded as an attachment (message/rfc822 part, `.eml` or
+  `.msg` file) is kept as the original with its own sender, date and headers instead of the forwarding mail, its own
+  attachments extracted one level deep (an Outlook file's in the sandbox), the forwarder's markers applied to all; an
+  attached message part used to be dropped. A file starting with the compound-file signature is recognised as such
+  before the loose PDF search (a small PDF in an Outlook message no longer makes it a PDF).
+  In a plain IMAP or Outlook mailbox `#tag` from a confirmed own address now counts without a deciding `@name` (the
+  mail stays in the mailbox's space; known tags set, other words only suggested).
 - **Folders:** scanner shares and WebDAV folders; refused files remembered and moved to `Docs-abgelehnt`.
 - **Microsoft 365:** OneDrive (personal, work or school) and SharePoint libraries as folder sources (administrators),
   and Outlook mail for every person, over Microsoft Graph with the owner's own app registration (client id and tenant,

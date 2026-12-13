@@ -151,6 +151,18 @@ def einvoice(data: bytes, filename: str) -> dict:
     return _call("einvoice", data, filename, "")
 
 
+def msg_parts(data: bytes, limit: int) -> dict:
+    """The attachments of an Outlook message (mailtext.msg_parts), in the sandbox when one is set up. ValueError: no
+    Outlook message, or the sandbox could not read it."""
+    from . import mailtext
+    if not enabled():
+        return mailtext.msg_parts(data, limit)
+    try:
+        return _call("msg_parts", data, "", "application/vnd.ms-outlook", opt=str(limit))
+    except SandboxUnavailable as exc:
+        raise ValueError(f"sandbox: {exc}") from exc
+
+
 class WrongPassword(Exception):
     pass
 

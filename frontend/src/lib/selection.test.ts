@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NONE, batchTarget, isSelected, offerMatches, selectMatches, selectShown, selectedCount, toggle } from './selection'
+import { NONE, addShown, batchTarget, isSelected, offerMatches, selectMatches, selectShown, selectedCount, toggle } from './selection'
 
 const order = ['a', 'b', 'c', 'd', 'e']
 
@@ -48,5 +48,11 @@ describe('all matches', () => {
     const filter = { q: '', tags: [], status: 'inbox', trash: false, correspondent: undefined, limit: 60, offset: 60, mode: 'hybrid' }
     expect(batchTarget(selectMatches(selectShown(order)), filter)).toEqual({ filter: { status: 'inbox', trash: false, mode: 'hybrid' } })
     expect(batchTarget(toggle(NONE, order, 'b'), filter)).toEqual({ ids: ['b'] })
+  })
+  it('adds the mails and attachments of ticked documents in the list order, only shown ones', () => {
+    const s = toggle(NONE, order, 'd')
+    expect(addShown(s, order, ['b', 'zzz', 'd']).ids).toEqual(['b', 'd'])
+    const all = selectMatches(s)
+    expect(addShown(all, order, ['a'])).toBe(all)
   })
 })

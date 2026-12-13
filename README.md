@@ -44,7 +44,11 @@ mail** (Microsoft 365, with your own app registration), **Share on Android** (ev
 kept on the phone until it is sent, also from the intake app), a shortcut you build once on the iPhone, "Open with ›
 Docs" on the PC, the **desktop app** (watched folder, Send to, scanner), a personal **intake link** for scanning from
 anywhere, and imports from Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for
-that person or entity (only from your own confirmed address, only where you may write).
+that person or entity (only from your own confirmed address, only where you may write). Mailboxes keep the attachments
+(the mail text as their note); the mail itself too when the mailbox is set to (*Keep every mail itself*, off for new
+mailboxes) or the mail says `#mail`. A mail and its attachments link to each other; a mail **forwarded as an
+attachment** (Outlook, Thunderbird) is kept as the original with its own sender, date and headers, its attachments as
+documents of their own.
 
 **Read without extra services** – text comes from PDFs (text layer, else text recognition), pictures, **mails**
 (`.eml`, Outlook `.msg`: From, To, Cc, Date, Subject and the attachments' names become fields, the body becomes
@@ -1193,7 +1197,8 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `m365_mail.py` | Outlook mail over Microsoft Graph (categories as tags) |
 | `webdav.py` | a small WebDAV client |
 | `mail.py` | IMAP mailboxes |
-| `inbox.py` | mail-in addresses, own and allowed senders, `@name`/`#tag` markers |
+| `inbox.py` | mail-in addresses, own and allowed senders, `@name`/`#tag`/`#mail` markers |
+| `mailparts.py` | one mail as documents: the mail and its attachments as one linked group, an original forwarded as an attachment |
 | `mx_server.py` | the own mail receiver (profile `mx`) |
 | `intake_server.py` | the intake port (profile `intake`) |
 | `routing.py` | shared inbox of a central scanner and personal drop folders |

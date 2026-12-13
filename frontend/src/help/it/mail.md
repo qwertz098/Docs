@@ -65,11 +65,21 @@ Quando inoltri una mail da uno dei **tuoi indirizzi propri**, scrivi `@nome` e `
 - Oggetto `Fwd: Stromrechnung @kristian #steuer` – va nello spazio di Kristian con l'etichetta *Steuer*.
 - `@haushalt` – nell'entità Casa; `#auto #versicherung` – due etichette.
 
-`@nome` è un nome utente, un nome o un'entità (i piccoli errori di battitura sono perdonati) e vale solo per uno spazio in cui puoi **scrivere** (il tuo, un'entità in cui scrivi o uno spazio personale che qualcuno ha aperto a te o al tuo gruppo). Poco chiaro, sconosciuto o non consentito: il `@nome` non decide nulla – la mail va alla persona dell'indirizzo, con una nota sul documento; solo una mail inviata all'indirizzo della posta comune aspetta lì. Non arriva mai alla persona sbagliata. I segni di altri mittenti vengono ignorati. Docs toglie i segni dal titolo e dalla nota. Funzionano a ogni indirizzo, anche in una semplice casella letta via IMAP (lì un `@nome` rifiutato lascia la mail nello spazio della casella).
+`@nome` è un nome utente, un nome o un'entità (i piccoli errori di battitura sono perdonati) e vale solo per uno spazio in cui puoi **scrivere** (il tuo, un'entità in cui scrivi o uno spazio personale che qualcuno ha aperto a te o al tuo gruppo). Poco chiaro, sconosciuto o non consentito: il `@nome` non decide nulla – la mail va alla persona dell'indirizzo, con una nota sul documento; solo una mail inviata all'indirizzo della posta comune aspetta lì. Non arriva mai alla persona sbagliata. I segni di altri mittenti vengono ignorati. Docs toglie i segni dal titolo e dalla nota. Funzionano a ogni indirizzo, anche in una semplice casella letta via IMAP o da Outlook (lì `#etichetta` da sola etichetta la mail nello spazio della casella, e un `@nome` rifiutato la lascia lì).
 
 - **GMX / WEB.DE:** *Weiterleiten*, aggiungi `@nome #etichetta` alla fine dell'oggetto e invia al tuo indirizzo Docs.
 - **Gmail:** *Inoltra*, scrivi `@nome #etichetta` nella prima riga sopra «---------- Forwarded message ---------».
 - **Outlook / Apple Mail / Thunderbird:** allo stesso modo – nell'oggetto o nella prima riga.
+
+## Conservare la mail stessa (#mail)
+
+Una casella di posta conserva per impostazione predefinita solo gli **allegati**; il testo della mail diventa una nota su di essi. Con *Conserva anche ogni mail* in [Impostazioni › Fonti](/settings/sources) ogni mail viene conservata anche come documento. Le caselle configurate prima mantengono la loro impostazione.
+
+- **`#mail`** nell’oggetto o nelle prime righe – da uno dei tuoi indirizzi, come `@nome` e `#etichetta` – conserva anche questa mail come documento, al tuo indirizzo Docs e in una casella. Docs rimuove il marcatore; non diventa mai un’etichetta, anche se esiste un’etichetta *mail* (quella si mette a mano o nell’indirizzo).
+- **Senza allegati:** al tuo indirizzo Docs la mail stessa viene conservata. In una casella solo se era indirizzata a Docs (un indirizzo di invio mail o un `@nome`) o porta `#mail`; altrimenti non se ne salva nulla.
+- **Mail e allegati vanno insieme:** un allegato mostra *Dalla mail* con un link alla mail (o *la mail stessa non è stata conservata*), la mail mostra i suoi allegati. Nell’elenco dei documenti **Con mail e allegati** li seleziona insieme ai documenti spuntati.
+- **Inoltra come allegato** (Outlook: *Altro › Inoltra come allegato*, Ctrl+Alt+F; Thunderbird: *Messaggio › Inoltra come › Allegato*): Docs conserva la **mail originale** con il suo mittente, la data e le intestazioni al posto del tuo inoltro, e i suoi allegati come documenti propri. I tuoi `@nome`, `#etichetta` e `#mail` nell’inoltro continuano a valere.
+- **Trascinare e rilasciare:** una mail salvata come `.eml` o `.msg` (trascinala da Thunderbird o Outlook sul desktop, o *Salva con nome*) si può caricare o mettere nella cartella controllata dell’app desktop come ogni file; Docs la mostra come mail, i suoi allegati restano al suo interno.
 
 ## Indirizzo personale segreto
 

@@ -13,7 +13,7 @@ import { SendMailDialog } from '../components/SendMail'
 import type { BatchKind } from '../lib/batch'
 import { DocTile } from '../components/DocTile'
 import { MergeDialog } from '../components/Pages'
-import { NONE, batchTarget, isSelected, keepShown, offerMatches, selectMatches, selectShown, selectedCount, toggle, type Selection } from '../lib/selection'
+import { NONE, addShown, batchTarget, isSelected, keepShown, offerMatches, selectMatches, selectShown, selectedCount, toggle, type Selection } from '../lib/selection'
 import { TargetSpacePicker } from '../components/SpacePicker'
 import { useMe } from '../lib/session'
 import { Dialog, promptDialog } from '../components/Dialog'
@@ -158,6 +158,16 @@ export function DocumentsPage() {
   const setSel = (next: Selection | ((x: Selection) => Selection)) => setPicks(p => ({ key, sel: typeof next === 'function' ? next(p.key === key ? p.sel : NONE) : next }))
   const order = useMemo(() => res?.items.map(d => d.id) ?? [], [res])
   const picked = selectedCount(sel, res?.total ?? 0)
+  /** Tick the mails and attachments that came with the ticked documents (document.get `mail_group`; only shown ones). */
+  const withMail = async () => {
+    try {
+      const groups = (await Promise.all(sel.ids.map(id => api.get(id)))).map(d => d.mail_group).filter(g => !!g)
+      const more = groups.flatMap(g => [...(g.mail ? [g.mail.id] : []), ...g.attachments.map(x => x.id)])
+      const next = addShown(sel, order, more)
+      if (next.ids.length === sel.ids.length) toast(t('btWithMailNone'))
+      setSel(next)
+    } catch (e) { toastError(e) }
+  }
   useEffect(() => {
     if (!picked) return
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) setPicks(p => ({ ...p, sel: NONE })) }
@@ -251,7 +261,8 @@ export function DocumentsPage() {
           <BatchBar count={picked} total={res.total} allSelected={sel.all} offerAll={offerMatches(sel, order, res.total)} onShown={() => setSel(selectShown(order))}
             onAll={() => setSel(selectMatches(sel))} onClear={() => setSel(NONE)} onAction={setBatch}
             onMerge={!sel.all && !trash && sel.ids.length >= 2 && sel.ids.length <= 50 ? () => setMerging(true) : undefined}
-            onMail={!trash && (sel.all ? res.total <= order.length : true) && picked <= MAIL_MAX ? () => setMail(sel.all ? [...order] : [...sel.ids]) : null} />
+            onMail={!trash && (sel.all ? res.total <= order.length : true) && picked <= MAIL_MAX ? () => setMail(sel.all ? [...order] : [...sel.ids]) : null}
+            onWithMail={!sel.all && !trash && sel.ids.length <= 50 ? () => void withMail() : undefined} />
         )}
       </div>
       {mail && <SendMailDialog ids={mail} onClose={() => setMail(null)} />}

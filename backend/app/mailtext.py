@@ -416,6 +416,33 @@ def read_msg(data: bytes) -> dict:
     return _view(subject, sender, to, cc, when, body[:MAX_BODY], kind, attachments, notes, "msg")
 
 
+def msg_parts(data: bytes, limit: int) -> dict:
+    """The attachments of an Outlook message as files, for a mail forwarded as an attachment (mailparts.py): {subject,
+    sender, attachments: [{name, content_type, data (base64)}], dropped: [why]}. Attached messages inside it are not
+    taken apart (one level); larger than `limit` bytes are named in `dropped`. ValueError: no Outlook message."""
+    import base64
+    f = cfb.CompoundFile(data)
+    if not any(p.startswith("__substg1.0_") for p in f.paths):
+        raise ValueError("not an Outlook message")
+    view = read_msg(data)["mail"]
+    out: list[dict] = []
+    dropped: list[str] = []
+    for storage in f.storages(""):
+        if not storage.startswith("__attach_version1.0_") or len(out) >= MAX_ATTACHMENTS:
+            continue
+        a = _Msg(f, storage)
+        name = (a.string(PR_ATTACH_LONG_FILENAME) or a.string(PR_ATTACH_FILENAME) or a.string(PR_DISPLAY_NAME) or f"attachment{len(out) + 1}")[:255]
+        path = f"{storage}__substg1.0_{PR_ATTACH_DATA:04X}{PT_BINARY:04X}"
+        if not f.exists(path):  # an attached message (a storage, not a stream) or a link: listed in the mail view only
+            continue
+        if f.size(path) > limit:
+            dropped.append(f"{name}: larger than {limit // 2**20} MB")
+            continue
+        out.append({"name": name, "content_type": a.string(PR_ATTACH_MIME) or "application/octet-stream",
+                    "data": base64.b64encode(f.read(path)).decode()})
+    return {"subject": view.get("subject") or "", "sender": view.get("sender") or "", "attachments": out, "dropped": dropped}
+
+
 def is_msg(data: bytes) -> bool:
     return data[:8] == cfb.SIGNATURE
 

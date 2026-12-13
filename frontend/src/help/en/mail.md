@@ -65,11 +65,21 @@ When you forward a mail from one of **your own addresses**, write `@name` and `#
 - Subject `Fwd: Stromrechnung @kristian #steuer` – goes to Kristian's space with the tag *Steuer*.
 - `@haushalt` – into the household entity; `#auto #versicherung` – two tags.
 
-`@name` is a login, a name or an entity (small typos are forgiven) and works only for a space you may **write** to (your own, an entity you write in, or a personal space someone opened to you or your group). Unclear, unknown or not allowed: the `@name` decides nothing – the mail goes to the person in the address, with a note on the document; only a mail sent to the shared-inbox address waits in the shared inbox. It never lands with the wrong person. Markers from other senders are ignored. Docs removes the markers from the title and the note. They work at every address, also in a plain mailbox fetched over IMAP (there a refused `@name` keeps the mail in the mailbox's space).
+`@name` is a login, a name or an entity (small typos are forgiven) and works only for a space you may **write** to (your own, an entity you write in, or a personal space someone opened to you or your group). Unclear, unknown or not allowed: the `@name` decides nothing – the mail goes to the person in the address, with a note on the document; only a mail sent to the shared-inbox address waits in the shared inbox. It never lands with the wrong person. Markers from other senders are ignored. Docs removes the markers from the title and the note. They work at every address, also in a plain mailbox fetched over IMAP or from Outlook (there `#tag` alone tags the mail in the mailbox's space, and a refused `@name` keeps it there).
 
 - **GMX / WEB.DE:** *Weiterleiten*, add `@name #tag` at the end of the subject, send to your Docs address.
 - **Gmail:** *Forward*, write `@name #tag` in the first line above "---------- Forwarded message ---------".
 - **Outlook / Apple Mail / Thunderbird:** the same – in the subject or the first line.
+
+## Keeping the mail itself (#mail)
+
+A mailbox keeps only the **attachments** by default; the mail's text becomes a note on them. With *Keep every mail itself* under [Settings › Sources](/settings/sources) each mail is kept as a document too. Mailboxes set up earlier keep their setting.
+
+- **`#mail`** in the subject or the first lines – from one of your own addresses, like `@name` and `#tag` – keeps this one mail as a document as well, at your Docs address and in a mailbox. Docs removes the marker; it never becomes a tag, also when a tag *mail* exists (set that one by hand or in the address).
+- **Without attachments:** at your Docs address the mail itself is kept. In a mailbox it is kept when it was addressed to Docs (a mail-in address or an `@name`) or carries `#mail`; otherwise nothing of it is stored.
+- **Mail and attachments belong together:** an attachment shows *From the mail* with a link to the mail (or *the mail itself was not kept*), the mail lists its attachments. In the document list **With mail and attachments** ticks them along with the ticked documents.
+- **Forward as attachment** (Outlook: *More › Forward as attachment*, Ctrl+Alt+F; Thunderbird: *Message › Forward As › Attachment*): Docs keeps the **original mail** with its own sender, date and headers instead of your forwarding mail, and its attachments as documents of their own. Your `@name`, `#tag` and `#mail` in the forwarding mail still count.
+- **Drag and drop:** a mail saved as `.eml` or `.msg` (drag it from Thunderbird or Outlook onto the desktop, or *Save as*) can be uploaded or put into the desktop app's watched folder like any file; Docs shows it as a mail, its attachments stay inside it.
 
 ## Secret personal address
 

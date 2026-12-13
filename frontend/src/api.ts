@@ -40,6 +40,12 @@ export type DocDetail = DocSummary & {
   rotation_proposed?: Record<string, { angle: number; confidence?: number | null }>
   duplicates?: Duplicate[]
   incomplete?: Incomplete[]
+  /** Came with a mail: the mail itself and its other attachments, as far as I may open them (the rest only counted). */
+  mail_group?: MailGroup | null
+}
+export type MailGroup = {
+  subject: string; part: 'mail' | 'attachment'; mail?: { id: string; title: string } | null; mail_kept: boolean
+  attachments: { id: string; title: string }[]; hidden: number
 }
 export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into'
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }

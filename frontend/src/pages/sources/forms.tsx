@@ -10,7 +10,7 @@ import { differs, useUnsaved } from '../../lib/unsaved'
 /** Changing the address or the user of a source needs the password again (so it never goes to a new server unasked). */
 const pwRequired = (e: unknown) => e instanceof ApiError && e.code === 'password_required'
 
-const emptyBox = { name: '', host: '', port: '', security: 'ssl', username: '', password: '', folder: 'INBOX', only_keyword: '', interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false }
+const emptyBox = { name: '', host: '', port: '', security: 'ssl', username: '', password: '', folder: 'INBOX', only_keyword: '', interval_min: 15, read_only: true, sync_tags: true, store_mail: false, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false }
 const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', password: '', recursive: true, subfolder_tags: true, tags: '', after: 'move', interval_min: 5, enabled: false, shared_inbox: false, separator_sheets: false, client_id: '', tenant: '' }
 export type M365Defaults = { client_id: string; tenant: string; cloud: string }
 export const PATH_OF: Record<string, string> = { folder: '/consume', webdav: 'https://cloud.example.org/remote.php/dav/files/me/Scans/', m365: '' }

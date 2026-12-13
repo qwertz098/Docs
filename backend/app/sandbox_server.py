@@ -99,6 +99,9 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
             return {"result": einvoice.read_result(data, filename)}
         except einvoice.EInvoiceError as exc:
             return {"error": {"code": exc.code, "detail": exc.detail}}
+    if op == "msg_parts":
+        from . import mailtext
+        return mailtext.msg_parts(data, int(opt or 0) or 50 * 1024 * 1024)
     if op == "unlock":
         from . import reading
         got = reading.unlock_pdf(data, secret)

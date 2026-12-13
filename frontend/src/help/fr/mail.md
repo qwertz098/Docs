@@ -65,11 +65,21 @@ Quand vous transférez un mail depuis une de **vos adresses personnelles**, écr
 - Objet `Fwd: Stromrechnung @kristian #steuer` – va dans l'espace de Kristian avec l'étiquette *Steuer*.
 - `@haushalt` – dans l'entité Foyer ; `#auto #versicherung` – deux étiquettes.
 
-`@nom` est un identifiant, un nom ou une entité (les petites fautes de frappe sont tolérées) et ne vaut que pour un espace où vous pouvez **écrire** (le vôtre, une entité où vous écrivez, ou un espace personnel qu'on vous a ouvert, à vous ou à votre groupe). Ambigu, inconnu ou non autorisé : le `@nom` ne décide rien – le mail va à la personne de l'adresse, avec une note sur le document ; seul un mail envoyé à l'adresse de la boîte commune y attend. Il n'arrive jamais chez la mauvaise personne. Les marques d'autres expéditeurs sont ignorées. Docs retire les marques du titre et de la note. Elles fonctionnent à toutes les adresses, y compris dans une simple boîte relevée par IMAP (là, un `@nom` refusé laisse le mail dans l'espace de la boîte).
+`@nom` est un identifiant, un nom ou une entité (les petites fautes de frappe sont tolérées) et ne vaut que pour un espace où vous pouvez **écrire** (le vôtre, une entité où vous écrivez, ou un espace personnel qu'on vous a ouvert, à vous ou à votre groupe). Ambigu, inconnu ou non autorisé : le `@nom` ne décide rien – le mail va à la personne de l'adresse, avec une note sur le document ; seul un mail envoyé à l'adresse de la boîte commune y attend. Il n'arrive jamais chez la mauvaise personne. Les marques d'autres expéditeurs sont ignorées. Docs retire les marques du titre et de la note. Elles fonctionnent à toutes les adresses, y compris dans une simple boîte relevée par IMAP ou depuis Outlook (là, `#étiquette` seule étiquette le mail dans l'espace de la boîte, et un `@nom` refusé l'y laisse).
 
 - **GMX / WEB.DE :** *Weiterleiten*, ajoutez `@nom #étiquette` à la fin de l'objet, envoyez à votre adresse Docs.
 - **Gmail :** *Transférer*, écrivez `@nom #étiquette` sur la première ligne au-dessus de « ---------- Forwarded message --------- ».
 - **Outlook / Apple Mail / Thunderbird :** pareil – dans l'objet ou la première ligne.
+
+## Conserver l’e-mail lui-même (#mail)
+
+Une boîte aux lettres ne conserve par défaut que les **pièces jointes** ; le texte de l’e-mail devient une note sur elles. Avec *Conserver chaque e-mail lui-même* sous [Paramètres › Sources](/settings/sources), chaque e-mail est aussi conservé comme document. Les boîtes configurées auparavant gardent leur réglage.
+
+- **`#mail`** dans l’objet ou les premières lignes – depuis une de vos propres adresses, comme `@nom` et `#étiquette` – conserve aussi cet e-mail comme document, à votre adresse Docs et dans une boîte aux lettres. Docs retire le marqueur ; il ne devient jamais une étiquette, même si une étiquette *mail* existe (celle-ci se pose à la main ou dans l’adresse).
+- **Sans pièce jointe :** à votre adresse Docs, l’e-mail lui-même est conservé. Dans une boîte aux lettres seulement s’il était adressé à Docs (une adresse de réception Docs ou un `@nom`) ou porte `#mail` ; sinon rien n’en est enregistré.
+- **E-mail et pièces jointes vont ensemble :** une pièce jointe affiche *De l’e-mail* avec un lien vers l’e-mail (ou *l’e-mail lui-même n’a pas été conservé*), l’e-mail affiche ses pièces jointes. Dans la liste des documents, **Avec e-mail et pièces jointes** les sélectionne avec les documents cochés.
+- **Transférer en pièce jointe** (Outlook : *Plus › Transférer en tant que pièce jointe*, Ctrl+Alt+F ; Thunderbird : *Message › Transférer en tant que › Pièce jointe*) : Docs conserve l’**e-mail d’origine** avec son propre expéditeur, sa date et ses en-têtes au lieu de votre transfert, et ses pièces jointes comme documents à part. Vos `@nom`, `#étiquette` et `#mail` dans le transfert comptent toujours.
+- **Glisser-déposer :** un e-mail enregistré en `.eml` ou `.msg` (glissez-le de Thunderbird ou Outlook sur le bureau, ou *Enregistrer sous*) peut être téléversé ou déposé dans le dossier surveillé de l’application de bureau comme tout fichier ; Docs l’affiche comme e-mail, ses pièces jointes restent dedans.
 
 ## Adresse personnelle secrète
 

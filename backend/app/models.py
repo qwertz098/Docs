@@ -208,7 +208,7 @@ class Mailbox(Base):
     interval_min: Mapped[int] = mapped_column(Integer, default=15)
     read_only: Mapped[bool] = mapped_column(Boolean, default=True)  # true: never write flags or keywords
     sync_tags: Mapped[bool] = mapped_column(Boolean, default=True)  # IMAP keywords <-> tags, \\Flagged <-> todo
-    store_mail: Mapped[bool] = mapped_column(Boolean, default=True)  # keep the mail itself (.eml) as a document, else attachments only
+    store_mail: Mapped[bool] = mapped_column(Boolean, default=False)  # keep every mail itself (.eml) as a document, else attachments only (#mail per mail)
     only_keyword: Mapped[str | None] = mapped_column(String(80))  # optional: only mails carrying this IMAP keyword (tag), e.g. "Docs"
     mark_filed: Mapped[bool] = mapped_column(Boolean, default=True)  # tag the mail on the server once it is stored in Docs
     filed_keyword: Mapped[str] = mapped_column(String(80), default="DocsFiled")
@@ -230,6 +230,17 @@ class MailRef(Base):
     uid_validity: Mapped[int | None] = mapped_column(Integer)
     message_id: Mapped[str | None] = mapped_column(String(300))
     part: Mapped[str] = mapped_column(String(10), default="mail")  # mail | attachment
+
+
+class MailPart(Base):
+    """Documents that came in with the same mail (mailboxes and the own receiver): the mail and its attachments show
+    each other (document.get `mail_group`). One group per mail; a mail forwarded as an attachment is a group of its
+    own (mailparts.py). A group without a `mail` row: the mail itself was not kept, only its attachments."""
+    __tablename__ = "mail_part"
+    document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
+    group_id: Mapped[str] = mapped_column(String(36), index=True)
+    part: Mapped[str] = mapped_column(String(10), default="attachment")  # mail | attachment
+    subject: Mapped[str] = mapped_column(String(300), default="")
 
 
 class Chunk(Base):

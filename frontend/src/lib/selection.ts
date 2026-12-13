@@ -48,6 +48,14 @@ export function batchTarget(sel: Selection, filter: Record<string, unknown>): { 
   return { filter: f }
 }
 
+/** Add documents to a manual selection (the mails and attachments of the ticked ones): those shown join in the list's
+ * order; the others are left out (a selection holds what the list shows). */
+export function addShown(sel: Selection, order: string[], more: string[]): Selection {
+  if (sel.all) return sel
+  const have = new Set([...sel.ids, ...more.filter(id => order.includes(id))])
+  return { ...sel, ids: [...inOrder(order, have), ...sel.ids.filter(x => !order.includes(x))] }
+}
+
 /** Ids that are gone from the list (filtered away, deleted) are dropped from the selection. */
 export const keepShown = (sel: Selection, docs: DocSummary[]): Selection =>
   sel.all ? sel : { ...sel, ids: sel.ids.filter(id => docs.some(d => d.id === id)) }

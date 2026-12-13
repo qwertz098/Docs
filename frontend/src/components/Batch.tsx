@@ -178,12 +178,14 @@ function BatchSteps({ title, params, action, preview, run, names, hint, danger, 
 export const MAIL_MAX = 50
 
 /** The bar under a selection: how many, "select all N matches", and the actions. */
-export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, onClear, onAction, onMerge, onMail }: {
+export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, onClear, onAction, onMerge, onMail, onWithMail }: {
   count: number; offerAll: boolean; total: number; allSelected: boolean; onShown: () => void; onAll: () => void; onClear: () => void; onAction: (k: BatchKind) => void
   /** Merge the ticked documents into a new one (only for a few ticked ones, not "all matches"). */
   onMerge?: () => void
   /** "Send by mail" for the selection (null: too many for one mail, at most MAIL_MAX). */
   onMail?: (() => void) | null
+  /** Tick the mails and attachments that came with the ticked documents (only for a few ticked ones). */
+  onWithMail?: () => void
 }) {
   return (
     <div className="batch-bar" role="toolbar" aria-label={t('btBar')}>
@@ -191,6 +193,7 @@ export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, 
         <b aria-live="polite">{allSelected ? t('btAllSelected', total) : t('btSelected', count)}</b>
         {offerAll && <button type="button" className="btn sm ghost" onClick={onAll}>{t('btSelectAll', total)}</button>}
         {!offerAll && !allSelected && count < total && <button type="button" className="btn sm ghost" onClick={onShown}>{t('btSelectShown')}</button>}
+        {onWithMail && <button type="button" className="btn sm ghost" onClick={onWithMail} title={t('btWithMailHint')}>✉ {t('btWithMail')}</button>}
         <div className="grow" />
         <button type="button" className="btn sm ghost" onClick={onClear} aria-label={t('btClear')} title={`${t('btClear')} (Esc)`}>✕</button>
       </div>
