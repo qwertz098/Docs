@@ -1300,6 +1300,7 @@ NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs    # pages: turn (OSD proposal),
 NODE_PATH=$(npm root -g) node e2e/incomplete.e2e.mjs  # incomplete scans: hint on the document page and the Stack, carry over and trash, Undo, filter; desktop, Pixel 7
 NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, send by mail, "changed" trigger, no history swipe on the Stack (touch)
 NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
+NODE_PATH=$(npm root -g) node e2e/fields.e2e.mjs  # custom fields, more filters, a saved view, a batch setting a field, ASN number ranges; phone
 cd ../backend && .venv/bin/python scripts/bench_large.py --url sqlite:////tmp/bench.sqlite3 --docs 50000   # load test (README › Performance)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
