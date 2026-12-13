@@ -6,7 +6,7 @@ import hashlib
 import io
 
 import pytest
-from conftest import pdf_with_text
+from conftest import pdf_with_text, stand_in
 from test_erp_link import erp  # noqa: F401  (fixture)
 
 API = "/api/v1"
@@ -102,8 +102,8 @@ def ocr(monkeypatch):
     def recognize(png, langs=None):
         seen["ocr"].append(png)
         return "Stadtwerke Musterstadt Rechnung Nr. 4711 Gesamtbetrag 88,20 EUR zahlbar bis 15.01.2027 Kundennummer 12345"
-    monkeypatch.setattr(reading, "orientation", osd)
-    monkeypatch.setattr(reading, "recognize_image", recognize)
+    monkeypatch.setattr(reading, "orientation", stand_in(reading.orientation, osd))
+    monkeypatch.setattr(reading, "recognize_image", stand_in(reading.recognize_image, recognize))
     return seen, found
 
 

@@ -9,9 +9,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # Files are read in the test process itself, so tests can stand in for readers and engines; test_review6b reads in the
 # limited child process as Docs does by default (DOCS_READ_LIMITS=1 runs every test that way, children forked).
 os.environ.setdefault("DOCS_READ_LIMITS", "0")
+from app import sandbox_server as _sandbox_server  # noqa: E402
+
 if os.environ["DOCS_READ_LIMITS"] != "0":
-    from app import sandbox_server as _sandbox_server
     _sandbox_server.START_METHOD = "fork"
+_real_limits = _sandbox_server._limits
+
+
+def _limits_on_top(mem_mb: int, cpu_s: float) -> None:
+    """A forked child starts with the test process's address space (pytest, its threads and every library loaded so far,
+    often more than the limit itself), a child of Docs' fork server with a small one: in a forked child the memory limit
+    counts on top of what it starts with. Docs itself never forks this way (START_METHOD "forkserver")."""
+    if _sandbox_server.START_METHOD == "fork":
+        mem_mb += next(int(x.split()[1]) // 1024 for x in open("/proc/self/status") if x.startswith("VmSize:"))
+    _real_limits(mem_mb, cpu_s)
+
+
+_sandbox_server._limits = _limits_on_top
+
+
+def stand_in(real, fake):
+    """A stand-in for text recognition or orientation detection that also holds in a reader child process: there the real
+    function asks Docs (reading.ask_parent), as in operation, and Docs answers with the stand-in."""
+    def call(*a, **k):
+        from app import reading
+        return (real if reading._ask is not None else fake)(*a, **k)
+    return call
 
 
 def database_url(tmp_path) -> str:

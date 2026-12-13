@@ -521,9 +521,8 @@ def test_2_without_a_sandbox_documents_are_read_in_a_limited_child(client, monke
 
 def test_2_a_reader_that_reaches_a_limit_ends_alone_and_the_file_gets_a_note(monkeypatch):
     from app import reading, sandbox
+    # 512 MB on top of the address space the forked child starts with (conftest._limits_on_top)
     _limited(monkeypatch, "fork", DOCS_SANDBOX_MEM_MB=str(512), DOCS_SANDBOX_TIMEOUT_S="2", DOCS_SANDBOX_CPU_S="1")
-    vm = next(int(x.split()[1]) // 1024 for x in open("/proc/self/status") if x.startswith("VmSize:"))
-    monkeypatch.setenv("DOCS_SANDBOX_MEM_MB", str(vm + 512))  # the forked child starts with this process's address space
     monkeypatch.setattr(reading, "read", lambda *a, **k: bytearray(4 << 30))
     r = sandbox.read(b"x", "big.txt", "text/plain")
     assert r["text"] == "" and "memory limit" in r["notes"][0] and "within the reader's limits" in r["notes"][0]
