@@ -1249,5 +1249,6 @@
   "sepSource": "按分隔页拆分",
   "sepSourceHint": "两张 Docs 分隔页之间的页面各自成为一份文件；批量扫描件作为来源保留。",
   "via_split": "拆分",
-  "via_merge": "合并"
+  "via_merge": "合并",
+  "pgProposedShort": "第 {0} 页似乎被旋转了"
 }

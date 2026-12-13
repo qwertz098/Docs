@@ -1249,5 +1249,6 @@
   "sepSource": "An Trennblättern teilen",
   "sepSourceHint": "Die Seiten zwischen zwei Trennblättern von Docs werden je ein eigenes Dokument; der Stapelscan bleibt als Quelle.",
   "via_split": "Geteilt",
-  "via_merge": "Zusammengefügt"
+  "via_merge": "Zusammengefügt",
+  "pgProposedShort": "Seite {0} scheint gedreht"
 }

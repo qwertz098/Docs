@@ -1249,5 +1249,6 @@
   "sepSource": "Dividir en hojas separadoras",
   "sepSourceHint": "Cada serie de páginas entre dos hojas separadoras de Docs se convierte en un documento; el escaneo por lotes queda como fuente.",
   "via_split": "Dividido",
-  "via_merge": "Unido"
+  "via_merge": "Unido",
+  "pgProposedShort": "La página {0} parece girada"
 }

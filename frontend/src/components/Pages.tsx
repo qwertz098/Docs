@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, pageUrl, type DocDetail, type DocSummary } from '../api'
+import { pageCount, pagesLabel, turnOf, turnPage } from '../lib/pages'
 import { Dialog } from './Dialog'
 import { changed } from '../lib/events'
 import { fmtDate } from '../lib/docs'
@@ -11,36 +12,7 @@ import { useBusy } from '../lib/hooks'
 import { toast, toastError } from '../lib/toast'
 import { t } from '../i18n'
 
-const PAGED = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/tiff', 'image/gif', 'image/bmp']
 const MAX_TILES = 60
-
-export const mainFile = (d: DocDetail) => d.files.find(f => f.role === 'main')
-/** Pages Docs can show (and turn): PDFs and pictures. */
-export const hasPages = (d: DocDetail) => { const f = mainFile(d); return !!f && PAGED.includes(f.content_type) }
-export const pageCount = (d: DocDetail) => { const f = mainFile(d); return f?.content_type === 'application/pdf' ? Math.max(1, f.pages ?? 1) : 1 }
-export const turnOf = (d: { rotation?: Record<string, number> }, page: number) => d.rotation?.[String(page)] ?? 0
-
-/** "1–3, 5" */
-function pagesLabel(pages: number[]): string {
-  const out: string[] = []
-  for (let i = 0; i < pages.length; i++) {
-    let j = i
-    while (j + 1 < pages.length && pages[j + 1] === pages[j] + 1) j++
-    out.push(i === j ? String(pages[i]) : `${pages[i]}–${pages[j]}`)
-    i = j
-  }
-  return out.join(', ')
-}
-
-/** Turn one page with Undo in the message. */
-export async function turnPage(d: DocDetail, page: number, by: number, set: (x: DocDetail) => void) {
-  const before = turnOf(d, page), next = (before + by + 360) % 360
-  try {
-    set(await api.rotate(d.id, { pages: { [page]: next } }))
-    changed('docs')
-    toast(t('pgTurned', page), async () => { try { set(await api.rotate(d.id, { pages: { [page]: before } })); changed('docs') } catch (e) { toastError(e) } })
-  } catch (e) { toastError(e) }
-}
 
 /** The pages as tiles: turn each one left or right; mark where to split (between two pages) and split into new documents. */
 export function PagesDialog({ doc, onClose, onChange }: { doc: DocDetail; onClose: () => void; onChange: (d: DocDetail) => void }) {
@@ -112,7 +84,8 @@ export function RotateHint({ d, set, compact = false }: { d: DocDetail; set: (x:
   const prop = Object.entries(d.rotation_proposed ?? {})
   if (!prop.length || d.deleted_at) return null
   const pages = prop.map(([p]) => Number(p)).sort((a, b) => a - b)
-  const text = pages.length === 1 ? t('pgProposed', pages[0], prop[0][1].angle) : t('pgProposedMany', pagesLabel(pages))
+  // the full question where there is room; on a narrow card the short form, the buttons say the rest
+  const text = pages.length > 1 ? t('pgProposedMany', pagesLabel(pages)) : compact ? t('pgProposedShort', pages[0]) : t('pgProposed', pages[0], prop[0][1].angle)
   const decide = (proposal: 'accept' | 'dismiss') => run(async () => {
     const before = d.rotation ?? {}
     set(await api.rotate(d.id, { proposal }))

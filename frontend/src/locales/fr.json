@@ -1249,5 +1249,6 @@
   "sepSource": "Diviser aux feuilles de séparation",
   "sepSourceHint": "Chaque suite de pages entre deux feuilles de séparation de Docs devient un document ; la numérisation par lots reste leur source.",
   "via_split": "Divisé",
-  "via_merge": "Fusionné"
+  "via_merge": "Fusionné",
+  "pgProposedShort": "La page {0} semble pivotée"
 }

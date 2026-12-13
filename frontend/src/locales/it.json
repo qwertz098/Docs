@@ -1249,5 +1249,6 @@
   "sepSource": "Dividi ai fogli separatori",
   "sepSourceHint": "Ogni serie di pagine tra due fogli separatori di Docs diventa un documento; la scansione in blocco resta come fonte.",
   "via_split": "Diviso",
-  "via_merge": "Unito"
+  "via_merge": "Unito",
+  "pgProposedShort": "La pagina {0} sembra ruotata"
 }

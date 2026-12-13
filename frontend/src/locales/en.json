@@ -1249,5 +1249,6 @@
   "sepSource": "Split at separator sheets",
   "sepSourceHint": "Each run of pages between two of Docs' separator sheets becomes its own document; the batch scan stays as their source.",
   "via_split": "Split",
-  "via_merge": "Merged"
+  "via_merge": "Merged",
+  "pgProposedShort": "Page {0} seems turned"
 }

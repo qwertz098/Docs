@@ -48,7 +48,7 @@ await api.post('/api/v1/account/language', { data: { lang: 'en' } })
 const doc = async id => (await api.get(`/api/v1/documents/${id}`)).json()
 const inbox = async () => (await (await api.get('/api/v1/documents?status=inbox&limit=500')).json()).items
 async function upload(name, buffer, mimeType) {
-  const r = await api.post('/api/v1/documents/upload', { multipart: { files: { name, mimeType, buffer } } })
+  const r = await api.post('/api/v1/documents/upload', { multipart: { files: { name, mimeType, buffer } }, timeout: 180_000 })  // OCR and OSD of a scan
   assert.equal(r.status(), 200, await r.text())
   const out = await r.json()
   assert.equal(out.added.length, 1, JSON.stringify(out))
@@ -110,7 +110,7 @@ const before = sha(await original(turned))
 await desk.page.goto(`${DOCS}/`)
 const hint = desk.page.locator('.stack-card .hint-row')
 await hint.waitFor()
-assert.match(await hint.textContent(), /Page 1 seems turned – turn it by 180°/)
+assert.match(await hint.textContent(), /Page 1 seems turned/)
 await shot(desk.page, 'stack-desktop-rotation-proposed')
 await hint.getByRole('button', { name: 'Turn' }).click()
 const upright = () => { const i = document.querySelector('.stack-card .stack-page img.page'); return !!i && i.complete && i.naturalWidth > 0 && i.currentSrc.includes('r=180') }
