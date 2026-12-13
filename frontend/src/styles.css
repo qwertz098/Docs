@@ -546,6 +546,6 @@ fieldset.plain:disabled .field { opacity: .75; }
 .more-filters .field { min-width: 0; width: 100%; }
 .more-filters .mf-cond select.field[style] { width: auto; }
 .asn-range { flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
-.cf-cur { flex: 0 0 72px; width: 72px !important; min-width: 0; }
+.cf-cur, .main .row > input.field.cf-cur { flex: 0 0 72px !important; width: 72px !important; min-width: 0; }
 .more-filters label.row { flex-wrap: nowrap; align-items: center; }
 .more-filters label.row input[type=checkbox] { flex: none; min-height: 0; }

@@ -78,7 +78,7 @@ export function MoreFilters({ params, update, tags }: { params: URLSearchParams;
                   ? <select className="field grow" value={cond.value} aria-label={t('value')} onChange={e => setCond({ ...cond, value: e.target.value })}><option value="" disabled>…</option><option value="true">{t('cfYes')}</option><option value="false">{t('cfNo')}</option></select>
                   : <input className="field grow" aria-label={t('value')} type={fld.type === 'date' ? 'date' : 'text'} inputMode={fld.type === 'number' || fld.type === 'money' ? 'decimal' : undefined}
                     value={cond.value} onChange={e => setCond({ ...cond, value: e.target.value })} />)}
-              {fld.type === 'money' && needsValue && <input className="field mono" style={{ width: 60 }} maxLength={3} aria-label={t('cfCurrency')} value={cond.currency || fld.currency || ''} onChange={e => setCond({ ...cond, currency: e.target.value.toUpperCase() })} />}
+              {fld.type === 'money' && needsValue && <input className="field mono cf-cur" maxLength={3} aria-label={t('cfCurrency')} value={cond.currency || fld.currency || ''} onChange={e => setCond({ ...cond, currency: e.target.value.toUpperCase() })} />}
               <button type="button" className="btn sm" disabled={needsValue && !cond.value} onClick={addCond}>+</button>
             </div>}
           </fieldset>

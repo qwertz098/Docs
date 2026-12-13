@@ -140,7 +140,7 @@ function useParams(kind: BatchKind) {
               : fld.type === 'date' ? <input className="field" type="date" value={value} onChange={e => setValue(e.target.value)} />
                 : <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                   <input className="field grow" inputMode={fld.type === 'number' || fld.type === 'money' ? 'decimal' : undefined} value={value} onChange={e => setValue(e.target.value)} />
-                  {fld.type === 'money' && <input className="field mono" style={{ width: 64 }} maxLength={3} value={cur || fld.currency || ''} aria-label={t('cfCurrency')} onChange={e => setCur(e.target.value.toUpperCase())} />}
+                  {fld.type === 'money' && <input className="field mono cf-cur" maxLength={3} value={cur || fld.currency || ''} aria-label={t('cfCurrency')} onChange={e => setCur(e.target.value.toUpperCase())} />}
                 </span>}
         </label>}
         <span className="small muted">{t('btFieldHint')}</span>
