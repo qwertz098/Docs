@@ -7,6 +7,7 @@ the attachments (name, type, size). An HTML body becomes plain text here; nothin
 can neither run a script nor load anything from outside. Attachments are listed, not stored: a mailbox stores them as
 documents of their own (mail.py). Runs where files from outside are read (the sandbox, if set up).
 """
+import codecs
 import email
 import re
 import struct
@@ -183,6 +184,10 @@ class _Msg:
         self.fixed = self._fixed(prefix + "__properties_version1.0", 32 if not prefix else 8)
         cp = self.fixed.get(PR_INTERNET_CPID) or self.fixed.get(PR_CODEPAGE)
         self.codepage = f"cp{cp}" if isinstance(cp, int) and cp not in (1200, 65001) else ("utf-8" if cp == 65001 else "cp1252")
+        try:
+            codecs.lookup(self.codepage)
+        except LookupError:  # a code page Python has no codec for (fable review 6b, 3b: 99999 crashed the HTML body)
+            self.codepage = "cp1252"
 
     def _fixed(self, path: str, header: int) -> dict[int, object]:
         """The fixed-length properties (numbers, times) of a message, attachment or recipient."""

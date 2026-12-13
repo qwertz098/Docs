@@ -12,9 +12,7 @@ Two ways in, both reaching `receive()`:
   internal network. Only senders listed for a person are accepted; nothing is ever relayed.
 """
 import difflib
-import email
 import re
-from email import policy
 from email.utils import getaddresses, parseaddr
 from typing import Any, TypeVar
 
@@ -460,7 +458,8 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
     if len(raw) > MAX_MESSAGE:
         raise CommandError("The message is too large.", 413)
     cfg = settings_of(ctx.session)
-    msg = email.message_from_bytes(raw, policy=policy.default)
+    from . import mailparts
+    msg, problem = mailparts.parse(raw)
     locals_ = [a.rpartition("@")[0] for a in (envelope_to or []) if a.lower().endswith("@" + cfg["domain"].lower())] or addresses_for(cfg, msg)
     if not cfg["domain"] or not locals_:
         raise CommandError("Not for this inbox.", 404)
@@ -476,11 +475,10 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
             raise CommandError("The @name in the mail is unclear or not allowed for this sender.", 403, code="marker_refused")
         raise CommandError("No person found in the address.", 403, code="no_person")
     subject = (route["subject"] or "(ohne Betreff)").strip()[:250]
-    from . import mailparts
     kw = {"space_id": route["space_id"], "route": route["route"], "recipient": route["recipient"]}
     dropped: list[str] = []
     # the attachments; the mail itself too with #mail, or an original mail forwarded as an attachment in its place
-    delivery = mailparts.split(msg, raw, subject, keep=route["keep_mail"], label="anhang")
+    delivery = mailparts.split(msg, raw, subject, keep=route["keep_mail"], label="anhang", problem=problem)
     dropped += delivery.dropped
 
     def add(f: mailparts.File, title: str | None):

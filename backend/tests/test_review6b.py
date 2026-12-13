@@ -73,3 +73,116 @@ def test_1_the_bounded_rules_read_what_they_read_before():
     # a date alone on its line after a long blank run, and a period's "bis" across a short gap
     assert dates.find("x\n" + " " * 40 + "12.03.2025\n", today=today)[0].kind == "date"
     assert [f.kind for f in dates.find("Leistung 01.03.2025 bis 31.03.2025", today=today)] == ["other", "other"]
+
+
+# --- a sandbox server for the tests below ---------------------------------------------------------------------------
+
+def _sandbox(monkeypatch):
+    """A real sandbox server in a thread (its readers in forked children); returns a function that stops it."""
+    import threading
+
+    import uvicorn
+
+    from app import sandbox_server
+    from test_sandbox import _free_port
+    monkeypatch.setattr(sandbox_server, "START_METHOD", "fork")
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(sandbox_server.app, host="127.0.0.1", port=port, log_level="warning"))
+    th = threading.Thread(target=server.run, daemon=True)
+    th.start()
+    for _ in range(50):
+        if server.started:
+            break
+        time.sleep(0.1)
+    monkeypatch.setenv("DOCS_SANDBOX_URL", f"http://127.0.0.1:{port}")
+    monkeypatch.setenv("DOCS_SANDBOX_TOKEN", "t0k3n-t0k3n-t0k3n")
+
+    def stop():
+        server.should_exit = True
+        th.join(5)
+    return stop
+
+
+# --- 3: whatever a mail contains, the mail itself is stored -----------------------------------------------------------
+
+FWD_HEAD = (b"From: anna@example.org\r\nTo: anna@docs.example.com\r\nSubject: Fwd\r\nMIME-Version: 1.0\r\n"
+            b"Content-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Type: text/plain\r\n\r\nsee attached\r\n")
+
+
+def _nested(levels: int) -> bytes:
+    inner = b"From: a@b.c\r\nSubject: innermost\r\n\r\nhello\r\n"
+    for _ in range(levels):
+        inner = b"From: a@b.c\r\nSubject: level\r\nMIME-Version: 1.0\r\nContent-Type: message/rfc822\r\n\r\n" + inner
+    return FWD_HEAD + b"--B\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment\r\n\r\n" + inner + b"\r\n--B--\r\n"
+
+
+def _with_eml(disposition: bytes) -> bytes:
+    """A forwarded .eml whose own attachment has a broken Content-Disposition (found by fuzzing)."""
+    inner = (b"From: Stadtwerke <rechnung@stadtwerke.de>\r\nSubject: Rechnung\r\nMIME-Version: 1.0\r\n"
+             b"Content-Type: multipart/mixed; boundary=I\r\n\r\n--I\r\nContent-Type: text/plain\r\n\r\nAnbei.\r\n--I\r\n"
+             b"Content-Type: application/pdf\r\nContent-Disposition: " + disposition + b"\r\n\r\n%PDF-1.4\r\n--I--\r\n")
+    return FWD_HEAD + b"--B\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename=o.eml\r\n\r\n" + inner + b"\r\n--B--\r\n"
+
+
+def _bad_codepage_msg() -> bytes:
+    """An Outlook item whose code page is no codec (99999) and whose body is HTML only."""
+    import struct
+
+    from msgfile import _props, _u, compound
+    return compound({"__substg1.0_0037001F": _u("Rechnung"), "__substg1.0_10130102": b"<p>hi</p>",
+                     "__properties_version1.0": _props({0x3FDE: (0x0003, struct.pack("<i", 99999))}, 32),
+                     "__attach_version1.0_#00000000/__substg1.0_3707001F": _u("a.pdf"),
+                     "__attach_version1.0_#00000000/__substg1.0_37010102": b"%PDF-1.4 x",
+                     "__attach_version1.0_#00000000/__properties_version1.0": _props({}, 8)})
+
+
+def test_3_split_never_raises_and_keeps_the_mail_when_a_part_cannot_be_taken_out():
+    from email.message import EmailMessage
+
+    from app import mailparts
+    for levels in (300, 1000):
+        raw = _nested(levels)
+        msg, problem = mailparts.parse(raw)
+        d = mailparts.split(msg, raw, "Fwd", keep=False, problem=problem)
+        kept = [g.mail for g in d.groups if g.mail is not None and not g.original]
+        assert kept and kept[0].data == raw, levels  # the incoming mail as it came
+        assert d.dropped and ("nested more than" in d.dropped[0] or "cannot be taken apart" in d.dropped[0])
+    for disposition in (b"attachment; filename*0*=us-ascii''x; filename*1*", b"attachment; filename*0*=us-a\x00scii''x; filename*1*=y"):
+        raw = _with_eml(disposition)
+        d = mailparts.split(*mailparts.parse(raw)[:1], raw, "Fwd", keep=False)
+        assert [g.original for g in d.groups] == [True] and d.groups[0].mail.name == "o.eml"
+        assert [f.name for f in d.groups[0].attachments] == ["attachment1"]  # the broken name: one of our own
+    outer = EmailMessage()
+    outer["From"], outer["To"], outer["Subject"] = "anna@example.org", "anna@docs.example.com", "WG"
+    outer.set_content("x")
+    outer.add_attachment(_bad_codepage_msg(), maintype="application", subtype="octet-stream", filename="a.msg")
+    raw = outer.as_bytes()
+    d = mailparts.split(mailparts.parse(raw)[0], raw, "WG", keep=False)
+    assert d.groups[0].original and [f.data for f in d.groups[0].attachments] == [b"%PDF-1.4 x"]
+
+
+def test_3_a_deeply_nested_mail_is_stored_by_the_receiver(client, monkeypatch, people):
+    from test_mail_markers import H, _setup
+    _setup(client, monkeypatch, people)
+    raw = _nested(1000)
+    r = client.post("/api/v1/inbox/receive", content=raw, headers={**H, "X-Envelope-To": "anna@docs.example.com"})
+    assert r.status_code == 200, r.text
+
+
+def test_3_a_mailbox_passes_over_a_mail_after_three_failed_runs(client, monkeypatch):
+    from app import db, mail
+    from app import models as m
+    with db.SessionLocal() as s:
+        b = m.Mailbox(name="Box", host="imap.example.org", folder="INBOX", last_uid=0)
+        s.add(b)
+        s.commit()
+
+        class Ctx:
+            session, actor = s, "system"
+        errors = [mail._give_up(Ctx, b, 7, 1, RuntimeError("broken")) for _ in range(3)]
+        assert "attempt 1 of 3" in errors[0] and "attempt 2 of 3" in errors[1] and "passed over after 3 attempts" in errors[2]
+        assert b.last_uid == 7 and s.get(m.Setting, mail._attempts_key(b)).value == {}
+        mail._give_up(Ctx, b, 9, 1, RuntimeError("broken"))
+        b.last_uid = 9
+        mail._forget_attempts(s, b)
+        assert s.get(m.Setting, mail._attempts_key(b)).value == {}
