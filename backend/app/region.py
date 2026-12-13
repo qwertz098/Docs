@@ -5,8 +5,12 @@ locale (Accept-Language "de-AT" -> Austria; "de" alone -> Germany), else the tax
 Tax years that do not start on 1 January are listed only where they are certain (individual income tax):
 United Kingdom 6 April, Australia 1 July, New Zealand 1 April, India 1 April, South Africa 1 March,
 Hong Kong 1 April. Every other country: 1 January.
+
+The country also says how numeric dates with slashes or dashes are read (`date_order`, dates.py): month first in the
+USA, year first in China, Japan, Korea …, day first elsewhere.
 """
 import re
+from contextvars import ContextVar
 from datetime import date, timedelta
 
 from . import models as m
@@ -17,6 +21,33 @@ KEY = "region"
 TAX_YEAR_START = {"GB": (4, 6), "AU": (7, 1), "NZ": (4, 1), "IN": (4, 1), "ZA": (3, 1), "HK": (4, 1)}
 LANG_COUNTRY = {"de": "DE", "fr": "FR", "it": "IT", "es": "ES", "nl": "NL", "pt": "PT", "pl": "PL", "cs": "CZ", "da": "DK",
                 "sv": "SE", "fi": "FI", "nb": "NO", "ja": "JP", "zh": "CN"}
+
+
+# The reader's Accept-Language (set per request in api._ctx; None for background jobs)
+reader_locale: ContextVar[str | None] = ContextVar("reader_locale", default=None)
+MONTH_FIRST = {"US", "PH", "FM", "MH", "PW", "BZ", "GU", "PR", "AS", "VI", "MP", "UM"}
+YEAR_FIRST = {"CN", "JP", "KR", "KP", "TW", "HU", "LT", "MN", "IR", "BT"}
+MIXED = {"CA"}  # all three orders are in use
+
+
+def _hint(accept_language: str | None) -> str | None:
+    """A country from an Accept-Language list: the first entry with a region ("en, de-AT;q=0.8" -> AT; the web app
+    sends its own language first, the browser's after it), else the first language that names one country."""
+    tags = [part.split(";")[0].strip() for part in (accept_language or "").split(",") if part.strip()]
+    found = [from_locale(t) for t in tags if re.fullmatch(r"[A-Za-z]{2,3}[-_](?:[A-Za-z]{4}[-_])?[A-Za-z]{2}", t)]
+    return next((c for c in found if c), None) or next((c for c in (from_locale(t) for t in tags) if c), None)
+
+
+def date_order(session) -> tuple[str, bool]:
+    """How numeric dates with slashes or dashes are read: ("DMY" | "MDY" | "YMD", sure). The country set in the
+    settings is sure; without one the reader's locale, else the installation's language (DOCS_LANGUAGE) gives a guess,
+    and a date whose day and month could be swapped is then marked "check"."""
+    c = stored(session) if session is not None else None
+    sure = c is not None and c not in MIXED
+    if c is None:
+        from . import notify
+        c = _hint(reader_locale.get()) or LANG_COUNTRY.get(notify.default_lang())
+    return ("MDY" if c in MONTH_FIRST else "YMD" if c in YEAR_FIRST else "DMY"), sure
 
 
 def from_locale(accept_language: str | None) -> str | None:

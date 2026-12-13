@@ -189,6 +189,11 @@ def _date_of(mm: re.Match, offset: int = 0) -> date | None:
 
 
 def _first_date(text: str) -> date | None:
+    """The letter's date (dates.letter_date: the date after the place or "Datum:", not a due date or a period), else
+    the first date in the text."""
+    from . import dates
+    if (hit := dates.letter_date(text)) is not None:
+        return hit[0]
     for mm in _DATE.finditer(text[:4000]):
         d = _date_of(mm)
         if d:
