@@ -68,7 +68,6 @@ async function signedIn(device) {
   await page.waitForSelector('nav[aria-label="Main menu"]', { state: 'attached' })
   return { ctx, page }
 }
-const tap = (page, loc) => (page.context()._options?.hasTouch ? loc.tap() : loc.click())
 const noSideways = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
 const fixedScreen = page => page.evaluate(() => { const se = document.scrollingElement; return se.scrollHeight <= innerHeight + 0.5 && se.scrollWidth <= innerWidth + 0.5 })
 const DESKTOP = { viewport: { width: 1280, height: 860 }, hasTouch: false }
