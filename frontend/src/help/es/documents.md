@@ -37,3 +37,10 @@ Marca documentos en la lista (la casilla en la esquina de una tarjeta; **Mayús*
 - Cada cambio queda en el historial de su documento, marcado como *lote*. **Deshacer** en el mensaje, o **Deshacer el lote** en el historial de un documento, restablece cada documento del lote que no se cambió desde entonces; la nueva lectura del texto se queda. Los lotes grandes se ejecutan en segundo plano con su avance.
 - Un lote es una sola decisión para lo que aprende Docs: etiquetar 40 cartas a la vez enseña como una carta, no como 40.
 - Un agente de IA usa el mismo comando; eliminar o mover se convierte en una sola propuesta para todo el grupo en [Tareas](/tasks).
+
+## Páginas: girar, dividir, unir
+
+- **Páginas** en un documento muestra todas las páginas: ↺ ↻ giran una página para la vista (imágenes, vista previa, vista grande; una página leída con reconocimiento de texto se vuelve a leer), ✂ entre dos páginas marca una división, **Dividir en N** crea documentos nuevos a partir de copias de las páginas. **En las hojas separadoras** divide un escaneo por lotes en las hojas separadoras de Docs.
+- **Unir:** marca dos o más documentos en la lista y elige **Unir** en la barra; ordénalos con ↑ ↓: se crea un documento nuevo a partir de copias de sus páginas (todos del mismo espacio).
+- Los originales nunca se modifican: quedan como están, salen de la pila y quedan enlazados con los documentos nuevos (*Dividido en*, *Páginas de*, *Unido a partir de*). Las páginas copiadas no se vuelven a codificar; se pueden copiar páginas de PDF y de imágenes JPEG y PNG.
+- **Filtros › Estado › Posibles duplicados** muestra los documentos que se parecen a otro de su espacio (mismo remitente, fecha e importe, o casi el mismo texto). Nada se borra por sí solo; **No es un duplicado** en el documento quita el aviso.

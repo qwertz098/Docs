@@ -58,6 +58,10 @@ Un amministratore segna una cartella sorgente come **posta comune** in [Impostaz
 - **Destinatario sbagliato:** sul documento, *Destinatario sbagliato* lo rimanda nella posta comune; in seguito lettere simili aspettano sempre lì.
 - Chi vede la posta comune si imposta: **solo amministratori** (predefinito) o **tutti i membri**. Nessun altro vede mai i suoi documenti.
 
+## Scansioni in blocco: fogli separatori
+
+Stampa il **foglio separatore** da [Impostazioni › Archiviazione › Carta](/settings/filing) (sette lingue; il codice è su entrambi i lati) e inseriscilo tra i documenti nell'alimentatore dello scanner. Con **Dividi ai fogli separatori** su una fonte ([Impostazioni › Fonti](/settings/sources); disattivato di base, anche per le fonti esistenti) ogni serie di pagine tra due fogli diventa un documento – con l'ingresso comune ognuno trova il proprio destinatario. I fogli vengono tolti; la scansione in blocco resta come documento sorgente (archiviato) ed è collegata ai nuovi documenti. Un'etichetta ASN sulla prima pagina di un documento viene letta dal suo codice QR.
+
 ## Cartella di consegna personale
 
 Con **Cartelle di consegna personali** attivo (amministratori, [Impostazioni › Fonti](/settings/sources)) Docs crea `/consume/personal/<login>/` per ogni persona attiva. Ciò che vi arriva – per esempio da un profilo dello scanner «Scansione per Anna» – va nello spazio personale di quella persona; le sottocartelle diventano etichette (`Steuer/2026/beleg.pdf` riceve *Steuer* e *2026*). La tua cartella è indicata in [Impostazioni › Generale](/settings). I collegamenti nella cartella vengono rifiutati, il percorso non si può scegliere e la cartella di una persona disattivata viene ignorata.

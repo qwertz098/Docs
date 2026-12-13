@@ -22,6 +22,11 @@ A tap on a value (amount, due date, type, correspondent …) takes the suggestio
 
 A tap on the page shows the document large inside the app, with every page and zoom; from there it also opens in a new tab or downloads.
 
+## Turned pages and look-alikes
+
+- **Page seems turned:** before Docs reads a scan it checks the orientation; when it is sure, it reads the page upright and asks *Turn* or *Leave* (one line on the card, both with Undo). **Pages** (in the details) turns any page by hand or splits the document – the original file is never changed.
+- **Looks like …:** a document that looks like another one of the space (same correspondent, date and amount, or almost the same text) says so. *Check* shows it: open the other one, mark **Not a duplicate**, or move this one to the trash. Docs never deletes a duplicate by itself.
+
 ## On the phone and in narrow windows
 
 The page fills the top of the card; below it the title, one line with the most important values, one line of tags and the three buttons. A tap on the values (**Details**), on **+N** or on **+ Tag** opens everything in a sheet: all values, all tags, the tag suggestions and why they were made. Long titles and tag names end in "…".

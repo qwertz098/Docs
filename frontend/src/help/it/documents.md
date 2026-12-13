@@ -37,3 +37,10 @@ Spunta i documenti nell’elenco (la casella nell’angolo di una scheda; **Maiu
 - Ogni modifica è nella cronologia del suo documento, segnata come *lotto*. **Annulla** nel messaggio, o **Annulla il lotto** nella cronologia di un documento, ripristina ogni documento del lotto non modificato nel frattempo; la nuova lettura del testo resta. I lotti grandi girano in background con il loro avanzamento.
 - Un lotto è una sola decisione per ciò che Docs impara: etichettare 40 lettere insieme insegna come una lettera, non come 40.
 - Un agente IA usa lo stesso comando; eliminare o spostare diventa una sola proposta per tutto il gruppo in [Attività](/tasks).
+
+## Pagine: ruotare, dividere, unire
+
+- **Pagine** su un documento mostra tutte le pagine: ↺ ↻ ruotano una pagina per la visualizzazione (immagini, anteprima, vista grande; una pagina letta con il riconoscimento del testo viene riletta), ✂ tra due pagine segna una divisione, **Dividere in N** crea nuovi documenti da copie delle pagine. **Ai fogli separatori** divide una scansione in blocco ai fogli separatori di Docs.
+- **Unire:** spunta due o più documenti nell'elenco e scegli **Unire** nella barra; ordinali con ↑ ↓ – un nuovo documento viene creato da copie delle loro pagine (tutti dello stesso spazio).
+- Gli originali non vengono mai modificati: restano come sono, escono dalla pila e sono collegati ai nuovi documenti (*Diviso in*, *Pagine di*, *Unito da*). Le pagine copiate non vengono ricodificate; si possono copiare pagine di PDF e di immagini JPEG e PNG.
+- **Filtri › Stato › Possibili duplicati** elenca i documenti simili a un altro del loro spazio (stesso mittente, data e importo, o testo quasi uguale). Nulla viene mai eliminato da solo; **Non è un duplicato** sul documento toglie l'avviso.

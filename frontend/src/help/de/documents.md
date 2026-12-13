@@ -37,3 +37,10 @@ Dokumente in der Liste anhaken (das Kästchen in der Ecke einer Kachel; **Umscha
 - Jede Änderung steht im Verlauf ihres Dokuments, markiert als *Stapel*. **Rückgängig** in der Meldung oder **Stapel rückgängig** im Verlauf eines Dokuments setzt jedes Dokument des Stapels zurück, das seitdem nicht geändert wurde; das erneute Erkennen bleibt. Große Stapel laufen im Hintergrund mit Fortschritt.
 - Ein Stapel ist für das Lernen eine Entscheidung: 40 Briefe auf einmal verschlagworten lehrt wie ein Brief, nicht wie 40.
 - Ein KI-Agent nutzt denselben Befehl; Löschen oder Verschieben wird ein Vorschlag für die ganze Gruppe unter [Aufgaben](/tasks).
+
+## Seiten: drehen, teilen, zusammenfügen
+
+- **Seiten** an einem Dokument zeigt alle Seiten: ↺ ↻ drehen eine Seite für die Anzeige (Bilder, Vorschau, große Ansicht; eine per Texterkennung gelesene Seite wird neu gelesen), ✂ zwischen zwei Seiten markiert eine Teilung, **In N teilen** macht neue Dokumente aus Kopien der Seiten. **An Trennblättern** teilt einen Stapelscan an den Trennblättern von Docs.
+- **Zusammenfügen:** In der Liste zwei oder mehr Dokumente ankreuzen und in der Leiste **Zusammenfügen** wählen; mit ↑ ↓ ordnen – ein neues Dokument entsteht aus Kopien ihrer Seiten (alle aus einem Bereich).
+- Die Originale werden nie verändert: Sie bleiben, wie sie sind, verlassen den Stapel und sind mit den neuen Dokumenten verknüpft (*Geteilt in*, *Seiten aus*, *Zusammengefügt aus*). Kopierte Seiten werden nicht neu kodiert; kopieren lassen sich Seiten von PDFs, JPEG- und PNG-Bildern.
+- **Filter › Status › Mögliche Duplikate** listet Dokumente, die einem anderen ihres Bereichs ähneln (gleicher Absender, Datum und Betrag oder fast gleicher Text). Nichts wird von selbst gelöscht; **Kein Duplikat** am Dokument nimmt den Hinweis weg.

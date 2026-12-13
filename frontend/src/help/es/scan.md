@@ -58,6 +58,10 @@ Un administrador marca una carpeta de origen como **bandeja común** en [Ajustes
 - **Destinatario equivocado:** en el documento, *Destinatario equivocado* lo devuelve a la bandeja común; después, esas cartas siempre esperan allí.
 - Quién ve la bandeja común se ajusta: **solo administradores** (por defecto) o **todos los miembros**. Nadie más ve nunca sus documentos.
 
+## Escaneos por lotes: hojas separadoras
+
+Imprime la **hoja separadora** en [Ajustes › Clasificación › Papel](/settings/filing) (siete idiomas; ambas caras llevan el código) y colócala entre los documentos en el alimentador del escáner. Con **Dividir en hojas separadoras** en una fuente ([Ajustes › Fuentes](/settings/sources); desactivado por defecto, también en las fuentes existentes), cada serie de páginas entre dos hojas se convierte en un documento; con la bandeja compartida, cada uno encuentra su propio destinatario. Las hojas se quitan; el escaneo por lotes queda como documento fuente (archivado) y enlazado con los documentos nuevos. Una etiqueta ASN en la primera página de un documento se lee de su código QR.
+
 ## Carpeta de entrega personal
 
 Con **Carpetas de entrega personales** activado (administradores, [Ajustes › Fuentes](/settings/sources)) Docs crea `/consume/personal/<login>/` para cada persona activa. Lo que llega allí –por ejemplo desde un perfil del escáner «Escanear para Anna»– va al espacio personal de esa persona; las subcarpetas se convierten en etiquetas (`Steuer/2026/beleg.pdf` recibe *Steuer* y *2026*). Su carpeta se muestra en [Ajustes › General](/settings). Los enlaces en la carpeta se rechazan, la ruta no se puede elegir y la carpeta de una persona desactivada se ignora.

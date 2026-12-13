@@ -58,6 +58,10 @@ Ein Administrator markiert unter [Einstellungen › Quellen](/settings/sources) 
 - **Falscher Empfänger:** am Dokument schickt *Falscher Empfänger* es zurück in den gemeinsamen Eingang; solche Briefe warten danach immer dort.
 - Wer den gemeinsamen Eingang sieht, ist einstellbar: **nur Administratoren** (Voreinstellung) oder **alle Mitglieder**. Sonst sieht niemand seine Dokumente.
 
+## Stapelscans: Trennblätter
+
+Das **Trennblatt** unter [Einstellungen › Ablage › Papier](/settings/filing) drucken (sieben Sprachen; beide Seiten tragen den Code) und zwischen die Dokumente in den Einzug des Scanners legen. Mit **An Trennblättern teilen** an einer Quelle ([Einstellungen › Quellen](/settings/sources); aus als Voreinstellung, auch bei bestehenden Quellen) wird jede Folge von Seiten zwischen zwei Blättern ein eigenes Dokument – mit dem gemeinsamen Eingang findet jedes seinen eigenen Empfänger. Die Blätter fallen weg; der Stapelscan bleibt als Quelldokument (abgelegt) und ist mit den neuen Dokumenten verknüpft. Ein ASN-Etikett auf der ersten Seite eines Dokuments wird aus seinem QR-Code gelesen.
+
 ## Persönlicher Einwurf-Ordner
 
 Mit **Persönliche Einwurf-Ordner** (Administratoren, [Einstellungen › Quellen](/settings/sources)) legt Docs `/consume/personal/<login>/` für jede aktive Person an. Was dort landet – z. B. von einem Scanner-Profil „Scan an Anna“ –, kommt in den persönlichen Bereich dieser Person; Unterordner werden Schlagworte (`Steuer/2026/beleg.pdf` bekommt *Steuer* und *2026*). Deinen Ordner zeigt [Einstellungen › Allgemein](/settings). Verknüpfungen im Ordner werden abgelehnt, der Pfad ist nicht wählbar, und der Ordner einer gesperrten Person wird nicht gelesen.

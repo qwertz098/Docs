@@ -37,3 +37,10 @@ Tick documents in the list (the box in a tile's corner; **Shift** ticks everythi
 - Each change is in the history of its document, marked *batch*. **Undo** in the message, or **Undo batch** in a document's history, puts back every document of the batch that was not changed since; reading the text again stays. Large batches run in the background with progress.
 - A batch is one decision for what Docs learns: tagging 40 letters at once teaches like one letter, not like 40.
 - An AI agent uses the same command; deleting or moving becomes one proposal for the whole group under [Tasks](/tasks).
+
+## Pages: turn, split, merge
+
+- **Pages** on a document shows every page: ↺ ↻ turn a page for display (pictures, preview, large view; a page read by text recognition is read again), ✂ between two pages marks a split, **Split into N** makes new documents from copies of the pages. **At separator sheets** splits a batch scan at Docs' separator sheets.
+- **Merge:** tick two or more documents in the list and choose **Merge** in the bar; put them in order with ↑ ↓ – a new document is made from copies of their pages (all from one space).
+- The originals are never changed: they stay as they are, leave the stack and are linked to the new documents (*Split into*, *Pages of*, *Merged from*). Copied pages are not encoded again; pages of PDFs, JPEG and PNG pictures can be copied.
+- **Filters › Status › Possible duplicates** lists documents that look like another one of their space (same correspondent, date and amount, or almost the same text). Nothing is ever deleted by itself; **Not a duplicate** on the document removes the hint.

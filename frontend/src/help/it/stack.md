@@ -22,6 +22,11 @@ Un tocco su un valore (importo, scadenza, tipo, corrispondente …) prende il su
 
 Un tocco sulla pagina mostra il documento in grande nell’app, con tutte le pagine e lo zoom; da lì si apre anche in una nuova scheda o si scarica.
 
+## Pagine ruotate e documenti simili
+
+- **La pagina sembra ruotata:** prima di leggere una scansione Docs controlla l'orientamento; se è sicuro, legge la pagina diritta e chiede *Ruotare* o *Lasciare* (una riga sulla scheda, entrambe con Annulla). **Pagine** (nei dettagli) ruota qualsiasi pagina a mano o divide il documento – il file originale non viene mai modificato.
+- **Sembra …:** un documento simile a un altro dello spazio (stesso mittente, data e importo, o testo quasi uguale) lo segnala. *Controllare* lo mostra: apri l'altro, segna **Non è un duplicato** o sposta questo nel cestino. Docs non elimina mai un duplicato da solo.
+
 ## Sul telefono e nelle finestre strette
 
 La pagina riempie la parte alta della scheda; sotto ci sono il titolo, una riga con i valori principali, una riga di tag e i tre pulsanti. Un tocco sui valori (**Dettagli**), su **+N** o su **+ Tag** apre tutto in un pannello: tutti i valori, tutti i tag, i suggerimenti di tag e il loro motivo. Titoli e nomi di tag lunghi finiscono con «…».

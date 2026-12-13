@@ -37,3 +37,10 @@ Cochez des documents dans la liste (la case dans le coin d’une vignette ; **Ma
 - Chaque modification figure dans l’historique de son document, marquée *lot*. **Annuler** dans le message, ou **Annuler le lot** dans l’historique d’un document, rétablit chaque document du lot qui n’a pas été modifié depuis ; la nouvelle lecture du texte reste. Les grands lots tournent en arrière-plan avec leur avancement.
 - Un lot compte comme une seule décision pour l’apprentissage : étiqueter 40 lettres d’un coup apprend comme une lettre, pas comme 40.
 - Un agent IA utilise la même commande ; supprimer ou déplacer devient une seule proposition pour tout le groupe sous [Tâches](/tasks).
+
+## Pages : pivoter, diviser, fusionner
+
+- **Pages** sur un document affiche toutes les pages : ↺ ↻ font pivoter une page à l'affichage (images, aperçu, grande vue ; une page lue par reconnaissance de texte est relue), ✂ entre deux pages marque une division, **Diviser en N** crée de nouveaux documents à partir de copies des pages. **Aux feuilles de séparation** divise une numérisation par lots aux feuilles de séparation de Docs.
+- **Fusionner :** cochez deux documents ou plus dans la liste et choisissez **Fusionner** dans la barre ; ordonnez-les avec ↑ ↓ – un nouveau document est créé à partir de copies de leurs pages (tous du même espace).
+- Les originaux ne sont jamais modifiés : ils restent tels quels, quittent la pile et sont liés aux nouveaux documents (*Divisé en*, *Pages de*, *Fusionné à partir de*). Les pages copiées ne sont pas réencodées ; les pages de PDF et d'images JPEG et PNG peuvent être copiées.
+- **Filtres › Statut › Doublons possibles** liste les documents qui ressemblent à un autre de leur espace (même expéditeur, date et montant, ou texte presque identique). Rien n'est jamais supprimé de soi-même ; **Pas un doublon** sur le document retire l'indication.

@@ -22,6 +22,11 @@ Ein Tippen auf eine Angabe (Betrag, Fälligkeit, Art, Partner …) übernimmt de
 
 Ein Tippen auf die Seite zeigt das Dokument groß in der App, mit allen Seiten und Zoom; von dort lässt es sich auch in einem neuen Tab öffnen oder herunterladen.
 
+## Gedrehte Seiten und Ähnliches
+
+- **Seite scheint gedreht:** Bevor Docs einen Scan liest, prüft es die Ausrichtung; ist es sicher, liest es die Seite aufrecht und fragt *Drehen* oder *Lassen* (eine Zeile auf der Karte, beides mit Rückgängig). **Seiten** (in den Details) dreht jede Seite von Hand oder teilt das Dokument – die Originaldatei wird nie verändert.
+- **Sieht aus wie …:** Ein Dokument, das einem anderen des Bereichs ähnelt (gleicher Absender, Datum und Betrag oder fast gleicher Text), sagt das. *Prüfen* zeigt es: das andere öffnen, **Kein Duplikat** markieren oder dieses in den Papierkorb legen. Docs löscht ein Duplikat nie von selbst.
+
 ## Am Telefon und in schmalen Fenstern
 
 Die Seite füllt den oberen Teil der Karte; darunter stehen der Titel, eine Zeile mit den wichtigsten Angaben, eine Zeile Schlagworte und die drei Knöpfe. Ein Tippen auf die Angaben (**Angaben**), auf **+N** oder auf **+ Schlagwort** öffnet alles in einem Blatt: alle Angaben, alle Schlagworte, die Schlagwort-Vorschläge und warum sie kamen. Lange Titel und Schlagworte enden mit „…“.
