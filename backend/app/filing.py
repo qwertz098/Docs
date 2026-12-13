@@ -98,8 +98,10 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     doc.text, doc.text_source = (r["text"] or None), r["source"]
     if r.get("fields") is not None or any(k in (doc.fields or {}) for k in MAIL_FIELDS):  # a mail's headers (mailtext.py)
         doc.fields = {**{k: v for k, v in (doc.fields or {}).items() if k not in MAIL_FIELDS}, **(r.get("fields") or {})}
-    if r.get("locked") or "_locked" in (doc.fields or {}):  # a PDF that needs a password (pdflock.py)
-        doc.fields = {**{k: v for k, v in (doc.fields or {}).items() if k != "_locked"}, **({"_locked": True} if r.get("locked") else {})}
+    if r.get("locked"):  # the original needs a password (pdflock.py); the mark stays when its unlocked copy is read
+        doc.fields = {**(doc.fields or {}), "_locked": True}
+    elif "_locked" in (doc.fields or {}) and unlocked_file(doc) is None:
+        doc.fields = {k: v for k, v in (doc.fields or {}).items() if k != "_locked"}
     doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id), **_kept(doc)}
     subject = (r.get("fields") or {}).get("mail_subject")
     if subject and "title" not in doc.suggestions:  # a mail is called by its subject

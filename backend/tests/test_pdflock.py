@@ -59,7 +59,7 @@ def test_a_person_unlocks_it_once_and_the_original_stays(client, caplog, algorit
     r = client.post(f"{API}/documents/{d['id']}/unlock", json={"password": PASSWORD})
     assert r.status_code == 200, r.text
     got = r.json()
-    assert "Entgeltabrechnung" in got["text"] and "_locked" not in got["fields"]
+    assert "Entgeltabrechnung" in got["text"] and got["fields"]["_locked"] is True  # the original still is; the copy is there
     assert got["suggestions"]["doc_date"]["value"] == "2025-03-31" and got["suggestions"]["doc_type"]["value"] == "payslip"
     original, copy = got["files"][0], got["files"][1]
     assert original["role"] == "main" and original["sha256"] == hashlib.sha256(data).hexdigest()
