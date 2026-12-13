@@ -59,6 +59,8 @@ class FileOut(BaseModel):
     pages: int | None = None
     check_result: str | None = None
     created_at: datetime
+    created_by: str | None = Field(None, description="Who stored this file (a version's author); files from before 2026-12-13: the "
+                                                    "document's creator for version 1, else empty")
 
 
 class ExternalRef(BaseModel):

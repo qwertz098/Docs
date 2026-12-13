@@ -42,7 +42,8 @@ def detail(d: m.Document) -> s.DocumentDetail:
         return s.DocumentDetail.model_construct(id=d.id, title=d.title, status=d.status, created_at=d.created_at, source=d.source)
     base = summary(d).model_dump()
     files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
-                       size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at)
+                       size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
+                       created_by=f.created_by or (d.created_by if f.version == 1 and f.role != "derived" else None))
              for f in d.files if f.role in ("main", "source") or (f.check_detail or {}).get("derived") == "unlocked"]
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
                             suggestions=d.suggestions or {}, source=d.source, files=files)

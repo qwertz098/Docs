@@ -255,9 +255,10 @@ class DocsBackup(Source):
         spaces = {x["id"]: x["name"] for x in self.data["spaces"]}
         tags = {t["name"].lower(): t for t in self.data["tags"]}
         for d in self.data["documents"]:
-            main = next((f for f in d["files"] if f["role"] == "main" and f.get("backup_path")), None)
-            if main is None:
+            mains = sorted((f for f in d["files"] if f["role"] == "main" and f.get("backup_path")), key=lambda f: f.get("version") or 1)
+            if not mains:
                 continue
+            main = mains[0]  # the version chain from its start; the later versions follow (store, `versions`)
             path = file_path(self.root, main)
             sources = [f for f in d["files"] if f["role"] == "source" and f.get("backup_path")]
             yield Rec(load=partial(_read_file, path), filename=main["filename"], content_type=main["content_type"],
@@ -270,7 +271,10 @@ class DocsBackup(Source):
                       added=_when(d.get("created_at")),
                       extra={"amount": d.get("amount"), "currency": d.get("currency"), "due_date": d.get("due_date"),
                              "space_name": spaces.get(d["space_id"]),
-                             "sources": [(f["filename"], f["content_type"], file_path(self.root, f)) for f in sources]})
+                             "sources": [(f["filename"], f["content_type"], file_path(self.root, f)) for f in sources],
+                             "first_by": main.get("created_by"),
+                             "versions": [(f.get("version") or n, f["filename"], f["content_type"], file_path(self.root, f), f.get("created_by"))
+                                          for n, f in enumerate(mains[1:], 2)]})
 
 
 # --- Paperless-ngx export (document_exporter) -----------------------------------------------------------------------
@@ -633,6 +637,35 @@ def _space(session, rec: Rec, default: str | None) -> str | None:
     return None
 
 
+def _later_versions(session, doc: m.Document, rec: Rec, actor: str) -> None:
+    """A Docs backup: the versions after the first (document.add_version), stored as they were (bit for bit, same
+    number and author, the same file check as an upload); the document keeps the text of its newest version from the
+    set, and its preview is made from that version."""
+    from . import filing, sandbox, storage
+    if rec.extra.get("first_by"):
+        for f in doc.files:
+            if f.role == "main":
+                f.created_by = rec.extra["first_by"]
+    newest = None
+    for version, name, ctype, path, by in rec.extra.get("versions") or []:
+        if path is None or not Path(path).is_file():
+            continue
+        data = Path(path).read_bytes()
+        res, stored = filing.check_file(session, data, name, ctype, actor, "import", doc.space_id)
+        filing._store_file(session, doc, data, name, stored, "main", int(version), res, by or actor)
+        newest = (data, stored, int(version))
+    if newest is None:
+        return
+    for old in [f for f in doc.files if f.role == "derived"]:
+        storage.remove(old.storage_key)
+        session.delete(old)
+    thumb = sandbox.thumbnail(newest[0], newest[1])
+    if thumb:
+        filing._store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", newest[2], None)
+    session.flush()
+    session.refresh(doc)
+
+
 def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: bool = False) -> str:
     """One record: 'new', or 'skipped' when its file is already stored."""
     from . import auditlog, filing, masterdata, search
@@ -650,6 +683,7 @@ def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: 
         if exc.status == 409:
             return "skipped"
         raise
+    _later_versions(session, doc, rec, actor)
     doc.doc_date = rec.doc_date or doc.doc_date
     if rec.correspondent:
         doc.correspondent_id = masterdata._correspondent(session, rec.correspondent).id
