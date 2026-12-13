@@ -394,7 +394,11 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
     local = next(iter(inbox.addresses_for(icfg, msg)), None)
     planned = inbox.plan(ctx.session, icfg, msg, sender, local)
     route: dict | None = planned
-    if planned["how"] in ("refuse", "none"):
+    if planned["how"] == "none" and planned["user_id"] is not None:
+        # a plain mailbox, mail from someone's own address without a deciding @name: it stays in the mailbox's space,
+        # its #tags count as everywhere (known tags set, other words only suggested)
+        route = {**planned, "how": "tags", "space_id": None}
+    elif planned["how"] in ("refuse", "none"):
         # catch-all or a plain mailbox: unknown senders and refused markers are filed plainly in the
         # mailbox's own space, the address or the @name decides nothing (never with someone else)
         route = None
@@ -413,7 +417,7 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
                 stats.errors.append(f"{subject}: {exc}"[:300])
             return None
     mailparts.store(delivery, add)
-    if not delivery.docs and (dropped or route is not None):
+    if not delivery.docs and (dropped or planned["how"] in ("marker", "address", "shared")):
         # nothing stored: keep the mail itself so the text and the note are not lost; or it was meant for Docs
         mailparts.keep_incoming(delivery, raw, subject, add)
     if dropped:

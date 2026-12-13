@@ -260,3 +260,51 @@ def test_split_takes_an_eml_file_and_the_sandbox_reads_msg_attachments():
     out = sandbox_server.work("msg_parts", item, "", "", opt="4096")
     assert [a["name"] for a in out["attachments"]] == ["klein.txt"] and out["dropped"] == ["gross.bin: larger than 0 MB"]
     assert out["subject"] == "Betreff"
+
+
+# --- #tag in a plain mailbox -----------------------------------------------------------------------------------------
+
+def _plain_tags(client, people) -> None:
+    """After fetching: the forward from anna's own address stays with the mailbox (me) with its known #tag set and the
+    unknown word only suggested; an allowed external sender's #tag is ignored; nothing reaches anna."""
+    login(client, "me")
+    docs = {d["title"]: client.get(f"{API}/documents/{d['id']}").json() for d in client.get(f"{API}/documents").json()["items"]}
+    assert set(docs) == {"Fwd: Abschlag", "Rechnung Strom #steuer"}, set(docs)
+    mine = docs["Fwd: Abschlag"]  # kept with #mail; the markers are gone from the title
+    assert [t["name"] for t in mine["tags"] if t["name"] != "todo"] == ["Steuer"]
+    assert any(x["name"] == "wohnungxy" and not x["existing"] for x in mine["suggestions"].get("tags", []))
+    assert not any(t["name"].lower() == "wohnungxy" for t in client.get(f"{API}/tags").json()["items"])  # never created
+    assert [t["name"] for t in docs["Rechnung Strom #steuer"]["tags"]] == []  # not from someone's own address
+    login(client, "anna")
+    assert client.get(f"{API}/documents").json()["items"] == []  # stays in the mailbox's space
+
+
+def _plain_raws() -> list[bytes]:
+    return [f"Message-ID: <plain-{i}@example.org>\n".encode() + raw for i, raw in enumerate([
+        _mail("anna@example.org", "docs@mail.example", "Fwd: Abschlag #steuer #wohnungxy #mail", attachment=None),
+        _mail("rechnung@stadtwerke.de", "docs@mail.example", "Rechnung Strom #steuer", attachment=None)])]
+
+
+def test_tags_from_own_address_count_in_a_plain_imap_mailbox(client, monkeypatch, people):
+    _setup(client, monkeypatch, people)
+    _imap(monkeypatch, *_plain_raws())
+    login(client, "me")
+    bid = _box(client, store_mail=True)
+    assert client.post(f"{API}/mailboxes/{bid}/fetch").json()["failed"] == 0
+    _plain_tags(client, people)
+
+
+def test_tags_from_own_address_count_in_a_plain_outlook_mailbox(client, monkeypatch, people):
+    from test_m365_mail import FakeOutlook, _box as m365_box, _sign_in_and_choose
+    import httpx
+    from app import m365
+    fake = FakeOutlook()
+    monkeypatch.setattr(m365, "TRANSPORT", httpx.MockTransport(fake))
+    m365._tokens.clear()
+    _setup(client, monkeypatch, people)
+    for raw in _plain_raws():
+        fake.add("inbox", raw)
+    login(client, "me")
+    box = _sign_in_and_choose(client, m365_box(client, store_mail=True))
+    assert client.post(f"{API}/mailboxes/{box['id']}/fetch").json()["failed"] == 0
+    _plain_tags(client, people)

@@ -42,6 +42,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   attachments extracted one level deep (an Outlook file's in the sandbox), the forwarder's markers applied to all; an
   attached message part used to be dropped. A file starting with the compound-file signature is recognised as such
   before the loose PDF search (a small PDF in an Outlook message no longer makes it a PDF).
+  In a plain IMAP or Outlook mailbox `#tag` from a confirmed own address now counts without a deciding `@name` (the
+  mail stays in the mailbox's space; known tags set, other words only suggested).
 - **Folders:** scanner shares and WebDAV folders; refused files remembered and moved to `Docs-abgelehnt`.
 - **Microsoft 365:** OneDrive (personal, work or school) and SharePoint libraries as folder sources (administrators),
   and Outlook mail for every person, over Microsoft Graph with the owner's own app registration (client id and tenant,
