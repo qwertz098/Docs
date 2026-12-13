@@ -6,12 +6,13 @@
   --accent: #1F6FD1; --on-accent: #FFFFFF; --accent-soft: rgba(31,111,209,.12); --warn: #A86400; --ok: #2E7D32; --bad: #C62828;
   --shadow: 0 8px 24px rgba(27,35,48,.08); --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --hit: #FFE07A; --hit-current: #F5A623; --on-hit: #1B2330; --on-hit-current: #1B2330;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #12161D; --panel: #1B212B; --panel2: #222935; --line: #323B49; --fg: #E3E8EF; --muted: #9AA5B5;
     --accent: #5AA2F5; --on-accent: #0B1A2E; --accent-soft: rgba(90,162,245,.16); --warn: #E0A24A; --ok: #6CC070; --bad: #EF7B7B;
-    --shadow: 0 12px 30px rgba(0,0,0,.4); color-scheme: dark; }
+    --shadow: 0 12px 30px rgba(0,0,0,.4); color-scheme: dark; --hit: #8A6D12; --hit-current: #E0A24A; --on-hit: #FFFFFF; --on-hit-current: #12161D; }
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
@@ -246,7 +247,11 @@ html.fixed-screen .toasts { top: 70px; bottom: auto; }  /* messages never cover 
 .doc .viewer iframe { width: 100%; height: 100%; border: 0; }
 .doc .viewer img { max-width: 100%; max-height: 100%; }
 .kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.textbox { white-space: pre-wrap; font-size: 13px; max-height: 260px; overflow: auto; background: var(--panel2); border-radius: 8px; padding: 10px; }
+.textbox { white-space: pre-wrap; font-size: 13px; max-height: 260px; overflow: auto; background: var(--panel2); border-radius: 8px; padding: 10px; position: relative; }
+/* search hits (lib/highlight.ts): in list snippets and titles, and in a document's text opened from a search */
+mark { background: var(--hit); color: var(--on-hit); border-radius: 2px; padding: 0 1px; }
+mark.current { background: var(--hit-current); color: var(--on-hit-current); }
+.hits-bar { gap: 6px; }
 .files li { margin-bottom: 4px; }
 
 /* toasts and drop zone */

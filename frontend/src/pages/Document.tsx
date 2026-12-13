@@ -2,7 +2,7 @@
 // pages for display and splits the document into new ones (the original stays); hints for a proposed rotation and for
 // a possible duplicate stand at the top.
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, fileUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
 import { BatchUndoButton } from '../components/Batch'
@@ -13,6 +13,7 @@ import { promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { MailView } from '../components/MailView'
+import { TextHits } from '../components/Marked'
 import { PdfPasswordNote, PdfUnlock } from '../components/PdfUnlock'
 import { DupHint, IncompleteHint, PagesDialog, RotateHint } from '../components/Pages'
 import { hasPages } from '../lib/pages'
@@ -50,6 +51,8 @@ export function DocumentPage() {
 
 function DocumentView({ initial }: { initial: DocDetail }) {
   const nav = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const hl = params.get('q')?.trim() ?? ''  // opened from a search: its hits are marked in the text
   const [d, setD] = useState(initial)
   const [pool, setPool] = useState<Tag[]>([])
   const [types, setTypes] = useState<{ id: string; name: string; code?: string | null }[]>([])
@@ -212,7 +215,9 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           </div>}
           <div className="card col">
             <div className="small muted">{t('text')} {d.text_source ? `· ${t('textSource')}: ${d.text_source}` : ''}</div>
-            <div className="textbox">{d.text || t('noText')}</div>
+            {hl && d.text
+              ? <TextHits text={d.text} q={hl} onClear={() => setParams(p => { p.delete('q'); return p }, { replace: true })} />
+              : <div className="textbox">{d.text || t('noText')}</div>}
           </div>
           <div className="card col">
             <div className="small muted">{t('history')}</div>

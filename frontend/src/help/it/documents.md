@@ -3,6 +3,7 @@
 [Documenti](/documents) mostra prima le tue **viste** come riquadri: già pronte *Da fare, Non pagati, Archiviati di recente, Tasse di quest'anno, Contratti e assicurazioni, Estratti conto, Originali cartacei, Cestino* – più le tue.
 
 - **Ricerca** in alto: parole, significato o entrambi. Se il testo sembra una domanda, l'IA risponde sopra i risultati con le fonti [1], [2].
+- **Parole:** ogni parola deve comparire, l'ultima anche come inizio di parola (*fatt* trova *fattura*), le "parole tra virgolette" esattamente in quest'ordine; maiuscole e accenti non contano. I risultati migliori vengono prima e le corrispondenze sono evidenziate nei titoli e negli estratti. Un documento aperto dai risultati le mostra evidenziate nel testo: **Risultato successivo** va avanti, ✕ toglie l'evidenziazione.
 - **Filtri** a sinistra (telefono: il pulsante "Filtri"): stato, gruppi di tag, corrispondenti, tipi, scatole. Più filtri si combinano.
 - **Altri filtri** (alla fine dei filtri): data del documento e data di aggiunta dal/al, un intervallo di importi in una valuta, tag che un documento non ha, *uno* invece di *tutti* i tag scelti, condizioni sui campi personalizzati (è, non è, prima/sotto, dopo/sopra, contiene, vuoto, compilato) e l’ordine – anche per un campo personalizzato. Si possono scegliere più corrispondenti o tipi. Le viste salvate, l’esportazione e *Seleziona tutti gli N risultati* usano gli stessi filtri.
 - **Salva come vista** trasforma ricerca e filtri in un nuovo riquadro. I riquadri si possono ordinare e nascondere ("Modifica viste").

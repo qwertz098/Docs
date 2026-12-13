@@ -175,7 +175,9 @@ def _pool(session, space_id: str | None) -> dict:
         # a word is distinctive when it is rare among the OTHER documents of the space (the address on every letter is
         # not); a space that holds little else still learns (learning test suite: a holiday-house space with one supplier)
         others = max(0, total - len(doc_ids) - len(aside or []))
-        return [w for w, n in ranked(c)[:400] if n >= need and doc_freq[w] - n - apart[w] <= max(1, others * 0.5)][:30]
+        # only words in at least `need` documents can qualify: sorting just those gives the same first 400 (cheaper)
+        top = ranked({w: n for w, n in c.items() if n >= need})[:400]
+        return [w for w, n in top if doc_freq[w] - n - apart[w] <= max(1, others * 0.5)][:30]
 
     from . import learned as learned_state
     skip = learned_state.skipped(session, space_id)
@@ -187,28 +189,41 @@ def _pool(session, space_id: str | None) -> dict:
         quiet = set(hushed.get(key, []))  # a batch is one decision: only its first document teaches
         return learned_from([i for i in doc_ids if i not in gone and i not in quiet], [i for i in doc_ids if i in quiet and i not in gone])
 
+    # which of the sampled documents carry which tag, correspondent and type: three queries for the whole pool
+    # instead of one per tag, correspondent and type (load test: 1,500 correspondents took minutes)
+    by_tag: dict[str, list[str]] = {}
+    by_corr: dict[str, list[str]] = {}
+    by_type: dict[str, list[str]] = {}
+    sample = list(docs_words)
+    for start in range(0, len(sample), 500):
+        part = sample[start:start + 500]
+        for doc_id, tag_id in session.execute(select(m.DocumentTag.document_id, m.DocumentTag.tag_id).where(m.DocumentTag.document_id.in_(part))):
+            by_tag.setdefault(tag_id, []).append(doc_id)
+        for doc_id, corr_id, type_id in session.execute(select(m.Document.id, m.Document.correspondent_id, m.Document.doc_type_id)
+                                                        .where(m.Document.id.in_(part))):
+            if corr_id:
+                by_corr.setdefault(corr_id, []).append(doc_id)
+            if type_id:
+                by_type.setdefault(type_id, []).append(doc_id)
     tags = []
     for t in session.scalars(select(m.Tag)):
         item = {"id": t.id, "name": t.name, "group": t.group, "kind": t.kind, "match": t.match, "matching": t.matching or "auto"}
         if t.kind == "status":
             item["matching"] = t.matching if t.matching != "auto" else "none"
         elif item["matching"] == "auto":
-            item["learned"] = keep(f"tag:{t.id}", [r[0] for r in session.execute(select(m.DocumentTag.document_id).where(m.DocumentTag.tag_id == t.id))
-                                                   if r[0] in docs_words])
+            item["learned"] = keep(f"tag:{t.id}", by_tag.get(t.id, []))
         tags.append(item)
     corrs = []
     for c in session.scalars(select(m.Correspondent)):
         item = {"id": c.id, "name": c.name, "match": c.match, "matching": c.matching or "auto"}
         if item["matching"] == "auto":
-            item["learned"] = keep(f"correspondent:{c.id}", [r[0] for r in session.execute(select(m.Document.id).where(m.Document.correspondent_id == c.id))
-                                                             if r[0] in docs_words])
+            item["learned"] = keep(f"correspondent:{c.id}", by_corr.get(c.id, []))
         corrs.append(item)
     types = []
     for dt in session.scalars(select(m.DocType)):
         item = {"id": dt.id, "code": dt.code, "name": dt.code, "label": dt.name, "match": dt.match, "matching": dt.matching or "auto"}
         if item["matching"] == "auto":  # learned like tags (the code itself is no word of a letter)
-            item["learned"] = keep(f"doc_type:{dt.id}", [r[0] for r in session.execute(select(m.Document.id).where(m.Document.doc_type_id == dt.id))
-                                                         if r[0] in docs_words])
+            item["learned"] = keep(f"doc_type:{dt.id}", by_type.get(dt.id, []))
         types.append(item)
     from . import objects  # cost categories of objects: learned from the confirmed costs of the space (objects.py)
     costs = objects.learned_words(session, space_id, learned_from, keep, docs_words)

@@ -267,3 +267,14 @@ def test_the_skill_ships_in_the_images_and_the_desktop_app():
     # and the layout those copies give is the one skill_files looks for: <app>/../skills/docs
     from app import skill_files
     assert skill_files.root() == SKILL
+
+
+def test_the_search_rules_in_the_skill_match_the_code():
+    """What the skill says about words, prefix, phrases and the hit cap is what search.py and documents.py do."""
+    from app import documents, search
+    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    assert f"at most {documents.SEARCH_MAX} hits are ranked" in text
+    assert "**last word also as a prefix**" in text and '`"words in quotes"`' in text
+    assert search.parse("rech kunde") == [(["rech"], False), (["kunde"], True)]
+    assert search.parse('"sehr geehrte"') == [(["sehr", "geehrte"], False)]
+    assert search.parse("RE-2025-001") == [(["re", "2025", "001"], True)]

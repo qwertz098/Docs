@@ -6,7 +6,7 @@ from contextvars import ContextVar
 from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import object_session
+from sqlalchemy.orm import defer, lazyload, object_session
 
 from . import models as m
 from . import reading, schemas as s, search, storage
@@ -23,7 +23,34 @@ def _doc_tags(d: m.Document) -> list[s.TagOut]:
     return [_tag(t, src.get(t.id)) for t in d.tags]
 
 
-def summary(d: m.Document, snippet: str | None = None, custom: list[s.CustomValue] | None = None) -> s.DocumentSummary:
+def page_tags(session, ids: list[str]) -> dict[str, list[s.TagOut]]:
+    """The tags of these documents with where each came from (user, rule, ai …), in one query for a whole list page
+    (the documents' own tag lists are then not loaded: LIST_LOAD)."""
+    out: dict[str, list[s.TagOut]] = {i: [] for i in ids}
+    for start in range(0, len(ids), 500):
+        part = ids[start:start + 500]
+        for doc_id, source, t in session.execute(select(m.DocumentTag.document_id, m.DocumentTag.source, m.Tag)
+                                                 .join(m.Tag, m.Tag.id == m.DocumentTag.tag_id).where(m.DocumentTag.document_id.in_(part))):
+            out[doc_id].append(_tag(t, source))
+    return out
+
+
+def summaries(ctx: Context, docs: list[m.Document], snippets: dict[str, str] | None = None) -> list[s.DocumentSummary]:
+    """A list page: tags and custom field values of all its documents in one query each."""
+    from . import fields
+    tags = page_tags(ctx.session, [d.id for d in docs])
+    custom = fields.values_for(ctx, docs)
+    return [summary(d, (snippets or {}).get(d.id), custom.get(d.id), tags.get(d.id)) for d in docs]
+
+
+# A list page needs no text, suggestions, own fields or tag objects of its own (page_tags): left out of its query
+# (the stack loads 500 documents).
+LIST_LOAD = (defer(m.Document.text), defer(m.Document.suggestions), defer(m.Document.fields), defer(m.Document.note),
+             lazyload(m.Document.tags))
+
+
+def summary(d: m.Document, snippet: str | None = None, custom: list[s.CustomValue] | None = None,
+            tags: list[s.TagOut] | None = None) -> s.DocumentSummary:
     from .pages import rotation
     from .paper import label_of
     session = object_session(d)
@@ -31,8 +58,8 @@ def summary(d: m.Document, snippet: str | None = None, custom: list[s.CustomValu
                              correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
                              amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
                              asn=d.asn, asn_range_id=d.asn_range_id, asn_label=label_of(session, d) if session is not None else None,
-                             paper_location=d.paper_location, destroy_after=d.destroy_after, tags=_doc_tags(d), custom_fields=custom or [],
-                             snippet=snippet,
+                             paper_location=d.paper_location, destroy_after=d.destroy_after, tags=_doc_tags(d) if tags is None else tags,
+                             custom_fields=custom or [], snippet=snippet,
                              created_at=d.created_at, deleted_at=d.deleted_at, owner_app=d.owner_app or "docs",
                              external_ref=s.ExternalRef(app=d.ext_app, kind=d.ext_kind, id=d.ext_id) if d.ext_kind and d.ext_id else None,
                              bound_at=d.bound_at, rotation=rotation(d))
@@ -141,9 +168,9 @@ def _owner(ctx: Context, p: s.ListIn) -> str:
     return (p.owner_app or "docs").strip().lower()
 
 
-def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None):
+def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None, gate: bool = True):
     """The list's query. For an app's documents and a person, limited to the ones the app lets them read (erp.gate;
-    `among`: only these ids are candidates – the search hits)."""
+    `among`: only these ids are candidates – the search hits; `gate=False`: not yet, the search ranks first)."""
     from . import auth
     owner = _owner(ctx, p)
     q = select(m.Document).where(m.Document.owner_app == owner)
@@ -166,20 +193,22 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None):
     q = q.where(m.Document.deleted_at.is_not(None)) if p.trash else q.where(m.Document.deleted_at.is_(None))
     if p.status:
         q = q.where(m.Document.status == p.status)
+    # tag, correspondent and type filters as "id IN (…)": the database starts from the tag (index on
+    # document_tag.tag_id) instead of probing every document (load test, README › Performance)
     if p.tag:
-        q = q.where(m.Document.tags.any(func.lower(m.Tag.name) == p.tag.lower()))
+        q = q.where(m.Document.id.in_(_tagged(func.lower(m.Tag.name) == p.tag.lower())))
     if p.todo:
-        q = q.where(m.Document.tags.any((m.Tag.name == "todo") & (m.Tag.kind == "status")))
+        q = q.where(m.Document.id.in_(_tagged((m.Tag.name == "todo") & (m.Tag.kind == "status"))))
     for name in p.tags:
-        q = q.where(m.Document.tags.any(func.lower(m.Tag.name) == name.lower()))
+        q = q.where(m.Document.id.in_(_tagged(func.lower(m.Tag.name) == name.lower())))
     if p.tags_any:
-        q = q.where(m.Document.tags.any(func.lower(m.Tag.name).in_([n.lower() for n in p.tags_any])))
+        q = q.where(m.Document.id.in_(_tagged(func.lower(m.Tag.name).in_([n.lower() for n in p.tags_any]))))
     if p.tags_not:
-        q = q.where(~m.Document.tags.any(func.lower(m.Tag.name).in_([n.lower() for n in p.tags_not])))
+        q = q.where(m.Document.id.not_in(_tagged(func.lower(m.Tag.name).in_([n.lower() for n in p.tags_not]))))
     if p.correspondent:
-        q = q.where(m.Document.correspondent.has(func.lower(m.Correspondent.name) == p.correspondent.lower()))
+        q = q.where(m.Document.correspondent_id.in_(select(m.Correspondent.id).where(func.lower(m.Correspondent.name) == p.correspondent.lower())))
     if p.correspondents:
-        q = q.where(m.Document.correspondent.has(func.lower(m.Correspondent.name).in_([n.lower() for n in p.correspondents])))
+        q = q.where(m.Document.correspondent_id.in_(select(m.Correspondent.id).where(func.lower(m.Correspondent.name).in_([n.lower() for n in p.correspondents]))))
     if p.space_ids:
         q = q.where(m.Document.space_id.in_(p.space_ids))
     if p.owner_id:
@@ -209,13 +238,13 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None):
     if p.asn_range_id:
         q = q.where(m.Document.asn_range_id == p.asn_range_id)
     if p.doc_type:
-        q = q.where(m.Document.doc_type.has(m.DocType.code == p.doc_type))
+        q = q.where(m.Document.doc_type_id.in_(select(m.DocType.id).where(m.DocType.code == p.doc_type)))
     if p.asn is not None:
         q = q.where(m.Document.asn == p.asn)
     if p.place:
         q = q.where(m.Document.paper_location == p.place)
     if p.doc_types:
-        q = q.where(m.Document.doc_type.has(m.DocType.code.in_(p.doc_types)))
+        q = q.where(m.Document.doc_type_id.in_(select(m.DocType.id).where(m.DocType.code.in_(p.doc_types))))
     if p.has_asn:
         q = q.where(m.Document.asn.is_not(None))
     if p.duplicates:
@@ -235,10 +264,14 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None):
         span = region.year_range(ctx, p.year)  # current/last: the tax year of the country (UK from 6 April, …)
         if span:
             q = q.where(m.Document.doc_date >= span[0], m.Document.doc_date <= span[1])
-    if owner != "docs" and ctx.how != "app" and ctx.user_id is not None:
+    if gate and owner != "docs" and ctx.how != "app" and ctx.user_id is not None:
         from . import erp
         q = erp.gate(ctx, q, among)
     return q
+
+
+def _tagged(cond):
+    return select(m.DocumentTag.document_id).join(m.Tag, m.Tag.id == m.DocumentTag.tag_id).where(cond)
 
 
 def _asn_query(ctx: Context, p: s.ListIn) -> s.ListIn:
@@ -252,12 +285,34 @@ def _asn_query(ctx: Context, p: s.ListIn) -> s.ListIn:
     return p
 
 
-def _hits(ctx: Context, p: s.ListIn, limit: int = 500) -> list[tuple[str, str]]:
-    """[(document id, snippet)] of a full-text or meaning search, best first (not yet limited to readable spaces)."""
+SEARCH_MAX = 500  # a search answers at most this many hits (total), best first
+FEW = 2000  # up to this many matches, a list fetches their ids first and sorts them (list_documents)
+
+
+def _hits(ctx: Context, p: s.ListIn, limit: int | None = None) -> tuple[list[str], dict[str, str]]:
+    """Ids of a full-text or meaning search, best first, and the snippets of meaning hits. The full text ranks only
+    among the documents the list shows (its filters and rights, search.ranked), so the best hits of other spaces
+    never push a person's own out; meaning hits and an app's documents are limited by the caller (_query_ids)."""
     from . import semantic
-    words = search.matching_ids(ctx.session, (p.q or "").strip(), limit=limit) if p.mode != "meaning" else []
-    meaning = semantic.search(ctx.session, (p.q or "").strip(), limit=200) if p.mode != "words" else []
-    return semantic.fuse(words, meaning) if meaning else words
+    q = (p.q or "").strip()
+    limit = limit or SEARCH_MAX
+    words = search.ranked(ctx.session, _query_ids(ctx, p, gate=False), q, limit) if p.mode != "meaning" else []
+    meaning = semantic.search(ctx.session, q, limit=200) if p.mode != "words" else []
+    if not meaning:
+        return words, {}
+    snips = {i: snip for i, snip in meaning}
+    return [i for i, _ in semantic.fuse([(i, "") for i in words], meaning)][:limit], snips
+
+
+def _allowed_hits(ctx: Context, p: s.ListIn, hits: list[str], meaning: bool = True) -> list[str]:
+    """The hits the list may show, in their order (rights, filters, the app's answer for its documents). Word hits
+    alone are ranked within the list's filters and rights already (search.ranked); then only an app's documents for a
+    person still need the app's answer (erp.gate)."""
+    if not meaning and not (_owner(ctx, p) != "docs" and ctx.how != "app" and ctx.user_id is not None):
+        return hits
+    q = _query_ids(ctx, p, among=hits)
+    allowed = set(ctx.session.scalars(q.with_only_columns(m.Document.id).where(m.Document.id.in_(hits or [""]))))
+    return [i for i in hits if i in allowed]
 
 
 _SORTS: dict[str, tuple] = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
@@ -273,15 +328,23 @@ def _sorted(ctx: Context, p: s.ListIn, q):
     return q, _SORTS.get(p.sort, (m.Document.created_at.desc(),))
 
 
+def _meaning_used(p: s.ListIn, meaning: dict[str, str]) -> bool:
+    """Meaning hits came in (they are not limited to the list's filters and rights yet)."""
+    return p.mode == "meaning" or bool(meaning)
+
+
+def _searching(p: s.ListIn) -> bool:
+    """A search, not a plain list: words to look for (a query of quotes or punctuation only is no search)."""
+    return bool((p.q or "").strip()) and (p.mode == "meaning" or bool(search.parse(p.q or "")))
+
+
 def matching_ids(ctx: Context, p: s.ListIn, cap: int) -> list[str]:
     """Every document id the list shows for these filters (all pages, in the list's order), at most `cap` + 1 – one
     more than the cap tells the caller that there are too many (document.batch)."""
     p = _asn_query(ctx, p)
-    if p.q and p.q.strip():
-        hits = [doc_id for doc_id, _ in _hits(ctx, p, limit=cap + 1)]
-        q = _query_ids(ctx, p, among=hits)
-        allowed = set(ctx.session.scalars(q.with_only_columns(m.Document.id).where(m.Document.id.in_(hits or [""]))))
-        return [i for i in hits if i in allowed][:cap + 1]
+    if _searching(p):
+        hits, meaning = _hits(ctx, p, limit=cap + 1)
+        return _allowed_hits(ctx, p, hits, meaning=_meaning_used(p, meaning))[:cap + 1]
     q, sort = _sorted(ctx, p, _query_ids(ctx, p))
     return list(ctx.session.scalars(q.with_only_columns(m.Document.id).order_by(*sort, m.Document.id).limit(cap + 1)))
 
@@ -290,24 +353,25 @@ def matching_ids(ctx: Context, p: s.ListIn, cap: int) -> list[str]:
          input=s.ListIn, output=s.DocumentList, method="GET", path="/documents")
 def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
     p = _asn_query(ctx, p)
-    snippets: dict[str, str] = {}
-    if p.q and p.q.strip():
-        hits = _hits(ctx, p)
-        order = {doc_id: i for i, (doc_id, _) in enumerate(hits)}
-        snippets = dict(hits)  # only those of documents the caller may read are answered (below)
-        q = _query_ids(ctx, p, among=list(order))
-        docs = [d for d in ctx.session.scalars(q.where(m.Document.id.in_(list(order) or [""]))).unique()]
-        docs.sort(key=lambda d: order.get(d.id, 1 << 30))
-        total = len(docs)
-        docs = docs[p.offset:p.offset + p.limit]
-    else:
-        q = _query_ids(ctx, p)
-        total = ctx.session.scalar(select(func.count()).select_from(q.subquery())) or 0
-        q, sort = _sorted(ctx, p, q)
-        docs = list(ctx.session.scalars(q.order_by(*sort).offset(p.offset).limit(p.limit)).unique())
-    from . import fields
-    custom = fields.values_for(ctx, docs)
-    return s.DocumentList(total=total, items=[summary(d, snippets.get(d.id), custom.get(d.id)) for d in docs])
+    if _searching(p):
+        hits, meaning = _hits(ctx, p)
+        ordered = _allowed_hits(ctx, p, hits, meaning=_meaning_used(p, meaning))  # nothing the caller may not read: no count, no snippet
+        page = ordered[p.offset:p.offset + p.limit]
+        found = {d.id: d for d in ctx.session.scalars(select(m.Document).options(*LIST_LOAD).where(m.Document.id.in_(page or [""]))).unique()}
+        docs = [found[i] for i in page if i in found]
+        snippets = {**{i: x for i, x in meaning.items() if x}, **search.snippets(ctx.session, p.q or "", page)} if p.mode != "meaning" else meaning
+        return s.DocumentList(total=len(ordered), items=summaries(ctx, docs, snippets))
+    q = _query_ids(ctx, p)
+    total = ctx.session.scalar(select(func.count()).select_from(q.with_only_columns(m.Document.id).subquery())) or 0
+    if total <= p.offset:
+        return s.DocumentList(total=total, items=[])
+    if total <= FEW:
+        # few matches (a tag, a year, the paper originals): their ids first, then sorted. Asked in one go, with order
+        # and limit, the database walked the whole sorted index looking for them (0.5 s per view tile in 200,000)
+        q = select(m.Document).where(m.Document.id.in_(list(ctx.session.scalars(q.with_only_columns(m.Document.id)))))
+    q, sort = _sorted(ctx, p, q)  # a custom field's order joins its values (after the ids above, on the query that is run)
+    docs = list(ctx.session.scalars(q.options(*LIST_LOAD).order_by(*sort, m.Document.id).offset(p.offset).limit(p.limit)).unique())
+    return s.DocumentList(total=total, items=summaries(ctx, docs))
 
 
 @command("document.get", "One document with text, files, suggestions", input=s.IdIn, output=s.DocumentDetail, method="GET", path="/documents/{id}")
@@ -740,6 +804,7 @@ def purge_trash(session) -> int:
         for f in d.files:
             storage.remove(f.storage_key)
         audit(session, "system", "purge", d.id, {"title": d.title})
+        search.forget(session, [d.id])
         session.delete(d)
         n += 1
     session.commit()

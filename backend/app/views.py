@@ -159,6 +159,27 @@ def list_tasks(ctx: Context, p: s.Empty) -> s.DocumentList:
     return res
 
 
+_BYTES: dict[tuple, tuple[float, int]] = {}
+BYTES_SECONDS = 300
+
+
+def _stored_bytes(ctx: Context, mine) -> int:
+    """The size of the originals the person may read, remembered for a few minutes per set of spaces: it adds up
+    every file (half of the info call's time with 200,000 documents), and the app asks for the info on every page."""
+    import time
+    from . import auth
+    key = tuple(sorted(auth.readable(ctx.session, ctx.user_id))) if ctx.user_id else ("*",)
+    hit = _BYTES.get(key)
+    if hit and time.monotonic() - hit[0] < BYTES_SECONDS:
+        return hit[1]
+    n = ctx.session.scalar(select(func.coalesce(func.sum(m.StoredFile.size_bytes), 0)).join(m.Document)
+                           .where(m.StoredFile.role != "derived", mine)) or 0
+    if len(_BYTES) > 1000:
+        _BYTES.clear()
+    _BYTES[key] = (time.monotonic(), int(n))
+    return int(n)
+
+
 @command("system.info", "Version, database, text recognition, chat, counts (stack, tasks, trash)", input=s.Empty,
          output=s.InfoOut, method="GET", path="/info")
 def info(ctx: Context, p: s.Empty) -> s.InfoOut:
@@ -174,8 +195,7 @@ def info(ctx: Context, p: s.Empty) -> s.InfoOut:
               # the quarantine is the administrators' business (W5)
               "quarantine": ctx.session.scalar(select(func.count()).select_from(m.Quarantine).where(m.Quarantine.status == "held"))
               if ctx.user_id is None or auth.is_admin(ctx.session, ctx.user_id) else 0,
-              "bytes": ctx.session.scalar(select(func.coalesce(func.sum(m.StoredFile.size_bytes), 0)).join(m.Document)
-                                          .where(m.StoredFile.role != "derived", mine)) or 0}
+              "bytes": _stored_bytes(ctx, mine)}
     inbox = ctx.session.scalars(shared).first()
     if inbox and (ctx.user_id is None or auth.sees_shared_inbox(ctx.session, ctx.user_id)):
         counts["shared_inbox"] = ctx.session.scalar(select(func.count()).select_from(m.Document).where(

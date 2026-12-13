@@ -24,7 +24,11 @@ ASK_SYSTEM = ("You answer questions about the user's own documents. Use only the
 def ask(ctx: Context, p: s.AskIn) -> s.AskOut:
     words = [w for w in re.findall(r"[\wäöüß-]{3,}", p.question.lower()) if w not in _STOP]
     from . import semantic
-    word_hits = search.matching_ids(ctx.session, " OR ".join(words), limit=p.limit * 3, any_word=True) if words else []
+    within = select(m.Document).where(m.Document.deleted_at.is_(None))
+    if ctx.user_id:  # ranked only among what the person may read (an app's documents: asked below)
+        from . import auth
+        within = within.where(m.Document.space_id.in_(auth.readable(ctx.session, ctx.user_id) or [""]) | (m.Document.owner_app != "docs"))
+    word_hits = search.matching_ids(ctx.session, " OR ".join(words), limit=p.limit * 3, any_word=True, within=within) if words else []
     hits = semantic.fuse(word_hits, semantic.search(ctx.session, p.question, limit=p.limit * 3))
     from . import auth
     readable_ids = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id else set()

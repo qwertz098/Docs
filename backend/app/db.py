@@ -45,6 +45,7 @@ def init(url: str | None = None) -> None:
         updates.record(session, LAST_MIGRATION, bool(LAST_MIGRATION.get("existed")))
     from . import search
     search.ensure_index(engine)
+    search.backfill_for(5.0)  # documents without a full-text entry (after step 5); the rest: the job in main.py
 
 
 # --- schema versions ------------------------------------------------------------------------------------------------
@@ -227,11 +228,66 @@ def _asn_ranges(conn) -> None:
     conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_document_asn ON document (asn_range_id, asn)"))
 
 
+def _fulltext(conn) -> None:
+    """Version 5: full text done right on PostgreSQL (maintained tsvector column, GIN index, unaccent) and the key
+    table of SQLite's FTS5 rows (search.migrate_step). The PostgreSQL entries are written afterwards in chunks of 500,
+    each its own transaction (search.backfill: at start for a few seconds, then a job every minute), so a large
+    database is not locked for long; the step and the backfill can run again."""
+    from . import search
+    search.migrate_step(conn)
+
+
+# Indexes the load test with 50,000 and 200,000 documents asked for (backend/scripts/bench_large.py, README ›
+# Performance). Partial indexes (WHERE …) and expressions work the same on SQLite and PostgreSQL; the lists' queries
+# carry exactly these conditions and sort expressions. Most of them hold every column a count needs: SQLite keeps the
+# text inside the row, so reading rows for a count was the slow part, and PostgreSQL counts from the index alone.
+# - live: the default list and its count (newest first, owner, space); trash and status the same for their part;
+# - sorted by date or due date without sorting the whole table; a year's documents;
+# - per space: the counts of tags, correspondents and types (facets), and the tag filter's join;
+# - a type's documents and the paper originals (views) counted from their own index;
+# - correspondent, tag, file, history: found from their side (also what deleting a correspondent needs).
+INDEXES = (
+    "ix_document_live ON document (owner_app, created_at, space_id) WHERE deleted_at IS NULL",
+    "ix_document_trash ON document (owner_app, created_at, space_id) WHERE deleted_at IS NOT NULL",
+    "ix_document_status ON document (status, owner_app, created_at, space_id) WHERE deleted_at IS NULL",
+    "ix_document_by_date ON document (owner_app, (doc_date IS NULL), doc_date DESC, created_at DESC) WHERE deleted_at IS NULL",
+    "ix_document_by_due ON document (owner_app, (due_date IS NULL), due_date, created_at DESC) WHERE deleted_at IS NULL",
+    "ix_document_doc_date ON document (doc_date, owner_app, space_id) WHERE deleted_at IS NULL",
+    "ix_document_live_space ON document (space_id, correspondent_id, doc_type_id, id) WHERE deleted_at IS NULL",
+    "ix_document_correspondent ON document (correspondent_id)",
+    "ix_document_doc_type ON document (doc_type_id, owner_app, space_id) WHERE deleted_at IS NULL",
+    "ix_document_paper ON document (owner_app, asn, space_id) WHERE deleted_at IS NULL AND asn IS NOT NULL",
+    "ix_document_tag_tag ON document_tag (tag_id, document_id)",
+    "ix_stored_file_document ON stored_file (document_id)",
+    "ix_audit_log_document ON audit_log (document_id)",
+)
+# SQLite only: a full-text hit is checked against the list (live, owner, space) from the index instead of the row,
+# which SQLite reads past the text (PostgreSQL ranks its hits differently, search.ranked).
+SQLITE_INDEXES = ("ix_document_live_id ON document (id, owner_app, space_id) WHERE deleted_at IS NULL",)
+
+
+def _load_indexes(conn) -> None:
+    """Version 6: the indexes of the load test (INDEXES). They come after step 4, which on SQLite moves `asn` to a new
+    column (`ix_document_paper` on the old one would have followed it to `asn_v1`). On PostgreSQL each takes a few seconds on 200,000 documents,
+    during which writes to the table wait (not reads)."""
+    from sqlalchemy import inspect, text
+    have = set(inspect(conn).get_table_names())
+    for ddl in INDEXES + (SQLITE_INDEXES if conn.dialect.name == "sqlite" else ()):
+        if ddl.split(" ON ")[1].split(" ")[0] in have:
+            conn.execute(text(f"CREATE INDEX IF NOT EXISTS {ddl}"))
+    if conn.dialect.name == "postgresql":
+        conn.execute(text("ANALYZE document"))  # fresh statistics for the planner (partial indexes)
+    else:
+        conn.execute(text("ANALYZE"))
+
+
 MIGRATIONS: list[tuple[int, str, object]] = [
     (1, "baseline: schema of 0.1.0 (create_all; prototype databases get their missing nullable columns)", _baseline),
     (2, "contracts and accounts removed: rows to removed-contracts-accounts-<date>.json, tables dropped", _remove_contracts_accounts),
     (3, "ERP link: index on document (owner_app, ext_kind, ext_id)", _owner_ref_index),
     (4, "several ASN ranges: default range from the paper settings, ASN unique within its range", _asn_ranges),
+    (5, "full text: PostgreSQL tsvector column with GIN index and unaccent, SQLite FTS key table", _fulltext),
+    (6, "load test: indexes for lists, trash, stack, dates, tags, correspondents, types, files, history", _load_indexes),
 ]
 
 

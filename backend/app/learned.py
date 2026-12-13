@@ -217,9 +217,9 @@ def _spaces(ctx: Context) -> list:
     return list(ctx.session.scalars(select(Space).where(Space.id.in_(ids), Space.kind != "inbox").order_by(Space.kind, Space.name)))
 
 
-def _entries(session, space_id: str) -> list[Entry]:
+def _entries(session, space_id: str, p: dict | None = None) -> list[Entry]:
     from .masterdata import _pool
-    p = _pool(session, space_id)
+    p = p if p is not None else _pool(session, space_id)
     st = state(session, space_id)
     out = []
     for kind, items, col in (("tag", p["tags"], None), ("correspondent", p["correspondents"], m.Document.correspondent_id),
@@ -260,13 +260,13 @@ def _cost_docs(session, space_id: str, kind: str, category: str, live_only: bool
     return q.distinct()
 
 
-def _cost_entries(session, space_id: str) -> list[CostEntry]:
+def _cost_entries(session, space_id: str, p: dict | None = None) -> list[CostEntry]:
     from .masterdata import _pool
     from .objects import ObjectKind
     st = state(session, space_id)
     kinds = {k.code: k for k in session.scalars(select(ObjectKind))}
     out = []
-    for code, cats in (_pool(session, space_id).get("costs") or {}).items():
+    for code, cats in ((p if p is not None else _pool(session, space_id)).get("costs") or {}).items():
         k = kinds.get(code)
         names = {c["key"]: c.get("name") or c["key"] for c in (k.categories if k else []) or []}
         for cat, words in cats.items():
@@ -285,9 +285,11 @@ def list_learned(ctx: Context, p: s.Empty) -> LearnedOut:
     ids = {sp.id for sp in spaces}
     variants = _variants(ctx.session, ids)
     out = []
+    from .masterdata import _pool
     for sp in spaces:
-        out.append(SpaceLearned(space_id=sp.id, name=sp.name, kind=sp.kind, suggestions=_entries(ctx.session, sp.id),
-                                variants=[v for v in variants if v["space_id"] == sp.id], costs=_cost_entries(ctx.session, sp.id)))
+        p_ = _pool(ctx.session, sp.id)  # built once per space for both lists (fresh: the page shows what is learned now)
+        out.append(SpaceLearned(space_id=sp.id, name=sp.name, kind=sp.kind, suggestions=_entries(ctx.session, sp.id, p_),
+                                variants=[v for v in variants if v["space_id"] == sp.id], costs=_cost_entries(ctx.session, sp.id, p_)))
     admin = not ctx.user_id or auth.is_admin(ctx.session, ctx.user_id)
     return LearnedOut(spaces=out, all_variants=_variants(ctx.session, None) if admin else None)
 

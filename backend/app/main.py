@@ -12,7 +12,7 @@ from starlette.datastructures import Headers
 
 from . import __version__, agent, ai, api, apps, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, erp, filing, inbox, inspection, auth, backup, backup_plan, db, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, pdflock, proposals, quarantine, questions, region, routing, sendmail, skill, sources, tessdata, updates, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
-from . import fields, reminders, reply  # noqa: F401  (custom fields; replies to letters; reminders with "to")
+from . import fields, reminders, reply, search  # noqa: F401  (custom fields; replies to letters; reminders with "to"; full text)
 from . import duplicates, incomplete, pages  # noqa: F401  (possible duplicates, incomplete scans; rotate, split, merge pages, separator sheets)
 from . import api_auth, api_devices  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app)
 from .commands import CommandError, Context
@@ -69,7 +69,8 @@ def _sources(session) -> None:
 JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", routing.run_personal), ("trash", documents.purge_trash), ("sessions", auth.purge_sessions),
         ("workflows", workflows.daily), ("backup", backup_plan.scheduled),
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
-JOBS += [("reminders", reminders.due), ("unbound app documents", erp.trash_unbound), ("duplicates", duplicates.backfill), ("incomplete scans", incomplete.backfill)]
+JOBS += [("reminders", reminders.due), ("unbound app documents", erp.trash_unbound), ("duplicates", duplicates.backfill),
+         ("incomplete scans", incomplete.backfill), ("full text", lambda session: search.backfill_for(30.0))]
 
 
 async def _jobs():
