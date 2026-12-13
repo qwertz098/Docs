@@ -99,6 +99,15 @@ def run(ctx: Context, name: str, payload: BaseModel | dict) -> BaseModel:
     if cmd.kind == "propose" and ctx.via == "mcp":
         from . import proposals
         return proposals.make_proposal(ctx, cmd, data)
-    result = cmd.handler(ctx, data)
+    if cmd.kind == "read":
+        result = cmd.handler(ctx, data)
+    else:  # a write: workflows with the trigger "changed" follow what really changed (workflows.fire_changed)
+        from . import workflows
+        workflows.track(ctx.session)
+        try:
+            result = cmd.handler(ctx, data)
+            workflows.fire_changed(ctx)
+        finally:
+            workflows.stop(ctx.session)
     ctx.session.commit()
     return result

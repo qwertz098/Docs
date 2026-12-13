@@ -2,7 +2,9 @@
 
 A workflow = trigger + conditions + actions, stored as data and edited by people:
 
-- trigger: `added` (new document), `filed`, `tagged` (a given tag was set), `date` (a date field is N days away or past;
+- trigger: `added` (new document), `filed`, `tagged` (a given tag was set), `changed` (one of the chosen values of a
+  document changed: tags, type, correspondent, a date, the amount, an own field … – not every save, see `track`), `date`
+  (a date field is N days away or past;
   checked once a day from `hour`), `schedule` (a rhythm: daily, weekly on a weekday, monthly on a day, at `hour`; the
   actions see all matching documents at once, e.g. one reminder "5 documents unprocessed"), `button` (a person presses it
   on a matching document, in the UI, by MCP or by a link in a reminder)
@@ -25,8 +27,8 @@ from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from typing import TYPE_CHECKING, Any, Callable
 
-from sqlalchemy import JSON, Boolean, Integer, String, select
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import JSON, Boolean, Integer, String, event, select
+from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from . import models as m
 from . import schemas as s
@@ -36,7 +38,12 @@ if TYPE_CHECKING:
 from .commands import CommandError, Context, command
 from .db import Base
 
-TRIGGERS = ("added", "filed", "tagged", "date", "schedule", "button")
+TRIGGERS = ("added", "filed", "tagged", "changed", "date", "schedule", "button")
+# What the trigger "changed" can watch: these values of a document, its tags (any change), and own fields `fields.<name>`
+# (`fields` alone: any own field).
+CHANGE_FIELDS = ("tag", "doc_type", "correspondent", "title", "doc_date", "amount", "currency", "due_date", "asn", "note", "status",
+                 "space_id", "paper_location", "destroy_after", "fields")
+_COLUMNS = {"doc_type_id": "doc_type", "correspondent_id": "correspondent", **{c: c for c in CHANGE_FIELDS if c not in ("tag", "doc_type", "correspondent", "fields")}}
 RHYTHMS = ("daily", "weekly", "monthly")
 OPS = ("is", "is_not", "has", "has_not", "contains", "gt", "lt", "set", "unset")
 ACTIONS = ("add_tags", "remove_tags", "set_field", "notify", "log")
@@ -123,8 +130,25 @@ def run_actions(ctx: Context, wf: Workflow, d: m.Document, send: bool = True) ->
     """The workflow's actions on one document. `send=False` (applied to existing documents, workflow.apply_existing):
     a notify step only sets its task tag; nobody gets a message for each old document."""
     from .auditlog import audit
+    notes: list[str] = []
+    if ctx.session.info.get(_TRACK) is not None:  # at most once per document per command, whatever started it
+        ctx.session.info.setdefault(_RAN, set()).add((wf.id, d.id))
+    before = ctx.session.info.get(_RUNNING)
+    ctx.session.info[_RUNNING] = wf.id  # what these actions change is this workflow's own change (trigger "changed")
+    try:
+        _actions(ctx, wf, d, send, notes)
+        ctx.session.flush()
+    finally:
+        if before is None:
+            ctx.session.info.pop(_RUNNING, None)
+        else:
+            ctx.session.info[_RUNNING] = before
+    audit(ctx.session, ctx.actor, "workflow", d.id, {"workflow": wf.name, "notes": [n for n in notes if n]})
+    return notes
+
+
+def _actions(ctx: Context, wf: Workflow, d: m.Document, send: bool, notes: list[str]) -> None:
     from .documents import tag_document
-    notes = []
     for a in wf.actions or []:
         kind = a.get("type")
         if kind in ("add_tags", "remove_tags") and a.get("tags"):
@@ -154,8 +178,101 @@ def run_actions(ctx: Context, wf: Workflow, d: m.Document, send: bool = True) ->
             notes.append(notify(ctx, wf, d, a))
         elif kind == "log":
             notes.append(str(a.get("text", "")))
-    audit(ctx.session, ctx.actor, "workflow", d.id, {"workflow": wf.name, "notes": [n for n in notes if n]})
-    return notes
+
+
+# --- trigger "changed" -----------------------------------------------------------------------------------------------
+# While a person's (or an agent's) write command runs (commands.run) and for each document of a batch (batch.py), the
+# session records which watched values of which existing documents really changed (`before_flush`: the attribute
+# history, tag rows added or removed; setting a value to what it was is no change). At the end, before the commit,
+# `fire_changed` runs the enabled "changed" workflows whose watched values are among them. Loop protection: a change a
+# workflow's own actions made never triggers that workflow again, each workflow runs at most once per document per
+# command (whatever started it: a button, "tagged", "added", workflow.apply_existing), and changes of changes are followed
+# for at most ROUNDS rounds. New documents are left to `added`. Internal
+# jobs (mailboxes, imports, restores) do not record anything.
+ROUNDS = 3
+_TRACK, _RUNNING, _NEW, _RAN = "wf_changes", "wf_running", "wf_new_docs", "wf_ran"
+
+
+def track(session) -> None:
+    """Start recording changes in this session (from now until fire_changed or stop)."""
+    session.info[_TRACK] = {}
+    session.info[_NEW] = set()
+    session.info[_RAN] = set()
+
+
+def stop(session) -> None:
+    for k in (_TRACK, _RUNNING, _NEW, _RAN):
+        session.info.pop(k, None)
+
+
+def _mark(changes: dict, doc_id: str, field: str, origin: str | None) -> None:
+    changes.setdefault(doc_id, {}).setdefault(field, set()).add(origin)
+
+
+@event.listens_for(Session, "before_flush")
+def _record(session, flush_context, instances) -> None:
+    changes = session.info.get(_TRACK)
+    if changes is None:
+        return
+    from sqlalchemy import inspect as sa_inspect
+    origin = session.info.get(_RUNNING)
+    new = session.info.setdefault(_NEW, set())
+    for obj in session.new:
+        if isinstance(obj, m.Document):
+            new.add(obj.id)
+    for obj in list(session.new) + list(session.deleted):
+        if isinstance(obj, m.DocumentTag) and obj.document_id not in new:
+            _mark(changes, obj.document_id, "tag", origin)
+    for obj in session.dirty:
+        if not isinstance(obj, m.Document) or obj.id in new:
+            continue
+        st = sa_inspect(obj)
+        for attr, name in _COLUMNS.items():
+            if st.attrs[attr].history.has_changes():
+                _mark(changes, obj.id, name, origin)
+        if st.attrs["tags"].history.has_changes():
+            _mark(changes, obj.id, "tag", origin)
+        h = st.attrs["fields"].history
+        if h.has_changes():
+            before = (h.deleted[0] if h.deleted else None) or {}
+            after = (h.added[0] if h.added else None) or {}
+            for key in set(before) | set(after):
+                if not str(key).startswith("_") and before.get(key) != after.get(key):  # _wf_… bookkeeping is no change
+                    _mark(changes, obj.id, f"fields.{key}", origin)
+
+
+def _watched(wf: "Workflow", field: str) -> bool:
+    watch = set((wf.trigger or {}).get("fields") or [])
+    return field in watch or (field.startswith("fields.") and "fields" in watch)
+
+
+def fire_changed(ctx: Context, send: bool = True) -> int:
+    """Run the "changed" workflows for what this session recorded (see above); returns how many runs. `send=False`
+    (a batch, workflow.apply_existing): notify steps only set their task tag."""
+    session = ctx.session
+    if session.info.get(_TRACK) is None:
+        return 0
+    session.flush()
+    flows = [wf for wf in session.scalars(select(Workflow).where(Workflow.enabled.is_(True)).order_by(Workflow.position))
+             if (wf.trigger or {}).get("type") == "changed" and (wf.trigger or {}).get("fields")]
+    ran: set[tuple[str, str]] = session.info.setdefault(_RAN, set())  # also the runs of other triggers in this command
+    before = len(ran)
+    for _ in range(ROUNDS):
+        pending, session.info[_TRACK] = session.info[_TRACK], {}
+        if not pending or not flows:
+            break
+        for doc_id, fields in pending.items():
+            d = session.get(m.Document, doc_id)
+            if d is None or d.deleted_at is not None:
+                continue
+            for wf in flows:
+                if (wf.id, doc_id) in ran or not any(_watched(wf, f) and (origins - {wf.id}) for f, origins in fields.items()):
+                    continue
+                if not matches(wf, d):
+                    continue
+                run_actions(Context(session, "workflow", "ui", lang=ctx.lang, locale=ctx.locale), wf, d, send=send)
+    session.info[_TRACK] = {}
+    return len(ran) - before
 
 
 def fire(ctx: Context, trigger: str, d: m.Document, tag: str | None = None, only_space: bool = False) -> None:
@@ -406,7 +523,7 @@ class WorkflowIn(s.BaseModel):
     name: str
     enabled: bool = True
     position: int = 0
-    trigger: dict = s.Field(description='{"type": "added|filed|tagged|date|schedule|button", "tag": "for tagged", "field": "due_date", "days": 3, "hour": 8, "every": "daily|weekly|monthly", "weekday": 1, "day": 1}')
+    trigger: dict = s.Field(description='{"type": "added|filed|tagged|changed|date|schedule|button", "tag": "for tagged", "fields": ["tag", "doc_type", "correspondent", "amount", "fields.x", ...] for changed (the values whose change starts it), "field": "due_date", "days": 3, "hour": 8, "every": "daily|weekly|monthly", "weekday": 1, "day": 1}')
     conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ...}]')
     actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "...", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "...", "to": [{"type": "person", "id"}, {"type": "space", "id", "who": "read|write"}, {"type": "doc_space", "who": "read|write"}, {"type": "group", "id"}] (empty: the creator of the workflow)}, {"type": "log", "text": "..."}]')
     space_id: str | None = None
@@ -440,6 +557,11 @@ def _check(p: WorkflowIn) -> None:
         raise CommandError(f"trigger.type: {', '.join(TRIGGERS)}")
     if p.trigger["type"] == "schedule" and p.trigger.get("every", "daily") not in RHYTHMS:
         raise CommandError(f"trigger.every: {', '.join(RHYTHMS)}")
+    if p.trigger["type"] == "changed":
+        watch = p.trigger.get("fields")
+        if not isinstance(watch, list) or not watch or any(not isinstance(f, str) or not (f in CHANGE_FIELDS or (f.startswith("fields.") and len(f) > 7))
+                                                          for f in watch):
+            raise CommandError(f"trigger.fields: one or more of {', '.join(CHANGE_FIELDS)} or fields.<name>", code="bad_trigger")
     for c in p.conditions:
         if c.get("op") not in OPS:
             raise CommandError(f"condition op: {', '.join(OPS)}")

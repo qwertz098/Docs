@@ -586,7 +586,7 @@ def _background(ctx: Context, batch_id: str, undo: bool = False) -> None:
 
 
 def _run(ctx: Context, b: Batch) -> list[BatchDoc]:
-    from . import auditlog, learned, routing, search
+    from . import auditlog, learned, routing, search, workflows
     from .auditlog import audit
     prepared = _prepare(ctx, list(b.actions or []), allow_workflow=b.command == "workflow.apply_existing")
     from .documents import ANSWER
@@ -612,8 +612,12 @@ def _run(ctx: Context, b: Batch) -> list[BatchDoc]:
                     known = set(steps)
                     try:
                         with ctx.session.begin_nested():
+                            workflows.track(ctx.session)  # "changed" workflows follow, without messages (as below)
                             for a in prepared:
                                 _apply(ctx, a, d, rights)
+                            workflows.fire_changed(ctx, send=False)
+                            ctx.session.flush()
+                            ctx.session.refresh(d)
                     except CommandError as exc:
                         item.outcome, item.reason = "skip", (exc.code or "refused")[:40]
                         per = ["skip"] * len(prepared)
@@ -649,6 +653,7 @@ def _run(ctx: Context, b: Batch) -> list[BatchDoc]:
                                                      "skipped": c["skip"]})
         ctx.session.commit()
     finally:
+        workflows.stop(ctx.session)
         auditlog.BATCH.reset(marks[0])
         learned.COUNTED.reset(marks[1])
         search.DEFER.reset(marks[2])
@@ -675,7 +680,8 @@ def _undo_kind(b: Batch, items: list[BatchItem]) -> str:
 
 
 def _undo(ctx: Context, b: Batch, dry: bool) -> BatchOut:
-    from . import auditlog, learned, search
+    from . import auditlog, learned, search, workflows
+    workflows.stop(ctx.session)  # putting values back is no change "changed" workflows react to
     rights = _Rights(ctx)
     rows = list(ctx.session.scalars(select(BatchItem).where(BatchItem.batch_id == b.id).order_by(BatchItem.position)))
     c: dict[str, Any] = {"change": 0, "same": 0, "skip": 0, "reasons": {}, "per_action": []}
