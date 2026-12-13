@@ -212,6 +212,21 @@ def assemble(sources: list[tuple[bytes, str]], outputs: list[list[tuple[int, int
     return [base64.b64decode(x) for x in out["pdfs"]]
 
 
+def page_prints(data: bytes, content_type: str) -> dict:
+    """The text layer of each page and the picture fingerprints of pages without one (reading.page_prints), in the
+    sandbox when one is set up. ValueError: not readable."""
+    from . import reading
+    if not enabled():
+        try:
+            return reading.page_prints(data, content_type)
+        except Exception as exc:  # noqa: BLE001  a broken file: nothing to compare
+            raise ValueError(str(exc)[:200]) from exc
+    try:
+        return _call("prints", data, "", content_type)
+    except SandboxUnavailable as exc:
+        raise ValueError(f"sandbox: {exc}") from exc
+
+
 def health() -> tuple[bool, str]:
     try:
         r = httpx.get(f"{url()}/health", timeout=10)

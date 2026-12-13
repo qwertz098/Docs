@@ -74,6 +74,17 @@ class DuplicateOut(BaseModel):
     created_at: datetime | None = None
 
 
+class IncompleteOut(BaseModel):
+    id: str = Field(description="The other document")
+    title: str
+    role: str = Field(description="incomplete: this document is an incomplete scan of the other one (every page is also there) | "
+                                    "complete: the other one is an incomplete scan of this one")
+    extra_pages: list[int] = Field(description="Pages (1-based) of the complete one that the incomplete one lacks")
+    pages: int = Field(description="Pages of the complete one (blank pages not counted)")
+    doc_date: date | None = None
+    created_at: datetime | None = None
+
+
 class ExternalRef(BaseModel):
     """The one reference of a document to a business record of the app that owns it (ERP link)."""
     app: str | None = Field(None, pattern=r"^[a-z][a-z0-9-]{1,19}$", description="The app (default: the app of the service token)")
@@ -126,6 +137,10 @@ class DocumentDetail(DocumentSummary):
                                                                "{page: {angle, confidence}} (document.rotate with proposal accept/dismiss)")
     duplicates: list[DuplicateOut] = Field([], description="Documents of the same space this one looks like (possible duplicates, "
                                                           "never deleted automatically; document.not_duplicate marks a pair as none)")
+    incomplete: list[IncompleteOut] = Field([], description="Incomplete scans: this document's pages are all in another one that has more "
+                                                           "(role incomplete), or another one's pages are all in this one (role complete); "
+                                                           "document.incomplete_accept carries over and moves the incomplete one to the trash, "
+                                                           "document.not_incomplete dismisses the hint")
 
 
 class DocumentList(BaseModel):
@@ -150,6 +165,8 @@ class ListIn(BaseModel):
     has_asn: bool | None = Field(None, description="Only documents whose paper original is kept (with an ASN)")
     duplicates: bool | None = Field(None, description="Only possible duplicates: documents that look like another one of their space "
                                                       "(same correspondent, date and amount, or very similar text), not marked 'not a duplicate'")
+    incomplete: bool | None = Field(None, description="Only incomplete scans: documents whose every page is also in another document of "
+                                                      "their space that has more pages (not dismissed)")
     since_days: int | None = Field(None, ge=1, le=3650, description="Only documents added in the last N days")
     year: str | None = Field(None, description="Year of the document date: a calendar year, or 'current' / 'last' = this / last tax year of the country (region.py; UK from 6 April, AU from 1 July …)")
     owner_app: str | None = Field(None, description="docs (default for people) or an app such as erp: its documents, those the app lets "

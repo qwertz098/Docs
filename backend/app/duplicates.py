@@ -237,6 +237,8 @@ def refresh(session, doc: m.Document, text_changed: bool = True, recheck_text: b
             elif row.dismissed_at is None:
                 row.reason, row.score = reason, score
     session.flush()
+    from . import incomplete
+    incomplete.refresh(session, doc, text_changed)  # a bundle scanned again with the missing sheet (also after a link from split or merge)
 
 
 def backfill(session, limit: int = 1000) -> int:
@@ -261,10 +263,14 @@ def has_hint():
     """For document.list: the document looks like another document of its owner and space that is not in the trash
     (and not dismissed). Whether a person may read the other one: `readable_hinted` for an app's documents (Docs'
     own: the same space, so the same rights)."""
+    from .incomplete import IncompleteScan
     O = aliased(m.Document)
+    pair = or_(and_(IncompleteScan.document_id == NearDuplicate.document_id, IncompleteScan.other_id == NearDuplicate.other_id),
+               and_(IncompleteScan.document_id == NearDuplicate.other_id, IncompleteScan.other_id == NearDuplicate.document_id))
     return exists().where(NearDuplicate.document_id == m.Document.id, NearDuplicate.dismissed_at.is_(None),
                           NearDuplicate.other_id == O.id, O.deleted_at.is_(None), O.owner_app == m.Document.owner_app,
-                          O.space_id.is_not_distinct_from(m.Document.space_id))
+                          O.space_id.is_not_distinct_from(m.Document.space_id),
+                          ~exists().where(pair, IncompleteScan.dismissed_at.is_(None), IncompleteScan.accepted_at.is_(None)))  # one hint: incomplete
 
 
 def readable_hinted(ctx: Context, owner: str) -> set[str]:
@@ -292,6 +298,10 @@ def hints(doc: m.Document, limit: int = 5) -> list[s.DuplicateOut]:
                            .where(NearDuplicate.document_id == doc.id, NearDuplicate.dismissed_at.is_(None), m.Document.deleted_at.is_(None))
                            .order_by(NearDuplicate.score.desc().nulls_first(), m.Document.created_at).limit(limit * 4)).all()
     rows = [r for r in rows if r[0].space_id == doc.space_id and r[0].owner_app == doc.owner_app]  # here: in SQL it would lead the plan
+    if rows:
+        from .incomplete import open_pairs
+        pairs = open_pairs(session, doc.id)  # an incomplete scan and its complete one: that hint, not this one
+        rows = [r for r in rows if r[0].id not in pairs]
     from . import erp
     from .commands import READER
     ok = erp.readable_ids(READER.get(), [o for o, _, _ in rows])  # another document of an app: only when the reader may read it

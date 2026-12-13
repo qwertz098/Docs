@@ -11,7 +11,7 @@ back everything else; those secrets have to be entered again.
 Left out on purpose (EXCLUDED): sign-in sessions and agent tokens, connected desktop apps (device tokens), failed
 sign-in counters, sessions of the sign-in service, the schema version table (a restore makes its own), derived data
 (stored files other than the originals – the originals are in `documents[].files`; text pieces with their embeddings,
-rebuilt; text signatures for possible duplicates, rebuilt), and settings that are tokens or running state (EXCLUDED_SETTINGS)."""
+rebuilt; text signatures for possible duplicates and page fingerprints for incomplete scans, rebuilt), and settings that are tokens or running state (EXCLUDED_SETTINGS)."""
 import base64
 import json
 import logging
@@ -37,6 +37,8 @@ EXCLUDED = {
     "chunk": "text pieces with embeddings for the semantic search: made again from the text",
     "doc_signature": "text signatures for possible duplicates: made again from the text (duplicates.backfill)",
     "doc_band": "bands of those signatures: made again with them",
+    "page_print": "page fingerprints for incomplete scans: made again from the text and the page state (incomplete.backfill)",
+    "page_band": "bands of those fingerprints: made again with them",
 }
 EXCLUDED_SETTINGS = {"intake_codes": "personal intake links (tokens)", "import_job": "state of a running import"}
 EXCLUDED_SETTING_PREFIXES = {"calendar:": "calendar feed tokens"}
@@ -46,7 +48,7 @@ ENCRYPTED_JSON = {("notify_channel", "config")}
 
 
 def _models() -> None:
-    from . import auth, batch, devices, duplicates, models, notify, objects, reminders, reply, routing, sources, workflows  # noqa: F401  (register tables)
+    from . import auth, batch, devices, duplicates, incomplete, models, notify, objects, reminders, reply, routing, sources, workflows  # noqa: F401  (register tables)
 
 
 def tables():

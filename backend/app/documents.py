@@ -64,11 +64,11 @@ def detail(d: m.Document) -> s.DocumentDetail:
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
                        derived=_derived_out(f, object_session(d)))
              for f in d.files if f.role in ("main", "source") or (f.check_detail or {}).get("derived") == "unlocked"]
-    from . import duplicates
+    from . import duplicates, incomplete
     from .pages import open_proposals
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
                             suggestions=d.suggestions or {}, source=d.source, files=files, rotation_proposed=open_proposals(d),
-                            duplicates=duplicates.hints(d))
+                            duplicates=duplicates.hints(d), incomplete=incomplete.hints(d))
 
 
 def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:
@@ -156,6 +156,11 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None):
         q = q.where(duplicates.has_hint())
         if owner != "docs" and ctx.how != "app" and ctx.user_id is not None:  # only hints to documents the person may read
             q = q.where(m.Document.id.in_(duplicates.readable_hinted(ctx, owner) or {""}))
+    if p.incomplete:
+        from . import incomplete
+        q = q.where(incomplete.has_hint())
+        if owner != "docs" and ctx.how != "app" and ctx.user_id is not None:  # only incomplete scans of documents the person may read
+            q = q.where(m.Document.id.in_(incomplete.readable_hinted(ctx, owner) or {""}))
     if p.since_days:
         q = q.where(m.Document.created_at >= datetime.now(timezone.utc) - timedelta(days=p.since_days))
     if p.year:

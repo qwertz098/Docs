@@ -460,7 +460,92 @@ def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> 
             notes.append("The PDF is a scan without a text layer; text recognition is not set up.")
         else:
             notes.append(f"{len(empty)} page(s) without a text layer; text recognition is not set up.")
-    return {"text": "\n\n".join(t for t in pages if t), "source": source, "pages": len(pages), "notes": notes, **turn.result()}
+    return {"text": "\n\n".join(t for t in pages if t), "source": source, "pages": len(pages), "notes": notes, **turn.result(),
+            "prints": {"starts": starts_of(pages), "img": _hashes(data, empty)}}
+
+
+# --- what incomplete scans are compared by (incomplete.py) -------------------------------------------------------
+
+HASH_GRID = 16  # 16 x 16 cells: 256 bits, 32 bytes per page
+HASH_SCALE = 0.4  # pages are rendered this small for the picture hash (about 240 x 340 pixels for A4)
+
+
+def starts_of(pages: list[str]) -> list[int]:
+    """Where each page's text starts in the document's text (the non-empty pages joined by a blank line); -1: a page
+    without text. Kept with the document (pages.after_reading), so the page fingerprints can be made again from it."""
+    out, pos, first = [], 0, True
+    for t in pages:
+        if not t:
+            out.append(-1)
+            continue
+        if not first:
+            pos += 2
+        out.append(pos)
+        pos += len(t)
+        first = False
+    return out
+
+
+def page_hash(img) -> str:
+    """A small picture fingerprint of a page for pages without a text layer: the page cropped to what is printed on it
+    (so a scan shifted or scaled a little gives the same picture), shrunk to 16 x 16 cells, each cell one bit (darker than
+    the middle cell or not), as 64 hex digits; "blank" for an empty page (the back of a sheet). Compared turned four ways
+    (incomplete.py), so an upside-down scan matches too."""
+    import numpy as np
+    from PIL import Image
+    g = img.convert("L")
+    if g.width > 400:
+        g = g.resize((400, max(1, round(g.height * 400 / g.width))), Image.Resampling.BOX)
+    a = np.asarray(g, dtype=np.int16)
+    dark = a < min(160, int(np.median(a)) - 60)
+    rows, cols = dark.sum(axis=1), dark.sum(axis=0)
+    rr, cc = np.nonzero(rows > max(1, a.shape[1] // 200))[0], np.nonzero(cols > max(1, a.shape[0] // 200))[0]
+    if dark.mean() < 0.002 or len(rr) < 2 or len(cc) < 2:
+        return "blank"
+    crop = g.crop((int(cc[0]), int(rr[0]), int(cc[-1]) + 1, int(rr[-1]) + 1))
+    cells = np.asarray(crop.resize((HASH_GRID, HASH_GRID), Image.Resampling.BOX), dtype=np.float32)
+    bits = (cells < np.median(cells)).flatten()
+    return np.packbits(bits).tobytes().hex()
+
+
+def _hashes(data: bytes, pages: list[int]) -> dict[str, str]:
+    """{page (1-based): picture fingerprint} of these pages (0-based), rendered small; a page that cannot be rendered is
+    left out."""
+    out = {}
+    for i in pages[:settings.ocr_max_pages]:
+        try:
+            out[str(i + 1)] = page_hash(_pdf_render(data, i, scale=HASH_SCALE))
+        except Exception:  # noqa: BLE001  a broken page: no fingerprint
+            continue
+    return out
+
+
+def image_hash(data: bytes) -> str | None:
+    """The picture fingerprint of an image file (JPEG decoded at a reduced size: quick)."""
+    from PIL import Image, ImageOps
+    try:
+        img = Image.open(io.BytesIO(data))
+        if img.format == "JPEG":
+            img.draft("L", (img.width // 4 or 1, img.height // 4 or 1))
+        return page_hash(ImageOps.exif_transpose(img))
+    except Exception:  # noqa: BLE001  unreadable picture: no fingerprint
+        return None
+
+
+def page_prints(data: bytes, content_type: str) -> dict:
+    """For documents read before page fingerprints existed (incomplete.backfill): the text layer of each page and the
+    picture fingerprint of every page without one. No text recognition."""
+    if content_type in IMAGE_TYPES:
+        h = image_hash(data)
+        return {"texts": [""], "img": {"1": h} if h else {}}
+    if content_type != "application/pdf":
+        return {"texts": [], "img": {}}
+    from pypdf import PdfReader
+    reader = PdfReader(io.BytesIO(data))
+    if reader.is_encrypted and not reader.decrypt(""):
+        return {"texts": [], "img": {}}
+    texts = [(p.extract_text() or "").replace("\x00", "").strip() for p in reader.pages]
+    return {"texts": texts, "img": _hashes(data, [i for i, t in enumerate(texts) if len(t) < MIN_CHARS_PER_PAGE])}
 
 
 def unlock_pdf(data: bytes, password: str) -> tuple[bytes, bool] | None:
@@ -509,17 +594,20 @@ def read(data: bytes, filename: str, content_type: str, lang: str | None = None,
             return _pdf(data, lang, rotation)
         if content_type in IMAGE_TYPES:
             eng = engine()
+            prints = {"starts": [-1], "img": {"1": h} if (h := image_hash(data)) else {}}
             if eng == "off":
-                return {"text": "", "source": "none", "pages": 1, "notes": ["Image without text recognition (not set up)."]}
+                return {"text": "", "source": "none", "pages": 1, "notes": ["Image without text recognition (not set up)."], "prints": prints}
             turn = _Turn(rotation)
             angle = turn.angle(1, lambda: data)
             png = data
             if angle or (eng == "ai" and content_type != "image/png"):
                 png = image_png(data, angle)
             try:
-                return {"text": _Langs(lang).read(png), "source": "ai_ocr" if eng == "ai" else "ocr", "pages": 1, "notes": [], **turn.result()}
+                text = _Langs(lang).read(png)
+                prints["starts"] = [0 if text else -1]
+                return {"text": text, "source": "ai_ocr" if eng == "ai" else "ocr", "pages": 1, "notes": [], **turn.result(), "prints": prints}
             except OcrError as exc:
-                return {"text": "", "source": "none", "pages": 1, "notes": [str(exc)], **turn.result()}
+                return {"text": "", "source": "none", "pages": 1, "notes": [str(exc)], **turn.result(), "prints": prints}
         from . import mailtext, officetext
         if name.endswith((".eml", ".msg")) or content_type in MAIL_TYPES or (content_type.startswith("text/") and mailtext.looks_like_mail(data)):
             try:

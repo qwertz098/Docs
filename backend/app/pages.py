@@ -49,8 +49,10 @@ PAGED = ("application/pdf", "image/png", "image/jpeg", "image/webp", "image/tiff
 # --- the page state of a document --------------------------------------------------------------------------------
 
 def state(doc: m.Document) -> dict:
+    """The page state with its three parts always there; other parts (`prints`: where each page's text starts and the
+    picture fingerprints of pages without text, incomplete.py) are kept as they are."""
     st = doc.page_state or {}
-    return {"rotation": dict(st.get("rotation") or {}), "proposed": dict(st.get("proposed") or {}), "read": dict(st.get("read") or {})}
+    return {**st, "rotation": dict(st.get("rotation") or {}), "proposed": dict(st.get("proposed") or {}), "read": dict(st.get("read") or {})}
 
 
 def rotation(doc: m.Document) -> dict[str, int]:
@@ -86,6 +88,10 @@ def after_reading(doc: m.Document, result: dict) -> None:
         if k not in (result.get("osd") or {}) and k not in new:
             new[k] = v
     st["proposed"] = new
+    st.pop("prints", None)
+    if isinstance(result.get("prints"), dict):  # the page fingerprints of incomplete scans are made from these (incomplete.py)
+        from .incomplete import keep_prints
+        st["prints"] = keep_prints(doc.text, result["prints"])
     doc.page_state = st if any(st.values()) else None
 
 

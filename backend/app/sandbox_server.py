@@ -17,6 +17,8 @@ Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
              never in the address; base64, or `wrong`)
 - codes:     QR codes on the first pages (separator sheets, ASN labels) and the page count
 - assemble:  new PDFs of copied pages (split, merge; pages.py): a ZIP of the sources in the body, the plan in `opt`
+- prints:    the text layer of each page and picture fingerprints of pages without one (incomplete scans, for documents
+             read before these existed; no text recognition)
 Pages turned for display come as `rot` ("1:90,3:180").
 """
 import base64
@@ -28,7 +30,7 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr", "einvoice", "unlock", "codes", "assemble")
+OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr", "einvoice", "unlock", "codes", "assemble", "prints")
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
 PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading", "app.pages"]
 
@@ -82,6 +84,9 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
         from . import pages as pg
         sources, outputs = pg.unpack(data, opt)
         return {"pdfs": [base64.b64encode(x).decode() for x in pg.assemble(sources, outputs)]}
+    if op == "prints":
+        from . import reading
+        return reading.page_prints(data, content_type)
     if op == "bankfile":
         from . import bankfiles
         return {"file": bankfiles.read(data, filename)}
