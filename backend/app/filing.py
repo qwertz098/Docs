@@ -241,7 +241,8 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
                 precheck: tuple[filecheck.CheckResult, str] | None = None) -> m.StoredFile:
     """A new main file at the end of the document's version chain (document.add_version): the same checks as a new
     document (sandbox, quarantine); the older versions stay as they are (never re-encoded). Text, suggestions, preview
-    and the search index follow the new version."""
+    and the search index follow the new version, as for an upload: a mail gets its headers, a password-protected PDF
+    its mark (the unlocked copy of an older version is removed)."""
     filename = _safe_name(filename)
     ext = {"kind": doc.ext_kind, "id": doc.ext_id} if doc.owner_app != "docs" else {}
     meta = {"owner_app": doc.owner_app, "external_ref": {"app": doc.ext_app, **ext} if ext.get("kind") else None, "document_id": doc.id}
@@ -253,11 +254,13 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
     version = max((f.version for f in doc.files if f.role == "main"), default=0) + 1
     f = _store_file(session, doc, data, filename, ctype, "main", version, res)
     from . import sandbox
+    # Derived files belong to the version they were made from: the preview and the unlocked copy of a password-protected
+    # PDF (pdflock.py) go; a preview of the new version is made, a new locked PDF waits for its password like an upload.
+    for old in [x for x in doc.files if x.role == "derived"]:
+        storage.remove(old.storage_key)
+        session.delete(old)
     thumb = sandbox.thumbnail(data, ctype)
     if thumb:
-        for old in [x for x in doc.files if x.role == "derived"]:  # the preview is derived: it follows the newest version
-            storage.remove(old.storage_key)
-            session.delete(old)
         _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", version, None)
     session.flush()
     session.refresh(doc)

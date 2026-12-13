@@ -9,6 +9,10 @@ The password is used for this one step only: it is not stored, not written to th
 address, and it reaches the sandbox (if set up) only in a request header. Only people may enter one (agents could try
 passwords one after the other), and wrong attempts slow down like failed sign-ins, per document and per address.
 
+A document another app owns (ERP link) is read only in Docs: the copy would be a new file on it, so unlocking is
+refused with 409 `app_owned` like any other change (the app sends an unprotected version with document.add_version);
+whoever may not read it gets 404. A new version removes the copy of the older one (filing.add_version).
+
 A backup does not carry the copy (derived files are made again, and this one needs the password): after a restore the
 text is there, and a person enters the password again for pictures.
 """
@@ -34,11 +38,12 @@ def _keys(ctx: Context, doc_id: str) -> list[str]:
 
 
 @command("document.unlock", "Open a password-protected PDF once with its password: Docs makes a machine-made copy without the "
-         "protection for text, pictures and payment codes; the original stays unchanged and the password is not stored",
+         "protection for text, pictures and payment codes; the original stays unchanged and the password is not stored. "
+         "A document another app owns (ERP link): 409 app_owned",
          input=UnlockIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/unlock", kind="write", people_only=True)
 def unlock(ctx: Context, p: UnlockIn) -> s.DocumentDetail:
     from . import auth, documents, filing, sandbox, semantic
-    d = documents._doc(ctx, p.id)
+    d = documents._doc(ctx, p.id)  # an app's document: 409 app_owned (the copy is a change), 404 when not readable
     f = filing.main_file(d)
     if f.content_type != "application/pdf":
         raise CommandError("Only a PDF can be opened with a password.", 400, code="not_pdf")
@@ -73,7 +78,7 @@ def unlock(ctx: Context, p: UnlockIn) -> s.DocumentDetail:
     copy.check_detail = {**(copy.check_detail or {}), "derived": "unlocked", "machine_made": True, "from_file": f.id,
                          "from_sha256": f.sha256, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": ctx.actor}
     if filing.thumb_file(d) is None and (thumb := sandbox.thumbnail(pdf, "application/pdf")):
-        filing._store_file(ctx.session, d, thumb, "thumbnail.webp", "image/webp", "derived", 1, None)
+        filing._store_file(ctx.session, d, thumb, "thumbnail.webp", "image/webp", "derived", f.version, None)
     ctx.session.flush()
     ctx.session.refresh(d)
     notes = filing.process_text(ctx.session, d, pdf, copy.filename, "application/pdf")

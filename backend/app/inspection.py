@@ -1,5 +1,7 @@
 """Look at a file without storing it (`file.inspect`, ERP link of 2026-12-13): the ERP checks and reads a file – an
-e-invoice above all – before it decides whether it belongs to a business record. Nothing stays behind: no document,
+e-invoice above all – before it decides whether it belongs to a business record. The op `text` reads what an upload
+reads: PDFs, pictures, Office files, mails (.eml, .msg, with their headers as `fields`); a password-protected PDF
+answers `locked`. Nothing stays behind: no document,
 no quarantine entry, no file on disk; the history only notes that a file was inspected (which ops, its size, the
 check's verdict), nothing of its content.
 
@@ -36,7 +38,9 @@ class InspectOut(BaseModel):
     filename: str
     size_bytes: int
     check: InspectCheck
-    text: dict | None = Field(None, description="op text: {text, source, pages, notes}")
+    text: dict | None = Field(None, description="op text: {text, source, pages, notes}; a mail (.eml, .msg) also `fields` "
+                                                "(mail_from, mail_to, mail_cc, mail_date, mail_subject, mail_attachments), "
+                                                "a PDF that needs its password `locked: true` (no text; nothing is unlocked here)")
     read: dict | None = Field(None, description="op read: what Docs recognises in the text (title, date, amount, IBAN, correspondent, "
                                                 "type …) as suggestions, nothing learned or stored")
     einvoice: dict | None = Field(None, description="op einvoice: {result, warnings, warning_codes} (shape of MiniERP's reader), or "
@@ -71,16 +75,22 @@ def inspect_file(ctx: Context, p: InspectIn) -> InspectOut:
     text = None
     if "text" in rest or "read" in rest:
         from . import reading
-        ctype = p.content_type or ""
-        from .filing import KIND_MIME
-        ctype = KIND_MIME.get(res.kind, ctype or "application/octet-stream")
+        from .filing import stored_type
+        ctype = stored_type(res.kind, name, p.content_type)  # as an upload would store it: a mail as a mail
         text = sandbox.read(data, name, ctype, lang=reading.hint_for(ctx.session))
         if "text" in rest:
             out.text = {"text": text.get("text") or "", "source": text.get("source"), "pages": text.get("pages"),
                         "notes": list(text.get("notes") or [])}
+            if text.get("fields"):  # a mail's headers (mailtext.py)
+                out.text["fields"] = text["fields"]
+            if text.get("locked"):  # a PDF that needs its password (pdflock.py): no text, nothing unlocked here
+                out.text["locked"] = True
         if "read" in rest:
             from . import masterdata, suggest
             sug = suggest.suggest(text.get("text") or "", masterdata.pool(ctx.session, None))  # Docs' rules; nothing learned
+            subject = (text.get("fields") or {}).get("mail_subject")
+            if subject and "title" not in sug:  # a mail is called by its subject, as on upload (filing.process_text)
+                sug["title"] = {"value": str(subject)[:300], "source": "rules", "check": "found"}
             out.read = {"suggestions": {k: v for k, v in sug.items() if not k.startswith("_")}}
     if "einvoice" in rest:
         out.einvoice = _einvoice(ctx, data, name)
