@@ -240,6 +240,9 @@ def generate(url: str, n: int, seed: int = 7) -> dict:
         print(f"  {min(n, start + chunk):>7} documents", file=sys.stderr, flush=True)
     timings["insert"] = time.perf_counter() - t0
     t0 = time.perf_counter()
+    extras = _extras(rng, mine)  # custom fields, number ranges, duplicate and incomplete-scan hints (before the full text)
+    timings["extras"] = time.perf_counter() - t0
+    t0 = time.perf_counter()
     if hasattr(search, "backfill"):  # the maintained full-text column (PostgreSQL) and index tables: done like an update
         with db.SessionLocal() as s:
             while search.backfill(s):
@@ -261,8 +264,54 @@ def generate(url: str, n: int, seed: int = 7) -> dict:
         with db.engine.begin() as conn:
             conn.exec_driver_sql("ANALYZE")
     meta = {"docs": n, "token": token, "label": labels[0]["name"], "correspondent": corrs[0]["name"], "space_firm": firm_id,
-            "erp_ref": "INV-12", "erp_docs": erp_refs, "timings": timings}
+            "erp_ref": "INV-12", "erp_docs": erp_refs, "timings": timings, **extras}
     return meta
+
+
+def _extras(rng: random.Random, space_id: str) -> dict:
+    """What the branches merged on 2026-12-13 add to a collection: two custom fields of the administrator's space
+    (a contract number on 30 % of its documents, an amount on 20 %), the default ASN range on the documents with an
+    ASN, and 300 possible-duplicate and 300 incomplete-scan hints between documents of one space. The full text is
+    written afterwards (search.backfill / the bulk index above), so contract numbers are found as words where the
+    code indexes custom fields."""
+    from sqlalchemy import insert, select, text, update
+    from app import db, models as m
+    try:
+        from app.fields import FieldDef, FieldValue
+        from app.duplicates import NearDuplicate
+        from app.incomplete import IncompleteScan
+    except ImportError:
+        return {}
+    now = datetime.now(timezone.utc)
+    nr, fee = str(uuid.uuid4()), str(uuid.uuid4())
+    with db.engine.begin() as conn:
+        conn.execute(insert(FieldDef), [{"id": nr, "space_id": space_id, "name": "Vertragsnummer", "type": "text", "options": [], "position": 0,
+                                         "created_at": now},
+                                        {"id": fee, "space_id": space_id, "name": "Beitrag", "type": "money", "currency": "EUR", "options": [],
+                                         "position": 1, "created_at": now}])
+        ids = list(conn.execute(select(m.Document.id).where(m.Document.space_id == space_id, m.Document.deleted_at.is_(None))).scalars())
+        values = []
+        for i, did in enumerate(ids):
+            if rng.random() < 0.3:
+                values.append({"document_id": did, "field_id": nr, "v_text": f"KV-{i:06d}", "v_num": None, "v_date": None, "v_bool": None, "currency": None})
+            if rng.random() < 0.2:
+                values.append({"document_id": did, "field_id": fee, "v_text": None, "v_num": round(rng.uniform(5, 900), 2), "v_date": None, "v_bool": None,
+                               "currency": "EUR"})
+        for start in range(0, len(values), 5000):
+            conn.execute(insert(FieldValue), values[start:start + 5000])
+        rid = conn.execute(text("SELECT id FROM asn_range WHERE builtin = 'default'")).scalar()
+        if rid:
+            conn.execute(update(m.Document).where(m.Document.asn.is_not(None)).values(asn_range_id=rid))
+        pairs = [ids[i:i + 2] for i in rng.sample(range(0, len(ids) - 1, 2), min(600, len(ids) // 2 - 1))]
+        conn.execute(insert(NearDuplicate), [{"document_id": a, "other_id": b, "reason": "text", "score": 0.9, "created_at": now} for a, b in pairs[:300]]
+                     + [{"document_id": b, "other_id": a, "reason": "text", "score": 0.9, "created_at": now} for a, b in pairs[:300]])
+        conn.execute(insert(IncompleteScan), [{"document_id": a, "other_id": b, "extra": [3], "pages": 4, "created_at": now} for a, b in pairs[300:]])
+    from app import search
+    if hasattr(search, "reindex"):  # the documents with a contract number: their entries with the custom field values
+        with db.SessionLocal() as s:
+            search.reindex(s, sorted({v["document_id"] for v in values if v["field_id"] == nr}))
+            s.commit()
+    return {"contract_number": "KV-000042", "field_values": len(values)}
 
 
 def _index_bulk(search, bodies) -> None:
@@ -337,6 +386,18 @@ def measure(url: str, meta: dict, repeat: int, skip: list[str] | None = None) ->
             "search: two words": ("/documents", {"q": "rechnung kundennummer", "mode": "words", "limit": 60}),
             "search: prefix": ("/documents", {"q": "zahl", "mode": "words", "limit": 60}),
             "search: word + tag": ("/documents", {"q": COMMON, "tags": meta["label"], "mode": "words", "limit": 60}),
+            **({
+                "list: possible duplicates": ("/documents", {"duplicates": True, "limit": 60}),
+                "list: incomplete scans": ("/documents", {"incomplete": True, "limit": 60}),
+                "list: custom field = value": ("/documents", {"field_filters": [json.dumps({"field": "Vertragsnummer", "op": "eq", "value": meta["contract_number"]})], "limit": 60}),
+                "list: custom amount > 500 EUR": ("/documents", {"field_filters": [json.dumps({"field": "Beitrag", "op": "gt", "value": 500, "currency": "EUR"})], "limit": 60}),
+                "list: custom field not empty": ("/documents", {"field_filters": [json.dumps({"field": "Vertragsnummer", "op": "not_empty"})], "limit": 60}),
+                "list: sort by custom field": ("/documents", {"sort": "field:Beitrag:desc", "limit": 60}),
+                "list: date + amount range": ("/documents", {"date_from": "2022-01-01", "date_to": "2023-12-31", "currency": "EUR",
+                                                            "amount_min": 100, "amount_max": 1000, "limit": 60}),
+                "list: tags any · none": ("/documents", {"tags_any": [meta["label"], "auto"], "tags_not": ["steuer-2025"], "limit": 60}),
+                "search: custom field value": ("/documents", {"q": meta["contract_number"], "mode": "words", "limit": 60}),
+            } if meta.get("contract_number") else {}),
             "tasks": ("/tasks", None),
             "views (with counts)": ("/views", None),
             "info (counts)": ("/info", None),
