@@ -121,7 +121,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           : isMail(d)
             ? <div className="col" style={{ minWidth: 0 }}><MailView id={d.id} version={String(d.fields.mail_subject ?? '') + (d.text?.length ?? 0)} /></div>
             : isLocked(d)
-              ? <div className="col" style={{ minWidth: 0 }}><PdfUnlock id={d.id} readOnly={readOnly} onDone={x => { set(x, true); changed('docs') }} /></div>
+              ? <div className="col" style={{ minWidth: 0 }}><PdfUnlock id={d.id} readOnly={readOnly} appOwned={appOwned} onDone={x => { set(x, true); changed('docs') }} /></div>
               : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
         <div className="col">
           <DocLinks id={d.id} />

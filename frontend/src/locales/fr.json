@@ -1241,5 +1241,6 @@
   "pdfPassword": "Mot de passe du PDF",
   "pdfUnlock": "Ouvrir",
   "pdfUnlocked": "Ouvert : le texte et les pages proviennent d'une copie générée par machine.",
-  "unlockedCopy": "copie déverrouillée (générée par machine)"
+  "unlockedCopy": "copie déverrouillée (générée par machine)",
+  "pdfLockedAppOwned": "Ce document appartient à une autre application : Docs n'en crée pas de copie lisible. Une version sans mot de passe vient de cette application."
 }

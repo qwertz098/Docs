@@ -1241,5 +1241,6 @@
   "pdfPassword": "PDF のパスワード",
   "pdfUnlock": "開く",
   "pdfUnlocked": "開きました。テキストとページは機械生成のコピーから表示されます。",
-  "unlockedCopy": "解除済みコピー（機械生成）"
+  "unlockedCopy": "解除済みコピー（機械生成）",
+  "pdfLockedAppOwned": "この文書は別のアプリのものです。Docs では読み取り可能なコピーを作りません。パスワードのない版はそのアプリから届きます。"
 }

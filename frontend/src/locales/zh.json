@@ -1241,5 +1241,6 @@
   "pdfPassword": "PDF 密码",
   "pdfUnlock": "打开",
   "pdfUnlocked": "已打开：文本和页面来自机器生成的副本。",
-  "unlockedCopy": "已解锁副本（机器生成）"
+  "unlockedCopy": "已解锁副本（机器生成）",
+  "pdfLockedAppOwned": "此文档属于另一个应用：Docs 不会为它生成可读副本。无密码的版本由该应用提供。"
 }

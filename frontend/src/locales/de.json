@@ -1241,5 +1241,6 @@
   "pdfPassword": "Passwort des PDFs",
   "pdfUnlock": "Öffnen",
   "pdfUnlocked": "Geöffnet: Text und Seiten kommen aus einer maschinell erstellten Kopie.",
-  "unlockedCopy": "geöffnete Kopie (maschinell erstellt)"
+  "unlockedCopy": "geöffnete Kopie (maschinell erstellt)",
+  "pdfLockedAppOwned": "Dieses Dokument gehört einer anderen App: Docs macht davon keine lesbare Kopie. Eine Fassung ohne Passwort schickt die App."
 }

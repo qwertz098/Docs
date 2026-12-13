@@ -1241,5 +1241,6 @@
   "pdfPassword": "Password of the PDF",
   "pdfUnlock": "Open",
   "pdfUnlocked": "Opened: the text and pages come from a machine-made copy.",
-  "unlockedCopy": "unlocked copy (machine-made)"
+  "unlockedCopy": "unlocked copy (machine-made)",
+  "pdfLockedAppOwned": "This document belongs to another app: Docs makes no readable copy of it. A version without the password comes from that app."
 }

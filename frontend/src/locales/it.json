@@ -1241,5 +1241,6 @@
   "pdfPassword": "Password del PDF",
   "pdfUnlock": "Apri",
   "pdfUnlocked": "Aperto: testo e pagine provengono da una copia generata automaticamente.",
-  "unlockedCopy": "copia sbloccata (generata automaticamente)"
+  "unlockedCopy": "copia sbloccata (generata automaticamente)",
+  "pdfLockedAppOwned": "Questo documento appartiene a un'altra app: Docs non ne crea una copia leggibile. Una versione senza password arriva da quell'app."
 }
