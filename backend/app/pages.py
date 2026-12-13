@@ -1,0 +1,673 @@
+"""Pages of a document, without ever changing its original (Top 10 of the Paperless-ngx comparison, #6 and #8; the owner
+on 2026-12-13: „und alles Offene dann auch noch umsetzen.“). Paperless edits the original file for this; Docs never does.
+
+- **Rotation** is a display attribute per page (`Document.page_state["rotation"]`, {"1": 180}, clockwise): page
+  pictures, the thumbnail, the large view and the PNG for agents are turned, the original stays as it was. Before a page
+  is recognised, Tesseract's orientation detection (OSD, `--psm 0`) looks at it (reading.py); when it is sure, the page
+  is read upright and the turn is *proposed* (`page_state["proposed"]`), shown on the stack and the document page to
+  take or leave (`document.rotate` with `proposal`), and undone the same way. Turning a page that was recognised at
+  another angle reads the document again, so the text follows the page.
+- **Split and merge** make *new* documents from copied pages: a new PDF is assembled with pypdf, which copies a page's
+  objects (content and image streams) as they are – nothing is decoded or encoded again; a turned page gets `/Rotate`
+  in its page dictionary only. JPEG and PNG pictures become PDF pages the same way (their compressed data is embedded
+  unchanged). The original stays byte for byte and is linked as the source (`document_link` kinds `split_from`,
+  `merged_from`); the new file is marked as made by Docs (`check_detail.derived`, PDF producer "Docs").
+- **Separator sheets** (#8): a sheet Docs prints (`paper.separator_sheet`, seven languages) carries the QR code
+  `DOCS:SEPARATOR`. A source (folder, scanner share, cloud folder) with "separator sheets" on splits a batch scan at
+  these sheets: each run of pages between two sheets becomes its own document (copied pages, the sheets left out), the
+  batch scan itself stays as the source document (filed, not read again). Off by default, also for existing sources.
+
+Splitting and merging create documents and so are `write` for people and agents alike; nothing here deletes anything.
+Files from outside are parsed in the sandbox when one is set up (ops `codes` and `assemble`, sandbox_server.py)."""
+import base64
+import io
+import json
+import struct
+import zipfile
+from pathlib import PurePath
+
+from . import models as m
+from . import schemas as s
+from . import storage
+from .auditlog import audit
+from .commands import CommandError, Context, command
+
+ANGLES = (0, 90, 180, 270)
+SEPARATOR = "DOCS:SEPARATOR"
+MAX_PAGES = 500  # pages read for separator sheets, and pages of one new document
+PAGED = ("application/pdf", "image/png", "image/jpeg", "image/webp", "image/tiff", "image/gif", "image/bmp")
+
+
+# --- the page state of a document --------------------------------------------------------------------------------
+
+def state(doc: m.Document) -> dict:
+    st = doc.page_state or {}
+    return {"rotation": dict(st.get("rotation") or {}), "proposed": dict(st.get("proposed") or {}), "read": dict(st.get("read") or {})}
+
+
+def rotation(doc: m.Document) -> dict[str, int]:
+    return {k: int(v) for k, v in ((doc.page_state or {}).get("rotation") or {}).items() if int(v) in ANGLES and int(v)}
+
+
+def angle_of(doc: m.Document, page: int) -> int:
+    return rotation(doc).get(str(page), 0)
+
+
+def open_proposals(doc: m.Document) -> dict[str, dict]:
+    """Proposed rotations not taken and not dismissed: {page: {angle, confidence}}."""
+    rot = rotation(doc)
+    return {k: {"angle": int(v["angle"]), "confidence": v.get("confidence")} for k, v in ((doc.page_state or {}).get("proposed") or {}).items()
+            if not v.get("dismissed") and int(v.get("angle") or 0) != rot.get(k, 0)}
+
+
+def after_reading(doc: m.Document, result: dict) -> None:
+    """Keep what reading found about the pages: the angle each recognised page was read at, and OSD's sure findings as
+    proposals (a dismissed proposal of the same angle stays dismissed; pages turned by a person are not proposed)."""
+    from .reading import OSD_MIN_CONFIDENCE
+    st = state(doc)
+    st["read"] = {str(k): int(v) for k, v in (result.get("read") or {}).items()}
+    old = st["proposed"]
+    new = {}
+    for k, v in (result.get("osd") or {}).items():
+        if k in st["rotation"] or not v.get("angle") or float(v.get("confidence") or 0) < OSD_MIN_CONFIDENCE:
+            continue
+        keep = old.get(k) or {}
+        new[k] = {"angle": int(v["angle"]), "confidence": v.get("confidence"),
+                  **({"dismissed": True} if keep.get("dismissed") and int(keep.get("angle") or 0) == int(v["angle"]) else {})}
+    for k, v in old.items():  # pages not read now (a person turned them, or no OCR this time) keep their proposal
+        if k not in (result.get("osd") or {}) and k not in new:
+            new[k] = v
+    st["proposed"] = new
+    doc.page_state = st if any(st.values()) else None
+
+
+def pageable(f: m.StoredFile) -> bool:
+    return f.content_type in PAGED
+
+
+# --- PDFs assembled from copied pages (pure functions; in the sandbox when one is set up) ---------------------------
+
+class NotCopyable(ValueError):
+    """A page that cannot be copied without encoding it again (an image type Docs cannot embed as it is, an encrypted PDF)."""
+
+
+def _one_page_pdf(width: int, height: int, xobject: bytes, stream: bytes, dpi: tuple[float, float] | None, turn: int) -> bytes:
+    """A PDF with one page that shows one image XObject; the page size follows the image's resolution (or A4 width)."""
+    if dpi and 50 <= dpi[0] <= 2400 and 50 <= dpi[1] <= 2400:
+        w_pt, h_pt = width * 72 / dpi[0], height * 72 / dpi[1]
+    else:
+        w_pt = 595.28 if width <= height else 841.89
+        h_pt = w_pt * height / width
+    content = f"q {w_pt:.2f} 0 0 {h_pt:.2f} 0 0 cm /Im0 Do Q".encode()
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt:.2f} {h_pt:.2f}] /Contents 4 0 R "
+             f"/Resources << /XObject << /Im0 5 0 R >> >>" + (f" /Rotate {turn}" if turn else "") + " >>").encode(),
+            b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",
+            xobject[:-2] + b" /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream"]
+    out, offsets = io.BytesIO(), []
+    out.write(b"%PDF-1.4\n")
+    for i, o in enumerate(objs, 1):
+        offsets.append(out.tell())
+        out.write(b"%d 0 obj\n" % i + o + b"\nendobj\n")
+    xref = out.tell()
+    out.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1))
+    for off in offsets:
+        out.write(b"%010d 00000 n \n" % off)
+    out.write(b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref))
+    return out.getvalue()
+
+
+_EXIF_TURN = {3: 180, 6: 90, 8: 270}  # EXIF orientation → clockwise turn (mirrored ones are rare and left as they are)
+
+
+def jpeg_pdf(data: bytes) -> bytes:
+    """A JPEG as a one-page PDF: the JPEG bytes are the image stream (DCTDecode), not decoded."""
+    from PIL import Image
+    img = Image.open(io.BytesIO(data))  # reads the header only
+    space = {"L": "/DeviceGray", "RGB": "/DeviceRGB", "CMYK": "/DeviceCMYK"}.get(img.mode)
+    if space is None or img.format != "JPEG":
+        raise NotCopyable(f"JPEG in mode {img.mode}")
+    decode = " /Decode [1 0 1 0 1 0 1 0]" if img.mode == "CMYK" and "adobe" in img.info else ""
+    try:
+        turn = _EXIF_TURN.get(img.getexif().get(0x0112) or 1, 0)
+    except Exception:  # noqa: BLE001  broken EXIF: no turn
+        turn = 0
+    x = (f"<< /Type /XObject /Subtype /Image /Width {img.width} /Height {img.height} /ColorSpace {space} "
+         f"/BitsPerComponent 8 /Filter /DCTDecode{decode} >>").encode()
+    return _one_page_pdf(img.width, img.height, x, data, img.info.get("dpi"), turn)
+
+
+def png_pdf(data: bytes) -> bytes:
+    """A PNG as a one-page PDF: its compressed image data (IDAT) is the image stream (FlateDecode with the PNG predictor),
+    not decoded. Grey, RGB and palette images without transparency channel and without interlacing."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise NotCopyable("not a PNG")
+    pos, idat, plte, ihdr, dpi = 8, bytearray(), b"", None, None
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            ihdr = struct.unpack(">IIBBBBB", body)
+        elif kind == b"PLTE":
+            plte = body
+        elif kind == b"IDAT":
+            idat += body
+        elif kind == b"pHYs" and len(body) == 9 and body[8] == 1:  # pixels per metre
+            px, py = struct.unpack(">II", body[:8])
+            dpi = (px * 0.0254, py * 0.0254)
+        elif kind == b"IEND":
+            break
+        pos += 12 + length
+    if ihdr is None or not idat:
+        raise NotCopyable("PNG without image data")
+    width, height, depth, colour, _, _, interlace = ihdr
+    if interlace or colour not in (0, 2, 3) or depth not in (1, 2, 4, 8, 16) or (colour == 2 and depth not in (8, 16)) or (colour == 3 and depth == 16):
+        raise NotCopyable("PNG with transparency, interlacing or an unusual depth")
+    colors = {0: 1, 2: 3, 3: 1}[colour]
+    if colour == 3:
+        space = f"[/Indexed /DeviceRGB {len(plte) // 3 - 1} <{plte.hex()}>]"
+    else:
+        space = "/DeviceGray" if colour == 0 else "/DeviceRGB"
+    x = (f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace {space} /BitsPerComponent {depth} "
+         f"/Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors {colors} /BitsPerComponent {depth} /Columns {width} >> >>").encode()
+    return _one_page_pdf(width, height, x, bytes(idat), dpi, 0)
+
+
+def as_pdf(data: bytes, content_type: str) -> bytes:
+    if content_type == "application/pdf":
+        return data
+    if content_type == "image/jpeg":
+        return jpeg_pdf(data)
+    if content_type == "image/png":
+        return png_pdf(data)
+    raise NotCopyable(f"{content_type} pages cannot be copied without encoding them again (PDF, JPEG and PNG can)")
+
+
+def assemble(sources: list[tuple[bytes, str]], outputs: list[list[tuple[int, int, int]]], producer: str = "Docs") -> list[bytes]:
+    """New PDFs from copied pages: `outputs` holds per new PDF its pages as (source index, 0-based page, clockwise turn).
+    ValueError: a page that does not exist; NotCopyable: see above."""
+    from pypdf import PdfReader, PdfWriter
+    readers: dict[int, PdfReader] = {}
+
+    def reader(i: int) -> PdfReader:
+        if i not in readers:
+            data, ctype = sources[i]
+            r = PdfReader(io.BytesIO(as_pdf(data, ctype)))
+            if r.is_encrypted and not r.decrypt(""):
+                raise NotCopyable("the PDF is encrypted")
+            readers[i] = r
+        return readers[i]
+
+    out = []
+    for pages in outputs:
+        if not pages or len(pages) > MAX_PAGES:
+            raise ValueError(f"A new document needs 1 to {MAX_PAGES} pages.")
+        w = PdfWriter()
+        for src, index, turn in pages:
+            r = reader(src)
+            if not 0 <= index < len(r.pages):
+                raise ValueError(f"No such page: {index + 1} (the document has {len(r.pages)}).")
+            page = w.add_page(r.pages[index])
+            if turn % 360:
+                page.rotate(turn % 360)  # /Rotate in the page dictionary; the content stays as it is
+        w.add_metadata({"/Producer": producer, "/Creator": "Docs – pages copied from the original, not encoded again"})
+        buf = io.BytesIO()
+        w.write(buf)
+        out.append(buf.getvalue())
+    return out
+
+
+def pack(sources: list[tuple[bytes, str]], outputs: list[list[tuple[int, int, int]]]) -> tuple[bytes, str]:
+    """The sources (stored, uncompressed) and the plan as one body for the sandbox's `assemble`."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for i, (data, _) in enumerate(sources):
+            z.writestr(str(i), data)
+    return buf.getvalue(), json.dumps({"types": [c for _, c in sources], "outputs": outputs}, separators=(",", ":"))
+
+
+def unpack(body: bytes, plan: str) -> tuple[list[tuple[bytes, str]], list[list[tuple[int, int, int]]]]:
+    spec = json.loads(plan)
+    with zipfile.ZipFile(io.BytesIO(body)) as z:
+        sources = [(z.read(str(i)), str(t)) for i, t in enumerate(spec["types"])]
+    return sources, [[(int(a), int(b), int(c)) for a, b, c in o] for o in spec["outputs"]]
+
+
+# --- QR codes on pages (separator sheets, ASN labels) -----------------------------------------------------------
+
+def read_codes(data: bytes, content_type: str, max_pages: int = 1, scale: float = 4.0) -> dict:
+    """{"count": pages, "pages": [[QR texts of page 1], …]} for the first `max_pages` pages (0: only the count).
+    ImportError without zxing-cpp."""
+    from PIL import Image, ImageOps
+
+    from . import reading
+    count = reading.page_count(data) if content_type == "application/pdf" else 1
+    pages: list[list[str]] = []
+    if max_pages <= 0:
+        return {"count": count, "pages": pages}
+    import zxingcpp
+    for i in range(min(count, max_pages)):
+        if content_type == "application/pdf":
+            img = reading._pdf_render(data, i, scale=scale)
+        else:
+            img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        found = zxingcpp.read_barcodes(img.convert("L"), formats=zxingcpp.BarcodeFormat.QRCode)  # type: ignore[arg-type]
+        pages.append([r.text for r in found if r.text])
+    return {"count": count, "pages": pages}
+
+
+def separator_parts(pages: list[list[str]]) -> tuple[list[list[int]], list[int]] | None:
+    """The runs of pages (1-based) between separator sheets, and the sheets' pages; None when there is no sheet."""
+    sheets = [i + 1 for i, codes in enumerate(pages) if SEPARATOR in codes]
+    if not sheets:
+        return None
+    parts: list[list[int]] = []
+    run: list[int] = []
+    for i in range(1, len(pages) + 1):
+        if i in sheets:
+            if run:
+                parts.append(run)
+            run = []
+        else:
+            run.append(i)
+    if run:
+        parts.append(run)
+    return parts, sheets
+
+
+# --- the separator sheet ---------------------------------------------------------------------------------------------
+
+SHEET_LANGS = ("de", "en", "fr", "es", "it", "zh", "ja")
+SHEET_TEXT: dict[str, tuple[str, str, str, str]] = {
+    "de": ("TRENNBLATT", "Zwischen zwei Dokumente in den Einzug des Scanners legen.",
+           "Docs teilt den Stapelscan hier in einzelne Dokumente; dieses Blatt wird nicht übernommen.",
+           "Beide Seiten tragen den Code: ein Blatt reicht auch beim beidseitigen Scannen."),
+    "en": ("SEPARATOR SHEET", "Put this sheet between two documents in the scanner's feeder.",
+           "Docs splits the batch scan here into separate documents; this sheet is not kept.",
+           "Both sides carry the code: one sheet is enough for double-sided scanning too."),
+    "fr": ("FEUILLE DE SÉPARATION", "Placez cette feuille entre deux documents dans le chargeur du scanner.",
+           "Docs divise ici la numérisation par lots en documents séparés ; cette feuille n'est pas conservée.",
+           "Le code figure des deux côtés : une feuille suffit aussi en recto verso."),
+    "es": ("HOJA SEPARADORA", "Coloque esta hoja entre dos documentos en el alimentador del escáner.",
+           "Docs divide aquí el escaneo por lotes en documentos separados; esta hoja no se conserva.",
+           "Ambas caras llevan el código: una hoja basta también para escanear a doble cara."),
+    "it": ("FOGLIO SEPARATORE", "Inserire questo foglio tra due documenti nell'alimentatore dello scanner.",
+           "Docs divide qui la scansione in blocco in documenti separati; questo foglio non viene conservato.",
+           "Il codice è su entrambi i lati: basta un foglio anche per la scansione fronte/retro."),
+    "zh": ("分隔页", "将此页放在扫描仪进纸器中的两份文件之间。", "Docs 会在此处将批量扫描拆分为单独的文件；此页不会保留。",
+           "两面都印有此码：双面扫描时一页也足够。"),
+    "ja": ("区切りシート", "スキャナーの給紙トレイで、2つの書類の間にこのシートを入れてください。",
+           "Docs はここで一括スキャンを個別の書類に分けます。このシートは保存されません。",
+           "両面にコードがあるので、両面スキャンでも1枚で足ります。"),
+}
+
+
+def separator_pdf(lang: str) -> tuple[bytes, str]:
+    """The printable separator sheet (A4, two pages: front and back carry the same code) and the language it is in:
+    Chinese and Japanese need the Noto font (cjk.py); without it the sheet is in English."""
+    from . import cjk
+    from .paper import _esc, _pdf, _qr_ops
+    from .reply import MM, PAGE_H, PAGE_W, text_width, wrap
+    lang = lang if lang in SHEET_TEXT else "en"
+    title, *lines = SHEET_TEXT[lang]
+    font = None
+    if lang in ("zh", "ja"):
+        _, path = cjk.font_for(title + "".join(lines), lang, load=False)
+        if path is None:
+            lang, (title, *lines) = "en", SHEET_TEXT["en"]
+        else:
+            font = cjk.embed(path, title + "".join(lines) + " ")
+
+    def width(t: str, size: float, bold: bool = False) -> float:
+        return font.width(t, size) if font is not None else text_width(t, size, bold)
+
+    def put(ops: list[bytes], x: float, y: float, text: str, size: float, bold: bool = False) -> None:
+        if font is not None and not text.isascii():
+            ops.append(b"BT /F3 %.1f Tf %.2f %.2f Td " % (size, x, y) + font.encode(text) + b" Tj ET")
+        else:
+            ops.append(f"BT /F{1 if bold else 2} {size:.1f} Tf {x:.2f} {y:.2f} Td ({_esc(text)}) Tj ET".encode("cp1252", "replace"))
+
+    ops: list[bytes] = [b"0 0 0 rg", f"0 {PAGE_H - 18 * MM:.2f} {PAGE_W:.2f} {18 * MM:.2f} re f".encode(),  # a band to find it in a pile
+                        f"0 0 {PAGE_W:.2f} {10 * MM:.2f} re f".encode()]
+    size = 34.0
+    while size > 18 and width(title, size, True) > PAGE_W - 40 * MM:
+        size -= 1
+    put(ops, (PAGE_W - width(title, size, True)) / 2, PAGE_H - 45 * MM, title, size, True)
+    q = 95 * MM
+    ops.append(" ".join(_qr_ops(SEPARATOR, (PAGE_W - q) / 2, PAGE_H - 60 * MM - q, q)).encode())
+    put(ops, (PAGE_W - text_width(SEPARATOR, 11)) / 2, PAGE_H - 67 * MM - q, SEPARATOR, 11)
+    y = PAGE_H - 85 * MM - q
+    for line in lines:
+        for part in wrap(line, 13, PAGE_W - 50 * MM, False, width):
+            put(ops, (PAGE_W - width(part, 13)) / 2, y, part, 13)
+            y -= 18
+        y -= 8
+    page = b"\n".join(ops)
+    if font is not None:
+        return cjk.pdf([page, page], font), lang
+    return _pdf([page, page]), lang
+
+
+# --- making documents from pages ----------------------------------------------------------------------------------
+
+def _label(pages: list[int]) -> str:
+    """1, 2, 3, 5 → "1–3, 5" (for file names of new documents)."""
+    out: list[str] = []
+    i = 0
+    while i < len(pages):
+        j = i
+        while j + 1 < len(pages) and pages[j + 1] == pages[j] + 1:
+            j += 1
+        out.append(str(pages[i]) if i == j else f"{pages[i]}–{pages[j]}")
+        i = j + 1
+    return ", ".join(out)
+
+
+def _make(session, sources: list[tuple[bytes, str]], outputs: list[list[tuple[int, int, int]]]) -> list[bytes]:
+    from . import sandbox
+    try:
+        return sandbox.assemble(sources, outputs)
+    except NotCopyable as exc:
+        raise CommandError(f"The pages cannot be copied without encoding them again: {exc}", 422, code="not_copyable") from exc
+    except ValueError as exc:
+        raise CommandError(str(exc), 400, code="no_page") from exc
+
+
+def _derived(session, new: m.Document, how: str, origin: list[dict]) -> None:
+    """Mark the new document's file as made by Docs from pages of others (it is not an original)."""
+    from .filing import main_file
+    f = main_file(new)
+    f.check_detail = {**(f.check_detail or {}), "derived": {"how": how, "from": origin}}
+
+
+def _link(session, new_id: str, source_id: str, kind: str) -> None:
+    from .reply import DocLink
+    if session.get(DocLink, (new_id, source_id, kind)) is None:
+        session.add(DocLink(document_id=new_id, target_id=source_id, kind=kind))
+
+
+def _route_of(session, doc: m.Document) -> bool:
+    from .auth import Space
+    sp = session.get(Space, doc.space_id) if doc.space_id else None
+    return sp is not None and sp.kind == "inbox"
+
+
+def split_into(ctx: Context, d: m.Document, parts: list[list[int]], how: str = "split", titles: list[str] | None = None,
+               source: str | None = None, data: bytes | None = None) -> list[m.Document]:
+    """New documents from runs of pages of `d` (1-based page numbers): each a PDF of copied pages, turned as the pages
+    are shown, linked to `d` (split_from), in `d`'s space (from the shared inbox: each part goes to its own recipient)."""
+    from . import duplicates
+    from .filing import add_document, main_file
+    f = main_file(d)
+    data = storage.get(f.storage_key) if data is None else data
+    pdfs = _make(ctx.session, [(data, f.content_type)], [[(0, p - 1, angle_of(d, p)) for p in part] for part in parts])
+    stem = PurePath(f.filename).stem[:150] or "document"
+    route = _route_of(ctx.session, d)
+    made = []
+    for i, (part, pdf) in enumerate(zip(parts, pdfs)):
+        title = ((titles or [])[i] if i < len(titles or []) else "") or None
+        new = add_document(ctx.session, pdf, f"{stem} ({_label(part)}).pdf", "application/pdf", ctx.actor, source=source or how,
+                           title=title, space_id=d.space_id, route=route)
+        _derived(ctx.session, new, how, [{"document_id": d.id, "file_id": f.id, "sha256": f.sha256, "pages": part}])
+        _link(ctx.session, new.id, d.id, "split_from")
+        duplicates.refresh(ctx.session, new, text_changed=False, recheck_text=False)  # made from the source's pages: not its duplicate
+        audit(ctx.session, ctx.actor, "split_from", new.id, {"source": d.id, "pages": part, "how": how})
+        made.append(new)
+    ctx.session.flush()
+    return made
+
+
+def _count(f: m.StoredFile) -> int:
+    if f.pages:
+        return f.pages
+    if f.content_type != "application/pdf":
+        return 1
+    from . import sandbox
+    try:
+        return int(sandbox.codes(storage.get(f.storage_key), f.content_type, 0)["count"])
+    except (ValueError, ImportError):
+        return 0
+
+
+def _paged_file(d: m.Document) -> m.StoredFile:
+    from .filing import main_file
+    f = main_file(d)
+    if not pageable(f):
+        raise CommandError("This file type has no pages.", 400, code="no_pages")
+    return f
+
+
+def _thumb(session, d: m.Document, data: bytes, f: m.StoredFile) -> None:
+    """Make the preview picture again, turned like the first page (a derived file: replaced, never an original)."""
+    from . import sandbox
+    from .filing import _store_file
+    thumb = sandbox.thumbnail(data, f.content_type, angle_of(d, 1))
+    for old in [x for x in d.files if x.role == "derived"]:
+        storage.remove(old.storage_key)
+        d.files.remove(old)
+        session.delete(old)
+    if thumb:
+        _store_file(session, d, thumb, "thumbnail.webp", "image/webp", "derived", 1, None)
+
+
+# --- commands -------------------------------------------------------------------------------------------------
+
+class RotateIn(s.BaseModel):
+    id: str
+    pages: dict[int, int] = s.Field({}, description="Page (1-based) → clockwise angle 0, 90, 180 or 270, as the page shall be shown; "
+                                                   "other pages keep theirs. The original file is never changed")
+    proposal: str | None = s.Field(None, description="accept: take the proposed rotations (orientation detection) | dismiss: leave the "
+                                                     "pages as they are and drop the proposal | restore: show a dismissed proposal again")
+
+
+@command("document.rotate", "Turn pages for display (the original stays unchanged); take or dismiss the rotation proposed by the "
+         "orientation detection. A page recognised at another angle is read again", input=RotateIn, output=s.DocumentDetail,
+         method="POST", path="/documents/{id}/rotate", kind="write")
+def rotate(ctx: Context, p: RotateIn) -> s.DocumentDetail:
+    from .documents import _doc, detail
+    d = _doc(ctx, p.id)
+    f = _paged_file(d)
+    if p.proposal not in (None, "accept", "dismiss", "restore"):
+        raise CommandError("proposal: accept, dismiss or restore", 400, code="bad_proposal")
+    count = _count(f)
+    st = state(d)
+    before = dict(st["rotation"])
+    changes: dict[str, int] = {}
+    for page, angle in p.pages.items():
+        if angle % 360 not in ANGLES:
+            raise CommandError("An angle is 0, 90, 180 or 270.", 400, code="bad_angle")
+        if page < 1 or (count and page > count):
+            raise CommandError(f"No such page: {page} (the document has {count}).", 400, code="no_page")
+        changes[str(page)] = angle % 360
+    for k, v in st["proposed"].items():
+        if p.proposal == "accept" and not v.get("dismissed"):
+            changes.setdefault(k, int(v["angle"]))
+        elif p.proposal == "dismiss" and not v.get("dismissed") and int(v["angle"]) != st["rotation"].get(k, 0):
+            st["proposed"][k] = {**v, "dismissed": True}
+        elif p.proposal == "restore" and v.get("dismissed"):
+            st["proposed"][k] = {kk: vv for kk, vv in v.items() if kk != "dismissed"}
+    for k, v in changes.items():
+        if v:
+            st["rotation"][k] = v
+        else:
+            st["rotation"].pop(k, None)
+    d.page_state = st if any(st.values()) else None
+    data = storage.get(f.storage_key)
+    again = [k for k in changes if k in st["read"] and st["read"][k] != st["rotation"].get(k, 0)]
+    notes: list[str] = []
+    if again:  # the text was recognised at another angle: read it again, turned as now shown
+        from . import duplicates, search, semantic
+        from .filing import process_text
+        notes = process_text(ctx.session, d, data, f.filename, f.content_type)
+        search.index(ctx.session, d)
+        semantic.index_document(ctx.session, d)
+        duplicates.refresh(ctx.session, d)
+    if "1" in changes and before.get("1", 0) != st["rotation"].get("1", 0):
+        _thumb(ctx.session, d, data, f)
+    audit(ctx.session, ctx.actor, "rotate", d.id, {"before": before, "after": st["rotation"], "proposal": p.proposal,
+                                                  "read_again": again, "notes": notes, "via": ctx.via})
+    ctx.session.flush()
+    ctx.session.refresh(d)
+    return detail(d)
+
+
+class SplitIn(s.BaseModel):
+    id: str
+    parts: list[list[int]] = s.Field([], description="Pages (1-based) of each new document, e.g. [[1, 2], [3], [4, 5]]; pages left out "
+                                                    "are not copied (the original keeps them)")
+    separators: bool = s.Field(False, description="Split at Docs' separator sheets (QR code DOCS:SEPARATOR) instead of `parts`; the "
+                                                  "sheets are left out")
+    titles: list[str] = s.Field([], description="Titles of the new documents in the order of the parts; empty: from their text")
+    file_source: bool = s.Field(True, description="Take the source document off the unsorted stack (it stays, linked as the source)")
+
+
+class SplitOut(s.BaseModel):
+    source_id: str
+    documents: list[s.DocumentSummary]
+    separator_pages: list[int] = s.Field([], description="Pages that were separator sheets (left out)")
+
+
+@command("document.split", "Split a document into new documents made of copied pages (not encoded again); the original stays "
+         "unchanged and linked as their source", input=SplitIn, output=SplitOut, method="POST", path="/documents/{id}/split", kind="write")
+def split(ctx: Context, p: SplitIn) -> SplitOut:
+    from .documents import _doc, summary
+    d = _doc(ctx, p.id)
+    f = _paged_file(d)
+    data = storage.get(f.storage_key)
+    sheets: list[int] = []
+    if p.separators:
+        from . import sandbox
+        try:
+            codes = sandbox.codes(data, f.content_type, MAX_PAGES, scale=1.5)
+        except ImportError as exc:
+            raise CommandError("No QR code reader is installed.", 501, code="no_reader") from exc
+        found = separator_parts(codes["pages"])
+        if found is None:
+            raise CommandError("No separator sheet was found in this document.", 400, code="no_separators")
+        parts, sheets = found
+    else:
+        parts = [list(x) for x in p.parts if x]
+        if not parts:
+            raise CommandError("Name the pages of at least one new document.", 400, code="no_parts")
+        count = _count(f)
+        for part in parts:
+            if any(x < 1 or (count and x > count) for x in part):
+                raise CommandError(f"No such page (the document has {count}).", 400, code="no_page")
+        if len(parts) == 1 and count and parts[0] == list(range(1, count + 1)):
+            raise CommandError("That would copy the whole document unchanged.", 400, code="nothing_to_split")
+    if not parts:
+        raise CommandError("There are no pages between the separator sheets.", 400, code="no_parts")
+    made = split_into(ctx, d, parts, titles=p.titles, data=data)
+    if p.file_source and d.status == "inbox":
+        d.status = "filed"
+    audit(ctx.session, ctx.actor, "split", d.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets, "via": ctx.via})
+    return SplitOut(source_id=d.id, documents=[summary(x) for x in made], separator_pages=sheets)
+
+
+class PageRef(s.BaseModel):
+    id: str = s.Field(description="Document id (one of `ids`)")
+    page: int = s.Field(ge=1, description="1-based page")
+
+
+class MergeIn(s.BaseModel):
+    ids: list[str] = s.Field(min_length=1, description="Documents to merge, in this order (all in one space)")
+    pages: list[PageRef] = s.Field([], description="Optional: exactly these pages in this order; empty: every page of each document")
+    title: str | None = s.Field(None, description="Title of the new document; empty: the titles joined")
+    file_sources: bool = s.Field(True, description="Take the source documents off the unsorted stack (they stay, linked as sources)")
+
+
+@command("document.merge", "Merge pages of several documents into a new document (pages copied, not encoded again); the originals "
+         "stay unchanged and linked as its sources", input=MergeIn, output=s.DocumentDetail, method="POST", path="/documents/merge", kind="write")
+def merge(ctx: Context, p: MergeIn) -> s.DocumentDetail:
+    from .documents import _doc, detail
+    from .filing import add_document
+    ids = list(dict.fromkeys(p.ids))
+    docs = [_doc(ctx, i) for i in ids]
+    if len({x.space_id for x in docs}) > 1:
+        raise CommandError("The documents are in different spaces; move them into one space first.", 400, code="spaces_differ")
+    files = [_paged_file(x) for x in docs]
+    index = {x.id: i for i, x in enumerate(docs)}
+    if p.pages:
+        if any(r.id not in index for r in p.pages):
+            raise CommandError("A page belongs to a document that is not in `ids`.", 400, code="no_page")
+        plan = [(index[r.id], r.page) for r in p.pages]
+    else:
+        if len(docs) < 2:
+            raise CommandError("Merging needs at least two documents (or chosen pages).", 400, code="no_parts")
+        plan = []
+        for i, f in enumerate(files):
+            n = _count(f)
+            if not n:
+                raise CommandError(f"The pages of „{docs[i].title}“ cannot be counted.", 422, code="not_copyable")
+            plan += [(i, k) for k in range(1, n + 1)]
+    datas = [storage.get(f.storage_key) for f in files]
+    pdf = _make(ctx.session, [(dd, f.content_type) for dd, f in zip(datas, files)], [[(i, k - 1, angle_of(docs[i], k)) for i, k in plan]])[0]
+    title = (p.title or "").strip()[:300] or " + ".join(x.title for x in docs)[:300]
+    stem = PurePath(files[0].filename).stem[:120] or "document"
+    new = add_document(ctx.session, pdf, f"{stem} (+{len(docs) - 1}).pdf" if len(docs) > 1 else f"{stem} ({_label([k for _, k in plan])}).pdf",
+                       "application/pdf", ctx.actor, source="merge", title=title, space_id=docs[0].space_id, route=_route_of(ctx.session, docs[0]))
+    origin = [{"document_id": x.id, "file_id": f.id, "sha256": f.sha256, "pages": [k for i, k in plan if i == n]} for n, (x, f) in enumerate(zip(docs, files))]
+    _derived(ctx.session, new, "merge", [o for o in origin if o["pages"]])
+    for n, x in enumerate(docs):
+        if not origin[n]["pages"]:
+            continue
+        _link(ctx.session, new.id, x.id, "merged_from")
+        if p.file_sources and x.status == "inbox":
+            x.status = "filed"
+        audit(ctx.session, ctx.actor, "merged_into", x.id, {"document": new.id, "pages": origin[n]["pages"], "via": ctx.via})
+    audit(ctx.session, ctx.actor, "merged_from", new.id, {"sources": [o["document_id"] for o in origin if o["pages"]], "via": ctx.via})
+    from . import duplicates
+    duplicates.refresh(ctx.session, new, text_changed=False, recheck_text=False)  # made from the sources' pages: not their duplicate
+    ctx.session.flush()
+    ctx.session.refresh(new)
+    return detail(new)
+
+
+class SheetIn(s.BaseModel):
+    lang: str | None = s.Field(None, description="Language of the sheet: de, en, fr, es, it, zh, ja (zh/ja need the Noto font, else "
+                                                 "English); default the caller's language")
+
+
+class SheetOut(s.BaseModel):
+    filename: str
+    language: str
+    pdf_base64: str
+
+
+def sheet_lang(ctx: Context, wanted: str | None) -> str:
+    return wanted if wanted in SHEET_LANGS else (ctx.lang if ctx.lang in SHEET_LANGS else "en")
+
+
+@command("paper.separator_sheet", "The separator sheet as a PDF (base64) to print: put it between documents of a batch scan; a "
+         "source with separator sheets on splits the scan there", input=SheetIn, output=SheetOut, method="GET", path="/paper/separator-sheet")
+def separator_sheet(ctx: Context, p: SheetIn) -> SheetOut:
+    data, used = separator_pdf(sheet_lang(ctx, p.lang))
+    return SheetOut(filename=f"docs-separator-{used}.pdf", language=used, pdf_base64=base64.b64encode(data).decode())
+
+
+# --- batch scans from a source -------------------------------------------------------------------------------------
+
+def add_separated(ctx: Context, data: bytes, filename: str, actor: str, source: str, space_id: str | None):
+    """A batch scan of a source with separator sheets on: when it holds a sheet, the scan is stored as the source
+    document (filed, not read) and each run of pages between sheets becomes its own document. Returns (documents or
+    None when there is no sheet, the check of the file to hand on to filing.add_document)."""
+    from . import sandbox
+    from .filing import add_document, check_file
+    res, ctype = check_file(ctx.session, data, filename, "", actor, source, space_id)
+    if ctype != "application/pdf":
+        return None, (res, ctype)
+    try:
+        found = separator_parts(sandbox.codes(data, ctype, MAX_PAGES, scale=1.5)["pages"])
+    except (ValueError, ImportError):
+        found = None
+    if found is None or not found[0]:
+        return None, (res, ctype)
+    parts, sheets = found
+    batch = add_document(ctx.session, data, filename, ctype, actor, source=source, space_id=space_id, text="", text_source="none",
+                         quiet=True, precheck=(res, ctype))
+    batch.status = "filed"
+    made = split_into(ctx, batch, parts, how="separator", source=source, data=data)  # from the shared inbox: each part to its recipient
+    audit(ctx.session, actor, "split", batch.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets, "how": "separator"})
+    return made, (res, ctype)
+

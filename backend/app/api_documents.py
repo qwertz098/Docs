@@ -86,9 +86,10 @@ def document_original(id: str, request: Request, session: Session = Depends(get_
     return file_content(filing.main_file(d).id, request, download=True, session=session)
 
 
-@router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"], summary="Preview image (derived)",
+@router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"],
+            summary="Preview image (derived, turned like the first page; `r` only keeps the browser's cache apart per rotation)",
             responses={200: {"content": {"image/webp": {}}}})
-def thumbnail(id: str, request: Request, session: Session = Depends(get_session)):
+def thumbnail(id: str, request: Request, r: int = 0, session: Session = Depends(get_session)):
     from . import auth
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
@@ -99,17 +100,18 @@ def thumbnail(id: str, request: Request, session: Session = Depends(get_session)
 
 
 @router.get("/documents/{id}/page/{n}", operation_id="document.page_preview", tags=["document"],
-            summary="One page as a picture (derived, for display; PDFs and images)", responses={200: {"content": {"image/webp": {}}}})
-def page_preview(id: str, n: int, request: Request, w: int = 1200, session: Session = Depends(get_session)):
+            summary="One page as a picture (derived, for display; PDFs and images), turned as the page is shown (document.rotate); "
+                    "`r` only keeps the browser's cache apart per rotation", responses={200: {"content": {"image/webp": {}}}})
+def page_preview(id: str, n: int, request: Request, w: int = 1200, r: int = 0, session: Session = Depends(get_session)):
     from . import auth
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
     if d is None or d.space_id not in auth.readable(session, ctx.user_id):
         raise CommandError("Document not found.", 404, code="not_found")
     f = filing.main_file(d)
-    from . import sandbox
+    from . import pages, sandbox
     try:
-        webp = sandbox.page(storage.get(f.storage_key), f.content_type, n, max(200, min(w, 2400)))
+        webp = sandbox.page(storage.get(f.storage_key), f.content_type, n, max(200, min(w, 2400)), pages.angle_of(d, n))
     except ValueError as exc:
         raise CommandError("The page cannot be shown.", 404 if "page" in str(exc) or "type" in str(exc) else 422, code="no_page")
     except Exception:
@@ -159,6 +161,17 @@ def paper_labels(request: Request, start: int | None = Query(None, ge=1), count:
     name = f"asn-{first:0{int(cfg['digits'])}d}-{first + count - 1:0{int(cfg['digits'])}d}.pdf"
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("inline", name)})
 
+
+
+@router.get("/paper/separator.pdf", operation_id="paper.separator_pdf", tags=["paper"],
+            summary="The separator sheet for batch scans as a PDF to print (two pages, front and back); the command "
+                    "paper.separator_sheet answers it as base64", responses={200: {"content": {"application/pdf": {}}}})
+def separator_pdf(request: Request, lang: str | None = None, session: Session = Depends(get_session)):
+    from . import pages
+    ctx = _ctx(session, request)
+    data, used = pages.separator_pdf(pages.sheet_lang(ctx, lang))
+    return Response(data, media_type="application/pdf",
+                    headers={"Content-Disposition": content_disposition("inline", f"docs-separator-{used}.pdf")})
 
 
 @router.get("/agent/skill.zip", operation_id="agent.skill_zip", tags=["agent"],

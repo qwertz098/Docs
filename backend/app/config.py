@@ -26,6 +26,9 @@ class Settings:
     ocr_model: str = field(default_factory=lambda: _env("DOCS_OCR_MODEL", "ocr"))
     ocr_prompt: str = "Convert this document page to Markdown. Keep tables as Markdown tables. Output only the content."
     ocr_max_pages: int = field(default_factory=lambda: int(_env("DOCS_OCR_MAX_PAGES", "20")))
+    # Page orientation (Tesseract OSD, `--psm 0`) before a page is recognised: a turned page is read upright and the
+    # turn is proposed as the page's display rotation (pages.py); "0" switches it off
+    ocr_orientation: bool = field(default_factory=lambda: _env("DOCS_OCR_ORIENTATION", "1") != "0")
     # Language model for suggestions (OpenAI-compatible chat endpoint, local by default); empty = rules only
     llm_url: str = field(default_factory=lambda: _env("DOCS_LLM_URL"))
     llm_model: str = field(default_factory=lambda: _env("DOCS_LLM_MODEL", "local"))

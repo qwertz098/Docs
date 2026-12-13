@@ -12,6 +12,9 @@ Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
 - page:      one page as a picture (webp, base64; query n and w)
 - bankfile: a bank exchange file (camt.053/052, MT940, CSV statement of a recognised layout, pain.001): summary and entries
 - payment_qr: payment QR codes (Swiss QR-bill, GiroCode) on the pages of a document
+- codes:     QR codes on the first pages (separator sheets, ASN labels) and the page count
+- assemble:  new PDFs of copied pages (split, merge; pages.py): a ZIP of the sources in the body, the plan in `opt`
+Pages turned for display come as `rot` ("1:90,3:180").
 """
 import base64
 import multiprocessing as mp
@@ -22,9 +25,9 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr")
+OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr", "codes", "assemble")
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
-PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading"]
+PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading", "app.pages"]
 
 
 def _env(name: str, default: str) -> str:
@@ -40,23 +43,42 @@ def _limits(mem_mb: int, cpu_s: float) -> None:
     resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))
 
 
-def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = ""):
+def _turns(rot: str) -> dict[str, int]:
+    out = {}
+    for part in (rot or "").split(","):
+        page, _, angle = part.partition(":")
+        if page.strip().isdigit() and angle.strip().isdigit() and int(angle) % 360 in (90, 180, 270):
+            out[str(int(page))] = int(angle) % 360
+    return out
+
+
+def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "", rot: str = ""):
+    turns = _turns(rot)
     if op == "check":
         from . import filecheck
         return filecheck.check(data, filename, content_type).as_dict()
     if op == "read":
         from . import reading
-        return reading.read(data, filename, content_type, opt or None)  # opt: the language to expect
+        return reading.read(data, filename, content_type, opt or None, turns)  # opt: the language to expect
     if op == "thumbnail":
         from . import reading
-        t = reading.thumbnail(data, content_type)
+        t = reading.thumbnail(data, content_type, angle=turns.get("1", 0))
         return {"webp": base64.b64encode(t).decode() if t else None}
     if op == "page":
         from . import reading
-        return {"webp": base64.b64encode(reading.page_webp(data, content_type, n, w)).decode()}
+        return {"webp": base64.b64encode(reading.page_webp(data, content_type, n, w, turns.get(str(n), 0))).decode()}
     if op == "page_png":
-        png, pages = page_png(data, content_type, n)
+        png, pages = page_png(data, content_type, n, turns.get(str(n), 0))
         return {"png": base64.b64encode(png).decode(), "pages": pages}
+    if op == "codes":
+        import json
+        from . import pages as pg
+        spec = json.loads(opt or "{}")
+        return {"codes": pg.read_codes(data, content_type, int(spec.get("max", n)), float(spec.get("scale", 4.0)))}
+    if op == "assemble":
+        from . import pages as pg
+        sources, outputs = pg.unpack(data, opt)
+        return {"pdfs": [base64.b64encode(x).decode() for x in pg.assemble(sources, outputs)]}
     if op == "bankfile":
         from . import bankfiles
         return {"file": bankfiles.read(data, filename)}
@@ -66,25 +88,22 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
     raise ValueError(op)
 
 
-def page_png(data: bytes, content_type: str, n: int) -> tuple[bytes, int]:
-    """One page as PNG (for agents and other OCR) and the page count; ValueError for a page that does not exist."""
-    import io
+def page_png(data: bytes, content_type: str, n: int, angle: int = 0) -> tuple[bytes, int]:
+    """One page as PNG (for agents and other OCR), turned clockwise by `angle`, and the page count; ValueError for a page
+    that does not exist."""
     from . import reading
     if content_type == "application/pdf":
         pages = reading.page_count(data)
         if n > pages:
             raise ValueError(f"The document has {pages} page(s).")
-        return reading.render_page(data, n - 1), pages
-    from PIL import Image
-    buf = io.BytesIO()
-    Image.open(io.BytesIO(data)).convert("RGB").save(buf, format="PNG")
-    return buf.getvalue(), 1
+        return reading.render_page(data, n - 1, angle=angle), pages
+    return reading.image_png(data, angle), 1
 
 
-def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="") -> None:
+def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="", rot="") -> None:
     try:
         _limits(mem_mb, cpu_s)
-        conn.send({"ok": True, "result": work(op, data, filename, content_type, n, w, opt)})
+        conn.send({"ok": True, "result": work(op, data, filename, content_type, n, w, opt, rot)})
     except MemoryError:
         conn.send({"ok": False, "error": "memory limit"})
     except BaseException as exc:  # noqa: BLE001  report everything, let nothing through
@@ -93,12 +112,12 @@ def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="") 
         conn.close()
 
 
-def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "") -> dict:
+def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "", rot: str = "") -> dict:
     timeout = float(_env("DOCS_SANDBOX_TIMEOUT_S", "180"))
     ctx: Any = mp.get_context(START_METHOD)  # a concrete context (fork/forkserver/spawn) has Process
     parent, child = ctx.Pipe(duplex=False)
     proc = ctx.Process(target=_child, args=(child, op, data, filename, content_type, n, w, int(_env("DOCS_SANDBOX_MEM_MB", "1536")),
-                                            float(_env("DOCS_SANDBOX_CPU_S", "120")), opt), daemon=True)
+                                            float(_env("DOCS_SANDBOX_CPU_S", "120")), opt, rot), daemon=True)
     proc.start()
     child.close()
     try:
@@ -130,7 +149,7 @@ def health():
 
 @app.post("/v1/{op}")
 async def process(op: str, request: Request, filename: str = "", content_type: str = "", n: int = 1, w: int = 1200, opt: str = "",
-                  x_sandbox_token: str | None = Header(None)):
+                  rot: str = "", x_sandbox_token: str | None = Header(None)):
     from .tokens import ascii_equal
     token = os.environ.get("DOCS_SANDBOX_TOKEN", "")
     if not token:
@@ -143,7 +162,8 @@ async def process(op: str, request: Request, filename: str = "", content_type: s
     if len(data) > int(_env("DOCS_MAX_UPLOAD_MB", "100")) * 1024 * 1024:
         raise HTTPException(413, "too large")
     import asyncio
-    return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, 2400)), opt[:20000])
+    return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, 2400)),
+                                   opt[:200000] if op == "assemble" else opt[:20000], rot[:20000])
 
 
 def main() -> None:

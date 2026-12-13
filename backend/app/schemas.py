@@ -58,6 +58,17 @@ class FileOut(BaseModel):
     pages: int | None = None
     check_result: str | None = None
     created_at: datetime
+    derived: dict | None = Field(None, description="A file Docs made from pages of other documents (split, merge, separator sheets): "
+                                                   "{how, from: [{document_id, file_id, sha256, pages}]}; not an original")
+
+
+class DuplicateOut(BaseModel):
+    id: str = Field(description="The other document")
+    title: str
+    reason: str = Field(description="facts (same correspondent, date and amount) | text (very similar text) | facts+text")
+    score: float | None = Field(None, description="Estimated share of equal text (0–1), for text")
+    doc_date: date | None = None
+    created_at: datetime | None = None
 
 
 class DocumentSummary(BaseModel):
@@ -78,6 +89,7 @@ class DocumentSummary(BaseModel):
     snippet: str | None = None
     created_at: datetime
     deleted_at: datetime | None = None
+    rotation: dict[str, int] = Field({}, description="Display rotation per page, clockwise ({\"1\": 180}); the original is unchanged")
 
 
 class DocumentDetail(DocumentSummary):
@@ -88,6 +100,10 @@ class DocumentDetail(DocumentSummary):
     suggestions: dict = {}
     source: str
     files: list[FileOut] = []
+    rotation_proposed: dict[str, dict] = Field({}, description="Rotations the orientation detection proposes, not taken yet: "
+                                                               "{page: {angle, confidence}} (document.rotate with proposal accept/dismiss)")
+    duplicates: list[DuplicateOut] = Field([], description="Documents of the same space this one looks like (possible duplicates, "
+                                                          "never deleted automatically; document.not_duplicate marks a pair as none)")
 
 
 class DocumentList(BaseModel):
@@ -110,6 +126,8 @@ class ListIn(BaseModel):
     place: str | None = Field(None, description="Paper originals in this box or folder")
     doc_types: list[str] = Field([], description="Several document type codes; a document may have any of them")
     has_asn: bool | None = Field(None, description="Only documents whose paper original is kept (with an ASN)")
+    duplicates: bool | None = Field(None, description="Only possible duplicates: documents that look like another one of their space "
+                                                      "(same correspondent, date and amount, or very similar text), not marked 'not a duplicate'")
     since_days: int | None = Field(None, ge=1, le=3650, description="Only documents added in the last N days")
     year: str | None = Field(None, description="Year of the document date: a calendar year, or 'current' / 'last' = this / last tax year of the country (region.py; UK from 6 April, AU from 1 July …)")
     sort: str = Field("new", description="new (added) | due (due date first) | date (document date) | asn")

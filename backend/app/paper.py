@@ -71,6 +71,47 @@ def take_asn_from_text(session, doc: m.Document) -> str | None:
     return f"{label_text(cfg, n)} read from the page."
 
 
+def asn_of_codes(cfg: dict, codes: list[str]) -> int | None:
+    """The number of an ASN label's QR code ("ASN00123", the configured prefix) among the codes of a page."""
+    pat = re.compile(rf"{re.escape(cfg['prefix'])}[\s:#-]*0*(\d{{1,9}})", re.IGNORECASE)
+    for c in codes:
+        hit = pat.fullmatch(c.strip())
+        if hit and int(hit.group(1)) > 0:
+            return int(hit.group(1))
+    return None
+
+
+QR_SCALE = 3.0  # 216 dpi: a label's QR code (8 mm, 21 modules) has more than 3 pixels per module
+
+
+def take_asn_from_qr(session, doc: m.Document, data: bytes, content_type: str) -> str | None:
+    """The QR code of an ASN label on the first page (surer than the label's text): sets the ASN when the document has
+    none and the number is free. A different ASN on the document, or a number another document has, is never
+    overwritten: the number becomes a suggestion to check (`asn`). None: no label found (the page text is tried then)."""
+    from . import pages, sandbox
+    if content_type not in pages.PAGED:
+        return None
+    try:
+        found = sandbox.codes(data, content_type, 1, scale=QR_SCALE)
+    except (ImportError, ValueError):
+        return None
+    cfg = settings_of(session)
+    n = asn_of_codes(cfg, (found.get("pages") or [[]])[0] if found.get("pages") else [])
+    if n is None:
+        return None
+    if doc.asn == n:
+        return ""
+    other = session.scalars(select(m.Document).where(m.Document.asn == n, m.Document.id != doc.id)).first()
+    if doc.asn is not None or other is not None:
+        doc.suggestions = {**(doc.suggestions or {}), "asn": {"value": n, "source": "qr", "check": "check",
+                                                              "conflict": "asn_taken" if other is not None else "asn_differs"}}
+        if other is not None:
+            return f"{label_text(cfg, n)} in the QR code is already used by „{other.title}“; please check."
+        return f"{label_text(cfg, n)} in the QR code differs from {label_text(cfg, doc.asn or 0)}; please check."
+    _set(cfg, doc, n, session)
+    return f"{label_text(cfg, n)} read from the QR code."
+
+
 def box_for(cfg: dict, doc: m.Document) -> str | None:
     """The box the paper goes into; None in single mode (place from the number alone)."""
     mode = cfg.get("mode", "single")

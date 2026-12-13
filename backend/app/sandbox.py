@@ -7,6 +7,7 @@ time or memory limit) is done in Docs instead: the check becomes "suspicious" (q
 a note the person sees.
 """
 import base64
+import json
 import os
 
 import httpx
@@ -58,45 +59,51 @@ def check(data: bytes, filename: str, content_type: str | None) -> filecheck.Che
     return res
 
 
-def read(data: bytes, filename: str, content_type: str, lang: str | None = None) -> dict:
-    """`lang`: the language to expect for text recognition (reading.languages)."""
+def _rot(rotation: dict | None) -> str:
+    """{"1": 90, "3": 180} as "1:90,3:180" for the sandbox."""
+    return ",".join(f"{int(k)}:{int(v)}" for k, v in (rotation or {}).items())
+
+
+def read(data: bytes, filename: str, content_type: str, lang: str | None = None, rotation: dict | None = None) -> dict:
+    """`lang`: the language to expect for text recognition (reading.languages); `rotation`: pages turned by a person."""
     from . import reading
     if not enabled():
-        return reading.read(data, filename, content_type, lang)
+        return reading.read(data, filename, content_type, lang, rotation)
     try:
-        return _call("read", data, filename, content_type, opt=lang or "")
+        return _call("read", data, filename, content_type, opt=lang or "", rot=_rot(rotation))
     except SandboxUnavailable as exc:
         return {"text": "", "source": "none", "pages": None, "notes": [f"The sandbox could not read the file ({exc})."]}
 
 
-def thumbnail(data: bytes, content_type: str) -> bytes | None:
+def thumbnail(data: bytes, content_type: str, angle: int = 0) -> bytes | None:
     from . import reading
     if not enabled():
-        return reading.thumbnail(data, content_type)
+        return reading.thumbnail(data, content_type, angle=angle)
     try:
-        b = _call("thumbnail", data, "", content_type).get("webp")
+        b = _call("thumbnail", data, "", content_type, rot=f"1:{angle}" if angle else "").get("webp")
         return base64.b64decode(b) if b else None
     except SandboxUnavailable:
         return None
 
 
-def page(data: bytes, content_type: str, n: int, w: int) -> bytes:
+def page(data: bytes, content_type: str, n: int, w: int, angle: int = 0) -> bytes:
     from . import reading
     if not enabled():
-        return reading.page_webp(data, content_type, n, w)
+        return reading.page_webp(data, content_type, n, w, angle)
     try:
-        return base64.b64decode(_call("page", data, "", content_type, n=n, w=w)["webp"])
+        return base64.b64decode(_call("page", data, "", content_type, n=n, w=w, rot=f"{n}:{angle}" if angle else "")["webp"])
     except SandboxUnavailable as exc:
         raise ValueError(f"sandbox: {exc}") from exc
 
 
-def page_png(data: bytes, content_type: str, n: int) -> tuple[bytes, int]:
-    """One page as PNG and the page count; in the sandbox when one is set up. ValueError: no such page / not readable."""
+def page_png(data: bytes, content_type: str, n: int, angle: int = 0) -> tuple[bytes, int]:
+    """One page as PNG (turned by `angle`) and the page count; in the sandbox when one is set up. ValueError: no such
+    page / not readable."""
     from .sandbox_server import page_png as local
     if not enabled():
-        return local(data, content_type, n)
+        return local(data, content_type, n, angle)
     try:
-        out = _call("page_png", data, "", content_type, n=n)
+        out = _call("page_png", data, "", content_type, n=n, rot=f"{n}:{angle}" if angle else "")
     except SandboxUnavailable as exc:
         raise ValueError(f"sandbox: {exc}") from exc
     return base64.b64decode(out["png"]), int(out["pages"])
@@ -128,6 +135,44 @@ def payment_qr(data: bytes, content_type: str) -> list[dict]:
         if "ImportError" in str(exc) or "ModuleNotFoundError" in str(exc):
             raise ImportError(str(exc)) from exc
         raise ValueError(f"sandbox: {exc}") from exc
+
+
+def codes(data: bytes, content_type: str, max_pages: int = 1, scale: float = 4.0) -> dict:
+    """QR codes on the first `max_pages` pages ({"count", "pages": [[texts]]}; 0: only the page count), for separator
+    sheets and ASN labels (pages.read_codes). ImportError: no QR reader; ValueError: not readable."""
+    from . import pages
+    if not enabled():
+        try:
+            return pages.read_codes(data, content_type, max_pages, scale)
+        except ImportError:
+            raise
+        except Exception as exc:  # noqa: BLE001  a broken file: no codes
+            raise ValueError(str(exc)[:200]) from exc
+    try:
+        return _call("codes", data, "", content_type, n=max(1, max_pages), opt=json.dumps({"max": max_pages, "scale": scale}))["codes"]
+    except SandboxUnavailable as exc:
+        if "ImportError" in str(exc) or "ModuleNotFoundError" in str(exc):
+            raise ImportError(str(exc)) from exc
+        raise ValueError(f"sandbox: {exc}") from exc
+
+
+def assemble(sources: list[tuple[bytes, str]], outputs: list[list[tuple[int, int, int]]]) -> list[bytes]:
+    """New PDFs of copied pages (pages.assemble), in the sandbox when one is set up (the originals came from outside).
+    ValueError: no such page; pages.NotCopyable: a page that cannot be copied as it is."""
+    from . import pages
+    if not enabled():
+        return pages.assemble(sources, outputs)
+    body, plan = pages.pack(sources, outputs)
+    try:
+        out = _call("assemble", body, "", "application/zip", opt=plan)
+    except SandboxUnavailable as exc:
+        text = str(exc)
+        if "NotCopyable" in text:
+            raise pages.NotCopyable(text.split(": ", 1)[-1]) from exc
+        if "ValueError" in text:
+            raise ValueError(text.split(": ", 1)[-1]) from exc
+        raise ValueError(f"the sandbox could not copy the pages ({exc})") from exc
+    return [base64.b64decode(x) for x in out["pdfs"]]
 
 
 def health() -> tuple[bool, str]:

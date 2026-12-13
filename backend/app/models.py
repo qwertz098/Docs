@@ -96,6 +96,10 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Pages (pages.py): display rotation per page {"rotation": {"1": 180}}, rotations proposed by the orientation
+    # detection {"proposed": {"1": {"angle": 180, "confidence": 12.2}}}, the angle each recognised page was read at
+    # {"read": {"1": 180}}. The original file is never changed.
+    page_state: Mapped[dict | None] = mapped_column(JSON)
 
     files: Mapped[list["StoredFile"]] = relationship(back_populates="document", cascade="all, delete-orphan", order_by="StoredFile.created_at")
     tags: Mapped[list[Tag]] = relationship(secondary="document_tag", lazy="selectin")

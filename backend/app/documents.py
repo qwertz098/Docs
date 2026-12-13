@@ -23,11 +23,12 @@ def _doc_tags(d: m.Document) -> list[s.TagOut]:
 
 
 def summary(d: m.Document, snippet: str | None = None) -> s.DocumentSummary:
+    from .pages import rotation
     return s.DocumentSummary(id=d.id, space_id=d.space_id, title=d.title, status=d.status, doc_type=d.doc_type.code if d.doc_type else None,
                              correspondent=d.correspondent.name if d.correspondent else None, doc_date=d.doc_date,
                              amount=float(d.amount) if d.amount is not None else None, currency=d.currency, due_date=d.due_date,
                              asn=d.asn, paper_location=d.paper_location, destroy_after=d.destroy_after, tags=_doc_tags(d), snippet=snippet,
-                             created_at=d.created_at, deleted_at=d.deleted_at)
+                             created_at=d.created_at, deleted_at=d.deleted_at, rotation=rotation(d))
 
 
 # False while a batch (batch.py) runs the single-document commands: nobody reads their answers, so the full document
@@ -40,10 +41,14 @@ def detail(d: m.Document) -> s.DocumentDetail:
         return s.DocumentDetail.model_construct(id=d.id, title=d.title, status=d.status, created_at=d.created_at, source=d.source)
     base = summary(d).model_dump()
     files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
-                       size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at)
+                       size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
+                       derived=(f.check_detail or {}).get("derived"))
              for f in d.files if f.role in ("main", "source")]
+    from . import duplicates
+    from .pages import open_proposals
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
-                            suggestions=d.suggestions or {}, source=d.source, files=files)
+                            suggestions=d.suggestions or {}, source=d.source, files=files, rotation_proposed=open_proposals(d),
+                            duplicates=duplicates.hints(d))
 
 
 def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:
@@ -90,6 +95,9 @@ def _query_ids(ctx: Context, p: s.ListIn):
         q = q.where(m.Document.doc_type.has(m.DocType.code.in_(p.doc_types)))
     if p.has_asn:
         q = q.where(m.Document.asn.is_not(None))
+    if p.duplicates:
+        from . import duplicates
+        q = q.where(duplicates.has_hint())
     if p.since_days:
         q = q.where(m.Document.created_at >= datetime.now(timezone.utc) - timedelta(days=p.since_days))
     if p.year:
@@ -221,6 +229,9 @@ def update_document(ctx: Context, p: s.UpdateIn) -> s.DocumentDetail:
     if {"doc_type", "amount"} & set(changes) or "amount" in p.clear:
         from . import objects
         objects.retyped(ctx.session, d)  # an open cost proposal follows (a credit note counts negative)
+    if {"correspondent", "doc_date", "amount"} & (set(changes) | set(p.clear)):
+        from . import duplicates
+        duplicates.refresh(ctx.session, d, text_changed=False, recheck_text=bool({"doc_date", "amount"} & (set(changes) | set(p.clear))))
     audit(ctx.session, ctx.actor, "update", d.id, {"changes": {k: str(v) for k, v in changes.items()}, "before": before, "clear": p.clear})
     search.index(ctx.session, d)
     return detail(d)
@@ -260,6 +271,8 @@ def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
             upd[k] = str(val)
         elif k in ("doc_date", "due_date", "amount"):
             upd[k] = val
+        elif k == "asn":  # read from a label's QR code (paper.take_asn_from_qr); a number in use answers 409 asn_taken
+            upd[k] = int(str(val))
         elif k == "tags" or not isinstance(v, dict):
             continue
         else:
@@ -372,8 +385,9 @@ def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
         raise CommandError("Documents are not moved into the shared inbox.", 400, code="inbox_space")
     before, d.space_id = d.space_id, p.space_id
     ctx.session.flush()
-    from . import objects
+    from . import duplicates, objects
     objects.sync_document(ctx.session, d)
+    duplicates.refresh(ctx.session, d, text_changed=False)  # duplicates are looked for within a space
     audit(ctx.session, ctx.actor, "move", d.id, {"from": before, "to": p.space_id})
     return detail(d)
 
@@ -386,8 +400,9 @@ def reread_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     notes = process_text(ctx.session, d, storage.get(f.storage_key), f.filename, f.content_type)
     audit(ctx.session, ctx.actor, "reread", d.id, {"engine": reading.engine(), "notes": notes})
     search.index(ctx.session, d)
-    from . import semantic
+    from . import duplicates, semantic
     semantic.index_document(ctx.session, d)
+    duplicates.refresh(ctx.session, d)
     return detail(d)
 
 
@@ -407,8 +422,9 @@ def page_image(ctx: Context, p: s.PageIn) -> s.PageOut:
     if f.content_type != "application/pdf" and f.content_type not in reading.IMAGE_TYPES:
         raise CommandError("This file type has no pages.", 400)
     from . import sandbox
-    try:  # rendered in the sandbox when one is set up (the file came from outside)
-        png, pages = sandbox.page_png(storage.get(f.storage_key), f.content_type, p.page)
+    from .pages import angle_of
+    try:  # rendered in the sandbox when one is set up (the file came from outside); turned as the page is shown
+        png, pages = sandbox.page_png(storage.get(f.storage_key), f.content_type, p.page, angle_of(d, p.page))
     except ValueError as exc:
         raise CommandError(str(exc) if "page" in str(exc) else "The page cannot be shown.", 404, code="no_page") from exc
     audit(ctx.session, ctx.actor, "page_image", d.id, {"page": p.page, "via": ctx.via})
@@ -423,8 +439,9 @@ def set_text(ctx: Context, p: s.SetTextIn) -> s.DocumentDetail:
     d.suggestions = suggest_for(ctx.session, d.text, d.space_id)
     audit(ctx.session, ctx.actor, "set_text", d.id, {"source": p.source, "chars": len(p.text), "via": ctx.via})
     search.index(ctx.session, d)
-    from . import semantic
+    from . import duplicates, semantic
     semantic.index_document(ctx.session, d)
+    duplicates.refresh(ctx.session, d)
     return detail(d)
 
 

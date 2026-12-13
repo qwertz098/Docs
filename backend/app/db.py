@@ -36,7 +36,7 @@ def init(url: str | None = None) -> None:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = make_engine(url)
     SessionLocal.configure(bind=engine)
-    from . import auth, batch, devices, models, objects, reminders, reply, routing, sources  # noqa: F401
+    from . import auth, batch, devices, duplicates, models, objects, reminders, reply, routing, sources  # noqa: F401
     migrate(engine)
     from . import search
     search.ensure_index(engine)
@@ -198,6 +198,7 @@ def migrate(eng) -> list[int]:
                            "version, or restore the backup taken before the update.")
     Base.metadata.create_all(eng)  # additive: new tables
     _add_missing_columns(eng)  # additive: new nullable columns (also how a prototype database reaches the baseline)
+    _add_missing_indexes(eng)  # additive: new indexes on existing tables
     ran = []
     for version, name, step in sorted(MIGRATIONS, key=lambda m: m[0]):
         if version in have:
@@ -220,6 +221,14 @@ def get_session():
         yield session
     finally:
         session.close()
+
+
+def _add_missing_indexes(eng) -> None:
+    """Additive schema updates: indexes declared on existing tables are created when missing (see `migrate`)."""
+    with eng.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            for ix in table.indexes:
+                ix.create(conn, checkfirst=True)
 
 
 def _add_missing_columns(eng) -> None:
