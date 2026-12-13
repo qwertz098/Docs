@@ -27,6 +27,7 @@ Un toque en la página muestra el documento en grande dentro de la app, con toda
 
 - **La página parece girada:** antes de leer un escaneo, Docs comprueba la orientación; si está seguro, lee la página derecha y pregunta *Girar* o *Dejar* (una línea en la tarjeta, ambas con Deshacer). **Páginas** (en los detalles) gira cualquier página a mano o divide el documento: el archivo original nunca se modifica.
 - **Se parece a …:** un documento que se parece a otro del espacio (mismo remitente, fecha e importe, o casi el mismo texto) lo indica. *Revisar* lo muestra: abre el otro, marca **No es un duplicado** o mueve este a la papelera. Docs nunca borra un duplicado por sí solo.
+- **Escaneo incompleto:** si un lote se escaneó de nuevo porque faltaba una hoja, Docs compara las páginas (su texto y sus cifras, o la imagen de la página si no hay texto) y lo indica en ambos: «todas las páginas están también en …, allí además la página 3». *Eliminar el incompleto…* muestra lo que se traspasa al completo (etiquetas, tipo, remitente, campos, ASN, nota, recordatorios) y pregunta donde ambos tienen valores distintos; después el incompleto va a la papelera, con Deshacer. **No incompleto** quita el aviso. Nada ocurre por sí solo.
 
 ## En el móvil y en ventanas estrechas
 

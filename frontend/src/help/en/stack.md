@@ -27,6 +27,7 @@ A tap on the page shows the document large inside the app, with every page and z
 
 - **Page seems turned:** before Docs reads a scan it checks the orientation; when it is sure, it reads the page upright and asks *Turn* or *Leave* (one line on the card, both with Undo). **Pages** (in the details) turns any page by hand or splits the document – the original file is never changed.
 - **Looks like …:** a document that looks like another one of the space (same correspondent, date and amount, or almost the same text) says so. *Check* shows it: open the other one, mark **Not a duplicate**, or move this one to the trash. Docs never deletes a duplicate by itself.
+- **Incomplete scan:** when a bundle was scanned again because a sheet was missing, Docs compares the pages (their text and numbers, or the page picture when there is no text) and says so on both: “every page is also in …, there also page 3”. *Trash the incomplete one…* shows what is carried over to the complete one (tags, type, correspondent, fields, ASN, note, reminders) and asks where both have different values; then the incomplete one goes to the trash, with Undo. **Not incomplete** removes the hint. Nothing happens by itself.
 
 ## On the phone and in narrow windows
 

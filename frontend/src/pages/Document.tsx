@@ -12,7 +12,7 @@ import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { MailView } from '../components/MailView'
 import { PdfUnlock } from '../components/PdfUnlock'
-import { DupHint, PagesDialog, RotateHint } from '../components/Pages'
+import { DupHint, IncompleteHint, PagesDialog, RotateHint } from '../components/Pages'
 import { hasPages } from '../lib/pages'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
@@ -135,6 +135,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
               : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
         <div className="col">
           {!readOnly && <RotateHint d={d} set={x => set(x)} />}
+          {!readOnly && <IncompleteHint d={d} set={x => set(x)} />}
           {!readOnly && <DupHint d={d} set={x => set(x)} onTrash={toTrash} />}
           <DocLinks id={d.id} version={d.status} />
           {(d.tags.some(x => x.name === 'unpaid') || ((d.doc_type === 'invoice' || d.doc_type === 'reminder') && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}

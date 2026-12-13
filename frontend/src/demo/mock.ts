@@ -115,6 +115,21 @@ const docs: Doc[] = [
   sample('Rechnung Schrauben M6', 'Würth', 'Rechnung RE-77821\nSchrauben M6 x 30, 500 Stück\nGesamtbetrag 89,40 EUR', { amount: 89.4, tags: ['paid'], space: 's-firm', date: '2026-12-05', src: 'erp' }),
 ]
 
+// An incomplete scan: the tenancy agreement scanned again because page 3 was missing (both documents say so)
+{
+  const text = 'Mietvertrag Wohnung Lindenweg 3\nMiete 980,00 EUR monatlich\nKaution 2.940,00 EUR\nHausordnung, Anlage Übergabeprotokoll'
+  const full = sample('Mietvertrag Wohnung', 'Hausverwaltung Meier GmbH', text, { status: 'inbox', type: 'contract', space: 's-home', date: '2026-11-28', created: '2026-12-13T08:40:00' })
+  const part = sample('Mietvertrag Wohnung (Scan)', 'Hausverwaltung Meier GmbH', text, { type: 'contract', tags: ['Haus'], space: 's-home', date: '2026-11-28', created: '2026-12-12T17:05:00' })
+  full.files[0].pages = 5
+  part.files[0].pages = 4
+  part.note = 'Original im Ordner Wohnung'
+  part.asn = 214
+  full.incomplete = [{ id: part.id, title: part.title, role: 'complete', extra_pages: [3], pages: 5, doc_date: part.doc_date, created_at: part.created_at }]
+  part.incomplete = [{ id: full.id, title: full.title, role: 'incomplete', extra_pages: [3], pages: 5, doc_date: full.doc_date, created_at: full.created_at }]
+  docs.unshift(full)
+  docs.push(part)
+}
+
 {
   const tuv = docs.find(d => d.title === 'TÜV Bericht')!, hdi = docs[0]
   proposals.push({ id: 'p1', command: 'document.delete', payload: { id: tuv.id }, actor: 'agent (claude)', created_at: '2026-12-11T09:30:00', status: 'open', document_id: tuv.id, document_title: tuv.title })
@@ -325,6 +340,8 @@ function list(q: URLSearchParams) {
   if (q.get('correspondent')) out = out.filter(d => d.correspondent === q.get('correspondent'))
   if (q.get('doc_type')) out = out.filter(d => d.doc_type === q.get('doc_type'))
   if (q.get('todo') === 'true') out = out.filter(d => d.tags.some((t: Tag) => t.name === 'todo'))
+  if (q.get('incomplete') === 'true') out = out.filter(d => (d.incomplete ?? []).some((x: Doc) => x.role === 'incomplete' && docs.some(o => o.id === x.id && !o.deleted_at)))
+  if (q.get('duplicates') === 'true') out = out.filter(d => (d.duplicates ?? []).length > 0)
   out = out.filter(d => want.every(w => d.tags.some((t: Tag) => t.name.toLowerCase() === w.toLowerCase())))
   out = out.filter(d => words.every(w => `${d.title} ${d.text} ${d.correspondent} ${d.tags.map((t: Tag) => t.name).join(' ')}`.toLowerCase().includes(w)))
   const offset = Number(q.get('offset') ?? 0), limit = Number(q.get('limit') ?? 200)
@@ -716,6 +733,28 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     })
     if (b.file_source !== false && d.status === 'inbox') d.status = 'filed'
     return json({ source_id: d.id, documents: made.map(summary), separator_pages: [] })
+  }
+  // incomplete scans (document.incomplete_accept, not_incomplete): carry over tags, note and ASN, then the incomplete one to the trash
+  if ((m = path.match(/^\/documents\/([^/]+)\/(incomplete-accept|not-incomplete)$/)) && method === 'POST') {
+    const d = docs.find(x => x.id === m![1]), o = docs.find(x => x.id === b.other_id)
+    if (!d || !o) return json({ detail: 'Not found', code: 'not_found' }, 404)
+    if (m[2] === 'not-incomplete') { d.incomplete = []; o.incomplete = (o.incomplete ?? []).filter((x: Doc) => x.id !== d.id); return json(d) }
+    if (b.undo) {
+      const c = d.carried as Doc | undefined
+      if (!c) return json({ detail: 'This pair was not accepted.', code: 'not_accepted' }, 409)
+      o.tags = o.tags.filter((t: Tag) => !c.tags.includes(t.name)); o.note = c.note; o.asn = c.asn; d.asn = c.myAsn
+      d.deleted_at = null; d.carried = undefined; d.incomplete = c.inc; o.incomplete = c.oinc
+      return json({ id: d.id, other_id: o.id, status: 'undone', carry: [], conflicts: [], document: o })
+    }
+    const carry = [...d.tags.filter((t: Tag) => !o.tags.some((x: Tag) => x.name === t.name)).map((t: Tag) => ({ key: `tag:${t.name}`, value: t.name })),
+      ...(d.asn && !o.asn ? [{ key: 'asn', value: String(d.asn) }] : []), ...(d.note && !String(o.note ?? '').includes(d.note) ? [{ key: 'note', value: d.note }] : [])]
+    if (b.dry_run) return json({ id: d.id, other_id: o.id, status: 'preview', carry, conflicts: [] })
+    d.carried = { tags: carry.filter(x => x.key.startsWith('tag:')).map(x => x.value), note: o.note, asn: o.asn, myAsn: d.asn, inc: d.incomplete, oinc: o.incomplete }
+    o.tags = [...o.tags, ...d.tags.filter((t: Tag) => !o.tags.some((x: Tag) => x.name === t.name))]
+    if (d.note && !String(o.note ?? '').includes(d.note)) o.note = o.note ? `${o.note}\n\n${d.note}` : d.note
+    if (d.asn && !o.asn) { o.asn = d.asn; d.asn = null }
+    d.deleted_at = now(); o.incomplete = (o.incomplete ?? []).filter((x: Doc) => x.id !== d.id)
+    return json({ id: d.id, other_id: o.id, status: 'done', carry, conflicts: [], document: o })
   }
   if (path === '/paper/separator-sheet' || path === '/paper/separator.pdf') return json({ detail: 'Not available in the demo.' }, 400)
   if ((m = path.match(/^\/documents\/([^/]+)$/))) {

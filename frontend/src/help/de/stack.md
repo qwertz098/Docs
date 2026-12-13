@@ -27,6 +27,7 @@ Ein Tippen auf die Seite zeigt das Dokument groß in der App, mit allen Seiten u
 
 - **Seite scheint gedreht:** Bevor Docs einen Scan liest, prüft es die Ausrichtung; ist es sicher, liest es die Seite aufrecht und fragt *Drehen* oder *Lassen* (eine Zeile auf der Karte, beides mit Rückgängig). **Seiten** (in den Details) dreht jede Seite von Hand oder teilt das Dokument – die Originaldatei wird nie verändert.
 - **Sieht aus wie …:** Ein Dokument, das einem anderen des Bereichs ähnelt (gleicher Absender, Datum und Betrag oder fast gleicher Text), sagt das. *Prüfen* zeigt es: das andere öffnen, **Kein Duplikat** markieren oder dieses in den Papierkorb legen. Docs löscht ein Duplikat nie von selbst.
+- **Unvollständiger Scan:** Wurde ein Bündel noch einmal gescannt, weil ein Blatt fehlte, vergleicht Docs die Seiten (Text mit seinen Zahlen, ohne Text das Seitenbild) und sagt es an beiden: „alle Seiten sind auch in … enthalten, dort zusätzlich Seite 3“. *Unvollständigen löschen…* zeigt, was in das vollständige übernommen wird (Tags, Typ, Absender, Felder, ASN, Notiz, Erinnerungen), und fragt, wo beide verschiedene Werte haben; dann kommt das unvollständige in den Papierkorb, mit Rückgängig. **Nicht unvollständig** nimmt den Hinweis weg. Von selbst passiert nichts.
 
 ## Am Telefon und in schmalen Fenstern
 

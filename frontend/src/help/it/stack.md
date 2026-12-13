@@ -27,6 +27,7 @@ Un tocco sulla pagina mostra il documento in grande nell’app, con tutte le pag
 
 - **La pagina sembra ruotata:** prima di leggere una scansione Docs controlla l'orientamento; se è sicuro, legge la pagina diritta e chiede *Ruotare* o *Lasciare* (una riga sulla scheda, entrambe con Annulla). **Pagine** (nei dettagli) ruota qualsiasi pagina a mano o divide il documento – il file originale non viene mai modificato.
 - **Sembra …:** un documento simile a un altro dello spazio (stesso mittente, data e importo, o testo quasi uguale) lo segnala. *Controllare* lo mostra: apri l'altro, segna **Non è un duplicato** o sposta questo nel cestino. Docs non elimina mai un duplicato da solo.
+- **Scansione incompleta:** se un fascicolo è stato scansionato di nuovo perché mancava un foglio, Docs confronta le pagine (testo e numeri, o l'immagine della pagina senza testo) e lo segnala su entrambi: «tutte le pagine sono anche in …, là in più la pagina 3». *Elimina quella incompleta…* mostra cosa passa a quella completa (etichette, tipo, mittente, campi, ASN, nota, promemoria) e chiede dove i due hanno valori diversi; poi quella incompleta va nel cestino, con Annulla. **Non incompleta** toglie l'avviso. Nulla succede da solo.
 
 ## Sul telefono e nelle finestre strette
 

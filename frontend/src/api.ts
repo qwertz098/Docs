@@ -15,6 +15,11 @@ export type FileInfo = { id: string; role: string; version: number; filename: st
   derived?: { how: 'split' | 'merge' | 'separator' | 'unlocked' | string; from?: { document_id: string; file_id: string; sha256: string; pages: number[]; unlocked?: boolean }[]; hidden?: number } | null }
 /** "Looks like …": a possible duplicate in the same space (never deleted automatically). */
 export type Duplicate = { id: string; title: string; reason: 'facts' | 'text' | 'facts+text' | string; score?: number | null; doc_date?: string | null; created_at?: string | null }
+/** An incomplete scan: every page of one document is also in the other one, which has more (role: what this document is). */
+export type Incomplete = { id: string; title: string; role: 'incomplete' | 'complete'; extra_pages: number[]; pages: number; doc_date?: string | null; created_at?: string | null }
+/** What accepting an incomplete scan carries over to the complete document, and where both have different values. */
+export type IncompleteAccept = { id: string; other_id: string; status: 'preview' | 'done' | 'undone'; carry: { key: string; value?: string | null }[]
+  conflicts: { key: string; incomplete?: string | null; complete?: string | null }[]; document?: DocDetail | null }
 /** Why a suggestion was made: a matching rule, the name occurring, or words learned in this space (Settings › Learned). */
 export type Why = { kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; by: 'rule' | 'name' | 'learned'; words?: string[] }
 export type Suggestion = { value: unknown; source: string; check: 'found' | 'check'; existing?: boolean; why?: Why }
@@ -34,6 +39,7 @@ export type DocDetail = DocSummary & {
   /** Rotations the orientation detection proposes, not taken yet. */
   rotation_proposed?: Record<string, { angle: number; confidence?: number | null }>
   duplicates?: Duplicate[]
+  incomplete?: Incomplete[]
 }
 export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into'
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
@@ -243,6 +249,10 @@ export const api = {
   split: (id: string, b: { parts?: number[][]; separators?: boolean; titles?: string[]; file_source?: boolean }) => http.post<{ source_id: string; documents: DocSummary[]; separator_pages: number[] }>(`/documents/${id}/split`, b),
   merge: (b: { ids: string[]; pages?: { id: string; page: number }[]; title?: string | null; file_sources?: boolean }) => http.post<DocDetail>('/documents/merge', b),
   notDuplicate: (id: string, other_id: string, undo = false) => http.post<DocDetail>(`/documents/${id}/not-duplicate`, { other_id, undo }),
+  /** An incomplete scan `id` of `other_id`: preview (dry_run), carry over and trash it (choose per conflict), or undo. */
+  incompleteAccept: (id: string, b: { other_id: string; dry_run?: boolean; choose?: Record<string, 'incomplete' | 'complete'>; undo?: boolean }) =>
+    http.post<IncompleteAccept>(`/documents/${id}/incomplete-accept`, b),
+  notIncomplete: (id: string, other_id: string, undo = false) => http.post<DocDetail>(`/documents/${id}/not-incomplete`, { other_id, undo }),
   replyPrepare: (id: string, b: { use_ai?: boolean; allow_external?: boolean; ui_lang?: string }) => http.post<ReplyPrep>(`/documents/${id}/reply/prepare`, b),
   replyDraft: (id: string, b: Letter & { answers: Record<string, unknown>; use_ai?: boolean; allow_external?: boolean }) => http.post<DraftOut>(`/documents/${id}/reply/draft`, b),
   replyRender: (id: string, draft: Draft) => http.post<{ filename: string; pdf_base64?: string | null; text: string; mail_subject: string; mail_body: string }>(`/documents/${id}/reply/render`, { draft }),

@@ -27,6 +27,7 @@ Un toucher sur la page affiche le document en grand dans l’application, avec t
 
 - **La page semble pivotée :** avant de lire un scan, Docs vérifie l'orientation ; s'il est sûr, il lit la page à l'endroit et demande *Pivoter* ou *Laisser* (une ligne sur la carte, les deux avec Annuler). **Pages** (dans les détails) fait pivoter n'importe quelle page à la main ou divise le document – le fichier original n'est jamais modifié.
 - **Ressemble à … :** un document qui ressemble à un autre de l'espace (même expéditeur, date et montant, ou texte presque identique) le signale. *Vérifier* l'affiche : ouvrez l'autre, marquez **Pas un doublon** ou mettez celui-ci à la corbeille. Docs ne supprime jamais un doublon de lui-même.
+- **Numérisation incomplète :** quand une liasse a été numérisée à nouveau parce qu'il manquait une feuille, Docs compare les pages (leur texte et leurs chiffres, ou l'image de la page sans texte) et le signale sur les deux : « toutes les pages figurent aussi dans …, là-bas en plus la page 3 ». *Supprimer l'incomplète…* montre ce qui est repris dans la complète (étiquettes, type, expéditeur, champs, ASN, note, rappels) et demande où les deux ont des valeurs différentes ; ensuite l'incomplète va à la corbeille, avec Annuler. **Pas incomplète** retire l'indication. Rien ne se fait de soi-même.
 
 ## Sur le téléphone et dans les fenêtres étroites
 

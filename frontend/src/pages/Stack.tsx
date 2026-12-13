@@ -7,14 +7,15 @@
 // The page is a fixed screen: nothing scrolls (on a phone nothing may move under the finger). On a narrow card the
 // details are a one-line summary and a tag row; everything else opens in a sheet.
 // Keys act only when the focus is on the card or on the page itself (never on a link, button or field).
-// A proposed page rotation ("page 1 is upside down") and "looks like …" (a possible duplicate) take one line on a
-// narrow card; "Pages" turns or splits pages (the original stays as it is). Buttons only.
+// A proposed page rotation ("page 1 is upside down"), "looks like …" (a possible duplicate) and "incomplete scan" (all
+// pages also in another document) take one line on a narrow card; "Pages" turns or splits pages (the original stays as
+// it is). Buttons only.
 import { memo, useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
 import { Dialog } from '../components/Dialog'
 import { Viewer } from '../components/Viewer'
-import { DupList, PagesDialog, RotateHint } from '../components/Pages'
+import { DupList, IncompleteList, PagesDialog, RotateHint } from '../components/Pages'
 import { hasPages } from '../lib/pages'
 import { SuggestChip, TagChip, TagEditor } from '../components/Tags'
 import { WhyList } from '../components/Why'
@@ -116,7 +117,7 @@ function FactEdit({ k, label, value, onSave, onCancel }: { k: string; label: str
 
 type How = 'file' | 'later' | 'trash'
 type Edit = { apply: (keys: string[]) => void; save: (k: string, v: string) => void; addTag: (name: string, group?: string | null) => void; removeTag: (name: string) => void
-  set: (d: DocDetail) => void; pages: () => void; trash: () => void }
+  set: (d: DocDetail) => void; pages: () => void; trash: () => void; gone: (id: string) => void; back: (id: string) => void }
 
 /** What a document offers: its sure and unsure suggestions, and what is already filled in. */
 function factsOf(d: DocDetail) {
@@ -135,6 +136,7 @@ function Details({ d, pool, edit, focusTags }: { d: DocDetail; pool: Tag[]; edit
   const [editing, setEditing] = useState<string | null>(null)
   return <>
     <RotateHint d={d} set={edit.set} compact />
+    {(d.incomplete?.length ?? 0) > 0 && <div className="dup-box"><IncompleteList d={d} set={edit.set} onGone={edit.gone} onBack={edit.back} /></div>}
     {(d.duplicates?.length ?? 0) > 0 && <div className="dup-box"><DupList d={d} set={edit.set} onTrash={edit.trash} /></div>}
     {facts.length > 0 && (
       <div className="facts">
@@ -218,14 +220,14 @@ function StackSkeleton({ layout }: { layout: string }) {
   )
 }
 
-const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, onDecide, onChange }: {
+const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, onDecide, onChange, onGone, onBack }: {
   doc: DocDetail; pool: Tag[]; layout: 'wide' | 'narrow' | 'narrow land'; w: number; roomForHint: boolean
-  onDecide: (how: How, d: DocDetail) => void; onChange: (d: DocDetail) => void
+  onDecide: (how: How, d: DocDetail) => void; onChange: (d: DocDetail) => void; onGone: (id: string) => void; onBack: (id: string) => void
 }) {
   const wide = layout === 'wide'
   const [d, setD] = useState(doc)
   const [big, setBig] = useState(false)
-  const [sheet, setSheet] = useState<'' | 'details' | 'tags' | 'dup'>('')
+  const [sheet, setSheet] = useState<'' | 'details' | 'tags' | 'dup' | 'inc'>('')
   const [pagesOpen, setPagesOpen] = useState(false)
   const [hintDone, setHintDone] = useStored('docs.stackHintDone')
   const card = useRef<HTMLElement>(null)
@@ -254,6 +256,8 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
     set: x => set(x),
     pages: () => { setSheet(''); setPagesOpen(true) },
     trash: () => { setSheet(''); onDecide('trash', d) },
+    gone: id => { setSheet(''); onGone(id) },
+    back: id => onBack(id),
   }
   const decide = (how: How) => { if (!hintDone) setHintDone(true); onDecide(how, d) }
   useEffect(() => {
@@ -296,8 +300,10 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
             {more > 0 && <button type="button" className="chip more" onClick={() => setSheet('tags')} aria-label={t('stackMoreTags', more)}>+{more}</button>}
             <button type="button" className="chip add" onClick={() => setSheet('tags')}>+ {t('tagShort')}{tagSugs.length > 0 && <b className="badge" aria-label={t('stackTagSugs', tagSugs.length)}>{tagSugs.length}</b>}</button>
           </div>
-          {/* one line for what needs a look: a possible duplicate first, else a proposed rotation */}
-          {(d.duplicates?.length ?? 0) > 0
+          {/* one line for what needs a look: an incomplete scan first, then a possible duplicate, else a proposed rotation */}
+          {(d.incomplete?.length ?? 0) > 0
+            ? <button type="button" className="stack-note" onClick={() => setSheet('inc')}><span className="grow ellipsis">◫ {t(d.incomplete![0].role === 'incomplete' ? 'incShort' : 'incShortOther')} {d.incomplete![0].title}</span><span className="sum-edit">{t('dupCheck')}</span></button>
+            : (d.duplicates?.length ?? 0) > 0
             ? <button type="button" className="stack-note" onClick={() => setSheet('dup')}><span className="grow ellipsis">⧉ {t('dupLooksLike')} {d.duplicates![0].title}</span><span className="sum-edit">{t('dupCheck')}</span></button>
             : <RotateHint d={d} set={set} compact />}
         </>}
@@ -313,14 +319,14 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
       </div>
     </article>
     {/* outside the card: its touch-action must not reach the sheet */}
-    {sheet && (
-        <Dialog label={sheet === 'tags' ? t('tags') : sheet === 'dup' ? t('dupLooksLike') : t('stackDetails')} onClose={() => setSheet('')} className="sheet-dlg">
+    {sheet && !(sheet === 'inc' && !d.incomplete?.length) && (  /* the last incomplete-scan hint dismissed: the sheet closes */
+        <Dialog label={sheet === 'tags' ? t('tags') : sheet === 'dup' ? t('dupLooksLike') : sheet === 'inc' ? t('incFilter') : t('stackDetails')} onClose={() => setSheet('')} className="sheet-dlg">
           <div className="sheet stack-sheet">
             <div className="row sheet-head">
               <h2 className="grow ellipsis">{d.title}</h2>
               <button type="button" className="btn" data-autofocus={sheet !== 'tags' || undefined} onClick={() => setSheet('')}>{t('close')}</button>
             </div>
-            {sheet === 'dup' ? <DupList d={d} set={set} onTrash={edit.trash} /> : <Details d={d} pool={pool} edit={edit} focusTags={sheet === 'tags'} />}
+            {sheet === 'inc' ? <IncompleteList d={d} set={set} onGone={edit.gone} onBack={edit.back} /> : sheet === 'dup' ? <DupList d={d} set={set} onTrash={edit.trash} /> : <Details d={d} pool={pool} edit={edit} focusTags={sheet === 'tags'} />}
           </div>
         </Dialog>
       )}
@@ -424,6 +430,8 @@ export function StackPage() {
     })
   }, [back])
   const keep = useCallback((d: DocDetail) => { docs.set(d.id, d) }, [])
+  // An incomplete scan accepted on its own card went to the trash: the next document shows; Undo brings it back on top.
+  const toTrash = useCallback((id: string) => { forget(id); setSeen(s => [...(s.includes(id) ? [] : s), id]); setGone(g => [...g, id]) }, [])
   if (list.data === undefined) return list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : <p className="muted loading" role="status">{t('loading')}</p>
   return (
     <section className="stack-page">
@@ -446,7 +454,7 @@ export function StackPage() {
             <div key={all.length - i} className="stack-back" aria-hidden="true" style={{ transform: `translate(${x}px, ${y}px) rotate(${r}deg)` }} />
           ))}
           {doc && area.w > 0
-            ? <StackCard key={doc.id} doc={doc} pool={pool} layout={layout} w={w} roomForHint={wide || area.h >= 380} onDecide={decide} onChange={keep} />
+            ? <StackCard key={doc.id} doc={doc} pool={pool} layout={layout} w={w} roomForHint={wide || area.h >= 380} onDecide={decide} onChange={keep} onGone={toTrash} onBack={back} />
             : failed?.id !== current && <StackSkeleton layout={layout} />}
         </div>
       )}

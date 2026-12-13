@@ -1,16 +1,18 @@
 // Pages of a document without changing its original (owner 2026-12-13): turn pages for display, split into new
 // documents of copied pages, merge several documents; the orientation detection's proposal ("page 1 is upside down")
-// and the hint "looks like …" for a possible duplicate. Buttons only (no dragging, no gestures), on the stack too.
-import { useState } from 'react'
+// and the hint "looks like …" for a possible duplicate, and "incomplete scan" for a bundle scanned again with the sheet
+// that was missing (carry over, then the incomplete one to the trash). Buttons only (no gestures), on the stack too.
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, pageUrl, type DocDetail, type DocSummary } from '../api'
+import { api, pageUrl, type DocDetail, type DocSummary, type Incomplete, type IncompleteAccept } from '../api'
 import { pageCount, pagesLabel, turnOf, turnPage } from '../lib/pages'
 import { Dialog } from './Dialog'
 import { changed } from '../lib/events'
 import { fmtDate } from '../lib/docs'
 import { useBusy } from '../lib/hooks'
+import { errorText } from '../lib/http'
 import { toast, toastError } from '../lib/toast'
-import { t } from '../i18n'
+import { t, tMaybe } from '../i18n'
 
 const MAX_TILES = 60
 
@@ -135,6 +137,110 @@ export function DupList({ d, set, onTrash }: { d: DocDetail; set: (x: DocDetail)
 export function DupHint({ d, set, onTrash }: { d: DocDetail; set: (x: DocDetail) => void; onTrash?: () => void }) {
   if (!d.duplicates?.length || d.deleted_at) return null
   return <div className="card dup-card" role="note"><DupList d={d} set={set} onTrash={onTrash} /></div>
+}
+
+/** "Incomplete scan": this document's pages are all in another one (or another one's are all in this one). Accepting opens
+ *  the check of what is carried over; "not incomplete" dismisses the hint (with Undo). `onGone`: this document went to the
+ *  trash (the stack shows the next one), `onBack`: it came back by Undo. */
+export function IncompleteList({ d, set, onGone, onBack }: { d: DocDetail; set: (x: DocDetail) => void; onGone?: (id: string) => void; onBack?: (id: string) => void }) {
+  const [busy, run] = useBusy()
+  const [accepting, setAccepting] = useState<Incomplete | null>(null)
+  const items = d.incomplete ?? []
+  if (!items.length || d.deleted_at) return null
+  const notInc = (other: string) => run(async () => {
+    set(await api.notIncomplete(d.id, other))
+    changed('docs')
+    toast(t('incNotToast'), async () => { try { set(await api.notIncomplete(d.id, other, true)); changed('docs') } catch (e) { toastError(e) } })
+  })
+  return (
+    <div className="col inc-list" style={{ gap: 6 }}>
+      {items.map(x => (
+        <div key={x.id} className="col inc-item" style={{ gap: 4 }}>
+          <span className="small">◫ {t(x.role === 'incomplete' ? 'incThisStart' : 'incOtherStart')}<Link to={`/documents/${x.id}`}>{x.title}</Link>{t(x.role === 'incomplete' ? 'incThisEnd' : 'incOtherEnd')}
+            {x.extra_pages.length > 0 && `, ${t(x.role === 'incomplete' ? 'incExtraThere' : 'incExtraHere', x.extra_pages.length, x.extra_pages.join(', '))}`}</span>
+          <div className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn sm danger" disabled={busy} onClick={() => setAccepting(x)}>{t('incAccept')}</button>
+            <button type="button" className="btn sm ghost" disabled={busy} onClick={() => notInc(x.id)}>{t('incNot')}</button>
+          </div>
+        </div>
+      ))}
+      {accepting && <IncompleteDialog d={d} other={accepting} onClose={() => setAccepting(null)} onDone={(out, partId) => {
+        setAccepting(null)
+        changed('docs', 'counts')
+        if (partId === d.id) onGone?.(d.id)
+        else if (out.document) set(out.document)
+        toast(t('incDoneToast'), async () => {
+          try {
+            const back = await api.incompleteAccept(partId, { other_id: out.other_id, undo: true })
+            changed('docs', 'counts')
+            if (partId === d.id) { if (onBack) onBack(d.id); else set(await api.get(d.id)) } else if (back.document) set(back.document)
+          } catch (e) { toastError(e) }
+        })
+      }} />}
+    </div>
+  )
+}
+
+export function IncompleteHint({ d, set }: { d: DocDetail; set: (x: DocDetail) => void }) {
+  if (!d.incomplete?.length || d.deleted_at) return null
+  return <div className="card inc-card" role="note"><IncompleteList d={d} set={set} onGone={async id => set(await api.get(id))} /></div>
+}
+
+const CARRY_LABEL: Record<string, string> = { doc_type: 'type', correspondent: 'correspondent', doc_date: 'date', amount: 'amount', due_date: 'due', asn: 'asn',
+  paper_location: 'paperPlace', destroy_after: 'paperDestroy', note: 'note' }
+
+/** The name of a carried-over item: tag, field, reminder, link, or one of the document's values. */
+function carryLabel(key: string, value?: string | null): string {
+  if (key.startsWith('tag:')) return `${t('tags')}: ${key.slice(4)}`
+  if (key.startsWith('field:')) return tMaybe(`field_${key.slice(6)}`) ?? key.slice(6)
+  if (key.startsWith('reminder:')) return `${t('reminders')}: ${value ?? ''}`
+  if (key.startsWith('link:')) return t('incLink')
+  const k = CARRY_LABEL[key]
+  return k ? (tMaybe(k) ?? key) : key
+}
+
+/** Accepting an incomplete scan: what the complete document gets, a choice where both have different values, then the
+ *  incomplete one goes to the trash (Undo in the message afterwards). */
+function IncompleteDialog({ d, other, onClose, onDone }: { d: DocDetail; other: Incomplete; onClose: () => void; onDone: (out: IncompleteAccept, partId: string) => void }) {
+  const partId = other.role === 'incomplete' ? d.id : other.id
+  const fullId = other.role === 'incomplete' ? other.id : d.id
+  const partTitle = other.role === 'incomplete' ? d.title : other.title
+  const fullTitle = other.role === 'incomplete' ? other.title : d.title
+  const [plan, setPlan] = useState<IncompleteAccept | null>(null)
+  const [choose, setChoose] = useState<Record<string, 'incomplete' | 'complete'>>({})
+  const [busy, run] = useBusy()
+  const [error, setError] = useState<unknown>(null)
+  useEffect(() => { api.incompleteAccept(partId, { other_id: fullId, dry_run: true }).then(setPlan, setError) }, [partId, fullId])
+  const open = (plan?.conflicts ?? []).filter(c => !choose[c.key])
+  return (
+    <Dialog label={t('incAcceptTitle')} onClose={onClose} className="inc-dlg">
+      <form className="col" onSubmit={e => { e.preventDefault(); run(async () => onDone(await api.incompleteAccept(partId, { other_id: fullId, choose }), partId)) }}>
+        <h2 style={{ margin: 0 }}>{t('incAcceptTitle')}</h2>
+        <p className="small" style={{ margin: 0 }}>{t('incAcceptHint', partTitle, fullTitle)}</p>
+        {error ? <p className="small error" role="alert">{errorText(error)}</p> : null}
+        {!plan && !error && <p className="muted small" role="status">{t('loading')}</p>}
+        {plan && <>
+          <b className="small">{t('incCarry')}</b>
+          {plan.carry.length ? <ul className="small inc-carry">{plan.carry.map(c => <li key={c.key}>{carryLabel(c.key, c.value)}{!c.key.startsWith('tag:') && !c.key.startsWith('reminder:') && c.value ? `: ${c.value}` : ''}</li>)}</ul>
+            : <p className="small muted" style={{ margin: 0 }}>{t('incNothing')}</p>}
+          {plan.conflicts.length > 0 && <>
+            <b className="small">{t('incConflicts')}</b>
+            {plan.conflicts.map(c => (
+              <fieldset key={c.key} className="inc-conflict">
+                <legend className="small">{carryLabel(c.key)}</legend>
+                <label className="row small"><input type="radio" name={c.key} checked={choose[c.key] === 'complete'} onChange={() => setChoose(x => ({ ...x, [c.key]: 'complete' }))} /> {t('incKeep', c.complete ?? '')}</label>
+                <label className="row small"><input type="radio" name={c.key} checked={choose[c.key] === 'incomplete'} onChange={() => setChoose(x => ({ ...x, [c.key]: 'incomplete' }))} /> {t('incTake', c.incomplete ?? '')}</label>
+              </fieldset>
+            ))}
+          </>}
+        </>}
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
+          <button type="submit" className="btn danger" disabled={busy || !plan || open.length > 0} data-autofocus>{t('incAcceptGo')}</button>
+        </div>
+      </form>
+    </Dialog>
+  )
 }
 
 /** Several ticked documents as one new document: order with ↑ ↓, a title, then merge (the originals stay). */

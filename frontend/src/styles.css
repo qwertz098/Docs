@@ -553,7 +553,11 @@ dialog.pages-dlg { max-width: min(980px, calc(100vw - 16px)); max-height: calc(1
 .hint-row.card { border-left: 4px solid var(--accent); }
 .hint-row.compact { background: var(--accent-soft); border-radius: 8px; padding: 4px 4px 4px 10px; min-height: 44px; }
 .hint-row.compact .btn { min-height: 36px; }
-.dup-card { border-left: 4px solid var(--warn); }
+.dup-card, .inc-card { border-left: 4px solid var(--warn); }
+.inc-conflict { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px 6px; margin: 0; display: grid; gap: 4px; }
+.inc-conflict label { flex-wrap: nowrap; align-items: center; gap: 8px; min-height: 36px; }
+.inc-carry { margin: 0; padding-left: 20px; }
+.sheet .inc-item a, .sheet .dup-item a { display: inline; padding: 0; background: none; border-radius: 0; color: var(--accent); }  /* a link in a hint, not a menu entry */
 .dup-box { border-left: 4px solid var(--warn); padding-left: 10px; }
 .dup-item { flex-wrap: nowrap; }
 .stack-note { display: flex; align-items: center; gap: 8px; min-height: 44px; width: 100%; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--warn) 10%, transparent); padding: 0 10px; text-align: left; cursor: pointer; flex: none; color: inherit; font: inherit; font-size: 14px; }
