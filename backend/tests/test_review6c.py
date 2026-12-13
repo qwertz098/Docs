@@ -63,3 +63,107 @@ def test_9_agent_merge_and_send_mail_without_ids(client):
             _run(name, payload)
         assert e.value.status == 400
     assert _merge(client, [""]).status_code == 400
+
+
+# --- 2: a long text without spaces (Chinese, Japanese) never stops the full text, an upload or the start -------------------
+
+def _cjk(n: int) -> str:
+    import random
+    rnd = random.Random(1)
+    return "。".join("".join(chr(rnd.randint(0x4E00, 0x9FA5)) for _ in range(12)) for _ in range(n // 13))
+
+
+def _pg() -> bool:
+    from app import db
+    return db.engine.dialect.name == "postgresql"
+
+
+def test_2_the_indexed_body_stays_below_the_tsvector_limit():
+    from app import search
+    body = search.pg_body(_cjk(450_000))
+    words = {w.lower() for w in body.split()}
+    assert sum(len(w.encode()) for w in words) <= search.PG_LEXEME_BYTES and len(body) > 100_000
+    plain = "Rechnung Nummer 4711 " * 1000
+    assert search.pg_body(plain) == search.fold(plain)  # ordinary text: as before
+
+
+def test_2_long_cjk_text_set_text_backfill_and_start(client, monkeypatch):
+    from sqlalchemy import text
+    from app import db, search
+    a = upload(client, "a.pdf", pdf_with_text("Rechnung 4711"))
+    b = upload(client, "b.pdf", pdf_with_text("Vertrag 0815"))
+    body = "Anfangswort " + _cjk(450_000)
+    r = client.put(f"{API}/documents/{a['id']}/text", json={"text": body})
+    assert r.status_code == 200, r.text[:300]
+    ids = [d["id"] for d in client.get(f"{API}/documents", params={"q": "Anfangswort"}).json()["items"]]
+    assert ids == [a["id"]]
+    if not _pg():
+        return
+    # an installation updated from before step 5: both documents wait for the backfill, one with the long text
+    with db.SessionLocal() as s:
+        s.execute(text("UPDATE document SET search_vector = NULL"))
+        s.commit()
+    search.backfill_for(30.0)
+    with db.SessionLocal() as s:
+        assert s.execute(text("SELECT count(*) FROM document WHERE search_vector IS NULL")).scalar() == 0
+    assert [d["id"] for d in client.get(f"{API}/documents", params={"q": "0815"}).json()["items"]] == [b["id"]]
+    # PostgreSQL refuses a vector after all (a limit not foreseen): that document gets its title, the others their text
+    monkeypatch.setattr(search, "pg_body", lambda t: search.fold(t[:search.MAX_PG_BODY]) if "Anfangswort" in t else search.fold(t))
+    with db.SessionLocal() as s:
+        s.execute(text("UPDATE document SET search_vector = NULL"))
+        s.commit()
+    search.backfill_for(30.0)
+    with db.SessionLocal() as s:
+        assert s.execute(text("SELECT count(*) FROM document WHERE search_vector IS NULL")).scalar() == 0
+    assert [d["id"] for d in client.get(f"{API}/documents", params={"q": "0815"}).json()["items"]] == [b["id"]]
+    assert client.put(f"{API}/documents/{a['id']}/text", json={"text": body + " Nachtrag"}).status_code == 200
+
+
+def test_2_start_survives_a_failing_backfill(client, monkeypatch):
+    from app import db, search
+
+    def broken(session, chunk=500):
+        raise RuntimeError("index refused")
+    monkeypatch.setattr(search, "backfill", broken)
+    db.init(db.engine.url.render_as_string(hide_password=False))  # logs and starts
+    monkeypatch.setattr(search, "backfill_for", lambda seconds: (_ for _ in ()).throw(RuntimeError("x")))
+    db.init(db.engine.url.render_as_string(hide_password=False))
+
+
+def test_12_backfill_never_overwrites_a_newer_entry(client):
+    from sqlalchemy import text
+    from app import db, search
+    a = upload(client, "a.pdf", pdf_with_text("Altwort"))
+    with db.SessionLocal() as s:
+        from app import models as m
+        d = s.get(m.Document, a["id"])
+        stale = [(d.id, d.title, "Altwort")]
+        client.put(f"{API}/documents/{a['id']}/text", json={"text": "Neuwort"})  # an edit commits meanwhile
+        search.index_rows(s, stale, only_missing=True)
+        s.commit()
+    assert [x["id"] for x in client.get(f"{API}/documents", params={"q": "Neuwort"}).json()["items"]] == [a["id"]]
+    assert client.get(f"{API}/documents", params={"q": "Altwort"}).json()["items"] == []
+    del text
+
+
+def test_12_page_backfill_keeps_a_rotation_made_meanwhile(client, monkeypatch):
+    from sqlalchemy import delete, update
+    from app import db, incomplete, sandbox
+    from app import models as m
+    d = upload(client, "a.pdf", bundle_pdf(BUNDLE))
+    with db.SessionLocal() as s:
+        s.execute(delete(incomplete.PagePrint))
+        s.execute(update(m.Document).values(page_state=None))
+        s.commit()
+    real = sandbox.page_prints
+
+    def slow(data, ctype):  # a person turns page 2 while the pages are rendered
+        assert client.post(f"{API}/documents/{d['id']}/rotate", json={"pages": {"2": 90}}).status_code == 200
+        return real(data, ctype)
+    monkeypatch.setattr(sandbox, "page_prints", slow)
+    with db.SessionLocal() as s:
+        assert incomplete.backfill(s) >= 1
+    got = client.get(f"{API}/documents/{d['id']}").json()
+    assert got["rotation"] == {"2": 90}
+    with db.SessionLocal() as s:
+        assert s.get(m.Document, d["id"]).page_state["prints"]["starts"][0] == 0

@@ -45,7 +45,11 @@ def init(url: str | None = None) -> None:
         updates.record(session, LAST_MIGRATION, bool(LAST_MIGRATION.get("existed")))
     from . import search
     search.ensure_index(engine)
-    search.backfill_for(5.0)  # documents without a full-text entry (after step 5); the rest: the job in main.py
+    try:
+        search.backfill_for(5.0)  # documents without a full-text entry (after step 5); the rest: the job in main.py
+    except Exception:  # the search waits for the job; Docs starts all the same
+        import logging
+        logging.getLogger("docs.search").exception("full text: indexing at start failed")
 
 
 # --- schema versions ------------------------------------------------------------------------------------------------

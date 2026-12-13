@@ -41,7 +41,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import NamedTuple
 
-from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Integer, LargeBinary, String, and_, delete, exists, func, insert, or_, select, update
+from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Integer, LargeBinary, String, and_, delete, exists, func, insert, or_, select
 from sqlalchemy.orm import Mapped, aliased, mapped_column
 
 from . import models as m
@@ -485,6 +485,20 @@ def recover(texts: list[str], text: str | None) -> list[int]:
     return out
 
 
+def _set_prints(session, doc_id: str, prints: dict) -> None:
+    """Write only the `prints` key of a document's page state, in one statement: a rotation or a reading committed while
+    the pages were rendered (seconds for a large PDF) stays as it is."""
+    import json
+    from sqlalchemy import text
+    if session.get_bind().dialect.name == "sqlite":
+        sql = ("UPDATE document SET page_state = json_set(CASE WHEN json_valid(page_state) AND json_type(page_state) = 'object' "
+               "THEN page_state ELSE '{}' END, '$.prints', json(:p)) WHERE id = :id")
+    else:
+        sql = ("UPDATE document SET page_state = CAST(jsonb_set(CASE WHEN page_state IS NOT NULL AND json_typeof(page_state) = 'object' "
+               "THEN CAST(page_state AS jsonb) ELSE CAST('{}' AS jsonb) END, '{prints}', CAST(:p AS jsonb)) AS json) WHERE id = :id")
+    session.execute(text(sql), {"p": json.dumps(prints), "id": doc_id})
+
+
 def backfill(session, limit: int = 300) -> int:
     """Background job: page fingerprints and hints for documents that have none yet (read before they existed, a
     restore). Pages not known from the page state are read from the file: the text layer, pictures rendered small (no
@@ -506,8 +520,7 @@ def backfill(session, limit: int = 300) -> int:
                 prints = {"starts": recover(got["texts"], d.text), "img": got.get("img") or {}}
             except (ValueError, OSError, KeyError):
                 pass
-            st = {**(d.page_state or {}), "prints": keep_prints(d.text, prints)}
-            session.execute(update(D).where(D.id == d.id).values(page_state=st, updated_at=D.updated_at))  # not a change of the document
+            _set_prints(session, d.id, keep_prints(d.text, prints))  # not a change of the document
             session.refresh(d, ["page_state"])
         refresh(session, d)
         if n % 20 == 0:
