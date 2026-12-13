@@ -48,6 +48,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_apply_suggestions` | write | – | Apply suggestions (all or chosen keys) to the document |
 | `document_suggest` | write | – | Renew the suggestions from the stored text (rules and language model) |
 | `document_reread` | write | – | Read the text again (text layer, OCR or AI-OCR) and renew the suggestions |
+| `document_unlock` | write | people only | Open a password-protected PDF once with its password: a machine-made unlocked copy for text, pictures and payment codes; the original stays, the password is not stored |
 | `document_set_text` | write | – | Store recognised text delivered from outside (agent, other OCR) and renew suggestions |
 | `document_tag` | write | – | Add or remove tags (labels and status such as todo, done, paid, tax) |
 | `document_file` | write | – | Take a document off the unsorted stack (mark as filed) |

@@ -98,6 +98,8 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     doc.text, doc.text_source = (r["text"] or None), r["source"]
     if r.get("fields") is not None or any(k in (doc.fields or {}) for k in MAIL_FIELDS):  # a mail's headers (mailtext.py)
         doc.fields = {**{k: v for k, v in (doc.fields or {}).items() if k not in MAIL_FIELDS}, **(r.get("fields") or {})}
+    if r.get("locked") or "_locked" in (doc.fields or {}):  # a PDF that needs a password (pdflock.py)
+        doc.fields = {**{k: v for k, v in (doc.fields or {}).items() if k != "_locked"}, **({"_locked": True} if r.get("locked") else {})}
     doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id), **_kept(doc)}
     subject = (r.get("fields") or {}).get("mail_subject")
     if subject and "title" not in doc.suggestions:  # a mail is called by its subject
@@ -216,4 +218,14 @@ def main_file(doc: m.Document) -> m.StoredFile:
 
 
 def thumb_file(doc: m.Document) -> m.StoredFile | None:
-    return next((f for f in doc.files if f.role == "derived"), None)
+    return next((f for f in doc.files if f.role == "derived" and f.content_type == "image/webp"), None)
+
+
+def unlocked_file(doc: m.Document) -> m.StoredFile | None:
+    """The machine-made copy of a password-protected PDF without the protection (pdflock.py), if a person made one."""
+    return next((f for f in doc.files if f.role == "derived" and (f.check_detail or {}).get("derived") == "unlocked"), None)
+
+
+def view_file(doc: m.Document) -> m.StoredFile:
+    """The file pages, pictures and text are read from: the unlocked copy of a password-protected PDF, else the original."""
+    return unlocked_file(doc) or main_file(doc)

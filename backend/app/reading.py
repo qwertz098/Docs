@@ -8,6 +8,8 @@
    - `auto`: `ai` when DOCS_OCR_URL is set, else `tesseract` when installed, else none.
 3. Office files (docx, xlsx, pptx, odt, ods, odp; officetext.py), mails (.eml, .msg; mailtext.py), CSV and plain
    text: read directly, no external service.
+A PDF with a password (one that does not open without it) gives no text and `locked`; a person can enter the password
+once (pdflock.py), and `unlock_pdf` makes a copy without the protection for text and pictures.
 An external agent can also deliver text over MCP or the API (`document.page_image`, `document.set_text`, source `external`).
 The source is stored with the text, so the UI knows whether it is exact (text layer) or a proposal (OCR).
 
@@ -339,9 +341,14 @@ class _Langs:
 
 # --- reading ---------------------------------------------------------------------------------------
 
+LOCKED_NOTE = "The PDF is protected by a password; a person can enter it once to make a readable copy (the original stays as it is)."
+
+
 def _pdf(data: bytes, lang: str | None = None) -> dict:
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
+    if reader.is_encrypted and not reader.decrypt(""):  # an owner password alone (print or copy limits) opens with ""
+        return {"text": "", "source": "none", "pages": None, "notes": [LOCKED_NOTE], "locked": True}
     pages = [(p.extract_text() or "").replace("\x00", "").strip() for p in reader.pages]
     empty = [i for i, t in enumerate(pages) if len(t) < MIN_CHARS_PER_PAGE]
     notes, source = [], "textlayer"
@@ -364,6 +371,25 @@ def _pdf(data: bytes, lang: str | None = None) -> dict:
         else:
             notes.append(f"{len(empty)} page(s) without a text layer; text recognition is not set up.")
     return {"text": "\n\n".join(t for t in pages if t), "source": source, "pages": len(pages), "notes": notes}
+
+
+def unlock_pdf(data: bytes, password: str) -> bytes | None:
+    """The PDF without its password protection, as a new file (a machine-made copy for text and pictures; the original
+    is never changed). None: the password is wrong. ValueError: no PDF with a password. The password is used here
+    only and goes nowhere else."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.errors import PdfReadError
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if not reader.is_encrypted:
+            raise ValueError("The PDF has no password.")
+        if not reader.decrypt(password):
+            return None
+        out = io.BytesIO()
+        PdfWriter(clone_from=reader).write(out)
+    except (PdfReadError, NotImplementedError, KeyError) as exc:
+        raise ValueError(f"The PDF cannot be opened: {exc}"[:200]) from exc
+    return out.getvalue()
 
 
 def read(data: bytes, filename: str, content_type: str, lang: str | None = None) -> dict:

@@ -249,7 +249,7 @@ def save_payee(ctx: Context, p: PayeeIn) -> PaymentOut:
 def read_payment_qr(ctx: Context, p: s.IdIn) -> PaymentOut:
     from . import documents, filing, sandbox, storage
     d = documents._doc(ctx, p.id)
-    f = filing.main_file(d)
+    f = filing.view_file(d)
     try:
         codes = sandbox.payment_qr(storage.get(f.storage_key), f.content_type)
     except ImportError as exc:

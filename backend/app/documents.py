@@ -41,7 +41,7 @@ def detail(d: m.Document) -> s.DocumentDetail:
     base = summary(d).model_dump()
     files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at)
-             for f in d.files if f.role in ("main", "source")]
+             for f in d.files if f.role in ("main", "source") or (f.check_detail or {}).get("derived") == "unlocked"]
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
                             suggestions=d.suggestions or {}, source=d.source, files=files)
 
@@ -382,7 +382,8 @@ def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
          output=s.DocumentDetail, method="POST", path="/documents/{id}/reread", kind="write")
 def reread_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
-    f = main_file(d)
+    from .filing import view_file
+    f = view_file(d)  # a password-protected PDF: its unlocked copy, if a person made one
     notes = process_text(ctx.session, d, storage.get(f.storage_key), f.filename, f.content_type)
     audit(ctx.session, ctx.actor, "reread", d.id, {"engine": reading.engine(), "notes": notes})
     search.index(ctx.session, d)
@@ -439,7 +440,8 @@ def suggest_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
          output=s.PageOut, method="GET", path="/documents/{id}/page-image")
 def page_image(ctx: Context, p: s.PageIn) -> s.PageOut:
     d = _doc(ctx, p.id, write=False)
-    f = main_file(d)
+    from .filing import view_file
+    f = view_file(d)
     if f.content_type != "application/pdf" and f.content_type not in reading.IMAGE_TYPES:
         raise CommandError("This file type has no pages.", 400)
     from . import sandbox

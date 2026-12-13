@@ -26,10 +26,12 @@ class SandboxUnavailable(Exception):
     pass
 
 
-def _call(op: str, data: bytes, filename: str, content_type: str | None, **params) -> dict:
+def _call(op: str, data: bytes, filename: str, content_type: str | None, secret: str | None = None, **params) -> dict:
     headers = {"Content-Type": "application/octet-stream"}
     if os.environ.get("DOCS_SANDBOX_TOKEN"):
         headers["X-Sandbox-Token"] = os.environ["DOCS_SANDBOX_TOKEN"]
+    if secret is not None:  # a password for the file: in a header, never in the address (addresses end up in logs)
+        headers["X-Sandbox-Secret"] = secret
     try:
         r = httpx.post(f"{url()}/v1/{op}", content=data, headers=headers, timeout=float(os.environ.get("DOCS_SANDBOX_TIMEOUT_S", "180")) + 15,
                        params={"filename": filename or "", "content_type": content_type or "", **params})
@@ -128,6 +130,28 @@ def payment_qr(data: bytes, content_type: str) -> list[dict]:
         if "ImportError" in str(exc) or "ModuleNotFoundError" in str(exc):
             raise ImportError(str(exc)) from exc
         raise ValueError(f"sandbox: {exc}") from exc
+
+
+class WrongPassword(Exception):
+    pass
+
+
+def unlock_pdf(data: bytes, password: str) -> bytes:
+    """A copy of a password-protected PDF without the protection (reading.unlock_pdf), in the sandbox when one is set up.
+    WrongPassword: the password does not open it. ValueError: no such PDF, or the sandbox could not do it."""
+    from . import reading
+    if not enabled():
+        pdf = reading.unlock_pdf(data, password)
+        if pdf is None:
+            raise WrongPassword()
+        return pdf
+    try:
+        out = _call("unlock", data, "", "application/pdf", secret=password)
+    except SandboxUnavailable as exc:
+        raise ValueError(str(exc).split(": ", 1)[-1] if "ValueError" in str(exc) else f"sandbox: {exc}") from exc
+    if out.get("wrong"):
+        raise WrongPassword()
+    return base64.b64decode(out["pdf"])
 
 
 def health() -> tuple[bool, str]:

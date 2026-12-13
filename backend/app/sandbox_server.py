@@ -12,6 +12,8 @@ Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
 - page:      one page as a picture (webp, base64; query n and w)
 - bankfile: a bank exchange file (camt.053/052, MT940, CSV statement of a recognised layout, pain.001): summary and entries
 - payment_qr: payment QR codes (Swiss QR-bill, GiroCode) on the pages of a document
+- unlock:    a copy of a password-protected PDF without the protection (the password in the header X-Sandbox-Secret,
+             never in the address; base64, or `wrong`)
 """
 import base64
 import multiprocessing as mp
@@ -22,7 +24,7 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr")
+OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr", "unlock")
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
 PRELOAD = ["app.sandbox_server", "app.filecheck", "app.reading"]
 
@@ -40,7 +42,7 @@ def _limits(mem_mb: int, cpu_s: float) -> None:
     resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))
 
 
-def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = ""):
+def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "", secret: str = ""):
     if op == "check":
         from . import filecheck
         return filecheck.check(data, filename, content_type).as_dict()
@@ -63,6 +65,10 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
     if op == "payment_qr":
         from . import qrbill
         return {"codes": qrbill.read_document(data, content_type)}
+    if op == "unlock":
+        from . import reading
+        pdf = reading.unlock_pdf(data, secret)
+        return {"wrong": True} if pdf is None else {"pdf": base64.b64encode(pdf).decode()}
     raise ValueError(op)
 
 
@@ -81,10 +87,10 @@ def page_png(data: bytes, content_type: str, n: int) -> tuple[bytes, int]:
     return buf.getvalue(), 1
 
 
-def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="") -> None:
+def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="", secret="") -> None:
     try:
         _limits(mem_mb, cpu_s)
-        conn.send({"ok": True, "result": work(op, data, filename, content_type, n, w, opt)})
+        conn.send({"ok": True, "result": work(op, data, filename, content_type, n, w, opt, secret)})
     except MemoryError:
         conn.send({"ok": False, "error": "memory limit"})
     except BaseException as exc:  # noqa: BLE001  report everything, let nothing through
@@ -93,12 +99,12 @@ def _child(conn, op, data, filename, content_type, n, w, mem_mb, cpu_s, opt="") 
         conn.close()
 
 
-def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "") -> dict:
+def run_isolated(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: int = 1200, opt: str = "", secret: str = "") -> dict:
     timeout = float(_env("DOCS_SANDBOX_TIMEOUT_S", "180"))
     ctx: Any = mp.get_context(START_METHOD)  # a concrete context (fork/forkserver/spawn) has Process
     parent, child = ctx.Pipe(duplex=False)
     proc = ctx.Process(target=_child, args=(child, op, data, filename, content_type, n, w, int(_env("DOCS_SANDBOX_MEM_MB", "1536")),
-                                            float(_env("DOCS_SANDBOX_CPU_S", "120")), opt), daemon=True)
+                                            float(_env("DOCS_SANDBOX_CPU_S", "120")), opt, secret), daemon=True)
     proc.start()
     child.close()
     try:
@@ -130,7 +136,7 @@ def health():
 
 @app.post("/v1/{op}")
 async def process(op: str, request: Request, filename: str = "", content_type: str = "", n: int = 1, w: int = 1200, opt: str = "",
-                  x_sandbox_token: str | None = Header(None)):
+                  x_sandbox_token: str | None = Header(None), x_sandbox_secret: str | None = Header(None)):
     from .tokens import ascii_equal
     token = os.environ.get("DOCS_SANDBOX_TOKEN", "")
     if not token:
@@ -143,7 +149,8 @@ async def process(op: str, request: Request, filename: str = "", content_type: s
     if len(data) > int(_env("DOCS_MAX_UPLOAD_MB", "100")) * 1024 * 1024:
         raise HTTPException(413, "too large")
     import asyncio
-    return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, 2400)), opt[:20000])
+    return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, 2400)), opt[:20000],
+                                   (x_sandbox_secret or "")[:1024])
 
 
 def main() -> None:

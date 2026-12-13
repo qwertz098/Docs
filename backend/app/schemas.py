@@ -49,7 +49,8 @@ class ViewOut(BaseModel):
 
 class FileOut(BaseModel):
     id: str
-    role: str = Field(description="main (the document), source (camera image behind a capture)")
+    role: str = Field(description="main (the document), source (camera image behind a capture), derived (the machine-made unlocked "
+                                  "copy of a password-protected PDF)")
     version: int
     filename: str
     content_type: str
