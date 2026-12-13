@@ -1279,5 +1279,6 @@
   "wn_changed": "Workflows starten, wenn sich gewählte Werte ändern (Schlagworte, Typ, Korrespondent, eigene Felder …) – nicht bei jedem Speichern.",
   "wn_updates": "Sicherere Updates: ein Sicherungssatz vor jedem Datenbank-Update, alte Einstellungsnamen gelten mit Warnung weiter, und dieser Hinweis einmal pro Person.",
   "bkLastUpdate": "Letztes Datenbank-Update: Schema {0} → {1} am {2}; Sicherungssatz davor: {3}",
-  "bkLastUpdateSkipped": "Letztes Datenbank-Update: Schema {0} → {1} am {2}, ohne Sicherung davor (DOCS_SKIP_PRE_MIGRATION_BACKUP=1)"
+  "bkLastUpdateSkipped": "Letztes Datenbank-Update: Schema {0} → {1} am {2}, ohne Sicherung davor (DOCS_SKIP_PRE_MIGRATION_BACKUP=1)",
+  "prop_send_mail": "{0} per Mail an {1} senden"
 }

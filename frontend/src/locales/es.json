@@ -1279,5 +1279,6 @@
   "wn_changed": "Los flujos se inician cuando cambian valores elegidos (etiquetas, tipo, remitente, campos propios…) – no en cada guardado.",
   "wn_updates": "Actualizaciones más seguras: una copia de seguridad antes de cada actualización de la base de datos, los nombres antiguos de ajustes siguen valiendo con un aviso, y este aviso una vez por persona.",
   "bkLastUpdate": "Última actualización de la base de datos: esquema {0} → {1} el {2}; copia anterior: {3}",
-  "bkLastUpdateSkipped": "Última actualización de la base de datos: esquema {0} → {1} el {2}, sin copia antes (DOCS_SKIP_PRE_MIGRATION_BACKUP=1)"
+  "bkLastUpdateSkipped": "Última actualización de la base de datos: esquema {0} → {1} el {2}, sin copia antes (DOCS_SKIP_PRE_MIGRATION_BACKUP=1)",
+  "prop_send_mail": "Enviar {0} por correo a {1}"
 }

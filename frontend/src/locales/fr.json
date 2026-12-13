@@ -1279,5 +1279,6 @@
   "wn_changed": "Les workflows démarrent quand des valeurs choisies changent (étiquettes, type, correspondant, champs propres…) – pas à chaque enregistrement.",
   "wn_updates": "Mises à jour plus sûres : une sauvegarde avant chaque mise à jour de la base, les anciens noms de réglages restent valables avec un avertissement, et ce message une fois par personne.",
   "bkLastUpdate": "Dernière mise à jour de la base : schéma {0} → {1} le {2} ; sauvegarde avant : {3}",
-  "bkLastUpdateSkipped": "Dernière mise à jour de la base : schéma {0} → {1} le {2}, sans sauvegarde avant (DOCS_SKIP_PRE_MIGRATION_BACKUP=1)"
+  "bkLastUpdateSkipped": "Dernière mise à jour de la base : schéma {0} → {1} le {2}, sans sauvegarde avant (DOCS_SKIP_PRE_MIGRATION_BACKUP=1)",
+  "prop_send_mail": "Envoyer {0} par e-mail à {1}"
 }

@@ -1279,5 +1279,6 @@
   "wn_changed": "Workflows start when chosen values change (tags, type, correspondent, own fields …) – not on every save.",
   "wn_updates": "Safer updates: a backup set before every database update, old setting names keep working with a warning, and this note once per person.",
   "bkLastUpdate": "Last database update: schema {0} → {1} on {2}; backup set before it: {3}",
-  "bkLastUpdateSkipped": "Last database update: schema {0} → {1} on {2}, without a backup before it (DOCS_SKIP_PRE_MIGRATION_BACKUP=1)"
+  "bkLastUpdateSkipped": "Last database update: schema {0} → {1} on {2}, without a backup before it (DOCS_SKIP_PRE_MIGRATION_BACKUP=1)",
+  "prop_send_mail": "Send {0} by mail to {1}"
 }

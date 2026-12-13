@@ -1279,5 +1279,6 @@
   "wn_changed": "当所选的值（标签、类型、往来方、自定义字段……）变化时工作流才启动——并非每次保存。",
   "wn_updates": "更安全的更新：每次数据库更新前自动备份，旧的设置名称继续有效并给出警告，此提示每人只显示一次。",
   "bkLastUpdate": "上次数据库更新：架构 {0} → {1}（{2}）；更新前的备份：{3}",
-  "bkLastUpdateSkipped": "上次数据库更新：架构 {0} → {1}（{2}），更新前未备份（DOCS_SKIP_PRE_MIGRATION_BACKUP=1）"
+  "bkLastUpdateSkipped": "上次数据库更新：架构 {0} → {1}（{2}），更新前未备份（DOCS_SKIP_PRE_MIGRATION_BACKUP=1）",
+  "prop_send_mail": "通过邮件将 {0} 发送到 {1}"
 }
