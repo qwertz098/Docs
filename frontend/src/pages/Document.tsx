@@ -11,7 +11,7 @@ import { promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { MailView } from '../components/MailView'
-import { PdfUnlock } from '../components/PdfUnlock'
+import { PdfPasswordNote, PdfUnlock } from '../components/PdfUnlock'
 import { DupHint, PagesDialog, RotateHint } from '../components/Pages'
 import { hasPages } from '../lib/pages'
 import { SuggestChip, TagEditor } from '../components/Tags'
@@ -196,6 +196,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
                   {f.derived && f.derived.how !== 'unlocked' && <div className="small muted">{t(f.derived.how === 'merge' ? 'derivedMerge' : f.derived.how === 'separator' ? 'derivedSeparator' : 'derivedSplit', (f.derived.from?.length ?? 0) + (f.derived.hidden ?? 0))}</div>}</li>
               ))}
             </ul>
+            {d.pdf_password && <PdfPasswordNote pw={d.pdf_password} readOnly={readOnly} onForgotten={() => { api.get(d.id).then(x => set(x)).catch(toastError) }} />}
           </div>
           <div className="card col">
             <div className="small muted">{t('text')} {d.text_source ? `· ${t('textSource')}: ${d.text_source}` : ''}</div>

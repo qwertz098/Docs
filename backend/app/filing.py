@@ -190,6 +190,8 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     session.refresh(doc)
     if text is None:
         notes = process_text(session, doc, data, filename, ctype)
+        from . import pdflock
+        pdflock.try_known(session, doc, actor, data)  # a locked PDF: the remembered passwords of its space (never an app's document)
     else:
         doc.text, doc.text_source, notes = (text or None), text_source, []
         doc.suggestions = suggest_for(session, doc.text or "", space_id)
@@ -259,7 +261,8 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
     f = _store_file(session, doc, data, filename, ctype, "main", version, res)
     from . import sandbox
     # Derived files belong to the version they were made from: the preview and the unlocked copy of a password-protected
-    # PDF (pdflock.py) go; a preview of the new version is made, a new locked PDF waits for its password like an upload.
+    # PDF (pdflock.py) go; a preview of the new version is made, a new locked PDF is tried with the remembered passwords
+    # (pdflock.try_known) or waits for its password like an upload.
     for old in [x for x in doc.files if x.role == "derived"]:
         storage.remove(old.storage_key)
         session.delete(old)
@@ -272,6 +275,8 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
     session.flush()
     session.refresh(doc)
     notes = process_text(session, doc, data, filename, ctype)
+    from . import pdflock
+    pdflock.try_known(session, doc, actor, data)  # a locked new version: the document's remembered password, then its space's
     audit(session, actor, "add_version", doc.id, {"file": filename, "sha256": sha, "version": version, "notes": notes})
     search.index(session, doc)
     from . import duplicates, semantic

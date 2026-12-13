@@ -134,6 +134,8 @@ BY_CODE = {
     "wrong_password": "Das Passwort öffnet dieses PDF nicht.",
     "not_unlockable": "Das PDF lässt sich nicht öffnen.",
     "unlocked_suspicious": "Das geöffnete PDF wurde nicht behalten: Die Prüfung hat Auffälliges gefunden.",
+    "label_is_password": "Der Name darf nicht das Passwort sein.",
+    "too_many_passwords": "Ein Bereich behält höchstens 20 bekannte Passwörter; zuerst eines in den Einstellungen des Bereichs vergessen.",
 }
 BY_TEXT = [
     (r"Please sign in\.", "Bitte anmelden."),

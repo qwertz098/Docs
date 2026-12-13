@@ -34,7 +34,13 @@ export type DocDetail = DocSummary & {
   /** Rotations the orientation detection proposes, not taken yet. */
   rotation_proposed?: Record<string, { angle: number; confidence?: number | null }>
   duplicates?: Duplicate[]
+  /** A locked PDF: the remembered password that belongs to it or opened it (name and scope only, never the value). */
+  pdf_password?: { id: string; scope: 'document' | 'space'; label: string } | null
 }
+/** A remembered password of locked PDFs in a space's settings; the value is never sent. */
+export type PdfPassword = { id: string; scope: 'document' | 'space'; label: string; document_id?: string | null; document_title?: string | null
+  created_at: string; created_by: string; last_used_at?: string | null; opened_count: number; usable: boolean }
+export type UnlockOpts = { remember?: boolean; remember_for?: 'document' | 'space'; label?: string }
 export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into'
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
 export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string; ocr_languages?: string[]; ocr_languages_missing?: string[] }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
@@ -262,7 +268,9 @@ export const api = {
   bankFile: (id: string, limit = 500) => http.get<BankFile>(`/documents/${id}/bank-file`, { limit }),
   mail: (id: string) => http.get<MailView>(`/documents/${id}/mail`),
   /** Opens a password-protected PDF once; the password is sent in the body and stored nowhere. */
-  unlock: (id: string, password: string) => http.post<DocDetail>(`/documents/${id}/unlock`, { password }),
+  unlock: (id: string, password: string, opts: UnlockOpts = {}) => http.post<DocDetail>(`/documents/${id}/unlock`, { password, ...opts }),
+  pdfPasswords: (space: string) => http.get<{ items: PdfPassword[] }>(`/spaces/${space}/pdf-passwords`).then(r => r.items),
+  forgetPdfPassword: (id: string) => http.del(`/pdf-passwords/${id}`),
   bankDirectory: () => http.get<BankDirectory>('/banking/directory'),
   uploadBankCodes: (content_base64: string) => http.post<{ banks: number }>('/banking/blz', { content_base64 }),
   upload(files: File[], space_id?: string) {

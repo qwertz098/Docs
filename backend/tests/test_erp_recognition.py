@@ -93,3 +93,21 @@ def test_a_new_version_removes_the_unlocked_copy_of_the_old_one(client):
                           "content_type": "application/pdf"}).json()
     assert "_locked" not in v["document"]["fields"] and "Mai 2025" in v["document"]["text"]
     assert client.get(f"{API}/documents/{d['id']}/thumbnail").status_code == 200
+
+
+def test_remembered_passwords_leave_erp_documents_alone(client, erp):  # noqa: F811
+    login(client, "anna")
+    own = upload(client, "lohn.pdf", locked_pdf())
+    r = client.post(f"{API}/documents/{own['id']}/unlock", json={"password": PASSWORD, "remember": True, "remember_for": "space"})
+    assert r.status_code == 200 and r.json()["pdf_password"]["scope"] == "space"
+    client.cookies.clear()
+    d = app_upload(client, "lohn-erp.pdf", locked_pdf("Entgeltabrechnung ERP"), ctype="application/pdf", ref="PD-Y").json()
+    assert d["fields"]["_locked"] is True and len(d["files"]) == 1 and not d["text"]  # never tried: the app's file stays as sent
+    v = client.post(f"{API}/documents/{d['id']}/versions-base64", headers=APP_H,
+                    json={"filename": "lohn-2.pdf", "content_base64": b64(locked_pdf("Entgeltabrechnung ERP 2")), "content_type": "application/pdf"})
+    assert v.status_code == 200 and [f["role"] for f in v.json()["document"]["files"]] == ["main", "main"]
+    erp.allow = {("anna", "purchase_doc:PD-Y")}
+    login(client, "anna")
+    r = client.post(f"{API}/documents/{d['id']}/unlock", json={"password": PASSWORD, "remember": True})
+    assert r.status_code == 409 and r.json()["code"] == "app_owned"
+    assert client.get(f"{API}/documents/{d['id']}").json()["pdf_password"] is None

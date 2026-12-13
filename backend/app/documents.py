@@ -64,11 +64,11 @@ def detail(d: m.Document) -> s.DocumentDetail:
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
                        derived=_derived_out(f, object_session(d)))
              for f in d.files if f.role in ("main", "source") or (f.check_detail or {}).get("derived") == "unlocked"]
-    from . import duplicates
+    from . import duplicates, pdflock
     from .pages import open_proposals
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
                             suggestions=d.suggestions or {}, source=d.source, files=files, rotation_proposed=open_proposals(d),
-                            duplicates=duplicates.hints(d))
+                            duplicates=duplicates.hints(d), pdf_password=pdflock.ref_of(object_session(d), d))
 
 
 def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:

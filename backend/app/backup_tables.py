@@ -3,15 +3,16 @@ without a database copy (PostgreSQL). Decided for the first release: the readabl
 
 Each file holds `{"table", "columns", "rows"}`; a row is a list of values in the order of `columns`: text, numbers,
 booleans and JSON as they are, dates and times as ISO 8601, decimals as text, bytes as base64. Secrets stay as they are
-stored: mailbox and source passwords, AI keys and the WebDAV password of the backup plan are encrypted with the
-installation's key (`DOCS_SECRET_KEY` or `<data>/secret.key`, never in a set); a notification channel's `config`
-(tokens, push subscriptions, webhook addresses) is encrypted with the same key here. Without that key a restore brings
-back everything else; those secrets have to be entered again.
+stored: mailbox and source passwords, AI keys, the WebDAV password of the backup plan and remembered passwords of
+password-protected PDFs (`pdf_password.secret_enc`) are encrypted with the installation's key (`DOCS_SECRET_KEY` or
+`<data>/secret.key`, never in a set); a notification channel's `config` (tokens, push subscriptions, webhook addresses)
+is encrypted with the same key here. Without that key a restore brings back everything else; those secrets have to be
+entered again (the unlocked copies of PDFs opened before come back, so they need no password).
 
 Left out on purpose (EXCLUDED): sign-in sessions and agent tokens, connected desktop apps (device tokens), failed
 sign-in counters, sessions of the sign-in service, the schema version table (a restore makes its own), derived data
-(stored files other than the originals – the originals are in `documents[].files`; text pieces with their embeddings,
-rebuilt; text signatures for possible duplicates, rebuilt), and settings that are tokens or running state (EXCLUDED_SETTINGS)."""
+(stored files other than the originals – the originals and the unlocked copies of password-protected PDFs are in
+`documents[].files`; text pieces with their embeddings, rebuilt; text signatures for possible duplicates, rebuilt), and settings that are tokens or running state (EXCLUDED_SETTINGS)."""
 import base64
 import json
 import logging
@@ -33,7 +34,7 @@ EXCLUDED = {
     "login_throttle": "failed sign-in counters",
     "proxy_seen": "sessions of the sign-in service in front",
     "schema_migration": "schema versions: the restoring installation keeps its own",
-    "stored_file": "the originals are in documents[].files (bytes under files/); derived files are made again",
+    "stored_file": "the originals and unlocked PDF copies are in documents[].files (bytes under files/); other derived files are made again",
     "chunk": "text pieces with embeddings for the semantic search: made again from the text",
     "doc_signature": "text signatures for possible duplicates: made again from the text (duplicates.backfill)",
     "doc_band": "bands of those signatures: made again with them",

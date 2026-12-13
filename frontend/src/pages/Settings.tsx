@@ -1,8 +1,8 @@
 // Settings: personal tabs (general, sources, filing, workflows, reminders) and, for administrators, the
 // administration (people, AI, backup, import, quarantine, apps, bank codes, text recognition languages).
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { NavLink, useParams } from 'react-router-dom'
-import { api, type Letterhead, type User } from '../api'
+import { Link, NavLink, useParams } from 'react-router-dom'
+import { api, type Letterhead, type PdfPassword, type User } from '../api'
 import { PasswordForm } from '../components/Auth'
 import { Dialog, confirmDialog } from '../components/Dialog'
 import { HelpLink } from '../components/HelpLink'
@@ -282,6 +282,7 @@ function GeneralSettings() {
             <SpaceGroups space={s} groups={groups.data ?? []} mayShare={s.kind === 'personal' ? s.access === 'owner' : s.access === 'write' || me.is_admin} onChange={reloadMe} />
             {(s.kind === 'personal' ? s.access === 'owner' : s.access === 'write') && <SpaceLetterhead space={s} />}
             </>}
+            {(s.access === 'owner' || s.access === 'write' || me.is_admin) && <SpacePdfPasswords space={s} />}
           </div>
         ))}
         <form className="row" onSubmit={e => { e.preventDefault(); if (entity.trim()) run(async () => { await http.post('/entities', { name: entity.trim() }); setEntity(''); reloadMe() }, t('saved')) }}>
@@ -313,6 +314,35 @@ function SpaceLetterhead({ space }: { space: Space }) {
       ))}</div>
       <div className="row"><button className="btn primary sm" disabled={busy || !x.may_edit}>{t('save')}</button><button type="button" className="btn ghost sm" onClick={() => setX(null)}>{t('cancel')}</button></div>
     </form>
+  )
+}
+
+/** Passwords remembered when opening locked PDFs in this space (administrators and who may write in it): by name, with
+ * created, last used and documents opened – the value is never sent – and "Forget". */
+function SpacePdfPasswords({ space }: { space: Space }) {
+  const [items, setItems] = useState<PdfPassword[] | null>(null)
+  const [busy, run] = useBusy()
+  const load = () => run(async () => setItems(await api.pdfPasswords(space.id)))
+  if (!items) return <div className="row small"><button className="btn sm ghost" disabled={busy} onClick={() => void load()}>🔑 {t('pdfPwList')}</button></div>
+  return (
+    <div className="col pdf-passwords" style={{ gap: 6 }}>
+      <b className="small">🔑 {t('pdfPwList')}</b>
+      <div className="small muted">{t('pdfPwListHint')}</div>
+      {items.length === 0 && <div className="small muted">{t('pdfPwNone')}</div>}
+      {items.map(x => (
+        <div key={x.id} className="row small" style={{ flexWrap: 'wrap' }}>
+          <b>{x.label}</b>
+          <span className="chip">{x.scope === 'space' ? t('pdfPwScopeSpace') : x.document_id ? <Link to={`/documents/${x.document_id}`}>{x.document_title ?? t('pdfPwScopeDoc')}</Link> : t('pdfPwScopeDoc')}</span>
+          {!x.usable && <span className="chip" style={{ color: 'var(--bad)', borderColor: 'var(--bad)' }}>{t('pdfPwUnusable')}</span>}
+          <span className="muted grow">{t('pdfPwCreated', fmtDate(x.created_at), x.created_by)}{x.last_used_at ? ` · ${t('pdfPwUsed', fmtDate(x.last_used_at))}` : ''} · {t('pdfPwOpened', x.opened_count)}</span>
+          <button className="btn ghost sm" disabled={busy} onClick={async () => {
+            if (await confirmDialog(t('pdfPwForget'), { text: `${x.label}: ${t('pdfPwForgetHint')}`, ok: t('pdfPwForget'), danger: true }))
+              void run(async () => { await api.forgetPdfPassword(x.id); setItems(await api.pdfPasswords(space.id)) }, t('pdfPwForgotten'))
+          }}>{t('pdfPwForget')}</button>
+        </div>
+      ))}
+      <div className="row"><button type="button" className="btn ghost sm" onClick={() => setItems(null)}>{t('close')}</button></div>
+    </div>
   )
 }
 

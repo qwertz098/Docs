@@ -113,6 +113,12 @@ class DocumentSummary(BaseModel):
     rotation: dict[str, int] = Field({}, description="Display rotation per page, clockwise ({\"1\": 180}); the original is unchanged")
 
 
+class PdfPasswordRef(BaseModel):
+    id: str
+    scope: str = Field(description="document | space")
+    label: str
+
+
 class DocumentDetail(DocumentSummary):
     text: str | None = None
     text_source: str | None = None
@@ -126,6 +132,8 @@ class DocumentDetail(DocumentSummary):
                                                                "{page: {angle, confidence}} (document.rotate with proposal accept/dismiss)")
     duplicates: list[DuplicateOut] = Field([], description="Documents of the same space this one looks like (possible duplicates, "
                                                           "never deleted automatically; document.not_duplicate marks a pair as none)")
+    pdf_password: PdfPasswordRef | None = Field(None, description="A password-protected PDF: the remembered password that belongs to it "
+                                                                  "or opened it (name and scope only, never the password; pdf_password.forget)")
 
 
 class DocumentList(BaseModel):

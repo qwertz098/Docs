@@ -13,6 +13,7 @@ so nothing is recognised twice. A file whose checksum is already stored in the s
 adds what is new. Imported documents count as filed unless the source marks them as inbox. Workflows do not fire for
 imported documents.
 """
+import hashlib
 import json
 import logging
 import mimetypes
@@ -260,6 +261,8 @@ class DocsBackup(Source):
                 continue
             path = file_path(self.root, main)
             sources = [f for f in d["files"] if f["role"] == "source" and f.get("backup_path")]
+            copy = next((f for f in d["files"] if f["role"] == "derived" and (f.get("derived") or {}).get("how") == "unlocked"
+                         and f.get("backup_path")), None)  # the unlocked copy of a password-protected PDF (pdflock.py)
             yield Rec(load=partial(_read_file, path), filename=main["filename"], content_type=main["content_type"],
                       title=d["title"], text=d["text"] or "", doc_date=_date(d["doc_date"]), correspondent=d["correspondent"],
                       doc_type=d["doc_type"], asn=d.get("asn"), note=d.get("note"), fields=d.get("fields") or {},
@@ -270,7 +273,8 @@ class DocsBackup(Source):
                       added=_when(d.get("created_at")),
                       extra={"amount": d.get("amount"), "currency": d.get("currency"), "due_date": d.get("due_date"),
                              "space_name": spaces.get(d["space_id"]),
-                             "sources": [(f["filename"], f["content_type"], file_path(self.root, f)) for f in sources]})
+                             "sources": [(f["filename"], f["content_type"], file_path(self.root, f)) for f in sources],
+                             "unlocked": (copy["filename"], file_path(self.root, copy), copy.get("derived") or {}, copy["sha256"]) if copy else None})
 
 
 # --- Paperless-ngx export (document_exporter) -----------------------------------------------------------------------
@@ -679,6 +683,12 @@ def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: 
         doc.deleted_at = datetime.now(timezone.utc)
     session.flush()
     session.refresh(doc)
+    unlocked = ex.get("unlocked")  # a backup set's unlocked copy of a password-protected PDF: back without the password
+    if unlocked and unlocked[1] is not None and Path(unlocked[1]).is_file():
+        pdf = Path(unlocked[1]).read_bytes()
+        if hashlib.sha256(pdf).hexdigest() == unlocked[3]:
+            from . import pdflock
+            pdflock.restore_copy(session, doc, pdf, unlocked[0], unlocked[2], actor)
     search.index(session, doc)
     auditlog.audit(session, actor, "import", doc.id, {"origin": rec.origin, "file": rec.filename})
     return "new"
