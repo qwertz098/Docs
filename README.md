@@ -75,6 +75,14 @@ marked as part of the batch, and the whole batch is undone in one step; a workfl
 there the same way. A batch teaches Docs as one decision, and for an AI agent a batch that deletes or moves is one
 proposal for the whole group.
 
+**File versions and sending by mail** – the document page lists every version of its file (date, size, short
+checksum, who stored it; the current one marked), each to open or download, and "New version" stores a corrected file
+next to the old ones, which never change (an ERP's document gets its versions from the ERP). "Send by mail" sends one
+document or a selection of the list to an address the person types – the originals, optionally the unlocked copy of a
+password-protected PDF and the read text – over the installation's mail server; never automatically, an AI agent only
+proposes it, every document's history names the recipient (never the content). Workflows also start when chosen
+values **change** (tags, type, correspondent, an own field …), not on every save, and never again on their own change.
+
 | | |
 |---|---|
 | ![Views](docs/screenshots/documents.png) | ![A question in the search](docs/screenshots/question.png) |
@@ -661,6 +669,18 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
   it back into the data folder. Restoring a set made before the update does not import those tables: their rows go
   into such a file and the restore result says where. Keep the backup set made before the update, as before every
   update.
+- **Updates (2026-12-13):** before the numbered schema steps of an update run on a database with data, Docs makes a
+  backup set by itself (`<date>_before-update-<from>-to-<to>` in the backup folder, the normal readable set). A new,
+  empty database needs none. If that backup fails (full disk, folder not writable), Docs does **not** start and says
+  why; `DOCS_SKIP_PRE_MIGRATION_BACKUP=1` updates without it, only when you have a backup of your own. Settings ›
+  Backup (and `system.info` for administrators) shows the last update and its set. Environment variables are never
+  reinterpreted silently: a renamed variable's old name keeps working with a warning in the log, a retired one is
+  named with what replaced it (up to 0.1.0 none was renamed; retired: `DOCS_REMIND_DAYS` – the days of the workflow
+  "Erinnern vor Fälligkeit", `DOCS_REQUIRE_2FA` – the second factor of the sign-in service, `DOCS_PAIN_XSD_DIR` –
+  transfers left with contracts and accounts, `DOCS_IMAGE_SUFFIX` – the Compose profile `agent`). After an update
+  every person sees "What's new" once, short texts per version in the app's language (`system.whats_new`). The test
+  suite updates a database of 0.1.0 with representative data to the current version on SQLite and PostgreSQL
+  (`pytest -m upgrade`).
 
 ## Import from Paperless-ngx and Papra
 
@@ -970,7 +990,8 @@ value is set by `compose.yaml` or the image and normally not changed.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DOCS_SMTP_HOST` / `_PORT` / `_STARTTLS` / `_USER` / `_PASSWORD` / `_FROM` | – / `587` / `1` / – / – / the recipient | outgoing mail: reminders and the confirmation links of own mail addresses |
+| `DOCS_SMTP_HOST` / `_PORT` / `_STARTTLS` / `_USER` / `_PASSWORD` / `_FROM` | – / `587` / `1` / – / – / the recipient | outgoing mail: reminders, the confirmation links of own mail addresses and "Send by mail" (there `_FROM`, else `_USER`) |
+| `DOCS_SEND_MAIL_MAX_MB` / `DOCS_SEND_MAIL_PER_HOUR` | `20` / `20` | "Send by mail": all attachments of one mail at most (413 `mail_too_large`); mails per person and hour (429 `rate_limited`) |
 | `DOCS_NOTIFY_EMAIL` | – | messages to administrators when nobody has a channel (needs SMTP) |
 | `DOCS_TELEGRAM_TOKEN` | – | bot token: offers Telegram as a channel |
 | `DOCS_WHATSAPP_TOKEN` / `DOCS_WHATSAPP_PHONE_ID` | – | WhatsApp Cloud API: offers WhatsApp as a channel |
@@ -983,6 +1004,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_BACKUP_PATH` | `./backups` | host folder for backup sets (writable for uid 10001) |
 | `PAPERLESS_IMPORT_DIR` / `PAPRA_IMPORT_DIR` | `./import/paperless` / `./import/papra` | folders to import from (read-only) |
 | `DOCS_EXPORT_MAX` | `5000` | documents per ZIP export |
+| `DOCS_SKIP_PRE_MIGRATION_BACKUP` | – | `1`: update the database without the backup set Docs makes before the schema steps (only with a backup of your own) |
 | `DOCS_BACKUP_DIR` / `DOCS_IMPORT_DIR` / `RCLONE_CONFIG` | Compose: `/backups` / `/import` / `/data/rclone.conf` | the same folders inside the container; rclone's configuration |
 
 **Container limits**
@@ -1081,6 +1103,8 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `masterdata.py` | tags, correspondents, document types and their matching |
 | `documents.py` | document commands: list, search, show, change, file, tag, trash, move |
 | `views.py` | saved views, tasks, ZIP export, system overview |
+| `updates.py` | safe updates: the backup before the schema steps, the last update, "What's new" |
+| `sendmail.py` | "Send by mail" by hand (`document.send_mail`) |
 | `search.py` | full text (SQLite FTS5, PostgreSQL tsvector) |
 | `semantic.py` | semantic search with embeddings |
 | `questions.py` | questions with an answer and cited sources |
@@ -1131,6 +1155,7 @@ cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest -q                      # all tests on SQLite
 DOCS_TEST_DATABASE_URL=postgresql://user:pw@host[:port]/docstest .venv/bin/python -m pytest -q   # the same on PostgreSQL 19
 .venv/bin/python -m pytest -q -m learning          # only the learning tests (accuracy table at the end)
+.venv/bin/python -m pytest -q -m upgrade           # only the update test from a 0.1.0 database (tests/data/schema-0.1.0-*.sql)
 ruff check app tests && .venv/bin/python -m mypy     # lint and type check (backend/mypy.ini)
 .venv/bin/uvicorn app.main:create_app --factory --port 8765
 
@@ -1145,6 +1170,7 @@ NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 3
 NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, preview, run, undo, phone, workflow, agent proposal (AI_TOKEN)
 NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fixed screen, buttons, speed (CPU 4×, slow 4G), tags, 44 px
 NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened once, a letter's date
+NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, send by mail, "changed" trigger, no history swipe on the Stack (touch)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```

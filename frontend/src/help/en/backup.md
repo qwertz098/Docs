@@ -48,3 +48,7 @@ Besides the documents a set holds what Docs learned ([Settings › Learned](/set
 ## Contracts and accounts removed
 
 Contracts and accounts left Docs (they belong to the ERP). On the first start after that update Docs wrote every contract, value, account, booking, payment link and transfer file it had into `removed-contracts-accounts-<date>.json` in its data folder and removed them from the database; statement files stayed documents. Every backup set made since carries that file under `removed/`, so the data can be taken over by MiniERP or another program. A restore puts the file back into the data folder, so later sets carry it again; restoring a set made before the update does not import its contracts and accounts but writes their rows into such a file and says so.
+
+## Updates
+
+Before an update changes the database, Docs makes a backup set by itself (`…_before-update-<from>-to-<to>`); a new, empty installation needs none. If that backup fails – a full disk, a folder Docs may not write – Docs does not start and says why in its log; an administrator frees space or fixes the folder (or, only with a backup of their own, starts once with `DOCS_SKIP_PRE_MIGRATION_BACKUP=1`). This page shows the last update and its set. Old names of settings in `.env` keep working with a warning in the log. After an update everyone sees **What's new** once.

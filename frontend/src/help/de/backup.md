@@ -48,3 +48,7 @@ Neben den Dokumenten enthält ein Satz, was Docs gelernt hat ([Einstellungen ›
 ## Verträge und Konten entfernt
 
 Verträge und Konten sind aus Docs herausgenommen (sie gehören ins ERP). Beim ersten Start nach diesem Update hat Docs alle Verträge, Werte, Konten, Buchungen, Zahlungszuordnungen und Überweisungsdateien in `removed-contracts-accounts-<datum>.json` im Datenordner geschrieben und aus der Datenbank entfernt; Kontoauszugsdateien sind Dokumente geblieben. Jeder seitdem erstellte Sicherungssatz enthält diese Datei unter `removed/`, damit MiniERP oder ein anderes Programm die Daten übernehmen kann. Eine Wiederherstellung legt die Datei wieder in den Datenordner, damit spätere Sätze sie weiter enthalten; ein Satz von vor dem Update spielt seine Verträge und Konten nicht ein, sondern schreibt ihre Zeilen in eine solche Datei und meldet das.
+
+## Updates
+
+Bevor ein Update die Datenbank ändert, legt Docs selbst einen Sicherungssatz an (`…_before-update-<von>-to-<bis>`); eine neue, leere Installation braucht keinen. Scheitert diese Sicherung – volle Platte, ein Ordner, in den Docs nicht schreiben darf –, startet Docs nicht und sagt im Protokoll, warum; eine Administratorin oder ein Administrator schafft Platz oder repariert den Ordner (oder startet, nur mit einer eigenen Sicherung, einmal mit `DOCS_SKIP_PRE_MIGRATION_BACKUP=1`). Diese Seite zeigt das letzte Update und seinen Satz. Alte Namen von Einstellungen in `.env` gelten mit einer Warnung im Protokoll weiter. Nach einem Update sieht jede Person einmal **Neu in Docs**.

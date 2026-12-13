@@ -48,3 +48,7 @@ Oltre ai documenti, un set contiene ciò che Docs ha appreso ([Impostazioni › 
 ## Contratti e conti rimossi
 
 Contratti e conti sono usciti da Docs (appartengono all'ERP). Al primo avvio dopo questo aggiornamento Docs ha scritto tutti i contratti, valori, conti, movimenti, collegamenti di pagamento e file di bonifico in `removed-contracts-accounts-<data>.json` nella sua cartella dati e li ha rimossi dal database; i file degli estratti conto sono rimasti documenti. Ogni set di backup creato da allora contiene quel file in `removed/`, così che MiniERP o un altro programma possa riprendere i dati. Un ripristino rimette il file nella cartella dati, così i set successivi lo contengono ancora; un set precedente all’aggiornamento non importa i suoi contratti e conti, ma ne scrive le righe in un file del genere e lo segnala.
+
+## Aggiornamenti
+
+Prima che un aggiornamento modifichi il database, Docs crea da solo un backup (`…_before-update-<da>-to-<a>`); un’installazione nuova e vuota non ne ha bisogno. Se questo backup fallisce – disco pieno, una cartella in cui Docs non può scrivere –, Docs non si avvia e ne indica il motivo nel registro; un amministratore libera spazio o ripara la cartella (oppure, solo con un proprio backup, avvia una volta con `DOCS_SKIP_PRE_MIGRATION_BACKUP=1`). Questa pagina mostra l’ultimo aggiornamento e il suo backup. I vecchi nomi delle impostazioni in `.env` continuano a valere con un avviso nel registro. Dopo un aggiornamento ognuno vede una volta le **Novità**.
