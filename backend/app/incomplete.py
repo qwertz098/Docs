@@ -146,7 +146,9 @@ def page_texts(text: str | None, prints: dict) -> list[str | None]:
 
 
 def _h(s_: str) -> int:
-    return int.from_bytes(hashlib.blake2b(s_.encode(), digest_size=8).digest(), "big")
+    """A 64-bit hash of a word or word pair: CRC-32 spread by a multiplication (several times quicker than blake2b, and
+    good enough for MinHash bins; stable across processes, as stored fingerprints need)."""
+    return (zlib.crc32(s_.encode()) * 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
 
 
 def _minhash(items: set[int]) -> bytes:
@@ -259,9 +261,9 @@ def page_match(p: Page, q: Page) -> bool:
 
 
 def bands(pages: list[Page], query: bool = False) -> list[int]:
-    """The bands of a document's pages: per page with text 10 bands of 6 signature values; per picture each row of 16
-    cells that is neither nearly empty nor nearly full (`query`: of the picture turned four ways, as stored pictures
-    are banded upright only)."""
+    """The bands of a document's pages: per page with text 10 bands of 6 signature values; per picture each pair of
+    neighbouring rows of cells that is neither nearly empty nor nearly full (`query`: of the picture turned four ways,
+    as stored pictures are banded upright only)."""
     out: dict[int, None] = {}
     for p in pages:
         if p.blank:
@@ -274,10 +276,10 @@ def bands(pages: list[Page], query: bool = False) -> list[int]:
         if p.img is not None:
             for turned in (turns(p.img) if query else (p.img,)):
                 raw = turned.to_bytes(32, "big")
-                for r in range(GRID):
-                    row = raw[r * 2:r * 2 + 2]
-                    if 4 <= int.from_bytes(row, "big").bit_count() <= 12:
-                        out[int.from_bytes(hashlib.blake2b(b"i" + bytes([r]) + row, digest_size=8).digest(), "big") >> 1] = None
+                for r in range(GRID - 1):
+                    rows = raw[r * 2:r * 2 + 4]  # two neighbouring rows: as sure to be found again, a third as many strangers
+                    if 8 <= int.from_bytes(rows, "big").bit_count() <= 24:
+                        out[int.from_bytes(hashlib.blake2b(b"i" + bytes([r]) + rows, digest_size=8).digest(), "big") >> 1] = None
     return list(out)
 
 
@@ -365,7 +367,9 @@ def store(session, doc: m.Document, row: PagePrint | None = None) -> list[Page] 
         row.pages, row.prints, row.version = count, blob or None, VERSION
         session.execute(delete(PageBand).where(PageBand.print_id == row.id))
     rows = [{"band": b, "print_id": row.id} for b in bands(pages)]
-    if rows:  # one statement with many rows (an executemany is one round trip per row with some drivers)
+    if rows and session.get_bind().dialect.name == "sqlite":
+        session.execute(insert(PageBand), rows)  # executemany: quickest in process
+    elif rows:  # one statement with many rows: an executemany would be one round trip per row with pg8000
         session.execute(insert(PageBand).values(rows))
     return pages
 

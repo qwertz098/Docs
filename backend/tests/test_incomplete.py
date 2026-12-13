@@ -388,3 +388,36 @@ def test_scans_without_text_recognition_compare_by_picture(client):
     part = upload(client, "scan2.pdf", scan([1, 3], shift=6))
     assert get(client, part["id"])["text_source"] in ("none", None)
     assert inc(client, part["id"]) == [("incomplete", full["id"], [2])]
+
+
+def test_offsets_of_documents_read_before_are_recovered():
+    from app.incomplete import recover
+    layer = ["a" * 40, "", "b" * 40, "", ""]  # page 2 and pages 4–5 were read by text recognition
+    text = "\n\n".join(["a" * 40, "ocr page two", "b" * 40, "ocr four", "ocr five"])
+    assert recover(layer, text) == [0, 42, 56, -2, -2]  # one page between two known ones: its text; a run of two: not known
+    assert recover(["x" * 40, "y" * 40], "\n\n".join(["x" * 40, "y" * 40])) == [0, 42]
+    assert recover(["x" * 40], "changed") == [-2]
+
+
+def test_choosing_the_incomplete_ones_value_and_links_follow(client):
+    full = upload(client, "a.pdf", bundle_pdf(BUNDLE))
+    part = upload(client, "b.pdf", rescan([1, 2, 3, 4]))
+    letter = upload(client, "antwort.pdf", bundle_pdf([page_text(77)]))
+    from app import db
+    from app.reply import DocLink
+    with db.SessionLocal() as s:
+        s.add(DocLink(document_id=letter["id"], target_id=part["id"], kind="reply_to"))
+        s.commit()
+    client.patch(f"{API}/documents/{part['id']}", json={"asn": 5, "doc_type": "contract"})
+    client.patch(f"{API}/documents/{full['id']}", json={"asn": 6, "doc_type": "letter"})
+    pre = client.post(f"{API}/documents/{part['id']}/incomplete-accept", json={"other_id": full["id"], "dry_run": True}).json()
+    assert {c["key"] for c in pre["conflicts"]} == {"asn", "doc_type"} and f"link:reply_to:{letter['id']}" in {x["key"] for x in pre["carry"]}
+    done = client.post(f"{API}/documents/{part['id']}/incomplete-accept",
+                       json={"other_id": full["id"], "choose": {"asn": "incomplete", "doc_type": "complete"}}).json()
+    assert done["document"]["asn"] == 5 and done["document"]["doc_type"] == "letter"
+    links = client.get(f"{API}/documents/{full['id']}/links").json()["items"]
+    assert any(x["id"] == letter["id"] for x in links)
+    back = client.post(f"{API}/documents/{part['id']}/incomplete-accept", json={"other_id": full["id"], "undo": True}).json()
+    assert back["document"]["asn"] == 6 and get(client, part["id"])["asn"] == 5
+    assert any(x["id"] == letter["id"] for x in client.get(f"{API}/documents/{part['id']}/links").json()["items"])
+    assert not any(x["id"] == letter["id"] for x in client.get(f"{API}/documents/{full['id']}/links").json()["items"])
