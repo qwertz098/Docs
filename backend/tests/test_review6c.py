@@ -356,3 +356,57 @@ def test_4_different_paper_places_need_a_choice(client):
     assert r.status_code == 409 and "paper_location" in r.json()["keys"]
     done = _merge(client, [a["id"], b["id"]], trash_sources=True, choose={"paper_location": b["id"]}).json()
     assert done["paper_location"] == "Karton 2"
+
+
+# --- 8 (6b #9): send by mail – the hourly limit per person and token, the size before reading, odd characters -------------
+
+def test_8_subject_and_title_with_line_separators_send_or_400_never_500(client, monkeypatch):
+    from test_extras import FakeSMTP
+    from app import sendmail
+    FakeSMTP.sent = []
+    monkeypatch.setenv("DOCS_SMTP_HOST", "smtp.example.net")
+    monkeypatch.setenv("DOCS_SMTP_FROM", "docs@example.net")
+    monkeypatch.setattr(sendmail.smtplib, "SMTP", FakeSMTP)
+    a = upload(client, "a.pdf", pdf_with_text("Rechnung 4711"))
+    for sub in ("Hallo\x0cWelt", "Hallo Welt", "A\x1cB\x85C D\x0bE"):
+        r = client.post(f"{API}/documents/send-mail", json={"ids": [a["id"]], "to": ["x@example.net"], "subject": sub})
+        assert r.status_code == 200, r.text
+    client.patch(f"{API}/documents/{a['id']}", json={"title": "Titel\nBcc: evil@example.net x"})
+    r = client.post(f"{API}/documents/send-mail", json={"ids": [a["id"]], "to": ["x@example.net"]})
+    assert r.status_code == 200, r.text
+    msg = FakeSMTP.sent[-1]
+    msg = msg[0] if isinstance(msg, tuple) else msg
+    subject = str(msg["Subject"])
+    assert "\n" not in subject and " " not in subject and msg["Bcc"] is None and subject.startswith("Titel Bcc:")
+    assert sendmail.header_text("a\x00b c") == "a b c"
+
+
+def test_8_the_hourly_limit_counts_the_token_not_the_name_it_sends(client, monkeypatch):
+    from test_extras import FakeSMTP
+    from app import sendmail
+    FakeSMTP.sent = []
+    monkeypatch.setenv("DOCS_SMTP_HOST", "smtp.example.net")
+    monkeypatch.setattr(sendmail.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setenv("DOCS_SERVICE_TOKEN", "svc-token-0123456789abcdef")
+    monkeypatch.setenv("DOCS_SEND_MAIL_PER_HOUR", "1")
+    a = upload(client, "a.pdf", pdf_with_text("Rechnung 4711"))
+    codes = [client.post(f"{API}/documents/send-mail", json={"ids": [a["id"]], "to": ["x@example.net"]},
+                         headers={"Authorization": "Bearer svc-token-0123456789abcdef", "X-Docs-Actor": f"bot{i}"}).status_code for i in range(3)]
+    assert codes == [200, 429, 429] and len(FakeSMTP.sent) == 1
+    # the person counts apart from the service token
+    assert client.post(f"{API}/documents/send-mail", json={"ids": [a["id"]], "to": ["x@example.net"]}).status_code == 200
+    assert client.post(f"{API}/documents/send-mail", json={"ids": [a["id"]], "to": ["x@example.net"]}).status_code == 429
+
+
+def test_8_size_is_checked_before_the_files_are_read(client, monkeypatch):
+    from test_extras import FakeSMTP
+    from app import sendmail, storage
+    monkeypatch.setenv("DOCS_SMTP_HOST", "smtp.example.net")
+    monkeypatch.setattr(sendmail.smtplib, "SMTP", FakeSMTP)
+    docs = [upload(client, f"{i}.pdf", pdf_with_text(f"Rechnung {i} " + "x" * 500)) for i in range(3)]
+    monkeypatch.setenv("DOCS_SEND_MAIL_MAX_MB", "0.0005")  # about 520 bytes
+    read = []
+    real = storage.get
+    monkeypatch.setattr(storage, "get", lambda key: read.append(key) or real(key))
+    r = client.post(f"{API}/documents/send-mail", json={"ids": [d["id"] for d in docs], "to": ["x@example.net"]})
+    assert r.status_code == 413 and r.json()["code"] == "mail_too_large" and read == []

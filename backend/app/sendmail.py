@@ -6,12 +6,16 @@ over the SMTP server of the installation (DOCS_SMTP_*, the same as reminders).
 Never automatic: no workflow action and no schedule sends documents (decision 2026-12-13; nothing of a document leaves
 without a person's decision). An agent may only propose it (kind "propose"): a person sees the address and the
 documents and confirms, as for every share outside (CLAUDE.md). Limits: DOCS_SEND_MAIL_MAX_MB (all attachments of one
-mail, default 20) and DOCS_SEND_MAIL_PER_HOUR (mails per person, default 20). Every document gets an entry in its history
-with the recipients and the files' checksums – never the message or the document's content."""
+mail, default 20; checked from the stored sizes before a file is read) and DOCS_SEND_MAIL_PER_HOUR (mails per person,
+default 20; counted per person whichever way they came – browser, desktop app, agent's proposal – and per service token,
+never per the name a token sends along). Line breaks and other control characters in the subject and in file names
+become spaces (a title may hold them). Every document gets an entry in its history with the recipients and the files'
+checksums – never the message or the document's content."""
 import mimetypes
 import os
 import re
 import smtplib
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
@@ -74,10 +78,42 @@ def _addresses(values: list[str]) -> list[str]:
     return out
 
 
-def _sent_last_hour(session, actor: str) -> int:
+def _sender_key(ctx: Context) -> str:
+    """Who the hourly limit counts: a person by their account (not the name a request carries), a token by itself."""
+    if ctx.how == "app":
+        return f"app:{ctx.app}"
+    if ctx.how == "service":
+        return "service-token"
+    if ctx.user_id:
+        return f"user:{ctx.user_id}"
+    return f"actor:{ctx.actor}"
+
+
+def _sent_last_hour(session, ctx: Context) -> int:
     since = datetime.now(timezone.utc) - timedelta(hours=1)
-    return int(session.scalar(select(func.count()).select_from(m.AuditLog).where(
-        m.AuditLog.action == "send_mail_batch", m.AuditLog.actor == actor, m.AuditLog.at >= since)) or 0)
+    key = _sender_key(ctx)
+    rows = session.execute(select(m.AuditLog.actor, m.AuditLog.detail).where(m.AuditLog.action == "send_mail_batch", m.AuditLog.at >= since)).all()
+    return sum(1 for actor, detail in rows if (detail or {}).get("by", None) == key or ("by" not in (detail or {}) and actor == ctx.actor))
+
+
+def header_text(value: str, limit: int = 200) -> str:
+    """Text for a mail header (subject, file name, display name): every line or paragraph separator and control
+    character becomes a space, runs of spaces one – the mail library refuses them, and a header must never break."""
+    out = "".join(" " if unicodedata.category(c) in ("Cc", "Zl", "Zp") else c for c in value or "")
+    return " ".join(out.split())[:limit]
+
+
+def _planned_size(docs: list[m.Document], p: SendMailIn) -> int:
+    """The attachments' size from the stored file sizes, before any file is read."""
+    from .filing import main_file, unlocked_file
+    size = 0
+    for d in docs:
+        size += int(main_file(d).size_bytes or 0)
+        if p.unlocked and (u := unlocked_file(d)) is not None:
+            size += int(u.size_bytes or 0)
+        if p.text and d.text:
+            size += len(d.text.encode("utf-8"))
+    return size
 
 
 def _attachments(docs: list[m.Document], p: SendMailIn) -> list[tuple[str, str, bytes, m.Document, m.StoredFile | None]]:
@@ -86,6 +122,7 @@ def _attachments(docs: list[m.Document], p: SendMailIn) -> list[tuple[str, str, 
     used: set[str] = set()
 
     def name(n: str) -> str:
+        n = header_text(n, 180).replace("/", "_").replace("\\", "_")
         base, ext = PurePath(n).stem or "document", PurePath(n).suffix
         cand, i = f"{base}{ext}", 2
         while cand.lower() in used:
@@ -142,26 +179,34 @@ def send_mail(ctx: Context, p: SendMailIn) -> SendMailOut:
             continue
         seen.add(doc_id)
         docs.append(_doc(ctx, doc_id, write=False))  # reading is enough, as for a download; 404 for what the person may not read
-    left = per_hour() - _sent_last_hour(ctx.session, ctx.actor)
+    left = per_hour() - _sent_last_hour(ctx.session, ctx)
     if left <= 0:
         raise CommandError(f"At most {per_hour()} mails an hour; please wait a little.", 429, code="rate_limited", limit=per_hour())
+
+    def too_large(size: int) -> CommandError:
+        return CommandError(f"The attachments are {size / 1048576:.1f} MB, a mail from Docs takes at most {max_bytes() / 1048576:.0f} MB: "
+                            "send fewer documents at once.", 413, code="mail_too_large", size_bytes=size, limit_bytes=max_bytes())
+    if _planned_size(docs, p) > max_bytes():  # before reading 50 documents into memory
+        raise too_large(_planned_size(docs, p))
     files = _attachments(docs, p)
     size = sum(len(x[2]) for x in files)
     if size > max_bytes():
-        raise CommandError(f"The attachments are {size / 1048576:.1f} MB, a mail from Docs takes at most {max_bytes() / 1048576:.0f} MB: "
-                           "send fewer documents at once.", 413, code="mail_too_large", size_bytes=size, limit_bytes=max_bytes())
+        raise too_large(size)
     person = auth.user_of(ctx.session, ctx.user_id) if ctx.user_id else None
-    subject = p.subject.strip().replace("\n", " ").replace("\r", " ") or (docs[0].title if len(docs) == 1 else f"{docs[0].title} (+{len(docs) - 1})")
+    subject = header_text(p.subject) or header_text(docs[0].title if len(docs) == 1 else f"{docs[0].title} (+{len(docs) - 1})") or "Docs"
     lines = [p.message.strip(), ""] if p.message.strip() else []
     lines += [f"- {d.title}" + (f" ({d.doc_date.isoformat()})" if d.doc_date else "") for d in docs]
     if person is not None:
         lines += ["", f"{person.name} – Docs"]
-    reply_to = formataddr((person.name, person.email)) if person is not None and person.email else None
+    reply_to = formataddr((header_text(person.name, 120), person.email)) if person is not None and person.email else None
     try:
         deliver(to, subject[:200], "\n".join(lines), [(n, c, b) for n, c, b, _, _ in files], reply_to)
     except (OSError, smtplib.SMTPException) as exc:
         raise CommandError(f"The mail server did not take the mail: {exc}", 502, code="smtp_failed")
-    audit(ctx.session, ctx.actor, "send_mail_batch", None, {"to": to, "documents": len(docs), "attachments": len(files), "size_bytes": size})
+    except ValueError as exc:  # a header the mail library refuses (should not happen after header_text): never a 500
+        raise CommandError(f"The mail could not be made: {exc}", 400, code="bad_mail")
+    audit(ctx.session, ctx.actor, "send_mail_batch", None, {"to": to, "documents": len(docs), "attachments": len(files), "size_bytes": size,
+                                                            "by": _sender_key(ctx)})
     for d in docs:
         audit(ctx.session, ctx.actor, "send_mail", d.id, {"to": to, "files": [{"file": f.id if f else "text", "sha256": f.sha256 if f else None}
                                                                               for _, _, _, x, f in files if x is d]})
