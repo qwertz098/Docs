@@ -194,7 +194,7 @@ def _xlsx(z: _Zip, notes: list[str]) -> str:
 
 
 def _slide_number(part: str) -> int:
-    m = re.search(r"(\d+)\.xml$", part)
+    m = re.search(r"(?<!\d)(\d{1,9})\.xml$", part)  # one start per digit run: linear on a long name
     return int(m.group(1)) if m else 0
 
 

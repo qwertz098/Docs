@@ -139,7 +139,9 @@ def detect_language(text: str, fallback: str = "de") -> str:
     return best if scores[best] >= 3 else (fallback if fallback in LANGS else "de")
 
 
-_VALUE = r"\b\s*(?:[:#]|n[°º]\.?|no\.?|nr\.?)?\s*((?=[A-Z\-/.]*\d)[A-Z0-9][A-Z0-9\-/.]{1,30}[A-Z0-9])"  # with a digit
+# Blanks are possessive (`\s*+`) and runs of letters start at a word's start: a label or word followed by a long run took
+# quadratic time on a letter's text (regex sweep, fable review 6b); nothing but blanks stands between, so matches stay the same
+_VALUE = r"\b\s*+(?:[:#]|n[°º]\.?|no\.?|nr\.?)?\s*+((?=[A-Z\-/.]*\d)[A-Z0-9][A-Z0-9\-/.]{1,30}[A-Z0-9])"  # with a digit
 _REFS = {
     "customer_number": re.compile(r"\b(?:kunden[- ]?(?:nummer|nr\.?)|kd\.?[- ]?nr\.?|customer\s+(?:no\.?|number|id)|account\s+(?:no\.?|number)|"
                                   r"(?:n[°º]|num[ée]ro)\s+(?:de\s+)?client|n[úu]mero\s+de\s+cliente|codice\s+cliente|客户(?:编号|号)|お客様番号|顧客番号)" + _VALUE, re.I),
@@ -150,10 +152,10 @@ _REFS = {
                                   r"numero\s+(?:di\s+)?(?:contratto|polizza)|合同编号|契約番号)" + _VALUE, re.I),
     "file_reference": re.compile(r"(?<!\w)(?:aktenzeichen|az\.|gesch(?:ä|ae)ftszeichen|ihr\s+zeichen|unser\s+zeichen|vorgangs[- ]?(?:nummer|nr\.?)|"
                                  r"our\s+ref(?:erence)?\.?|your\s+ref(?:erence)?\.?|r[ée]f[ée]rence|v/r[ée]f\.?|n/r[ée]f\.?|referencia|"
-                                 r"riferimento|rif\.|档案编号|整理番号)\s*[:#]?\s*((?=[^\n]{0,12}\d)[A-Za-z0-9][\w\-/. ]{1,38}[A-Za-z0-9])", re.I),
+                                 r"riferimento|rif\.|档案编号|整理番号)\s*+[:#]?\s*+((?=[^\n]{0,12}\d)[A-Za-z0-9][\w\-/. ]{1,38}[A-Za-z0-9])", re.I),
 }
-_NUM_DATE = r"(\d{1,2})[./](\d{1,2})[./](\d{2,4})|(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.?\s+(?:de\s+)?([A-Za-zÀ-ÿ]+)\s+(?:de\s+)?(\d{4})|" \
-            r"([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})|(\d{4})年(\d{1,2})月(\d{1,2})日"
+_NUM_DATE = r"(\d{1,2})[./](\d{1,2})[./](\d{2,4})|(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.?\s++(?:de\s++)?([A-Za-zÀ-ÿ]+)\s++(?:de\s++)?(\d{4})|" \
+            r"(?<![A-Za-z])([A-Za-z]+)\s++(\d{1,2}),?\s++(\d{4})|(\d{4})年(\d{1,2})月(\d{1,2})日"
 _DATE = re.compile(_NUM_DATE)
 _DEADLINE = re.compile(r"\b(?:bis\s+(?:zum|spätestens|spaetestens)?|spätestens|spaetestens|frist|by|until|no\s+later\s+than|deadline|before|"
                        r"avant\s+le|au\s+plus\s+tard|d'ici\s+le|antes\s+del?|a\s+más\s+tardar|hasta\s+el|plazo|entro\s+il|non\s+oltre\s+il|scadenza)"
@@ -165,7 +167,7 @@ _REQUEST = re.compile(r"\b(?:bitte|bitten|ersuchen|fordern|auffordern|please|kin
                       r"le\s+rogamos|les\s+rogamos|le\s+solicitamos|por\s+favor|si\s+prega|vi\s+preghiamo|vi\s+chiediamo)\b|请|お願い|ください", re.I)
 _APPOINTMENT = re.compile(r"\b(?:termin|terminvorschlag|appointment|meeting|rendez-vous|cita|appuntamento)\b|日程|予約|约定|会面", re.I)
 _POSTAL = re.compile(r"\b(?:[A-Z]{1,2}-)?\d{4,5}\s+[^\W\d_][\w.'-]+|\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b")
-_SEP = re.compile(r"\s*(?:·|•|\||–|—|;|,|\s-\s)\s*")
+_SEP = re.compile(r"(?:(?<!\s)|(?!\s))(?:\s*+[·•|–—;,]|\s*\s-\s)\s*+")  # never from inside a blank run
 
 
 def _date_of(mm: re.Match, offset: int = 0) -> date | None:

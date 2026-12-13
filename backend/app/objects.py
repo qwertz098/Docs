@@ -179,17 +179,18 @@ def seed(session) -> None:
 # --- reading a document -------------------------------------------------------------------------------------------
 
 _D = r"(\d{1,2})\.(\d{1,2})\.(\d{2,4})|(\d{4})-(\d{2})-(\d{2})"
-_RANGE = r"(?P<a>" + _D + r")\s*(?:-|–|—|bis|to|until)\s*(?P<b>" + _D + r")"
+_RANGE = r"(?P<a>" + _D + r")\s*+(?:-|–|—|bis|to|until)\s*+(?P<b>" + _D + r")"
 # The accounting period is named ("Abrechnungszeitraum", "Leistungszeitraum", "billing period"); a bare "vom … bis …" is
 # taken only when no named one is on the letter, and never when it is a payment window ("zahlbar vom … bis …").
-_PERIOD = re.compile(r"(?:zeitraum|periode|period)\s*:?\s*(?:vom|from)?\s*" + _RANGE, re.I)
-_BARE = re.compile(r"(?:vom|from)\s*:?\s*" + _RANGE, re.I)
+# Blanks are possessive (`\s*+`) here: a label followed by a long blank run is one pass (regex sweep, fable review 6b)
+_PERIOD = re.compile(r"(?:zeitraum|periode|period)\s*+:?\s*+(?:vom|from)?\s*+" + _RANGE, re.I)
+_BARE = re.compile(r"(?:vom|from)\s*+:?\s*+" + _RANGE, re.I)
 _PAYMENT = re.compile(r"(?:zahlbar|zahlung|fällig|faellig|überweis|ueberweis|abbuchung|payable|payment|due)\W*(?:\w+\W+){0,2}$", re.I)
 # A year only when the words say it is the one the letter is about: not "Vorjahr 2023", "Baujahr 2019", "seit dem Jahr 2020".
 # "f\S{1,3}r": für, fuer, for, and "fur" or a mangled umlaut from OCR or a text layer.
 _YEAR = re.compile(r"(?<![a-zäöüß])(?:kalenderjahr|abrechnungsjahr|veranlagungsjahr|beitragsjahr|erhebungsjahr|jahresabrechnung|"
-                   r"f\S{1,3}r\s+das\s+jahr|for\s+the\s+year|(?:abrechnung|statement)\s+f\S{1,3}r)\s*:?\s*(20\d{2})\b", re.I)
-_ODO = re.compile(r"(?:kilometerstand|km-stand|km\s*-?\s*stand|laufleistung|tachostand|odometer|mileage)[^\d\n]{0,20}"
+                   r"f\S{1,3}r\s+das\s+jahr|for\s+the\s+year|(?:abrechnung|statement)\s+f\S{1,3}r)\s*+:?\s*+(20\d{2})\b", re.I)
+_ODO = re.compile(r"(?:kilometerstand|km-stand|km\s*+-?\s*+stand|laufleistung|tachostand|odometer|mileage)[^\d\n]{0,20}"
                   r"(\d{1,3}(?:[.\s']\d{3})+|\d{1,7})", re.I)
 
 

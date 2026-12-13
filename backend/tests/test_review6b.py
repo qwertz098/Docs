@@ -591,3 +591,27 @@ def test_1_sweep_typed_addresses_and_values_are_checked_by_length_first():
         inbox._clean_own(["a@" + "a." * 50_000 + "!"])
     assert fields._today_plus("today" + " " * 50_000 + "!") is None
     assert time.perf_counter() - t < 1
+
+
+def _letter_rules(text: str) -> None:
+    from app import objects, reply
+    objects.read_period(text)
+    objects.read_odometer(text)
+    for rx in reply._REFS.values():
+        rx.search(text)
+    reply._DEADLINE.search(text)
+    reply._DATE.findall(text[:4000])
+    reply._SEP.split(text)
+
+
+def test_1_sweep_object_and_reply_rules_stay_linear():
+    from app import m365, objects, officetext, reply
+    for text in ("from" + "\t" * KB100 + "!", "veranlagungsjahr" + "\xa0" * KB100, "km" + " " * KB100, "aktenzeichen" + "\t" * KB100 + "!",
+                 "fattura" + "\n" * KB100, "ab" * (KB100 // 2), "x " + " \n" * (KB100 // 2) + "-"):
+        assert _within(5, _letter_rules, text) < 1.0
+    assert _within(5, m365._TRACE.sub, "", "x 1" + "\r\n" * (KB100 // 2) + "!") < 1.0
+    assert officetext._slide_number("ppt/slides/slide" + "1" * 60_000 + ".xml") == 0
+    # the same readings as before
+    assert reply._SEP.split("Muster GmbH · Hauptstr. 5 - 10115 Berlin;Tel -1") == ["Muster GmbH", "Hauptstr. 5", "10115 Berlin", "Tel -1"]
+    assert reply._REFS["file_reference"].search("Aktenzeichen:   AZ-2025/17 bitte").group(1).startswith("AZ-2025/17")
+    assert objects.read_odometer("km - Stand  123.456") == 123456 and objects.read_period("Zeitraum:  vom 01.01.2025 – 31.12.2025")
