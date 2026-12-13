@@ -37,3 +37,9 @@ Dokumente in der Liste anhaken (das Kästchen in der Ecke einer Kachel; **Umscha
 - Jede Änderung steht im Verlauf ihres Dokuments, markiert als *Stapel*. **Rückgängig** in der Meldung oder **Stapel rückgängig** im Verlauf eines Dokuments setzt jedes Dokument des Stapels zurück, das seitdem nicht geändert wurde; das erneute Erkennen bleibt. Große Stapel laufen im Hintergrund mit Fortschritt.
 - Ein Stapel ist für das Lernen eine Entscheidung: 40 Briefe auf einmal verschlagworten lehrt wie ein Brief, nicht wie 40.
 - Ein KI-Agent nutzt denselben Befehl; Löschen oder Verschieben wird ein Vorschlag für die ganze Gruppe unter [Aufgaben](/tasks).
+
+## Mails, Office-Dateien, PDFs mit Passwort
+
+- **Mails** (`.eml`, Outlook `.msg`) erscheinen als Mail: Von, An, Kopie, Datum, Betreff, der Text und die Namen der Anhänge. Der Text wird als reiner Text gezeigt – keine Bilder, nichts von außen geladen, keine Skripte. Die Kopfangaben stehen auch unter *Eigene Felder*, und alles ist durchsuchbar. Anhänge stehen nur in der Liste; ein Postfach ([Mail](/help/mail)) legt sie als eigene Dokumente ab.
+- **Office-Dateien** (Word, Excel, PowerPoint, LibreOffice: docx, xlsx, pptx, odt, ods, odp) bekommen ihren Text ohne zusätzliche Dienste: Tabellen eine Zeile je Reihe, Präsentationen Folie für Folie mit den Notizen.
+- **PDFs mit Passwort** (Lohnabrechnungen, manche Rechnungen) werden so abgelegt, wie sie kamen. Am Dokument das Passwort einmal eingeben und **Öffnen** wählen: Docs macht eine maschinell erstellte Kopie für Text und Seiten; sie steht unter *Dateien* als *geöffnete Kopie*. Das Original bleibt unverändert, das Passwort wird nicht gespeichert. Das kann nur ein Mensch, kein KI-Agent; nach mehreren falschen Passwörtern wartet Docs eine Weile.

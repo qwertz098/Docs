@@ -178,7 +178,7 @@ function SignInMessages() {
 
 // Countries offered for the tax year (the server knows the tax year start; every other country: 1 January).
 const COUNTRIES = ['AT', 'AU', 'BE', 'BG', 'CA', 'CH', 'CN', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HK', 'HR', 'HU', 'IE',
-  'IN', 'IS', 'IT', 'JP', 'LI', 'LT', 'LU', 'LV', 'MC', 'MT', 'NL', 'NO', 'NZ', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'US', 'ZA']
+  'IN', 'IS', 'IT', 'JP', 'KR', 'LI', 'LT', 'LU', 'LV', 'MC', 'MT', 'NL', 'NO', 'NZ', 'PH', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'TW', 'US', 'ZA']
 type Region = { country?: string | null; stored: boolean; tax_year_start: string; current: [string, string]; last: [string, string] }
 
 /** The country: tax year of the built-in tax views, IBANs abroad. Not set: from the language setting. */

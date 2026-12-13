@@ -14,7 +14,7 @@
 
 已安装的 Docs（以及已安装的投递应用）会出现在其他应用的分享菜单中：相册、文件管理器、邮件应用、PDF 查看器。这在 **Chrome**、**Edge** 和 **Samsung Internet** 中可用：在该浏览器中安装应用（*安装应用* 或 *添加到主屏幕*），并在有网络时打开一次。**Android 版 Firefox 不行**——它不支持把网页应用作为分享目标（Web Share Target）；即使你平时用 Firefox，也请用上述其他浏览器之一安装 Docs。
 
-Docs 接受它会归档的所有文件类型：PDF、图片（也包括 HEIC）、Office 和 OpenDocument 文件、文本、CSV、邮件（`.eml`、`.msg`）、ZIP 和 CAD 文件。程序和脚本不会出现在选项中。每个文件都会成为单独的文档，并经过与上传相同的检查（病毒扫描、沙箱、隔离区）。
+Docs 接受它会归档的所有文件类型：PDF、图片（也包括 HEIC）、Office 和 OpenDocument 文件、文本、CSV、邮件（`.eml`、`.msg`）、ZIP 和 CAD 文件。程序和脚本不会出现在选项中。每个文件都会成为单独的文档，并经过与上传相同的检查（病毒扫描、沙箱、隔离区）。Docs 自己读取 PDF、图片、邮件和 Office 文件的文本；带密码的 PDF 要等你打开一次（见[搜索、筛选、提问](/help/documents)）。
 
 **完整应用（*分享 › Docs*）：**
 

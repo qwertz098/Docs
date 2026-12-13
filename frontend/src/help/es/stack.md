@@ -7,6 +7,7 @@ La bandeja es la entrada: cada documento nuevo que aún no está archivado. Docs
 - Tres botones grandes bajo el documento: **Archivar** toma las sugerencias seguras y archiva, **Más tarde** pone el documento al final, **Papelera** lo mueve a la papelera. El siguiente documento aparece al instante.
 - Cada decisión se puede deshacer: **Deshacer** en el mensaje, **Z** o Ctrl/⌘+Z; el documento vuelve arriba.
 - Al archivar solo se toman los valores encontrados con seguridad; las sugerencias «por revisar» quedan abiertas hasta que las tomes.
+- **Fechas:** la fecha de la carta es la que sigue al lugar («Madrid, 3 de marzo de 2025»), la que sigue a «Fecha:» o la que está sola en el encabezado – no un vencimiento, un periodo, una fecha de nacimiento ni «su carta del …». Los nombres de los meses se leen en los siete idiomas, también las fechas chinas y japonesas. Una fecha como 03/04/2025 se lee en el orden de tu país ([Ajustes › General](/settings) › País: primero el mes en EE. UU., primero el día en la mayor parte de Europa); mientras no se elija un país allí, esa fecha queda marcada «revisar».
 - La pila no tiene deslizamientos ni animaciones: la tarjeta no se mueve bajo el dedo y la pantalla no se desplaza. La primera vez, una breve indicación sobre los botones dice qué hacer (× la cierra).
 - Con teclado (la tarjeta o la página tiene el foco, no mientras escribes en un campo): **→** o **↵** archiva, **←** más tarde, **Supr** papelera, los dígitos **1–9** toman sugerencias de etiquetas.
 

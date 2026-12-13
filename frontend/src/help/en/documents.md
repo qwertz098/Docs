@@ -37,3 +37,9 @@ Tick documents in the list (the box in a tile's corner; **Shift** ticks everythi
 - Each change is in the history of its document, marked *batch*. **Undo** in the message, or **Undo batch** in a document's history, puts back every document of the batch that was not changed since; reading the text again stays. Large batches run in the background with progress.
 - A batch is one decision for what Docs learns: tagging 40 letters at once teaches like one letter, not like 40.
 - An AI agent uses the same command; deleting or moving becomes one proposal for the whole group under [Tasks](/tasks).
+
+## Mails, Office files, PDFs with a password
+
+- **Mails** (`.eml`, Outlook `.msg`) show as a mail: from, to, copy, date, subject, the text and the names of the attachments. The text is shown as plain text – no pictures, nothing loaded from outside, no scripts. The header values are also under *Own fields*, and everything is searchable. Attachments are only listed; a mailbox ([Mail](/help/mail)) stores them as documents of their own.
+- **Office files** (Word, Excel, PowerPoint, LibreOffice: docx, xlsx, pptx, odt, ods, odp) get their text without extra services: spreadsheets one line per row, presentations slide by slide with the speaker notes.
+- **PDFs with a password** (payslips, some invoices) are stored as they came. On the document, enter the password once and choose **Open**: Docs makes a machine-made copy for text and pages; it appears under *Files* as *unlocked copy*. The original stays unchanged, the password is not stored. Only people can do this, not AI agents; after several wrong passwords Docs waits a while.

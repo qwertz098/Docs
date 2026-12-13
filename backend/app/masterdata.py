@@ -217,8 +217,8 @@ def _pool(session, space_id: str | None) -> dict:
 
 def suggest_for(session, text: str, space_id: str | None) -> dict:
     """Suggestions for a text in a space (the pool of that space), noting which learned entries were used."""
-    from . import learned
-    out = suggest.suggest(text, pool(session, space_id))
+    from . import learned, region
+    out = suggest.suggest(text, pool(session, space_id), region.date_order(session))
     learned.note_used(session, space_id, out)
     return out
 

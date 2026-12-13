@@ -8,12 +8,14 @@ import { DocLinks, DocReminders } from '../components/DocReminders'
 import { promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
+import { MailView } from '../components/MailView'
+import { PdfUnlock } from '../components/PdfUnlock'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
 import { DocSpace } from '../components/SpacePicker'
 import { readOnlyIn } from '../lib/space'
 import { changed } from '../lib/events'
-import { fmtDate, isBankFile, typeName } from '../lib/docs'
+import { fmtDate, isBankFile, isLocked, isMail, typeName } from '../lib/docs'
 import { editAmount, parseAmount } from '../lib/format'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { useMe } from '../lib/session'
@@ -116,7 +118,11 @@ function DocumentView({ initial }: { initial: DocDetail }) {
       <div className="doc">
         {isBankFile(d)
           ? <div className="col" style={{ minWidth: 0 }}><BankFileTable id={d.id} version={String(d.fields.bank_format) + (d.fields.entries ?? '')} /></div>
-          : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
+          : isMail(d)
+            ? <div className="col" style={{ minWidth: 0 }}><MailView id={d.id} version={String(d.fields.mail_subject ?? '') + (d.text?.length ?? 0)} /></div>
+            : isLocked(d)
+              ? <div className="col" style={{ minWidth: 0 }}><PdfUnlock id={d.id} readOnly={readOnly} onDone={x => { set(x, true); changed('docs') }} /></div>
+              : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
         <div className="col">
           <DocLinks id={d.id} />
           {(d.tags.some(x => x.name === 'unpaid') || ((d.doc_type === 'invoice' || d.doc_type === 'reminder') && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}
@@ -168,7 +174,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             <div className="small muted">{t('files')}</div>
             <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
               {d.files.map(f => (
-                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : t('original')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
+                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : f.role === 'derived' ? t('unlockedCopy') : t('original')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
               ))}
             </ul>
           </div>

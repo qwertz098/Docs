@@ -88,14 +88,37 @@ def check_file(session, data: bytes, filename: str, ctype: str, actor: str, sour
         audit_now(session, actor, "quarantine", None, {"file": filename, "check": res.as_dict(), "quarantine": q.id}, extra=[q])
         raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=q.id,
                            reasons=list(res.reasons), check=check_out(filecheck.SUSPICIOUS, res.reasons, q.id))
-    return res, KIND_MIME.get(res.kind, ctype or "application/octet-stream")
+    return res, stored_type(res.kind, filename, ctype)
+
+
+def stored_type(kind: str, filename: str, declared: str | None) -> str:
+    """The media type a file is stored with: from its content (a sender's or browser's claim does not count), a mail
+    as a mail (an .eml is text, an .msg a compound file)."""
+    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    if kind == "text" and ext == "eml":
+        return "message/rfc822"
+    if kind == "ole" and ext == "msg":
+        return "application/vnd.ms-outlook"
+    return KIND_MIME.get(kind, declared or "application/octet-stream")
+
+
+MAIL_FIELDS = ("mail_from", "mail_to", "mail_cc", "mail_date", "mail_subject", "mail_attachments")
 
 
 def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: str) -> list[str]:
     from . import reading, sandbox
     r = sandbox.read(data, filename, ctype, lang=reading.hint_for(session))
     doc.text, doc.text_source = (r["text"] or None), r["source"]
+    if r.get("fields") is not None or any(k in (doc.fields or {}) for k in MAIL_FIELDS):  # a mail's headers (mailtext.py)
+        doc.fields = {**{k: v for k, v in (doc.fields or {}).items() if k not in MAIL_FIELDS}, **(r.get("fields") or {})}
+    if r.get("locked"):  # the original needs a password (pdflock.py); the mark stays when its unlocked copy is read
+        doc.fields = {**(doc.fields or {}), "_locked": True}
+    elif "_locked" in (doc.fields or {}) and unlocked_file(doc) is None:
+        doc.fields = {k: v for k, v in (doc.fields or {}).items() if k != "_locked"}
     doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id), **_kept(doc)}
+    subject = (r.get("fields") or {}).get("mail_subject")
+    if subject and "title" not in doc.suggestions:  # a mail is called by its subject
+        doc.suggestions["title"] = {"value": str(subject)[:300], "source": "rules", "check": "found"}
     from . import bankfiles
     bankfiles.recognise(session, doc, data, filename)  # statements and payment files: type and fields from the file itself
     from . import paper
@@ -252,7 +275,7 @@ def store_released(session, data: bytes, q: m.Quarantine, actor: str, space_id: 
     res = filecheck.CheckResult(status=filecheck.SUSPICIOUS, kind=f.get("kind") or "unknown", findings=list(f.get("findings") or []),
                                 reasons=list(f.get("reasons") or []), scanner=f.get("scanner"))
     res.findings.append(f"Released from the quarantine by {actor}.")
-    pre = (res, KIND_MIME.get(res.kind, q.content_type or "application/octet-stream"))
+    pre = (res, stored_type(res.kind, q.filename, q.content_type))
     meta = q.meta or {}
     target = session.get(m.Document, meta["document_id"]) if meta.get("document_id") else None
     if target is not None:  # a new version an app sent (ERP link)
@@ -274,4 +297,14 @@ def main_file(doc: m.Document) -> m.StoredFile:
 
 
 def thumb_file(doc: m.Document) -> m.StoredFile | None:
-    return next((f for f in doc.files if f.role == "derived"), None)
+    return next((f for f in doc.files if f.role == "derived" and f.content_type == "image/webp"), None)
+
+
+def unlocked_file(doc: m.Document) -> m.StoredFile | None:
+    """The machine-made copy of a password-protected PDF without the protection (pdflock.py), if a person made one."""
+    return next((f for f in doc.files if f.role == "derived" and (f.check_detail or {}).get("derived") == "unlocked"), None)
+
+
+def view_file(doc: m.Document) -> m.StoredFile:
+    """The file pages, pictures and text are read from: the unlocked copy of a password-protected PDF, else the original."""
+    return unlocked_file(doc) or main_file(doc)

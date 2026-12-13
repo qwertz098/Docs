@@ -11,14 +11,12 @@ import httpx
 
 
 _IBAN = re.compile(r"\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?)\b")
-_DATE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b|\b(\d{4})-(\d{2})-(\d{2})\b")
 # An amount as letters write it (sixth review, 5): German 1.234,56, English 1,234.56, Swiss 1'234.56 / 1’234.56, French
 # 1 234,56 (also with a no-break space), or without groups 1234,56 / 1234.56. Groups of three after a separator, at most
 # two decimals; a number that runs on into another separator and digit (a date 12.03.2025) is no amount.
 _NUM = r"-?(?:\d{1,3}(?:[.,'’\u00a0\u202f ]\d{3})+(?:[.,]\d{2})?|\d+[.,]\d{2})(?![.,'’]?\d)"
 _AMOUNT = re.compile(r"(?:gesamt|summe|total|betrag|rechnungsbetrag|zu zahlen|amount due|brutto)[^\d\n]{0,40}?(" + _NUM + ")", re.I)
 _INVOICE = re.compile(r"(?:rechnungs?[- ]?(?:nr|nummer)|invoice (?:no|number)|beleg[- ]?nr)\.?\s*[:#]?\s*([A-Z0-9][A-Z0-9\-/]{2,30})", re.I)
-_DUE = re.compile(r"(?:fällig|zahlbar bis|due(?: date)?|bitte bis)[^\d\n]{0,20}(\d{1,2}\.\d{1,2}\.\d{2,4}|\d{4}-\d{2}-\d{2})", re.I)
 
 # Currencies by code, symbol and name, on word boundaries ("eur" inside "Neuregelung" or "Europa" is none). "Fr." also
 # abbreviates Frau and Freitag: it counts only right next to the amount.
@@ -139,17 +137,6 @@ def currency_of(text: str, near: tuple[int, int] | None = None) -> str | None:
     return counts[0][1]
 
 
-def _date(m: re.Match) -> str | None:
-    try:
-        if m.group(1):
-            y = int(m.group(3))
-            y = y + 2000 if y < 100 else y
-            return date(y, int(m.group(2)), int(m.group(1))).isoformat()
-        return date(int(m.group(4)), int(m.group(5)), int(m.group(6))).isoformat()
-    except ValueError:
-        return None
-
-
 def _amount(s: str) -> float | None:
     """An amount as written (see _NUM): the separator before the last one or two digits is the decimal sign, every other
     one groups thousands (all the same, groups of three). One separator before exactly three digits and nothing after
@@ -170,17 +157,25 @@ def _amount(s: str) -> float | None:
     return float(-v if neg else v)
 
 
-def rules(text: str) -> dict:
+def rules(text: str, order: tuple[str, bool] = ("DMY", False), today: date | None = None) -> dict:
+    """What the rules read from a text. `order`: how numeric dates with slashes are read and whether that is sure
+    (region.date_order)."""
+    return _rules(text, order, today)[0]
+
+
+def _rules(text: str, order: tuple[str, bool] = ("DMY", False), today: date | None = None) -> tuple[dict, set[str]]:
+    """The values and the keys among them that are a guess (a date whose day and month could be swapped, a letter date
+    with a rival): those are "check" even though they occur in the text."""
     out: dict = {}
+    unsure: set[str] = set()
     if not text:
-        return out
-    dates = [d for d in (_date(m) for m in _DATE.finditer(text[:6000])) if d]
-    if dates:
-        out["doc_date"] = dates[0]
-    if (m := _DUE.search(text)):
-        d = _date(next(_DATE.finditer(m.group(1)))) if _DATE.search(m.group(1)) else None
-        if d:
-            out["due_date"] = d
+        return out, unsure
+    from . import dates
+    for key, hit in (("doc_date", dates.letter_date(text, *order, today=today)), ("due_date", dates.due_date(text, *order, today=today))):
+        if hit is not None:
+            out[key] = hit[0].isoformat()
+            if not hit[1]:
+                unsure.add(key)
     kind = doc_type_of(text)
     amounts = [(a, m.span(1)) for m in _AMOUNT.finditer(text) if (a := _amount(m.group(1))) is not None]
     if amounts:
@@ -201,7 +196,7 @@ def rules(text: str) -> dict:
         legal = {"gmbh", "ag", "kg", "se", "eg", "ug", "mbh", "e.v.", "gbr", "ohg", "co.", "kgaa"}
         cut = next((i + 1 for i, w in enumerate(name) if w.lower().strip(".") in legal), None)
         out["correspondent"] = " ".join(name[:cut] if cut else name[:3])[:80]
-    return {k: v for k, v in out.items() if v not in (None, "")}
+    return {k: v for k, v in out.items() if v not in (None, "")}, unsure
 
 
 # --- matching against the existing pool (Paperless-ngx style), works without a language model ------------------
@@ -310,12 +305,9 @@ def _fold(s: str) -> str:
 def _found(text_folded: str, key: str, value) -> bool:
     if value in (None, "", []):
         return False
-    if key in ("doc_date", "due_date"):
-        try:
-            y, m, d = str(value).split("-")
-            return any(f in text_folded for f in (f"{int(d)}.{int(m)}.{y}", f"{d}.{m}.{y}", f"{d}.{m}.{y[2:]}", str(value)))
-        except ValueError:
-            return False
+    if key in ("doc_date", "due_date"):  # written in any form the rules read ("12.03.2025", "12 mars 2025", "2025年3月12日" …)
+        from . import dates
+        return dates.occurs(text_folded, str(value))
     if key == "amount":
         v = float(value)
         en = f"{v:,.2f}"  # 1,234.56
@@ -357,13 +349,15 @@ def llm(text: str, pool: dict | None = None) -> dict:
     return json.loads(raw[start:end + 1]) if start >= 0 < end else {}
 
 
-def suggest(text: str, pool: dict | None = None) -> dict:
+def suggest(text: str, pool: dict | None = None, order: tuple[str, bool] = ("DMY", False)) -> dict:
     """{field: {value, source: rules|llm, check: found|check}}; tags as a list of {name, group, existing, source}.
-    The pool (existing tags, correspondents, types) comes first; the language model, if set up, may add new ones."""
+    The pool (existing tags, correspondents, types) comes first; the language model, if set up, may add new ones.
+    `order`: how numeric dates are read (region.date_order)."""
     folded = _fold(text or "")
     out: dict = {}
-    for k, v in rules(text or "").items():
-        out[k] = {"value": v, "source": "rules", "check": "found" if _found(folded, k, v) else "check"}
+    found, unsure = _rules(text or "", order)
+    for k, v in found.items():
+        out[k] = {"value": v, "source": "rules", "check": "found" if k not in unsure and _found(folded, k, v) else "check"}
     pool = pool or {}
     picked = from_pool(text or "", pool)
     for k in ("correspondent", "doc_type"):

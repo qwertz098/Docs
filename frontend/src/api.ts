@@ -114,6 +114,9 @@ export type BankRow = { date?: string | null; value_date?: string | null; amount
 export type BankFile = { document_id: string; kind: 'statement' | 'payment'; format: string; account_iban?: string | null; holder?: string | null; currency?: string | null
   period_from?: string | null; period_to?: string | null; execution_date?: string | null; total?: number | null; total_others?: Record<string, number>; count: number
   closing_balance?: number | null; closing_date?: string | null; rows: BankRow[]; truncated: boolean }
+/** A mail kept as a document (.eml, .msg) as the server reads it: headers, the body as plain text, the attachments' names. */
+export type MailView = { document_id: string; format: 'eml' | 'msg' | string; subject?: string | null; sender?: string | null; to?: string | null; cc?: string | null
+  date?: string | null; body: string; body_kind: 'plain' | 'html' | 'rtf' | string; attachments: { name: string; content_type: string; size: number }[]; notes: string[] }
 export type BankDirectory = { iban_countries: string[]; bank_countries: string[]; national_check: string[]; source?: string | null; bundesbank_file: boolean }
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
 
@@ -242,6 +245,9 @@ export const api = {
   saveCost: (id: string, b: { state?: string; amount?: number | null; currency?: string; period_from?: string; period_to?: string; category?: string; odometer?: number | null; clear?: string[] }) => http.post<Cost>(`/object-costs/${id}`, b),
   exportObject: (id: string, detail: boolean) => http.get<{ filename: string; csv: string }>(`/objects/${id}/export`, { detail }),
   bankFile: (id: string, limit = 500) => http.get<BankFile>(`/documents/${id}/bank-file`, { limit }),
+  mail: (id: string) => http.get<MailView>(`/documents/${id}/mail`),
+  /** Opens a password-protected PDF once; the password is sent in the body and stored nowhere. */
+  unlock: (id: string, password: string) => http.post<DocDetail>(`/documents/${id}/unlock`, { password }),
   bankDirectory: () => http.get<BankDirectory>('/banking/directory'),
   uploadBankCodes: (content_base64: string) => http.post<{ banks: number }>('/banking/blz', { content_base64 }),
   upload(files: File[], space_id?: string) {

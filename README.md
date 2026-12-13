@@ -46,8 +46,19 @@ Docs" on the PC, the **desktop app** (watched folder, Send to, scanner), a perso
 anywhere, and imports from Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for
 that person or entity (only from your own confirmed address, only where you may write).
 
+**Read without extra services** – text comes from PDFs (text layer, else text recognition), pictures, **mails**
+(`.eml`, Outlook `.msg`: From, To, Cc, Date, Subject and the attachments' names become fields, the body becomes
+searchable and is shown as a readable mail – as plain text, nothing loaded from outside) and **Office files** (docx,
+xlsx, pptx, odt, ods, odp) – read by Docs itself, in the sandbox when one is set up, without Tika or Gotenberg. A
+**PDF with a password** is kept as it came; enter the password once and Docs makes a machine-made copy for text and
+pages – the original stays bit for bit and the password is stored nowhere.
+
 **File** – suggestions say whether they were found in the text or need a check, and *Why these suggestions?* names the
-matching rule, the name in the text or the learned words. Built-in types: invoice, payment reminder, credit note,
+matching rule, the name in the text or the learned words. The **date of a letter** is found without AI: the date after
+the place ("Berlin, den 3. März 2025", "Paris, le 1er mars 2025"), after "Datum:" or "Date:", or alone in the head –
+not a due date, a period, a birth date or "Ihr Schreiben vom …"; month names in all seven languages and 年月日;
+`03/04/2025` is read in the order of your country (Settings › General › Country) and marked *check* while none is
+set. Built-in types: invoice, payment reminder, credit note,
 contract, letter, receipt, insurance, tax, payslip, statement, other (more can be added); a payment reminder or credit
 note is recognised by its heading ("Mahnung", "Zahlungserinnerung", "Gutschrift", "credit note", "rappel", "avoir",
 "sollecito", "nota di credito", "recordatorio de pago", "nota de crédito" …). Tap to take, tap again or ✎ to edit. Three
@@ -515,7 +526,10 @@ The intake port is never behind the sign-in service: the personal code in the li
 
 - **Files from outside:** whole-file checks first (type against name, active PDF content, macros, archives with
   programs); the optional sandbox checks and reads each in its own container without internet, next to the virus
-  scanner; if it does not answer, the file goes to **quarantine**. Administrators see quarantined files in Settings ›
+  scanner; if it does not answer, the file goes to **quarantine**. Mails and Office files are read there too: XML
+  without DTDs or entities, every part with a size limit, mail HTML only as plain text. A PDF's password goes to the
+  sandbox in a request header for that one step, is stored and logged nowhere, only people may enter one
+  (`document.unlock`), and wrong ones slow down like failed sign-ins; the unlocked copy is checked like a new file. Administrators see quarantined files in Settings ›
   Quarantine and release or discard them; an AI agent may only propose a release.
 - **Mail:** the allowed-senders list checks the From address only, without SPF/DKIM – anyone who knows your Docs
   address and an allowed sender can deliver documents to you (they land on the stack, unchecked). A secret personal
@@ -1054,7 +1068,11 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `sandbox_server.py` | the sandbox server: checks and reads files in its own container |
 | `quarantine.py` | the quarantine: list, release, discard (agents only propose) |
 | `storage.py` | file storage (a folder) |
-| `reading.py` | files to text: text layer, Tesseract (language per document), AI reader |
+| `reading.py` | files to text: text layer, Tesseract (language per document), AI reader; locked PDFs and their unlocked copy |
+| `mailtext.py`, `cfb.py` | mails to text and a readable view: `.eml` (Python's `email`), Outlook `.msg` (a small compound-file reader after MS-CFB/MS-OXMSG) |
+| `officetext.py` | Office files to text: docx, xlsx, pptx, odt, ods, odp (zipfile, XML without DTDs, size limits) |
+| `pdflock.py` | password-protected PDFs: `document.unlock`, the machine-made unlocked copy |
+| `dates.py` | dates in a text without AI: seven languages, the country's order, the letter date before other dates |
 | `tessdata.py` | Tesseract languages: `tessdata-fetch` and Settings › Administration |
 | `suggest.py` | suggestions: rules, learned words, optional language model; found or check, and why |
 | `learned.py` | what Docs learned, visible and correctable (Settings › Learned) |
@@ -1124,6 +1142,7 @@ NODE_PATH=$(npm root -g) node e2e/objects.e2e.mjs  # objects, bank files as tabl
 NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 320 px, share dialog, back button
 NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, preview, run, undo, phone, workflow, agent proposal (AI_TOKEN)
 NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fixed screen, buttons, speed (CPU 4×, slow 4G), tags, 44 px
+NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened once, a letter's date
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```

@@ -14,7 +14,7 @@ Under [Scan](/scan) you photograph paper; Docs finds the corners, straightens an
 
 Installed Docs (and the installed intake app) appear in the share menu of other apps: in the photo gallery, the file manager, the mail app, a PDF viewer. This works in **Chrome**, **Edge** and **Samsung Internet**: install the app there (*Install app* or *Add to home screen*) and open it once with a connection. **Firefox for Android cannot** – it does not support web apps as share targets (Web Share Target); install Docs with one of the other browsers for this, even if you otherwise use Firefox.
 
-Docs accepts every file type it stores: PDF, images (also HEIC), Office and OpenDocument files, text, CSV, mails (`.eml`, `.msg`), ZIP and CAD files. Programs and scripts are not offered. Each file becomes a document of its own and goes through the same checks as an upload (virus scan, sandbox, quarantine).
+Docs accepts every file type it stores: PDF, images (also HEIC), Office and OpenDocument files, text, CSV, mails (`.eml`, `.msg`), ZIP and CAD files. Programs and scripts are not offered. Each file becomes a document of its own and goes through the same checks as an upload (virus scan, sandbox, quarantine). Docs reads the text of PDFs, pictures, mails and Office files itself; a PDF with a password waits for you to open it once (see [Search, filter, ask](/help/documents)).
 
 **Full app (*Share › Docs*):**
 

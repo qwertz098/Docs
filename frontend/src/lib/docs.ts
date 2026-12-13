@@ -1,5 +1,5 @@
 // Names and small helpers around documents that several pages need.
-import type { Tag } from '../api'
+import type { FileInfo, Tag } from '../api'
 import { fmtDate as i18nDate, t, tMaybe, type Key } from '../i18n'
 import { toast } from './toast'
 
@@ -49,6 +49,11 @@ export function shortcutAllowed(e: KeyboardEvent, zone?: HTMLElement | null): bo
 
 /** Docs recognised the document's file as a bank file (statement, payment file; fields set when it was stored or read again). */
 export const isBankFile = (d: { fields?: Record<string, unknown> }) => typeof d.fields?.bank_format === 'string'
+const MAIL_TYPES = ['message/rfc822', 'application/vnd.ms-outlook']
+/** A mail kept as a document (.eml, Outlook .msg): shown as a mail, not as pages. */
+export const isMail = (d: { files: FileInfo[] }) => d.files.some(f => f.role === 'main' && (MAIL_TYPES.includes(f.content_type) || /\.(eml|msg)$/i.test(f.filename)))
+/** A PDF that needs its password before it can be read; false once a person made the unlocked copy. */
+export const isLocked = (d: { fields?: Record<string, unknown>; files: FileInfo[] }) => d.fields?._locked === true && !d.files.some(f => f.role === 'derived')
 
 /** Remove a tag and offer to put it back (the message's Undo, or Z / Ctrl+Z). */
 export function removeTag(tag: Pick<Tag, 'kind' | 'name'> & { group?: string | null }, remove: (name: string) => void, add: (name: string, group?: string | null) => void) {

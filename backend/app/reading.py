@@ -6,7 +6,10 @@
      works with OCR_PROMPT "OCR:"). Code as MiniERP `ocr.py`, including the guard against repeating output.
    - `tesseract`: classic OCR with the Tesseract command line program (Apache-2.0), light enough for a NAS.
    - `auto`: `ai` when DOCS_OCR_URL is set, else `tesseract` when installed, else none.
-3. docx, CSV and plain text: read directly.
+3. Office files (docx, xlsx, pptx, odt, ods, odp; officetext.py), mails (.eml, .msg; mailtext.py), CSV and plain
+   text: read directly, no external service.
+A PDF with a password (one that does not open without it) gives no text and `locked`; a person can enter the password
+once (pdflock.py), and `unlock_pdf` makes a copy without the protection for text and pictures.
 An external agent can also deliver text over MCP or the API (`document.page_image`, `document.set_text`, source `external`).
 The source is stored with the text, so the UI knows whether it is exact (text layer) or a proposal (OCR).
 
@@ -21,16 +24,14 @@ import re
 import shutil
 import subprocess
 import threading
-import zipfile
 from contextvars import ContextVar
 from pathlib import Path
-from xml.etree import ElementTree
 
 
 from .config import settings
 
 MIN_CHARS_PER_PAGE = 30
-W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+MAIL_TYPES = ("message/rfc822", "application/vnd.ms-outlook")
 IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/tiff", "image/gif", "image/bmp")
 
 
@@ -340,9 +341,14 @@ class _Langs:
 
 # --- reading ---------------------------------------------------------------------------------------
 
+LOCKED_NOTE = "The PDF is protected by a password; a person can enter it once to make a readable copy (the original stays as it is)."
+
+
 def _pdf(data: bytes, lang: str | None = None) -> dict:
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
+    if reader.is_encrypted and not reader.decrypt(""):  # an owner password alone (print or copy limits) opens with ""
+        return {"text": "", "source": "none", "pages": None, "notes": [LOCKED_NOTE], "locked": True}
     pages = [(p.extract_text() or "").replace("\x00", "").strip() for p in reader.pages]
     empty = [i for i, t in enumerate(pages) if len(t) < MIN_CHARS_PER_PAGE]
     notes, source = [], "textlayer"
@@ -367,18 +373,23 @@ def _pdf(data: bytes, lang: str | None = None) -> dict:
     return {"text": "\n\n".join(t for t in pages if t), "source": source, "pages": len(pages), "notes": notes}
 
 
-def _docx(data: bytes) -> dict:
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        raw = z.read("word/document.xml")
-    if b"<!DOCTYPE" in raw[:2000] or b"<!ENTITY" in raw[:2000]:
-        return {"text": "", "source": "none", "pages": None, "notes": ["Word file with a DTD was not read."]}
-    root = ElementTree.fromstring(raw)
-    out = []
-    for p in root.iter(f"{W}p"):
-        t = "".join(x.text or "" for x in p.iter(f"{W}t")).strip()
-        if t:
-            out.append(t)
-    return {"text": "\n".join(out), "source": "docx", "pages": None, "notes": []}
+def unlock_pdf(data: bytes, password: str) -> bytes | None:
+    """The PDF without its password protection, as a new file (a machine-made copy for text and pictures; the original
+    is never changed). None: the password is wrong. ValueError: no PDF with a password. The password is used here
+    only and goes nowhere else."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.errors import PdfReadError
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if not reader.is_encrypted:
+            raise ValueError("The PDF has no password.")
+        if not reader.decrypt(password):
+            return None
+        out = io.BytesIO()
+        PdfWriter(clone_from=reader).write(out)
+    except (PdfReadError, NotImplementedError, KeyError) as exc:
+        raise ValueError(f"The PDF cannot be opened: {exc}"[:200]) from exc
+    return out.getvalue()
 
 
 def read(data: bytes, filename: str, content_type: str, lang: str | None = None) -> dict:
@@ -401,8 +412,17 @@ def read(data: bytes, filename: str, content_type: str, lang: str | None = None)
                 return {"text": _Langs(lang).read(png), "source": "ai_ocr" if eng == "ai" else "ocr", "pages": 1, "notes": []}
             except OcrError as exc:
                 return {"text": "", "source": "none", "pages": 1, "notes": [str(exc)]}
-        if name.endswith(".docx"):
-            return _docx(data)
+        from . import mailtext, officetext
+        if name.endswith((".eml", ".msg")) or content_type in MAIL_TYPES or (content_type.startswith("text/") and mailtext.looks_like_mail(data)):
+            try:
+                return mailtext.read(data, filename)
+            except (ValueError, KeyError, IndexError) as exc:
+                return {"text": "", "source": "none", "pages": None, "notes": [f"{filename} cannot be read as a mail: {exc}"]}
+        if name.endswith(officetext.EXTENSIONS) or (data[:4] == b"PK\x03\x04" and officetext.kind_of(data, filename)):
+            try:
+                return officetext.read(data, filename)
+            except officetext.Unsafe as exc:
+                return {"text": "", "source": "none", "pages": None, "notes": [f"{filename} was not read: {exc}."]}
         if content_type.startswith("text/") or name.endswith((".txt", ".md", ".csv")):
             return {"text": data.decode("utf-8-sig", errors="replace")[:500_000], "source": "text", "pages": None, "notes": []}
     except Exception as exc:  # broken file: store it, but without text

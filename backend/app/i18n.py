@@ -127,6 +127,13 @@ BY_CODE = {
     "bad_target": "Unbekannter Empfänger im Feld „An“.",
     "remind_cannot_read": "Diese Person darf das Dokument nicht lesen.",
     "remind_group": "Nur Mitglieder einer Gruppe (oder Administratoren) erinnern diese Gruppe.",
+    "not_mail": "Das Dokument ist keine lesbare Mail.",
+    "not_pdf": "Nur ein PDF lässt sich mit einem Passwort öffnen.",
+    "already_unlocked": "Das PDF ist schon geöffnet.",
+    "password_missing": "Bitte das Passwort eingeben.",
+    "wrong_password": "Das Passwort öffnet dieses PDF nicht.",
+    "not_unlockable": "Das PDF lässt sich nicht öffnen.",
+    "unlocked_suspicious": "Das geöffnete PDF wurde nicht behalten: Die Prüfung hat Auffälliges gefunden.",
 }
 BY_TEXT = [
     (r"Please sign in\.", "Bitte anmelden."),
@@ -140,6 +147,7 @@ BY_TEXT = [
     (r"Too many failed sign-ins; try again in 1 second\.", "Zu viele fehlgeschlagene Anmeldungen; bitte in 1 Sekunde erneut versuchen."),
     (r"Too many failed sign-ins; try again in (\d+) seconds\.", r"Zu viele fehlgeschlagene Anmeldungen; bitte in \1 Sekunden erneut versuchen."),
     (r"Too many requests, try again in a minute\.", "Zu viele Anfragen, bitte in einer Minute erneut versuchen."),
+    (r"Too many wrong passwords; try again in (\d+) seconds\.", r"Zu viele falsche Passwörter; bitte in \1 Sekunden erneut versuchen."),
     (r"Too large\.", "Zu groß."),
     (r"Not accepted\.", "Nicht angenommen."),
     (r"Unknown link\.", "Unbekannter Link."),
