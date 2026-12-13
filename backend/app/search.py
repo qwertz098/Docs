@@ -149,6 +149,19 @@ def flush(session) -> None:
     index_rows(session, [(d.id, d.title or "", _body(d, custom.get(d.id, ""))) for d in docs])
 
 
+def reindex(session, ids: list[str], chunk: int = 500) -> None:
+    """Write the entries of these documents again from what is stored now (a restore: the document rows, their tags
+    and custom field values come from the set's tables after the documents were first indexed)."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+    from . import models as m
+    for start in range(0, len(ids), chunk):
+        part = ids[start:start + chunk]
+        docs = session.scalars(select(m.Document).options(selectinload(m.Document.tags)).where(m.Document.id.in_(part))).all()
+        custom = custom_words(session, part)
+        index_rows(session, [(d.id, d.title or "", _body(d, custom.get(d.id, ""))) for d in docs])
+
+
 def forget(session, ids: list[str]) -> None:
     """Remove the entries of documents removed for good (SQLite; on PostgreSQL they go with the row)."""
     if not ids or not _sqlite(session):
