@@ -422,6 +422,9 @@ def unlock(ctx: Context, p: UnlockIn) -> UnlockOut:
 
 def _may_manage(ctx: Context, space_id: str | None) -> bool:
     from . import auth
+    sp = ctx.session.get(auth.Space, space_id) if space_id else None
+    if sp is not None and sp.kind == "app":  # an app's PDFs are the app's business; no person has rights there
+        return False
     return ctx.user_id is None or auth.is_admin(ctx.session, ctx.user_id) or space_id in auth.writable(ctx.session, ctx.user_id)
 
 

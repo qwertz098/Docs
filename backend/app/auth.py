@@ -68,7 +68,9 @@ class Space(Base):
     __tablename__ = "space"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(120))
-    kind: Mapped[str] = mapped_column(String(10), default="entity")  # personal | entity | inbox (shared inbox of a scanner)
+    # personal | entity | inbox (shared inbox of a scanner) | app (another app's documents, e.g. the ERP's: no person has
+    # rights on it, apps.py)
+    kind: Mapped[str] = mapped_column(String(10), default="entity")
     owner_id: Mapped[str | None] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))  # for personal spaces
 
 
@@ -777,8 +779,12 @@ def _granted(session, user_id: str, write: bool) -> list[str]:
     if cache is not None and (user_id, write) in cache:
         return list(cache[(user_id, write)])
     own = select(Space.id).where(Space.kind == "personal", Space.owner_id == user_id)
-    mem = select(Membership.space_id).where(Membership.user_id == user_id)
-    grp = select(GroupAccess.space_id).join(GroupMember, GroupMember.group_id == GroupAccess.group_id).where(GroupMember.user_id == user_id)
+    # an app's space (kind `app`) is never reached through a membership or a group: no person has rights on it, the
+    # app answers per document (erp.py); a stray row (an old database, a restore) grants nothing
+    mem = (select(Membership.space_id).join(Space, Space.id == Membership.space_id)
+           .where(Membership.user_id == user_id, Space.kind != "app"))
+    grp = (select(GroupAccess.space_id).join(GroupMember, GroupMember.group_id == GroupAccess.group_id)
+           .join(Space, Space.id == GroupAccess.space_id).where(GroupMember.user_id == user_id, Space.kind != "app"))
     if write:
         mem = mem.where(Membership.access == "write")
         grp = grp.where(GroupAccess.access == "write")
@@ -824,7 +830,7 @@ def access_of(session, sp: Space, user_id: str | None) -> str:
 def writers(session, space_id: str | None) -> list[str]:
     """Active people who may write in a space (owner, members, group members, shared inbox viewers)."""
     sp = session.get(Space, space_id) if space_id else None
-    if sp is None:
+    if sp is None or sp.kind == "app":  # nobody writes in an app's space (apps.py)
         return []
     ids = {sp.owner_id} if sp.owner_id else set()
     ids |= set(session.scalars(select(Membership.user_id).where(Membership.space_id == sp.id, Membership.access == "write")))
@@ -1063,7 +1069,12 @@ def save_entity(ctx: Context, p: EntityIn) -> SpaceOut:
     return _space_out(ctx.session, sp, ctx.user_id)
 
 
+APP_SPACE_REFUSED = "An app's space has no members or groups: the app decides per document who reads it (ERP link)."
+
+
 def may_share(session, sp: Space, user_id: str | None) -> bool:
+    if sp.kind == "app":  # nobody, administrators and internal callers included (apps.py)
+        return False
     if user_id is None:
         return True
     owner = sp.kind == "personal" and sp.owner_id == user_id
@@ -1077,6 +1088,8 @@ def set_member(ctx: Context, p: MemberIn) -> SpaceOut:
     sp = ctx.session.get(Space, p.id)
     if sp is None:
         raise CommandError("Space not found.", 404)
+    if sp.kind == "app":
+        raise CommandError(APP_SPACE_REFUSED, 400, code="app_space")
     if not may_share(ctx.session, sp, ctx.user_id):
         raise CommandError("Only the owner, a writing member or an administrator may share this space.", 403, code="forbidden")
     if ctx.session.get(User, p.user_id) is None:
@@ -1241,6 +1254,8 @@ def set_space_group(ctx: Context, p: GroupSpaceIn) -> SpaceOut:
         raise CommandError("Space not found.", 404)
     if sp.kind == "inbox":
         raise CommandError("Who sees the shared inbox is a setting (administrators only or all members).", 400, code="shared_inbox")
+    if sp.kind == "app":
+        raise CommandError(APP_SPACE_REFUSED, 400, code="app_space")
     if not may_share_with_group(ctx.session, sp, ctx.user_id):
         raise CommandError("Only the owner of a personal space, or a writing member or an administrator for an entity, may share it "
                            "with a group.", 403, code="forbidden")
@@ -1259,6 +1274,25 @@ def set_space_group(ctx: Context, p: GroupSpaceIn) -> SpaceOut:
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "share_group", None, {"space": sp.name, "group": g.name, "access": p.access})
     return _space_out(ctx.session, sp, ctx.user_id)
+
+
+def drop_app_space_grants(session) -> int:
+    """At startup: memberships and group rights on an app's space are removed (written before persons were refused
+    there, or brought in by a restore or an import). They grant nothing (`_granted`); removing them keeps the sharing
+    pages honest. Logged with what was removed."""
+    app_spaces = select(Space.id).where(Space.kind == "app")
+    mem = session.execute(select(Membership.space_id, Membership.user_id).where(Membership.space_id.in_(app_spaces))).all()
+    grp = session.execute(select(GroupAccess.space_id, GroupAccess.group_id).where(GroupAccess.space_id.in_(app_spaces))).all()
+    if not mem and not grp:
+        return 0
+    session.execute(delete(Membership).where(Membership.space_id.in_(app_spaces)))
+    session.execute(delete(GroupAccess).where(GroupAccess.space_id.in_(app_spaces)))
+    from .auditlog import audit
+    audit(session, "system", "app_space_grants_removed", None, {"members": [list(r) for r in mem], "groups": [list(r) for r in grp]})
+    session.commit()
+    log.warning("Removed %d membership(s) and %d group right(s) on an app's space: no person has rights there, the app "
+                "decides per document (members: %s; groups: %s).", len(mem), len(grp), [r[1] for r in mem], [r[1] for r in grp])
+    return len(mem) + len(grp)
 
 
 def sync_groups(session, user: User, names: set[str]) -> bool:

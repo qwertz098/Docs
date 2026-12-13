@@ -5,7 +5,8 @@ import re
 import uuid
 from pathlib import PurePath
 
-from sqlalchemy import select
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 
 from . import filecheck, search, storage
 from . import models as m
@@ -170,6 +171,7 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
         checked.append((name, sctype2, sdata, sres))
     sha = hashlib.sha256(data).hexdigest()
     ext = external_ref or {}
+    _serialise(session, "dup", sha, owner_app, *((ext.get("kind"), ext.get("id")) if owner_app != "docs" else (space_id,)))
     dup = duplicate_of(session, sha, owner_app, ext, space_id)
     if dup:
         raise CommandError(f"„{filename}“ is already stored (document {dup}).", 409, code="duplicate", document_id=dup)
@@ -211,6 +213,7 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
         doc.title = str(sug["title"]["value"])[:300]
     audit(session, actor, "create", doc.id, {"file": filename, "sha256": sha, "source": source, "sources": len(sources or []),
                                             "keep_metadata": keep, "notes": notes,
+                                            **({"owner_app": owner_app} if owner_app != "docs" else {}),
                                             **({"recipient": (doc.suggestions or {})["_recipient"].get("name"),
                                                 "routed": doc.space_id != space_id} if "_recipient" in (doc.suggestions or {}) else {})})
     search.index(session, doc)
@@ -223,6 +226,17 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     if not quiet:
         workflows.fire(Context(session, actor, "ui"), "added", doc)
     return doc
+
+
+def _serialise(session, *scope) -> None:
+    """Writers of the same scope one after the other until commit (check-then-insert, review 6a): PostgreSQL takes a
+    transaction lock on the scope's hash, SQLite the database's write lock (it has no finer one)."""
+    dialect = session.get_bind().dialect.name
+    if dialect == "postgresql":
+        key = int.from_bytes(hashlib.sha256("\x1f".join(str(x) for x in scope).encode()).digest()[:8], "big", signed=True)
+        session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": key})
+    elif dialect == "sqlite":
+        session.execute(text("UPDATE audit_log SET id = id WHERE 0"))
 
 
 def duplicate_of(session, sha: str, owner_app: str, ext: dict, space_id: str | None, doc_id: str | None = None) -> str | None:
@@ -255,11 +269,23 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
     meta = {"owner_app": doc.owner_app, "external_ref": {"app": doc.ext_app, **ext} if ext.get("kind") else None, "document_id": doc.id}
     res, ctype = precheck or check_file(session, data, filename, content_type or "", actor, "api", doc.space_id, meta=meta)
     sha = hashlib.sha256(data).hexdigest()
+    # one new version of a document at a time (two at once took the same number, review 6a); the same file for the same
+    # reference too (a retried upload running in parallel)
+    _serialise(session, "version", doc.id)
+    _serialise(session, "dup", sha, doc.owner_app, *((doc.ext_kind, doc.ext_id) if doc.owner_app != "docs" else (doc.space_id,)))
     dup = duplicate_of(session, sha, doc.owner_app, ext, doc.space_id, doc_id=doc.id)
     if dup:
         raise CommandError(f"„{filename}“ is already stored (document {dup}).", 409, code="duplicate", document_id=dup)
-    version = max((f.version for f in doc.files if f.role == "main"), default=0) + 1
+    stored = session.scalar(select(func.max(m.StoredFile.version)).where(m.StoredFile.document_id == doc.id, m.StoredFile.role == "main"))
+    version = max([stored or 0, *(f.version for f in doc.files if f.role == "main")]) + 1
     f = _store_file(session, doc, data, filename, ctype, "main", version, res, actor)
+    try:
+        with session.begin_nested():  # the unique index behind the lock (db.UNIQUE_INDEXES): a clean answer, never a 500
+            session.flush()
+    except IntegrityError:
+        storage.remove(f.storage_key)
+        raise CommandError("Another version of this document was stored at the same moment; send yours again.", 409,
+                           code="version_conflict") from None
     from . import sandbox
     # Derived files belong to the version they were made from: the preview and the unlocked copy of a password-protected
     # PDF (pdflock.py) go; a preview of the new version is made, a new locked PDF is tried with the remembered passwords

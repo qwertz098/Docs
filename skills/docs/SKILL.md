@@ -145,8 +145,8 @@ person you act for may read it, every time (no answer = no). For you as an agent
   `document_unlock`, a batch or a workflow answer 409 `app_owned` (or skip them with the reason `app_owned`). Changes and deletions happen in the ERP;
   tell the person to do it there. Never try to copy an ERP document into a space to change it.
 - `ask` uses them as sources only where the ERP allows it; the same holds for files, pages and exports.
-- `file_inspect` checks and reads a file (also an e-invoice: `ops: ["einvoice"]`) without storing it; `text` reads
-  mails (headers in `fields`) and Office files too, and answers `locked: true` for a PDF with a password.
+- `file_inspect` checks and reads a file (also an e-invoice: `ops: ["einvoice"]`) without storing it; `text` reads mails
+  (headers in `fields`) and Office files, `locked: true` for a PDF with a password; `read` learns only from the own space.
 
 ## 5. Classifying
 

@@ -13,6 +13,7 @@ that with a service token of its own, not as a person:
 - X-Docs-Actor: only together with a service token, and only for the audit log (`app:erp/kkrause`); it grants nothing.
 """
 import hashlib
+import hmac
 import os
 import re
 import secrets
@@ -31,6 +32,9 @@ PREFIX = "app_"
 TOKEN_RE = re.compile(r"app_[A-Za-z0-9_-]{43}")
 APP_RE = re.compile(r"[a-z][a-z0-9-]{1,19}")
 ENV_MIN = 20
+# Names no app may take: `docs` is the owner of Docs' own documents (a token named so would act on every one of them,
+# review 6a), `system` the author of Docs' own jobs in the history.
+RESERVED = frozenset({"docs", "system"})
 
 # The commands a service token may run – each enforces "only documents of the token's own app" in its handler
 # (documents._doc, documents._query_ids, quarantine._held, filing.add_document). Everything else is refused in
@@ -59,15 +63,19 @@ def _sha(text: str) -> str:
 
 
 def env_tokens() -> dict[str, list[str]]:
-    """DOCS_APP_TOKENS: app → tokens (`erp:<token>`, several comma separated). Entries with a bad app name or a token
-    shorter than 20 characters are ignored (and listed by `env_problems`)."""
+    """DOCS_APP_TOKENS: app → tokens (`erp:<token>`, several comma separated). Entries with a bad or reserved app name
+    or a token shorter than 20 characters are ignored (and listed by `env_problems`)."""
     out: dict[str, list[str]] = {}
     for item in os.environ.get("DOCS_APP_TOKENS", "").split(","):
         app, _, tok = item.strip().partition(":")
         app, tok = app.strip().lower(), tok.strip()
-        if APP_RE.fullmatch(app) and len(tok) >= ENV_MIN and tok.isascii() and "CHANGE_ME" not in tok:
+        if _env_ok(app, tok):
             out.setdefault(app, []).append(tok)
     return out
+
+
+def _env_ok(app: str, tok: str) -> bool:
+    return bool(APP_RE.fullmatch(app)) and app not in RESERVED and len(tok) >= ENV_MIN and tok.isascii() and "CHANGE_ME" not in tok
 
 
 def env_problems() -> list[str]:
@@ -76,26 +84,37 @@ def env_problems() -> list[str]:
         if not item.strip():
             continue
         app, _, tok = item.strip().partition(":")
-        if not APP_RE.fullmatch(app.strip().lower()) or len(tok.strip()) < ENV_MIN or "CHANGE_ME" in tok:
+        if not _env_ok(app.strip().lower(), tok.strip()):
             bad.append(app.strip()[:20] or "?")
     return bad
 
 
+def _env_match(token: str) -> str | None:
+    """The app of a DOCS_APP_TOKENS token: every token compared, each in constant time (over their SHA-256, so the
+    length does not tell either)."""
+    want = _sha(token).encode()
+    found = None
+    for app, toks in env_tokens().items():
+        for t in toks:
+            if hmac.compare_digest(want, _sha(t).encode()) and found is None:
+                found = app
+    return found
+
+
 def looks_like(token: str | None) -> bool:
     """Could this bearer be a service token (made here, or one of DOCS_APP_TOKENS)?"""
-    if not token:
+    if not token or not token.isascii():
         return False
-    return token.startswith(PREFIX) or any(token in toks for toks in env_tokens().values())
+    return token.startswith(PREFIX) or _env_match(token) is not None
 
 
 def token_app(session, token: str | None) -> str | None:
     """The app of a service token, or None. Notes when a stored token was last used (at most once a minute)."""
-    from .tokens import ascii_equal
     if not token or not token.isascii():
         return None
-    for app, toks in env_tokens().items():
-        if any(ascii_equal(token, t) for t in toks):
-            return app
+    app = _env_match(token)
+    if app is not None:
+        return app
     if not TOKEN_RE.fullmatch(token):
         return None
     row = session.scalars(select(AppToken).where(AppToken.token_hash == _sha(token))).first()
@@ -116,22 +135,37 @@ def actor(app: str, header: str | None) -> str:
     return f"app:{app}/{who}" if who else f"app:{app}"
 
 
+def find_space(session, app: str) -> str | None:
+    """The space of an app's documents, if it was made already."""
+    from . import auth
+    q = select(auth.Space.id).where(auth.Space.kind == "app", auth.Space.name == app.upper()).order_by(auth.Space.id)
+    return session.scalars(q).first()
+
+
 def app_space(session, app: str) -> str:
     """The space of an app's documents (kind `app`, made on first use). No person has rights on it: persons read
     its documents only when the app says yes (erp.py)."""
+    from sqlalchemy.exc import IntegrityError
+
     from . import auth, db
-    name = app.upper()
-    q = select(auth.Space.id).where(auth.Space.kind == "app", auth.Space.name == name).order_by(auth.Space.id)
-    found = session.scalars(q).first()
+    found = find_space(session, app)
     if found is not None:
         return found
     # made and committed on its own: a refused or quarantined first upload rolls the caller's transaction back, and the
-    # quarantine entry (written on its own, auditlog.audit_now) must not wait for or depend on it
+    # quarantine entry (written on its own, auditlog.audit_now) must not wait for or depend on it. Two first uploads at
+    # once: the unique index (db.UNIQUE_INDEXES) lets one space in, the other upload takes that one.
     with db.SessionLocal() as own:
-        sp = auth.Space(name=name, kind="app")
+        sp = auth.Space(name=app.upper(), kind="app")
         own.add(sp)
-        own.commit()
-        return sp.id
+        try:
+            own.commit()
+            return sp.id
+        except IntegrityError:
+            own.rollback()
+            found = find_space(own, app)
+            if found is None:
+                raise
+            return found
 
 
 def bind_hours() -> float:
@@ -155,7 +189,8 @@ class AppTokenOut(BaseModel):
 class AppStatus(BaseModel):
     tokens: list[AppTokenOut]
     env_apps: list[str] = Field(description="Apps with a token in DOCS_APP_TOKENS (the tokens themselves are never shown)")
-    env_problems: list[str] = Field([], description="Entries of DOCS_APP_TOKENS that are ignored (bad name, too short, CHANGE_ME)")
+    env_problems: list[str] = Field([], description="Entries of DOCS_APP_TOKENS that are ignored (bad or reserved name such as docs, "
+                                    "too short, CHANGE_ME)")
     erp_url: str | None = Field(None, description="DOCS_ERP_URL: where Docs asks whether a person may read an ERP document")
     erp_token: bool = Field(False, description="DOCS_ERP_TOKEN is set (without it no person reads ERP documents in Docs)")
     bind_hours: float = Field(description="DOCS_ERP_BIND_HOURS: unbound ERP documents go to the trash after this time")
@@ -203,8 +238,8 @@ def status(ctx: Context, p: s.Empty) -> AppStatus:
 def create_token(ctx: Context, p: AppTokenIn) -> AppTokenCreated:
     from .auditlog import audit
     app = p.app.strip().lower()
-    if not APP_RE.fullmatch(app) or app == "docs":
-        raise CommandError("App name: lower case letters, digits and '-', 2 to 20 characters, not 'docs'.", 400, code="bad_app")
+    if not APP_RE.fullmatch(app) or app in RESERVED:
+        raise CommandError("App name: lower case letters, digits and '-', 2 to 20 characters, not 'docs' or 'system'.", 400, code="bad_app")
     token = PREFIX + secrets.token_urlsafe(32)
     row = AppToken(app=app, name=p.name.strip()[:80], token_hash=_sha(token), created_by=ctx.actor[:120])
     ctx.session.add(row)

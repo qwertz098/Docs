@@ -434,6 +434,17 @@ Six reviews of the prototype were worked through before the release; in short:
   document loses the tag, and comes back with it, and reading objects writes nothing; retention is only extended by
   saving (`retention_shorten`), earlier or none is the correction `document.retention` with a reason (for agents a
   proposal); the objects CSV and a restore's notes are in the reader's language.
+- Review 6a (ERP link and sign-in): an app's space cannot be shared with a person or a group, administrators included
+  (400 `app_space`), stray memberships and group rights there grant nothing and are removed at start (logged), and no
+  other path (reminders, PDF passwords, imports) treats anyone as its reader; `file.inspect` suggests only from what
+  was learned in the caller's own space; the history of a purged ERP document shows only that something happened; the
+  clean-up of unbound documents trashes only what is still unbound at that moment, and a late bind brings back only
+  the clean-up's trash (409 `in_trash` for a document the app deleted itself; the purge keeps a bound one an older
+  version trashed); `DOCS_APP_TOKENS` refuses the names `docs` and `system` (logged at start) and compares tokens in
+  constant time; after a failed can-read the ERP is not asked for 5 s and one question takes at most 5 s; a search in
+  the ERP's documents asks the ERP page by page until 500 hits are allowed; one space per app and one number per
+  version are unique indexes (mended at start), and the same file sent twice at once for the same reference is stored
+  once.
 
 ### Operation
 

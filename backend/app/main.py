@@ -371,13 +371,15 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
         log.error("DOCS_ERP_URL is set but DOCS_ERP_TOKEN is not (or is CHANGE_ME): Docs cannot ask the ERP, so no person "
                   "reads the ERP's documents in Docs. Set DOCS_ERP_TOKEN in .env.")
     for bad in apps.env_problems():
-        log.error("DOCS_APP_TOKENS: the entry for %r is ignored (app:token, the token at least 20 characters, not CHANGE_ME).", bad)
+        log.error("DOCS_APP_TOKENS: the entry for %r is ignored (app:token, the app not 'docs' or 'system', the token at least "
+                  "20 characters, not CHANGE_ME).", bad)
     check_folders()
     with db.SessionLocal() as session:
         masterdata.seed(session)
         objects.seed(session)
         views.seed_views(session)
         auth.seed(session)
+        auth.drop_app_space_grants(session)  # no person has rights on an app's space (review 6a)
         workflows.seed(session)
         batch.recover(session)
     mcp = mcp_server.build()

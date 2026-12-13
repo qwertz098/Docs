@@ -13,8 +13,10 @@ search hits, file, page and preview, ZIP export, batch), Docs asks the app:
     → {"allow": {"purchase_doc:<id>": true, …}}  # or, for a single ref, {"allow": true}
 
 - at most MAX_REFS refs per request, timeout 3 s; no answer, an error status or anything but this shape: deny.
-- answers are cached per (user, ref) for at most 60 s (DOCS_ERP_CACHE_SECONDS); a failure for 5 s, so an ERP that is
-  down does not slow every list by the timeout.
+- answers are cached per (user, ref) for at most 60 s (DOCS_ERP_CACHE_SECONDS). After a failure the app counts as
+  down for 5 s: the rest of that question and every question in those 5 s are denied without asking, so an ERP that is
+  down or hangs does not slow every list by the timeout. One question (all batches of a list) takes at most 5 s
+  (BUDGET_S); what is not answered by then is denied.
 - without DOCS_ERP_URL or DOCS_ERP_TOKEN nobody is asked and every person is denied (fail closed), administrators
   and the sole user of an installation without sign-in included; the app itself (its service token) reads without
   asking.
@@ -28,7 +30,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from . import models as m
 from .commands import CommandError, Context
@@ -39,9 +41,11 @@ MAX_REFS = 200  # refs per request
 CHECK_MAX = 2000  # documents of an app checked for one list (the newest first); more: narrow the list (external_ref_kind/id, q)
 TIMEOUT_S = 3.0
 FAIL_SECONDS = 5.0
+BUDGET_S = 5.0  # all batches of one question together
 
 _lock = threading.Lock()
 _cache: dict[tuple[str, str, str, str], tuple[bool, float]] = {}
+_down: dict[str, float] = {}  # app → until when it is not asked (after a failure)
 _CACHE_MAX = 50_000
 _now = time.monotonic  # replaced in tests
 
@@ -66,6 +70,7 @@ def endpoint(app: str) -> tuple[str, str] | None:
 def clear_cache() -> None:
     with _lock:
         _cache.clear()
+        _down.clear()
 
 
 def _key(ref: tuple[str, str, str]) -> str:
@@ -84,7 +89,7 @@ def _parse(body, refs: list[tuple[str, str, str]]) -> dict[tuple[str, str, str],
     return {r: allow.get(_key(r)) is True for r in refs}
 
 
-def _ask(app: str, login: str, refs: list[tuple[str, str, str]]) -> dict[tuple[str, str, str], bool] | None:
+def _ask(app: str, login: str, refs: list[tuple[str, str, str]], timeout: float = TIMEOUT_S) -> dict[tuple[str, str, str], bool] | None:
     where = endpoint(app)
     if where is None:
         return None
@@ -93,7 +98,7 @@ def _ask(app: str, login: str, refs: list[tuple[str, str, str]]) -> dict[tuple[s
     if len(refs) == 1:
         body["external_ref"] = body["refs"][0]
     try:
-        r = httpx.post(url, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=TIMEOUT_S, follow_redirects=False)
+        r = httpx.post(url, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=timeout, follow_redirects=False)
     except httpx.HTTPError as exc:
         log.warning("ERP can-read not reachable (%s): denied", type(exc).__name__)
         return None
@@ -110,21 +115,34 @@ def _ask(app: str, login: str, refs: list[tuple[str, str, str]]) -> dict[tuple[s
 
 
 def check(login: str, refs: list[tuple[str, str, str]]) -> dict[tuple[str, str, str], bool]:
-    """May `login` read these refs (app, kind, id)? Cached answers first; the rest asked in batches. Fail closed."""
+    """May `login` read these refs (app, kind, id)? Cached answers first; the rest asked in batches. Fail closed: an app
+    that failed is not asked again for FAIL_SECONDS, and what is not answered within BUDGET_S is denied."""
     out: dict[tuple[str, str, str], bool] = {}
     ask: dict[str, list[tuple[str, str, str]]] = {}
     t = _now()
+    deadline = t + BUDGET_S
     with _lock:
         for ref in dict.fromkeys(refs):
             hit = _cache.get((login, *ref))
             if hit is not None and hit[1] > t:
                 out[ref] = hit[0]
             else:
+                out[ref] = False  # until the app says yes
                 ask.setdefault(ref[0], []).append(ref)
     for app, todo in ask.items():
         for i in range(0, len(todo), MAX_REFS):
+            left = deadline - _now()
+            with _lock:
+                down = _down.get(app, 0.0) > _now()
+            if down or left <= 0:
+                if not down:
+                    log.warning("ERP can-read: no answer within %.0f s for one question; the rest is denied", BUDGET_S)
+                break  # denied without asking (not cached: asked again once the app is back)
             part = todo[i:i + MAX_REFS]
-            got = _ask(app, login, part)
+            got = _ask(app, login, part, min(TIMEOUT_S, left))
+            if got is None:
+                with _lock:
+                    _down[app] = _now() + FAIL_SECONDS
             until = _now() + (ttl() if got is not None else min(ttl(), FAIL_SECONDS))
             with _lock:
                 if len(_cache) > _CACHE_MAX:
@@ -224,11 +242,22 @@ def trash_unbound(session) -> int:
     from . import apps
     from .auditlog import audit
     limit = datetime.now(timezone.utc) - timedelta(hours=apps.bind_hours())
-    rows = session.scalars(select(m.Document).where(m.Document.owner_app != "docs", m.Document.bound_at.is_(None),
-                                                    m.Document.deleted_at.is_(None), m.Document.created_at < limit).limit(500)).all()
+    unbound = (m.Document.owner_app != "docs", m.Document.bound_at.is_(None), m.Document.deleted_at.is_(None))
+    rows = session.execute(select(m.Document.id, m.Document.owner_app).where(*unbound, m.Document.created_at < limit).limit(500)).all()
     now = datetime.now(timezone.utc)
-    for d in rows:
-        d.deleted_at = now
-        audit(session, "system", "trash_unbound", d.id, {"owner_app": d.owner_app, "hours": apps.bind_hours()})
+    n = 0
+    for doc_id, owner in rows:
+        # still unbound at this moment: a bind committed since the list was read wins (review 6a: it ended in the trash)
+        done = session.execute(update(m.Document).where(m.Document.id == doc_id, *unbound)
+                               .values(deleted_at=now, unbound_trashed_at=now).execution_options(synchronize_session=False))
+        if done.rowcount:
+            audit(session, "system", "trash_unbound", doc_id, {"owner_app": owner, "hours": apps.bind_hours()})
+            n += 1
     session.commit()
-    return len(rows)
+    return n
+
+
+def trashed_unbound(d: m.Document) -> bool:
+    """Is the document in the trash because nobody bound it (trash_unbound), and not because it was deleted?"""
+    from .auth import _aware
+    return d.deleted_at is not None and d.unbound_trashed_at is not None and _aware(d.deleted_at) == _aware(d.unbound_trashed_at)

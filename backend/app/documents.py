@@ -5,11 +5,11 @@ import re
 from contextvars import ContextVar
 from datetime import datetime, time, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import defer, lazyload, object_session
 
 from . import models as m
-from . import reading, schemas as s, search, storage
+from . import erp, reading, schemas as s, search, storage
 from .auditlog import audit
 from .commands import CommandError, Context, command
 from .config import settings
@@ -315,11 +315,36 @@ def _allowed_hits(ctx: Context, p: s.ListIn, hits: list[str], meaning: bool = Tr
     """The hits the list may show, in their order (rights, filters, the app's answer for its documents). Word hits
     alone are ranked within the list's filters and rights already (search.ranked); then only an app's documents for a
     person still need the app's answer (erp.gate)."""
-    if not meaning and not (_owner(ctx, p) != "docs" and ctx.how != "app" and ctx.user_id is not None):
+    if not meaning and not _asks_app(ctx, p):
         return hits
     q = _query_ids(ctx, p, among=hits)
     allowed = set(ctx.session.scalars(q.with_only_columns(m.Document.id).where(m.Document.id.in_(hits or [""]))))
     return [i for i in hits if i in allowed]
+
+
+def _asks_app(ctx: Context, p: s.ListIn) -> bool:
+    """A person lists an app's documents: the app answers which of them they may read (erp.gate)."""
+    return _owner(ctx, p) != "docs" and ctx.how != "app" and ctx.user_id is not None
+
+
+def _search(ctx: Context, p: s.ListIn, limit: int | None = None) -> tuple[list[str], dict[str, str]]:
+    """The hits a search shows, best first, at most `limit`, and the snippets of meaning hits. An app's documents for a
+    person: the app answers per document, so the best hits of a common word may all be denied; the hits are ranked
+    deeper (up to erp.CHECK_MAX) and the app asked page by page until `limit` are allowed, the candidates run out or
+    erp.BUDGET_S has passed (review 6a: ranking first left a person with few allowed documents without hits)."""
+    limit = limit or SEARCH_MAX
+    if not _asks_app(ctx, p):
+        hits, meaning = _hits(ctx, p, limit=limit)
+        return _allowed_hits(ctx, p, hits, meaning=_meaning_used(p, meaning)), meaning
+    import time as clock
+    hits, meaning = _hits(ctx, p, limit=max(limit, erp.CHECK_MAX))
+    out: list[str] = []
+    began = clock.monotonic()
+    for i in range(0, len(hits), SEARCH_MAX):
+        out += _allowed_hits(ctx, p, hits[i:i + SEARCH_MAX])
+        if len(out) >= limit or clock.monotonic() - began > erp.BUDGET_S:
+            break
+    return out[:limit], meaning
 
 
 _SORTS: dict[str, tuple] = {"due": (m.Document.due_date.is_(None), m.Document.due_date, m.Document.created_at.desc()),
@@ -350,8 +375,7 @@ def matching_ids(ctx: Context, p: s.ListIn, cap: int) -> list[str]:
     more than the cap tells the caller that there are too many (document.batch)."""
     p = _asn_query(ctx, p)
     if _searching(p):
-        hits, meaning = _hits(ctx, p, limit=cap + 1)
-        return _allowed_hits(ctx, p, hits, meaning=_meaning_used(p, meaning))[:cap + 1]
+        return _search(ctx, p, limit=cap + 1)[0]
     q, sort = _sorted(ctx, p, _query_ids(ctx, p))
     return list(ctx.session.scalars(q.with_only_columns(m.Document.id).order_by(*sort, m.Document.id).limit(cap + 1)))
 
@@ -361,8 +385,7 @@ def matching_ids(ctx: Context, p: s.ListIn, cap: int) -> list[str]:
 def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
     p = _asn_query(ctx, p)
     if _searching(p):
-        hits, meaning = _hits(ctx, p)
-        ordered = _allowed_hits(ctx, p, hits, meaning=_meaning_used(p, meaning))  # nothing the caller may not read: no count, no snippet
+        ordered, meaning = _search(ctx, p)  # nothing the caller may not read: no count, no snippet
         page = ordered[p.offset:p.offset + p.limit]
         found = {d.id: d for d in ctx.session.scalars(select(m.Document).options(*LIST_LOAD).where(m.Document.id.in_(page or [""]))).unique()}
         docs = [found[i] for i in page if i in found]
@@ -790,18 +813,48 @@ def new_version(ctx: Context, doc_id: str, data: bytes, filename: str, content_t
 
 
 @command("document.bind", "The owning app confirms its document after its own commit (ERP link: first the file, then the reference); "
-         "unbound app documents go to the trash after DOCS_ERP_BIND_HOURS. Service token only",
+         "unbound app documents go to the trash after DOCS_ERP_BIND_HOURS (a late bind brings them back; one the app deleted "
+         "itself: 409 in_trash). Service token only",
          input=s.IdIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/bind", kind="write")
 def bind_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     if ctx.how != "app":
         raise CommandError("Only the owning app binds its documents (service token).", 403, code="app_only")
     d = _doc(ctx, p.id, deleted=None)
-    if d.deleted_at is not None:  # the cleanup was quicker: the app gets it back by binding (it was its own commit)
-        d.deleted_at = None
     if d.bound_at is None:
-        d.bound_at = datetime.now(timezone.utc)
-        audit(ctx.session, ctx.actor, "bind", d.id, {"external_ref": [d.ext_app, d.ext_kind, d.ext_id]})
+        # conditional, so a clean-up running at the same moment (erp.trash_unbound) and this bind cannot both win
+        now = datetime.now(timezone.utc)
+        unbound = (m.Document.id == d.id, m.Document.bound_at.is_(None))
+        done = _update_where(ctx.session, (*unbound, m.Document.deleted_at.is_(None)), bound_at=now)
+        if not done:
+            ctx.session.refresh(d)
+            # the clean-up was quicker: the app gets it back by binding (it was its own commit); a document the app
+            # deleted itself stays in the trash (document.restore brings it back)
+            if d.bound_at is None and erp.trashed_unbound(d):
+                done = _update_where(ctx.session, (*unbound, m.Document.deleted_at == d.deleted_at),
+                                     bound_at=now, deleted_at=None, unbound_trashed_at=None)
+            elif d.bound_at is None:
+                raise CommandError("This document is in the trash (deleted by its app): restore it first (document.restore), "
+                                   "then bind it.", 409, code="in_trash")
+        if done:
+            audit(ctx.session, ctx.actor, "bind", d.id, {"external_ref": [d.ext_app, d.ext_kind, d.ext_id]})
+        ctx.session.refresh(d)
     return detail(d)
+
+
+def _update_where(session, conds: tuple, **values) -> int:
+    """UPDATE document … WHERE conds: how many rows changed (0: another writer was quicker)."""
+    res = session.execute(update(m.Document).where(*conds).values(**values).execution_options(synchronize_session=False))
+    return int(getattr(res, "rowcount", 0) or 0)
+
+
+def _cleanup_trashed(session, d: m.Document) -> bool:
+    """Was the clean-up of unbound documents the last to put it in the trash (not a delete)?"""
+    if erp.trashed_unbound(d):
+        return True
+    last = session.scalars(select(m.AuditLog.action).where(m.AuditLog.document_id == d.id,
+                                                           m.AuditLog.action.in_(("trash", "restore", "trash_unbound")))
+                           .order_by(m.AuditLog.id.desc()).limit(1)).first()
+    return last == "trash_unbound"
 
 
 def purge_trash(session) -> int:
@@ -811,7 +864,11 @@ def purge_trash(session) -> int:
     for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_not(None), m.Document.deleted_at < limit)):
         for f in d.files:
             storage.remove(f.storage_key)
-        audit(session, "system", "purge", d.id, {"title": d.title})
+        if d.owner_app != "docs" and d.bound_at is not None and _cleanup_trashed(session, d):
+            d.deleted_at = d.unbound_trashed_at = None  # bound after all (a race of older versions, review 6a): it stays
+            audit(session, "system", "restore", d.id, {"reason": "bound", "owner_app": d.owner_app})
+            continue
+        audit(session, "system", "purge", d.id, {"title": d.title} if d.owner_app == "docs" else {"owner_app": d.owner_app})
         search.forget(session, [d.id])
         session.delete(d)
         n += 1

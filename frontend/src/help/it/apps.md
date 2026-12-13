@@ -6,11 +6,11 @@ Altre app della suite archiviano i loro file in Docs – soprattutto l'ERP: fatt
 
 - Un'app raggiunge Docs con un proprio **token di servizio**. Agisce come l'app, non come una persona: raggiunge solo i documenti di quell'app e nessuno dei tuoi, e non può cambiare persone, impostazioni o diritti.
 - Gli amministratori ne creano uno in [Impostazioni › App](/settings/apps): app (per esempio `erp`) e un'etichetta. Il token viene mostrato **una sola volta**; dallo all'app (per esempio nel `.env` dell'ERP). Docs ne conserva solo un'impronta.
-- **Revoca** lo disattiva subito. Un token può anche venire dall'ambiente del server (`DOCS_APP_TOKENS`); la pagina mostra quali app ne hanno uno, mai il token.
+- **Revoca** lo disattiva subito. Un token può anche venire dall'ambiente del server (`DOCS_APP_TOKENS`); la pagina mostra quali app ne hanno uno, mai il token. I nomi `docs` e `system` sono riservati.
 
 ## Chi vede i documenti dell'ERP
 
-- L'ERP possiede le sue pratiche, quindi Docs non vi memorizza diritti. Quando apri un documento dell'ERP in Docs, Docs **chiede all'ERP** se puoi leggere quella pratica; senza risposta entro tre secondi la risposta è no.
+- L'ERP possiede le sue pratiche, quindi Docs non vi memorizza diritti. Quando apri un documento dell'ERP in Docs, Docs **chiede all'ERP** se puoi leggere quella pratica; senza risposta entro tre secondi la risposta è no. Se l'ERP non risponde, Docs non lo interroga di nuovo per cinque secondi. Lo spazio dell'ERP non si può condividere con persone o gruppi, nemmeno da parte degli amministratori.
 - Un documento dell'ERP in Docs è **di sola lettura**: viene modificato ed eliminato nell'ERP. Workflow, modifiche a molti documenti e agenti IA non lo toccano.
 - I documenti dell'ERP non sono nella tua pila né nei tuoi elenchi; li apri dall'ERP. Agenti e programmi API li trovano con il filtro di elenco `owner_app=erp`, con i tuoi diritti e solo quelli che l'ERP ti lascia leggere.
 - Senza l'indirizzo dell'ERP (`DOCS_ERP_URL`) e la sua chiave (`DOCS_ERP_TOKEN`) nessuno li vede in Docs, nemmeno gli amministratori.
@@ -18,6 +18,6 @@ Altre app della suite archiviano i loro file in Docs – soprattutto l'ERP: fatt
 ## Prima il file, poi il riferimento
 
 - L'ERP archivia prima il file in Docs e poi la sua pratica. Quando il suo passaggio è riuscito, **conferma** il file in Docs.
-- Un file che l'ERP non conferma entro 24 ore (`DOCS_ERP_BIND_HOURS`) finisce nel cestino, così non resta nulla a metà.
+- Un file che l'ERP non conferma entro 24 ore (`DOCS_ERP_BIND_HOURS`) finisce nel cestino, così non resta nulla a metà. Una conferma tardiva lo riporta indietro; un file che l'ERP ha eliminato da sé resta nel cestino.
 - Le nuove versioni di un file si aggiungono allo stesso documento; le versioni precedenti restano invariate.
 - I file trattenuti dal controllo vanno in [quarantena](/settings/quarantine). Sui propri file decide lì l'ERP, con una motivazione che resta nella cronologia.

@@ -362,6 +362,7 @@ def migrate(eng) -> list[int]:
     Base.metadata.create_all(eng)  # additive: new tables
     _add_missing_columns(eng)  # additive: new nullable columns (also how a prototype database reaches the baseline)
     _add_missing_indexes(eng)  # additive: new indexes on existing tables
+    _unique_indexes(eng)  # uniqueness behind check-then-insert (review 6a), after mending what an older version let in
     ran: list[int] = []
     with _update_lock(eng):
         have = _versions(eng)
@@ -390,6 +391,67 @@ def get_session():
         yield session
     finally:
         session.close()
+
+
+# Uniqueness the code checks before an insert, held by the database too (review 6a, finding 11): one space per app (two
+# first uploads at once made two), one number per main version of a document (two new versions at once got the same).
+# Created on every start like the additive indexes; what an older version let in is mended first and logged.
+UNIQUE_INDEXES = (
+    ("uq_space_app_name", "space", "(name) WHERE kind = 'app'"),
+    ("uq_stored_file_main_version", "stored_file", "(document_id, version) WHERE role = 'main'"),
+)
+
+
+def _unique_indexes(eng) -> None:
+    from sqlalchemy import inspect, text
+    with eng.begin() as conn:
+        _lock(conn)
+        have = set(inspect(conn).get_table_names())
+        if "space" in have:
+            _merge_app_spaces(conn)
+        if "stored_file" in have:
+            _renumber_versions(conn)
+        for name, table, cols in UNIQUE_INDEXES:
+            if table in have:
+                conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} {cols}"))
+
+
+def _merge_app_spaces(conn) -> None:
+    """Two spaces of the same app: everything in the later ones moves to the first (by id), the later ones go."""
+    import logging
+    from sqlalchemy import text
+    first: dict[str, str] = {}
+    for sid, name in conn.execute(text("SELECT id, name FROM space WHERE kind = 'app' ORDER BY name, id")).all():
+        if name not in first:
+            first[name] = sid
+            continue
+        for table in Base.metadata.sorted_tables:
+            if "space_id" not in table.c or table.name == "space":
+                continue
+            if table.c.space_id.primary_key:  # memberships and group rights: none belong on an app's space (auth.py)
+                conn.execute(table.delete().where(table.c.space_id == sid))
+            else:
+                conn.execute(table.update().where(table.c.space_id == sid).values(space_id=first[name]))
+        conn.execute(text("DELETE FROM space WHERE id = :id"), {"id": sid})
+        logging.getLogger("docs.db").warning("Two spaces of the app %s: the documents of %s moved to %s.", name, sid, first[name])
+
+
+def _renumber_versions(conn) -> None:
+    """Two main files of a document with the same version number: that document's main versions are numbered again in
+    the order they were stored (its derived files follow the newest)."""
+    import logging
+    from sqlalchemy import text
+    docs = conn.execute(text("SELECT DISTINCT document_id FROM stored_file WHERE role = 'main' "
+                             "GROUP BY document_id, version HAVING COUNT(*) > 1")).scalars().all()
+    for doc_id in docs:
+        mains = conn.execute(text("SELECT id, version FROM stored_file WHERE document_id = :d AND role = 'main' "
+                                  "ORDER BY version, created_at, id"), {"d": doc_id}).all()
+        top = max(v for _, v in mains)
+        for n, (fid, _) in enumerate(mains, 1):
+            conn.execute(text("UPDATE stored_file SET version = :n WHERE id = :id"), {"n": n, "id": fid})
+        conn.execute(text("UPDATE stored_file SET version = :n WHERE document_id = :d AND role = 'derived' AND version = :top"),
+                     {"n": len(mains), "d": doc_id, "top": top})
+        logging.getLogger("docs.db").warning("Document %s had main versions with the same number: numbered 1 to %d again.", doc_id, len(mains))
 
 
 def _add_missing_indexes(eng) -> None:
