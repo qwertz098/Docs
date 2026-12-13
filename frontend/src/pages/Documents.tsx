@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
-import { BatchBar, BatchDialog } from '../components/Batch'
+import { BatchBar, BatchDialog, MAIL_MAX } from '../components/Batch'
+import { SendMailDialog } from '../components/SendMail'
 import type { BatchKind } from '../lib/batch'
 import { DocTile } from '../components/DocTile'
 import { NONE, batchTarget, isSelected, keepShown, offerMatches, selectMatches, selectShown, selectedCount, toggle, type Selection } from '../lib/selection'
@@ -116,6 +117,7 @@ export function DocumentsPage() {
   // the selection belongs to one filter: another filter starts with nothing ticked; gone documents drop out
   const [picks, setPicks] = useState<{ key: string; sel: Selection }>({ key: '', sel: NONE })
   const [batch, setBatch] = useState<BatchKind | null>(null)
+  const [mail, setMail] = useState<string[] | null>(null)
   const [exporting, runExport] = useBusy()
   const corr = params.get('correspondent') ?? '', q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
   const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', type = params.get('doc_type') ?? '', all = params.get('all') === '1'
@@ -238,9 +240,11 @@ export function DocumentsPage() {
         )}
         {picked > 0 && res && (
           <BatchBar count={picked} total={res.total} allSelected={sel.all} offerAll={offerMatches(sel, order, res.total)} onShown={() => setSel(selectShown(order))}
-            onAll={() => setSel(selectMatches(sel))} onClear={() => setSel(NONE)} onAction={setBatch} />
+            onAll={() => setSel(selectMatches(sel))} onClear={() => setSel(NONE)} onAction={setBatch}
+            onMail={!trash && (sel.all ? res.total <= order.length : true) && picked <= MAIL_MAX ? () => setMail(sel.all ? [...order] : [...sel.ids]) : null} />
         )}
       </div>
+      {mail && <SendMailDialog ids={mail} onClose={() => setMail(null)} />}
       {batch && <BatchDialog kind={batch} count={picked} target={batchTarget(sel, query())} onClose={() => setBatch(null)} onDone={() => setSel(NONE)} />}
       {sheet && (
         <Dialog label={t('filters')} onClose={() => setSheet(false)} className="sheet-dlg">

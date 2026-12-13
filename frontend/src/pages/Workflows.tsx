@@ -14,7 +14,10 @@ import { afterUndo, useHidden } from '../lib/toast'
 import { getLang, t, type Key } from '../i18n'
 import { differs, useUnsaved } from '../lib/unsaved'
 
-const TRIGGERS = ['added', 'filed', 'tagged', 'date', 'schedule', 'button']
+const TRIGGERS = ['added', 'filed', 'tagged', 'changed', 'date', 'schedule', 'button']
+// What the trigger "changed" can watch (own fields by name: fields.<name>; the server knows a few more, e.g. asn)
+const WATCH: [string, Key][] = [['tag', 'tags'], ['doc_type', 'type'], ['correspondent', 'correspondent'], ['amount', 'amount'], ['due_date', 'due'],
+  ['doc_date', 'date'], ['title', 'title'], ['status', 'f_status'], ['note', 'note']]
 const OPS = ['is', 'is_not', 'has', 'has_not', 'contains', 'gt', 'lt', 'set', 'unset']
 const FIELDS: [string, Key][] = [['doc_type', 'type'], ['tag', 'tags'], ['correspondent', 'correspondent'], ['amount', 'amount'], ['due_date', 'due'],
   ['status', 'f_status'], ['source', 'f_source'], ['text', 'f_text']]
@@ -37,8 +40,9 @@ function TriggerEditor({ tr, set }: { tr: Record<string, unknown>; set: (x: Reco
   return (
     <div className="row">
       <b style={{ width: 60 }}>{t('when')}</b>
-      {sel(type, TRIGGERS.map(x => [x, t(`tr_${x}` as Key)]), v => set({ type: v, ...(v === 'date' ? { field: 'due_date', days: 3, hour: 8 } : v === 'schedule' ? { every: 'weekly', weekday: 1, hour: 8 } : {}) }), t('when'), 220)}
+      {sel(type, TRIGGERS.map(x => [x, t(`tr_${x}` as Key)]), v => set({ type: v, ...(v === 'date' ? { field: 'due_date', days: 3, hour: 8 } : v === 'schedule' ? { every: 'weekly', weekday: 1, hour: 8 } : v === 'changed' ? { fields: ['tag'] } : {}) }), t('when'), 220)}
       {type === 'tagged' && <input className="field" style={{ width: 160 }} value={String(tr.tag ?? '')} placeholder={t('tags')} onChange={e => set({ ...tr, tag: e.target.value })} aria-label={t('tags')} />}
+      {type === 'changed' && <ChangedFields tr={tr} set={set} />}
       {type === 'date' && <>
         {sel(String(tr.field ?? 'due_date'), [['due_date', t('due')], ['doc_date', t('date')]], v => set({ ...tr, field: v }), t('field'), 130)}
         {num(tr.days, v => set({ ...tr, days: v }), t('daysBefore'))}<span className="small">{t('daysBefore')}, {t('atHour')}</span>
@@ -51,6 +55,26 @@ function TriggerEditor({ tr, set }: { tr: Record<string, unknown>; set: (x: Reco
         <span className="small">{t('atHour')}</span>{num(tr.hour ?? 8, v => set({ ...tr, hour: v }), t('hourSuffix'), 0, 23)}<span className="small">{t('hourSuffix')}</span>
       </>}
     </div>
+  )
+}
+
+// Trigger "changed": the values whose real change starts the workflow (not every save; its own changes never start it again).
+function ChangedFields({ tr, set }: { tr: Record<string, unknown>; set: (x: Record<string, unknown>) => void }) {
+  const fields = Array.isArray(tr.fields) ? (tr.fields as string[]) : []
+  const own = fields.filter(f => f.startsWith('fields.')).map(f => f.slice(7))
+  const [text, setText] = useState(own.join(', '))  // own field names: taken over when leaving the field
+  const toggle = (f: string, on: boolean) => set({ ...tr, fields: on ? [...fields, f] : fields.filter(x => x !== f) })
+  return (
+    <span className="row small" style={{ gap: 4 }} role="group" aria-label={t('wfWatch')}>
+      <span>{t('wfWatch')}</span>
+      {WATCH.map(([f, label]) => (
+        <label key={f} className="chip" style={{ cursor: 'pointer' }}>
+          <input type="checkbox" checked={fields.includes(f)} onChange={e => toggle(f, e.target.checked)} />{t(label)}
+        </label>
+      ))}
+      <input className="field" style={{ width: 170 }} value={text} placeholder={t('wfWatchOwn')} aria-label={t('wfWatchOwn')} onChange={e => setText(e.target.value)}
+        onBlur={() => set({ ...tr, fields: [...fields.filter(f => !f.startsWith('fields.')), ...text.split(',').map(x => x.trim()).filter(Boolean).map(x => `fields.${x}`)] })} />
+    </span>
   )
 }
 

@@ -19,6 +19,7 @@ import { ErrorBoundary, NotFound } from './components/Load'
 import { ForcedPassword, Login } from './components/Auth'
 import { Toasts } from './components/Toasts'
 import { ShareIn } from './components/ShareIn'
+import { WhatsNewDialog } from './components/WhatsNew'
 import { StackPage } from './pages/Stack'
 import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
@@ -301,6 +302,7 @@ function Shell() {
       </nav>
       <main className="main" id="main" ref={mainRef} tabIndex={-1}>
         <OfflineBanner />
+        <WhatsNewDialog />
         <ErrorBoundary key={here}>
           <Suspense fallback={<p className="muted loading" role="status">{t('loading')}</p>}>
             <Routes>

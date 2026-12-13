@@ -10,7 +10,7 @@ export type M365Browse = { drives: { id: string; name: string; kind: string; own
 export type OcrLang = { lang: string; size: number; builtin: boolean; installed: boolean }
 export type OcrLanguages = { builtin: string[]; installed: OcrLang[]; available: OcrLang[]; folder: string; writable: boolean; source: string
   job: { state: string; langs: string[]; current?: string | null; done_bytes: number; total_bytes: number; fetched: string[]; failed: Record<string, string> } }
-export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null }
+export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null; created_at?: string; created_by?: string | null }
 /** Why a suggestion was made: a matching rule, the name occurring, or words learned in this space (Settings › Learned). */
 export type Why = { kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; by: 'rule' | 'name' | 'learned'; words?: string[] }
 export type Suggestion = { value: unknown; source: string; check: 'found' | 'check'; existing?: boolean; why?: Why }
@@ -27,7 +27,11 @@ export type DocDetail = DocSummary & {
   suggestions: Record<string, Suggestion | TagSug[] | string[]>; source: string; files: FileInfo[]
 }
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
-export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string; ocr_languages?: string[]; ocr_languages_missing?: string[] }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number> }
+export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string; ocr_languages?: string[]; ocr_languages_missing?: string[] }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number>
+  /** The last database update (administrators): schema versions, the backup set made before it. */
+  last_update?: { from: number; to: number; at: string; backup?: string | null; skipped: boolean; docs_version?: string } | null }
+/** "What's new" after an update: per version the keys of its short texts (locales wn_<key>). */
+export type WhatsNew = { version: string; show: boolean; entries: { version: string; keys: string[] }[] }
 export type Proposal = { id: string; command: string; payload: Record<string, unknown>; actor: string; created_at: string; document_id?: string | number | null; document_title?: string | null
   /** document.batch / document.batch_undo: one proposal for a whole group of documents. */
   batch?: { count: number; actions: BatchAction[]; titles: string[]; undo: boolean } | null
@@ -122,6 +126,8 @@ export type UploadResult = { added: DocDetail[]; errors: { filename: string; mes
 
 export const api = {
   info: () => http.get<Info>('/info'),
+  whatsNew: () => http.get<WhatsNew>('/whats-new'),
+  whatsNewSeen: () => http.post<{ ok: boolean }>('/whats-new/seen', {}),
   list: (q: Record<string, unknown>) => http.get<{ total: number; items: DocSummary[] }>('/documents', q),
   get: (id: string) => http.get<DocDetail>(`/documents/${id}`),
   update: (id: string, body: Record<string, unknown>) => http.patch<DocDetail>(`/documents/${id}`, body),
@@ -250,6 +256,15 @@ export const api = {
   unlock: (id: string, password: string) => http.post<DocDetail>(`/documents/${id}/unlock`, { password }),
   bankDirectory: () => http.get<BankDirectory>('/banking/directory'),
   uploadBankCodes: (content_base64: string) => http.post<{ banks: number }>('/banking/blz', { content_base64 }),
+  /** Send documents by mail by hand (people; an agent's call becomes a proposal). */
+  sendMail: (body: { ids: string[]; to: string[]; subject?: string; message?: string; unlocked?: boolean; text?: boolean }) =>
+    http.post<{ sent: number; to: string[]; attachments: number; size_bytes: number; left_this_hour: number }>('/documents/send-mail', body),
+  /** A new version of a document's file (multipart; the older versions stay). */
+  addVersion(id: string, file: File) {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return http.form<{ document: DocDetail; version: number }>(`/documents/${id}/versions`, form)
+  },
   upload(files: File[], space_id?: string) {
     const form = new FormData()
     files.forEach(f => form.append('files', f, f.name))
