@@ -12,7 +12,7 @@ from starlette.datastructures import Headers
 
 from . import __version__, agent, ai, api, apps, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, erp, filing, inbox, inspection, auth, backup, backup_plan, db, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, pdflock, proposals, quarantine, questions, region, routing, skill, sources, tessdata, views, workflows  # noqa: F401  (modules register their commands)
 from . import i18n, models
-from . import reminders, reply  # noqa: F401  (replies to letters; reminders with "to")
+from . import fields, reminders, reply  # noqa: F401  (custom fields; replies to letters; reminders with "to")
 from . import api_auth, api_devices  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app)
 from .commands import CommandError, Context
 from .config import settings

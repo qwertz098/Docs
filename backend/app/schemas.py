@@ -1,7 +1,8 @@
 """Input and output models of the commands (they make the Swagger/OpenAPI description and the MCP tool schemas)."""
 from datetime import date, datetime
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class Empty(BaseModel):
@@ -75,6 +76,25 @@ class CheckOut(BaseModel):
     quarantine_id: str | None = None
 
 
+class CustomValue(BaseModel):
+    """A custom field of the document's space and its value (fields.py)."""
+    field_id: str
+    name: str
+    type: str = Field(description="text | number | money | date | boolean | select | url | document")
+    value: Any = Field(None, description='text/select/url: string; number: number; money: {"amount", "currency"}; date: "YYYY-MM-DD"; '
+                                         'boolean: true/false; document: the linked document\'s id; null: empty')
+    link_title: str | None = Field(None, description="document: the linked document's title (when the reader may read it)")
+
+
+class FieldCond(BaseModel):
+    """A condition on a custom field (document.list `field_filters`)."""
+    field: str = Field(description="Field id, or its name (then the fields of that name in every space I may read)")
+    op: str = Field("eq", description="eq | ne | lt | gt | contains | empty | not_empty")
+    value: Any = Field(None, description='As the field takes it; date also "today", "today+30", "today-7"; money: a number with '
+                                         '`currency` (or {"amount", "currency"}) – amounts are only compared within one currency')
+    currency: str | None = Field(None, description="money: the currency compared (default: the field's currency)")
+
+
 class DocumentSummary(BaseModel):
     id: str
     space_id: str | None = Field(None, description="Personal space or entity the document belongs to")
@@ -87,9 +107,13 @@ class DocumentSummary(BaseModel):
     currency: str | None = None
     due_date: date | None = None
     asn: int | None = None
+    asn_range_id: str | None = Field(None, description="The ASN's number range (paper.ranges)")
+    asn_label: str | None = Field(None, description="The ASN as the label shows it, with the range's prefix: 'ASN 00012', 'F-00012'")
     paper_location: str | None = None
     destroy_after: date | None = None
     tags: list[TagOut] = []
+    custom_fields: list[CustomValue] = Field([], description="Custom fields: in lists the ones with a value, in document.get every field "
+                                                             "of the document's space (value null when empty)")
     snippet: str | None = None
     created_at: datetime
     deleted_at: datetime | None = None
@@ -121,12 +145,26 @@ class ListIn(BaseModel):
     status: str | None = Field(None, description="inbox | filed")
     tag: str | None = Field(None, description="Tag name")
     tags: list[str] = Field([], description="Several tag names; a document must carry all of them")
+    tags_any: list[str] = Field([], description="Tag names; a document must carry at least one of them")
+    tags_not: list[str] = Field([], description="Tag names; a document must carry none of them")
     correspondent: str | None = None
+    correspondents: list[str] = Field([], description="Several correspondent names; a document may have any of them")
     doc_type: str | None = None
     todo: bool | None = Field(None, description="Only documents with the status tag 'todo'")
     trash: bool = Field(False, description="Show the trash instead")
     space_id: str | None = Field(None, description="Only this space")
-    asn: int | None = Field(None, description="Archive serial number of the paper original (also found by q = 'ASN 123')")
+    space_ids: list[str] = Field([], description="Only these spaces")
+    owner_id: str | None = Field(None, description="Only documents in this person's personal space (the owner of a document is its space)")
+    date_from: date | None = Field(None, description="Document date on or after this day")
+    date_to: date | None = Field(None, description="Document date on or before this day")
+    added_from: date | None = Field(None, description="Added on or after this day")
+    added_to: date | None = Field(None, description="Added on or before this day")
+    amount_min: float | None = Field(None, description="Amount at least this (needs `currency`: amounts are only compared within one currency)")
+    amount_max: float | None = Field(None, description="Amount at most this (needs `currency`)")
+    currency: str | None = Field(None, description="Only documents in this currency (ISO 4217); required with amount_min/amount_max")
+    field_filters: list[FieldCond] = Field([], description="Conditions on custom fields; all must hold")
+    asn: int | None = Field(None, description="Archive serial number of the paper original (also found by q = 'ASN 123' or 'F-00012')")
+    asn_range_id: str | None = Field(None, description="Only ASNs of this number range (paper.ranges)")
     place: str | None = Field(None, description="Paper originals in this box or folder")
     doc_types: list[str] = Field([], description="Several document type codes; a document may have any of them")
     has_asn: bool | None = Field(None, description="Only documents whose paper original is kept (with an ASN)")
@@ -136,9 +174,27 @@ class ListIn(BaseModel):
                                                     "the person read (a service token lists only its own app's documents)")
     external_ref_kind: str | None = Field(None, description="Only documents whose external_ref has this kind (app documents)")
     external_ref_id: str | None = Field(None, description="Only documents whose external_ref has this id (app documents)")
-    sort: str = Field("new", description="new (added) | due (due date first) | date (document date) | asn")
+    sort: str = Field("new", description="new (added) | due (due date first) | date (document date) | asn | field:<field id or name> "
+                                         "(ascending, empty last) | field:<id or name>:desc")
     limit: int = Field(50, ge=1, le=500)
     offset: int = Field(0, ge=0)
+
+    @field_validator("field_filters", mode="before")
+    @classmethod
+    def _json_conditions(cls, v):
+        """In a URL (GET /api/v1/documents) each condition is a JSON object as text: field_filters={"field": …}."""
+        import json
+        if isinstance(v, str | dict):
+            v = [v]
+        out = []
+        for x in v or []:
+            if isinstance(x, str):
+                try:
+                    x = json.loads(x)
+                except ValueError as exc:
+                    raise ValueError("field_filters: a JSON object per condition") from exc
+            out.append(x)
+        return out
 
 
 class RetentionIn(BaseModel):
@@ -156,7 +212,8 @@ class UpdateIn(BaseModel):
     amount: float | None = None
     currency: str | None = Field(None, description="ISO 4217 code (EUR, CHF, USD …; any case); anything else: 400 bad_currency")
     due_date: date | None = None
-    asn: int | None = None
+    asn: int | None = Field(None, description="ASN in the document's number range (its range, else the range document.assign_asn "
+                                              "would choose); 409 asn_taken when used")
     paper_location: str | None = None
     destroy_after: date | None = Field(None, description="Destroy date of the paper original: set where there is none, or move "
                                                          "it later; earlier or clearing: 409 retention_shorten (use document.retention)")
@@ -257,7 +314,9 @@ class TagList(BaseModel):
 
 class ViewIn(BaseModel):
     name: str
-    query: dict = Field(description="The filters of document.list (q, mode, tag, tags, status, correspondent, doc_type, todo)")
+    query: dict = Field(description="The filters of document.list (q, mode, tags, tags_any, tags_not, status, correspondents, doc_types, "
+                                    "date_from/date_to, added_from/added_to, amount_min/amount_max with currency, field_filters, space_ids, "
+                                    "owner_id, sort …)")
 
 
 class ViewIdIn(BaseModel):

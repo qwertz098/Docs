@@ -83,7 +83,8 @@ class Document(Base):
     amount: Mapped[float | None] = mapped_column(Numeric(14, 2))
     currency: Mapped[str | None] = mapped_column(String(3))
     due_date: Mapped[date | None] = mapped_column(Date)
-    asn: Mapped[int | None] = mapped_column(Integer, unique=True)  # archive serial number of the paper original
+    asn: Mapped[int | None] = mapped_column(Integer)  # archive serial number of the paper original, unique within its range
+    asn_range_id: Mapped[str | None] = mapped_column(ForeignKey("asn_range.id", ondelete="RESTRICT"))  # the number range of `asn`
     paper_location: Mapped[str | None] = mapped_column(String(120))  # where the paper is: "Ordner 3", "Karton Keller"
     destroy_after: Mapped[date | None] = mapped_column(Date)  # the paper may be destroyed after this day
     fields: Mapped[dict] = mapped_column(JSON, default=dict)  # own fields (IBAN, invoice number, ...)
@@ -104,12 +105,31 @@ class Document(Base):
     ext_kind: Mapped[str | None] = mapped_column(String(40))
     ext_id: Mapped[str | None] = mapped_column(String(100))
     bound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    __table_args__ = (Index("ix_document_owner_ref", "owner_app", "ext_kind", "ext_id"),)
+    __table_args__ = (Index("ix_document_owner_ref", "owner_app", "ext_kind", "ext_id"),
+                      Index("uq_document_asn", "asn_range_id", "asn", unique=True))
 
     files: Mapped[list["StoredFile"]] = relationship(back_populates="document", cascade="all, delete-orphan", order_by="StoredFile.created_at")
     tags: Mapped[list[Tag]] = relationship(secondary="document_tag", lazy="selectin")
     doc_type: Mapped[DocType | None] = relationship(lazy="joined")
     correspondent: Mapped[Correspondent | None] = relationship(lazy="joined")
+
+
+class AsnRange(Base):
+    """A number range for the ASN of paper originals (Paperless-ngx comparison, item 10): the default range (the single
+    range of before, `builtin = "default"`) and more for a space or a paper box, each with its prefix and format. Numbers
+    are never given twice: `next_number` only grows (a deleted document's number is not handed out again)."""
+    __tablename__ = "asn_range"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(80))
+    prefix: Mapped[str] = mapped_column(String(8), default="ASN")
+    separator: Mapped[str] = mapped_column(String(1), default=" ")  # between prefix and number: " ", "-", "/", "." or none
+    digits: Mapped[int] = mapped_column(Integer, default=5)
+    next_number: Mapped[int] = mapped_column(Integer, default=1)
+    space_id: Mapped[str | None] = mapped_column(ForeignKey("space.id", ondelete="SET NULL"))  # the range of this space
+    box: Mapped[str | None] = mapped_column(String(120))  # or of this paper box (paper.box_for)
+    location: Mapped[str | None] = mapped_column(String(120))  # place pattern ({n}, {from}, {to}); empty: the paper settings'
+    builtin: Mapped[str | None] = mapped_column(String(10))  # "default": the range of documents no other range takes
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class StoredFile(Base):

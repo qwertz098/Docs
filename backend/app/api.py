@@ -130,11 +130,35 @@ def _ctx(session: Session, request: Request) -> Context:
     return Context(session=session, actor=user.login[:120], via="ui", user_id=user.id, how=w.how, ip=ip, **loc)
 
 
+def _in_url(annotation):
+    """A list of objects in a URL (GET): each one as JSON text; the command's model reads it (schemas.ListIn)."""
+    from typing import get_args, get_origin
+    from pydantic import BaseModel
+    if get_origin(annotation) is list and any(isinstance(a, type) and issubclass(a, BaseModel) for a in get_args(annotation)):
+        return list[str]
+    return annotation
+
+
+def query_model(model, name: str, skip: tuple = ()):
+    """The model of a GET route's query: lists of objects become lists of JSON texts."""
+    from pydantic.fields import FieldInfo
+    rest = {}
+    for k, v in model.model_fields.items():
+        if k in skip:
+            continue
+        ann = _in_url(v.annotation)
+        rest[k] = (ann, v if ann is v.annotation else FieldInfo.merge_field_infos(v, annotation=ann, default=[]))
+    return create_model(name, **rest) if rest else None  # type: ignore[call-overload]
+
+
 def _make_route(cmd: commands.Command):
     path_params = re.findall(r"{(\w+)}", cmd.path)
     fields = cmd.input.model_fields
-    rest = {k: (v.annotation, v) for k, v in fields.items() if k not in path_params}
-    rest_model = create_model(f"{cmd.input.__name__}_{cmd.name.replace('.', '_')}_rest", **rest) if rest else None  # type: ignore[call-overload]
+    if cmd.method in ("GET", "DELETE"):
+        rest_model = query_model(cmd.input, f"{cmd.input.__name__}_{cmd.name.replace('.', '_')}_rest", tuple(path_params))
+    else:
+        rest = {k: (v.annotation, v) for k, v in fields.items() if k not in path_params}
+        rest_model = create_model(f"{cmd.input.__name__}_{cmd.name.replace('.', '_')}_rest", **rest) if rest else None  # type: ignore[call-overload]
 
     def endpoint(request: Request, session: Session = Depends(get_session), **kwargs):
         data = {k: kwargs[k] for k in path_params}

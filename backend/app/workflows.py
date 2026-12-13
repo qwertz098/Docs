@@ -7,8 +7,10 @@ A workflow = trigger + conditions + actions, stored as data and edited by people
   actions see all matching documents at once, e.g. one reminder "5 documents unprocessed"), `button` (a person presses it
   on a matching document, in the UI, by MCP or by a link in a reminder)
 - conditions (all must hold): field + operator + value; fields: doc_type, tag, correspondent, amount, text, space_id,
-  source, status, due_date, any own field `fields.<name>`; operators: is, is_not, has, has_not, contains, gt, lt, set, unset
-- actions: add_tags, remove_tags, set_field (value: a literal, `today`, `today+N`, `suggestion`), notify (a task tag plus a
+  source, status, due_date, any own field `fields.<name>`, a typed custom field `custom.<name>` (fields.py; money compares
+  its amount); operators: is, is_not, has, has_not, contains, gt, lt, set, unset
+- actions: add_tags, remove_tags, set_field (value: a literal, `today`, `today+N`, `suggestion`; `custom.<name>` sets a
+  typed custom field, checked against its type), notify (a task tag plus a
   message to the channels of the people in its "to" field (reminders.py: a person, the people of a space, a group;
   default the creator of the workflow; workflows without a creator: the people who may write in the document's space)
   over mail, push, Telegram, WhatsApp, ntfy, webhook, see notify.py; with links to the button workflows that match the
@@ -73,6 +75,11 @@ def _value(d: m.Document, field: str):
         return f"{d.title}\n{d.text or ''}"
     if field.startswith("fields."):
         return (d.fields or {}).get(field[7:])
+    if field.startswith("custom."):  # a typed custom field of the document's space (fields.py), by name or id
+        from sqlalchemy.orm import object_session
+        from .fields import value_of
+        session = object_session(d)
+        return value_of(session, d, field[7:]) if session is not None else None
     v = getattr(d, field, None)
     return float(v) if field == "amount" and v is not None else v
 
@@ -143,6 +150,8 @@ def run_actions(ctx: Context, wf: Workflow, d: m.Document, send: bool = True) ->
                 d.amount = float(v) if v is not None else None
             elif field in ("title", "note"):
                 setattr(d, field, value)
+            elif field.startswith("custom."):  # a typed custom field: checked like a person's value; one that does not fit is left
+                notes.append(set_custom(ctx, d, field[7:], value))
             else:
                 d.fields = {**(d.fields or {}), field.removeprefix("fields."): value}
         elif kind == "notify" and not send:
@@ -156,6 +165,20 @@ def run_actions(ctx: Context, wf: Workflow, d: m.Document, send: bool = True) ->
             notes.append(str(a.get("text", "")))
     audit(ctx.session, ctx.actor, "workflow", d.id, {"workflow": wf.name, "notes": [n for n in notes if n]})
     return notes
+
+
+def set_custom(ctx: Context, d: m.Document, key: str, value) -> str:
+    """A workflow step sets a custom field (`custom.<name>`): the field of the document's space; a value its type does
+    not take, or a space without that field, leaves the document as it was (noted in the history)."""
+    from . import fields
+    f = fields.field_of(ctx.session, d, key)
+    if f is None:
+        return f"no field {key} in this space"
+    try:
+        fields.store(ctx, d, f, value)
+    except CommandError as exc:
+        return f"{key}: {exc}"
+    return ""
 
 
 def fire(ctx: Context, trigger: str, d: m.Document, tag: str | None = None, only_space: bool = False) -> None:
@@ -407,8 +430,8 @@ class WorkflowIn(s.BaseModel):
     enabled: bool = True
     position: int = 0
     trigger: dict = s.Field(description='{"type": "added|filed|tagged|date|schedule|button", "tag": "for tagged", "field": "due_date", "days": 3, "hour": 8, "every": "daily|weekly|monthly", "weekday": 1, "day": 1}')
-    conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ...}]')
-    actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "...", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "...", "to": [{"type": "person", "id"}, {"type": "space", "id", "who": "read|write"}, {"type": "doc_space", "who": "read|write"}, {"type": "group", "id"}] (empty: the creator of the workflow)}, {"type": "log", "text": "..."}]')
+    conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x|custom.<field name>", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ...}]')
+    actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "due_date|doc_date|amount|title|note|fields.x|custom.<field name>", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "...", "to": [{"type": "person", "id"}, {"type": "space", "id", "who": "read|write"}, {"type": "doc_space", "who": "read|write"}, {"type": "group", "id"}] (empty: the creator of the workflow)}, {"type": "log", "text": "..."}]')
     space_id: str | None = None
 
 

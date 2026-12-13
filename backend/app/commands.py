@@ -7,6 +7,7 @@ Rights that do not depend on the object are declared on the command and checked 
 - `shared=True`: changes shared master data; with more than one person only administrators
 - a service token of another app (`how == "app"`) runs only the commands in apps.APP_COMMANDS
 Object rights (a document's space) stay in the handlers (`documents._doc`, `auth.require`)."""
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -56,6 +57,7 @@ class Command:
 
 
 REGISTRY: dict[str, Command] = {}
+CURRENT: ContextVar["Context | None"] = ContextVar("docs_command_context", default=None)  # the caller of the running command
 
 
 def command(name: str, summary: str, *, input: type[BaseModel], output: type[BaseModel], method: str, path: str,
@@ -94,6 +96,7 @@ def run(ctx: Context, name: str, payload: BaseModel | dict) -> BaseModel:
     cmd = REGISTRY[name]
     data = payload if isinstance(payload, cmd.input) else cmd.input.model_validate(payload)
     check(ctx, cmd)
+    CURRENT.set(ctx)
     from . import auth
     auth.require_password_ok(ctx.session, ctx.user_id, cmd.name)  # the forced password change, for REST and MCP alike
     if cmd.kind == "propose" and ctx.via == "mcp":

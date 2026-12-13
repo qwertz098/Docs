@@ -59,7 +59,9 @@ def _sha(path: Path) -> str:
 
 def collect(session) -> dict:
     """Everything except passwords, keys and derived files."""
-    from . import auth
+    from . import auth, fields, paper
+    from .commands import Context
+    reader = Context(session=session)
     users = [{"id": u.id, "name": u.name, "login": u.login, "is_admin": u.is_admin, "active": u.active, "email": u.email,
               "password_hash": u.password_hash, "must_change_password": bool(u.must_change_password)}
              for u in session.scalars(select(auth.User))]
@@ -80,10 +82,11 @@ def collect(session) -> dict:
             "id": d.id, "space_id": d.space_id, "title": d.title, "status": d.status, "doc_type": d.doc_type.code if d.doc_type else None,
             "correspondent": d.correspondent.name if d.correspondent else None, "doc_date": d.doc_date.isoformat() if d.doc_date else None,
             "amount": float(d.amount) if d.amount is not None else None, "currency": d.currency,
-            "due_date": d.due_date.isoformat() if d.due_date else None, "asn": d.asn, "fields": d.fields or {}, "note": d.note,
+            "due_date": d.due_date.isoformat() if d.due_date else None, "asn": d.asn, "asn_label": paper.label_of(session, d), "fields": d.fields or {}, "note": d.note,
             "text": d.text, "text_source": d.text_source, "source": d.source, "created_by": d.created_by,
             "created_at": d.created_at.isoformat(), "deleted_at": d.deleted_at.isoformat() if d.deleted_at else None,
             "tags": [{"name": t.name, "group": t.group, "kind": t.kind, "source": src.get(t.id)} for t in d.tags],
+            "custom_fields": [{"name": c.name, "type": c.type, "value": c.value} for c in fields.values_for(reader, [d]).get(d.id, [])],
             "files": [{"id": f.id, "role": f.role, "version": f.version, "filename": f.filename, "content_type": f.content_type,
                        "size_bytes": f.size_bytes, "sha256": f.sha256, "storage_key": f.storage_key, "created_at": f.created_at.isoformat()}
                       for f in d.files if f.role in ("main", "source")]})
@@ -425,8 +428,10 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
   "documents": [{
     "id": "uuid", "space_id": "uuid", "title": "HDI Beitragsrechnung Kfz", "status": "inbox|filed",
     "doc_type": "invoice|null", "correspondent": "HDI|null", "doc_date": "YYYY-MM-DD|null",
-    "amount": 486.2, "currency": "EUR", "due_date": "YYYY-MM-DD|null", "asn": 17,
+    "amount": 486.2, "currency": "EUR", "due_date": "YYYY-MM-DD|null", "asn": 17, "asn_label": "ASN 00017|F-00017|null",
     "fields": {"iban": "...", "invoice_number": "..."}, "note": "text|null",
+    "custom_fields": [{"name": "Vertragsende", "type": "date", "value": "2027-03-31"},
+                      {"name": "Beitrag", "type": "money", "value": {"amount": 486.2, "currency": "EUR"}}],
     "text": "extracted or recognised text|null", "text_source": "textlayer|ocr|ai_ocr|mixed|docx|office|mail|text|external|none",
     "source": "upload|capture|mail|import|api", "created_by": "login", "created_at": "ISO 8601", "deleted_at": "ISO 8601|null",
     "tags": [{"name": "Auto", "group": "Bereich", "kind": "label", "source": "user|ai|rule|erp|mail"}],
@@ -503,7 +508,8 @@ service), `schema_migration` (the restoring installation keeps its own), `stored
   result.
 - Another system: read `docs.json`, take each document's `files[].backup_path`, map `tags`, `correspondent`, `doc_type`,
   `doc_date`, `amount` to its fields. Paperless-ngx: tags → tags, correspondent → correspondent, doc_type → document type,
-  `asn` → archive serial number.
+  `asn` → archive serial number (`asn_label` with the number range's prefix), `custom_fields` → custom fields (typed
+  definitions and values also in `data/field_def.json` and `data/field_value.json`, number ranges in `data/asn_range.json`).
 """
 
 
