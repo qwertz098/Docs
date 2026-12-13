@@ -180,8 +180,12 @@ class DocsBackup(Source):
             if session.get(auth.Space, sp["id"]) is None and owner_ok and not taken:
                 session.add(auth.Space(id=sp["id"], name=sp["name"], kind=sp["kind"], owner_id=sp.get("owner_id")))
         session.flush()
+        def person_space(space_id) -> bool:  # no person or group gets rights on an app's space (apps.py)
+            sp = session.get(auth.Space, space_id)
+            return sp is not None and sp.kind != "app"
+
         for x in self.data.get("memberships") or []:
-            if session.get(auth.Space, x["space_id"]) and session.get(auth.User, x["user_id"]) and not session.scalars(select(auth.Membership).where(
+            if person_space(x["space_id"]) and session.get(auth.User, x["user_id"]) and not session.scalars(select(auth.Membership).where(
                     auth.Membership.space_id == x["space_id"], auth.Membership.user_id == x["user_id"])).first():
                 session.add(auth.Membership(space_id=x["space_id"], user_id=x["user_id"], access=x["access"]))
         for g in self.data.get("groups") or []:
@@ -193,7 +197,7 @@ class DocsBackup(Source):
                 if session.get(auth.User, uid):
                     session.add(auth.GroupMember(group_id=g["id"], user_id=uid))
             for a in g.get("spaces") or []:
-                if session.get(auth.Space, a["space_id"]):
+                if person_space(a["space_id"]):
                     session.add(auth.GroupAccess(group_id=g["id"], space_id=a["space_id"], access=a["access"]))
         session.commit()
 

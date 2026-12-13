@@ -74,7 +74,7 @@ def space_people(session, space_id: str | None, write: bool) -> list[str]:
     if write:
         return auth.writers(session, space_id)
     sp = session.get(auth.Space, space_id) if space_id else None
-    if sp is None:
+    if sp is None or sp.kind == "app":  # no person has rights on an app's space (apps.py)
         return []
     ids = {sp.owner_id} if sp.owner_id else set()
     ids |= set(session.scalars(select(auth.Membership.user_id).where(auth.Membership.space_id == sp.id)))
