@@ -96,12 +96,17 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
 
 ## 4. Finding and reading
 
-- `document_list`: `q` with `mode` `hybrid` (default: words and meaning), `words` (exact words, prefix match, all
-  words must occur) or `meaning` (needs an embedding service; without one, hybrid is words only). Filters:
+- `document_list`: `q` with `mode` `hybrid` (default: words and meaning), `words` or `meaning` (needs an embedding
+  service; without one, hybrid is words only). Words: every word must occur, the **last word also as a prefix**
+  (`rech` finds "Rechnung", but `rech kunde` needs the whole word "rech"), `"words in quotes"` in this order; case,
+  accents and punctuation do not matter (`2025` finds "RE-2025-001" and "12.03.2025"). Title, text, note,
+  correspondent, tags and own-field values are searched, best hits first; each hit has a plain `snippet`. Filters:
   `status` (`inbox`/`filed`), `tag`, `tags` (all of them), `correspondent`, `doc_type` / `doc_types` (codes),
   `space_id`, `year` (`2025`, or `current`/`last` = the country's tax year), `since_days`, `todo`, `asn` (also
   `q: "ASN 123"`), `has_asn`, `place`, `trash`; `sort` `new` | `due` | `date` | `asn`; `limit` ≤ 500, `offset`.
-  Prefer filters over words for correspondents and tags. With `q`, at most 500 hits are ranked.
+  Prefer filters over words for correspondents and tags. With `q`, at most 500 hits are ranked – only among the
+  documents the person may read and the filters allow – and `total` is then at most 500: narrow the search instead
+  of paging through more.
 - `document_get`: text, `fields`, `suggestions`, files, tags (with `source`: user, ai, rule, erp, mail). Read the
   text before answering about a document; the summary alone is not enough.
 - `document_page_image`: one page as PNG when the text layer is poor. `document_links`: a letter and its replies.

@@ -30,6 +30,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [Compose profiles](#compose-profiles)
 - [Code layout](#code-layout)
 - [Development and tests](#development-and-tests)
+- [Performance](#performance) – load test with 50,000 and 200,000 documents
 - [Versions, images and releases](#versions-images-and-releases)
 - [Screenshots](#screenshots)
 - [Part of 2K Werkbank](#part-of-2k-werkbank)
@@ -1081,7 +1082,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `masterdata.py` | tags, correspondents, document types and their matching |
 | `documents.py` | document commands: list, search, show, change, file, tag, trash, move |
 | `views.py` | saved views, tasks, ZIP export, system overview |
-| `search.py` | full text (SQLite FTS5, PostgreSQL tsvector) |
+| `search.py` | full text: SQLite FTS5, PostgreSQL maintained tsvector with GIN index and unaccent; one query syntax, snippets |
 | `semantic.py` | semantic search with embeddings |
 | `questions.py` | questions with an answer and cited sources |
 | `ai.py` | the AI jobs and their services (Settings › AI over the environment) |
@@ -1145,6 +1146,8 @@ NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 3
 NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, preview, run, undo, phone, workflow, agent proposal (AI_TOKEN)
 NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fixed screen, buttons, speed (CPU 4×, slow 4G), tags, 44 px
 NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened once, a letter's date
+NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
+cd ../backend && .venv/bin/python scripts/bench_large.py --url sqlite:////tmp/bench.sqlite3 --docs 50000   # load test (README › Performance)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
 ```
@@ -1171,6 +1174,9 @@ texts sent to a person (reminders, notes) use their own language (`notify.TEXTS`
 0.1.0; new tables and new nullable columns are added on start, everything else is a numbered step appended to
 `MIGRATIONS` (runs once, in order, in one transaction) with a test on SQLite and PostgreSQL. Step 2 (2026-12-12)
 exports the rows of the removed contract and account tables to `removed-contracts-accounts-<date>.json` and drops them.
+Step 3 indexes the ERP link, step 4 sets up the full text on PostgreSQL (tsvector column, GIN index, `unaccent`;
+the entries are written afterwards in chunks of 500 in the background) and SQLite's FTS key table, step 5 adds the
+indexes of the load test (see [Performance](#performance)).
 
 **Languages:** one JSON file per language in `frontend/src/locales/`, help as Markdown in
 `frontend/src/help/<language>/` – a new language is a new file (Help › Languages).
@@ -1183,6 +1189,44 @@ allowed list; the image build and the publish workflow run both. After a depende
 installs; the publish workflow only warns. Desktop crates: `python3 scripts/desktop_licenses.py`.
 
 Decisions and ideas: [`docs/decisions.md`](docs/decisions.md), [`docs/ideas.md`](docs/ideas.md).
+
+## Performance
+
+Measured with `backend/scripts/bench_large.py` (synthetic documents with letter-sized texts, 60 tags, 1,500
+correspondents, four spaces, 3 % trash, 5 % ERP documents; reads through the HTTP API in-process, 15 runs after a
+warm-up; 4 vCPU, PostgreSQL 19 on the same machine, driver pg8000 over TLS). 200,000 documents, milliseconds, p50 / p95,
+before → after (paperless comparison #1 and #2, 2026-12-13):
+
+| Read | PostgreSQL before | PostgreSQL after | SQLite before | SQLite after |
+|---|---|---|---|---|
+| List, default (60 newest) | 320 / 326 | 30 / 35 | 827 / 843 | 35 / 39 |
+| List, page 50 · tag · correspondent | 322 · 228 · 280 | 38 · 74 · 30 | 1,267 · 1,723 · 513 | 56 · 57 · 20 |
+| List, sorted by date · due date · trash | 312 · 314 · 198 | 31 · 33 · 23 | 559 · 636 · 511 | 36 · 36 · 13 |
+| Stack (500) | 758 / 800 | 106 / 243 | 531 / 553 | 40 / 45 |
+| Search, common word · two words | 638 · 477 | 96 · 95 | 117 · 115 | 320 · 323 |
+| Search, rare word | 20,409 | 20 | 13 | 12 |
+| Search, phrase · prefix · word plus tag | 385 · 1,114 · 407 | 73 · 199 · 101 | 241 · 71 · 82 | 365 · 217 · 288 |
+| Search as a person with two of four spaces (rare word) | 18,862 | 26 | 12 | 11 |
+| Views with counts · info · tasks | 1,395 · 567 · 743 | 283 · 84 · 186 | 5,975 · 2,245 · 1,442 | 136 · 68 · 90 |
+| Tags · correspondents (with counts) | 165 · 119 | 101 · 60 | 695 · 273 | 408 · 476 |
+| Document history · change a title (index update) | 166 · 61 | 19 · 30 | 563 · 389 | 8 · 13 |
+| Batch preview (5,000) | 118 | 24 | 313 | 28 |
+| Learned page (cold; 1,500 correspondents) | – | 5,616 | – (350,648 with 50,000) | 3,328 |
+| Objects (an object with 3,600 documents) | 1,629 | 655 | 1,456 | 421 |
+| Start-up | 2,483 | 1,481 | 1,928 | 1,148 |
+
+On PostgreSQL every list and search stays under 300 ms (p95) at 200,000 documents. The SQLite "before" search was quick
+because it ranked the 500 best hits of all spaces and filtered the person's afterwards (and could miss their own); it
+now ranks among what the list may show and pays for it with a common word (about 0.3 s at 200,000 – SQLite is meant for
+small installations). Not reached: the Learned page (it reads the texts of the 2,000 newest documents per space; it no
+longer grows with the collection), facet counts on SQLite (they count every document) and an object with thousands of
+documents. Schema steps 4 and 5 took 5.5 s on PostgreSQL and 12.5 s on SQLite; the PostgreSQL full-text entries of
+200,000 documents were then written in the background in 411 s (until then those documents are not found).
+
+What made the difference: the indexes of schema step 5 (most hold every column a count needs: SQLite keeps the text
+inside the row, so reading rows was the slow part), the GIN index and ranking among the newest 2,000 hits on
+PostgreSQL, a list page that loads no texts and its tags in one query, filters that start from the tag, few matches
+fetched by id first, and the suggestion pool reading its sample in three queries instead of one per correspondent.
 
 ## Versions, images and releases
 

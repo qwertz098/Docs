@@ -98,7 +98,7 @@ try {
     // inside the app (router navigation), as a person clicks: search, then the document
     await page.fill('form.search input', `back-${run}`)
     await page.press('form.search input', 'Enter')
-    await page.locator(`a[href="/documents/${up.added[0].id}"]`).first().click()
+    await page.locator(`a[href^="/documents/${up.added[0].id}"]`).first().click()
     const title = page.locator('input.field').first()
     await title.waitFor()
     await title.fill(`changed ${run}`)

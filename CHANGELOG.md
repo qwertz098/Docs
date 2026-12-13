@@ -74,6 +74,25 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   semantic search, questions with cited sources; paging; ZIP export of all hits with a list; large in-app viewer; drag
   out to the desktop. The document page shows its space and moves it to another one the person may write in; readers
   get a locked page; new documents go to the space chosen under "Store new documents in".
+- **Full text done right on PostgreSQL** (paperless comparison #1): a maintained `tsvector` column with a GIN index
+  (schema step 4; existing documents are indexed afterwards in chunks of 500 in the background), configuration
+  `docs_search` = `simple` plus `unaccent` when the extension can be created (else Docs removes the accents itself),
+  ranking with `ts_rank_cd`, `ts_headline` snippets. SQLite and PostgreSQL search the same body (title, text, note,
+  correspondent, tags, own fields) by the same rules: every word, the last one also as a prefix, `"phrases"` in
+  order, accents, case and punctuation ignored (`2025` finds "RE-2025-001"), the title counts more (bm25 /
+  ts_rank_cd). Hits are ranked only among the documents the list shows, so the best hits of other spaces no longer
+  push a person's own out of the 500; snippets are plain text and made only for the page. SQLite's FTS rows get a key
+  table: changing a document no longer reads the whole FTS table. PostgreSQL now also searches the trash.
+- **Search hits marked** in titles and snippets of the list and in the text of a document opened from a search
+  (count, "Next hit", ✕), as text nodes only.
+- **Large collections** (paperless comparison #2): a load test (`backend/scripts/bench_large.py`, 50,000 and 200,000
+  documents, SQLite and PostgreSQL) and what it asked for: indexes for lists, trash, stack, dates, tags,
+  correspondents, types, files and history (schema step 5); tag, correspondent and type filters that start from the
+  tag; a list page loads no texts and its tags' sources in one query; the suggestion pool (and with it the Learned
+  page and every intake) reads tags, correspondents and types of its sample in three queries instead of one per entry;
+  lists with few matches fetch them by id first; a document's history checks rights per entry. With 200,000 documents
+  on PostgreSQL every list and search answers under 300 ms (p95; a rare word took 21 s before). Timings in the README
+  (Performance).
 - **Payment reminders and credit notes** (owner, 2026-12-12: „Belegaeten ok“): built-in types `reminder` and
   `credit_note`, named in all seven languages; added at the start of an existing installation unless a person made
   such a type already (by code, or by a name such as "Mahnung", "Gutschrift", "Avoir"), which is then kept as it is
