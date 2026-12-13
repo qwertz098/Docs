@@ -130,6 +130,7 @@ services:
       DOCS_OCR: ${DOCS_OCR:-auto}
       DOCS_OCR_URL: ${DOCS_OCR_URL:-}
       DOCS_OCR_LANGUAGES: ${DOCS_OCR_LANGUAGES:-}
+      DOCS_OCR_THREADS: ${DOCS_OCR_THREADS:-1}
       DOCS_MAX_UPLOAD_MB: ${DOCS_MAX_UPLOAD_MB:-100}
     volumes: ["tessdata:/tessdata:ro"]
     networks: [sandbox]

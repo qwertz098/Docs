@@ -290,10 +290,23 @@ def _tess_args(langs: list[str]) -> list[str]:
     return ["-l", "+".join(use), "--tessdata-dir", str(best)]
 
 
+def tess_env() -> dict[str, str]:
+    """The environment of a Tesseract run: OpenMP threads limited to DOCS_OCR_THREADS (default 1; 0 or "auto" leaves
+    Tesseract's own default). Tesseract's threads spin while they wait for each other: on a small server under load a
+    page took minutes instead of seconds (measured 2026-12-13 on 4 cores at load 7–10: one thread 5–6 s a page, the
+    default more than 300 s). Pages are read one after another anyway; several documents run in parallel."""
+    import os
+    env = dict(os.environ)
+    want = os.environ.get("DOCS_OCR_THREADS", "1").strip().lower()
+    if want not in ("0", "auto", ""):
+        env["OMP_THREAD_LIMIT"] = want if want.isdigit() else "1"
+    return env
+
+
 def recognize_tesseract(image: bytes, langs: list[str] | None = None) -> str:
     try:
         out = subprocess.run(["tesseract", "stdin", "stdout", *_tess_args(langs or languages())], input=image,
-                             capture_output=True, timeout=300, check=False)
+                             capture_output=True, timeout=300, check=False, env=tess_env())
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise OcrError(f"Tesseract failed: {exc}")
     if out.returncode != 0:
@@ -316,7 +329,7 @@ def orientation(image: bytes) -> tuple[int, float] | None:
     folder = installed().get("osd")
     args = ["tesseract", "stdin", "stdout", "--psm", "0"] + (["--tessdata-dir", str(folder)] if folder else [])
     try:
-        out = subprocess.run(args, input=image, capture_output=True, timeout=120, check=False)
+        out = subprocess.run(args, input=image, capture_output=True, timeout=120, check=False, env=tess_env())
     except (OSError, subprocess.TimeoutExpired):
         return None
     text = out.stdout.decode("utf-8", errors="replace")

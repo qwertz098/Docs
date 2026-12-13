@@ -174,3 +174,13 @@ def test_a_new_version_starts_rotation_and_duplicates_afresh(client):
         from app import models as m
         assert not (s.get(m.Document, a["id"]).page_state or {}).get("rotation")
 
+
+def test_tesseract_runs_with_one_thread_unless_told_otherwise(monkeypatch):
+    from app import reading
+    monkeypatch.delenv("DOCS_OCR_THREADS", raising=False)
+    assert reading.tess_env()["OMP_THREAD_LIMIT"] == "1"
+    monkeypatch.setenv("DOCS_OCR_THREADS", "3")
+    assert reading.tess_env()["OMP_THREAD_LIMIT"] == "3"
+    monkeypatch.setenv("DOCS_OCR_THREADS", "0")
+    monkeypatch.delenv("OMP_THREAD_LIMIT", raising=False)
+    assert "OMP_THREAD_LIMIT" not in reading.tess_env()
