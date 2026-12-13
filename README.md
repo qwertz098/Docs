@@ -1386,6 +1386,13 @@ longer grows with the collection), facet counts on SQLite (they count every docu
 documents. Schema steps 5 and 6 took 5.5 s on PostgreSQL and 12.5 s on SQLite; the PostgreSQL full-text entries of
 200,000 documents were then written in the background in 411 s (until then those documents are not found).
 
+With the custom fields, number ranges, duplicate and incomplete-scan hints of the other branches merged in (50,000
+documents, p50 ms, SQLite / PostgreSQL): list filtered by possible duplicates 55 / 178, incomplete scans 52 / 98, a
+custom field = value 12 / 23, an amount in a custom field > 500 EUR 40 / 72, sorted by a custom field 180 / 121, a
+date and amount range 47 / 58, tags any + none 35 / 57; the search for a custom field value 8 / 19. The default list
+costs 2 / 9 ms more than without them (custom field values and ASN labels of a page: one query each), the stack of
+500 9 / 97 ms (each summary carries rotation, ASN label and custom fields).
+
 What made the difference: the indexes of schema step 6 (most hold every column a count needs: SQLite keeps the text
 inside the row, so reading rows was the slow part), the GIN index and ranking among the newest 2,000 hits on
 PostgreSQL, a list page that loads no texts and its tags in one query, filters that start from the tag, few matches
