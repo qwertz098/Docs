@@ -427,7 +427,7 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
     "doc_type": "invoice|null", "correspondent": "HDI|null", "doc_date": "YYYY-MM-DD|null",
     "amount": 486.2, "currency": "EUR", "due_date": "YYYY-MM-DD|null", "asn": 17,
     "fields": {"iban": "...", "invoice_number": "..."}, "note": "text|null",
-    "text": "extracted or recognised text|null", "text_source": "textlayer|ocr|ai_ocr|mixed|external|none",
+    "text": "extracted or recognised text|null", "text_source": "textlayer|ocr|ai_ocr|mixed|docx|office|mail|text|external|none",
     "source": "upload|capture|mail|import|api", "created_by": "login", "created_at": "ISO 8601", "deleted_at": "ISO 8601|null",
     "tags": [{"name": "Auto", "group": "Bereich", "kind": "label", "source": "user|ai|rule|erp|mail"}],
     "files": [{"id": "uuid", "role": "main|source", "version": 1, "filename": "original name", "content_type": "application/pdf",
@@ -454,8 +454,11 @@ Meaning:
   on letters of the shared inbox (`count` > 0: assignments, < 0: sent back, "not this one"). The cost categories of
   objects are learned from the confirmed costs (`data/object_cost.json`), like tags. `inbox` holds the mail-in domain, own addresses (confirmed and pending) and
   allowed senders per person. Users carry `email`; no password, session, token, intake code or secret mail-in address.
-- **Text** is for search only; `text_source` tells whether it is exact (`textlayer`) or recognised (`ocr`, `ai_ocr`).
-- Not in `docs.json`: keys and derived files (thumbnails, search index, embeddings); passwords only as the hashes in
+- **Text** is for search only; `text_source` tells whether it is exact (`textlayer`; `docx`, `office`, `mail`, `text`
+  read from the file itself) or recognised (`ocr`, `ai_ocr`). A mail's headers are in `fields` (`mail_from`, `mail_to`,
+  `mail_cc`, `mail_date`, `mail_subject`, `mail_attachments`); `fields._locked` marks a PDF that needs a password.
+- Not in `docs.json`: keys and derived files (thumbnails, search index, embeddings, the unlocked copy of a PDF with a
+  password – enter the password again after a restore); passwords only as the hashes in
   `users` and `data/app_user.json`.
   The SQLite copy in `database/` is the complete database: password hashes, intake codes and encrypted secrets
   (decryptable only with the installation's secret key, which no set contains). Protect the set like the server.
