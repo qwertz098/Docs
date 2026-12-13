@@ -193,6 +193,7 @@ const CARRY_LABEL: Record<string, string> = { doc_type: 'type', correspondent: '
 function carryLabel(key: string, value?: string | null): string {
   if (key.startsWith('tag:')) return `${t('tags')}: ${key.slice(4)}`
   if (key.startsWith('field:')) return tMaybe(`field_${key.slice(6)}`) ?? key.slice(6)
+  if (key.startsWith('custom:')) return key.slice(7)
   if (key.startsWith('reminder:')) return `${t('reminders')}: ${value ?? ''}`
   if (key.startsWith('link:')) return t('incLink')
   const k = CARRY_LABEL[key]

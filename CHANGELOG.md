@@ -169,7 +169,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   spaces, and documents made from each other's pages are never marked. Both documents say "Incomplete scan – every
   page is also in ‘…’, there also page 3" (stack, document page, seven languages); filter "Incomplete scans"
   (`incomplete` in `document.list`); `document.incomplete_accept` carries over tags, type, correspondent, dates,
-  amount, own fields, ASN, place, retention, note, reminders and reply links where the complete one has nothing (a
+  amount, own and custom fields, the ASN with its range, place, retention, note, reminders and reply links where the complete one has nothing (a
   choice where both differ, 409 `conflicts` otherwise), trashes the incomplete one, and `undo` takes it back; agents:
   one proposal per pair; `document.not_incomplete` dismisses (with undo). Fingerprints rebuilt from the text, not
   backed up; a background job fills older documents. Measured with 50,000 documents (README).

@@ -122,7 +122,7 @@ way); blank backs of duplex scans do not count; the order of the pages does not 
 scan of another of the same owner and space when every one of its pages matches its own page there, the other has
 more pages but at most twice as many, and dates and amounts do not contradict; documents made from each other's pages
 (split, merge, separator sheets) never are. **Trash the incomplete one…** shows what is carried over to the complete
-document – tags, type, correspondent, dates, amount, own fields, ASN, place, retention (only later), note, reminders,
+document – tags, type, correspondent, dates, amount, own and custom fields, the ASN with its number range, place, retention (only later), note, reminders,
 reply links – where it has nothing yet; where both have different values the person chooses (never overwritten
 silently); then the incomplete one goes to the trash, and **Undo** brings it back and takes back what was carried over
 (what was changed since stays). **Not incomplete** dismisses the hint (with Undo); **Filters › Status › Incomplete

@@ -46,3 +46,37 @@ def test_custom_field_values_are_searched(client):
     assert client.delete(f"{API}/fields/{nr['id']}").status_code == 200
     assert _hits(client, "KV-999") == [] and _hits(client, "WF-4242") == []
     assert _hits(client, "431.50") == [a["id"]]
+
+
+def test_incomplete_scan_carries_custom_fields_and_the_asn_with_its_range(client):
+    from test_incomplete import BUNDLE, bundle_pdf, get, rescan
+    from test_incomplete import upload as up
+    _field(client, "Vertragsnummer", "text")
+    _field(client, "Beitrag", "money", currency="EUR")
+    rng = client.post(f"{API}/paper/ranges", json={"name": "Wohnung", "prefix": "W", "separator": "-"})
+    assert rng.status_code == 200, rng.text
+    full = up(client, "komplett.pdf", bundle_pdf(BUNDLE))
+    part = up(client, "teil.pdf", rescan([1, 2, 4, 5]))
+    pid, fid = part["id"], full["id"]
+    assert client.post(f"{API}/documents/{pid}/asn", json={"asn": 7, "range_id": rng.json()["id"]}).status_code == 200
+    client.post(f"{API}/documents/{pid}/fields", json={"values": {"Vertragsnummer": "MV-2001", "Beitrag": {"amount": 12.5, "currency": "EUR"}}})
+    client.post(f"{API}/documents/{fid}/fields", json={"values": {"Beitrag": {"amount": 14, "currency": "EUR"}}})
+    pre = client.post(f"{API}/documents/{pid}/incomplete-accept", json={"other_id": fid, "dry_run": True}).json()
+    carry = {x["key"]: x["value"] for x in pre["carry"]}
+    assert carry["custom:Vertragsnummer"] == "MV-2001" and carry["asn"] == "W-00007"
+    assert pre["conflicts"] == [{"key": "custom:Beitrag", "incomplete": "12.50 EUR", "complete": "14.00 EUR"}]
+    done = client.post(f"{API}/documents/{pid}/incomplete-accept", json={"other_id": fid, "choose": {"custom:Beitrag": "incomplete"}}).json()
+    assert done["status"] == "done", done
+    b = done["document"]
+    assert (b["asn"], b["asn_label"], b["asn_range_id"]) == (7, "W-00007", rng.json()["id"])
+    assert {c["name"]: c["value"] for c in b["custom_fields"]} == {"Vertragsnummer": "MV-2001", "Beitrag": {"amount": 12.5, "currency": "EUR"}}
+    assert get(client, pid)["asn"] is None
+    assert _hits(client, "MV-2001") == [fid]  # the complete one's full text has the value now
+    # changed since on the complete one: stays; the rest goes back, the ASN with its range to the incomplete one
+    client.post(f"{API}/documents/{fid}/fields", json={"values": {"Vertragsnummer": "MV-2001-geprueft"}})
+    back = client.post(f"{API}/documents/{pid}/incomplete-accept", json={"other_id": fid, "undo": True}).json()
+    assert back["status"] == "undone"
+    assert {c["name"]: c["value"] for c in back["document"]["custom_fields"]} == {"Vertragsnummer": "MV-2001-geprueft",
+                                                                                   "Beitrag": {"amount": 14.0, "currency": "EUR"}}
+    a = get(client, pid)
+    assert (a["asn"], a["asn_label"]) == (7, "W-00007") and back["document"]["asn"] is None

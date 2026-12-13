@@ -581,7 +581,8 @@ _VALUES = ("doc_type", "correspondent", "doc_date", "amount", "due_date", "paper
 
 class CarryItem(s.BaseModel):
     key: str = s.Field(description="tag:<name> | doc_type | correspondent | doc_date | amount | due_date | paper_location | "
-                                   "destroy_after | asn | field:<name> | note | reminder:<id> | link:<kind>:<document id>")
+                                   "destroy_after | asn (with its number range) | field:<name> | custom:<custom field name> | note | "
+                                   "reminder:<id> | link:<kind>:<document id>")
     value: str | None = s.Field(None, description="What the complete document gets (as text)")
 
 
@@ -633,7 +634,28 @@ def _value(d: m.Document, key: str):
         return d.correspondent.name if d.correspondent else None
     if key == "amount":
         return None if d.amount is None else f"{float(d.amount):.2f}" + (f" {d.currency}" if d.currency else "")
+    if key == "asn":  # the number with its range (F-00012 and ASN 00012 differ)
+        from sqlalchemy.orm import object_session
+        from .paper import label_of
+        session = object_session(d)
+        return label_of(session, d) if session is not None else _text(d.asn)
     return _text(getattr(d, key))
+
+
+def _customs(session, d: m.Document) -> dict[str, tuple]:
+    """The custom field values (fields.py) of a document in its space: {field name: (field, value row)}."""
+    from .fields import FieldDef, FieldValue
+    rows = session.execute(select(FieldDef, FieldValue).join(FieldValue, FieldValue.field_id == FieldDef.id)
+                           .where(FieldValue.document_id == d.id, FieldDef.space_id == d.space_id)).all()
+    return {f.name: (f, v) for f, v in rows}
+
+
+def _custom_text(f, v) -> str | None:
+    from .fields import plain
+    out = plain(f, v)
+    if isinstance(out, dict):  # money
+        return f"{out['amount']:.2f} {out['currency']}"
+    return None if out is None else _text(out)
 
 
 def _same(a, b) -> bool:
@@ -666,6 +688,16 @@ def plan(session, a: m.Document, b: m.Document) -> tuple[list[CarryItem], list[C
             items.append(CarryItem(key=f"field:{k}", value=_text(v)))
         elif not _same(v, bv):
             conflicts.append(CarryConflict(key=f"field:{k}", incomplete=_text(v), complete=_text(bv)))
+    theirs = _customs(session, b) if a.space_id == b.space_id else {}
+    for name, (f, v) in (_customs(session, a) if a.space_id == b.space_id else {}).items():  # typed custom fields of the space
+        av = _custom_text(f, v)
+        if av is None:
+            continue
+        bv = _custom_text(*theirs[name]) if name in theirs else None
+        if bv is None:
+            items.append(CarryItem(key=f"custom:{name}", value=av))
+        elif av != bv:
+            conflicts.append(CarryConflict(key=f"custom:{name}", incomplete=av, complete=bv))
     if (a.note or "").strip() and (a.note or "").strip() not in (b.note or ""):
         items.append(CarryItem(key="note", value=a.note))
     for r in session.scalars(select(Reminder).where(Reminder.document_id == a.id, Reminder.sent_at.is_(None))):
@@ -692,6 +724,8 @@ def _set_value(session, d: m.Document, key: str, src: m.Document | None, raw) ->
 
 def _raw(d: m.Document, key: str):
     """A value as stored for the undo."""
+    if key == "asn":
+        return {"asn": d.asn, "range": d.asn_range_id}
     if key in ("doc_type", "correspondent"):
         return getattr(d, f"{key}_id")
     if key == "amount":
@@ -716,11 +750,11 @@ def _apply(ctx: Context, a: m.Document, b: m.Document, items: list[CarryItem], c
                 done.append({"key": key, "tag_id": t.id})
         elif key in _VALUES:
             before = _raw(b, key)
-            if key == "asn":
-                taken = a.asn
-                a.asn = None
+            if key == "asn":  # the number moves with its range; never two documents with the same number in a range
+                taken = (a.asn, a.asn_range_id)
+                a.asn, a.asn_range_id = None, None
                 ctx.session.flush()
-                b.asn = taken
+                b.asn, b.asn_range_id = taken
             else:
                 _set_value(ctx.session, b, key, a, None)
             ctx.session.flush()
@@ -730,6 +764,20 @@ def _apply(ctx: Context, a: m.Document, b: m.Document, items: list[CarryItem], c
             before = (b.fields or {}).get(k)
             b.fields = {**(b.fields or {}), k: (a.fields or {}).get(k)}
             done.append({"key": key, "before": before, "after": b.fields[k]})
+        elif key.startswith("custom:"):
+            from .fields import FieldValue, snapshot_of
+            mine = _customs(ctx.session, a).get(key[7:])
+            if mine is None:
+                continue
+            f, v = mine
+            vrow = ctx.session.get(FieldValue, (b.id, f.id))
+            before_c = snapshot_of(vrow) if vrow is not None else None
+            if vrow is None:
+                vrow = FieldValue(document_id=b.id, field_id=f.id)
+                ctx.session.add(vrow)
+            vrow.v_text, vrow.v_num, vrow.v_date, vrow.v_bool, vrow.currency = v.v_text, v.v_num, v.v_date, v.v_bool, v.currency
+            ctx.session.flush()
+            done.append({"key": key, "field_id": f.id, "before": before_c, "after": snapshot_of(vrow)})
         elif key == "note":
             before = b.note
             b.note = f"{(b.note or '').rstrip()}\n\n{(a.note or '').strip()}" if (b.note or "").strip() else a.note
@@ -772,13 +820,29 @@ def _take_back(ctx: Context, a: m.Document, b: m.Document, carried: list[dict]) 
         elif key in _VALUES:
             if _raw(b, key) != c["after"]:
                 continue  # changed since: stays
-            if key == "asn":
-                b.asn = c["before"]
+            if key == "asn":  # carried before number ranges: plain numbers of the default range
+                before = c["before"] if isinstance(c["before"], dict) else {"asn": c["before"], "range": b.asn_range_id}
+                after = c["after"] if isinstance(c["after"], dict) else {"asn": c["after"], "range": b.asn_range_id}
+                b.asn, b.asn_range_id = before["asn"], before["range"] if before["asn"] is not None else None
                 ctx.session.flush()
-                if ctx.session.scalar(select(m.Document.id).where(m.Document.asn == c["after"])) is None:
-                    a.asn = c["after"]
+                if after["asn"] is not None and ctx.session.scalar(select(m.Document.id).where(
+                        m.Document.asn == after["asn"], m.Document.asn_range_id == after["range"])) is None:
+                    a.asn, a.asn_range_id = after["asn"], after["range"]
             else:
                 _set_value(ctx.session, b, key, None, c["before"])
+            back.append(key)
+        elif key.startswith("custom:"):
+            from datetime import date as _date
+            from .fields import FieldValue, snapshot_of
+            crow = ctx.session.get(FieldValue, (b.id, c.get("field_id")))
+            if crow is None or snapshot_of(crow) != c["after"]:
+                continue  # changed since: stays
+            old = c.get("before")
+            if old is None:
+                ctx.session.delete(crow)
+            else:
+                crow.v_text, crow.v_num, crow.v_date, crow.v_bool, crow.currency = (old.get("t"), Decimal(old["n"]) if old.get("n") is not None else None,
+                                                                               _date.fromisoformat(old["d"]) if old.get("d") else None, old.get("b"), old.get("c"))
             back.append(key)
         elif key.startswith("field:"):
             k = key[6:]

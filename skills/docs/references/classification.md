@@ -152,7 +152,7 @@ notes.
   the incomplete ones. Such a pair is not also listed under `duplicates`. Check the pages named, then
   `document_incomplete_accept` (`id` = the incomplete one, `other_id`; `dry_run: true` first: `carry` and
   `conflicts`) – for an agent a proposal a person confirms; it carries over tags, type, correspondent, dates, amount,
-  own fields, ASN, place, retention, note, reminders and reply links where the complete one has none, asks via
+  own and custom fields, the ASN with its range, place, retention, note, reminders and reply links where the complete one has none, asks via
   `choose` (`incomplete` | `complete`) where both differ, then trashes the incomplete one. `undo: true` takes it back.
   Not the same bundle: `document_not_incomplete`.
 
