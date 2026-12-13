@@ -229,7 +229,7 @@ export function DocumentsPage() {
         {error ? <ErrorBox error={error} onRetry={() => load().catch(setError)} /> : null}
         {!res && !error && <p className="muted loading" role="status">{t('loading')}</p>}
         {res && res.items.length === 0 && <p className="muted">{t('empty')}</p>}
-        <div className={`grid ${picked ? 'selecting' : ''}`}>{res?.items.map(d => <DocTile key={d.id} d={d} selected={isSelected(sel, d.id)} onSelect={trash ? undefined : range => setSel(x => toggle(x, order, d.id, range))} />)}</div>
+        <div className={`grid ${picked ? 'selecting' : ''}`}>{res?.items.map(d => <DocTile key={d.id} d={d} q={view ? String(view.query.q ?? '') : q} selected={isSelected(sel, d.id)} onSelect={trash ? undefined : range => setSel(x => toggle(x, order, d.id, range))} />)}</div>
         {res && res.items.length < res.total && (
           <div className="row" style={{ justifyContent: 'center' }}>
             <span className="small muted">{t('shownOf', res.items.length, res.total)}</span>

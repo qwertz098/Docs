@@ -3,6 +3,7 @@
 [Documents](/documents) affiche d’abord vos **vues** sous forme de tuiles : d’origine *À faire, Impayés, Classés récemment, Impôts cette année, Contrats et assurances, Relevés de compte, Originaux papier, Corbeille* – plus les vôtres.
 
 - **Recherche** en haut : mots, sens ou les deux. Si la saisie ressemble à une question, l’IA répond au-dessus des résultats, avec les sources [1], [2].
+- **Mots :** chaque mot doit figurer, le dernier aussi comme début de mot (*fact* trouve *facture*), les « mots entre guillemets » exactement dans cet ordre ; majuscules et accents n’importent pas. Les meilleurs résultats viennent en premier et sont surlignés dans les titres et les extraits. Un document ouvert depuis les résultats les montre surlignés dans son texte : **Résultat suivant** passe au suivant, ✕ retire le surlignage.
 - **Filtres** à gauche (téléphone : le bouton « Filtres ») : statut, groupes d’étiquettes, correspondants, types, boîtes. Plusieurs filtres se combinent.
 - **Enregistrer comme vue** transforme la recherche et les filtres en une nouvelle tuile. Les tuiles peuvent être réordonnées et masquées (« Modifier les vues »).
 - **Exporter en ZIP** télécharge les originaux de tous les résultats de la recherche, des filtres ou de la vue en cours dans un ZIP avec une liste (CSV). Au-delà de 5 000 documents (`DOCS_EXPORT_MAX`), le fichier contient les premiers et Docs le signale.

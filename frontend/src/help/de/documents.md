@@ -3,6 +3,7 @@
 [Dokumente](/documents) zeigt zuerst deine **Ansichten** als Kacheln: ab Werk *Zu erledigen, Unbezahlt, Zuletzt abgelegt, Steuer dieses Jahr, Verträge und Versicherungen, Kontoauszüge, Papier-Originale, Papierkorb* – dazu eigene.
 
 - **Suche** oben: Wörter, Bedeutung oder beides. Klingt die Eingabe wie eine Frage, antwortet die KI über den Treffern mit Quellen [1], [2].
+- **Wörter:** Jedes Wort muss vorkommen, das letzte auch als Wortanfang (*rech* findet *Rechnung*), „Wörter in Anführungszeichen“ genau in dieser Reihenfolge; Groß- und Kleinschreibung und Akzente sind egal. Die besten Treffer stehen oben, und die Treffer sind in Titeln und Ausschnitten markiert. Ein Dokument, das du aus den Treffern öffnest, zeigt sie markiert in seinem Text: **Nächster Treffer** springt weiter, ✕ entfernt die Markierungen.
 - **Filter** links (Telefon: Knopf „Filter“): Status, Schlagwort-Gruppen, Kommunikationspartner, Arten, Kartons. Mehrere Filter kombinieren sich.
 - **Als Ansicht speichern** macht aus Suche und Filtern eine neue Kachel. Kacheln lassen sich ordnen und ausblenden („Ansichten bearbeiten“).
 - **Als ZIP ausgeben** lädt die Originale aller Treffer der aktuellen Suche, Filter oder Ansicht als ZIP mit einer Liste (CSV). Über 5.000 Dokumenten (`DOCS_EXPORT_MAX`) enthält die Datei die ersten, und Docs sagt es.

@@ -3,18 +3,20 @@ import { originalUrl, thumbUrl, type DocSummary } from '../api'
 import { dragOut, fmtDate, tagLabel } from '../lib/docs'
 import { fmtAmount } from '../lib/format'
 import { t } from '../i18n'
+import { Marked } from './Marked'
 
 /** A document in a grid: preview, title, partner, date, amount, tags; with `onSelect` a tick box for batch editing
- * (Shift extends the selection from the last tick, also with the keyboard: Shift+Space). */
-export function DocTile({ d, selected, onSelect }: { d: DocSummary; selected?: boolean; onSelect?: (range: boolean) => void }) {
+ * (Shift extends the selection from the last tick, also with the keyboard: Shift+Space). `q`: the search – its hits
+ * are marked in title and snippet, and the document opens with them marked in its text. */
+export function DocTile({ d, selected, onSelect, q }: { d: DocSummary; selected?: boolean; onSelect?: (range: boolean) => void; q?: string }) {
   const tile = (
-    <Link to={`/documents/${d.id}`} className={`tile ${selected ? 'selected' : ''}`} onDragStart={e => dragOut(e, originalUrl(d.id), `${d.title}.pdf`)}>
+    <Link to={`/documents/${d.id}${q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`} className={`tile ${selected ? 'selected' : ''}`} onDragStart={e => dragOut(e, originalUrl(d.id), `${d.title}.pdf`)}>
       <div className="thumb"><img src={thumbUrl(d.id)} alt="" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} /></div>
       <div className="meta">
-        <div className="t" title={d.title}>{d.title}</div>
+        <div className="t" title={d.title}><Marked text={d.title} q={q} /></div>
         <div className="small muted">{[d.correspondent, fmtDate(d.doc_date), fmtAmount(d.amount, d.currency)].filter(Boolean).join(' · ') || fmtDate(d.created_at)}</div>
         <div className="dots">{d.tags.map(x => <span key={x.id} className="chip mini" style={{ ['--c' as string]: x.color }}><i className="dot" />{tagLabel(x)}</span>)}</div>
-        {d.snippet && <div className="snippet">{d.snippet}</div>}
+        {d.snippet && <div className="snippet"><Marked text={d.snippet} q={q} /></div>}
       </div>
     </Link>
   )

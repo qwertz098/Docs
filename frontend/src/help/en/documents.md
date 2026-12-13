@@ -3,6 +3,7 @@
 [Documents](/documents) first shows your **views** as tiles: out of the box *To do, Unpaid, Recently filed, Tax this year, Contracts and insurance, Bank statements, Paper originals, Trash* – plus your own.
 
 - **Search** at the top: words, meaning or both. If the input sounds like a question, the AI answers above the hits with sources [1], [2].
+- **Words:** every word must occur; the last one also as the beginning of a word (*rech* finds *Rechnung*), "words in quotes" in exactly this order; capitals and accents do not matter. The best hits come first, and the hits are marked in titles and snippets. A document opened from the hits shows them marked in its text: **Next hit** steps through them, ✕ removes the marks.
 - **Filters** on the left (phone: the "Filters" button): status, tag groups, correspondents, types, boxes. Several filters combine.
 - **Save as view** turns search and filters into a new tile. Tiles can be ordered and hidden ("Edit views").
 - **Export ZIP** downloads the originals of every hit of the current search, filters or view as a ZIP with a list (CSV). Above 5,000 documents (`DOCS_EXPORT_MAX`) the file holds the first ones and Docs says so.
