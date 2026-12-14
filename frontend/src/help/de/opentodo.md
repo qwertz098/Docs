@@ -26,3 +26,7 @@ Wenn Sie [OpenTodo](https://open-todo.app/) nutzen (eine selbst betriebene Aufga
 - Erledigt oder gelöscht kommt per **Webhook** zurück. Docs richtet ihn in OpenTodo ein, wenn es kann; ins Heimnetz sendet OpenTodo nur, wenn sein Besitzer es erlaubt (*Ziele im privaten Netz erlauben*). Sonst zeigen die Einstellungen die Adresse zum Eintragen in OpenTodo und nehmen sein Geheimnis an. Ohne Webhook wird der Stand geholt, wenn ein Dokument geöffnet wird.
 - Bei einem **Ende-zu-Ende-verschlüsselten** OpenTodo-Konto gehen Anlegen und der Stand, aber Docs kann Titel nicht lesen und nicht suchen: Fügen Sie stattdessen den Link der Aufgabe ein.
 - Agenten (MCP) arbeiten mit Ihren Rechten: Sie dürfen anlegen und verknüpfen, verbinden oder trennen können nur Sie.
+
+## Für Administratoren: OpenTodo neben Docs
+
+Mit dem Compose-Profil `opentodo` läuft das offizielle OpenTodo-Image als eigener Container neben Docs (README › OpenTodo › In the Compose file). Setzen Sie `DOCS_OPENTODO_URL=http://opentodo:8080` und `DOCS_OPENTODO_PUBLIC_URL` (die Adresse, die Menschen öffnen, über Caddy mit `DOCS_TODO_SITE=on` oder ein eigener Port im Heimnetz): Die Adresse unter Einstellungen › OpenTodo ist dann fest, jede Person trägt nur ihren Token ein, und der Webhook zurück zu Docs wird von selbst eingerichtet. Das erste Konto braucht den Einrichtungscode aus `docker compose logs opentodo`. Sicherungen nehmen die Daten von OpenTodo mit; zurückgespielt werden sie mit `opentodo restore`, während OpenTodo gestoppt ist (`opentodo/README.txt` in der Sicherung).

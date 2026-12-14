@@ -1,5 +1,6 @@
 # Settings and secrets
 .env
+opentodo.env
 secrets/
 
 # Local data (SQLite, file folder, backups)

@@ -1680,6 +1680,7 @@
   "otDoneTag": "Erledigt in OpenTodo: Schlagwort „zu erledigen“ wird „erledigt“",
   "otDocsUrl": "Adresse von Docs (Links zu Dokumenten, Webhook)",
   "otDocsUrlFixed": "Vom Administrator festgelegt (DOCS_PUBLIC_URL).",
+  "otAddressFixed": "Das OpenTodo dieser Installation, vom Administrator festgelegt: nur Ihren API-Token eintragen.",
   "otConnect": "Verbinden",
   "otCheck": "Verbindung prüfen",
   "otCheckOk": "Verbunden als {0} · OpenTodo {1}",

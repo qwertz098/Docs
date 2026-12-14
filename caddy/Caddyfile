@@ -1,7 +1,7 @@
 # Caddy in front of Docs (Compose profile "caddy"). Nothing to edit here: the sites are switched on and filled in from
-# .env (DOCS_LAN_SITE, DOCS_PUBLIC_SITE, DOCS_INTAKE_SITE, DOCS_FORWARD_AUTH and the host names), see compose.yaml and
-# Help › "Reachable from outside". Public sites get certificates from Let's Encrypt by themselves; the home-network
-# site uses Caddy's own certificate authority (tls internal).
+# .env (DOCS_LAN_SITE, DOCS_PUBLIC_SITE, DOCS_INTAKE_SITE, DOCS_TODO_SITE, DOCS_FORWARD_AUTH and the host names), see
+# compose.yaml and Help › "Reachable from outside". Public sites get certificates from Let's Encrypt by themselves;
+# the home-network site uses Caddy's own certificate authority (tls internal).
 
 {
 	# The container cannot (and need not) add its own root certificate to a system store; devices get it by hand.
@@ -56,5 +56,7 @@ import sites/lan-{$DOCS_LAN_SITE:on}.caddy
 import sites/public-{$DOCS_PUBLIC_SITE:off}.caddy
 # The intake port on the internet: on | off (default)
 import sites/intake-{$DOCS_INTAKE_SITE:off}.caddy
+# OpenTodo (profile opentodo) on its own subdomain: on | off (default)
+import sites/todo-{$DOCS_TODO_SITE:off}.caddy
 # The sign-in portal, when it runs in this stack: authelia | off (default; Authentik runs in its own stack)
 import sites/auth-{$DOCS_FORWARD_AUTH:off}.caddy

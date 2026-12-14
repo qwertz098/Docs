@@ -223,8 +223,10 @@ packages listed above it holds:
   never part of the image.
 - Not in the image: the optional services of compose.yaml run from their own images, pulled from their publishers and
   never shipped with Docs – PostgreSQL, Caddy (Apache-2.0), Nginx Proxy Manager (MIT), Authelia (Apache-2.0), llama.cpp
-  (MIT), ClamAV (GPL-2.0) and Gotenberg (MIT; profile "render", with Chromium and LibreOffice as separate programs
-  inside its image, reached by Docs only over HTTP in an internal network).
+  (MIT), ClamAV (GPL-2.0), Gotenberg (MIT; profile "render", with Chromium and LibreOffice as separate programs
+  inside its image, reached by Docs only over HTTP in an internal network) and OpenTodo (AGPL-3.0; profile
+  "opentodo", ghcr.io/opentodoapp/opentodo, its publisher's image unchanged, reached by Docs only over its HTTP API;
+  source: https://github.com/OpenTodoApp/OpenTodo).
 
 The Apache-2.0 and MIT texts are in section 5 (under the Python and web packages that use them).
 """
