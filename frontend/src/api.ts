@@ -3,7 +3,10 @@ import { http, send } from './lib/http'
 
 export { ApiError, NetworkError } from './lib/http'
 
-export type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group?: string | null; match?: string | null; matching?: string; source?: string | null; count?: number | null }
+/** parent_id: the tag above (a filter on it also finds this tag's documents); count: documents carrying the tag itself,
+ *  count_tree: with the tags below it (each document once); path: "Parent › Child" (tag.list). */
+export type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group?: string | null; match?: string | null; matching?: string; source?: string | null; count?: number | null
+  parent_id?: string | null; count_tree?: number | null; path?: string | null }
 export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean; m365?: M365 | null; separator_sheets?: boolean }
 export type M365 = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; drive_id?: string | null; item_id?: string | null; signin_pending: boolean; writes: boolean }
 export type M365Browse = { drives: { id: string; name: string; kind: string; owner?: string | null }[]; drive_id?: string | null; item_id?: string | null; path?: string | null; parent_id?: string | null; folders: { id: string; name: string; children?: number | null }[] }

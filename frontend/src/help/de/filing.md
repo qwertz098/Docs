@@ -3,6 +3,7 @@
 Ordnung entsteht nur über Kennzeichnungen. Ein Dokument steht unter **jedem** seiner Schlagworte.
 
 - **Schlagworte** mit Gruppen (z. B. *Bereich*: Haus, Auto, Versicherung) und **Status** (zu erledigen, erledigt, wichtig, unbezahlt, bezahlt, Steuer).
+- **Schlagwort-Baum:** Ein Schlagwort kann unter einem anderen stehen (*Übergeordnet* in [Einstellungen › Ablage](/settings/filing), höchstens fünf Ebenen; Status-Schlagworte bleiben oben). Ein Filter auf ein Schlagwort findet auch die Dokumente der untergeordneten – *Haus* findet auch *Haus › Strom*; unter *Weitere Filter* nimmt *Nur die gewählten Schlagworte* das Schlagwort allein. Einstellungen › Ablage und die Filterspalte zeigen die Schlagworte als Baum (▸/▾ öffnet und schließt einen Zweig, in diesem Browser gemerkt); die Zahlen zählen die untergeordneten mit (jedes Dokument einmal). Wer ein Schlagwort löscht, rückt die untergeordneten eine Ebene nach oben.
 - **Kommunikationspartner** (HDI, Sparkasse …) und **Dokumentarten** (Rechnung, Mahnung, Gutschrift, Vertrag …). Eine Mahnung oder Gutschrift erkennt Docs an ihrer Überschrift („Mahnung“, „2. Mahnung“, „Zahlungserinnerung“, „Gutschrift“).
 - Jede Kennzeichnung hat eine **Zuordnungsregel**: gelernt (automatisch), Wörter, exakt oder regulärer Ausdruck. Daraus kommen die Vorschläge.
 - **Am Dokument:** × neben einem Schlagwort entfernt es (mit Rückgängig in der Meldung), das Feld *Schlagwort…* (auf dem Stapel **+ Schlagwort**) fügt eines hinzu; der Name eines Schlagworts tut beim Antippen nichts.

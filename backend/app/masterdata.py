@@ -79,6 +79,97 @@ def _tag(t: m.Tag, source: str | None = None) -> s.TagOut:
                     matching=t.matching or "auto", source=source)
 
 
+# --- tag hierarchy (owner 2026-12-14: „… der Tag-Hierarchie“) ------------------------------------------------------
+# A label may sit under another label (Tag.parent_id). A filter on a tag also finds the documents of every tag below it.
+# The tree is read whole from the small tag table and walked in Python: the same on SQLite and PostgreSQL, safe against
+# a cycle that came in from outside (a restore, an import), and the list's filter stays "tag_id IN (…)" on the index.
+
+MAX_TAG_DEPTH = 5  # levels, a tag at the top is level 1
+
+
+@dataclass
+class TagTree:
+    parent: dict[str, str | None]  # tag id → parent id
+    children: dict[str, list[str]]
+    by_name: dict[str, list[str]]  # lower-case name → tag ids (names are unique only under one parent)
+    names: dict[str, str]
+
+    def below(self, roots) -> set[str]:
+        """These tags and every tag under them (cycle-safe)."""
+        seen: set[str] = set()
+        stack = list(roots)
+        while stack:
+            x = stack.pop()
+            if x in seen:
+                continue
+            seen.add(x)
+            stack.extend(self.children.get(x, ()))
+        return seen
+
+    def ancestors(self, tag_id: str) -> list[str]:
+        """Parent, grandparent … up to the top (a cycle stops the walk)."""
+        out: list[str] = []
+        x = self.parent.get(tag_id)
+        while x and x not in out and x != tag_id:
+            out.append(x)
+            x = self.parent.get(x)
+        return out
+
+    def ids(self, names, exact: bool = False) -> set[str]:
+        """The tags of these names (any letter case) and, unless `exact`, every tag under them."""
+        hit = [i for n in names for i in self.by_name.get((n or "").strip().lower(), [])]
+        return set(hit) if exact else self.below(hit)
+
+    def height(self, tag_id: str) -> int:
+        """Levels of the subtree under and with this tag (a tag without children: 1)."""
+        best, stack, seen = 1, [(tag_id, 1)], set()
+        while stack:
+            x, level = stack.pop()
+            if x in seen:
+                continue
+            seen.add(x)
+            best = max(best, level)
+            stack.extend((c, level + 1) for c in self.children.get(x, ()))
+        return best
+
+    def path(self, tag_id: str) -> str:
+        return " › ".join(self.names.get(x, "") for x in [*reversed(self.ancestors(tag_id)), tag_id])
+
+
+def tag_tree(session) -> TagTree:
+    tree = TagTree({}, {}, {}, {})
+    for tag_id, parent_id, name in session.execute(select(m.Tag.id, m.Tag.parent_id, m.Tag.name)):
+        tree.parent[tag_id] = parent_id
+        tree.names[tag_id] = name
+        tree.by_name.setdefault(name.lower(), []).append(tag_id)
+        if parent_id:
+            tree.children.setdefault(parent_id, []).append(tag_id)
+    return tree
+
+
+def _check_parent(session, t: m.Tag, parent_id: str | None, name: str | None = None) -> None:
+    """A label under another label: not under itself or a tag below it, at most MAX_TAG_DEPTH levels, no second tag of
+    the same name under one parent. Status tags stay at the top (tasks and workflows use them)."""
+    name = name if name is not None else t.name
+    if parent_id:
+        parent = session.get(m.Tag, parent_id)
+        if parent is None:
+            raise CommandError("Parent tag not found.", 404, code="tag_parent_not_found")
+        if t.id is not None and parent_id == t.id:
+            raise CommandError("A tag cannot be its own parent.", 400, code="tag_parent_self")
+        if t.kind == "status" or parent.kind == "status":
+            raise CommandError("Status tags stay at the top level and hold no tags below them.", 400, code="tag_parent_status")
+        tree = tag_tree(session)
+        if t.id is not None and parent_id in tree.below([t.id]):
+            raise CommandError("A tag cannot go under a tag below it (that would be a circle).", 400, code="tag_cycle")
+        depth = 1 + len(tree.ancestors(parent_id)) + (tree.height(t.id) if t.id in tree.parent else 1)
+        if depth > MAX_TAG_DEPTH:
+            raise CommandError(f"Tags nest at most {MAX_TAG_DEPTH} levels deep.", 400, code="tag_too_deep", max_depth=MAX_TAG_DEPTH)
+    if parent_id and session.scalars(select(m.Tag.id).where(m.Tag.name == name, m.Tag.kind == t.kind, m.Tag.parent_id == parent_id,
+                                                            *([m.Tag.id != t.id] if t.id else []))).first():
+        raise CommandError(f"„{name}“ already exists under this parent.", 409, code="tag_exists")
+
+
 # --- names --------------------------------------------------------------------------------------------
 
 def _correspondent(session, name: str) -> m.Correspondent:
@@ -272,15 +363,26 @@ def _named(x, counts: dict) -> s.NamedOut:
 
 # --- tags -----------------------------------------------------------------------------------------------
 
-@command("tag.list", "All tags (labels and status)", input=s.Empty, output=s.TagList, method="GET", path="/tags")
+@command("tag.list", "All tags (labels and status) with parent, path and document counts (count: carrying the tag itself; "
+         "count_tree: carrying it or a tag below it, each document once)", input=s.Empty, output=s.TagList, method="GET", path="/tags")
 def list_tags(ctx: Context, p: s.Empty) -> s.TagList:
+    live = (m.Document.deleted_at.is_(None), _readable(ctx))
     counts = dict(ctx.session.execute(select(m.DocumentTag.tag_id, func.count()).join(m.Document)
-                                      .where(m.Document.deleted_at.is_(None), _readable(ctx))
-                                      .group_by(m.DocumentTag.tag_id)).all())
+                                      .where(*live).group_by(m.DocumentTag.tag_id)).all())
+    tree = tag_tree(ctx.session)
     items = []
     for t in ctx.session.scalars(select(m.Tag).order_by(m.Tag.kind.desc(), m.Tag.group, m.Tag.name)):
         out = _tag(t)
         out.count = counts.get(t.id, 0)
+        out.path = tree.path(t.id)
+        below = tree.below([t.id])
+        if len(below) == 1:
+            out.count_tree = out.count
+        elif not any(counts.get(i) for i in below - {t.id}):
+            out.count_tree = out.count
+        else:  # one query per tag that has tags below it (documents carrying several of them count once)
+            out.count_tree = ctx.session.scalar(select(func.count(func.distinct(m.DocumentTag.document_id))).join(m.Document)
+                                                .where(m.DocumentTag.tag_id.in_(sorted(below)), *live)) or 0
         items.append(out)
     return s.TagList(items=items)
 
@@ -291,22 +393,33 @@ def create_tag(ctx: Context, p: s.TagIn) -> s.TagOut:
     if p.kind not in ("label", "status"):
         raise CommandError("kind is label or status.")
     _check_matching(p.matching, p.match)
-    t = m.Tag(name=p.name.strip()[:120], kind=p.kind, color=p.color, parent_id=p.parent_id, group=p.group, match=p.match, matching=p.matching)
+    t = m.Tag(name=p.name.strip()[:120], kind=p.kind, color=p.color, group=p.group, match=p.match, matching=p.matching)
+    _check_parent(ctx.session, t, p.parent_id or None)
+    t.parent_id = p.parent_id or None
     ctx.session.add(t)
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "tag_create", None, {"name": t.name})
     return _tag(t)
 
 
-@command("tag.update", "Rename or recolour a tag", input=s.TagUpdateIn, output=s.TagOut, method="PATCH", path="/tags/{id}", kind="write", shared=True)
+@command("tag.update", "Rename or recolour a tag, change its group or matching, or put it under another tag (parent_id; \"\" moves it "
+         "to the top level)", input=s.TagUpdateIn, output=s.TagOut, method="PATCH", path="/tags/{id}", kind="write", shared=True)
 def update_tag(ctx: Context, p: s.TagUpdateIn) -> s.TagOut:
     forget_pool(all_spaces=True)
     t = ctx.session.get(m.Tag, p.id)
     if t is None:
         raise CommandError("Tag not found.", 404)
     _check_matching(p.matching, p.match if p.match is not None else t.match)
-    if p.name:
-        t.name = p.name.strip()[:120]
+    name = p.name.strip()[:120] if p.name and p.name.strip() else t.name
+    parent_id = t.parent_id if p.parent_id is None else (p.parent_id or None)
+    if parent_id != t.parent_id or name != t.name:
+        _check_parent(ctx.session, t, parent_id, name)
+    if parent_id != t.parent_id:
+        before = t.parent_id
+        t.parent_id = parent_id
+        audit(ctx.session, ctx.actor, "tag_parent", None, {"name": name, "from": before, "to": parent_id})
+    if p.name and p.name.strip():
+        t.name = name
     if p.color:
         t.color = p.color
     for k in ("group", "match", "matching"):
@@ -323,9 +436,20 @@ def delete_tag(ctx: Context, p: s.IdIn) -> s.Ok:
         raise CommandError("Tag not found.", 404)
     if t.kind == "status":
         raise CommandError("Status tags stay (tasks and workflows use them).", 409)
+    _lift_children(ctx.session, t, t.parent_id)
     ctx.session.delete(t)
     audit(ctx.session, ctx.actor, "tag_delete", None, {"name": t.name})
     return s.Ok()
+
+
+def _lift_children(session, t: m.Tag, to: str | None) -> None:
+    """The tags right under `t` move to `to` (deleting: its parent, or the top level); one whose name is taken there
+    goes to the top level instead (names are unique only under one parent)."""
+    for child in list(session.scalars(select(m.Tag).where(m.Tag.parent_id == t.id))):
+        clash = to is not None and session.scalars(select(m.Tag.id).where(m.Tag.name == child.name, m.Tag.kind == child.kind,
+                                                                          m.Tag.parent_id == to, m.Tag.id != child.id)).first()
+        child.parent_id = None if clash or to == child.id else to
+    session.flush()
 
 
 @command("tag.merge", "Merge two tags (documents carry the one that stays)", input=s.MergeIn, output=s.TagOut, method="POST",
@@ -344,9 +468,12 @@ def merge_tag(ctx: Context, p: s.MergeIn) -> s.TagOut:
             ctx.session.add(m.DocumentTag(document_id=dt.document_id, tag_id=b.id, source=dt.source))
             moved += 1
         ctx.session.delete(dt)
-    for child in ctx.session.scalars(select(m.Tag).where(m.Tag.parent_id == a.id)):
-        child.parent_id = b.id
-    ctx.session.flush()
+    if a.id in tag_tree(ctx.session).ancestors(b.id):  # the one that stays was below: it takes the other's place first
+        taken = a.parent_id and ctx.session.scalars(select(m.Tag.id).where(m.Tag.name == b.name, m.Tag.kind == b.kind,
+                                                                           m.Tag.parent_id == a.parent_id, m.Tag.id != b.id)).first()
+        b.parent_id = None if taken else a.parent_id
+        ctx.session.flush()
+    _lift_children(ctx.session, a, b.id)
     ctx.session.delete(a)
     audit(ctx.session, ctx.actor, "tag_merge", None, {"from": a.name, "into": b.name, "documents": moved})
     return _tag(b)

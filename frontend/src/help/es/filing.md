@@ -3,6 +3,7 @@
 El orden viene solo de las etiquetas. Un documento se encuentra bajo **cada una** de sus etiquetas.
 
 - **Etiquetas** con grupos (por ejemplo *Ámbito*: casa, coche, seguro) y **estado** (pendiente, hecho, importante, sin pagar, pagado, impuestos).
+- **Árbol de etiquetas:** una etiqueta puede estar bajo otra (*Etiqueta superior* en [Ajustes › Clasificación](/settings/filing), cinco niveles como máximo; las etiquetas de estado se quedan arriba). Un filtro por una etiqueta también encuentra los documentos de sus subetiquetas – *Casa* también encuentra *Casa › Luz*; en *Más filtros*, *Solo las etiquetas elegidas* toma la etiqueta sola. Los ajustes y la columna de filtros muestran las etiquetas como árbol (▸/▾ abre y cierra una rama, se recuerda en este navegador); los números incluyen las subetiquetas (cada documento una vez). Al borrar una etiqueta, sus subetiquetas suben un nivel.
 - **Remitentes** (HDI, Sparkasse…) y **tipos de documento** (factura, recordatorio de pago, nota de crédito, contrato…). Docs reconoce un recordatorio de pago o una nota de crédito por su encabezado («Recordatorio de pago», «Nota de crédito», «Mahnung», «Gutschrift»).
 - Cada etiqueta tiene una **regla de asignación**: aprendida (automática), palabras, frase exacta o expresión regular. De ahí salen las sugerencias.
 - **En un documento:** × junto a una etiqueta la quita (con Deshacer en el mensaje), el campo *Añadir etiqueta…* (en la pila **+ Etiqueta**) añade una; el nombre de una etiqueta no hace nada al tocarlo.

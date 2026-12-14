@@ -27,12 +27,15 @@ class TagOut(BaseModel):
     name: str
     kind: str
     color: str
-    parent_id: str | None = None
+    parent_id: str | None = Field(None, description="The tag this one sits under (a filter on the parent also finds this one's documents)")
     group: str | None = Field(None, description="Tag group, e.g. Bereich (Haus, Auto), ERP (Lieferschein)")
     match: str | None = None
     matching: str = Field("auto", description="none | any | all | exact | regex | auto")
     source: str | None = Field(None, description="On a document: who set it (user, ai, rule, erp, mail)")
-    count: int | None = Field(None, description="In tag.list: documents carrying the tag")
+    count: int | None = Field(None, description="In tag.list: documents carrying the tag itself")
+    count_tree: int | None = Field(None, description="In tag.list: documents carrying the tag or a tag below it (each once) – what a "
+                                                     "filter on the tag finds")
+    path: str | None = Field(None, description="In tag.list: the names from the top, e.g. 'Haus › Strom'")
 
 
 class ViewOut(BaseModel):
@@ -202,10 +205,12 @@ class ListIn(BaseModel):
     q: str | None = Field(None, description="Full text search")
     mode: str = Field("hybrid", description="Search mode: words | meaning | hybrid (words and meaning; meaning needs DOCS_EMBED_URL)")
     status: str | None = Field(None, description="inbox | filed")
-    tag: str | None = Field(None, description="Tag name")
+    tag: str | None = Field(None, description="Tag name (also finds the documents of the tags below it, see tags_exact)")
     tags: list[str] = Field([], max_length=100, description="Several tag names; a document must carry all of them")
     tags_any: list[str] = Field([], max_length=100, description="Tag names; a document must carry at least one of them")
     tags_not: list[str] = Field([], max_length=100, description="Tag names; a document must carry none of them")
+    tags_exact: bool = Field(False, description="Tag filters (tag, tags, tags_any, tags_not) match only the named tags themselves; by "
+                                                "default a tag also stands for every tag below it (Haus finds Haus › Strom)")
     correspondent: str | None = None
     correspondents: list[str] = Field([], max_length=100, description="Several correspondent names; a document may have any of them")
     doc_type: str | None = None
@@ -365,7 +370,7 @@ class TagIn(BaseModel):
     name: str
     kind: str = Field("label", description="label | status")
     color: str = "#5D6878"
-    parent_id: str | None = None
+    parent_id: str | None = Field(None, description="Put the new label under this label (at most 5 levels; status tags stay at the top)")
     group: str | None = None
     match: str | None = None
     matching: str = "auto"
@@ -375,6 +380,9 @@ class TagUpdateIn(BaseModel):
     id: str
     name: str | None = None
     color: str | None = None
+    parent_id: str | None = Field(None, description="Put the tag under this label; \"\" moves it to the top level; left out: stays where "
+                                                    "it is. Not under itself or a tag below it (400 tag_cycle), at most 5 levels "
+                                                    "(tag_too_deep), status tags stay at the top (tag_parent_status)")
     group: str | None = None
     match: str | None = None
     matching: str | None = None

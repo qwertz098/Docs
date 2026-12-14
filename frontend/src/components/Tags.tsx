@@ -6,6 +6,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import type { Tag } from '../api'
 import { groupTags, removeTag, tagLabel } from '../lib/docs'
+import { tagPath } from '../lib/tagtree'
 import { t, tMaybe } from '../i18n'
 
 const SOURCE_MARK: Record<string, string> = { rule: '⚙', rules: '⚙', llm: '✦', ai: '✦', erp: 'ERP', mail: '✉', user: '' }
@@ -55,8 +56,10 @@ export function TagEditor({ tags, pool, onAdd, onRemove, disabled, autoFocus }: 
   const have = new Set(tags.map(x => x.name.toLowerCase()))
   const groups = useMemo(() => groupTags(tags), [tags])
   const needle = q.trim().toLowerCase()
-  const options: Option[] = pool.filter(p => !have.has(p.name.toLowerCase()) && (tagLabel(p).toLowerCase().includes(needle) || p.name.toLowerCase().includes(needle))).slice(0, 8)
-    .map(p => ({ key: p.id, name: p.name, group: p.group, color: p.color, label: tagLabel(p) }))
+  // a tag below another one shows its path ("Haus › Strom"), and typing the parent's name finds it too
+  const paths = useMemo(() => new Map(pool.map(p => [p.id, p.parent_id ? tagPath(p, pool) : tagLabel(p)])), [pool])
+  const options: Option[] = pool.filter(p => !have.has(p.name.toLowerCase()) && ((paths.get(p.id) ?? '').toLowerCase().includes(needle) || p.name.toLowerCase().includes(needle))).slice(0, 8)
+    .map(p => ({ key: p.id, name: p.name, group: p.group, color: p.color, label: paths.get(p.id) ?? tagLabel(p) }))
   if (needle && !pool.some(p => p.name.toLowerCase() === needle)) options.push({ key: '+new', name: q.trim(), label: `+ „${q.trim()}“`, isNew: true })
   const shown = open && options.length > 0
   const add = (name: string, group?: string | null) => {

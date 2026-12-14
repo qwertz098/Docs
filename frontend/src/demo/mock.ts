@@ -1,6 +1,6 @@
 // Demo mode (VITE_DEMO=1): the whole API answered in the browser, with example documents, so the UI runs without a
 // server (published as an Artifact). Nothing leaves the browser; data lives only in this tab.
-type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group: string | null; matching: string; match: string | null }
+type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group: string | null; matching: string; match: string | null; parent_id?: string | null }
 type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const uid = () => crypto.randomUUID()
@@ -30,8 +30,20 @@ const tags: Tag[] = [
   ['todo', 'status', '#A86400'], ['done', 'status', '#2E7D32'], ['important', 'status', '#C62828'], ['unpaid', 'status', '#C62828'], ['paid', 'status', '#1F6FD1'], ['tax', 'status', '#6A1B9A'], ['reply', 'status', '#00838F'],
   ['Auto', 'Bereich', '#2E7D32', 'kfz fahrzeug kennzeichen'], ['Haus', 'Bereich', '#1F6FD1', 'strom miete grundsteuer garage'], ['Versicherung', 'Bereich', '#A86400', 'versicherung police beitrag'],
   ['Bank', 'Bereich', '#6A1B9A', 'kontoauszug girokonto'], ['Gesundheit', 'Bereich', '#C62828', 'arzt rezept krankenkasse'],
-].map(([name, g, color, match]) => ({ id: uid(), name: name!, kind: g === 'status' ? 'status' : 'label', group: g === 'status' ? null : g!, color: color!, matching: match ? 'any' : 'auto', match: match ?? null }))
+  // a small tag tree (invented): Haus › Nebenkosten › Strom, Haus › Garage, Versicherung › Kfz
+  ['Nebenkosten', 'Bereich', '#1F6FD1', null, 'Haus'], ['Strom', 'Bereich', '#1F6FD1', 'abschlag kilowattstunden', 'Nebenkosten'], ['Garage', 'Bereich', '#1F6FD1', null, 'Haus'],
+  ['Kfz', 'Bereich', '#A86400', 'haftpflicht teilkasko', 'Versicherung'],
+].map(([name, g, color, match, parent]) => ({ id: uid(), name: name!, kind: g === 'status' ? 'status' : 'label', group: g === 'status' ? null : g!, color: color!, matching: match ? 'any' : 'auto', match: match ?? null, parent: parent ?? null }))
+  .map((x, _i, all) => { const { parent, ...t } = x; return { ...t, parent_id: parent ? all.find(y => y.name === parent)!.id : null } as Tag })
 const tag = (n: string) => tags.find(t => t.name === n)!
+/** The tag and every tag below it (cycle-safe), as document.list's tag filters take them (tags_exact: the tag alone). */
+const below = (ids: string[], exact: boolean) => {
+  const out = new Set<string>(), todo = [...ids]
+  while (todo.length) { const x = todo.pop()!; if (out.has(x)) continue; out.add(x); if (!exact) todo.push(...tags.filter(t => t.parent_id === x).map(t => t.id)) }
+  return out
+}
+const tagIds = (names: string[], exact: boolean) => below(tags.filter(t => names.some(n => n.toLowerCase() === t.name.toLowerCase())).map(t => t.id), exact)
+const pathOf = (t: Tag): string => { const seen = new Set<string>(); const names = [t.name]; for (let p = tags.find(x => x.id === t.parent_id); p && !seen.has(p.id); p = tags.find(x => x.id === p!.parent_id)) { seen.add(p.id); names.unshift(p.name) } return names.join(' › ') }
 const views: Doc[] = [
   { id: 'v-todo', builtin: 'todo', name: 'To do', query: { todo: true }, position: 0 },
   { id: 'v-unpaid', builtin: 'unpaid', name: 'Unpaid', query: { tag: 'unpaid' }, position: 1 },
@@ -108,10 +120,10 @@ const docs: Doc[] = [
     status: 'inbox', source: 'capture', type: 'statement', sug: { correspondent: { value: 'Sparkasse', source: 'rule', check: 'found', why: { kind: 'correspondent', id: 'c-spk', name: 'Sparkasse', by: 'name' } },
       tags: [{ name: 'Bank', group: 'Bereich', existing: true, source: 'rule', why: { kind: 'tag', id: tag('Bank').id, name: 'Bank', by: 'rule' } },
         { name: 'Haus', group: 'Bereich', existing: true, source: 'llm', why: { kind: 'tag', id: tag('Haus').id, name: 'Haus', by: 'learned', words: ['girokonto', 'miete', 'grundsteuer', 'hannover'] } }] } }),
-  sample('Stromabrechnung 2026', 'Stadtwerke Hannover', 'Jahresabrechnung Strom 2026\nGesamtbetrag 1.044,70 EUR\nzahlbar bis 15.01.2027', { amount: 1044.7, due: '2027-01-15', tags: ['Haus', 'tax', 'unpaid', 'todo'], space: 's-home', date: '2026-12-01' }),
+  sample('Stromabrechnung 2026', 'Stadtwerke Hannover', 'Jahresabrechnung Strom 2026\nGesamtbetrag 1.044,70 EUR\nzahlbar bis 15.01.2027', { amount: 1044.7, due: '2027-01-15', tags: ['Strom', 'tax', 'unpaid', 'todo'], space: 's-home', date: '2026-12-01' }),
   sample('Grundsteuerbescheid 2027', 'Finanzamt Hannover-Nord', 'Grundsteuer Vorauszahlung Q1\nfällig 15.02.2027 – 212,00 EUR', { amount: 212, due: '2027-02-15', tags: ['Haus', 'todo', 'tax'], space: 's-home', type: 'tax', date: '2026-11-20' }),
   sample('TÜV Bericht', 'TÜV Nord', 'Hauptuntersuchung Fahrzeug H-KK 2026 bestanden\nnächste HU 11/2028', { tags: ['Auto'], type: 'other', date: '2026-11-12' }),
-  sample('Mietvertrag Garage', 'Garagen Krause GbR', 'Mietvertrag Garage Musterstraße 4\nMiete 60,00 EUR monatlich\nKündigung drei Monate zum Monatsende', { amount: 60, tags: ['Haus', 'Auto'], type: 'contract', space: 's-home', date: '2025-04-01' }),
+  sample('Mietvertrag Garage', 'Garagen Krause GbR', 'Mietvertrag Garage Musterstraße 4\nMiete 60,00 EUR monatlich\nKündigung drei Monate zum Monatsende', { amount: 60, tags: ['Garage', 'Auto'], type: 'contract', space: 's-home', date: '2025-04-01' }),
   sample('Brief Familie K.', 'Rundfunkbeitrag', 'Beitragsservice\nFamilie K.\nMusterstraße 4\n30159 Hannover\nZahlungserinnerung', { status: 'inbox', space: 's-inbox', type: 'letter', source: 'import',
     sug: { _recipient: { space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2, sure: false, candidates: [{ space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2 }, { space_id: 's-me', name: 'Kristian', kind: 'person', score: 1 }] } } }),
   sample('Rechnung Schrauben M6', 'Würth', 'Rechnung RE-77821\nSchrauben M6 x 30, 500 Stück\nGesamtbetrag 89,40 EUR', { amount: 89.4, tags: ['paid'], space: 's-firm', date: '2026-12-05', src: 'erp' }),
@@ -403,7 +415,8 @@ function list(q: URLSearchParams) {
   if (q.get('doc_type')) out = out.filter(d => d.doc_type === q.get('doc_type'))
   if (q.getAll('correspondents').length) out = out.filter(d => q.getAll('correspondents').includes(d.correspondent))
   if (q.getAll('doc_types').length) out = out.filter(d => q.getAll('doc_types').includes(d.doc_type))
-  const tagged = (d: Doc, names: string[]) => d.tags.some((t: Tag) => names.some(n => n.toLowerCase() === t.name.toLowerCase()))
+  const exact = q.get('tags_exact') === 'true'
+  const tagged = (d: Doc, names: string[]) => { const ids = tagIds(names, exact); return d.tags.some((t: Tag) => ids.has(t.id)) }
   if (q.getAll('tags_any').length) out = out.filter(d => tagged(d, q.getAll('tags_any')))
   if (q.getAll('tags_not').length) out = out.filter(d => !tagged(d, q.getAll('tags_not')))
   if (q.get('date_from')) out = out.filter(d => d.doc_date && d.doc_date >= q.get('date_from')!)
@@ -411,7 +424,7 @@ function list(q: URLSearchParams) {
   if (q.get('todo') === 'true') out = out.filter(d => d.tags.some((t: Tag) => t.name === 'todo'))
   if (q.get('incomplete') === 'true') out = out.filter(d => (d.incomplete ?? []).some((x: Doc) => x.role === 'incomplete' && docs.some(o => o.id === x.id && !o.deleted_at)))
   if (q.get('duplicates') === 'true') out = out.filter(d => (d.duplicates ?? []).length > 0)
-  out = out.filter(d => want.every(w => d.tags.some((t: Tag) => t.name.toLowerCase() === w.toLowerCase())))
+  out = out.filter(d => want.every(w => tagged(d, [w])))
   out = out.filter(d => words.every(w => `${d.title} ${d.text} ${d.correspondent} ${d.tags.map((t: Tag) => t.name).join(' ')}`.toLowerCase().includes(w)))
   const offset = Number(q.get('offset') ?? 0), limit = Number(q.get('limit') ?? 200)
   const total = out.length
@@ -960,9 +973,30 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     }
     return json(d)
   }
-  if (path === '/tags' && method === 'GET') return json({ items: tags.map(t => ({ ...t, count: docs.filter(d => visible(d) && !d.deleted_at && d.tags.some((x: Tag) => x.id === t.id)).length })) })
-  if (path === '/tags' && method === 'POST') { const t = { id: uid(), kind: 'label', color: '#5D6878', matching: 'auto', match: null, ...b } as Tag; tags.push(t); return json(t) }
-  if ((m = path.match(/^\/tags\/([^/]+)$/))) { const t = tags.find(x => x.id === m![1])!; Object.assign(t, b); return json(t) }
+  if (path === '/tags' && method === 'GET') {
+    const live = docs.filter(d => visible(d) && !d.deleted_at)
+    return json({ items: tags.map(t => { const ids = below([t.id], false); return { ...t, path: pathOf(t), count: live.filter(d => d.tags.some((x: Tag) => x.id === t.id)).length, count_tree: live.filter(d => d.tags.some((x: Tag) => ids.has(x.id))).length } }) })
+  }
+  if (path === '/tags' && method === 'POST') { const t = { id: uid(), kind: 'label', color: '#5D6878', matching: 'auto', match: null, group: null, ...b, parent_id: b.parent_id || null } as Tag; tags.push(t); return json(t) }
+  if ((m = path.match(/^\/tags\/([^/]+)$/)) && method === 'PATCH') {
+    const t = tags.find(x => x.id === m![1])!
+    if (b.parent_id !== undefined) {
+      const p = b.parent_id || null
+      if (p === t.id) return json({ detail: 'A tag cannot be its own parent.', code: 'tag_parent_self' }, 400)
+      if (p && below([t.id], false).has(p)) return json({ detail: 'A tag cannot go under a tag below it.', code: 'tag_cycle' }, 400)
+      t.parent_id = p
+    }
+    const { parent_id: _p, ...rest } = b
+    Object.assign(t, rest); return json(t)
+  }
+  if ((m = path.match(/^\/tags\/([^/]+)$/)) && method === 'DELETE') {  // the tags below move up to the deleted tag's parent
+    const t = tags.find(x => x.id === m![1])
+    if (!t || t.kind === 'status') return json({ detail: 'Status tags stay.' }, 409)
+    tags.forEach(x => { if (x.parent_id === t.id) x.parent_id = t.parent_id ?? null })
+    tags.splice(tags.indexOf(t), 1)
+    docs.forEach(d => { d.tags = d.tags.filter((x: Tag) => x.id !== t.id) })
+    return json({ ok: true })
+  }
   if (path === '/correspondents' && method === 'GET') return json({ items: [...corrs].sort().map(n => ({ id: n, name: n, matching: 'auto', count: docs.filter(d => d.correspondent === n && !d.deleted_at).length })) })
   if (path === '/correspondents' && method === 'POST') { corrs.add(b.name); return json({ id: b.name, name: b.name, matching: 'auto', count: 0 }) }
   if ((m = path.match(/^\/correspondents\/([^/]+)(\/merge)?$/))) {

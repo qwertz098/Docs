@@ -17,6 +17,7 @@ export function moreChips(params: URLSearchParams, update: (fn: (p: URLSearchPar
   if (params.get('amin') || params.get('amax')) out.push([`${t('amount')}: ${params.get('amin') ?? '…'} – ${params.get('amax') ?? '…'} ${params.get('cur') || 'EUR'}`, drop('amin', 'amax', 'cur')])
   for (const n of params.getAll('not')) out.push([`≠ ${n}`, () => update(p => { const rest = p.getAll('not').filter(x => x !== n); p.delete('not'); rest.forEach(x => p.append('not', x)) })])
   if (params.get('tagmode') === 'any') out.push([t('mfTagsAny'), drop('tagmode')])
+  if (params.get('exact') === '1') out.push([t('mfTagsExact'), drop('exact')])
   conditionsOf(params).forEach((c, i) => out.push([`${c.field} ${t(`mfOp_${c.op}` as Key)}${c.value != null && c.value !== '' ? ` ${String(c.value)}` : ''}`,
     () => update(p => { const rest = p.getAll('ff').filter((_, j) => j !== i); p.delete('ff'); rest.forEach(x => p.append('ff', x)) })]))
   if (params.get('sort')) out.push([`${t('mfSort')}: ${sortLabel(params.get('sort')!)}`, drop('sort')])

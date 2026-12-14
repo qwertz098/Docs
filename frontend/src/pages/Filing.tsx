@@ -9,6 +9,7 @@ import { AsnRanges, FieldSettings } from '../components/FieldSettings'
 import { changed } from '../lib/events'
 import { http } from '../lib/http'
 import { tagLabel } from '../lib/docs'
+import { loadCollapsed, openRows, parentChoices, saveCollapsed, tagPath, tagTree } from '../lib/tagtree'
 import { useBusy, useLoad } from '../lib/hooks'
 import { canEditShared, useMe } from '../lib/session'
 import { afterUndo, useHidden } from '../lib/toast'
@@ -35,26 +36,61 @@ function MergeDelete({ kind, item, label, others, onDone }: { kind: string; item
   )
 }
 
-function TagRow({ tag, onSaved, all, edit }: { tag: Tag; onSaved: () => void; all: Tag[]; edit: boolean }) {
+/** The tag a tag sits under: "–" is the top level. Only labels that are not the tag itself, not below it and leave
+ *  at most five levels (lib/tagtree). */
+function ParentSelect({ tag, all, value, onChange, disabled, label }: { tag: Tag | null; all: Tag[]; value: string; onChange: (id: string) => void; disabled?: boolean; label: string }) {
+  const choices = parentChoices(tag, all)
+  return (
+    <select className="field parent-select" style={{ width: 170 }} value={value} disabled={disabled || (tag?.kind === 'status')} onChange={e => onChange(e.target.value)} aria-label={label} title={t('tagParent')}>
+      <option value="">{t('tagParentNone')}</option>
+      {choices.map(o => <option key={o.id} value={o.id}>{tagPath(o, all)}</option>)}
+      {value && !choices.some(o => o.id === value) && <option value={value}>{all.find(o => o.id === value)?.name ?? value}</option>}
+    </select>
+  )
+}
+
+function TagRow({ tag, onSaved, all, edit, depth, kids, collapsed, onToggle }: { tag: Tag; onSaved: () => void; all: Tag[]; edit: boolean
+  depth: number; kids: number; collapsed: boolean; onToggle: () => void }) {
   const [x, setX] = useState(tag)
   const [busy, run] = useBusy()
   const dirty = JSON.stringify(x) !== JSON.stringify(tag)
   useUnsaved(dirty)
   const label = tagLabel(tag)
+  const total = tag.count_tree ?? tag.count ?? 0
   return (
-    <div className="row list-row">
+    <div className="row list-row tag-row-tree" style={{ paddingInlineStart: depth * 20 }} data-depth={depth}>
+      {kids > 0
+        ? <button type="button" className="btn ghost sm tree-toggle" aria-expanded={!collapsed} aria-label={`${collapsed ? t('tagExpand') : t('tagCollapse')}: ${label}`}
+          title={collapsed ? t('tagExpand') : t('tagCollapse')} onClick={onToggle}><span aria-hidden="true">{collapsed ? '▸' : '▾'}</span></button>
+        : <span className="tree-toggle" aria-hidden="true" />}
       <input type="color" value={x.color} disabled={!edit} onChange={e => setX({ ...x, color: e.target.value })} aria-label={`${t('colour')}: ${label}`} className="swatch" />
       <input className="field" style={{ width: 160 }} value={x.kind === 'status' ? label : x.name} onChange={e => setX({ ...x, name: e.target.value })} aria-label={t('name')} disabled={!edit || x.kind === 'status'} />
+      {x.kind !== 'status' && <ParentSelect tag={tag} all={all} value={x.parent_id ?? ''} disabled={!edit} label={`${t('tagParent')}: ${label}`} onChange={v => setX({ ...x, parent_id: v || null })} />}
       <input className="field" style={{ width: 130 }} value={x.group ?? ''} placeholder={t('group')} disabled={!edit} onChange={e => setX({ ...x, group: e.target.value })} aria-label={`${t('group')}: ${label}`} />
       <select className="field" style={{ width: 170 }} value={x.matching ?? 'auto'} disabled={!edit} onChange={e => setX({ ...x, matching: e.target.value })} aria-label={`${t('matching')}: ${label}`}>
         {MATCHING.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}
       </select>
       <input className="field grow" style={{ minWidth: 140 }} value={x.match ?? ''} placeholder={x.matching === 'regex' ? t('regexExample') : t('wordsExample')} onChange={e => setX({ ...x, match: e.target.value })} aria-label={`${t('matchWords')}: ${label}`} disabled={!edit || x.matching === 'auto' || x.matching === 'none'} />
-      <span className="muted small count-col">{t('count', tag.count ?? 0)}</span>
-      {edit && <button className="btn" disabled={!dirty || busy} onClick={() => run(async () => { await api.updateTag(x.id, { name: x.name, color: x.color, group: x.group ?? '', matching: x.matching, match: x.match ?? '' }); onSaved(); changed('tags') }, t('saved'))}>{t('save')}</button>}
+      <span className="muted small count-col" title={total !== (tag.count ?? 0) ? t('tagCountDirect', tag.count ?? 0) : undefined}>{t('count', total)}</span>
+      {edit && <button className="btn" disabled={!dirty || busy} onClick={() => run(async () => {
+        await api.updateTag(x.id, { name: x.name, color: x.color, group: x.group ?? '', matching: x.matching, match: x.match ?? '', ...(x.parent_id !== tag.parent_id ? { parent_id: x.parent_id ?? '' } : {}) })
+        onSaved(); changed('tags', 'docs')
+      }, t('saved'))}>{t('save')}</button>}
       {edit && tag.kind !== 'status' && <MergeDelete kind="tags" item={tag} label={tag.name} others={all.filter(o => o.id !== tag.id && o.kind !== 'status')} onDone={onSaved} />}
     </div>
   )
+}
+
+/** Settings › Filing › Tags as a tree: the tags below a tag indented under it, branches collapse (remembered on this
+ *  browser); a deleted tag's tags move up at once (the server does the same when the Undo time is over). */
+function TagTreeList({ tags, edit, onSaved, hidden }: { tags: Tag[]; edit: boolean; onSaved: () => void; hidden: Set<string> }) {
+  const [collapsed, setCollapsed] = useState(loadCollapsed)
+  const toggle = (id: string) => setCollapsed(c => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); saveCollapsed(n); return n })
+  const rows = openRows(tagTree(tags, hidden), collapsed)
+  return <>{rows.map(({ tag: x, depth, children }) => (
+    <TagRow key={x.id + x.name + x.group + x.matching + x.match + x.color + x.count + x.count_tree + x.parent_id} tag={x} all={tags} onSaved={onSaved} edit={edit}
+      depth={depth} kids={children} collapsed={collapsed.has(x.id)} onToggle={() => toggle(x.id)} />
+  ))}</>
 }
 
 function NamedRow({ kind, item, all, onSaved, edit }: { kind: Tab; item: Named; all: Named[]; onSaved: () => void; edit: boolean }) {
@@ -195,17 +231,17 @@ export function FilingPage() {
   const me = useMe()
   const edit = canEditShared(me)
   const [tab, setTab] = useState<Tab>('tags')
-  const [nu, setNu] = useState({ name: '', group: '' })
+  const [nu, setNu] = useState({ name: '', group: '', parent: '' })
   const state = useLoad(async () => {
     const [a, b, c] = await Promise.all([api.tags(), api.correspondents(), api.docTypes()])
     return { tags: a.items, corrs: b.items, types: c.items }
   }, [], ['tags'])
   const [busy, run] = useBusy()
-  useEffect(() => setNu({ name: '', group: '' }), [tab])
+  useEffect(() => setNu({ name: '', group: '', parent: '' }), [tab])
   const add = () => nu.name.trim() && run(async () => {
-    if (tab === 'tags') await api.createTag({ name: nu.name.trim(), group: nu.group || null })
+    if (tab === 'tags') await api.createTag({ name: nu.name.trim(), group: nu.group || null, parent_id: nu.parent || null })
     else await api.createNamed(tab, { name: nu.name.trim() })
-    setNu({ name: '', group: '' }); state.reload(); changed('tags')
+    setNu({ name: '', group: '', parent: '' }); state.reload(); changed('tags')
   })
   const d = state.data
   const tabs: [Tab, Key, number][] = [['tags', 'tags', d?.tags.length ?? 0], ['correspondents', 'correspondents', d?.corrs.length ?? 0], ['doc-types', 'docTypes', d?.types.length ?? 0], ['fields', 'cfTitle', 0], ['paper', 'paper', 0]]
@@ -224,6 +260,7 @@ export function FilingPage() {
             <input className="field" style={{ width: 260 }} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })}
               placeholder={tab === 'tags' ? t('addTag') : tab === 'correspondents' ? t('newCorrespondent') : t('newDocType')} aria-label={t('name')} />
             {tab === 'tags' && <input className="field" style={{ width: 160 }} value={nu.group} placeholder={t('group')} onChange={e => setNu({ ...nu, group: e.target.value })} aria-label={t('group')} />}
+            {tab === 'tags' && d && <ParentSelect tag={null} all={d.tags} value={nu.parent} label={t('tagParent')} onChange={v => setNu({ ...nu, parent: v })} />}
             <button className="btn" disabled={busy || !nu.name.trim()}>{t('create')}</button>
           </form>
         )}
@@ -231,8 +268,9 @@ export function FilingPage() {
           const list = tab === 'correspondents' ? data.corrs : data.types
           return (
             <div className="card col list-card">
+              {tab === 'tags' && <p className="small muted tag-tree-hint">{t('tagTreeHint')}</p>}
               {tab === 'tags'
-                ? data.tags.filter(x => !hidden.has(x.id)).map(x => <TagRow key={x.id + x.name + x.group + x.matching + x.match + x.color + x.count} tag={x} all={data.tags} onSaved={state.reload} edit={edit} />)
+                ? <TagTreeList tags={data.tags} edit={edit} onSaved={state.reload} hidden={hidden} />
                 : list.filter(x => !hidden.has(x.id)).map(x => <NamedRow key={x.id + x.name + x.matching + x.match + x.count} kind={tab} item={x} all={list} onSaved={state.reload} edit={edit} />)}
               {(tab === 'tags' ? data.tags : list).length === 0 && <p className="muted">{t('empty')}</p>}
             </div>

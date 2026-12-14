@@ -107,6 +107,10 @@ class Source:
     def summary(self) -> dict:
         raise NotImplementedError
 
+    def tag_parents(self) -> list[tuple[TagRec, TagRec]]:
+        """(tag, the tag it sits under) of the source's tag tree, after the records were read; none by default."""
+        return []
+
 
 def _date(v) -> date | None:
     if not v:
@@ -285,6 +289,50 @@ class DocsBackup(Source):
                              "unlocked": (copy["filename"], file_path(self.root, copy), copy.get("derived") or {}, copy["sha256"]) if copy else None})
 
 
+    def tag_parents(self) -> list[tuple[TagRec, TagRec]]:
+        """The labels of docs.json under their parent (sets since the tag hierarchy; a set with `data/` already brought
+        the tag table as it was). A parent nobody's document carries comes back too."""
+        return _parents_of({t["id"]: t for t in self.data.get("tags") or [] if t.get("kind", "label") == "label"},
+                           lambda t: TagRec(t["name"], t.get("color"), t.get("match"), t.get("matching"), t.get("group")), "parent_id")
+
+
+def _parents_of(rows: dict, rec: Callable[[dict], TagRec], *keys: str) -> list[tuple[TagRec, TagRec]]:
+    """(child, parent) of tag rows by id whose parent field (the first of `keys` a row has) names another row."""
+    out = []
+    for row in rows.values():
+        parent = next((row[k] for k in keys if row.get(k) is not None), None)
+        if parent is not None and parent in rows and rows[parent] is not row and row.get("name") and rows[parent].get("name"):
+            out.append((rec(row), rec(rows[parent])))
+    return out
+
+
+def link_tag_parents(session, pairs: list[tuple[TagRec, TagRec]]) -> int:
+    """Put imported labels under their parent as the source had them. Only a label without a parent here is moved (an
+    order made here stays), never into a circle, deeper than masterdata.MAX_TAG_DEPTH or next to a namesake. Missing
+    parents are created. Returns how many were put under a parent."""
+    from .masterdata import MAX_TAG_DEPTH, tag_tree
+    if not pairs:
+        return 0
+    tree = tag_tree(session)
+    done = 0
+    for child_rec, parent_rec in pairs:
+        child, parent = _tag(session, child_rec), _tag(session, parent_rec)
+        tree.parent.setdefault(child.id, child.parent_id)
+        tree.parent.setdefault(parent.id, parent.parent_id)
+        if child.parent_id or child.id == parent.id or "status" in (child.kind, parent.kind) or parent.id in tree.below([child.id]):
+            continue
+        if 1 + len(tree.ancestors(parent.id)) + tree.height(child.id) > MAX_TAG_DEPTH:
+            continue
+        if session.scalars(select(m.Tag.id).where(m.Tag.name == child.name, m.Tag.kind == child.kind, m.Tag.parent_id == parent.id)).first():
+            continue
+        child.parent_id = parent.id
+        tree.parent[child.id] = parent.id
+        tree.children.setdefault(parent.id, []).append(child.id)
+        done += 1
+    session.flush()
+    return done
+
+
 # --- Paperless-ngx export (document_exporter) -----------------------------------------------------------------------
 
 class _Folder:
@@ -347,6 +395,13 @@ class PaperlessExport(Source):
         return {"documents": len([d for d in docs if self.include_trash or not d["fields"].get("deleted_at")]),
                 "trashed": len([d for d in docs if d["fields"].get("deleted_at")]), "tags": len(self._of("documents.tag")),
                 "correspondents": len(self._of("documents.correspondent")), "types": len(self._of("documents.documenttype"))}
+
+    def tag_parents(self) -> list[tuple[TagRec, TagRec]]:
+        """Nested tags of Paperless-ngx (2.19 and later: `parent`, stored by its tree as `tn_parent`); inbox tags are not
+        imported as tags."""
+        rows = {pk: x["fields"] for pk, x in self._of("documents.tag").items() if not x["fields"].get("is_inbox_tag")}
+        return _parents_of(rows, lambda t: TagRec(t["name"], t.get("color"), t.get("match") or None, _matching(t.get("matching_algorithm"))),
+                           "parent", "tn_parent")
 
     def records(self) -> Iterator[Rec]:
         tags, corr, types = self._of("documents.tag"), self._of("documents.correspondent"), self._of("documents.documenttype")
@@ -431,8 +486,14 @@ class PaperlessApi(Source):
                 "correspondents": self._get("correspondents/", page_size=1).get("count", 0),
                 "types": self._get("document_types/", page_size=1).get("count", 0)}
 
+    def tag_parents(self) -> list[tuple[TagRec, TagRec]]:
+        rows = {k: t for k, t in getattr(self, "_tags", {}).items() if not t.get("is_inbox_tag")}
+        return _parents_of(rows, lambda t: TagRec(t["name"], t.get("color"), t.get("match") or None, _matching(t.get("matching_algorithm"))),
+                           "parent")
+
     def records(self) -> Iterator[Rec]:
         tags = {t["id"]: t for t in self._all("tags/")}
+        self._tags = tags  # for tag_parents (nested tags, Paperless-ngx 2.19 and later)
         corr = {c["id"]: c["name"] for c in self._all("correspondents/")}
         types = {t["id"]: t["name"] for t in self._all("document_types/")}
         try:
@@ -758,6 +819,12 @@ def run(session, source: Source, actor: str = "import", space_id: str | None = N
         if progress and progress(res) is False:
             break
     session.commit()
+    try:  # the source's tag tree: after the documents, so the tags are there (a parent without documents is created)
+        link_tag_parents(session, source.tag_parents())
+        session.commit()
+    except Exception as exc:  # noqa: BLE001  the documents are in; only the order of the tags is missing
+        session.rollback()
+        res.errors.append(Msg("tag_tree_failed", "Tag tree: {0}", str(exc)[:280]))
     if keep_ids and hasattr(source, "finish"):
         source.finish(session, new_ids)
         res.errors.extend(getattr(source, "problems", []))  # rows of data/ that could not be restored, named
@@ -819,7 +886,7 @@ class ImportCheckOut(s.BaseModel):
 
 class JobText(s.BaseModel):
     code: str | None = s.Field(None, description="What it says, for a translation: removed_back, removed_there, removed_written, "
-                                                 "audit_kept, row_not_restored, doc_failed, restarted, failed; none: plain text")
+                                                 "audit_kept, row_not_restored, doc_failed, tag_tree_failed, restarted, failed; none: plain text")
     args: list[str] = []
     text: str = s.Field(description="In English")
 

@@ -4,7 +4,7 @@ import { compact, hasFilters, normalQuery, paramsToQuery, queryToParams } from '
 
 // every filter of document.list a view can hold (backend/tests/test_views.py EVERY, in the list form)
 const EVERY = {
-  q: 'Strom', mode: 'words', status: 'filed', tags: ['Haus'], tags_any: ['unpaid', 'todo'], tags_not: ['paid'], correspondents: ['Stadtwerke', 'HUK'],
+  q: 'Strom', mode: 'words', status: 'filed', tags: ['Haus'], tags_any: ['unpaid', 'todo'], tags_not: ['paid'], tags_exact: true, correspondents: ['Stadtwerke', 'HUK'],
   doc_types: ['invoice', 'contract'], space_id: 's1', space_ids: ['s1', 's2'], date_from: '2026-01-01', date_to: '2026-12-31', added_from: '2026-02-01',
   added_to: '2026-11-30', amount_min: 10.5, amount_max: 99, currency: 'CHF', duplicates: true, incomplete: true, has_asn: true,
   field_filters: [{ field: 'Zähler', op: 'contains', value: '42' }, { field: 'Beitrag', op: 'lt', value: 200, currency: 'EUR' }], place: 'Ordner 1',
