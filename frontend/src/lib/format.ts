@@ -7,6 +7,15 @@ function separators(lang: string): { decimal: string; group: string } {
   return { decimal: parts.find(p => p.type === 'decimal')?.value ?? '.', group: parts.find(p => p.type === 'group')?.value ?? ',' }
 }
 
+const SYMBOLS: Record<string, string> = { '€': 'EUR', '$': 'USD', '£': 'GBP', '¥': 'JPY' }
+/** An amount as typed and the currency written before or after it ("120,50 CHF", "€ 12"), if any. */
+export function splitCurrency(v: string): [string, string | null] {
+  const m = /^\s*([A-Za-z]{3}|[€$£¥])?\s*([-−+]?[\d.,\s' ]*\d[\d.,]*)\s*([A-Za-z]{3}|[€$£¥])?\s*$/.exec(v)
+  if (!m || (m[1] && m[3])) return [v, null]
+  const c = m[1] ?? m[3]
+  return [m[2], c ? SYMBOLS[c] ?? c.toUpperCase() : null]
+}
+
 /** The number in a typed amount, or null when the text is empty, or NaN when it is no number. */
 export function parseAmount(input: string, lang = getLang()): number | null {
   let s = input.trim().replace(/[\s  ']/g, '').replace(/[€$£¥]|EUR|CHF|USD/gi, '')

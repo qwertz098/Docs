@@ -91,7 +91,7 @@ says yes).
 | `document_send_mail` | propose | – | Send documents (`ids`, at most 50) by mail to addresses the person gave (`to`, at most 5): the originals, optionally `unlocked` copies and the `text`; a person confirms address and documents. 409 `no_smtp`, 413 `mail_too_large`, 429 `rate_limited`. Never on your own initiative |
 | `document_delete` | propose | – | Move a document to the trash |
 | `document_restore` | write | – | Restore a document from the trash |
-| `document_move` | propose | – | Move a document to another space (needs write access to both; agents: proposal only) |
+| `document_move` | propose | – | Move a document to another space (needs write access to both; agents: proposal only); an unfiled document's suggestions are made anew for the new space |
 | `document_rotate` | write | – | Turn pages for display (the original stays unchanged); take or dismiss the rotation the orientation detection proposes |
 | `document_split` | write | – | Split into new documents of copied pages (not encoded again; at most 100 per call), also at separator sheets; the original stays, linked |
 | `document_merge` | write | – | Merge pages of several documents of one space (at most 100 documents, 500 pages) into a new document; the originals stay, linked; it takes their tags, agreed values and paper place, the latest destroy date and their notes (`dry_run`, `choose`); with `trash_sources` (also their reminders and links) or `undo` a proposal; `undo` with `dry_run` changes nothing |

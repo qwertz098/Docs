@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editAmount, fmtAmount, parseAmount } from './format'
+import { editAmount, fmtAmount, parseAmount, splitCurrency } from './format'
 
 describe('parseAmount', () => {
   it('reads the usual spellings in German and English', () => {
@@ -30,5 +30,17 @@ describe('showing amounts', () => {
     expect(fmtAmount(5, 'chf')).toContain('CHF')
     expect(fmtAmount(null)).toBe('')
     expect(fmtAmount(2, 'NOT-A-CURRENCY')).toBe('2.00 NOT-A-CURRENCY')
+  })
+})
+
+describe('splitCurrency', () => {
+  it('finds a currency before or after the amount', () => {
+    expect(splitCurrency('120,50 CHF')).toEqual(['120,50', 'CHF'])
+    expect(splitCurrency('€ 12')).toEqual(['12', 'EUR'])
+    expect(splitCurrency('usd1,044.70')).toEqual(['1,044.70', 'USD'])
+    expect(splitCurrency('1.044,70')).toEqual(['1.044,70', null])
+    expect(splitCurrency('')).toEqual(['', null])
+    expect(splitCurrency('EUR 12 CHF')).toEqual(['EUR 12 CHF', null])
+    expect(parseAmount(splitCurrency('1 044,70 GBP')[0], 'de')).toBe(1044.7)
   })
 })

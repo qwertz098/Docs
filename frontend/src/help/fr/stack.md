@@ -19,6 +19,8 @@ Sous les suggestions, *Pourquoi ces suggestions ?* indique pour chacune son orig
 
 Un toucher sur une valeur (montant, échéance, type, correspondant …) reprend la suggestion ; un second toucher ou le crayon ✎ l’ouvre pour la modifier. ↵ ou quitter le champ enregistre, Échap annule. Les valeurs modifiées portent « ✎ par vous ». Le nom d’une étiquette ne fait rien au toucher : **×** à côté la retire (avec Annuler), **+ Étiquette** ou le champ *Ajouter une étiquette…* en ajoute une.
 
+**Toujours une tuile :** correspondant, type, date et montant en ont toujours une ; sans suggestion elle est vide et en pointillés (**+ Correspondant**), et un toucher ouvre le champ – correspondant et type proposent ceux qui existent, un nouveau nom est créé. Un montant peut porter sa devise (« 120 CHF »). Au-dessus des tuiles, **Espace** déplace le document vers un autre espace où vous pouvez écrire (affiché seulement s'il y en a plusieurs ; les suggestions sont refaites pour cet espace), et **Objet** lui attribue un objet de son espace – une maison, une voiture – en posant l'étiquette de l'objet (**Aucun objet** la retire). Les deux avec Annuler. Sur un téléphone, tout cela se trouve dans la feuille *Détails*.
+
 ## Grand affichage
 
 Un toucher sur la page affiche le document en grand dans l’application, avec toutes les pages et le zoom ; de là, il s’ouvre aussi dans un nouvel onglet ou se télécharge.

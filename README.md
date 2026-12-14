@@ -1431,6 +1431,7 @@ NODE_PATH=$(npm root -g) node e2e/fields.e2e.mjs  # custom fields, more filters,
 NODE_PATH=$(npm root -g) node e2e/views.e2e.mjs   # saved views: new view tile, rename, change filters, copy a built-in view as a template; phone
 NODE_PATH=$(npm root -g) node e2e/tags.e2e.mjs    # tag tree: parent in Settings › Filing, collapse remembered, a parent's filter finds its sub-tags, delete moves them up; phone
 NODE_PATH=$(npm root -g) node e2e/receipts.e2e.mjs  # receipts by QR code: a link shown and fetched only on the click, an internal one not; a TSE code's values, stored and taken over; phone
+NODE_PATH=$(npm root -g) node e2e/stack-assign.e2e.mjs  # Stack: empty tiles (+ Correspondent), Space moves with Undo, Object sets its tag; phone sheet
 cd ../backend && .venv/bin/python scripts/bench_large.py --url sqlite:////tmp/bench.sqlite3 --docs 50000   # load test (README › Performance)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests

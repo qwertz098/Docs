@@ -88,6 +88,13 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   stand as chips on the card, as many as the measured width holds (ResizeObserver) – one row on a phone, up to two in
   a wider window when the height allows; only the rest goes behind "+N". The values line shows as many values as fit
   (correspondent, date, amount, type, due date …) in the normal font instead of a monospace one, on the wide card too.
+- **Assign on the Stack card** (owner, 2026-12-14: „wie kommunuationspartner / Objekt / Bereich zuweisen in der
+  stapelansicht“; „ok“): correspondent, type, date and amount always have a tile – without a suggestion an empty dashed
+  one ("+ Correspondent") that opens the field with the existing names and types (a new name is created; an amount may
+  carry its currency, "120 CHF"). Above the tiles **Space** (only for people who may write in more than one) moves the
+  document, and the server renews the suggestions of an unfiled document for the new space (`document.move`); **Object**
+  sets the tag of an object of the document's space (house, car …) or takes it off. Both with Undo; on the phone in
+  the Details sheet, the card stays as compact as before. Filing still takes only values found for sure.
 - **Tags, the same everywhere:** a tag's name does nothing when tapped; × (44 px on touch screens) removes it with
   Undo, the field or "+ Tag" adds one; long names end in "…" instead of wrapping out of the chip.
 - **Phone:** content and the batch bar stay clear of the scan button in the bottom bar, messages never cover the

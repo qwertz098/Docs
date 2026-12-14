@@ -19,6 +19,8 @@ Debajo de las sugerencias, *¿Por qué estas sugerencias?* indica para cada una 
 
 Un toque en un valor (importe, vencimiento, tipo, interlocutor …) toma la sugerencia; un segundo toque o el lápiz ✎ lo abre para editar. ↵ o salir del campo guarda, Esc cancela. Los valores cambiados llevan «✎ por ti». El nombre de una etiqueta no hace nada al tocarlo: **×** a su lado la quita (con Deshacer), **+ Etiqueta** o el campo *Añadir etiqueta…* añade una.
 
+**Siempre un recuadro:** remitente, tipo, fecha e importe tienen siempre uno; sin sugerencia está vacío y con borde discontinuo (**+ Remitente**), y un toque abre el campo – remitente y tipo ofrecen los existentes, un nombre nuevo se crea. Un importe puede llevar su moneda («120 CHF»). Encima de los recuadros, **Espacio** mueve el documento a otro espacio en el que puedes escribir (solo se muestra si hay varios; las sugerencias se calculan de nuevo para ese espacio), y **Objeto** le asigna un objeto de su espacio – una casa, un coche – poniendo la etiqueta del objeto (**Sin objeto** la quita). Ambos con Deshacer. En el teléfono, todo esto está en la hoja *Detalles*.
+
 ## Vista grande
 
 Un toque en la página muestra el documento en grande dentro de la app, con todas las páginas y zoom; desde ahí también se abre en una pestaña nueva o se descarga.
