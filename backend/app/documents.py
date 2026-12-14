@@ -200,16 +200,20 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None, gate: 
         q = q.where(m.Document.status == p.status)
     # tag, correspondent and type filters as "id IN (…)": the database starts from the tag (index on
     # document_tag.tag_id) instead of probing every document (load test, README › Performance)
-    if p.tag:
-        q = q.where(m.Document.id.in_(_tagged(func.lower(m.Tag.name) == p.tag.lower())))
+    # A tag stands for itself and every tag below it (tag hierarchy), unless tags_exact: the names become tag ids first
+    # (masterdata.tag_tree, the small tag table walked once), so the database still starts from document_tag.tag_id.
+    if p.tag or p.tags or p.tags_any or p.tags_not:
+        from .masterdata import tag_tree
+        tree = tag_tree(ctx.session)
+        for names in ([[p.tag]] if p.tag else []) + [[n] for n in p.tags]:
+            q = q.where(m.Document.id.in_(_with_tags(tree.ids(names, p.tags_exact))))
+        if p.tags_any:
+            q = q.where(m.Document.id.in_(_with_tags(tree.ids(p.tags_any, p.tags_exact))))
+        gone = tree.ids(p.tags_not, p.tags_exact) if p.tags_not else set()
+        if gone:
+            q = q.where(m.Document.id.not_in(_with_tags(gone)))
     if p.todo:
         q = q.where(m.Document.id.in_(_tagged((m.Tag.name == "todo") & (m.Tag.kind == "status"))))
-    for name in p.tags:
-        q = q.where(m.Document.id.in_(_tagged(func.lower(m.Tag.name) == name.lower())))
-    if p.tags_any:
-        q = q.where(m.Document.id.in_(_tagged(func.lower(m.Tag.name).in_([n.lower() for n in p.tags_any]))))
-    if p.tags_not:
-        q = q.where(m.Document.id.not_in(_tagged(func.lower(m.Tag.name).in_([n.lower() for n in p.tags_not]))))
     if p.correspondent:
         q = q.where(m.Document.correspondent_id.in_(select(m.Correspondent.id).where(func.lower(m.Correspondent.name) == p.correspondent.lower())))
     if p.correspondents:
@@ -277,6 +281,11 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None, gate: 
 
 def _tagged(cond):
     return select(m.DocumentTag.document_id).join(m.Tag, m.Tag.id == m.DocumentTag.tag_id).where(cond)
+
+
+def _with_tags(ids: set[str]):
+    """Documents carrying any of these tags (none: no document)."""
+    return select(m.DocumentTag.document_id).where(m.DocumentTag.tag_id.in_(sorted(ids)))
 
 
 def _asn_query(ctx: Context, p: s.ListIn) -> s.ListIn:

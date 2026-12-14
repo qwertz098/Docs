@@ -7,7 +7,7 @@ import type { FieldCond } from '../api'
 import { conditionsOf } from './filters'
 
 /** URL params that hold a filter (all others – view, edit, new, all, ask – say what the page shows). */
-export const FILTER_PARAMS = ['q', 'mode', 'status', 'trash', 'tag', 'tagmode', 'any', 'not', 'correspondent', 'doc_type', 'place', 'space', 'spaces',
+export const FILTER_PARAMS = ['q', 'mode', 'status', 'trash', 'tag', 'tagmode', 'exact', 'any', 'not', 'correspondent', 'doc_type', 'place', 'space', 'spaces',
   'dups', 'incomplete', 'from', 'to', 'added_from', 'added_to', 'amin', 'amax', 'cur', 'ff', 'sort', 'todo', 'since', 'year', 'paper', 'asn',
   'asn_range', 'owner', 'app', 'ref_kind', 'ref_id'] as const
 
@@ -16,7 +16,7 @@ const TEXT: [string, string][] = [['q', 'q'], ['status', 'status'], ['place', 'p
   ['added_from', 'added_from'], ['added_to', 'added_to'], ['sort', 'sort'], ['year', 'year'], ['asn_range', 'asn_range_id'], ['owner', 'owner_id'],
   ['app', 'owner_app'], ['ref_kind', 'external_ref_kind'], ['ref_id', 'external_ref_id']]
 /** Yes/no filters: URL param (=1) ↔ query key. */
-const FLAG: [string, string][] = [['trash', 'trash'], ['dups', 'duplicates'], ['incomplete', 'incomplete'], ['todo', 'todo'], ['paper', 'has_asn']]
+const FLAG: [string, string][] = [['trash', 'trash'], ['dups', 'duplicates'], ['incomplete', 'incomplete'], ['todo', 'todo'], ['paper', 'has_asn'], ['exact', 'tags_exact']]
 /** Numbers: URL param ↔ query key. */
 const NUM: [string, string][] = [['amin', 'amount_min'], ['amax', 'amount_max'], ['since', 'since_days'], ['asn', 'asn']]
 /** Lists: URL param (repeated) ↔ query key. */

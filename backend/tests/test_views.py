@@ -8,7 +8,7 @@ from test_core import API, upload
 from test_security import _agent_token, _users, login
 
 EVERY = {  # every filter the document list has in its UI and the rest of document.list
-    "q": "Strom", "mode": "words", "status": "filed", "tags": ["Haus"], "tags_any": ["unpaid", "todo"], "tags_not": ["paid"],
+    "q": "Strom", "mode": "words", "status": "filed", "tags": ["Haus"], "tags_any": ["unpaid", "todo"], "tags_not": ["paid"], "tags_exact": True,
     "correspondents": ["Stadtwerke"], "doc_types": ["invoice", "contract"], "space_id": "s1", "space_ids": ["s1", "s2"],
     "date_from": "2026-01-01", "date_to": "2026-12-31", "added_from": "2026-02-01", "added_to": "2026-11-30",
     "amount_min": 10.5, "amount_max": 99.0, "currency": "EUR", "duplicates": True, "incomplete": True, "has_asn": True,

@@ -258,6 +258,19 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   never given twice, also not after a document was deleted (`paper.ranges`, `paper.range_save`,
   `paper.range_delete`, `range_id` in `document.assign_asn` and the label sheet). Labels, boxes, the search
   (`q = "F-00012"`) and labels read from a scan know the range.
+- **Tag tree** (owner, 2026-12-14: „… der Tag-Hierarchie“): a label sits under another one (`parent_id` in
+  `tag.create` and `tag.update`, `""` back to the top; *Parent tag* in Settings › Filing). Refused: under itself
+  (`tag_parent_self`), under a tag below it (`tag_cycle`), more than five levels (`tag_too_deep`), status tags
+  (`tag_parent_status`), a second tag of the name under one parent (409 `tag_exists`). A filter on a tag also finds the
+  documents of the tags below it – list, search, saved views and their counts, batches, workflows over existing
+  documents, MCP; `tags_not` excludes them too; `tags_exact` (*Only the chosen tags*) takes the tag alone. Names become
+  tag ids before the query (cycle-safe, SQLite and PostgreSQL alike), so the filter stays on the `document_tag` index;
+  no migration. `tag.list` adds `count_tree` (with the tags below, each document once) and `path`. Settings › Filing
+  shows a tree (branches collapse, remembered per browser), the filter column indents, chips and the tag field show
+  "Parent › Child". Deleting a tag moves the tags below it up to its parent (top level when the name is taken there);
+  merging moves them to the tag that stays, also when that one was below. `docs.json` carries `parent_id`; restoring a
+  set without `data/` and importing Paperless-ngx (2.19 and later) nested tags put the tags back under their parents.
+  The demo has a small tag tree.
 
 ### Objects, paying and bank files
 

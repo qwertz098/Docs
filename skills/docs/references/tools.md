@@ -52,7 +52,8 @@ says yes).
 | Filter | What |
 |---|---|
 | `q`, `mode` | Full text (`words`), meaning or both; `q` = an ASN label (`ASN 123`, `F-00012`) finds that paper |
-| `tags` / `tags_any` / `tags_not` | Carries all / at least one / none of these tag names |
+| `tags` / `tags_any` / `tags_not` | Carries all / at least one / none of these tag names; a tag stands for itself and every tag below it (`Haus` also finds `Haus › Strom`) |
+| `tags_exact` | `true`: the tag filters take only the named tags themselves, not the tags below them |
 | `correspondents`, `doc_types` | Any of these correspondent names / document type codes (`correspondent`, `doc_type`: one) |
 | `date_from`, `date_to` | Document date in this range (days included) |
 | `added_from`, `added_to` | Added in this range (days included); `since_days`: the last N days |
@@ -112,11 +113,11 @@ undo, one proposal for an agent's batch that deletes or moves, and it teaches Do
 
 | Tool | Kind | Limits | What |
 |---|---|---|---|
-| `tag_list` | read | – | All tags (labels and status) |
-| `tag_create` | write | shared | Create a label or status tag |
-| `tag_update` | write | shared | Rename or recolour a tag |
-| `tag_merge` | propose | shared | Merge two tags (documents carry the one that stays) |
-| `tag_delete` | propose | shared | Delete a tag (documents keep everything else) |
+| `tag_list` | read | – | All tags (labels and status) with `parent_id`, `path` ("Haus › Strom"), `count` (the tag itself) and `count_tree` (with the tags below, each document once) |
+| `tag_create` | write | shared | Create a label or status tag; `parent_id` puts a label under another one |
+| `tag_update` | write | shared | Rename or recolour a tag, change group or matching; `parent_id` puts it under another label (`""`: top level). Refused: under itself (`tag_parent_self`), under a tag below it (`tag_cycle`), more than 5 levels (`tag_too_deep`), status tags (`tag_parent_status`), a second tag of that name under the parent (409 `tag_exists`) |
+| `tag_merge` | propose | shared | Merge two tags (documents carry the one that stays, the tags below move to it) |
+| `tag_delete` | propose | shared | Delete a tag (documents keep everything else); the tags below it move up to its parent |
 | `correspondent_list` | read | – | All correspondents with document counts |
 | `correspondent_create` | write | shared | Create a correspondent (company, authority, person) with optional matching |
 | `correspondent_update` | write | shared | Rename a correspondent or set its matching (words, regex, auto) |

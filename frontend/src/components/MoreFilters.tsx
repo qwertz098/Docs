@@ -1,10 +1,11 @@
 // More filters of the document list (document.list): document date and added date from/to, the (tax) year, amount range in one
-// currency, tags none of which a document carries, any instead of all chosen tags, conditions on custom fields and the
+// currency, tags none of which a document carries, any instead of all chosen tags, only the chosen tags themselves (not
+// the tags below them, lib/tagtree.ts), conditions on custom fields and the
 // order (also by a custom field). They live in the URL like the facets, so a saved view, the export and a batch over
 // "all matches" take exactly the same filter.
 import { useEffect, useState } from 'react'
 import { api, type FieldCond, type FieldDef, type Tag } from '../api'
-import { tagLabel } from '../lib/docs'
+import { tagPath } from '../lib/tagtree'
 import { moreChips, sortLabel, yearLabel } from '../lib/filters'
 import { t, type Key } from '../i18n'
 
@@ -62,8 +63,11 @@ export function MoreFilters({ params, update, tags, open = false }: { params: UR
         <label className="row small" style={{ gap: 6 }}>
           <input type="checkbox" checked={params.get('tagmode') === 'any'} onChange={e => set('tagmode', e.target.checked ? 'any' : '')} />{t('mfTagsAny')}
         </label>
+        {tags.some(x => x.parent_id) && <label className="row small" style={{ gap: 6 }}>
+          <input type="checkbox" checked={params.get('exact') === '1'} onChange={e => set('exact', e.target.checked ? '1' : '')} />{t('mfTagsExact')}
+        </label>}
         <form className="row mf-row" onSubmit={e => { e.preventDefault(); if (not.trim()) { update(p => p.append('not', not.trim())); setNot('') } }}>
-          <datalist id="mf-tags">{tags.map(x => <option key={x.id} value={x.name}>{tagLabel(x)}</option>)}</datalist>
+          <datalist id="mf-tags">{tags.map(x => <option key={x.id} value={x.name}>{tagPath(x, tags)}</option>)}</datalist>
           <label className="f grow">{t('mfTagsNot')}<input className="field" list="mf-tags" value={not} onChange={e => setNot(e.target.value)} /></label>
           <button className="btn sm" disabled={!not.trim()}>+</button>
         </form>

@@ -77,7 +77,8 @@ def collect(session) -> dict:
                "spaces": [{"space_id": a.space_id, "access": a.access}
                           for a in session.scalars(select(auth.GroupAccess).where(auth.GroupAccess.group_id == g.id))]}
               for g in session.scalars(select(auth.Group).order_by(auth.Group.name))]
-    tags = [{"id": t.id, "name": t.name, "kind": t.kind, "group": t.group, "color": t.color, "match": t.match, "matching": t.matching}
+    tags = [{"id": t.id, "name": t.name, "kind": t.kind, "parent_id": t.parent_id, "group": t.group, "color": t.color, "match": t.match,
+             "matching": t.matching}
             for t in session.scalars(select(m.Tag))]
     views = [{"id": v.id, "name": v.name, "query": v.query, "owner_id": v.owner_id} for v in session.scalars(select(m.View))]
     docs = []
@@ -464,8 +465,8 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
   "memberships": [{"space_id": "uuid", "user_id": "uuid", "access": "read|write"}],
   "groups":      [{"id": "uuid", "name": "Buchhaltung", "description": "text|null", "sync": false, "members": ["user uuid"],
                    "spaces": [{"space_id": "uuid", "access": "read|write"}]}],
-  "tags":        [{"id": "uuid", "name": "Auto", "kind": "label|status", "group": "Bereich|null", "color": "#2E7D32",
-                   "match": "kfz fahrzeug|null", "matching": "none|any|all|exact|regex|auto"}],
+  "tags":        [{"id": "uuid", "name": "Auto", "kind": "label|status", "parent_id": "uuid of the tag above|null",
+                   "group": "Bereich|null", "color": "#2E7D32", "match": "kfz fahrzeug|null", "matching": "none|any|all|exact|regex|auto"}],
   "views":       [{"id": "uuid", "name": "Steuer 2026", "query": {"tags": ["tax"], "q": "..."}, "owner_id": "uuid|null"}],
   "learned":     {"settings": {"learned:<space uuid>": {"forgot": {"tag:<uuid>": ["word"]}, "skip": {"tag:<uuid>": ["document uuid"]}, "used": {}, "corrected": {}},
                                "inbox": {"domain": "...", "own": {}, "allowed": {}, "pending": {}, "shared_addresses": []},
@@ -499,7 +500,8 @@ Meaning:
   `groups` get `read` or `write` on spaces like a person, their `members` inherit it (the highest right counts). The
   `inbox` space is the shared inbox of a central scanner (documents not yet assigned to a recipient).
 - **Tags** are the only order (there are no folders). A document carries any number; `status` tags are fixed states
-  (`todo`, `done`, `important`, `paid`, `tax`). `source` says who set a tag.
+  (`todo`, `done`, `important`, `paid`, `tax`). `source` says who set a tag. A label may sit under another label
+  (`parent_id`, at most 5 levels): a filter on the upper tag also finds the documents of the tags below it.
 - **Files**: `role: main` is the document (versions by `version`), `role: source` are the unchanged camera images behind a
   capture. Files are never re-encoded; `sha256` is of the exact bytes. `role: derived` (with `derived.how: unlocked`) is
   the machine-made copy without the password protection of a password-protected PDF (`from_sha256`: the original it was

@@ -102,15 +102,15 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   (`rech` finds "Rechnung", but `rech kunde` needs the whole word "rech"), `"words in quotes"` in this order; case,
   accents and punctuation do not matter (`2025` finds "RE-2025-001" and "12.03.2025"). Title, text, note,
   correspondent, tags, own-field and custom-field values are searched, best hits first; each hit has a plain
-  `snippet`. Filters: `status` (`inbox`/`filed`), `tags` / `tags_any` / `tags_not` (all / any / none),
-  `correspondents`, `doc_types`, `space_ids`, `owner_id`, `year` (`2025`, or `current`/`last` = the country's tax
-  year), `date_from`/`date_to`, `added_from`/`added_to`, `amount_min`/`amount_max` **with** `currency`,
-  `field_filters` (custom fields), `todo`, `asn` (also `q: "ASN 123"` or `"F-00012"`), `has_asn`, `place`,
-  `duplicates` (possible duplicates only), `incomplete` (incomplete scans only), `trash`; `sort` `new` | `due` |
-  `date` | `asn` | `field:<name>[:desc]`; `limit` ≤ 500, `offset` (table in `references/tools.md`). Prefer filters
-  over words for correspondents and tags. With `q`, at most 500 hits are ranked – only among the documents the
-  person may read and the filters allow – and `total` is then at most 500: narrow the search instead of paging. The
-  same filter object goes into a saved view, `document_batch` and `workflow_apply_existing`.
+  `snippet`. Filters: `status` (`inbox`/`filed`), `tags` / `tags_any` / `tags_not` (all / any / none; a tag includes
+  the tags below it unless `tags_exact`), `correspondents`, `doc_types`, `space_ids`, `owner_id`, `year` (`2025`, or
+  `current`/`last` = the country's tax year), `date_from`/`date_to`, `added_from`/`added_to`, `amount_min`/`amount_max`
+  **with** `currency`, `field_filters` (custom fields), `todo`, `asn` (also `q: "ASN 123"` or `"F-00012"`), `has_asn`,
+  `place`, `duplicates` (possible duplicates only), `incomplete` (incomplete scans only), `trash`; `sort` `new` | `due`
+  | `date` | `asn` | `field:<name>[:desc]`; `limit` ≤ 500, `offset` (table in `references/tools.md`). Prefer filters
+  over words for correspondents and tags. With `q`, at most 500 hits are ranked – only among the documents the person
+  may read and the filters allow – and `total` is then at most 500: narrow the search instead of paging. The same
+  filter object goes into a saved view, `document_batch` and `workflow_apply_existing`.
 - `document_get`: text, `fields`, `custom_fields`, `suggestions`, files, tags (with `source`: user, ai, rule, erp,
   mail), `duplicates` (possible duplicates), `incomplete` (incomplete scans), `rotation` and `rotation_proposed`. Read
   the text before answering about a document; the summary alone is not enough.
@@ -161,8 +161,8 @@ the text (`source: "einvoice"`: exact data of an e-invoice, section 9), `check: 
   `payslip`, `statement`, `reminder` (payment reminder), `credit_note`, `other`; bank files get `statement` /
   `payment_file`). An unknown code creates a new type: never invent one.
 - **Correspondent**: an existing name from `correspondent_list`; a new name creates a correspondent.
-- **Tags**: existing labels from `tag_list`; status tags are `todo`, `done`, `important`, `unpaid`, `paid`, `tax`.
-  `document_tag` creates unknown names as new labels – check spelling and existing near-duplicates first.
+- **Tags**: labels from `tag_list` (`path` "Haus › Strom"; `tag_update` with `parent_id` moves one, `""` to the top);
+  status tags `todo`, `done`, `important`, `unpaid`, `paid`, `tax`. `document_tag` creates unknown names: check spelling.
 - **Dates and amount**: `doc_date`, `due_date`, `amount`, `currency` (ISO 4217 code such as `EUR`, `CHF`, never a
   symbol). Clear a field with `clear`, not with an empty value.
 - **Custom fields** (`custom_fields` of `document_get`: every field of the document's space): set them with

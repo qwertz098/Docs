@@ -3,6 +3,7 @@
 L'ordine nasce solo dalle etichette. Un documento si trova sotto **ciascuno** dei suoi tag.
 
 - **Tag** con gruppi (ad esempio *Area*: casa, auto, assicurazione) e **stato** (da fare, fatto, importante, non pagato, pagato, tasse).
+- **Albero dei tag:** un tag può stare sotto un altro (*Tag superiore* in [Impostazioni › Archiviazione](/settings/filing), al massimo cinque livelli; i tag di stato restano in alto). Un filtro su un tag trova anche i documenti dei suoi sotto-tag – *Casa* trova anche *Casa › Luce*; in *Altri filtri*, *Solo i tag scelti* prende il tag da solo. Le impostazioni e la colonna dei filtri mostrano i tag come albero (▸/▾ apre e chiude un ramo, ricordato in questo browser); i numeri includono i sotto-tag (ogni documento una volta). Eliminando un tag, i suoi sotto-tag salgono di un livello.
 - **Corrispondenti** (HDI, Sparkasse …) e **tipi di documento** (fattura, sollecito di pagamento, nota di credito, contratto …). Docs riconosce un sollecito o una nota di credito dalla sua intestazione («Sollecito», «Sollecito di pagamento», «Nota di credito»).
 - Ogni etichetta ha una **regola di assegnazione**: appresa (automatica), parole, frase esatta o espressione regolare. Da queste nascono i suggerimenti.
 - **Su un documento:** × accanto a un tag lo rimuove (con Annulla nel messaggio), il campo *Aggiungi tag…* (sulla pila **+ Tag**) ne aggiunge uno; il nome di un tag non fa nulla se toccato.

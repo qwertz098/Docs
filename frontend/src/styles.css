@@ -490,6 +490,10 @@ dialog.gate .auth-card { margin: 0; border: 0; padding: 0; }
 .list-row { border-bottom: 1px solid var(--line); padding: 6px 0; }
 .list-card { gap: 0; overflow-x: auto; }
 .count-col { width: 90px; text-align: right; }
+/* tag hierarchy: the tree in Settings › Filing and in the filter column */
+.tree-toggle { width: 32px; min-width: 32px; flex: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.tag-tree-hint { margin: 0 0 6px; }
+.facet-item .tree-pad { flex: none; }
 .swatch { width: 36px; height: 36px; border: 0; background: none; padding: 0; }
 .stack-card { outline-offset: -3px; }
 .stack-card img { -webkit-user-drag: none; }
@@ -505,6 +509,7 @@ dialog.gate .auth-card { margin: 0; border: 0; padding: 0; }
 @media (pointer: coarse) {
   .btn, .btn.sm, input.field, select.field, .seg button, .facet-item, .side a, .tag-input input, .tag-input .plus { min-height: 44px; }
   .btn.sm { padding: 0 12px; }
+  .tree-toggle, .btn.sm.tree-toggle { width: 44px; min-width: 44px; padding: 0; }
   .chip.ghost, .chip { min-height: 36px; }
   /* an editable tag: 44 px high, its × a 44 px square inside the chip (no negative margins over the neighbours) */
   .chip.editable { height: 44px; border-radius: 22px; padding-right: 0; }

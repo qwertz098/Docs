@@ -27,6 +27,7 @@ import { ErrorBox } from '../components/Load'
 import { changed, useChanged } from '../lib/events'
 import { filenameOf, http, saveBlob } from '../lib/http'
 import { groupTags, tagLabel, typeName } from '../lib/docs'
+import { groupTree, pathOfName, tagPath, tagTree } from '../lib/tagtree'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
 import { t, tMaybe } from '../i18n'
@@ -61,7 +62,7 @@ function AnswerCard({ q }: { q: string }) {
   )
 }
 
-type FacetItem = { key: string; label: string; count?: number | null; on: boolean; color?: string; toggle: () => void }
+type FacetItem = { key: string; label: string; count?: number | null; on: boolean; color?: string; toggle: () => void; depth?: number; title?: string }
 function Facet({ title, items, open = true }: { title: string; items: FacetItem[]; open?: boolean }) {
   const [more, setMore] = useState(false)
   if (!items.length) return null
@@ -70,7 +71,8 @@ function Facet({ title, items, open = true }: { title: string; items: FacetItem[
     <details className="facet" open={open || items.some(x => x.on)}>
       <summary>{title}</summary>
       {shown.map(x => (
-        <button key={x.key} className={`facet-item ${x.on ? 'on' : ''}`} onClick={x.toggle} aria-pressed={x.on}>
+        <button key={x.key} className={`facet-item ${x.on ? 'on' : ''}`} onClick={x.toggle} aria-pressed={x.on} title={x.title} data-depth={x.depth || undefined}>
+          {x.depth ? <span className="tree-pad" aria-hidden="true" style={{ width: x.depth * 14 }} /> : null}
           {x.color && <i className="dot" style={{ background: x.color }} />}<span className="grow ellipsis">{x.label}</span><span className="small muted">{x.count ?? ''}</span>
         </button>
       ))}
@@ -226,7 +228,7 @@ export function DocumentsPage() {
   const active: [string, () => void][] = [
     ...(view ? [[viewName(view), () => update(p => p.delete('view'))] as [string, () => void]] : []),
     ...(status ? [[status === 'inbox' ? t('inbox') : t('filed'), () => setOne('status', '')] as [string, () => void]] : []),
-    ...chosen.map(n => [tagLabel(tags.find(x => x.name === n) ?? ({ name: n, kind: 'label' } as Tag)), () => toggleTag(n)] as [string, () => void]),
+    ...chosen.map(n => [pathOfName(n, tags), () => toggleTag(n)] as [string, () => void]),
     ...corrList.map(c => [c, () => toggleIn('correspondent', c)] as [string, () => void]),
     ...typeList.map(c => [typeName(c, types.find(x => x.code === c)?.name), () => toggleIn('doc_type', c)] as [string, () => void]),
     ...moreChips(params, update),
@@ -237,6 +239,7 @@ export function DocumentsPage() {
     ...(partial ? [[`◫ ${t('incFilter')}`, () => setOne('incomplete', '')] as [string, () => void]] : []),
   ]
   const groups = useMemo(() => groupTags(tags), [tags])
+  const tree = groupTree(tagTree(tags))  // labels: each tag under its parent (a filter on it finds the tags below too)
   const filters = (
     <>
       <Facet title={t('views')} open={false} items={views.filter(v => !v.hidden).map(v => ({ key: v.id, label: viewName(v), count: v.count, on: viewId === v.id, toggle: () => setParams(viewId === v.id ? { all: '1' } : { view: v.id }) }))} />
@@ -247,8 +250,9 @@ export function DocumentsPage() {
         { key: 'incomplete', label: `◫ ${t('incFilter')}`, on: partial, toggle: () => setOne('incomplete', '1') },
         ...(groups.find(([g]) => g === t('statusGroup'))?.[1] ?? []).map(x => ({ key: x.id, label: tagLabel(x), count: x.count, color: x.color, on: chosen.includes(x.name), toggle: () => toggleTag(x.name) })),
       ]} />
-      {groups.filter(([g]) => g !== t('statusGroup')).map(([g, list]) => (
-        <Facet key={g} title={g} items={list.map(x => ({ key: x.id, label: tagLabel(x), count: x.count, color: x.color, on: chosen.includes(x.name), toggle: () => toggleTag(x.name) }))} />
+      {tree.filter(([g]) => g !== t('statusGroup')).map(([g, rows]) => (
+        <Facet key={g} title={g} items={rows.map(({ tag: x, depth }) => ({ key: x.id, label: tagLabel(x), count: x.count_tree ?? x.count, color: x.color, on: chosen.includes(x.name),
+          toggle: () => toggleTag(x.name), depth, title: depth ? tagPath(x, tags) : undefined }))} />
       ))}
       <Facet title={t('correspondent')} open={false} items={corrs.map(c => ({ key: c.id, label: c.name, count: c.count, on: corrList.includes(c.name), toggle: () => toggleIn('correspondent', c.name) }))} />
       <Facet title={t('type')} open={false} items={types.map(c => ({ key: c.id, label: typeName(c.code, c.name), count: c.count, on: typeList.includes(c.code ?? ''), toggle: () => toggleIn('doc_type', c.code ?? '') }))} />

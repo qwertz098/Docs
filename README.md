@@ -186,6 +186,18 @@ The label sheet records the highest number printed: an ASN cleared again (read w
 next number back to just after the numbers in use and the labels printed – never onto a printed label; for ranges
 from before 2026-12-13 the printed labels are not known, so only a person lowers it (`paper.range_save`).
 
+**Tag tree** – a label can sit under another one (*Parent tag* in Settings › Filing, `tag.update` / `tag.create` with
+`parent_id`; at most five levels, never under itself or a tag below it, status tags stay at the top). A filter on a tag
+also finds the documents of every tag below it – in the list and the search, saved views and their counts, batches and
+the MCP tools; negated tags exclude the tags below too, and `tags_exact` (*Only the chosen tags* under *More filters*)
+takes the tag alone. The tags are resolved to ids from the small tag table first (walked in Python, cycle-safe, the same
+on SQLite and PostgreSQL), so the list's filter stays `tag_id IN (…)` on the index of the load test; no migration.
+Settings › Filing shows the tags as a tree (branches collapse, remembered per browser) and the filter column indents
+them; chips and the tag field show the path ("House › Power"). `tag.list` gives `count` (the tag itself), `count_tree`
+(with the tags below, each document once) and `path`. Deleting a tag moves the tags below it up to its parent (with
+Undo, as every delete); merging moves them to the tag that stays. Backups (`docs.json` and `data/`) and imports from a
+Docs set or Paperless-ngx keep the tree.
+
 | | |
 |---|---|
 | ![Views](docs/screenshots/documents.png) | ![A question in the search](docs/screenshots/question.png) |
@@ -880,7 +892,8 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
 | Papra API | address and API key (`organizations:read`, `documents:read`, `tags:read`) |
 | Docs backup set | a set under `/import` or in the backup folder |
 
-Tags come with their colours and matching rules, plus correspondents, types, text, ASN, notes and custom fields. Files
+Tags come with their colours, matching rules and nesting (Paperless-ngx 2.19 and later; a Docs set keeps its tag tree),
+plus correspondents, types, text, ASN, notes and custom fields. Files
 stay bit for bit; what is already there is skipped, so a second run only adds what is new.
 
 ## AI
@@ -1373,6 +1386,7 @@ NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, 
 NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
 NODE_PATH=$(npm root -g) node e2e/fields.e2e.mjs  # custom fields, more filters, a saved view, a batch setting a field, ASN number ranges; phone
 NODE_PATH=$(npm root -g) node e2e/views.e2e.mjs   # saved views: new view tile, rename, change filters, copy a built-in view as a template; phone
+NODE_PATH=$(npm root -g) node e2e/tags.e2e.mjs    # tag tree: parent in Settings › Filing, collapse remembered, a parent's filter finds its sub-tags, delete moves them up; phone
 cd ../backend && .venv/bin/python scripts/bench_large.py --url sqlite:////tmp/bench.sqlite3 --docs 50000   # load test (README › Performance)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
