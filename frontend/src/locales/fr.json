@@ -1680,6 +1680,7 @@
   "otDoneTag": "Terminée dans OpenTodo : l’étiquette « à faire » devient « fait »",
   "otDocsUrl": "Adresse de Docs (liens vers les documents, webhook)",
   "otDocsUrlFixed": "Défini par l’administrateur (DOCS_PUBLIC_URL).",
+  "otAddressFixed": "L’OpenTodo de cette installation, défini par l’administrateur : saisissez seulement votre jeton d’API.",
   "otConnect": "Connecter",
   "otCheck": "Vérifier la connexion",
   "otCheckOk": "Connecté en tant que {0} · OpenTodo {1}",

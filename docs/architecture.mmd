@@ -9,7 +9,7 @@ flowchart TB
   end
 
   subgraph PORTS["Published ports – each only on its own bind address"]
-    p443["<b>443</b> (+80) · DOCS_PROXY_BIND<br/>docs.example.com – app<br/>auth.docs.example.com – portal<br/>in.docs.example.com – intake"]
+    p443["<b>443</b> (+80) · DOCS_PROXY_BIND<br/>docs.example.com – app<br/>auth.docs.example.com – portal<br/>in.docs.example.com – intake<br/>todo.example.com – OpenTodo"]
     p8443["<b>8443</b> · DOCS_LAN_BIND<br/>docs.home.arpa<br/>LAN address only"]
     p25["<b>25</b> · DOCS_MX_BIND<br/>MX of DOCS_INBOX_DOMAIN"]
     p8091["<b>8091</b> · DOCS_INTAKE_BIND<br/>127.0.0.1"]
@@ -44,6 +44,10 @@ flowchart TB
 
   subgraph RENDER["network render – internal, no internet"]
     gtb["<b>gotenberg</b> – profile render<br/>HTML and Office files → PDF<br/>JavaScript off, nothing loaded"]
+  end
+
+  subgraph TODONET["network todo – internal"]
+    otd["<b>opentodo</b> :8080 – profile opentodo<br/>official image, own accounts<br/>volume opentodo-data"]
   end
 
   subgraph AINET["network ai"]
@@ -88,6 +92,8 @@ flowchart TB
 
   api -->|"network sandbox"| sbx
   api -->|"network render"| gtb
+  api <-->|"network todo<br/>API · webhook"| otd
+  rp -->|"network proxy"| otd
   sbx --> clam
   sbx --> ocr
   api -->|"network ai"| llm
@@ -111,5 +117,5 @@ flowchart TB
   class api,isock app
   class intake,mx take
   class relay,agents agent
-  class sbx,clam,ocr,gtb,llm,tfetch,helpers,db,vols svc
+  class sbx,clam,ocr,gtb,otd,llm,tfetch,helpers,db,vols svc
   class aiapi,msgraph,store,imap,push cloud

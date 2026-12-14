@@ -1680,6 +1680,7 @@
   "otDoneTag": "OpenTodo で完了：タグ「要対応」を「完了」に",
   "otDocsUrl": "Docs のアドレス（文書へのリンク、Webhook）",
   "otDocsUrlFixed": "管理者が設定しています（DOCS_PUBLIC_URL）。",
+  "otAddressFixed": "このインストールの OpenTodo（管理者が設定）：API トークンだけを入力してください。",
   "otConnect": "接続",
   "otCheck": "接続を確認",
   "otCheckOk": "{0} として接続 · OpenTodo {1}",

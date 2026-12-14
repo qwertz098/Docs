@@ -40,11 +40,18 @@ addresses people type in (net.py: refused unless an administrator allowed the ho
 multicast and reserved addresses never (unless allowed by an administrator). Plain http only to addresses that are
 not on the internet (like the desktop app's insecure_remote rule). Docs connects only to an address it checked (no
 second name lookup, net.py S14), never follows redirects, ignores proxy settings (a proxy would connect on its
-behalf and bypass the check) and reads at most a bounded answer. The token goes only to that address."""
+behalf and bypass the check) and reads at most a bounded answer. The token goes only to that address.
+
+The OpenTodo of this stack (Compose profile `opentodo`, decision of 2026-12-14): DOCS_OPENTODO_URL is the address Docs
+reaches its API at (http://opentodo:8080 in the internal network `todo`), DOCS_OPENTODO_PUBLIC_URL the address people
+open (links to tasks and notes), DOCS_OPENTODO_HOOK_URL the address of Docs that OpenTodo's webhook reaches (default
+http://docs:8080 in Compose). With DOCS_OPENTODO_URL set every new connection uses it and a person enters only their
+token; its host counts as allowed by an administrator (the address comes from the environment, not from a person)."""
 import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import time
 import uuid
 from dataclasses import dataclass
@@ -144,9 +151,54 @@ def check_address(base: str, session=None) -> None:
     ips = net._resolve(host)
     if not ips:
         raise TodoError(f"{host} cannot be resolved.", 502, code="todo_unreachable", host=host)
-    _check_ips(host, ips, net._allowlist(session))
+    _check_ips(host, ips, _allow(session))
     if u.scheme == "http" and any(_kind(ip) == "public" for ip in ips):
         raise TodoError("An OpenTodo on the internet is reached only over https://", 400, code="todo_https", host=host)
+
+
+def _env_base(name: str) -> str | None:
+    raw = os.environ.get(name, "").strip()
+    return clean_base(raw) if raw else None
+
+
+def managed() -> str | None:
+    """DOCS_OPENTODO_URL: the API address of the OpenTodo every connection uses (None: each person enters one)."""
+    return _env_base("DOCS_OPENTODO_URL")
+
+
+def public() -> str | None:
+    """DOCS_OPENTODO_PUBLIC_URL: the address people open that OpenTodo at (links to tasks and notes)."""
+    return _env_base("DOCS_OPENTODO_PUBLIC_URL")
+
+
+def hook_base() -> str | None:
+    """DOCS_OPENTODO_HOOK_URL: the address of Docs that the managed OpenTodo's webhook reaches (Compose: http://docs:8080)."""
+    raw = os.environ.get("DOCS_OPENTODO_HOOK_URL", "").strip().rstrip("/")
+    if not raw:
+        return None
+    u = urlparse(raw)
+    if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
+        raise TodoError("DOCS_OPENTODO_HOOK_URL is an http:// or https:// address without user name or password.", 500, code="todo_docs_url")
+    return raw
+
+
+def is_managed(base: str | None) -> bool:
+    m = managed()
+    return bool(m and base and base == m)
+
+
+def web_base(base: str) -> str:
+    """The address links to tasks and notes use: the public address for the managed OpenTodo, else the stored one."""
+    if is_managed(base):
+        return public() or base
+    return base
+
+
+def _allow(session=None) -> list[str]:
+    """The administrator's allowed hosts plus the host of DOCS_OPENTODO_URL (set by the administrator, not a person)."""
+    allow = net._allowlist(session)
+    host = (urlparse(managed() or "").hostname or "").strip("[]").lower()
+    return [*allow, host] if host else allow
 
 
 # --- the client -----------------------------------------------------------------------------------------------------
@@ -171,7 +223,7 @@ class Client:
         t = httpx.HTTPTransport()
         pool = getattr(t, "_pool", None)
         if isinstance(pool, httpcore.ConnectionPool):
-            pool._network_backend = _Backend(net._allowlist(self.session))
+            pool._network_backend = _Backend(_allow(self.session))
         return t
 
     def call(self, method: str, path: str, body: dict | None = None, limit: int = SMALL, headers: dict | None = None) -> Answer:
@@ -337,15 +389,17 @@ def web_url(base: str, kind: str, item_id: str) -> str:
     return f"{base}/?{'task' if kind == 'task' else 'note'}={quote(item_id, safe='')}"
 
 
-def parse_ref(text: str, base: str) -> tuple[str | None, str] | None:
-    """A pasted link to a task or note of this server (`…/?task=<id>`, `…/?note=<id>`) or a bare id: (kind or None,
-    id). None when it is neither (a link to another server, or not an id)."""
+def parse_ref(text: str, base: str, *more: str) -> tuple[str | None, str] | None:
+    """A pasted link to a task or note of this server (`…/?task=<id>`, `…/?note=<id>`; the server's addresses are
+    `base` and `more`, e.g. the public and the internal one) or a bare id: (kind or None, id). None when it is neither
+    (a link to another server, or not an id)."""
     raw = (text or "").strip()
     if not raw:
         return None
     if "://" in raw:
-        u, b = urlparse(raw), urlparse(base)
-        if (u.hostname or "").lower() != (b.hostname or "").lower() or (u.port or None) != (b.port or None):
+        u = urlparse(raw)
+        here = {((urlparse(b).hostname or "").lower(), urlparse(b).port or None) for b in (base, *more)}
+        if ((u.hostname or "").lower(), u.port or None) not in here:
             return None
         q = parse_qs(u.query)
         for kind in ("task", "note"):

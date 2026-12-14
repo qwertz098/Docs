@@ -17,7 +17,10 @@ OpenTodo is in opentodo.py.
 - Commands act with the asking person's rights: a document they may read, their own connection and links. Agents may
   create, link and unlink (nothing is deleted in OpenTodo); connecting and disconnecting is for people only.
 - Workflows: the action `todo` (workflows.py) creates a task with the acting person's connection, else with the one of
-  the workflow's author; without one the step is skipped with a note."""
+  the workflow's author; without one the step is skipped with a note.
+- The OpenTodo of this stack (Compose profile `opentodo`): with DOCS_OPENTODO_URL set the address is fixed (a person
+  enters only their token), the API is called at that internal address, links to tasks and notes use
+  DOCS_OPENTODO_PUBLIC_URL and the webhook goes to DOCS_OPENTODO_HOOK_URL (Docs in the internal network)."""
 import logging
 import os
 import threading
@@ -166,12 +169,27 @@ def docs_base(c: TodoConnection | None) -> str:
     return env or ((c.docs_url or "").rstrip("/") if c else "") or notify.base_url()
 
 
+def _hook_base(c: TodoConnection) -> str | None:
+    """Where the managed OpenTodo reaches Docs (DOCS_OPENTODO_HOOK_URL), for its connections only."""
+    return ot.hook_base() if ot.is_managed(c.base_url) else None
+
+
 def hook_url(c: TodoConnection) -> str:
-    return f"{docs_base(c)}/api/v1/opentodo/hook/{c.id}"
+    return f"{_hook_base(c) or docs_base(c)}/api/v1/opentodo/hook/{c.id}"
 
 
 def _hook_base_known(c: TodoConnection) -> bool:
-    return bool(os.environ.get("DOCS_PUBLIC_URL", "").strip() or c.docs_url)
+    return bool(_hook_base(c) or os.environ.get("DOCS_PUBLIC_URL", "").strip() or c.docs_url)
+
+
+def web_base(c: TodoConnection) -> str:
+    """The address of the person's OpenTodo in links (the public one for the OpenTodo of this stack)."""
+    return ot.web_base(c.base_url)
+
+
+def _bases(c: TodoConnection) -> tuple[str, ...]:
+    """Every address a pasted link to this OpenTodo may carry."""
+    return tuple(dict.fromkeys((web_base(c), c.base_url)))
 
 
 def _clean_docs_url(url: str | None) -> str | None:
@@ -186,7 +204,8 @@ def _clean_docs_url(url: str | None) -> str | None:
 
 class ConnectionOut(BaseModel):
     connected: bool
-    base_url: str | None = None
+    base_url: str | None = Field(None, description="The OpenTodo address (for the OpenTodo of this stack: the one people open)")
+    base_url_fixed: bool = Field(False, description="The OpenTodo of this installation (DOCS_OPENTODO_URL): only the token is entered")
     account: str | None = Field(None, description="The OpenTodo account the token belongs to (name or e-mail)")
     server_version: str | None = None
     encrypted: bool = Field(False, description="The account is end-to-end encrypted: creating and states work, search does not")
@@ -205,10 +224,12 @@ class ConnectionOut(BaseModel):
 
 
 def _out(c: TodoConnection | None) -> ConnectionOut:
+    managed = ot.managed()
     if c is None:
-        return ConnectionOut(connected=False)
+        return ConnectionOut(connected=False, base_url=(ot.public() or managed) if managed else None, base_url_fixed=bool(managed))
     fixed = bool(os.environ.get("DOCS_PUBLIC_URL", "").strip())
-    return ConnectionOut(connected=True, base_url=c.base_url, account=c.account, server_version=c.server_version, encrypted=bool(c.encrypted),
+    return ConnectionOut(connected=True, base_url=web_base(c), base_url_fixed=bool(managed), account=c.account, server_version=c.server_version,
+                         encrypted=bool(c.encrypted),
                          default_project_id=c.default_project_id, default_project_name=c.default_project_name, docs_url=docs_base(c),
                          docs_url_fixed=fixed, hook="auto" if c.hook_id and c.hook_secret_enc else "manual" if c.hook_secret_enc else "off",
                          hook_url=hook_url(c), hook_note=c.hook_note, hook_seen_at=c.hook_seen_at, done_tag=bool(c.done_tag),
@@ -216,7 +237,8 @@ def _out(c: TodoConnection | None) -> ConnectionOut:
 
 
 class ConnectIn(BaseModel):
-    base_url: str = Field(description="The address of the OpenTodo server, e.g. https://todo.example.com or http://192.168.1.20:8080")
+    base_url: str = Field("", description="The address of the OpenTodo server, e.g. https://todo.example.com or http://192.168.1.20:8080; "
+                                          "ignored when the installation has its own OpenTodo (DOCS_OPENTODO_URL)")
     token: str | None = Field(None, description="The person's own OpenTodo API token (ot_…). Needed the first time and whenever the "
                                                 "address changes; empty keeps the stored one")
     default_project_id: str | None = Field(None, description="Project for new tasks and notes; empty: the Inbox")
@@ -240,7 +262,7 @@ def connect(ctx: Context, p: ConnectIn) -> ConnectionOut:
     from .auditlog import audit
     if ctx.user_id is None:
         raise CommandError("Only a person has an OpenTodo connection.", 403, code="people_only")
-    base = ot.clean_base(p.base_url)  # the address is checked before each request (opentodo.Client.call)
+    base = ot.managed() or ot.clean_base(p.base_url)  # the address is checked before each request (opentodo.Client.call)
     c = connection_of(ctx.session, ctx.user_id)
     token = (p.token or "").strip()
     moved = c is not None and c.base_url != base
@@ -469,7 +491,7 @@ def _remember(ctx: Context, c: TodoConnection, d: m.Document, kind: str, item: d
     x = ctx.session.scalars(select(TodoLink).where(TodoLink.user_id == c.user_id, TodoLink.document_id == d.id, TodoLink.kind == kind,
                                                    TodoLink.remote_id == rid)).first()
     if x is None:
-        x = TodoLink(document_id=d.id, user_id=c.user_id, kind=kind, remote_id=rid, remote_url=ot.web_url(c.base_url, kind, rid)[:700])
+        x = TodoLink(document_id=d.id, user_id=c.user_id, kind=kind, remote_id=rid, remote_url=ot.web_url(web_base(c), kind, rid)[:700])
         ctx.session.add(x)
     x.title = ot.shown(item.get("title")) or x.title
     x.due = ot.due_of(item)
@@ -592,8 +614,8 @@ class LinkIn(BaseModel):
     kind: str | None = Field(None, description="task | note; empty: from the link, else tried as a task, then as a note")
 
 
-def _find(cl: ot.Client, ref: str, kind: str | None, base: str) -> tuple[str, dict]:
-    got = ot.parse_ref(ref, base)
+def _find(cl: ot.Client, ref: str, kind: str | None, bases: tuple[str, ...]) -> tuple[str, dict]:
+    got = ot.parse_ref(ref, *bases)
     if got is None:
         raise CommandError("Paste a link to a task or note of your OpenTodo, or its id.", 400, code="todo_bad_ref")
     k, rid = got
@@ -613,7 +635,7 @@ def link(ctx: Context, p: LinkIn) -> LinkOut:
     c = _conn(ctx)
     d = _doc(ctx, p.id)
     cl = client(ctx.session, c)
-    kind, item = _find(cl, p.ref, _kind_ok(p.kind) if p.kind else None, c.base_url)
+    kind, item = _find(cl, p.ref, _kind_ok(p.kind) if p.kind else None, _bases(c))
     rid = str(item["id"])[:100]
     have = ctx.session.scalars(select(TodoLink).where(TodoLink.user_id == c.user_id, TodoLink.document_id == d.id, TodoLink.kind == kind,
                                                       TodoLink.remote_id == rid)).first()
@@ -763,12 +785,12 @@ def search(ctx: Context, p: SearchIn) -> SearchOut:
     def item(kind: str, x: dict) -> Item:
         rid = str(x["id"])[:100]
         return Item(kind=kind, id=rid, title=ot.shown(x.get("title")), due=ot.due_of(x), state=ot.state_of(x),
-                    url=ot.web_url(c.base_url, kind, rid), linked=(kind, rid) in linked)
+                    url=ot.web_url(web_base(c), kind, rid), linked=(kind, rid) in linked)
     q = p.q.strip()
-    ref = ot.parse_ref(q, c.base_url) if q else None
+    ref = ot.parse_ref(q, *_bases(c)) if q else None
     if ref is not None and ("://" in q or len(q) >= 8):  # a link or something that looks like an id
         try:
-            kind, x = _find(cl, q, None if p.kind == "all" else p.kind, c.base_url)
+            kind, x = _find(cl, q, None if p.kind == "all" else p.kind, _bases(c))
             return SearchOut(encrypted=bool(c.encrypted), items=[item(kind, x)])
         except CommandError as exc:
             if "://" in q or exc.code != "todo_not_found":

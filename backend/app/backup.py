@@ -8,6 +8,7 @@
     <set>/files/<space>/<year>/<date>_<title>.<ext>    originals bit for bit (camera images next to them)
     <set>/database/                    exact database copy (SQLite file) for a full restore
     <set>/removed/                     rows of tables an update removed (removed-contracts-accounts-<date>.json)
+    <set>/opentodo/                    OpenTodo of this stack (profile opentodo): its own backup format (backup_opentodo.py)
     <set>/checksums.sha256             checksums, `sha256sum -c checksums.sha256`
 
 Standalone: `python -m app.backup create|list|verify|restore`, or the API (administrators). In the Werkbank the suite's
@@ -203,6 +204,11 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
     from . import backup_tables
     data["tables"] = backup_tables.dump(session, root / "data")  # every table with user data (SPEC.md › data/)
     data.setdefault("problems", []).extend(f"quarantine file {p['quarantine']}: {p['problem']}" for p in backup_tables.quarantine_files(session, root))
+    from . import backup_opentodo
+    todo_part, todo_problems = backup_opentodo.add_to_set(root)  # the OpenTodo of this stack (DOCS_BACKUP_OPENTODO)
+    if todo_part:
+        data["opentodo"] = todo_part
+    data["problems"].extend(todo_problems)
     if not data["problems"]:
         data.pop("problems")
     (root / "docs.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -290,7 +296,8 @@ def verify(root: Path) -> list[str]:
             fp = file_path(root, f)
             if fp is None or not fp.is_file() or _sha(fp) != f["sha256"]:
                 problems.append(f"document file wrong: {hidden.get(f.get('backup_path') or '', f.get('backup_path'))}")
-    return problems
+    from . import backup_opentodo
+    return problems + backup_opentodo.verify(root)
 
 
 def file_path(root: Path, f: dict) -> Path | None:
@@ -368,7 +375,7 @@ def restore(root: Path) -> str:
             r = importer.run(session, importer.DocsBackup(root), actor="restore", keep_ids=True)
             session.commit()
         return "\n".join([f"restored from docs.json: {r.new} documents, {r.skipped} already there, {len(r.errors)} errors",
-                          *r.errors, *r.notes])
+                          *r.errors, *r.notes, *_opentodo_hint(root)])
     for d in data["documents"]:
         for f in d["files"]:
             dest = storage._path(f["storage_key"])  # the key from docs.json must stay inside the file storage
@@ -388,7 +395,13 @@ def restore(root: Path) -> str:
     db.init()
     with db.SessionLocal() as session:
         invalidate_secrets(session)
-    return "\n".join(["database and files restored", *notes])
+    return "\n".join(["database and files restored", *notes, *_opentodo_hint(root)])
+
+
+def _opentodo_hint(root: Path) -> list[str]:
+    from . import backup_opentodo
+    hint = backup_opentodo.restore_hint(root)
+    return [hint] if hint else []
 
 
 # --- texts in the set -------------------------------------------------------------------------------------------
@@ -403,6 +416,8 @@ This folder is a complete backup and can be read without Docs.
   the unlocked copy Docs made of a password-protected PDF (_unlocked, machine-made; the original is unchanged).
 - docs.json: all metadata (tags, correspondent, amounts, text, ASN) for a restore or an import elsewhere.
 - database/: exact copy of the database (SQLite installations only).
+- opentodo/: only with the OpenTodo of this installation (Compose profile opentodo): its data in OpenTodo's own
+  backup format, with its own README.txt on how to restore it.
 - checksums.sha256: check that nothing changed with `sha256sum -c checksums.sha256`.
 - SPEC.md: the exact format, for developers and language models.
 
@@ -443,6 +458,7 @@ recovery).
 | `quarantine/<id>.bin` | Files held in the quarantine (unchecked files from outside; no extension on purpose – do not open). |
 | `database/docs.sqlite3` | Exact copy of the SQLite database (only for SQLite installations). |
 | `removed/removed-contracts-accounts-<date>.json` | Only after the update that removed contracts and accounts from Docs (2026-12-12): the rows of the removed tables (`contract`, `contract_value`, `contract_doc`, `contract_reminder`, `bank_account`, `bank_txn`, `payment_link`, `transfer_batch`) as they were, format `docs-removed/1`: `{"tables": {"<table>": {"columns": […], "rows": [[…]]}}}`, values as in `data/`. Not restored into the database; a restore puts the file back into the data folder (later sets carry it again). A set made before that update holds those tables in `data/` instead: a restore writes their rows into such a file and names it. For MiniERP or another program. |
+| `opentodo/opentodo-<YYYYMMDD-HHMMSS>-<generation8>.tar` | Only with the OpenTodo of this installation (Compose profile `opentodo`, `DOCS_BACKUP_OPENTODO`): its data in OpenTodo's own backup format – a plain tar with `manifest.json` (`format: opentodo-backup`, `formatVersion: 1`, `schemaVersion` = the database's `PRAGMA user_version`, `generation`, `compression: none`, `encrypted: false`, `files: [{name, size, sha256}]`), then `opentodo.db` (consistent SQLite copy, journal mode DELETE), `push_vapid.pem`, `attachments/<xx>/<id>` and `avatars/<id>.jpg`; never `secrets/`. Restored by OpenTodo itself (`opentodo restore <archive>` while it is stopped); `opentodo/README.txt` has the commands. `docs.json` names it under `opentodo: {archive, files, size, schema}`. |
 | `checksums.sha256` | `sha256  relative/path` for every file of the set except itself (`sha256sum -c` format). |
 | `README.txt` | Short note on what the folder is. |
 
@@ -633,6 +649,8 @@ class BackupOut(s.BaseModel):
     base: str | None = s.Field(None, description="the full set a differential set belongs to")
     scheduled: bool = False
     problems: list[str] = s.Field([], description="files that were missing or changed when the set was made")
+    opentodo: str | None = s.Field(None, description="OpenTodo's archive in the set (Compose profile opentodo), restored with OpenTodo "
+                                                     "itself (opentodo/README.txt)")
 
 
 class BackupList(s.BaseModel):
@@ -662,7 +680,7 @@ def _out(p: Path) -> BackupOut:
     return BackupOut(name=p.name, path=str(p), documents=len(data.get("documents", [])),
                      size_bytes=sum(f.stat().st_size for f in p.rglob("*") if f.is_file()), kind=info.get("kind", "full"),
                      base=info.get("base"), scheduled=bool(re.match(r"^\d{4}-\d{2}-\d{2}_\d{6}_(full|diff)$", p.name)),
-                     problems=data.get("problems", []))
+                     problems=data.get("problems", []), opentodo=(data.get("opentodo") or {}).get("archive"))
 
 
 @command("backup.create", "Make a backup set now (readable folder with originals, index.html, SPEC.md, checksums)",

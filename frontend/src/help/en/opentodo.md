@@ -26,3 +26,7 @@ If you use [OpenTodo](https://open-todo.app/) (a task manager you host yourself)
 - Done or deleted comes back by **webhook**. Docs sets it up in OpenTodo when it can; OpenTodo sends into the home network only when its owner allows it (*Allow private network targets*). Otherwise the settings show the address to enter in OpenTodo and take its secret. Without a webhook the state is fetched when a document opens.
 - With an **end-to-end encrypted** OpenTodo account, creating and the state work, but Docs cannot read titles and cannot search: paste the task's link instead.
 - Agents (MCP) work with your rights: they may create and link, but only you connect or disconnect.
+
+## For administrators: OpenTodo next to Docs
+
+With the Compose profile `opentodo` the official OpenTodo image runs as its own container next to Docs (README › OpenTodo › In the Compose file). Set `DOCS_OPENTODO_URL=http://opentodo:8080` and `DOCS_OPENTODO_PUBLIC_URL` (the address people open, through Caddy with `DOCS_TODO_SITE=on` or its own port in the home network): the address in Settings › OpenTodo is then fixed, everyone enters only their token, and the webhook back to Docs is set up by itself. The first account needs the setup code from `docker compose logs opentodo`. Backup sets take OpenTodo's data along; restore it with `opentodo restore` while OpenTodo is stopped (`opentodo/README.txt` in the set).

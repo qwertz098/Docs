@@ -110,7 +110,7 @@ function pagesDoc(like: Doc, title: string, text: string, how: string, from: Doc
   return nd
 }
 // OpenTodo: a connection to an invented server; two invented tasks linked to the first documents (after `docs`)
-let todoConn: Doc = { connected: true, base_url: 'https://todo.example.com', account: 'Kristian', server_version: '1.20.0', encrypted: false, default_project_id: 'p-home',
+let todoConn: Doc = { connected: true, base_url: 'https://todo.example.com', base_url_fixed: false, account: 'Kristian', server_version: '1.20.0', encrypted: false, default_project_id: 'p-home',
   default_project_name: 'Haushalt', docs_url: 'https://docs.example.com', docs_url_fixed: false, hook: 'auto', hook_url: 'https://docs.example.com/api/v1/opentodo/hook/demo',
   hook_note: null, hook_seen_at: '2026-12-13T18:02:00+00:00', done_tag: true, checked_at: '2026-12-14T08:00:00+00:00', last_error: null }
 const TODO_PROJECTS = [{ id: 'p-home', name: 'Haushalt' }, { id: 'p-car', name: 'Auto' }, { id: 'p-firm', name: '2K technology' }]

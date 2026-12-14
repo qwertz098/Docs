@@ -26,3 +26,7 @@
 - 完成或删除会通过 **Webhook** 回传。Docs 会尽可能在 OpenTodo 中自动设置；只有在所有者允许时（*允许私有网络目标*），OpenTodo 才会向家庭网络发送。否则，设置页会显示需在 OpenTodo 中填写的地址，并接受其密钥。没有 Webhook 时，打开文档时会获取状态。
 - 对于 **端到端加密** 的 OpenTodo 账户，可以创建并查看状态，但 Docs 无法读取标题，也无法搜索：请改为粘贴任务链接。
 - 代理（MCP）以您的权限工作：可以创建和关联，但只有您能连接或断开连接。
+
+## 管理员：在 Docs 旁运行 OpenTodo
+
+使用 Compose 配置文件 `opentodo`，官方 OpenTodo 镜像作为独立容器在 Docs 旁运行（README › OpenTodo › In the Compose file）。设置 `DOCS_OPENTODO_URL=http://opentodo:8080` 和 `DOCS_OPENTODO_PUBLIC_URL`（人们打开的地址，通过 Caddy 加 `DOCS_TODO_SITE=on`，或在家庭网络中使用其自己的端口）：这样“设置 › OpenTodo”中的地址固定，每个人只需填写自己的令牌，回到 Docs 的 webhook 会自动设置。第一个账户需要 `docker compose logs opentodo` 中的设置码。备份会一并保存 OpenTodo 的数据；在 OpenTodo 停止时用 `opentodo restore` 恢复（见备份中的 `opentodo/README.txt`）。

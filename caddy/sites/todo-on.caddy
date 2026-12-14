@@ -1,0 +1,12 @@
+# OpenTodo (profile opentodo): https://DOCS_TODO_HOST, its own origin (it cannot live below a path), with a Let's
+# Encrypt certificate (DNS → this machine, ports 80 and 443 forwarded). Set DOCS_OPENTODO_PUBLIC_URL to the same
+# address: OpenTodo accepts browser requests only for it and builds its links from it. No sign-in service in front:
+# OpenTodo has its own accounts (password, passkeys, second factor), and its mobile apps, calendar apps and API
+# clients talk to its API directly, which a login page would break. The Remote-* headers and the proxy secret never
+# reach it. No body limit here: OpenTodo enforces its own (attachments 25 MB by default, imports 20 MB).
+{$DOCS_TODO_HOST:todo.example.com} {
+	import public
+	request_header -Remote-*
+	request_header -X-Docs-Proxy-Secret
+	reverse_proxy opentodo:8080
+}

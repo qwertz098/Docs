@@ -26,3 +26,7 @@ Si vous utilisez [OpenTodo](https://open-todo.app/) (un gestionnaire de tâches 
 - Terminée ou supprimée revient par **webhook**. Docs le configure dans OpenTodo quand il le peut ; OpenTodo n’envoie vers le réseau local que si son propriétaire l’autorise (*Autoriser les cibles du réseau privé*). Sinon, les paramètres affichent l’adresse à saisir dans OpenTodo et acceptent son secret. Sans webhook, l’état est récupéré à l’ouverture d’un document.
 - Avec un compte OpenTodo **chiffré de bout en bout**, la création et l’état fonctionnent, mais Docs ne peut ni lire les titres ni chercher : collez plutôt le lien de la tâche.
 - Les agents (MCP) agissent avec vos droits : ils peuvent créer et lier, mais vous seul connectez ou déconnectez.
+
+## Pour les administrateurs : OpenTodo à côté de Docs
+
+Avec le profil Compose `opentodo`, l’image officielle d’OpenTodo tourne dans son propre conteneur à côté de Docs (README › OpenTodo › In the Compose file). Définissez `DOCS_OPENTODO_URL=http://opentodo:8080` et `DOCS_OPENTODO_PUBLIC_URL` (l’adresse que les personnes ouvrent, via Caddy avec `DOCS_TODO_SITE=on` ou son propre port dans le réseau domestique) : l’adresse dans Paramètres › OpenTodo est alors fixe, chacun saisit seulement son jeton et le webhook vers Docs se configure tout seul. Le premier compte demande le code de configuration de `docker compose logs opentodo`. Les sauvegardes emportent les données d’OpenTodo ; restaurez-les avec `opentodo restore` pendant qu’OpenTodo est arrêté (`opentodo/README.txt` dans la sauvegarde).

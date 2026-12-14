@@ -22,7 +22,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [Sign-in](#sign-in)
 - [Security](#security) – files from outside, quarantine, [PDF renderer](#pdf-renderer), password-protected PDFs
 - [ERP link](#erp-link) – service tokens, the can-read contract, versions, inspect
-- [OpenTodo](#opentodo) – tasks and notes from documents in your own OpenTodo, states back by webhook
+- [OpenTodo](#opentodo) – tasks and notes from documents in your own OpenTodo, states back by webhook, [in the Compose file](#in-the-compose-file)
 - [Backup, integrity, restore](#backup-integrity-restore)
 - [Import from Paperless-ngx and Papra](#import-from-paperless-ngx-and-papra)
 - [AI](#ai)
@@ -334,7 +334,7 @@ One `compose.yaml` for everything; the env file chooses the services (`COMPOSE_P
 |---|---|---|---|
 | [`single.env`](examples/single.env) | none, one person, 127.0.0.1 only | nothing | – |
 | [`team-lan.env`](examples/team-lan.env) | login card, https through Caddy on the LAN address | nothing (on the road: your VPN) | `postgres,ocr-ai,caddy` |
-| [`team-full.env`](examples/team-full.env) | as team-lan; + local AI, sandbox with virus scan, PDF renderer, mail receiver, intake port | 443 intake, 25 mail | `postgres,ai,ocr-ai,sandbox,clamav,render,mx,intake,caddy` |
+| [`team-full.env`](examples/team-full.env) | as team-lan; + local AI, sandbox with virus scan, PDF renderer, mail receiver, intake port, OpenTodo | 443 intake and OpenTodo, 25 mail | `postgres,ai,ocr-ai,sandbox,clamav,render,mx,intake,caddy,opentodo` |
 | [`exposed-caddy.env`](examples/exposed-caddy.env) | login card at home, Authelia with second factor from the internet – one account | 443 app and portal | `postgres,ocr-ai,sandbox,clamav,caddy,authelia` |
 | [`exposed-npm.env`](examples/exposed-npm.env) | Authelia with second factor, behind Nginx Proxy Manager | 443 app and portal | `postgres,ocr-ai,sandbox,clamav,npm,authelia` |
 
@@ -360,7 +360,7 @@ flowchart TB
   end
 
   subgraph PORTS["Published ports – each only on its own bind address"]
-    p443["<b>443</b> (+80) · DOCS_PROXY_BIND<br/>docs.example.com – app<br/>auth.docs.example.com – portal<br/>in.docs.example.com – intake"]
+    p443["<b>443</b> (+80) · DOCS_PROXY_BIND<br/>docs.example.com – app<br/>auth.docs.example.com – portal<br/>in.docs.example.com – intake<br/>todo.example.com – OpenTodo"]
     p8443["<b>8443</b> · DOCS_LAN_BIND<br/>docs.home.arpa<br/>LAN address only"]
     p25["<b>25</b> · DOCS_MX_BIND<br/>MX of DOCS_INBOX_DOMAIN"]
     p8091["<b>8091</b> · DOCS_INTAKE_BIND<br/>127.0.0.1"]
@@ -395,6 +395,10 @@ flowchart TB
 
   subgraph RENDER["network render – internal, no internet"]
     gtb["<b>gotenberg</b> – profile render<br/>HTML and Office files → PDF<br/>JavaScript off, nothing loaded"]
+  end
+
+  subgraph TODONET["network todo – internal"]
+    otd["<b>opentodo</b> :8080 – profile opentodo<br/>official image, own accounts<br/>volume opentodo-data"]
   end
 
   subgraph AINET["network ai"]
@@ -439,6 +443,8 @@ flowchart TB
 
   api -->|"network sandbox"| sbx
   api -->|"network render"| gtb
+  api <-->|"network todo<br/>API · webhook"| otd
+  rp -->|"network proxy"| otd
   sbx --> clam
   sbx --> ocr
   api -->|"network ai"| llm
@@ -462,7 +468,7 @@ flowchart TB
   class api,isock app
   class intake,mx take
   class relay,agents agent
-  class sbx,clam,ocr,gtb,llm,tfetch,helpers,db,vols svc
+  class sbx,clam,ocr,gtb,otd,llm,tfetch,helpers,db,vols svc
   class aiapi,msgraph,store,imap,push cloud
 ```
 
@@ -477,10 +483,13 @@ flowchart TB
   Docs and the intake port trust forwarded headers only from the two proxies; `sandbox` is internal (Docs, sandbox,
   ClamAV, AI reader – no internet); `render` is internal (only Docs and the PDF renderer Gotenberg – no internet); `db`
   is internal (only Docs reaches PostgreSQL); `ai` (llm, embed, tessdata-fetch
-  and the download helpers); `intake` (intake, mx); `agent` (the agent container's way to its provider).
+  and the download helpers); `intake` (intake, mx); `agent` (the agent container's way to its provider); `todo` is
+  internal (only Docs and OpenTodo, profile `opentodo`: Docs → `http://opentodo:8080`, its webhook →
+  `http://docs:8080`), and OpenTodo is in `proxy` too (Caddy/NPM, and its way out for web push and maps).
 - **Ports:** every published port has its own bind address – the app on `DOCS_BIND` (127.0.0.1), Caddy's home-network
   site on `DOCS_LAN_BIND` (the LAN address, port 8443), Caddy/NPM 80 and 443 on `DOCS_PROXY_BIND`, the intake port on
-  `DOCS_INTAKE_BIND` (127.0.0.1), port 25 on `DOCS_MX_BIND`, NPM's admin UI on `DOCS_NPM_ADMIN_BIND` (127.0.0.1).
+  `DOCS_INTAKE_BIND` (127.0.0.1), OpenTodo's own port 8092 on `DOCS_TODO_BIND` (127.0.0.1), port 25 on `DOCS_MX_BIND`,
+  NPM's admin UI on `DOCS_NPM_ADMIN_BIND` (127.0.0.1).
   Docker publishes past the host firewall – ufw rules do not apply – so the bind address is the real limit; never
   `0.0.0.0` for the app.
 
@@ -498,6 +507,9 @@ flowchart TB
   It takes scans and files with a personal code and shows nothing; it stays outside the sign-in service. Request
   bodies up to 120 MB, HSTS on every public site.
 - **Mail:** profile `mx`, port 25 and an MX record; or no open port with a catch-all mailbox fetched over IMAP.
+- **OpenTodo:** profiles `opentodo` + `caddy` with `DOCS_TODO_SITE=on`; `todo.your-domain` → OpenTodo, with its own
+  accounts and without the sign-in service ([OpenTodo › In the Compose file](#in-the-compose-file)). Or only at home:
+  `DOCS_TODO_BIND=<LAN address>` opens its own port 8092 (plain http).
 - **The whole app public:** only behind Authelia (`authelia`, `DOCS_PUBLIC_SITE=on`, `DOCS_FORWARD_AUTH=authelia`),
   see [Sign-in](#sign-in). Without a forward-auth service the public site refuses every request. Tunnels through other
   services (e.g. Cloudflare) are not planned: they break the encryption open.
@@ -719,7 +731,23 @@ The intake port is never behind the sign-in service: the personal code in the li
   for memory and processes, only in the network `render`, no port); the AI reader and the virus scanner sit only in the internal sandbox network
   (the model and the signatures are fetched by separate helpers, `ocr-fetch` and `clamav-update`). NPM needs root and
   keeps Docker's default capabilities.
-- **Secrets:** `.env` holds them once filled in (its header lists which); keep it out of Git and `chmod 600`.
+- **OpenTodo** (profile `opentodo`): the official image unchanged, read-only root, no capabilities, `/tmp` in memory,
+  limits for memory and processes (as OpenTodo's own Kubernetes chart runs it). It runs as uid 10001 like Docs,
+  because OpenTodo keeps attachments and its push key readable for its own user only and Docs reads its volume
+  (read-only) for the backup; `opentodo-init` hands the volume to that user. Its public site has **no sign-in service
+  in front**: OpenTodo has its own accounts (password, passkeys, second factor, single sign-on), and its mobile apps,
+  calendar apps and API clients talk to its API directly, which a login page would break. The first account is
+  protected by the one-time setup code from its log (`DOCS_TODO_SETUP_CODE=required`); sign-up stays closed
+  (invitations). **Webhooks into private networks** are allowed on its first start (`DOCS_TODO_WEBHOOKS_PRIVATE=true`)
+  so its webhook reaches Docs at `http://docs:8080`; OpenTodo cannot limit that to one address – it then lets every
+  account send webhooks, calendar subscriptions and issue connections to any private address it reaches (Docs,
+  Caddy, NPM, Authelia in the network `proxy`, and the home network). Keep it only with people you trust, or set
+  `DOCS_TODO_WEBHOOKS_PRIVATE=false` before the first start (or switch it off in OpenTodo's Settings): Docs then
+  fetches the states when a document opens. Docs itself is among those targets: with `DOCS_AUTH=none` it answers
+  without sign-in, so give OpenTodo accounts only to yourself there, or use `DOCS_AUTH=local`. It trusts forwarded
+  client addresses only from Caddy and NPM.
+- **Secrets:** `.env` holds them once filled in (its header lists which); keep it out of Git and `chmod 600`;
+  `opentodo.env` (more OpenTodo settings) likewise.
 
 ### PDF renderer
 
@@ -945,6 +973,49 @@ the document to Docs; Docs keeps a reference with title, due date and state.
 - **Backup**: `todo_connection` (token and webhook secret encrypted with the installation's key: after a restore into
   another installation they have to be entered again) and `todo_link` are in the set.
 
+### In the Compose file
+
+Decided on 2026-12-14: OpenTodo can run next to Docs as the Compose profile `opentodo` – the official image
+`ghcr.io/opentodoapp/opentodo:stable` (follows OpenTodo's newest stable release, like `caddy:2`), unchanged, as a
+container of its own with the volume `opentodo-data`. `examples/team-full.env` has it.
+
+```sh
+# .env
+COMPOSE_PROFILES=…,opentodo,caddy
+DOCS_OPENTODO_URL=http://opentodo:8080            # Docs → OpenTodo, internal network todo
+DOCS_OPENTODO_PUBLIC_URL=https://todo.example.com # what people open; also OpenTodo's OPENTODO_BASE_URL
+DOCS_TODO_SITE=on                                 # Caddy: https://DOCS_TODO_HOST, Let's Encrypt
+DOCS_TODO_HOST=todo.example.com
+```
+
+- **Reached at** its own origin (OpenTodo cannot live below a path): a subdomain through Caddy (`DOCS_TODO_SITE=on`,
+  `DOCS_TODO_HOST`; DNS and ports 80/443 as for the intake site) or through NPM (proxy host `todo.example.com` →
+  `opentodo`, port 8080, websockets on, Let's Encrypt, no Authelia; [`npm/todo-advanced.conf`](npm/todo-advanced.conf)
+  in the tab "Advanced"), or only at home on its own port: `DOCS_TODO_BIND=<LAN address>`, `DOCS_TODO_PORT` (8092,
+  plain http, passkeys then unavailable), `DOCS_OPENTODO_PUBLIC_URL=http://<LAN address>:8092`. By default the port is
+  published on 127.0.0.1 only. `DOCS_OPENTODO_PUBLIC_URL` must be exactly the address people open: OpenTodo accepts
+  browser requests only for its host and builds its links from it.
+- **First start:** the first person who opens it creates the owner account, with the one-time setup code from
+  `docker compose logs opentodo` (`DOCS_TODO_SETUP_CODE=required`, the default; `off` only where nobody else can reach
+  it first). More people join by invitation (Settings → People in OpenTodo). Then each person makes an API token in
+  OpenTodo (Settings → Integrations → API tokens, access *full*) and enters it in Docs under Settings › OpenTodo – the
+  address is fixed there (`DOCS_OPENTODO_URL`); Docs calls the API at the internal address, links to tasks and notes
+  use `DOCS_OPENTODO_PUBLIC_URL`. A connection to another OpenTodo made before keeps working until the person saves
+  the form; moving to this one needs the token again (a token is never sent to another server).
+- **Webhook:** Docs creates it in OpenTodo with the target `DOCS_OPENTODO_HOOK_URL` (compose.yaml: `http://docs:8080`,
+  network `todo`), so done and deleted show at once; this needs *Allow private network targets* in OpenTodo, preset by
+  `DOCS_TODO_WEBHOOKS_PRIVATE=true` on its first start (risk: see [Security](#security)). Without it the states are
+  fetched when a document opens.
+- **More OpenTodo settings** – outgoing mail, single sign-on, push, MCP (off by default), attachment limits, its own
+  scheduled backups: `OPENTODO_*` lines in `opentodo.env` next to `compose.yaml` (optional, kept out of Git; the
+  [configuration reference](https://open-todo.app/docs/self-hosting/configuration/)). Docs' `.env` is not passed to it.
+- **Backup:** every Docs backup set takes OpenTodo's data along (`DOCS_BACKUP_OPENTODO`, see
+  [Backup](#backup-integrity-restore)), in OpenTodo's own backup format, restored by OpenTodo itself.
+- **Licence:** OpenTodo is AGPL-3.0. It runs only as its own container from its publisher's unchanged image; Docs
+  talks to it over HTTP, ships none of its code and changes nothing in it (its source: github.com/OpenTodoApp/OpenTodo).
+- **Update and rollback:** `docker compose pull opentodo && docker compose up -d opentodo`; OpenTodo migrates its
+  database at the start. Back to an older version: its archive from a backup set made before (below).
+
 ## Backup, integrity, restore
 
 A backup is a **readable folder** – `index.html` with search and tags, `index.csv`, `docs.json` (all metadata),
@@ -976,6 +1047,25 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
   doubled, and rows that cannot be restored are listed in the result. Back to an older state completely: `docker compose run --rm docs python -m app.backup restore
   /backups/<set>` into an empty data volume (SQLite: database copy; PostgreSQL: rebuilt from the set). Moving from
   SQLite to PostgreSQL, or from the desktop app to a server, is a backup set and a restore.
+- **OpenTodo** (profile `opentodo`): Docs mounts the volume `opentodo-data` read-only and puts
+  `opentodo/opentodo-<time>-<generation>.tar` into every set – OpenTodo's own backup format (`manifest.json`, a
+  consistent copy of `opentodo.db` taken with SQLite's online backup while OpenTodo runs, `push_vapid.pem`,
+  attachments, profile pictures; never its `secrets/`). It is in the set's checksums, Verify also checks the archive's
+  own manifest, and it goes to WebDAV and rclone targets with the set (a differential set holds the whole archive).
+  `DOCS_BACKUP_OPENTODO`: empty = when the volume holds an OpenTodo database, `0` = never, `1` = always (missing: a
+  problem of the set). Restore it with OpenTodo itself – it checks every entry first, keeps the current database as
+  `opentodo.db.pre-restore-<time>` and gives the database a new log generation, so the devices hand back what they
+  hold (Docs cannot do it: OpenTodo must be stopped):
+
+  ```sh
+  docker compose stop opentodo
+  docker compose run --rm --no-deps -v "$PWD/backups/<set>/opentodo/<archive>.tar:/restore/archive:ro" \
+    opentodo restore /restore/archive
+  docker compose start opentodo
+  ```
+
+  `python -m app.backup restore` names this command when the set has such an archive; `opentodo/README.txt` in the
+  set says the same. OpenTodo's own scheduled backups (Settings → Server → Backups in OpenTodo) can run as well.
 - **Contracts and accounts removed (2026-12-12):** on the first start after this update the schema step 2 writes every
   row of the removed tables (contracts, their value history and reminders, accounts, bookings, payment links, transfer
   files) to `removed-contracts-accounts-<date>.json` in the data folder (format `docs-removed/1`, described in a set's
@@ -1298,6 +1388,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_FORWARD_AUTH` | `off` | `authelia` or `authentik`; `off` refuses every request on the public site |
 | `DOCS_AUTHENTIK_URL` | `http://authentik-server:9000` | Authentik's outpost (Werkbank) |
 | `DOCS_INTAKE_SITE` / `DOCS_INTAKE_HOST` | `off` / `in.docs.example.com` | the intake port on the internet through Caddy |
+| `DOCS_TODO_SITE` / `DOCS_TODO_HOST` | `off` / `todo.example.com` | OpenTodo (profile `opentodo`) through Caddy, see [OpenTodo](#in-the-compose-file) |
 | `DOCS_PROXY_BIND` | `0.0.0.0` | Caddy/NPM ports 80 and 443 (`127.0.0.1` when no site is public) |
 | `DOCS_NPM_ADMIN_BIND` | `127.0.0.1` | NPM's admin UI (port 81) |
 | `DOCS_PROXY_NET` / `DOCS_EDGE_NET` | `172.30.249` / `172.30.250` | the proxies' fixed networks, if those ranges are taken |
@@ -1400,6 +1491,20 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_WHATSAPP_TOKEN` / `DOCS_WHATSAPP_PHONE_ID` | – | WhatsApp Cloud API: offers WhatsApp as a channel |
 | `DOCS_VAPID_SUBJECT` | `DOCS_PUBLIC_URL` | contact for Web Push |
 
+**OpenTodo (profile `opentodo`)**
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DOCS_OPENTODO_URL` | – | how Docs reaches the OpenTodo of this stack (`http://opentodo:8080`); set: Settings › OpenTodo has this address fixed, each person enters only their token; empty: each person enters the address of their own OpenTodo |
+| `DOCS_OPENTODO_PUBLIC_URL` | – | the address people open OpenTodo at: links to tasks and notes, and OpenTodo's `OPENTODO_BASE_URL` (its own origin, no path); empty: links use `DOCS_OPENTODO_URL` |
+| `DOCS_OPENTODO_HOOK_URL` | Compose: `http://docs:8080` | where OpenTodo's webhook reaches Docs (only for connections to `DOCS_OPENTODO_URL`) |
+| `DOCS_TODO_SITE` / `DOCS_TODO_HOST` | `off` / `todo.example.com` | Caddy serves OpenTodo at `https://DOCS_TODO_HOST` (no sign-in service in front) |
+| `DOCS_TODO_BIND` / `DOCS_TODO_PORT` | `127.0.0.1` / `8092` | OpenTodo's own port (plain http); the LAN address opens it in the home network |
+| `DOCS_TODO_SETUP_CODE` | `required` | the first account needs the one-time code from `docker compose logs opentodo`; `off`: whoever opens it first becomes its owner |
+| `DOCS_TODO_WEBHOOKS_PRIVATE` | `true` | OpenTodo may send webhooks into private networks (the webhook to Docs; for every address and account – [Security](#security)); read on its first start only |
+| `DOCS_BACKUP_OPENTODO` | – | backup sets take OpenTodo's data: empty = when the volume holds its database, `0` = never, `1` = always |
+| `DOCS_OPENTODO_DATA_DIR` | Compose: `/opentodo` | where Docs finds OpenTodo's volume (read-only) |
+
 **Backup, import, export**
 
 | Variable | Default | Meaning |
@@ -1418,6 +1523,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_INTAKE_MEM_LIMIT` / `DOCS_INTAKE_PIDS_LIMIT` / `DOCS_INTAKE_TMP_SIZE` | `768m` / `64` / `512m` | the intake port |
 | `DOCS_MX_MEM_LIMIT` / `DOCS_MX_PIDS_LIMIT` / `DOCS_MX_TMP_SIZE` | `512m` / `64` / `128m` | the mail receiver |
 | `DOCS_RENDER_MEM_LIMIT` / `DOCS_RENDER_PIDS_LIMIT` / `DOCS_RENDER_TMP_SIZE` / `DOCS_RENDER_API_TIMEOUT` | `2g` / `1024` / `512m` / `60s` | the PDF renderer (Gotenberg) |
+| `DOCS_TODO_MEM_LIMIT` / `DOCS_TODO_PIDS_LIMIT` / `DOCS_TODO_TMP_SIZE` | `512m` / `256` / `64m` | OpenTodo |
 
 **Suite, image and desktop app**
 
@@ -1449,7 +1555,8 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `render` | `gotenberg` (Gotenberg 8, MIT) | web pages and Office files as PDF, in the internal network `render` without internet | `DOCS_RENDER_URL=http://gotenberg:3000` |
 | `intake` | `intake` | intake port: scans and files with a personal code, nothing to see | `DOCS_INBOX_TOKEN`, `DOCS_INTAKE_URL` |
 | `mx` | `mx` | own mail receiver on port 25 | `DOCS_INBOX_TOKEN`, `DOCS_INBOX_DOMAIN` |
-| `caddy` | `caddy` | reverse proxy: home-network site, public intake, public app behind forward auth | `DOCS_LAN_*`, `DOCS_PUBLIC_SITE`, `DOCS_INTAKE_SITE`, `DOCS_FORWARD_AUTH` |
+| `opentodo` | `opentodo-init`, `opentodo` (official OpenTodo image, AGPL-3.0, unchanged) | tasks and notes from documents; internal network `todo` to Docs, its own subdomain or LAN port | `DOCS_OPENTODO_URL=http://opentodo:8080`, `DOCS_OPENTODO_PUBLIC_URL`, `DOCS_TODO_SITE` or `DOCS_TODO_BIND` |
+| `caddy` | `caddy` | reverse proxy: home-network site, public intake, OpenTodo, public app behind forward auth | `DOCS_LAN_*`, `DOCS_PUBLIC_SITE`, `DOCS_INTAKE_SITE`, `DOCS_TODO_SITE`, `DOCS_FORWARD_AUTH` |
 | `npm` | `npm` | Nginx Proxy Manager instead of Caddy (set up in its web UI) | `DOCS_PROXY_BIND`, `DOCS_NPM_ADMIN_BIND` |
 | `authelia` | `authelia-init`, `authelia` | sign-in with second factor in front of the public app | `DOCS_AUTH=local`, `DOCS_AUTH_PROXY=authelia`, `DOCS_PROXY_SECRET`, `DOCS_AUTH_HOST`, `DOCS_AUTH_DOMAIN` |
 | `agent` | `agent` (image tag `-agent`) | the agent with your subscription in its own container | `DOCS_LLM_PROTOCOL=agent` or Administration › AI |
@@ -1527,6 +1634,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `batch.py` | batch editing: `document.batch` with preview, run (in the background above 200 documents) and undo, `workflow.apply_existing` |
 | `integrity.py` | integrity runs: originals, log chain, backups |
 | `backup.py` | readable backup sets and restore |
+| `backup_opentodo.py` | OpenTodo's data in a backup set (profile `opentodo`): online SQLite copy from its read-only volume, packed in OpenTodo's own backup format |
 | `backup_plan.py` | scheduled backups and targets (folder, WebDAV, rclone) |
 | `backup_tables.py` | every table with user data in `data/<table>.json` |
 | `schedule.py` | time slots of a rhythm (backups, integrity runs) |
@@ -1758,4 +1866,5 @@ Noto Sans CJK fonts under OFL-1.1, loaded on demand for Chinese and Japanese PDF
 carries Tesseract as a separate program with LGPL/GPL-2 libraries (sources named in `THIRD_PARTY_NOTICES`).
 ClamAV (GPL) runs only as its own container; Authelia is Apache-2.0. Gotenberg (MIT, profile `render`) also runs only
 as its own container from its own image; the Chromium and LibreOffice inside it are separate programs that Docs talks
-to over HTTP and does not ship.
+to over HTTP and does not ship. OpenTodo (AGPL-3.0, profile `opentodo`) runs the same way: its publisher's unchanged
+image as its own container, reached by Docs only over its HTTP API; no code of it is in Docs.

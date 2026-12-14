@@ -26,3 +26,7 @@
 - 完了や削除は **Webhook** で戻ってきます。Docs は可能なら OpenTodo に自動で設定します。OpenTodo は所有者が許可した場合（*プライベートネットワークの宛先を許可*）にのみホームネットワークへ送信します。そうでない場合、設定画面に OpenTodo に入力するアドレスが表示され、そのシークレットを受け付けます。Webhook がなければ、文書を開いたときに状態を取得します。
 - **エンドツーエンド暗号化** された OpenTodo アカウントでは、作成と状態の表示はできますが、Docs はタイトルを読めず検索もできません。代わりにタスクのリンクを貼り付けてください。
 - エージェント（MCP）はあなたの権限で動作します。作成とリンクはできますが、接続と切断はあなただけが行えます。
+
+## 管理者向け：Docs の隣で OpenTodo を動かす
+
+Compose プロファイル `opentodo` を使うと、公式の OpenTodo イメージが Docs の隣で独立したコンテナとして動きます（README › OpenTodo › In the Compose file）。`DOCS_OPENTODO_URL=http://opentodo:8080` と `DOCS_OPENTODO_PUBLIC_URL`（人が開くアドレス。Caddy で `DOCS_TODO_SITE=on`、またはホームネットワーク内の専用ポート）を設定すると、設定 › OpenTodo のアドレスは固定になり、各自はトークンだけを入力し、Docs へ戻る Webhook は自動で設定されます。最初のアカウントには `docker compose logs opentodo` のセットアップコードが必要です。バックアップには OpenTodo のデータも含まれます。復元は OpenTodo を停止した状態で `opentodo restore` を使います（バックアップ内の `opentodo/README.txt`）。

@@ -1,6 +1,7 @@
 // Settings › OpenTodo: the person's own connection (backend todos.py). The address and their API token, checked
-// before they are stored; the token is never shown again (empty keeps it). Default project, "done → tag done", the
-// webhook back to Docs (made in OpenTodo when it can be, else its address to enter there and the secret to paste).
+// before they are stored; the token is never shown again (empty keeps it). The address is fixed when the installation
+// runs its own OpenTodo (DOCS_OPENTODO_URL). Default project, "done → tag done", the webhook back to Docs (made in
+// OpenTodo when it can be, else its address to enter there and the secret to paste).
 import { useEffect, useState } from 'react'
 import { confirmDialog } from '../components/Dialog'
 import { Load } from '../components/Load'
@@ -23,7 +24,7 @@ function ConnectionForm({ c, onSaved }: { c: TodoConnection; onSaved: (c: TodoCo
   useEffect(() => { if (c.connected) todoApi.check().then(setCheck).catch(() => undefined) }, [c.connected])
   const projectName = (id: string) => check?.projects.find(p => p.id === id)?.name ?? (id === c.default_project_id ? c.default_project_name : null) ?? null
   const save = () => run(async () => {
-    const out = await todoApi.connect({ base_url: form.base_url.trim(), token: form.token.trim() || undefined, default_project_id: form.project || null,
+    const out = await todoApi.connect({ base_url: c.base_url_fixed ? '' : form.base_url.trim(), token: form.token.trim() || undefined, default_project_id: form.project || null,
       default_project_name: form.project ? projectName(form.project) : null, docs_url: c.docs_url_fixed ? undefined : form.docs_url.trim() || null,
       done_tag: form.done_tag, hook_secret: form.hook_secret.trim() || undefined })
     onSaved(out)
@@ -39,8 +40,12 @@ function ConnectionForm({ c, onSaved }: { c: TodoConnection; onSaved: (c: TodoCo
     <section className="col" style={{ gap: 14, maxWidth: 820 }}>
       <p className="small muted" style={{ margin: 0 }}>{t('otIntro')}</p>
       <form className="card col" style={{ gap: 10 }} onSubmit={e => { e.preventDefault(); void save() }}>
-        <label className="f">{t('otAddress')}<input className="field" type="url" required placeholder="https://todo.example.com" value={form.base_url}
-          onChange={e => setForm({ ...form, base_url: e.target.value })} autoComplete="off" /></label>
+        <label className="f">{t('otAddress')}
+          {c.base_url_fixed ? <input className="field" value={c.base_url ?? ''} readOnly aria-describedby="ot-address-fixed" />
+            : <input className="field" type="url" required placeholder="https://todo.example.com" value={form.base_url}
+              onChange={e => setForm({ ...form, base_url: e.target.value })} autoComplete="off" />}
+        </label>
+        {c.base_url_fixed && <div id="ot-address-fixed" className="small muted">{t('otAddressFixed')}</div>}
         <label className="f">{t('otToken')}<input className="field mono" type="password" autoComplete="new-password" value={form.token} required={!c.connected}
           placeholder={c.connected ? t('otTokenKeep') : 'ot_…'} onChange={e => setForm({ ...form, token: e.target.value })} /></label>
         <div className="small muted">{t('otTokenHint')}</div>

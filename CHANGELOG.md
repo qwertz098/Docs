@@ -447,6 +447,18 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   deliveries refused; rate-limited; bypassed in Authelia) and, without webhooks, when a document opens (each link at
   most once a minute). Commands `todo.*` over REST and MCP with the person's rights; agents may create, link and
   unlink. New tables `todo_connection`, `todo_link` (schema step 7), in the backup.
+- **OpenTodo in the Compose file** (profile `opentodo`, decision of 2026-12-14): the official image
+  `ghcr.io/opentodoapp/opentodo:stable` (AGPL-3.0, unchanged, its own container; read-only root, no capabilities,
+  limits, healthcheck) with the volume `opentodo-data`, the internal network `todo` to Docs and the network `proxy`
+  for Caddy/NPM. Its own subdomain through Caddy (`DOCS_TODO_SITE`, `DOCS_TODO_HOST`; no sign-in service in front, it
+  has its own accounts) or NPM (`npm/todo-advanced.conf`), or its own port (`DOCS_TODO_BIND`, `DOCS_TODO_PORT`, 8092,
+  127.0.0.1 by default). With `DOCS_OPENTODO_URL` the address in Settings › OpenTodo is fixed and each person enters
+  only their token; the API is called at the internal address, links use `DOCS_OPENTODO_PUBLIC_URL` (also OpenTodo's
+  base address), the webhook goes to `DOCS_OPENTODO_HOOK_URL` (`http://docs:8080`), allowed in OpenTodo on its first
+  start (`DOCS_TODO_WEBHOOKS_PRIVATE`). The first account needs OpenTodo's setup code (`DOCS_TODO_SETUP_CODE`). More
+  OpenTodo settings in `opentodo.env`. Backup sets take OpenTodo's data along (`DOCS_BACKUP_OPENTODO`): a consistent
+  copy of its database while it runs plus attachments and push key, in OpenTodo's own backup format, restored with
+  `opentodo restore`. In `examples/team-full.env`.
 
 ### Desktop app
 
