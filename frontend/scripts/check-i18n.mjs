@@ -16,6 +16,16 @@ const err = m => { errors++; console.log('  ERROR', m) }
 const warn = m => { warnings++; console.log('  missing', m) }
 
 for (const t of topics) if (!fs.existsSync(path.join(root, `help/en/${t}.md`))) err(`help/en/${t}.md (English help is the base)`)
+// Every help text and locale file must be valid UTF-8 (a broken byte becomes U+FFFD in the build).
+const utf8 = new TextDecoder('utf-8', { fatal: true })
+for (const dir of ['help', 'locales']) {
+  const walkText = d => { for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, f.name)
+    if (f.isDirectory()) walkText(p)
+    else if (/\.(md|json)$/.test(f.name)) { try { utf8.decode(fs.readFileSync(p)) } catch { err(`${path.relative(root, p)} is not valid UTF-8`) } }
+  } }
+  walkText(path.join(root, dir))
+}
 for (const file of fs.readdirSync(path.join(root, 'locales')).filter(f => f.endsWith('.json')).sort()) {
   const code = file.slice(0, -5)
   const d = read(path.join(root, 'locales', file))
