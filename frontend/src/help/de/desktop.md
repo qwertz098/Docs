@@ -51,6 +51,7 @@ Docs läuft unter `http://127.0.0.1:<Port>` und antwortet nur diesem Rechner. An
 - **KI:** Die App bringt keine KI-Modelle mit. Vorschläge, Fragen, KI-Texterkennung schwieriger Scans und semantische Suche nutzen einen Anbieter, den du unter [Administration › KI](/admin/ai) wählst – Claude, OpenAI, Mistral, Gemini, OpenRouter oder einen eigenen Dienst (etwa ein selbst betriebenes Ollama oder LM Studio) – oder die Agenten mit deinem Abo. Dokumentinhalte gehen erst an einen äußeren Dienst, wenn du das bestätigst. Ohne KI funktioniert alles mit Regeln und Lernen.
 - **KI-Werkzeuge** auf diesem Rechner (Claude Code, Claude Desktop, andere MCP-Clients): siehe [KI](/help/ai).
 - Protokolle: *Dieser Rechner › Protokolle öffnen*. Endet Docs unerwartet, startet die App es neu.
+- **HTML-Dateien** (etwa gespeicherte E-Mails oder Rechnungen) macht die App mit der Web-Ansicht des Systems zu PDFs – WebView2 unter Windows, WebKit unter macOS und Linux –, so wie Gotenberg auf einem Server. Unsichtbar, ohne JavaScript und ohne etwas aus dem Internet nachzuladen: Bilder und Schriften von außen fehlen dann im PDF. *Dieser Rechner* zeigt **HTML-Darstellung: an**. Office-Dateien bleiben hier beim Text.
 
 - **Sicherheit:** Die App spricht nur mit ihrem eigenen Docs – sie prüft einen Nachweis, bevor sie ihren Schlüssel oder eine Datei übergibt – und hält den Datenordner nur für dein Benutzerkonto lesbar. Ein Docs, das nach einem Absturz der App weiterläuft, wird beim nächsten Start beendet; zwei arbeiten nie mit denselben Daten.
 

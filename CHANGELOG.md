@@ -455,6 +455,13 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   `docs-desktop.json` (`server`, optional `label`, `local_allowed: false` hides "only this computer"; the Windows
   installer copies one lying next to the setup `.exe`): the first start without profiles makes that server profile and
   goes straight to the pairing code, with the same checks as typed in; existing profiles are never changed.
+- Owner, 2026-12-14 („Ja“): **HTML to PDF in "only this computer"** with the system's web view (WebView2, WKWebView,
+  WebKitGTK), no browser shipped: the app offers its own Docs Gotenberg 8's `POST /forms/chromium/convert/html` and
+  `GET /health` on 127.0.0.1 (random port, a new secret per start as basic auth, handed over as `DOCS_RENDER_URL`); a
+  hidden window per page, JavaScript off, private, nothing loaded from elsewhere (own scheme with a
+  Content-Security-Policy, no navigation; on Windows every other request answered 403), A4 by default, 20 MB, 30
+  seconds, one page at a time. The LibreOffice route answers 404, so Office files keep their text. *This computer*
+  shows *HTML view: on*.
 
 ### AI
 

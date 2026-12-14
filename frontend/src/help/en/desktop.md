@@ -51,6 +51,7 @@ Docs runs at `http://127.0.0.1:<port>` and only answers this computer. Other acc
 - **AI:** no AI models come with the app. Suggestions, questions, AI text recognition of difficult scans and semantic search use a provider you choose under [Administration › AI](/admin/ai) – Claude, OpenAI, Mistral, Gemini, OpenRouter or your own service (for example an Ollama or LM Studio you run yourself) – or the agents with your subscription. Document contents go to an outside service only after you confirm it. Without AI everything works with rules and learning.
 - **AI tools** on this computer (Claude Code, Claude Desktop, other MCP clients): see [AI](/help/ai).
 - Logs: *This computer › Open logs*. If Docs stops unexpectedly, the app starts it again.
+- **HTML files** (for example saved e-mails or invoices) are turned into PDFs by the app with the system's web view – WebView2 on Windows, WebKit on macOS and Linux –, like Gotenberg on a server. Invisibly, without JavaScript and without loading anything from the internet: images and fonts from elsewhere are then missing in the PDF. *This computer* shows **HTML view: on**. Office files stay with their text here.
 
 - **Safety:** the app only talks to its own Docs – it checks a proof before it hands over its key or any file – and keeps the data folder readable only for your account. A Docs left running after the app crashed is ended at the next start, so two never use the same data.
 

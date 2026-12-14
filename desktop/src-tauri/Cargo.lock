@@ -879,9 +879,14 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "getrandom 0.4.4",
+ "gtk",
  "image",
  "keyring",
  "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
  "reqwest",
  "semver",
  "serde",
@@ -893,7 +898,10 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "webkit2gtk",
+ "webview2-com",
  "windows 0.101.0",
+ "windows-core 0.62.2",
 ]
 
 [[package]]

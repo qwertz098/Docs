@@ -14,6 +14,8 @@
 //!
 //! 2026-12-14: updates (update.rs: check at the start and once a day, install with a click where the build carries the
 //! updater key) and a preset server for rollouts (preset.rs: `--server`, `docs-desktop.json`).
+//! Also: HTML → PDF for the own Docs with the system web view (render.rs: Gotenberg's route on 127.0.0.1;
+//! render_view.rs: a hidden window per page, JavaScript off, nothing loaded from elsewhere).
 
 pub mod api;
 pub mod cli;
@@ -22,6 +24,8 @@ pub mod keychain;
 pub mod local_server;
 pub mod pdf;
 pub mod preset;
+pub mod render;
+pub mod render_view;
 pub mod revoke;
 pub mod scan;
 pub mod spool;
@@ -59,6 +63,7 @@ struct Pairing {
 }
 
 pub struct AppState {
+    app: AppHandle,
     config_dir: PathBuf,
     data_dir: PathBuf,
     server_root: PathBuf,
@@ -72,6 +77,8 @@ pub struct AppState {
     last_profile: Mutex<Option<String>>,
     wake: (Mutex<bool>, Condvar),
     server: LocalServer,
+    /// HTML → PDF for the own Docs (render.rs), while it runs; a new port and secret at each start.
+    render: Mutex<Option<render::RenderServer>>,
     pairing: Mutex<HashMap<String, Pairing>>,
     scan_pages: Mutex<Vec<PathBuf>>,
     client: api::Client,
@@ -136,6 +143,7 @@ impl AppState {
         };
         if !has_local {
             self.server.stop();
+            *self.render.lock().unwrap() = None;
             return;
         }
         let port = match port {
@@ -150,9 +158,38 @@ impl AppState {
         };
         match (self.local_token(), self.local_ai_token()) {
             (Ok(token), Ok(ai_token)) => {
-                self.server.start(Spec { root: self.server_root.clone(), data: self.data_dir.join("local"), port, token, ai_token })
+                let render_url = self.start_render();
+                self.server.start(Spec {
+                    root: self.server_root.clone(),
+                    data: self.data_dir.join("local"),
+                    port,
+                    token,
+                    ai_token,
+                    render_url,
+                })
             }
             (Err(e), _) | (_, Err(e)) => self.server.fail(format!("{}: {e}", text(&self.lang(), "tokenUnreadable"))),
+        }
+    }
+
+    /// A new render server (render.rs) for the own Docs; its address with the secret goes to Docs. Without it Docs
+    /// keeps the text of HTML files, as without Gotenberg.
+    fn start_render(&self) -> Option<String> {
+        let mut slot = self.render.lock().unwrap();
+        *slot = None;
+        let app = self.app.clone();
+        let dir = render_view::work_dir(&self.data_dir);
+        let renderer: render::Renderer = Arc::new(move |job| render_view::render(&app, &dir, job));
+        match render::RenderServer::start(renderer) {
+            Ok(s) => {
+                let url = s.url().to_string();
+                *slot = Some(s);
+                Some(url)
+            }
+            Err(e) => {
+                eprintln!("render server: {e}");
+                None
+            }
         }
     }
 
@@ -655,6 +692,7 @@ async fn state(app: AppHandle) -> Res<Value> {
                 "server": s.server.state(),
                 "port": port,
                 "mcp": port.map(|p| format!("http://127.0.0.1:{p}/mcp")),
+                "render": s.render.lock().unwrap().is_some(),
                 "data": s.data_dir.join("local"),
             },
         }))
@@ -1345,6 +1383,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol(render_view::SCHEME, render_view::protocol)
         .invoke_handler(tauri::generate_handler![
             state,
             set_lang,
@@ -1387,7 +1426,9 @@ pub fn run() {
             local_server::secure_data(&data_dir)?;
             let (config, config_warning) = Config::load_checked(&config_dir);
             let status = Statuses::default();
+            app.manage(render_view::Jobs::default());
             app.manage(AppState {
+                app: handle.clone(),
                 tokens: Arc::new(Keychain::new(config_dir.clone())),
                 config: Mutex::new(config),
                 status: status.clone(),
@@ -1398,6 +1439,7 @@ pub fn run() {
                 server_root,
                 wake: (Mutex::new(false), Condvar::new()),
                 server: LocalServer::new(),
+                render: Mutex::new(None),
                 pairing: Mutex::new(HashMap::new()),
                 scan_pages: Mutex::new(Vec::new()),
                 client: api::Client::new(),
@@ -1503,7 +1545,10 @@ pub fn run() {
         .expect("error while building the Docs desktop app")
         .run(|app, event| match event {
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
-            RunEvent::Exit => st(app).server.stop(),
+            RunEvent::Exit => {
+                st(app).server.stop();
+                *st(app).render.lock().unwrap() = None;
+            }
             _ => {}
         });
 }

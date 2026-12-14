@@ -67,6 +67,8 @@ pub struct Spec {
     /// The token for AI tools (DOCS_AI_TOKEN): only /mcp, as an agent – `propose` tools become proposals, other
     /// writes run directly, people-only tools are refused (fourth review D5).
     pub ai_token: String,
+    /// HTML → PDF in the app (render.rs): `http://docs:<secret>@127.0.0.1:<port>`, as DOCS_RENDER_URL.
+    pub render_url: Option<String>,
 }
 
 pub fn port_free(port: u16) -> bool {
@@ -141,6 +143,9 @@ pub fn command(spec: &Spec, listener: Option<i32>, lock: Option<i32>) -> Command
         ("DOCS_TESSDATA_DIR", d.join("tessdata").display().to_string()),
         ("DOCS_LOCAL_APP", "desktop".into()),
     ]);
+    if let Some(url) = &spec.render_url {
+        c.env("DOCS_RENDER_URL", url);
+    }
     c.stdin(Stdio::null());
     #[cfg(windows)]
     {
@@ -721,6 +726,7 @@ mod tests {
             port: 8765,
             token: "t0k".into(),
             ai_token: "a1".into(),
+            render_url: Some("http://docs:s@127.0.0.1:4711".into()),
         };
         let c = command(&spec, None, None);
         let env: std::collections::HashMap<_, _> =
@@ -730,6 +736,7 @@ mod tests {
         assert_eq!(env["DOCS_SERVICE_TOKEN"].as_deref(), Some("t0k"));
         assert_eq!(env["DOCS_AI_TOKEN"].as_deref(), Some("a1"));
         assert_eq!(env["DOCS_ALLOWED_HOSTS"].as_deref(), Some("localhost"));
+        assert_eq!(env["DOCS_RENDER_URL"].as_deref(), Some("http://docs:s@127.0.0.1:4711"));
         let args: Vec<_> = c.get_args().map(|a| a.to_string_lossy().to_string()).collect();
         assert!(args.windows(2).any(|w| w == ["--host", "127.0.0.1"]));
         assert!(args.windows(2).any(|w| w == ["--port", "8765"]));
@@ -837,7 +844,7 @@ mod tests {
         let py = root.join("python/bin/python3");
         fs::write(&py, "#!/bin/sh\nd=$(dirname \"$0\")\nfd=\"\"\nwhile [ $# -gt 0 ]; do [ \"$1\" = --fd ] && fd=$2; shift; done\n{ umask; [ -e /dev/fd/$fd ] && echo open; } > \"$d/out\"\n").unwrap();
         fs::set_permissions(&py, fs::Permissions::from_mode(0o755)).unwrap();
-        let spec = Spec { root: root.clone(), data: root.join("data"), port: 1, token: "t".into(), ai_token: "a".into() };
+        let spec = Spec { root: root.clone(), data: root.join("data"), port: 1, token: "t".into(), ai_token: "a".into(), render_url: None };
         let l = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let status = command(&spec, Some(l.as_raw_fd()), None).status().unwrap();
         assert!(status.success());
