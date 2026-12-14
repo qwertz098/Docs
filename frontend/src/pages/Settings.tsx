@@ -45,7 +45,7 @@ export function SettingsPage() {
   usePageTitle(label ? `${t(label)} · ${t('settings')}` : t('settings'))
   if (!label) return <NotFound />
   const admin = !!me?.is_admin
-  const link = ([k, l]: [string, Key]) => <NavLink key={k} end to={`/settings${k ? '/' + k : ''}`} className={({ isActive }) => `btn ${isActive ? 'primary' : 'ghost'}`}>{t(l)}</NavLink>
+  const link = ([k, l]: [string, Key]) => <NavLink key={k} end to={`/settings${k ? '/' + k : ''}`} className={({ isActive }) => `settings-tab${isActive ? ' active' : ''}`}>{t(l)}</NavLink>
   const adminOnly = ADMIN_TABS.some(([k]) => k === tab)
   const body = adminOnly && me && !admin ? <ErrorBox error={new Error(t('adminOnly'))} />
     : tab === 'people' ? <PeopleSettings />
@@ -64,9 +64,9 @@ export function SettingsPage() {
   return (
     <section className="col" style={{ gap: 18, maxWidth: 1100 }}>
       <div className="page-head"><h1>{t('settings')}</h1>{HELP[tab] && <HelpLink topic={HELP[tab]} />}</div>
-      <nav className="settings-nav" aria-label={t('settings')}>
-        <div className="row">{TABS.map(link)}</div>
-        {admin && <div className="row admin-tabs"><span className="small muted">{t('administration')}</span>{ADMIN_TABS.map(link)}</div>}
+      <nav className="settings-tabs" aria-label={t('settings')}>
+        <div className="settings-tab-group">{TABS.map(link)}</div>
+        {admin && <div className="settings-tab-group admin-tabs" role="group" aria-label={t('administration')}><span className="admin-label small muted" aria-hidden="true">{t('administration')}</span>{ADMIN_TABS.map(link)}</div>}
       </nav>
       <Suspense fallback={<p className="muted loading" role="status">{t('loading')}</p>}>{body}</Suspense>
     </section>
