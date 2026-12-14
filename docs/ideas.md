@@ -66,6 +66,7 @@ stehen in `decisions.md`.
 | Eine Compose-Datei, alles über die `.env` gesteuert; Beispiele `single`, `team-lan`, `team-full`, `exposed-caddy`, `exposed-npm` | gebaut | Tabelle aller Schalter und Profile im README |
 | PostgreSQL als Profil | gebaut | Suite: gemeinsamer Server |
 | Sandbox für Dateien von außen, Virenprüfung | gebaut | |
+| HTML- und Office-Dateien als PDF (Gotenberg, Profil `render`; Desktop-App „Nur dieser Rechner“ über die WebView) | gebaut | 2026-12-14; Original bleibt bitgleich, PDF maschinell erzeugt; ohne Renderer HTML weiter in die Quarantäne. HTML-Mails (Text) später |
 | Caddy und Nginx Proxy Manager als Profile | gebaut | |
 | VPN (WireGuard, Tailscale, Headscale) | Anleitung | richtet jeder selbst ein |
 | Zweiter Faktor in Docs selbst (Passkeys, TOTP, Ersatzcodes) | verworfen | wieder entfernt: der zweite Faktor ist Aufgabe von Authelia (oder Authentik) vor der öffentlichen Seite |
