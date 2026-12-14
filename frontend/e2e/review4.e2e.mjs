@@ -79,8 +79,9 @@ try {
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(500)
     const over = await page.evaluate(() => {
-      // every element of the page that reaches past the right edge (also inside scrolling containers)
-      const wide = [...document.querySelectorAll('main *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > document.documentElement.clientWidth + 1 })
+      // every element of the page that reaches past the right edge (also inside scrolling containers), except the tabs
+      // inside the tab strip, which scrolls sideways within itself by design (the strip itself must fit)
+      const wide = [...document.querySelectorAll('main *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > document.documentElement.clientWidth + 1 && !e.parentElement?.closest('.settings-tabs') })
       return { scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth,
         wide: wide.slice(0, 5).map(e => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right)}`) }
     })
