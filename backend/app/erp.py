@@ -21,6 +21,8 @@ search hits, file, page and preview, ZIP export, batch), Docs asks the app:
   and the sole user of an installation without sign-in included; the app itself (its service token) reads without
   asking.
 - a document without a reference cannot be asked about: denied.
+- a document the app deleted (in the trash) is gone for persons: denied without asking; only the app's token reads and
+  restores it (owner's decision of 2026-12-14, „Passt“).
 - without sign-in (DOCS_AUTH=none) every request is the first administrator, so Docs never asks the app for a person:
   an app account's rights must not go to whoever reaches the address (owner's decision of 2026-12-14). Only the app's
   token reads its documents then; Docs logs it at start and Settings › Apps shows it.
@@ -175,7 +177,7 @@ def _login(session, user_id: str) -> str | None:
 
 def allowed(session, user_id: str, rows) -> set[str]:
     """Of rows (id, owner_app, ext_app, ext_kind, ext_id) the ids this person may read, by asking the owning app.
-    Never without sign-in (persons_closed)."""
+    Never without sign-in (persons_closed), never for a document in the trash (the app deleted it: gone for persons)."""
     if persons_closed():
         return set()
     login = _login(session, user_id)
@@ -187,6 +189,11 @@ def allowed(session, user_id: str, rows) -> set[str]:
             continue
         if kind and ext_id and (ext_app or owner) == owner:  # an app answers only for its own records
             refs[doc_id] = (owner, kind, ext_id)
+    if refs:  # deleted by the app: not asked about, denied (owner's decision of 2026-12-14)
+        ids = list(refs)
+        for i in range(0, len(ids), 1000):
+            for gone in session.scalars(select(m.Document.id).where(m.Document.id.in_(ids[i:i + 1000]), m.Document.deleted_at.is_not(None))):
+                refs.pop(gone, None)
     if not refs:
         return set()
     answer = check(login, list(refs.values()))
@@ -205,6 +212,8 @@ def can_read(ctx: Context, d: m.Document) -> bool:
         return d.space_id in auth.readable(ctx.session, ctx.user_id)
     if ctx.user_id is None:
         return True
+    if d.deleted_at is not None:  # deleted by the app: gone for persons, only its token reads and restores it
+        return False
     return d.id in allowed(ctx.session, ctx.user_id, [(d.id, d.owner_app, d.ext_app, d.ext_kind, d.ext_id)])
 
 

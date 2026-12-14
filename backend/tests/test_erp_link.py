@@ -712,3 +712,38 @@ def test_service_token_actor_header_is_cleaned_and_prefixed(client, monkeypatch)
         with db.SessionLocal() as s:
             last = s.query(m.AuditLog).filter(m.AuditLog.document_id == d["id"]).order_by(m.AuditLog.id.desc()).first()
             assert last.actor == want, (header, last.actor)
+
+
+def test_erp_documents_in_the_trash_are_gone_for_persons(client, erp):
+    """6: a document the ERP deleted answers 404 for persons on every read path, even when the ERP allowed it; only the
+    ERP's token reads and restores it."""
+    a, b = two_docs(client)
+    erp.allow = {("anna", "purchase_doc:PD-A"), ("anna", "purchase_doc:PD-B")}
+    assert client.delete(f"{API}/documents/{a['id']}", headers=APP_H).json()["ok"] is True
+    login(client, "anna")
+    assert client.get(f"{API}/documents/{b['id']}").status_code == 200  # the live one: the ERP decides
+    n = len(erp.calls)
+    fa = a["files"][0]["id"]
+    for path in (f"{API}/documents/{a['id']}", f"{API}/files/{fa}", f"{API}/documents/{a['id']}/original",
+                 f"{API}/documents/{a['id']}/thumbnail", f"{API}/documents/{a['id']}/page/1", f"{API}/documents/{a['id']}/page-image"):
+        assert client.get(path).status_code == 404, path
+    assert client.get(f"{API}/audit", params={"document_id": a["id"]}).status_code == 404
+    for params in ({"owner_app": "erp", "trash": True}, {"owner_app": "erp", "trash": True, "q": "Alpha"}):
+        assert client.get(f"{API}/documents", params=params).json() == {"total": 0, "items": []}, params
+    lst = client.get(f"{API}/documents", params={"owner_app": "erp"}).json()
+    assert [x["id"] for x in lst["items"]] == [b["id"]]
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"{API}/export", params={"owner_app": "erp", "trash": True}).content))
+    assert a["id"] not in z.read("index.csv").decode()
+    out = client.post(f"{API}/ask", json={"question": "Kugelventil Projekt Alpha"}).json()
+    assert a["id"] not in json.dumps(out)
+    r = client.post(f"{API}/documents/{a['id']}/restore")
+    assert r.status_code == 404
+    pre = client.post(f"{API}/documents/batch", json={"ids": [a["id"]], "actions": [{"type": "tag", "add": ["x"]}], "dry_run": True}).json()
+    assert pre["reasons"] == {"not_found": 1}
+    assert all(c["refs"] != [{"app": "erp", "kind": "purchase_doc", "id": "PD-A"}] for c in erp.calls[n:])  # not even asked
+    # the ERP reads and restores it; then the ERP decides again
+    client.cookies.clear()
+    assert client.get(f"{API}/documents/{a['id']}", headers=APP_H).status_code == 200
+    assert client.post(f"{API}/documents/{a['id']}/restore", headers=APP_H).status_code == 200
+    login(client, "anna")
+    assert client.get(f"{API}/documents/{a['id']}").status_code == 200
