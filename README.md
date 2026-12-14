@@ -189,7 +189,7 @@ from before 2026-12-13 the printed labels are not known, so only a person lowers
 | | |
 |---|---|
 | ![Views](docs/screenshots/documents.png) | ![A question in the search](docs/screenshots/question.png) |
-| **Views** as tiles: to do, unpaid, tax this year and last year, contracts and insurance, bank statements, paper originals, your own. | **Ask** in the search field; the answer cites the documents it comes from. |
+| **Views** as tiles: to do, unpaid, tax this year and last year, contracts and insurance, bank statements, paper originals, your own (made with "+ New view", renamed, their filters changed; a built-in one copied as a template). | **Ask** in the search field; the answer cites the documents it comes from. |
 | ![A document with payment, space and reply](docs/screenshots/document.png) | ![Large view](docs/screenshots/viewer.png) |
 | **Documents** with their space (move them to another one you may write in), GiroCode and a checked IBAN, **Reply**; drag the original to the desktop (Chrome, Edge). | **Large view** inside the app, every page, zoom, open in a new tab. |
 | ![Objects](docs/screenshots/objects.png) | ![An object with its costs](docs/screenshots/object.png) |
@@ -1372,6 +1372,7 @@ NODE_PATH=$(npm root -g) node e2e/incomplete.e2e.mjs  # incomplete scans: hint o
 NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, send by mail, "changed" trigger, no history swipe on the Stack (touch)
 NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
 NODE_PATH=$(npm root -g) node e2e/fields.e2e.mjs  # custom fields, more filters, a saved view, a batch setting a field, ASN number ranges; phone
+NODE_PATH=$(npm root -g) node e2e/views.e2e.mjs   # saved views: new view tile, rename, change filters, copy a built-in view as a template; phone
 cd ../backend && .venv/bin/python scripts/bench_large.py --url sqlite:////tmp/bench.sqlite3 --docs 50000   # load test (README › Performance)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests

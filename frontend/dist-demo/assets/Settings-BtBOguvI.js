@@ -1,0 +1,1 @@
+export{t as SettingsPage}from"./Settings-Dkr2VPv6.js";
