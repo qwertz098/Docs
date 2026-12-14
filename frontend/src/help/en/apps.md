@@ -24,4 +24,4 @@ Other apps of the suite store their files in Docs – the ERP above all: invoice
 - A file the ERP does not confirm within 24 hours (`DOCS_ERP_BIND_HOURS`) goes to the trash, so nothing half-done is left behind. A late confirmation brings it back; a file the ERP deleted itself stays in the trash.
 - New versions of a file are added to the same document; older versions stay unchanged.
 - Files the check holds back go to the [quarantine](/settings/quarantine). Administrators see the ERP's files there only as “file of the ERP”, without name or reference, and may discard them but never release them: the ERP decides with its token, with a reason that is kept in the history.
-- When the integrity check finds the file of an ERP document missing or changed, its report names only “ERP document” with the id and the kind of record (for example `purchase_doc`), never the title.
+- When the integrity check finds the file of an ERP document missing or changed, its report names only “ERP document” with the id and the kind of record (for example `purchase_doc`), never the title. The same holds when a backup set is checked.

@@ -787,7 +787,9 @@ reference and releases or discards it with a reason. Persons – administrators 
 Quarantine only as "File of the ERP" (`app_file: true`; no file name, `external_ref`, target document or ERP user, and
 the history does not name it either). They may discard it (that protects) but never release it (409 `app_owned`, also
 as an agent's proposal): a release would write into the ERP's record. The integrity report names a damaged file of an
-ERP document only as `ERP document <id> (<reference kind>)`, never by its title.
+ERP document only as `ERP document <id> (<reference kind>)`, never by its title; so do the findings of a backup set
+(verify, a new set's problems), whose paths would hold the title. With sign-in off, Settings › Apps shows the ERP's
+address and the note that Docs never asks it, not "asks the ERP at …".
 
 **Binding and clean-up.** After its own commit the ERP calls `document_bind`. Documents not bound within
 `DOCS_ERP_BIND_HOURS` (24) go to the trash (background job every minute; the trash empties after 30 days as usual).
@@ -816,7 +818,7 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
 - **Integrity:** before every backup (and on its own rhythm if wanted) every original (and the unlocked copy of a PDF
   with a password) is read again and compared with its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
   is removed; administrators get a message (an ERP document only as `ERP document <id> (purchase_doc)`, not its
-  title).
+  title or path – the same in the findings of a backup set, Settings › Backups › Verify and a new set's problems).
 - **Complete without a database copy:** `data/<table>.json` holds every table with user data (also objects and
   their costs, workflows, channels, settings and everything Docs learned; people with their password hashes), so the
   restore from the set brings everything back on PostgreSQL too. Stored secrets stay encrypted with the installation
