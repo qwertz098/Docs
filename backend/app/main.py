@@ -15,6 +15,7 @@ from . import i18n, models
 from . import fields, reminders, reply, search  # noqa: F401  (custom fields; replies to letters; reminders with "to"; full text)
 from . import duplicates, incomplete, pages  # noqa: F401  (possible duplicates, incomplete scans; rotate, split, merge pages, separator sheets)
 from . import einvoice_docs  # noqa: F401  (e-invoices kept as documents: their data as suggestions, document.einvoice)
+from . import receipts  # noqa: F401  (receipts by QR code: receipt.read_qr, receipt.fetch; the TSE code as suggestions)
 from . import api_auth, api_devices  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app)
 from .commands import CommandError, Context
 from .config import settings

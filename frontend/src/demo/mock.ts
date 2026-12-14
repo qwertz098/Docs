@@ -766,6 +766,15 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [], warnings: [] } } })
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/payment-code$/))) return json({ kind: q.get('kind') === 'qrbill' ? 'qrbill' : 'girocode', payload: 'BCD\n002\n1\nSCT', svg: demoCode(m[1]) })
+  // receipts by QR code: the demo tells a link from an (invented) TSE code; it fetches nothing from outside
+  if (path === '/receipts/read-qr' && method === 'POST') {
+    const text = String(b.text ?? 'https://bon.example.org/r/demo')
+    const url = /^https?:\/\//i.test(text) ? text : null
+    const receipt = text.startsWith('V0;') ? { kind: 'Beleg', date: '2026-03-14', time: '11:15:42', total: 83.32, currency: 'EUR', amounts: { normal: 75.33, reduced: 7.99 },
+      payments: [{ type: 'cash', name: 'Bar', amount: 83.32, currency: 'EUR' }], client_serial: 'DEMOKASSE-1', transaction: '4711', signature_counter: '1022', warnings: [] } : null
+    return json({ codes: [{ text, kind: url ? 'url' : receipt ? 'receipt' : 'text', url, host: url ? new URL(url).hostname : null, fetchable: !!url?.startsWith('https:'), problem: url && !url.startsWith('https:') ? 'https_only' : null, receipt }], pages: b.text ? null : 1 })
+  }
+  if (path === '/receipts/fetch' && method === 'POST') return json({ detail: 'The demo fetches nothing from outside.', code: 'fetch_failed' }, 502)
   if ((m = path.match(/^\/documents\/([^/]+)\/einvoice$/))) {
     return m[1] === einv.id ? json(EINVOICE) : json({ detail: 'This document is no e-invoice.', code: 'not_einvoice' }, 404)
   }
@@ -972,7 +981,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     return json({ ok: true })
   }
   // The built-in types as the backend seeds them (masterdata.DOC_TYPES); the app shows them as dt_<code>.
-  if (path === '/doc-types' && method === 'GET') return json({ items: [['invoice', 'Invoice'], ['contract', 'Contract'], ['letter', 'Letter'], ['receipt', 'Receipt'], ['insurance', 'Insurance'], ['tax', 'Tax'], ['payslip', 'Payslip'], ['statement', 'Statement'], ['reminder', 'Payment reminder'], ['credit_note', 'Credit note'], ['other', 'Other']].map(([code, name]) => ({ id: code, code, name, matching: 'auto', count: docs.filter(d => d.doc_type === code && !d.deleted_at).length })) })
+  if (path === '/doc-types' && method === 'GET') return json({ items: [['invoice', 'Invoice'], ['contract', 'Contract'], ['letter', 'Letter'], ['receipt', 'Receipt'], ['till_receipt', 'Till receipt'], ['insurance', 'Insurance'], ['tax', 'Tax'], ['payslip', 'Payslip'], ['statement', 'Statement'], ['reminder', 'Payment reminder'], ['credit_note', 'Credit note'], ['other', 'Other']].map(([code, name]) => ({ id: code, code, name, matching: 'auto', count: docs.filter(d => d.doc_type === code && !d.deleted_at).length })) })
   if (path.startsWith('/doc-types') || (path.startsWith('/tags/') && (method === 'DELETE' || path.endsWith('/merge')))) return json({ detail: 'Not available in the demo.' }, 400)
   if (path === '/workflows' && method === 'GET') return json({ items: workflows })
   if (path === '/workflows' && method === 'POST') { const i = workflows.findIndex(w => w.id === b.id); const w = { ...b, id: b.id ?? uid() }; if (i >= 0) workflows[i] = w; else workflows.push(w); return json(w) }

@@ -64,20 +64,28 @@ TYPE_RULES: list[tuple[str, re.Pattern, bool]] = [
     ("invoice", re.compile(_INVOICE_WORD), False),
     ("insurance", re.compile(r"versicherung|(?<![a-z])insurance"), True),
     ("contract", re.compile(r"vertrag|(?<![a-z])contract"), False),
-    ("receipt", re.compile(r"kassenbon|quittung|beleg|(?<![a-z])receipt"), False),
+    ("till_receipt", re.compile(r"kassenbon|kassenbeleg|kassenzettel|kassensichv|(?<![a-z])till receipt|ticket de caisse|scontrino"), False),
+    ("receipt", re.compile(r"quittung|beleg|(?<![a-z])receipt"), False),
     ("insurance", re.compile(r"versicherung|(?<![a-z])police(?![a-z])|(?<![a-z])insurance"), False),
     ("tax", re.compile(r"finanzamt|steuer-id|(?<![a-z])tax office"), False),
     ("letter", re.compile(r"sehr geehrte|(?<![a-z])dear "), False),
 ]
-# The names a person may have given their own type for a payment reminder or a credit note (any language, folded): the
-# built-in type is then not added (masterdata.seed), and a suggestion of the code goes to the person's type.
+# The names a person may have given their own type for a payment reminder, a credit note or a till receipt (any
+# language, folded): the built-in type is then not added (masterdata.seed), and a suggestion of the code goes to the
+# person's type.
 TYPE_NAMES: dict[str, set[str]] = {
     "reminder": {"reminder", "reminders", "payment reminder", "payment reminders", "mahnung", "mahnungen", "zahlungserinnerung",
                  "zahlungserinnerungen", "rappel", "rappels", "rappel de paiement", "relance", "relances", "recordatorio",
                  "recordatorio de pago", "sollecito", "solleciti", "sollecito di pagamento", "催款通知", "催款单", "督促状"},
     "credit_note": {"credit note", "credit notes", "credit memo", "gutschrift", "gutschriften", "avoir", "avoirs", "note de crédit",
                     "nota de crédito", "nota di credito", "note di credito", "贷项通知单", "贷记单", "クレジットノート", "貸方票"},
+    "till_receipt": {"till receipt", "till receipts", "kassenbon", "kassenbons", "kassenbeleg", "kassenbelege", "kassenzettel",
+                     "ticket de caisse", "tickets de caisse", "tique de caja", "ticket de caja", "tickets de caja", "scontrino",
+                     "scontrini", "收银小票", "购物小票", "小票", "レシート"},
 }
+# The types whose heading says more than the sender's learned words (a reminder or credit note from the sender of the
+# invoices), and whose amounts objects treat apart (objects._cost_amount)
+HEADING_TYPES = ("reminder", "credit_note")
 
 
 def _credit_note(low: str, hit: re.Match) -> bool:
@@ -104,7 +112,8 @@ def doc_type_of(text: str) -> str | None:
 
 
 def builtin_type(code: str | None, name: str | None = None) -> str | None:
-    """"reminder" or "credit_note" when a type is the built-in one or a person's own type for it ("Mahnung"), else None."""
+    """"reminder", "credit_note" or "till_receipt" when a type is the built-in one or a person's own type for it ("Mahnung",
+    "Kassenbon"), else None."""
     if code in TYPE_NAMES:
         return code
     return next((c for c, names in TYPE_NAMES.items() if _fold(name or "").strip() in names or (code or "") in
@@ -364,7 +373,7 @@ def suggest(text: str, pool: dict | None = None, order: tuple[str, bool] = ("DMY
     for k in ("correspondent", "doc_type"):
         if k not in picked:
             continue
-        if k == "doc_type" and (out.get(k) or {}).get("value") in TYPE_NAMES and picked[f"{k}_why"].get("by") == "learned":
+        if k == "doc_type" and (out.get(k) or {}).get("value") in HEADING_TYPES and picked[f"{k}_why"].get("by") == "learned":
             continue  # "Mahnung" heading a letter says more than the sender's words learned from its invoices
         out[k] = {"value": picked[k], "source": "rule", "check": "found", "why": picked[f"{k}_why"]}
     tags: list[dict] = picked.get("tags", [])

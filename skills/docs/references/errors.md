@@ -23,4 +23,6 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 422 `bank_file_unreadable`, `no_page`, `not_copyable` | the file cannot be read or its pages copied that way | report; do not retry blindly |
 | 422 `pdf_locked` | a PDF with a password that nobody opened yet | ask the person to open it in Docs; never ask for the password |
 | 400 `no_pages`, `no_parts`, `nothing_to_split`, `no_separators`, `spaces_differ`, `bad_angle` | pages: a file without pages, no pages named, the whole document unchanged, no separator sheet found, documents of different spaces, an angle not 0/90/180/270 | fix the request or report |
+| 400 `https_only`, `bad_url`, `private_address`; 413 `too_large`; 422 `unsupported_type`; 502 `fetch_failed`, `too_many_redirects`; 504 `fetch_timeout` | `receipt_fetch`: not an https link, an internal address (also after a redirect), too large, no PDF/picture/web page, the host failed or took too long | tell the person; never try another way to reach the address |
+| 422 `not_clean`, `no_picture`, `unreadable`; 503 `no_qr_reader` | `receipt_read_qr`: the picture failed the check, is no picture or PDF, cannot be read; no QR reader installed | report |
 | validation error (MCP `isError`, REST 422) | wrong input shape | check the tool's input schema |

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { clearDraft, enqueue, isIntake, loadDraft, saveDraft, send, type Pending } from '../capture/queue'
 import { detectQuad, loadBitmap, renderPage, stripJpegMetadata, toJpeg, type Filter, type Quad } from '../capture/image'
 import { HelpLink } from '../components/HelpLink'
+import { QrScan } from '../components/QrScan'
 import { WaitingScans } from '../components/WaitingScans'
 import { api } from '../api'
 import { changed } from '../lib/events'
@@ -156,6 +157,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
   const [cam, setCam] = useState(false)
+  const [qr, setQr] = useState(false)
   const [title, setTitle] = useState('')
   const [tags, setTags] = useState('')
   const [keep, setKeep] = useState(keepDefault)
@@ -262,8 +264,9 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
       {!isIntake() && <TargetSpacePicker />}
       <WaitingScans />
       {cam && <Webcam onShot={f => add([f])} onClose={() => setCam(false)} />}
+      {qr && !cam && <QrScan onClose={() => setQr(false)} />}
       {current && <CornerEditor page={current} onDone={async q => { setEditing(null); if (q) await update(current.id, { quad: q }) }} />}
-      {!cam && !current && (
+      {!cam && !qr && !current && (
         <>
           <div className={`scan-drop ${over ? 'drop-on' : ''} ${pages.length ? 'compact' : ''}`}>
             <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0" /></svg>
@@ -273,6 +276,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
               <label className="btn big pc-first">{t('fromGallery')}{pick('image/*', { multiple: true })}</label>
               <label className="btn big">{t('uploadFiles')}{pick(isIntake() ? 'application/pdf,image/*' : '', { multiple: true })}</label>
               {'mediaDevices' in navigator && <button className="btn big" onClick={() => setCam(true)}>{t('webcam')}</button>}
+              {!isIntake() && <button className="btn big" onClick={() => setQr(true)} title={t('rcScanHint')}>▦ {t('rcScan')}</button>}
               <HelpLink topic="scan" />
             </div>
             {!pages.length && <span className="small muted" style={{ maxWidth: 520 }}>{t('scanDrop')}</span>}

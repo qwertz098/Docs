@@ -167,7 +167,7 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
                 <span className="v">{shown}</span>
                 {own && !applied(k)
                   ? <span className="ok">✎ {t('src_user')}</span>
-                  : <span className={sg.check === 'found' ? 'ok' : 'chk'}>{sg.source === 'einvoice' ? `✓ ${t('eiFound')}` : sg.check === 'found' ? `✓ ${t('found')}` : `? ${t('check')}`}{sg.source === 'llm' ? ' · ✦' : ''}</span>}
+                  : <span className={sg.check === 'found' ? 'ok' : 'chk'}>{sg.source === 'einvoice' ? `✓ ${t('eiFound')}` : sg.source === 'receipt_qr' ? `✓ ${t('rcFound')}` : sg.check === 'found' ? `✓ ${t('found')}` : `? ${t('check')}`}{sg.source === 'llm' ? ' · ✦' : ''}</span>}
               </button>
               <button type="button" className="fact-edit" aria-label={`${title}: ${t('edit')}`} title={t('edit')} onClick={() => setEditing(k)}>✎</button>
             </div>

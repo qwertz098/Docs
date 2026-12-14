@@ -315,11 +315,13 @@ def _amount(d: m.Document) -> tuple[Decimal | None, str | None]:
 
 def _type_of(d: m.Document) -> str | None:
     """"reminder" or "credit_note" when the document is one (its type, else the suggested type), else None."""
-    from .suggest import builtin_type
+    from .suggest import HEADING_TYPES, builtin_type
     if d.doc_type is not None:
-        return builtin_type(d.doc_type.code, d.doc_type.name)
-    sug = (d.suggestions or {}).get("doc_type")
-    return builtin_type(sug.get("value")) if isinstance(sug, dict) else None
+        kind = builtin_type(d.doc_type.code, d.doc_type.name)
+    else:
+        sug = (d.suggestions or {}).get("doc_type")
+        kind = builtin_type(sug.get("value")) if isinstance(sug, dict) else None
+    return kind if kind in HEADING_TYPES else None
 
 
 def _cost_amount(d: m.Document) -> tuple[Decimal | None, str | None]:

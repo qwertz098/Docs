@@ -67,7 +67,7 @@ the place ("Berlin, den 3. März 2025", "Paris, le 1er mars 2025"), after "Datum
 not a due date, a period, a birth date or "Ihr Schreiben vom …"; month names in all seven languages and 年月日;
 `03/04/2025` is read in the order of your country (Settings › General › Country) and marked *check* while none is
 set. Built-in types: invoice, payment reminder, credit note,
-contract, letter, receipt, insurance, tax, payslip, statement, other (more can be added); a payment reminder or credit
+contract, letter, receipt, till receipt, insurance, tax, payslip, statement, other (more can be added); a payment reminder or credit
 note is recognised by its heading ("Mahnung", "Zahlungserinnerung", "Gutschrift", "credit note", "rappel", "avoir",
 "sollecito", "nota di credito", "recordatorio de pago", "nota de crédito" …). Tap to take, tap again or ✎ to edit. Three
 large buttons File, Later, Trash (keys → ← Del, Z undo); the next document is there at once, fetched ahead with its page
@@ -88,6 +88,14 @@ its markup (no labels, not the buyer), so search finds it and the learning never
 share; a PDF keeps its pages and shows the data below. The plausibility warnings (lines against net, net plus tax
 against gross, missing number, date, seller, currency or gross, amounts that are no number) are shown in the
 reader's language; objects take the structured amount (a credit note's negative). Docs books nothing.
+
+**Receipts by QR code** – *Scan QR code* under Scan reads the QR code of a till receipt (camera with the browser's QR
+reader, else a picture the server reads; `receipt.read_qr`, nothing fetched). A link to a digital receipt shows its
+host; only *Fetch receipt* (`receipt.fetch`) fetches it – https only, never an internal address (checked at every
+redirect), ≤ 20 MB, PDF, picture or HTML (HTML waits in the quarantine) – into the normal intake with the source
+`url`. The German TSE code on paper receipts (KassenSichV) is read locally from a stored picture or PDF: date, total
+and the type *Till receipt* become found suggestions (`source: "receipt_qr"`), the gross amounts per VAT rate,
+payments and TSE numbers are shown on the document page (`fields._receipt`).
 
 **Many documents at once** – tick documents in the list (Shift for a range, or every match of the current filter) and
 change them together: tags, type, correspondent, object, a custom field, move, keep the paper longer, read again, delete. Docs first
@@ -1373,6 +1381,7 @@ NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, 
 NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
 NODE_PATH=$(npm root -g) node e2e/fields.e2e.mjs  # custom fields, more filters, a saved view, a batch setting a field, ASN number ranges; phone
 NODE_PATH=$(npm root -g) node e2e/views.e2e.mjs   # saved views: new view tile, rename, change filters, copy a built-in view as a template; phone
+NODE_PATH=$(npm root -g) node e2e/receipts.e2e.mjs  # receipts by QR code: a link shown and fetched only on the click, an internal one not; a TSE code's values, stored and taken over; phone
 cd ../backend && .venv/bin/python scripts/bench_large.py --url sqlite:////tmp/bench.sqlite3 --docs 50000   # load test (README › Performance)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests

@@ -215,7 +215,7 @@ def test_5_currencies_by_code_and_symbol_on_word_boundaries():
 
 def test_5_reminders_credit_notes_tax_notices_and_insurance_letters():
     from app.suggest import doc_type_of
-    have = {"invoice", "contract", "letter", "receipt", "insurance", "tax", "payslip", "statement", "reminder", "credit_note", "other"}
+    have = {"invoice", "contract", "letter", "receipt", "till_receipt", "insurance", "tax", "payslip", "statement", "reminder", "credit_note", "other"}
     from app.masterdata import DOC_TYPES
     assert {c for c, _ in DOC_TYPES} == have  # types of their own for reminders and credit notes since 2026-12-12
     cases = {  # more in test_reminders_credit_notes.py

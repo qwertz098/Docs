@@ -15,10 +15,10 @@ from .commands import CommandError, Context, command
 
 STATUS_TAGS = [("todo", "#A86400"), ("done", "#2E7D32"), ("important", "#C62828"), ("unpaid", "#C62828"), ("paid", "#1F6FD1"), ("tax", "#6A1B9A")]
 # Built-in document types; the app shows them in the reader's language (frontend: dt_<code>). Payment reminders and
-# credit notes since 2026-12-12 (owner: „Belegaeten ok“).
+# credit notes since 2026-12-12 (owner: „Belegaeten ok“), till receipts (Kassenbon, receipts.py) since 2026-12-14.
 DOC_TYPES = [("invoice", "Invoice"), ("contract", "Contract"), ("letter", "Letter"), ("receipt", "Receipt"),
-             ("insurance", "Insurance"), ("tax", "Tax"), ("payslip", "Payslip"), ("statement", "Statement"),
-             ("reminder", "Payment reminder"), ("credit_note", "Credit note"), ("other", "Other")]
+             ("till_receipt", "Till receipt"), ("insurance", "Insurance"), ("tax", "Tax"), ("payslip", "Payslip"),
+             ("statement", "Statement"), ("reminder", "Payment reminder"), ("credit_note", "Credit note"), ("other", "Other")]
 
 
 def seed(session) -> None:
@@ -230,12 +230,16 @@ def _pool(session, space_id: str | None) -> dict:
     return {"tags": tags, "correspondents": corrs, "doc_types": types, "costs": costs}
 
 
-def suggest_for(session, text: str, space_id: str | None, einvoice: dict | None = None) -> dict:
+def suggest_for(session, text: str, space_id: str | None, einvoice: dict | None = None, receipt: dict | None = None) -> dict:
     """Suggestions for a text in a space (the pool of that space), noting which learned entries were used. `einvoice`:
-    what a document's e-invoice holds (einvoice_docs, field `_einvoice`): its values beat the text's."""
+    what a document's e-invoice holds (einvoice_docs, field `_einvoice`), `receipt`: the TSE code of a receipt
+    (receipts.py, field `_receipt`): their values beat the text's."""
     from . import learned, region
     the_pool = pool(session, space_id)
     out = suggest.suggest(text, the_pool, region.date_order(session))
+    if receipt:
+        from . import receipts
+        out = receipts.overlay(out, receipt, the_pool)
     if einvoice:
         from . import einvoice_docs
         out = einvoice_docs.overlay(out, einvoice, the_pool)

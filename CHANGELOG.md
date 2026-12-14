@@ -298,6 +298,22 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   A pure XML invoice keeps a readable text of its values instead of the markup, so the learning never takes the XML
   tags every e-invoice shares (a learning test shows a seller's tag no longer spilling over to another seller's
   XRechnung). Objects take the structured amount.
+- **Receipts by QR code** (Paperless-ngx-3 ideas; owner, 2026-12-14: „Kassenbons per QR …“): *Scan QR code* under
+  Scan reads a receipt's QR code with the camera where the browser has a QR reader (BarcodeDetector), otherwise from
+  a chosen picture or PDF the server reads (`receipt.read_qr`; checked first, nothing stored, nothing fetched). A link
+  to a digital receipt shows its host and *Fetch receipt*; only that click – or an agent acting for the person –
+  fetches it (`receipt.fetch`): https only, every hop's host resolved and refused when internal (loopback, private,
+  link-local …; no allowlist, also after a redirect, connections pinned to checked addresses), at most 5 redirects,
+  20 MB, timeouts, PDF, pictures and HTML; the file goes through the normal intake with the source `url` and the link
+  in the field `source_url` (a web page waits in the quarantine like every HTML file). The German TSE code on paper
+  receipts (KassenSichV, `V0;…`, DSFinV-K) is read locally when a picture or PDF is stored or read again: the local
+  date and time of the transaction's end, the gross amounts per VAT category (19 %, 7 %, 10.7 %, 5.5 %, 0 %), total,
+  cash and non-cash payments, the till's serial, the TSE serial (SHA-256 of its public key), transaction number and
+  signature counter go into `fields._receipt`; date, total, EUR and the new built-in type *Till receipt* (Kassenbon,
+  `till_receipt`; a person's own "Kassenbon" type stands for it) become suggestions *from the receipt's QR code*
+  (`source: "receipt_qr"`, found), never over a value a person set; the document page shows the receipt with *Take
+  over*. Malformed codes never raise; the signature is not checked. The text rule says *Till receipt* for
+  "Kassenbon", "Kassenzettel", "KassenSichV".
 
 ### Replies and reminders
 

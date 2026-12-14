@@ -1,5 +1,5 @@
 // Names and small helpers around documents that several pages need.
-import type { FileInfo, Tag } from '../api'
+import type { FileInfo, ReceiptData, Tag } from '../api'
 import { fmtDate as i18nDate, t, tMaybe, type Key } from '../i18n'
 import { toast } from './toast'
 
@@ -54,12 +54,17 @@ export const einvoiceOf = (d: { fields?: Record<string, unknown> }) => {
   const v = d.fields?._einvoice
   return v && typeof v === 'object' ? v as { format?: string; embedded?: boolean; kind?: string; warnings?: string[] } : null
 }
+/** The TSE code of a receipt (KassenSichV) the server read from the scan (field `_receipt`), or null. */
+export const receiptOf = (d: { fields?: Record<string, unknown> }) => {
+  const v = d.fields?._receipt
+  return v && typeof v === 'object' && !Array.isArray(v) ? v as ReceiptData : null
+}
 const COLUMNS = ['doc_date', 'due_date', 'amount', 'currency', 'doc_type', 'correspondent']
-/** Keys of an e-invoice's suggestions (source "einvoice") the document has no value for yet: what "Take over" fills in.
- * A value a person set (or took over before) is never replaced. */
-export function einvoicePending(d: { fields?: Record<string, unknown>; suggestions?: Record<string, unknown> } & Record<string, unknown>): string[] {
+/** Keys of an e-invoice's suggestions (source "einvoice", or another exact source such as "receipt_qr") the document has
+ * no value for yet: what "Take over" fills in. A value a person set (or took over before) is never replaced. */
+export function einvoicePending(d: { fields?: Record<string, unknown>; suggestions?: Record<string, unknown> } & Record<string, unknown>, source = 'einvoice'): string[] {
   return Object.entries(d.suggestions ?? {}).filter(([k, v]) => {
-    if (!v || typeof v !== 'object' || Array.isArray(v) || (v as { source?: string }).source !== 'einvoice') return false
+    if (!v || typeof v !== 'object' || Array.isArray(v) || (v as { source?: string }).source !== source) return false
     const own = COLUMNS.includes(k) ? d[k] : d.fields?.[k]
     return own == null || own === ''
   }).map(([k]) => k)

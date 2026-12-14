@@ -67,6 +67,10 @@ def _tool(cmd: commands.Command):
     return fn
 
 
+# Tools that make a request to the outside world (MCP annotation openWorldHint): fetching a receipt's link
+OPEN_WORLD = frozenset({"receipt.fetch"})
+
+
 def tool_name(command_name: str) -> str:
     return command_name.replace(".", "_")
 
@@ -74,7 +78,8 @@ def tool_name(command_name: str) -> str:
 def build() -> MCPServer:
     server = MCPServer(name="docs", title="Docs", instructions=INSTRUCTIONS)
     for cmd in REGISTRY.values():  # every command, also those only a person may run: the tool says so and refuses (same rights as REST)
-        hint = ToolAnnotations(readOnlyHint=cmd.kind == "read", destructiveHint=cmd.kind == "propose")
+        hint = ToolAnnotations(readOnlyHint=cmd.kind == "read", destructiveHint=cmd.kind == "propose",
+                               openWorldHint=True if cmd.name in OPEN_WORLD else None)
         note = (" (agents: recorded as a proposal that a person confirms)" if cmd.kind == "propose" else "") + \
             (" (only a person can do this, not an agent: refused here)" if cmd.people_only else "")
         server.add_tool(_tool(cmd), name=tool_name(cmd.name), description=cmd.summary + note, annotations=hint, structured_output=False)
