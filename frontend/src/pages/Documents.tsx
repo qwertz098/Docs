@@ -11,7 +11,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
-import { BatchBar, BatchDialog, MAIL_MAX } from '../components/Batch'
+import { BatchBar, BatchDialog, MAIL_MAX, TODO_MAX } from '../components/Batch'
+import { TodoCreateDialog } from '../components/Todos'
+import { useTodoConnection } from '../lib/opentodo'
 import { SendMailDialog } from '../components/SendMail'
 import type { BatchKind } from '../lib/batch'
 import { DocTile } from '../components/DocTile'
@@ -141,6 +143,8 @@ export function DocumentsPage() {
   const [merging, setMerging] = useState(false)
   const nav = useNavigate()
   const [mail, setMail] = useState<string[] | null>(null)
+  const [todo, setTodo] = useState<string[] | null>(null)
+  const todoConn = useTodoConnection()
   const [exporting, runExport] = useBusy()
   const q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
   const askAnyway = askClicked || params.get('ask') === '1'  // ✦ Ask AI here, or the AI symbol in the search field
@@ -327,10 +331,12 @@ export function DocumentsPage() {
             onAll={() => setSel(selectMatches(sel))} onClear={() => setSel(NONE)} onAction={setBatch}
             onMerge={!sel.all && !trash && sel.ids.length >= 2 && sel.ids.length <= 50 ? () => setMerging(true) : undefined}
             onMail={!trash && (sel.all ? res.total <= order.length : true) && picked <= MAIL_MAX ? () => setMail(sel.all ? [...order] : [...sel.ids]) : null}
-            onWithMail={!sel.all && !trash && sel.ids.length <= 50 ? () => void withMail() : undefined} />
+            onWithMail={!sel.all && !trash && sel.ids.length <= 50 ? () => void withMail() : undefined}
+            onTodo={!todoConn || trash ? undefined : (sel.all ? res.total <= order.length : true) && picked <= TODO_MAX ? () => setTodo(sel.all ? [...order] : [...sel.ids]) : null} />
         )}
       </div>
       {mail && <SendMailDialog ids={mail} onClose={() => setMail(null)} />}
+      {todo && todoConn && <TodoCreateDialog ids={todo} kind="task" conn={todoConn} onClose={() => setTodo(null)} onDone={() => setSel(NONE)} />}
       {batch && <BatchDialog kind={batch} count={picked} target={batchTarget(sel, query())} onClose={() => setBatch(null)} onDone={() => setSel(NONE)} />}
       {merging && res && <MergeDialog docs={sel.ids.map(id => res.items.find(x => x.id === id)).filter((x): x is DocSummary => !!x)} onClose={() => setMerging(false)}
         onDone={d => {

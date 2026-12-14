@@ -4,16 +4,20 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type LinkKind, type Target } from '../api'
 import { useBusy, useLoad } from '../lib/hooks'
-import { afterUndo, useHidden } from '../lib/toast'
+import { afterUndo, toast, useHidden } from '../lib/toast'
+import { todoApi, useTodoConnection } from '../lib/opentodo'
 import { fmtDate, t, type Key } from '../i18n'
 import { targetLabel, useTargets } from '../lib/recipients'
 import { RecipientsField } from './Recipients'
 
+/** With an OpenTodo connection the new reminder can instead be a task there, due on the reminder's day (`todo.create`);
+ *  without one the reminder works as before. */
 export function DocReminders({ id, spaceId, due }: { id: string; spaceId?: string | null; due?: string | null }) {
   const list = useLoad(async () => (await api.reminders({ document_id: id })).items, [id])
   const targets = useTargets(spaceId)
   const hidden = useHidden()
-  const [nu, setNu] = useState<{ day: string; message: string; to: Target[] } | null>(null)
+  const [nu, setNu] = useState<{ day: string; message: string; to: Target[]; todo?: boolean } | null>(null)
+  const todoConn = useTodoConnection()
   const [busy, run] = useBusy()
   const items = (list.data ?? []).filter(r => !hidden.has(`rem:${r.id}`))
   return (
@@ -31,12 +35,20 @@ export function DocReminders({ id, spaceId, due }: { id: string; spaceId?: strin
         </div>
       ))}
       {nu && (
-        <form className="col" style={{ gap: 6 }} onSubmit={e => { e.preventDefault(); run(async () => { await api.saveReminder({ document_id: id, day: nu.day, message: nu.message, to: nu.to }); setNu(null); list.reload() }, t('saved')) }}>
+        <form className="col" style={{ gap: 6 }} onSubmit={e => {
+          e.preventDefault()
+          if (nu.todo && todoConn) {
+            run(async () => { const x = await todoApi.create(id, { kind: 'task', title: nu.message.trim() || undefined, due: nu.day }); setNu(null); toast(t('otCreated', x.title ?? '')) })
+            return
+          }
+          run(async () => { await api.saveReminder({ document_id: id, day: nu.day, message: nu.message, to: nu.to }); setNu(null); list.reload() }, t('saved'))
+        }}>
           <div className="row">
             <input className="field" type="date" required value={nu.day} onChange={e => setNu({ ...nu, day: e.target.value })} aria-label={t('rmDay')} />
             <input className="field grow" style={{ minWidth: 160 }} value={nu.message} placeholder={t('message')} onChange={e => setNu({ ...nu, message: e.target.value })} aria-label={t('message')} />
           </div>
-          <RecipientsField value={nu.to} onChange={to => setNu({ ...nu, to })} targets={targets.data} emptyLabel={t('rmMeDefault')} />
+          {todoConn && <label className="row small"><input type="checkbox" checked={!!nu.todo} onChange={e => setNu({ ...nu, todo: e.target.checked })} />{t('otRemindAsTask')}</label>}
+          {!nu.todo && <RecipientsField value={nu.to} onChange={to => setNu({ ...nu, to })} targets={targets.data} emptyLabel={t('rmMeDefault')} />}
           <div className="row"><button className="btn primary sm" disabled={busy || !nu.day}>{t('save')}</button><button type="button" className="btn ghost sm" onClick={() => setNu(null)}>{t('cancel')}</button></div>
         </form>
       )}

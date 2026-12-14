@@ -22,6 +22,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [Sign-in](#sign-in)
 - [Security](#security)
 - [ERP link](#erp-link) – service tokens, the can-read contract, versions, inspect
+- [OpenTodo](#opentodo) – tasks and notes from documents in your own OpenTodo, states back by webhook
 - [Backup, integrity, restore](#backup-integrity-restore)
 - [Import from Paperless-ngx and Papra](#import-from-paperless-ngx-and-papra)
 - [AI](#ai)
@@ -278,6 +279,10 @@ or a different ASN on the document, is offered to check, never overwritten. A nu
 is written as its range prints labels and lies at most `DOCS_ASN_READ_WINDOW` beyond the range's next number – the
 "ASN 202512345" of a delivery notice is only offered to check and never moves the number range.
 
+**OpenTodo** – with a connection to your own [OpenTodo](#opentodo) a document becomes a task or a note there (prefilled:
+"Pay: <partner> <amount>" with the due date for an invoice, a link back to the document), or is linked to an existing
+one; the document shows title, due date and state of its tasks, done or deleted comes back by webhook.
+
 **Reminders** by e-mail, push, phone calendar, Telegram, WhatsApp, ntfy or webhook – to a person, everyone (or only the
 writers) of a space, or a group, worked out when they are sent, each person in their own language. Also: paper
 originals by archive serial number (ASN) with boxes, labels and a destroy date that saving only moves later (earlier
@@ -526,6 +531,7 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/intake/{code}` | intake port (internal socket): the intake container asks for the person of an intake link; keyed by the link and the internal token, not by a sign-in |
 | POST | `/api/v1/intake/{code}` | intake port (internal socket): files for the person of an intake link (multipart stream); the folder script's `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py), answer `{accepted, warnings, errors}` |
 | POST | `/api/v1/intake/{code}/capture` | intake port (internal socket): a scan for the person of an intake link (multipart stream) |
+| POST | `/api/v1/opentodo/hook/{conn_id}` | OpenTodo's webhook (todos.py): a server, not a signed-in person; the signature with the secret of that connection is the key, rate-limited |
 | POST | `/api/v1/inbox/receive` | own mail receiver (internal socket): the raw mail (stream), from the mail container, not a person |
 | POST | `/share` | Web Share Target of the installed app: a browser form post with files, answered with a redirect |
 | GET | `/act/{token}` | button link of a reminder mail: a confirmation page for a browser without sign-in (signed link) |
@@ -839,6 +845,51 @@ version are held by unique indexes (made at start, after mending what an older v
 twice at once for the same reference is stored once (409 `duplicate`). Once an ERP document is purged, its history
 shows only that something happened (`{"owner_app": "erp", "hidden": true}`), not its title, file names or checksums.
 Retention of ERP documents is only extended, as always. Backups carry `owner_app`, `external_ref` and `bound_at`.
+
+## OpenTodo
+
+Tasks and notes from documents in a person's own [OpenTodo](https://open-todo.app/) (self-hosted task manager),
+decided on 2026-12-14 ([decisions](docs/decisions.md)). Docs talks to it only over its HTTP API (OpenTodo is AGPL-3.0
+and stays a process of its own; no code of it is in Docs). No content is synchronised: the task belongs to OpenTodo,
+the document to Docs; Docs keeps a reference with title, due date and state.
+
+- **Connection per person** (Settings › OpenTodo, `todo_connect`, people only): the OpenTodo address and the person's
+  own API token (Settings → Integrations → API tokens in OpenTodo, scope `full`). Docs checks it (`GET /api/v1/me`,
+  the server version from `/api/v1/health`) before it stores it; the token is stored encrypted with the installation's
+  key (like mailbox passwords), never shown, logged or sent anywhere but to that address, and needed again when the
+  address changes. A default project, and "done in OpenTodo: status tag todo → done". Works without sign-in too.
+- **Address rules**: private networks (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7) are allowed, because the
+  person typed the address and OpenTodo usually runs in the home network; this computer only without sign-in or when
+  an administrator allowed the host (Settings › Sources › Addresses in the home network, `DOCS_ALLOW_INTERNAL_HOSTS`);
+  link-local, multicast and reserved addresses never. Plain `http://` only to addresses that are not on the internet.
+  Docs connects only to the address it checked (no second lookup), follows no redirect and ignores proxy settings.
+- **From a document** (`todo_draft`, `todo_create`): a task or a note, prefilled: for an invoice with amount and due
+  date the title is "Pay: <partner> <amount>", else the document's title; the due date is the document's; the text
+  names partner, amount, date, due date, ASN and the link to the document. The task gets that link as an attachment of
+  kind link (with attachments switched off in OpenTodo: a line appended to its note) and as its origin. Several
+  documents at once (`todo_create_many`, the batch bar): one task per document, or one task linked to all.
+- **Link an existing one** (`todo_search`, `todo_link`): search by words (Docs filters OpenTodo's list; OpenTodo has no
+  text search), or paste a link (`…/?task=<id>`, `…/?note=<id>`) or an id. On an **end-to-end encrypted** OpenTodo
+  account titles come back as ciphertext: creating and the state work, search does not – paste a link instead.
+  `todo_unlink` removes only the reference in Docs.
+- **State** (`todo_list_for_document`): open, done or deleted, with title and due date. Back by **webhook**: when the
+  connection is saved and Docs knows its own address (`DOCS_PUBLIC_URL`, or the address the person opens Docs at),
+  Docs creates the webhook in OpenTodo (`POST /api/v1/webhooks`) and keeps its secret encrypted; OpenTodo refuses
+  targets in private networks unless its owner allows them (*Allow private network targets*), then the setting shows
+  the address to enter by hand and takes the secret. The receiver `POST /api/v1/opentodo/hook/<connection>` checks
+  OpenTodo's signature (HMAC-SHA256 over `<timestamp>.<body>`, `X-OpenTodo-Signature: v1=…`), refuses timestamps
+  older than five minutes, takes each delivery once and is rate-limited (120 a minute per connection and address).
+  Without webhooks the states are fetched when a document page opens (each link at most once a minute).
+- **Rights**: a person's connection and links are their own; another person (an administrator too) neither sees nor
+  uses them. A task can be made from any document the person may read. Agents (MCP) act with the person's rights and
+  may create, link and unlink; connecting and disconnecting are for people only. A service token reaches none of it.
+- **Workflows** get the action `todo` (kind, title, due in N days): with the acting person's connection, else the
+  workflow author's; skipped with a note in the history when neither is connected, or when an open task of that kind
+  is linked already. *Remind* on a document offers "as a task in OpenTodo" (due on the reminder's day).
+- **Behind Authelia** add the webhook path to the bypass rules (already in `authelia/configuration.yml`):
+  `^/api/v1/opentodo/hook/[A-Za-z0-9-]+$` – the signature is the key, not a sign-in.
+- **Backup**: `todo_connection` (token and webhook secret encrypted with the installation's key: after a restore into
+  another installation they have to be entered again) and `todo_link` are in the set.
 
 ## Backup, integrity, restore
 
@@ -1259,7 +1310,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_CONSUME_DIR` | `./consume` | host folder mounted at `/consume` (writable for uid 10001) |
 | `DOCS_CONSUME_DISPLAY` | – | how people know that folder on the network (`\\nas\scan`): drop folders are shown so |
 | `DOCS_CONSUME_ROOT` | `/consume` | folder sources must lie below it |
-| `DOCS_ALLOW_INTERNAL_HOSTS` | – | home-network hosts or networks that mailboxes, sources, webhooks and imports may reach |
+| `DOCS_ALLOW_INTERNAL_HOSTS` | – | home-network hosts or networks that mailboxes, sources, webhooks and imports may reach; for OpenTodo private networks are allowed anyway, this lets it reach this computer with sign-in on ([OpenTodo](#opentodo)) |
 | `DOCS_M365_CLIENT_ID` / `DOCS_M365_TENANT` / `DOCS_M365_CLOUD` | – / `common` / `global` | presets for Microsoft 365 sources and Outlook mailboxes (your app registration) |
 | `DOCS_M365_DOWNLOAD_HOSTS` | – | more download host suffixes, only if Microsoft sends files from another host |
 | `DOCS_ERP_URL` | – | Docs as the ERP's file service: mail comes through the ERP, no own mailboxes; Docs asks it who may read ERP documents ([ERP link](#erp-link)); never with `DOCS_AUTH=none` (then only the ERP's token reads them) |
@@ -1368,6 +1419,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `tokens.py` | signed tokens in links (calendar, reminder buttons, confirmations) |
 | `apps.py` | service tokens of other apps (the ERP): Administration › Apps, `DOCS_APP_TOKENS`, the commands a token may run, the app's space |
 | `erp.py` | the ERP link: asking the ERP whether a person may read a record (can-read, cache, fail closed), the clean-up of unbound documents |
+| `opentodo.py`, `todos.py` | OpenTodo: its HTTP API as Docs uses it (address rules, signature); the connection per person, tasks and notes on documents, search, refresh, the webhook receiver, the workflow action |
 | `inspection.py`, `einvoice.py` | `file.inspect` (check and read without storing); the e-invoice adapter (UBL, CII, ZUGFeRD/Factur-X) |
 | `devices.py` | connected desktop apps and their device tokens |
 | `i18n.py` | server texts by Accept-Language (English, German) |
@@ -1472,6 +1524,7 @@ NODE_PATH=$(npm root -g) node e2e/views.e2e.mjs   # saved views: new view tile, 
 NODE_PATH=$(npm root -g) node e2e/tags.e2e.mjs    # tag tree: parent in Settings › Filing, collapse remembered, a parent's filter finds its sub-tags, delete moves them up; phone
 NODE_PATH=$(npm root -g) node e2e/receipts.e2e.mjs  # receipts by QR code: a link shown and fetched only on the click, an internal one not; a TSE code's values, stored and taken over; phone
 NODE_PATH=$(npm root -g) node e2e/stack-assign.e2e.mjs  # Stack: empty tiles (+ Correspondent), Space moves with Undo, Object sets its tag; phone sheet
+NODE_PATH=$(npm root -g) node e2e/opentodo.e2e.mjs  # OpenTodo with a fake server: connect, create from a document, webhook done, link, batch; phone (Docs with DOCS_ALLOW_INTERNAL_HOSTS=127.0.0.1)
 cd ../backend && .venv/bin/python scripts/bench_large.py --url sqlite:////tmp/bench.sqlite3 --docs 50000   # load test (README › Performance)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests

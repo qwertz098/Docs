@@ -11,8 +11,7 @@ MCP tool `document_list` = operation id `document.list` = `GET /api/v1/documents
 names; your client may show them with its prefix (`mcp__docs__document_list`, `docs_document_list`). Answer the
 person in their own language; Docs' own texts come in the language of the request.
 
-More detail, loaded only when needed (read the file next to this one, or – without file access – the MCP resource
-`docs://skill/references/<name>.md`, or the tool `agent_skill` with `file: "references/<name>.md"`):
+More detail when needed (the file next to this one, the resource `docs://skill/references/<name>.md`, or `agent_skill`):
 
 | Reference | When |
 |---|---|
@@ -22,6 +21,7 @@ More detail, loaded only when needed (read the file next to this one, or – wit
 | `references/bank-files.md` | camt, MT940, CSV statements, pain.001, QR-bill, GiroCode, IBAN check |
 | `references/currencies.md` | totals, mixed currencies, rounding, signs, decimal comma, limits |
 | `references/errors.md` | every error status and code, and what to do |
+| `references/opentodo.md` | tasks and notes in the person's own OpenTodo from documents, linking, states |
 
 ## 1. Ground rules
 

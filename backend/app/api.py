@@ -58,6 +58,8 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("POST", "/api/v1/intake/{code}", "intake port (internal socket): files for the person of an intake link (multipart stream); "
                                       "the folder script's tags, folder + levels, correspondent, doctype, field (given.py)"),
     ("POST", "/api/v1/intake/{code}/capture", "intake port (internal socket): a scan for the person of an intake link (multipart stream)"),
+    ("POST", "/api/v1/opentodo/hook/{conn_id}", "OpenTodo's webhook (todos.py): a server, not a signed-in person; the signature with "
+                                                "the secret of that connection is the key, rate-limited"),
     ("POST", "/api/v1/inbox/receive", "own mail receiver (internal socket): the raw mail (stream), from the mail container, not a person"),
     ("POST", "/share", "Web Share Target of the installed app: a browser form post with files, answered with a redirect"),
     ("GET", "/act/{token}", "button link of a reminder mail: a confirmation page for a browser without sign-in (signed link)"),
@@ -244,9 +246,9 @@ def routes(app) -> list[tuple[str, str, str | None]]:
 def include(app: FastAPI) -> None:
     """All routes of the main app: the file routes of each area first, then the command routes, then the intake routes
     (refused by the guard when the internal listener serves them)."""
-    from . import api_auth, api_devices, api_documents, api_intake
+    from . import api_auth, api_devices, api_documents, api_intake, todos
     build()
-    for r in (api_documents.router, api_auth.router, api_devices.router, router, api_intake.router):
+    for r in (api_documents.router, api_auth.router, api_devices.router, todos.router, router, api_intake.router):
         app.include_router(r)
 
 

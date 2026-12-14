@@ -38,7 +38,7 @@ def init(url: str | None = None) -> None:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = make_engine(url)
     SessionLocal.configure(bind=engine)
-    from . import apps, auth, batch, devices, duplicates, fields, incomplete, models, objects, reminders, reply, routing, sources  # noqa: F401
+    from . import apps, auth, batch, devices, duplicates, fields, incomplete, models, objects, reminders, reply, routing, sources, todos  # noqa: F401
     migrate(engine)
     from . import updates
     with SessionLocal() as session:
@@ -285,6 +285,13 @@ def _load_indexes(conn) -> None:
         conn.execute(text("ANALYZE"))
 
 
+def _todo_links(conn) -> None:
+    """Version 7: the OpenTodo links (todos.py; the tables themselves are additive): a person links a task or note to a
+    document once, and a webhook finds the links of its item."""
+    from . import todos
+    todos.migrate_step(conn)
+
+
 MIGRATIONS: list[tuple[int, str, object]] = [
     (1, "baseline: schema of 0.1.0 (create_all; prototype databases get their missing nullable columns)", _baseline),
     (2, "contracts and accounts removed: rows to removed-contracts-accounts-<date>.json, tables dropped", _remove_contracts_accounts),
@@ -292,6 +299,7 @@ MIGRATIONS: list[tuple[int, str, object]] = [
     (4, "several ASN ranges: default range from the paper settings, ASN unique within its range", _asn_ranges),
     (5, "full text: PostgreSQL tsvector column with GIN index and unaccent, SQLite FTS key table", _fulltext),
     (6, "load test: indexes for lists, trash, stack, dates, tags, correspondents, types, files, history", _load_indexes),
+    (7, "OpenTodo: one link per person, document and item; links found by the item's id", _todo_links),
 ]
 
 

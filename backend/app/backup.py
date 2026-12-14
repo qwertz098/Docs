@@ -540,6 +540,7 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 | `notify_channel` | reminder channels; `config` is `{"encrypted": "…"}` (Fernet, installation key) |
 | `pdf_password` | remembered passwords of password-protected PDFs: for one document (`document_id`) or known in a space (`space_id`), `label`, `secret_enc` (Fernet, installation key; useless without it), created, last used, documents opened |
 | `mailbox`, `mail_ref`, `mail_part`, `source` | IMAP mailboxes and folder/WebDAV sources (`password_enc` encrypted as stored), which mail went to which document, which documents came with the same mail |
+| `todo_connection`, `todo_link` | each person's OpenTodo connection (address, account, default project; `token_enc` and `hook_secret_enc` Fernet, installation key: entered again after a restore elsewhere) and their links of tasks and notes to documents (title, due date and state as last seen) |
 | `proposal` | agents' proposals and what was decided |
 | `quarantine` | quarantine records (the held files under `quarantine/`) |
 | `recipient_variant` | shared-inbox recipient variants (count > 0 assignments, < 0 "not this one") |

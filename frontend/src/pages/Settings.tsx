@@ -1,4 +1,4 @@
-// Settings: the personal tabs (general, sources, filing, workflows, reminders, learned). The administration (people,
+// Settings: the personal tabs (general, sources, filing, workflows, reminders, OpenTodo, learned). The administration (people,
 // AI, backup, …) is a page of its own (pages/Admin.tsx); its old addresses /settings/<tab> lead there.
 import { Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom'
@@ -18,13 +18,14 @@ import { fmtDate, getLang, LANGUAGES, languageName, t, tMaybe, type Key } from '
 import { DesktopDevices } from './Devices'
 import { FilingPage } from './Filing'
 import { LearnedPage } from './Learned'
+import { OpenTodoPage } from './OpenTodo'
 import { RemindersPage } from './Reminders'
 import { SourcesPage } from './Sources'
 import { WorkflowsPage } from './Workflows'
 
-const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['learned', 'rv3Learned']]
+const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['opentodo', 'otNav'], ['learned', 'rv3Learned']]
 // The help topic that explains each tab (General has one "?" per section instead).
-const HELP: Record<string, string> = { learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders' }
+const HELP: Record<string, string> = { learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', opentodo: 'opentodo' }
 
 export function SettingsPage() {
   const { tab = '' } = useParams()
@@ -40,6 +41,7 @@ export function SettingsPage() {
     : tab === 'workflows' ? <WorkflowsPage />
       : tab === 'reminders' ? <RemindersPage />
         : tab === 'sources' ? <SourcesPage mailAllowed={true} />
+          : tab === 'opentodo' ? <OpenTodoPage />
           : tab === 'learned' ? <LearnedPage /> : <GeneralSettings />
   return (
     <section className="col" style={{ gap: 18, maxWidth: 1100 }}>
