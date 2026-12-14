@@ -1210,6 +1210,7 @@
   "appsHint": "Les autres applications de la suite – l'ERP avant tout – déposent leurs fichiers dans Docs avec leur propre jeton de service. Il agit comme l'application, pas comme une personne, et n'atteint que les documents de cette application. Qui peut les lire dans Docs, c'est l'application qui décide : Docs la consulte à chaque fois.",
   "appsErp": "Liaison ERP",
   "appsErpUrl": "Demande à l'ERP à {0} qui peut lire ses documents.",
+  "appsErpAddress": "Adresse de l'ERP : {0}",
   "appsErpNoUrl": "DOCS_ERP_URL n'est pas défini : personne ne voit les documents de l'ERP dans Docs (l'ERP lui-même y accède toujours).",
   "appsErpNoToken": "DOCS_ERP_TOKEN n'est pas défini : Docs ne peut pas consulter l'ERP, personne ne voit donc ses documents dans Docs.",
   "appsNoSignIn": "Sans connexion (DOCS_AUTH=none), Docs ne demande jamais à l'ERP : seul le jeton de l'ERP lit ses documents. Activez la connexion pour les lire dans Docs.",

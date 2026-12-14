@@ -25,7 +25,8 @@ export function AppsPage() {
       <Load state={status}>{st => <>
         <div className="card col" style={{ gap: 6 }}>
           <b>{t('appsErp')}</b>
-          {st.erp_url ? <div className="small">{t('appsErpUrl', st.erp_url)}</div> : <div className="small warn-text" role="status">{t('appsErpNoUrl')}</div>}
+          {/* without sign-in Docs never asks the ERP (owner's decision of 2026-12-14): the address only, no "asks" */}
+          {st.erp_url ? <div className="small">{t(st.no_sign_in ? 'appsErpAddress' : 'appsErpUrl', st.erp_url)}</div> : <div className="small warn-text" role="status">{t('appsErpNoUrl')}</div>}
           {st.erp_url && !st.erp_token && <div className="small warn-text" role="status">{t('appsErpNoToken')}</div>}
           {st.erp_url && st.no_sign_in && <div className="small warn-text" role="status">{t('appsNoSignIn')}</div>}
           <div className="small muted">{t('appsBind', String(st.bind_hours))}</div>

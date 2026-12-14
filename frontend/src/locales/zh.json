@@ -1210,6 +1210,7 @@
   "appsHint": "套件中的其他应用（主要是 ERP）使用自己的服务令牌把文件存入 Docs。令牌代表应用而不是个人，只能访问该应用的文档。谁可以在 Docs 中阅读这些文档由应用决定：Docs 每次都会询问它。",
   "appsErp": "ERP 连接",
   "appsErpUrl": "通过 {0} 询问 ERP 谁可以阅读其文档。",
+  "appsErpAddress": "ERP 地址：{0}",
   "appsErpNoUrl": "未设置 DOCS_ERP_URL：没有人能在 Docs 中看到 ERP 的文档（ERP 本身仍可访问）。",
   "appsErpNoToken": "未设置 DOCS_ERP_TOKEN：Docs 无法询问 ERP，因此没有人能在 Docs 中看到其文档。",
   "appsNoSignIn": "未启用登录（DOCS_AUTH=none）时，Docs 从不询问 ERP：只有 ERP 自己的令牌能读取其文档。启用登录后才能在 Docs 中读取。",

@@ -1210,6 +1210,7 @@
   "appsHint": "Andere Apps der Suite – vor allem das ERP – legen ihre Dateien mit einem eigenen Dienst-Token in Docs ab. Es handelt als die App, nicht als Person, und erreicht nur die Dokumente dieser App. Wer sie in Docs lesen darf, entscheidet die App: Docs fragt sie jedes Mal.",
   "appsErp": "ERP-Anbindung",
   "appsErpUrl": "Fragt das ERP unter {0}, wer seine Dokumente lesen darf.",
+  "appsErpAddress": "Adresse des ERP: {0}",
   "appsErpNoUrl": "DOCS_ERP_URL ist nicht gesetzt: Niemand sieht die Dokumente des ERP in Docs (das ERP selbst erreicht sie weiter).",
   "appsErpNoToken": "DOCS_ERP_TOKEN ist nicht gesetzt: Docs kann das ERP nicht fragen, deshalb sieht niemand seine Dokumente in Docs.",
   "appsNoSignIn": "Ohne Anmeldung (DOCS_AUTH=none) fragt Docs das ERP nie: Nur das Token des ERP liest seine Dokumente. Schalten Sie die Anmeldung ein, um sie in Docs zu lesen.",

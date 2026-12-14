@@ -1210,6 +1210,7 @@
   "appsHint": "スイートの他のアプリ（主に ERP）は、専用のサービストークンでファイルを Docs に保存します。トークンは人ではなくアプリとして動作し、そのアプリの文書にのみアクセスできます。Docs で誰が読めるかはアプリが決め、Docs は毎回アプリに問い合わせます。",
   "appsErp": "ERP 連携",
   "appsErpUrl": "{0} の ERP に、誰が文書を読めるかを問い合わせます。",
+  "appsErpAddress": "ERP のアドレス: {0}",
   "appsErpNoUrl": "DOCS_ERP_URL が未設定です。Docs では誰も ERP の文書を見られません（ERP 自身は引き続きアクセスできます）。",
   "appsErpNoToken": "DOCS_ERP_TOKEN が未設定です。Docs は ERP に問い合わせできないため、誰も Docs でその文書を見られません。",
   "appsNoSignIn": "サインインなし（DOCS_AUTH=none）では Docs は ERP に問い合わせません。ERP の文書を読めるのは ERP 自身のトークンだけです。Docs で読むにはサインインを有効にしてください。",
