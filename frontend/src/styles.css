@@ -359,6 +359,11 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 .view-tile .count { font-weight: 700; color: var(--accent); }
 .view-tile .thumbs { display: flex; gap: 6px; margin-top: auto; }
 .view-tile .thumbs img { width: 46px; height: 60px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); background: var(--panel2); }
+.view-tile.view-new { border-style: dashed; justify-content: center; align-items: flex-start; color: var(--accent); }
+.view-tile.view-new .small { color: var(--muted); }
+.view-edit { flex-wrap: wrap; padding: 10px 12px; }
+.view-edit-actions { flex-wrap: wrap; }
+@media (max-width: 760px) { .view-edit-actions { width: 100%; } .view-edit-actions .btn { flex: 1 1 auto; } }
 .answer-card { border-left: 3px solid var(--accent); }
 .filters-sheet { display: flex; flex-direction: column; gap: 6px; max-height: 80vh; overflow: auto; grid-template-columns: none; }
 .help { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }

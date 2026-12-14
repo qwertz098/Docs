@@ -130,7 +130,7 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   in Docs; never ask for the password in the chat or try any.
 - `ask`: searches and lets Docs' language model answer with `[n]` references to `sources`. Without a model you get
   only the sources. It reads at most 2500 characters per document: verify figures with `document_get`.
-- `task_list`: documents tagged `todo`, due first. `view_list`: saved searches.
+- `task_list`: `todo` documents, due first. Saved views: `view_list`, `view_create`, `view_update`, `view_copy`, `view_delete`.
 
 ### Documents of the ERP (another app)
 

@@ -385,10 +385,11 @@ class TagList(BaseModel):
 
 
 class ViewIn(BaseModel):
-    name: str
+    name: str = Field(description="1–200 characters")
     query: dict = Field(description="The filters of document.list (q, mode, tags, tags_any, tags_not, status, correspondents, doc_types, "
-                                    "date_from/date_to, added_from/added_to, amount_min/amount_max with currency, field_filters, space_ids, "
-                                    "owner_id, sort …)")
+                                    "date_from/date_to, added_from/added_to, amount_min/amount_max with currency, field_filters, space_id, "
+                                    "space_ids, owner_id, duplicates, incomplete, year, since_days, has_asn, sort …); an unknown filter or "
+                                    "a value document.list refuses is refused (400 bad_filter or the list's code)")
 
 
 class ViewIdIn(BaseModel):
@@ -397,9 +398,16 @@ class ViewIdIn(BaseModel):
 
 class ViewUpdateIn(BaseModel):
     id: str
-    name: str | None = None
+    name: str | None = Field(None, description="New name (own views; 1–200 characters)")
+    query: dict | None = Field(None, description="New filters, replacing the old ones (same keys as in view.create); views that come "
+                                                 "with Docs keep theirs: copy them first (view.copy)")
     hidden: bool | None = None
     position: int | None = None
+
+
+class ViewCopyIn(BaseModel):
+    id: str
+    name: str | None = Field(None, description="Name of the copy (default: the view's name with '(copy)')")
 
 
 class ViewList(BaseModel):

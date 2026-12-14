@@ -117,6 +117,9 @@ BY_CODE = {
                          "den ein Mensch bestätigt.",
     "space_fixed": "Ein Objekt bleibt in seinem Bereich.",
     "name_required": "Ein Name ist nötig.",
+    "name_too_long": "Der Name einer Ansicht hat höchstens 200 Zeichen.",
+    "builtin_view": "Eine Ansicht, die Docs mitbringt, behält Namen und Filter; als Vorlage kopieren und die Kopie ändern.",
+    "bad_filter": "Diesen Filter kann eine Ansicht nicht speichern.",
     "categories_required": "Eine Objektart braucht mindestens eine Kostenart.",
     "not_blz": "Das ist nicht die Bankleitzahlendatei der Bundesbank (Text mit fester Breite, eine Bankleitzahl je Zeile).",
     "bad_base64": "content_base64 ist kein Base64.",
@@ -156,6 +159,8 @@ BY_TEXT = [
     (r"Unknown link\.", "Unbekannter Link."),
     (r"Please check: (.*)", r"Bitte prüfen: \1"),
     (r"(.+) cannot be resolved\.", r"\1 lässt sich nicht auflösen."),
+    (r"Unknown filter: (.+) \(a view takes the filters of document\.list\)\.", r"Unbekannter Filter: \1 (eine Ansicht nimmt die Filter der Dokumentliste)."),
+    (r"Invalid filter (\S+): (.*)", r"Ungültiger Filter \1: \2"),
 ]
 
 

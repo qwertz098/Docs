@@ -5,6 +5,9 @@
 // matches of the filter) are changed together through the bar at the bottom (document.batch, preview first); a few ticked
 // documents can be merged into a new one (the originals stay). The filter "possible duplicates" shows what looks alike,
 // "incomplete scans" the documents whose pages are all in another one.
+// Views: "+ New view" opens the list with the filters open (phone: the filter sheet); "Change filters" on an own view
+// puts its filters into the URL (lib/viewquery.ts) with a banner to update the view or save a new one; a view that comes
+// with Docs is copied as a template first (view.copy). Own views are renamed in "Edit views".
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
@@ -14,7 +17,8 @@ import type { BatchKind } from '../lib/batch'
 import { DocTile } from '../components/DocTile'
 import { MergeDialog } from '../components/Pages'
 import { MoreFilters } from '../components/MoreFilters'
-import { moreChips, moreQuery } from '../lib/filters'
+import { moreChips } from '../lib/filters'
+import { hasFilters, paramsToQuery, queryToParams } from '../lib/viewquery'
 import { NONE, addShown, batchTarget, isSelected, keepShown, offerMatches, selectMatches, selectShown, selectedCount, toggle, type Selection } from '../lib/selection'
 import { TargetSpacePicker } from '../components/SpacePicker'
 import { useMe } from '../lib/session'
@@ -28,6 +32,7 @@ import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
 import { t, tMaybe } from '../i18n'
 
 const PAGE = 60
+const isPhone = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches
 
 const QUESTION = /\?\s*$|^(wann|wie|was|wo|wer|wen|wem|welche[rsmn]?|wieviel|warum|weshalb|wozu|habe|hab|hat|ist|sind|gibt|muss|kann|when|what|how|where|who|which|why|do|does|did|is|are|can)\b/i
 const isQuestion = (q: string) => q.trim().length > 8 && QUESTION.test(q.trim())
@@ -74,7 +79,7 @@ function Facet({ title, items, open = true }: { title: string; items: FacetItem[
   )
 }
 
-function ViewTiles({ views, onChanged }: { views: View[]; onChanged: () => void }) {
+function ViewTiles({ views, onChanged, onCopy, onNew }: { views: View[]; onChanged: () => void; onCopy: (v: View) => void; onNew: () => void }) {
   const hidden = useHidden()
   const [edit, setEdit] = useState(false)
   const [busy, run] = useBusy()
@@ -83,6 +88,11 @@ function ViewTiles({ views, onChanged }: { views: View[]; onChanged: () => void 
     const order = [...views]; const [x] = order.splice(i, 1); order.splice(i + dir, 0, x)
     await Promise.all(order.map((v, n) => api.updateView(v.id, { position: n }))); onChanged()
   })
+  const rename = async (v: View) => {
+    const name = await promptDialog(t('renameView'), v.name)
+    if (!name || name === v.name) return
+    try { await api.updateView(v.id, { name }); toast(t('saved')); onChanged() } catch (e) { toastError(e) }
+  }
   return (
     <div className="col" style={{ gap: 12 }}>
       <div className="row"><h2 className="grow" style={{ margin: 0 }}>{t('views')}</h2><button className="btn sm ghost" aria-pressed={edit} onClick={() => setEdit(!edit)}>{edit ? t('done') : t('editViews')}</button></div>
@@ -102,11 +112,15 @@ function ViewTiles({ views, onChanged }: { views: View[]; onChanged: () => void 
                 <button className="btn sm ghost" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`${t('moveUp')}: ${name}`}>↑</button>
                 <button className="btn sm ghost" disabled={busy || i === views.length - 1} onClick={() => move(i, 1)} aria-label={`${t('moveDown')}: ${name}`}>↓</button>
                 <button className="btn sm ghost" disabled={busy} onClick={() => run(async () => { await api.updateView(v.id, { hidden: !v.hidden }); onChanged() })}>{v.hidden ? t('show') : t('hide')}</button>
+                {v.builtin
+                  ? <button className="btn sm ghost" disabled={busy} onClick={() => onCopy(v)} aria-label={`${t('copyAsTemplate')}: ${name}`}>{t('copyAsTemplate')}</button>
+                  : <button className="btn sm ghost" disabled={busy} onClick={() => void rename(v)} aria-label={`${t('rename')}: ${name}`}>{t('rename')}</button>}
                 {!v.builtin && <button className="btn sm ghost danger" aria-label={`${t('remove')}: ${name}`} onClick={() => afterUndo(t('removedToast', v.name), v.id, async () => { await api.deleteView(v.id); onChanged() })}>×</button>}
               </div>
             </div>
           ) : <Link key={v.id} className="card view-tile" to={`/documents?view=${v.id}`}>{body}</Link>
         })}
+        {!edit && <Link className="card view-tile view-new" to="/documents?new=1" onClick={onNew}><b>+ {t('newView')}</b><span className="small muted">{t('newViewSub')}</span></Link>}
       </div>
     </div>
   )
@@ -117,7 +131,7 @@ export function DocumentsPage() {
   const [res, setRes] = useState<{ total: number; items: DocSummary[] } | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [more, setMore] = useState(false)
-  const [sheet, setSheet] = useState(false)
+  const [sheet, setSheet] = useState(() => (params.get('new') === '1' || params.has('edit')) && isPhone())
   const [askClicked, setAskAnyway] = useState(false)
   // the selection belongs to one filter: another filter starts with nothing ticked; gone documents drop out
   const [picks, setPicks] = useState<{ key: string; sel: Selection }>({ key: '', sel: NONE })
@@ -131,9 +145,8 @@ export function DocumentsPage() {
   const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', all = params.get('all') === '1'
   // correspondents and types: several may be chosen (any of them)
   const corrList = params.getAll('correspondent'), typeList = params.getAll('doc_type')
-  const corr = corrList.join(', '), type = typeList.join(',')
-  const extra = moreQuery(params)
-  const extraOn = ['from', 'to', 'added_from', 'added_to', 'amin', 'amax', 'not', 'ff', 'sort', 'tagmode'].some(k => params.has(k))
+  const corr = corrList.join(', ')
+  const editId = params.get('edit'), newMode = params.get('new') === '1'
   const space = params.get('space') ?? '', dups = params.get('dups') === '1', partial = params.get('incomplete') === '1'
   const mySpaces = (useMe()?.spaces ?? []).filter(s => s.kind !== 'inbox')
   const facets = useLoad(async () => {
@@ -143,16 +156,26 @@ export function DocumentsPage() {
   }, [], ['tags', 'views', 'counts'])
   const { tags = [], corrs = [], types = [], views = [], boxes = [] } = facets.data ?? {}
   const view = viewId ? views.find(v => v.id === viewId) ?? null : null
-  const home = !q && !viewId && !all && !corr && !status && !trash && !place && !type && !space && !dups && !partial && chosen.length === 0 && !extraOn
+  const editing = editId ? views.find(v => v.id === editId) ?? null : null
+  const home = !viewId && !all && !editId && !newMode && !hasFilters(params)
   usePageTitle(view ? viewName(view) : q ? t('quoted', q) : t('documents'))
   const update = (fn: (p: URLSearchParams) => void) => { const p = new URLSearchParams(params); fn(p); p.delete('all'); if (![...p.keys()].length) p.set('all', '1'); setParams(p) }
   const setOne = (k: string, v: string) => update(p => { if (p.get(k) === v || !v) p.delete(k); else p.set(k, v); p.delete('view') })
   const toggleIn = (k: string, name: string) => update(p => { const list = p.getAll(k); const next = list.includes(name) ? list.filter(n => n !== name) : [...list, name]; p.delete(k); next.forEach(n => p.append(k, n)); p.delete('view') })
   const toggleTag = (name: string) => toggleIn('tag', name)
   useEffect(() => setAskAnyway(false), [q])
-  const query = (): Record<string, unknown> => view ? { ...view.query } : {
-    q, mode, status, trash, ...(params.get('tagmode') === 'any' ? { tags_any: chosen } : { tags: chosen }), correspondents: corrList, doc_types: typeList,
-    place: place || undefined, space_id: space || undefined, duplicates: dups || undefined, incomplete: partial || undefined, ...extra,
+  const query = (): Record<string, unknown> => view ? { ...view.query } : paramsToQuery(params)
+  // "+ New view" and "Change filters": on the phone the filters are in a sheet, so it opens by itself
+  const editView = (v: View) => { const p = queryToParams(v.query); p.set('edit', v.id); setParams(p); setSheet(isPhone()) }
+  const copyTemplate = async (v: View) => {
+    try {
+      const c = await api.copyView(v.id, t('viewCopyName', viewName(v)))
+      toast(t('viewCopied', c.name)); changed('views'); editView(c)
+    } catch (e) { toastError(e) }
+  }
+  const updateEditing = async () => {
+    if (!editId) return
+    try { await api.updateView(editId, { query: query() }); toast(t('viewUpdated')); changed('views'); setParams({ view: editId }) } catch (e) { toastError(e) }
   }
   const key = [home, params.toString(), view?.id].join('¦')
   const load = async (offset = 0) => {
@@ -187,10 +210,13 @@ export function DocumentsPage() {
     return () => window.removeEventListener('keydown', esc)
   }, [picked])
   useChanged(() => { if (!home && (!viewId || view)) load().catch(setError) }, ['docs'])
-  const saveView = async () => {
-    const name = await promptDialog(t('saveView'), [q, corr, ...chosen].filter(Boolean).join(' + ') || t('views'))
+  const saveView = async (title = t('saveView'), suggest = [q, corr, ...chosen].filter(Boolean).join(' + ') || t('views')) => {
+    const name = await promptDialog(title, suggest)
     if (!name) return
-    try { await api.createView(name, query()); toast(t('saved')); changed('views') } catch (e) { toastError(e) }
+    try {
+      const v = await api.createView(name, query()); toast(t('saved')); changed('views')
+      if (editId || newMode) setParams({ view: v.id })  // made from "+ New view" or as a copy: open it
+    } catch (e) { toastError(e) }
   }
   const doExport = () => runExport(async () => {
     const { blob, truncated, response } = await api.exportZip(query(), view?.id)
@@ -213,7 +239,7 @@ export function DocumentsPage() {
   const groups = useMemo(() => groupTags(tags), [tags])
   const filters = (
     <>
-      <Facet title={t('views')} open={false} items={views.filter(v => !v.hidden).map(v => ({ key: v.id, label: viewName(v), count: v.count, on: viewId === v.id, toggle: () => update(p => { if (viewId === v.id) p.delete('view'); else p.set('view', v.id) }) }))} />
+      <Facet title={t('views')} open={false} items={views.filter(v => !v.hidden).map(v => ({ key: v.id, label: viewName(v), count: v.count, on: viewId === v.id, toggle: () => setParams(viewId === v.id ? { all: '1' } : { view: v.id }) }))} />
       <Facet title={t('statusGroup')} items={[
         { key: 'inbox', label: t('inbox'), on: status === 'inbox', toggle: () => setOne('status', 'inbox') },
         { key: 'filed', label: t('filed'), on: status === 'filed', toggle: () => setOne('status', 'filed') },
@@ -228,7 +254,7 @@ export function DocumentsPage() {
       <Facet title={t('type')} open={false} items={types.map(c => ({ key: c.id, label: typeName(c.code, c.name), count: c.count, on: typeList.includes(c.code ?? ''), toggle: () => toggleIn('doc_type', c.code ?? '') }))} />
       {mySpaces.length > 1 && <Facet title={t('spaces')} open={false} items={mySpaces.map(s => ({ key: s.id, label: s.name, on: space === s.id, toggle: () => setOne('space', s.id) }))} />}
       {boxes.length > 0 && <Facet title={t('boxMode')} open={false} items={[...new Map(boxes.map(b => [b.place, b])).values()].map(b => ({ key: b.place, label: `📦 ${b.place}`, count: boxes.filter(x => x.place === b.place).reduce((n, x) => n + x.papers, 0), on: place === b.place, toggle: () => setOne('place', b.place) }))} />}
-      <MoreFilters params={params} update={fn => update(p => { fn(p); p.delete('view') })} tags={tags} />
+      <MoreFilters params={params} update={fn => update(p => { fn(p); p.delete('view') })} tags={tags} open={newMode} />
       <Link className="small" to="/settings/filing">{t('editInSettings')}</Link>
     </>
   )
@@ -236,7 +262,7 @@ export function DocumentsPage() {
     <section>
       <div className="page-head"><h1>{t('documents')}</h1></div>
       {facets.error ? <ErrorBox error={facets.error} onRetry={facets.reload} /> : null}
-      {facets.data ? <ViewTiles views={views} onChanged={() => changed('views')} /> : !facets.error && <p className="muted loading" role="status">{t('loading')}</p>}
+      {facets.data ? <ViewTiles views={views} onChanged={() => changed('views')} onCopy={v => void copyTemplate(v)} onNew={() => setSheet(isPhone())} /> : !facets.error && <p className="muted loading" role="status">{t('loading')}</p>}
     </section>
   )
   return (
@@ -247,6 +273,25 @@ export function DocumentsPage() {
           <h1>{view ? viewName(view) : q ? t('quoted', q) : t('documents')}</h1>
           <span className="muted small" aria-live="polite">{res ? t('count', res.total) : ''}</span>
         </div>
+        {editId && (
+          <div className="hint-row card view-edit" role="region" aria-label={t('editingView', editing ? viewName(editing) : '…')}>
+            <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
+              <b className="ellipsis">✎ {t('editingView', editing ? viewName(editing) : '…')}</b>
+              <span className="small muted">{t('editingViewHint')}</span>
+            </div>
+            <div className="row view-edit-actions" style={{ gap: 6 }}>
+              {(!editing || !editing.builtin) && <button className="btn sm primary" onClick={() => void updateEditing()}>{t('updateView')}</button>}
+              <button className="btn sm" onClick={() => void saveView(t('saveAsNewView'), t('viewCopyName', editing ? viewName(editing) : t('views')))}>{t('saveAsNewView')}</button>
+              <button className="btn sm ghost" onClick={() => setParams({ view: editId })}>{t('cancel')}</button>
+            </div>
+          </div>
+        )}
+        {newMode && (
+          <div className="hint-row card view-edit" role="note">
+            <span className="grow">{t('newViewHint')}</span>
+            <button className="btn sm ghost" onClick={() => nav('/documents')}>{t('cancel')}</button>
+          </div>
+        )}
         {q && !view && (isQuestion(q) || askAnyway) && <AnswerCard q={q} />}
         <div className="row" style={{ gap: 6 }}>
           <Link className="btn sm ghost" to="/documents">← {t('views')}</Link>
@@ -257,7 +302,9 @@ export function DocumentsPage() {
           {q && <select className="field" style={{ width: 170, height: 30 }} value={mode} onChange={e => update(p => p.set('mode', e.target.value))} aria-label={t('searchMode')}>
             <option value="hybrid">{t('modeHybrid')}</option><option value="words">{t('modeWords')}</option><option value="meaning">{t('modeMeaning')}</option>
           </select>}
-          {!view && (q || active.length > 0) && <button className="btn sm" onClick={saveView}>{t('saveView')}</button>}
+          {!view && !editId && (q || active.length > 0) && <button className={`btn sm ${newMode ? 'primary' : ''}`} onClick={() => void saveView()}>{t('saveView')}</button>}
+          {view && !view.builtin && <button className="btn sm" onClick={() => editView(view)}>{t('changeFilters')}</button>}
+          {view?.builtin && <button className="btn sm" onClick={() => void copyTemplate(view)}>{t('copyAsTemplate')}</button>}
           <button className="btn sm" disabled={exporting} onClick={doExport}>{exporting ? t('processing') : t('export')}</button>
         </div>
         <TargetSpacePicker />
@@ -292,7 +339,8 @@ export function DocumentsPage() {
       {sheet && (
         <Dialog label={t('filters')} onClose={() => setSheet(false)} className="sheet-dlg">
           <div className="sheet filters-sheet">
-            <div className="row"><b className="grow">{t('filters')}</b><button className="btn sm primary" onClick={() => setSheet(false)}>{t('showHits', res?.total ?? 0)}</button></div>
+            <div className="row"><b className="grow">{t('filters')}</b><button className="btn sm primary" data-autofocus onClick={() => setSheet(false)}>{t('showHits', res?.total ?? 0)}</button></div>
+            {(editId || newMode) && <p className="small muted" style={{ margin: 0 }}>{editId ? t('editingView', editing ? viewName(editing) : '…') : t('newViewHint')}</p>}
             {filters}
           </div>
         </Dialog>

@@ -1,21 +1,11 @@
-// The extra filters of the document list in the URL (components/MoreFilters.tsx): the list query and the chips.
+// The extra filters of the document list in the URL (components/MoreFilters.tsx): the field conditions and the chips
+// (the list query of the whole URL: lib/viewquery.ts).
 import type { FieldCond } from '../api'
 import { t, type Key } from '../i18n'
 
 /** The field conditions in the URL (one JSON text each, param `ff`). */
 export function conditionsOf(params: URLSearchParams): FieldCond[] {
   return params.getAll('ff').flatMap(x => { try { return [JSON.parse(x) as FieldCond] } catch { return [] } })
-}
-
-/** The list query of the URL's extra filters. */
-export function moreQuery(params: URLSearchParams): Record<string, unknown> {
-  const g = (k: string) => params.get(k) || undefined
-  const amount = params.get('amin') || params.get('amax')
-  return {
-    date_from: g('from'), date_to: g('to'), added_from: g('added_from'), added_to: g('added_to'),
-    amount_min: g('amin'), amount_max: g('amax'), currency: amount ? (params.get('cur') || 'EUR') : g('cur'),
-    tags_not: params.getAll('not'), field_filters: conditionsOf(params), sort: g('sort'),
-  }
 }
 
 /** Chips of the active extra filters: [label, remove]. */
@@ -30,7 +20,19 @@ export function moreChips(params: URLSearchParams, update: (fn: (p: URLSearchPar
   conditionsOf(params).forEach((c, i) => out.push([`${c.field} ${t(`mfOp_${c.op}` as Key)}${c.value != null && c.value !== '' ? ` ${String(c.value)}` : ''}`,
     () => update(p => { const rest = p.getAll('ff').filter((_, j) => j !== i); p.delete('ff'); rest.forEach(x => p.append('ff', x)) })]))
   if (params.get('sort')) out.push([`${t('mfSort')}: ${sortLabel(params.get('sort')!)}`, drop('sort')])
+  // filters a view may hold that have no facet (views that come with Docs, views made by an agent): shown and removable
+  if (params.getAll('any').length) out.push([t('mfAnyTag', params.getAll('any').join(', ')), drop('any')])
+  if (params.get('year')) out.push([yearLabel(params.get('year')!), drop('year')])
+  if (params.get('since')) out.push([t('mfSince', params.get('since')!), drop('since')])
+  if (params.get('todo') === '1') out.push([t('view_todo'), drop('todo')])
+  if (params.get('paper') === '1') out.push([t('view_paper'), drop('paper')])
+  if (params.get('asn')) out.push([`ASN ${params.get('asn')}`, drop('asn')])
+  if (params.getAll('spaces').length) out.push([`${t('spaces')} (${params.getAll('spaces').length})`, drop('spaces')])
+  for (const [k, label] of [['asn_range', 'asn_range_id'], ['owner', 'owner_id'], ['app', 'owner_app'], ['ref_kind', 'external_ref_kind'], ['ref_id', 'external_ref_id']])
+    if (params.get(k)) out.push([`${label}: ${params.get(k)}`, drop(k)])
   return out
 }
+
+export const yearLabel = (y: string) => (y === 'current' ? t('mfYearCurrent') : y === 'last' ? t('mfYearLast') : t('mfYear', y))
 
 export const sortLabel = (s: string) => (s.startsWith('field:') ? `${s.split(':')[1]}${s.endsWith(':desc') ? ' ↓' : ''}` : t(`mfSort_${s}` as Key))

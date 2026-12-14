@@ -242,6 +242,16 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   correspondents, owner (`owner_id`) and spaces (`space_ids`), conditions on custom fields (`field_filters`: eq, ne,
   lt, gt, contains, empty, not_empty) and sorting by a custom field (`sort: field:<name>[:desc]`). The document list
   gets "More filters", several correspondents and types at once, and the order.
+- **Saved views edited in place** (owner, 2026-12-14: „ja“): a tile "+ New view" at the end of the overview opens the
+  list with the filters open (phone: the filter sheet) and the hint to save them; "Rename" on own views in "Edit
+  views"; "Change filters" on an opened own view puts its filters into the normal filter UI with a banner (view name,
+  "Update view", "Save as new view", "Cancel"); views that come with Docs stay as they are and are copied with "Copy
+  as template" (`view.copy`). `view.update` takes `query`; every `document.list` filter is stored and comes back
+  unchanged (also year, last N days, to do, paper originals, ASN, spaces, app and reference, shown as chips; a year
+  choice in "More filters"); dates in a view's filters no longer fail to save; an unknown filter or a value the list
+  refuses is refused (`bad_filter`, `bad_op`, `currency_required`), an empty or too long name too (`name_required`,
+  `name_too_long`), a change of a built-in view's name or filters with 409 `builtin_view`. Agents create, change, copy
+  and delete their person's own views at once (`view.delete` is a write, no longer a proposal).
 - **ASN number ranges:** the single ASN range becomes the default range (migration step 4: from the paper settings'
   prefix and digits, the next number after the highest; the ASN is unique within its range); more ranges per space or
   per paper box with their own prefix, separator (`F-00012`), digits and next number, which only grows – a number is

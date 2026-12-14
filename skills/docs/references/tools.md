@@ -37,10 +37,11 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_links` | read | – | Documents linked to this one: the letter a reply answers and its replies; the source of split or merged pages and the documents made from them |
 | `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default) |
 | `task_list` | read | – | My tasks: documents with the status tag 'todo', due first |
-| `view_list` | read | – | Saved views (search plus tags) with counts |
-| `view_create` | write | – | Save a view: any `document_list` filter (also `field_filters`, date and amount ranges, `sort`) |
-| `view_update` | write | – | Rename, hide or move a view (views that come with Docs are hidden, not deleted) |
-| `view_delete` | propose | – | Delete a saved view (the documents stay) |
+| `view_list` | read | – | Saved views (own ones and those that come with Docs) with counts; `query` holds the filters |
+| `view_create` | write | – | Save a view: any `document_list` filter (tags all/any/none, correspondents, types, spaces, date and amount ranges, `field_filters`, `duplicates`, `incomplete`, `year`, `sort` …); an unknown filter or a value the list refuses is refused (400 `bad_filter`, `bad_op`, `currency_required`) |
+| `view_update` | write | – | Rename an own view (`name`, 1–200 characters), replace its filters (`query`), hide or move a view; views that come with Docs keep name and filters (409 `builtin_view`: copy them) |
+| `view_copy` | write | – | Copy a view as an own view to adapt (also one that comes with Docs, e.g. the tax views); the original stays |
+| `view_delete` | write | – | Delete an own saved view (the documents stay; views that come with Docs are hidden) |
 
 ### Filters of `document_list`
 

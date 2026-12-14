@@ -401,6 +401,13 @@ function list(q: URLSearchParams) {
   if (q.get('status')) out = out.filter(d => d.status === q.get('status'))
   if (q.get('correspondent')) out = out.filter(d => d.correspondent === q.get('correspondent'))
   if (q.get('doc_type')) out = out.filter(d => d.doc_type === q.get('doc_type'))
+  if (q.getAll('correspondents').length) out = out.filter(d => q.getAll('correspondents').includes(d.correspondent))
+  if (q.getAll('doc_types').length) out = out.filter(d => q.getAll('doc_types').includes(d.doc_type))
+  const tagged = (d: Doc, names: string[]) => d.tags.some((t: Tag) => names.some(n => n.toLowerCase() === t.name.toLowerCase()))
+  if (q.getAll('tags_any').length) out = out.filter(d => tagged(d, q.getAll('tags_any')))
+  if (q.getAll('tags_not').length) out = out.filter(d => !tagged(d, q.getAll('tags_not')))
+  if (q.get('date_from')) out = out.filter(d => d.doc_date && d.doc_date >= q.get('date_from')!)
+  if (q.get('date_to')) out = out.filter(d => d.doc_date && d.doc_date <= q.get('date_to')!)
   if (q.get('todo') === 'true') out = out.filter(d => d.tags.some((t: Tag) => t.name === 'todo'))
   if (q.get('incomplete') === 'true') out = out.filter(d => (d.incomplete ?? []).some((x: Doc) => x.role === 'incomplete' && docs.some(o => o.id === x.id && !o.deleted_at)))
   if (q.get('duplicates') === 'true') out = out.filter(d => (d.duplicates ?? []).length > 0)
@@ -979,8 +986,23 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/notify\/channels\/([^/]+)\/test$/))) return json({ notes: ['Demo: nichts gesendet'] })
   if ((m = path.match(/^\/notify\/channels\/([^/]+)$/))) { channels.splice(channels.findIndex(c => c.id === m![1]), 1); return json({ ok: true }) }
   if (path === '/views' && method === 'GET') return json({ items: views.map(v => { const r = list(new URLSearchParams(Object.entries(v.query).flatMap(([k, val]) => Array.isArray(val) ? val.map(x => [k, String(x)]) : [[k, String(val)]]))); return { ...v, count: r.total, previews: r.items.slice(0, 3).map((d: Doc) => d.id) } }) })
-  if ((m = path.match(/^\/views\/([^/]+)$/)) && method === 'PATCH') { const v = views.find(x => x.id === m![1]); if (v) Object.assign(v, b); return json(v ?? {}) }
-  if (path === '/views' && method === 'POST') { const v = { id: uid(), name: b.name, query: b.query }; views.push(v); return json({ ...v, count: 0 }) }
+  // saved views: an own view is renamed and gets new filters; a view that comes with Docs keeps both and is copied (view.copy)
+  const viewQuery = (q: Doc) => Object.fromEntries(Object.entries(q ?? {}).filter(([k, v]) => !['limit', 'offset'].includes(k) && v !== '' && v !== null && v !== false && !(Array.isArray(v) && !v.length)))
+  if ((m = path.match(/^\/views\/([^/]+)$/)) && method === 'PATCH') {
+    const v = views.find(x => x.id === m![1])
+    if (!v) return json({ detail: 'View not found.', code: 'not_found' }, 404)
+    if (v.builtin && (b.name !== undefined || b.query !== undefined)) return json({ detail: 'A view that comes with Docs keeps its name and filters; copy it and change the copy.', code: 'builtin_view' }, 409)
+    if (b.name !== undefined && !String(b.name).trim()) return json({ detail: 'A view needs a name.', code: 'name_required' }, 400)
+    Object.assign(v, { ...b, ...(b.name !== undefined ? { name: String(b.name).trim() } : {}), ...(b.query !== undefined ? { query: viewQuery(b.query) } : {}) })
+    return json(v)
+  }
+  if ((m = path.match(/^\/views\/([^/]+)\/copy$/)) && method === 'POST') {
+    const src = views.find(x => x.id === m![1])
+    if (!src) return json({ detail: 'View not found.', code: 'not_found' }, 404)
+    const v = { id: uid(), name: String(b.name || `${src.name} (copy)`).trim(), query: { ...src.query }, position: views.length }
+    views.push(v); return json({ ...v, count: 0 })
+  }
+  if (path === '/views' && method === 'POST') { const v = { id: uid(), name: String(b.name).trim(), query: viewQuery(b.query), position: views.length }; views.push(v); return json({ ...v, count: 0 }) }
   if ((m = path.match(/^\/views\/([^/]+)$/))) { views.splice(views.findIndex(v => v.id === m![1]), 1); return json({ ok: true }) }
   if (path === '/tasks') return json(list(new URLSearchParams({ todo: 'true' })))
   if (path === '/proposals') return json({ items: proposals })
