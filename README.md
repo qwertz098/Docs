@@ -640,7 +640,8 @@ The intake port is never behind the sign-in service: the personal code in the li
   then encrypted with the installation key and never shown again (see [Password-protected PDFs](#password-protected-pdfs));
   only people may enter one (`document.unlock`), and wrong ones slow down like failed sign-ins; the unlocked copy is
   checked like a new file. Administrators see quarantined files in Settings ›
-  Quarantine and release or discard them; an AI agent may only propose a release.
+  Quarantine and release or discard them; an AI agent may only propose a release. A file of the ERP they see only as
+  "File of the ERP" and may discard but never release (see [ERP link](#erp-link)).
 - **Mail:** the allowed-senders list checks the From address only, without SPF/DKIM – anyone who knows your Docs
   address and an allowed sender can deliver documents to you (they land on the stack, unchecked). A secret personal
   mail-in address, with markers honoured only there, helps; a catch-all mailbox over IMAP adds your provider's filters.
@@ -715,7 +716,9 @@ belongs to the token, never to a header. It acts as the app (`app:erp` in the hi
   `app_space`), and memberships or group rights an older version let in grant nothing and are removed at start
   (logged); it reads them without asking;
 - only it may set `owner_app` other than `docs` (a person or agent: 403 `owner_app`);
-- `X-Docs-Actor: erp/kkrause` is accepted only with the token and only labels the history (`app:erp/kkrause`).
+- `X-Docs-Actor: erp/kkrause` is accepted only with the token and only labels the history (`app:erp/kkrause`). With
+  the installation's `DOCS_SERVICE_TOKEN` it is cleaned and prefixed the same way (`service/kkrause`, without the
+  header `service`): the history never shows a person's login for something they did not do themselves.
 
 **Commands for the app** (REST path → MCP tool; errors are `{"detail", "code", …}`):
 
@@ -725,7 +728,7 @@ belongs to the token, never to a header. It acts as the app (`app:erp` in the hi
 | `POST /api/v1/documents/{id}/versions-base64` → `document_add_version` (or multipart `/documents/{id}/versions`, field `file`) | `filename`, `content_base64`, `content_type` | `document_id`, `file_id`, `version`, `sha256`, `size_bytes`, `check`, `document` – text, suggestions and preview follow the new version as for an upload (a mail's headers, the mark of a PDF with a password; the unlocked copy of an older version goes); older versions stay as they are | as upload; 409 `duplicate` when the file is a version of this document or of another one with the same reference |
 | `GET /api/v1/documents` → `document_list` | the usual filters plus `owner_app`, `external_ref_kind`, `external_ref_id`; with `q` each hit has a `snippet` (PostgreSQL `ts_headline`, SQLite FTS5 `snippet()`) | `{total, items}` | 403 `app_scope` for another app's documents |
 | `POST /api/v1/documents/{id}/bind` → `document_bind` | – | the document with `bound_at` (a document the clean-up had trashed comes back) | 403 `app_only` for anyone but the owning app; 409 `in_trash` for a document the app deleted itself (`document_restore` first) |
-| `POST /api/v1/quarantine/{id}/release` / `discard` | `reason` (required for the token, kept in the history) | `{document_id, readable}` / 204 | 400 `reason_required`; 404 for files of other apps or persons |
+| `POST /api/v1/quarantine/{id}/release` / `discard` | `reason` (required for the token, kept in the history) | `{document_id, readable}` / 204 | 400 `reason_required`; 404 for files of other apps or persons; 409 `app_owned` when a person or an agent's proposal releases an app's file |
 | `POST /api/v1/files/inspect` → `file_inspect` | `filename`, `content_base64`, `content_type`, `ops: [check, text, read, einvoice]` | `check: {status: clean\|suspicious\|rejected, reasons, kind}`, per op `text {text, source, pages, notes}` (a mail also `fields` with its headers, a PDF with a password `locked: true`), `read {suggestions}`, `einvoice {result, warnings, warning_codes}` or `{error: {code, detail}}`, `skipped` | with `einvoice` as the only op: 422 `no_einvoice`, `unsupported_format`, `unreadable_xml` |
 
 `file_inspect` stores nothing (no document, no quarantine entry, no file left behind; the history notes only the ops,
@@ -761,15 +764,30 @@ no answer, another status or another shape: deny. After a failure the ERP is not
 question is denied without asking), and one question takes at most 5 s altogether (what is not answered by then is
 denied). Answers are kept per (user, ref) for at most 60 s (`DOCS_ERP_CACHE_SECONDS`). Without
 `DOCS_ERP_URL` or `DOCS_ERP_TOKEN` nobody is asked and no person reads ERP documents – administrators and the sole
-user of an installation without sign-in included (fail closed; Docs logs it at start, Settings › Apps shows it). A
-document without `external_ref` cannot be asked about and is denied. Denied documents are not found (404): lists do
-not show their titles, snippets or count.
+user of an installation without sign-in included (fail closed; Docs logs it at start, Settings › Apps shows it).
+**Without sign-in** (`DOCS_AUTH=none`) every request is the first administrator, so Docs never asks the ERP for a
+person – the rights of an ERP account must not go to whoever reaches the address: ERP documents are closed for
+persons, only the ERP's token reads them (one line in the start log, Settings › Apps shows it; owner's decision of
+2026-12-14). A document without `external_ref` cannot be asked about and is denied. **A document in the trash** (the
+ERP deleted it, or the clean-up trashed it unbound) is gone for persons without asking the ERP: 404 on every read path
+(get, files, pages, lists, search, the trash view, `ask`, export, batches, mail groups, hints); only the ERP's token
+reads it and brings it back (`document_restore`). Denied documents are not found (404): lists do not show their
+titles, snippets or count. Tags, correspondents and types the ERP sets are shared master data like all others: every
+person sees their names (`tag.list`), also when they hang only on ERP documents (the counts count only what the
+person may read) – confidential terms do not belong in the ERP's tags.
 
 **Read only for people.** An ERP document is changed and deleted only by the ERP: persons and agents get 409
 `app_owned`, batches skip it (`app_owned`), workflows never touch it. That includes `document.unlock`: the unlocked
 copy of a PDF with a password would be a new file on the document, so the ERP sends a version without the password
 instead (`document_add_version`). ERP documents are not in the default lists (the
 stack, views, tasks); `document_list` with `owner_app: "erp"` lists those the person may read.
+
+**Quarantine.** A file of the ERP that the check holds back is the ERP's to decide: its token lists it with name and
+reference and releases or discards it with a reason. Persons – administrators included – see it in Settings ›
+Quarantine only as "File of the ERP" (`app_file: true`; no file name, `external_ref`, target document or ERP user, and
+the history does not name it either). They may discard it (that protects) but never release it (409 `app_owned`, also
+as an agent's proposal): a release would write into the ERP's record. The integrity report names a damaged file of an
+ERP document only as `ERP document <id> (<reference kind>)`, never by its title.
 
 **Binding and clean-up.** After its own commit the ERP calls `document_bind`. Documents not bound within
 `DOCS_ERP_BIND_HOURS` (24) go to the trash (background job every minute; the trash empties after 30 days as usual).
@@ -797,7 +815,8 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
   `docker compose exec docs rclone config`).
 - **Integrity:** before every backup (and on its own rhythm if wanted) every original (and the unlocked copy of a PDF
   with a password) is read again and compared with its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
-  is removed; administrators get a message.
+  is removed; administrators get a message (an ERP document only as `ERP document <id> (purchase_doc)`, not its
+  title).
 - **Complete without a database copy:** `data/<table>.json` holds every table with user data (also objects and
   their costs, workflows, channels, settings and everything Docs learned; people with their password hashes), so the
   restore from the set brings everything back on PostgreSQL too. Stored secrets stay encrypted with the installation
@@ -1132,7 +1151,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_ALLOW_INTERNAL_HOSTS` | – | home-network hosts or networks that mailboxes, sources, webhooks and imports may reach |
 | `DOCS_M365_CLIENT_ID` / `DOCS_M365_TENANT` / `DOCS_M365_CLOUD` | – / `common` / `global` | presets for Microsoft 365 sources and Outlook mailboxes (your app registration) |
 | `DOCS_M365_DOWNLOAD_HOSTS` | – | more download host suffixes, only if Microsoft sends files from another host |
-| `DOCS_ERP_URL` | – | Docs as the ERP's file service: mail comes through the ERP, no own mailboxes; Docs asks it who may read ERP documents ([ERP link](#erp-link)) |
+| `DOCS_ERP_URL` | – | Docs as the ERP's file service: mail comes through the ERP, no own mailboxes; Docs asks it who may read ERP documents ([ERP link](#erp-link)); never with `DOCS_AUTH=none` (then only the ERP's token reads them) |
 | `DOCS_ERP_TOKEN` | – | Docs' bearer token for the ERP's can-read endpoint (secret); without it no person reads ERP documents in Docs |
 | `DOCS_APP_TOKENS` | – | service tokens of apps, `erp:<token>` comma-separated (each ≥ 20 characters, not the names `docs` or `system`; secret); or Settings › Apps |
 | `DOCS_ERP_BIND_HOURS` | `24` | ERP documents not confirmed by `document_bind` go to the trash after this |

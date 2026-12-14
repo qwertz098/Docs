@@ -330,7 +330,7 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `notify_delete_channel` | write | – | Remove one of my reminder channels |
 | `notify_test` | write | – | Send a test reminder to one of my channels |
 | `quarantine_list` | read | admins | Files held in the quarantine |
-| `quarantine_release` | propose | admins | Release a file from the quarantine: it becomes a document on the stack |
+| `quarantine_release` | propose | admins | Release a file from the quarantine: it becomes a document on the stack (never a file of the ERP: only its token releases it) |
 | `quarantine_discard` | write | people only, admins | Delete a file from the quarantine for good |
 | `app_status` | read | people only, admins | Settings › Apps: service tokens of other apps (the ERP), the ERP link's settings and its documents |
 | `app_token_create` | write | people only, admins | Create a service token for an app (shown once) |

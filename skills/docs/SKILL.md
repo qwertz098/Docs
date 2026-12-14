@@ -141,10 +141,11 @@ person you act for may read it, every time (no answer = no). For you as an agent
 - They are not in the default lists. Ask for them with `document_list` `owner_app: "erp"` (optionally
   `external_ref_kind`, `external_ref_id`, `q` – each hit with a `snippet`); you see only those the ERP lets the person
   read, and the `total` counts only those. `document_get` of any other one answers 404 `not_found`: do not guess ids.
-- They are **read only** for persons and agents: `document_update`, `document_tag`, `document_delete`,
-  `document_unlock`, a batch or a workflow answer 409 `app_owned` (or skip them with the reason `app_owned`). Changes and deletions happen in the ERP;
-  tell the person to do it there. Never try to copy an ERP document into a space to change it.
-- `ask` uses them as sources only where the ERP allows it; the same holds for files, pages and exports.
+- They are **read only** for persons and agents: `document_update`, `document_tag`, `document_delete`, `document_unlock`,
+  a batch or a workflow answer 409 `app_owned` (or skip them: `app_owned`). Changes and deletions happen in the ERP; tell
+  the person to do it there, never copy one into a space to change it. One the ERP deleted is 404, also in the trash.
+- `ask`, files, pages and exports use them only where the ERP allows it. An ERP file in the quarantine only the ERP
+  releases (`quarantine_release` answers 409 `app_owned`, also as a proposal); a person may discard it.
 - `file_inspect` checks and reads a file (also an e-invoice: `ops: ["einvoice"]`) without storing it; `text` reads mails
   (headers in `fields`) and Office files, `locked: true` for a PDF with a password; `read` learns only from the own space.
 
@@ -269,8 +270,7 @@ a fraud signal: tell the person, do not explain it away.
 
 ## 10. Currencies (see `references/currencies.md`)
 
-- Group every sum by `currency`; report one total per currency. A document without currency is "currency unknown",
-  not EUR.
+- Group every sum by `currency`; report one total per currency. A document without currency is "currency unknown", not EUR.
 - Object totals are in the object's main `currency`; other currencies are in `*_others` / `table.others` and are
   never part of the totals – report them separately.
 - Convert only with a rate *and* its source from the person; show original amounts, rate, source and date, and never

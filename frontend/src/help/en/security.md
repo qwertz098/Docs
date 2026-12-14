@@ -5,7 +5,7 @@
 - **Checked on arrival:** the content must match the file name; PDFs with JavaScript, actions on opening, embedded files or forms that send data, Office files with macros and archives with programs go to quarantine instead of onto the stack.
 - **Sandbox (optional):** checks and reads every file from outside in its own container without internet, database or storage. If it does not answer, the file goes to quarantine.
 - **Without a sandbox:** Docs reads each file in a child process of its own with the sandbox's limits for memory and time; a file that reaches a limit is kept without text and with a note. Only on Windows does Docs read in its own process.
-- **Quarantine:** files that look dangerous or could not be checked are kept aside, not filed. Administrators see them under [Settings › Quarantine](/settings/quarantine) with reason and source and **release** them (they become a document on the stack) or **discard** them. An AI agent may only propose a release; a person confirms it under [Tasks](/tasks).
+- **Quarantine:** files that look dangerous or could not be checked are kept aside, not filed. Administrators see them under [Settings › Quarantine](/settings/quarantine) with reason and source and **release** them (they become a document on the stack) or **discard** them. An AI agent may only propose a release; a person confirms it under [Tasks](/tasks). Files of the ERP appear there only as “file of the ERP”: administrators may discard them, only the ERP releases them.
 - **Virus scanner (optional):** ClamAV next to the sandbox, without internet; a separate helper fetches its signatures.
 - **Mail:** allowed senders are recognised by the From address only, without SPF or DKIM – see [Mail](/help/mail).
 

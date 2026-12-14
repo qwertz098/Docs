@@ -322,6 +322,15 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   of an older version goes. A person does not unlock an ERP document (409 `app_owned`: the copy would be a change);
   the ERP sends a version without the password.
 - Help topic "Apps and the ERP" in seven languages; the agent skill explains ERP documents.
+- **Owner's decisions of 2026-12-14** (design questions of review 6a, „Passt“): persons, administrators included, see
+  the ERP's files in the quarantine only as "File of the ERP" (no file name, reference, target document or ERP user,
+  also not in the history) and may discard but never release them (409 `app_owned`, also as an agent's proposal);
+  without sign-in (`DOCS_AUTH=none`) Docs never asks the ERP for a person, so only the ERP's token reads its documents
+  (one line in the start log, Settings › Apps says so); the integrity report names an ERP document only as
+  `ERP document <id> (<reference kind>)`; `X-Docs-Actor` with `DOCS_SERVICE_TOKEN` is cleaned and prefixed
+  (`service/<name>`), never a person's login; an ERP document in the trash is 404 for persons on every read path, only
+  the ERP's token reads and restores it. Tags, correspondents and types the ERP sets stay shared master data
+  (documented in README and help).
 
 ### Desktop app
 

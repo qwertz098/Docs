@@ -14,10 +14,14 @@ Other apps of the suite store their files in Docs – the ERP above all: invoice
 - An ERP document is **read only** in Docs: it is changed and deleted in the ERP. Workflows, changes to many documents and AI agents leave it alone.
 - ERP documents are not on your stack or in your lists; you open them from the ERP. Agents and API clients find them with the list filter `owner_app=erp` – with your rights, and only those the ERP lets you read.
 - Without the ERP's address (`DOCS_ERP_URL`) and its key (`DOCS_ERP_TOKEN`) nobody sees them in Docs – administrators included.
+- Without sign-in (`DOCS_AUTH=none`) Docs never asks the ERP: the rights of an ERP account must not go to whoever reaches Docs. Then only the ERP itself reads its documents; [Settings › Apps](/settings/apps) says so.
+- A document the ERP deleted is gone for you in Docs too, also in the trash; only the ERP brings it back.
+- Tags, correspondents and types the ERP sets are shared master data: everyone sees their names, even when they are only on ERP documents (the numbers count only what you may read). Confidential terms do not belong in the ERP's tags.
 
 ## First the file, then the reference
 
 - The ERP stores the file in Docs first and then its record. When its own step has worked, it **confirms** the file in Docs.
 - A file the ERP does not confirm within 24 hours (`DOCS_ERP_BIND_HOURS`) goes to the trash, so nothing half-done is left behind. A late confirmation brings it back; a file the ERP deleted itself stays in the trash.
 - New versions of a file are added to the same document; older versions stay unchanged.
-- Files the check holds back go to the [quarantine](/settings/quarantine). For its own files the ERP decides there, with a reason that is kept in the history.
+- Files the check holds back go to the [quarantine](/settings/quarantine). Administrators see the ERP's files there only as “file of the ERP”, without name or reference, and may discard them but never release them: the ERP decides with its token, with a reason that is kept in the history.
+- When the integrity check finds the file of an ERP document missing or changed, its report names only “ERP document” with the id and the kind of record (for example `purchase_doc`), never the title.

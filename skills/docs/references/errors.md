@@ -15,7 +15,7 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 400 `batch_too_large`, 409 `preview_gone`, `already_undone` | a batch over 5000 documents; a preview older than two hours or run; an undo done | narrow the filter; preview again; nothing to do |
 | 400 `bad_amount`, `bad_currency`, `bad_period`, `bad_category`, `cost_incomplete`, `bad_option`, `bad_date`, `unknown_field`, `currency_required` | invalid value (an amount range needs its currency) | fix the value, never round it away |
 | 202 `quarantined` | a file was held by the security check (`check` says why) | tell the person; an administrator decides |
-| 409 `app_owned` | the document belongs to another app (the ERP) | tell the person to change or delete it there |
+| 409 `app_owned` | the document (or a file in the quarantine) belongs to another app (the ERP) | tell the person to change or delete it there; an ERP file in the quarantine only the ERP releases, a person may discard it |
 | 403 `owner_app`, `app_only`, `app_scope` | only an app's own service token may do this | do not retry; persons and agents never set `owner_app` |
 | 409 `duplicate` | the same file is already stored (`document_id` names it) | use that document |
 | 422 `rejected`, `no_einvoice`, `unsupported_format`, `unreadable_xml` | the file was refused / holds no readable e-invoice | report the reasons |
