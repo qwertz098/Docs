@@ -21,6 +21,9 @@ search hits, file, page and preview, ZIP export, batch), Docs asks the app:
   and the sole user of an installation without sign-in included; the app itself (its service token) reads without
   asking.
 - a document without a reference cannot be asked about: denied.
+- without sign-in (DOCS_AUTH=none) every request is the first administrator, so Docs never asks the app for a person:
+  an app account's rights must not go to whoever reaches the address (owner's decision of 2026-12-14). Only the app's
+  token reads its documents then; Docs logs it at start and Settings › Apps shows it.
 Apps other than the ERP have no address to ask yet: their documents are read only by their own service token.
 """
 import logging
@@ -159,6 +162,11 @@ def check(login: str, refs: list[tuple[str, str, str]]) -> dict[tuple[str, str, 
     return out
 
 
+def persons_closed() -> bool:
+    """No sign-in (DOCS_AUTH=none): Docs never asks an app for a person, so no person reads an app's documents."""
+    return settings.auth == "none"
+
+
 def _login(session, user_id: str) -> str | None:
     from .auth import User
     u = session.get(User, user_id)
@@ -166,7 +174,10 @@ def _login(session, user_id: str) -> str | None:
 
 
 def allowed(session, user_id: str, rows) -> set[str]:
-    """Of rows (id, owner_app, ext_app, ext_kind, ext_id) the ids this person may read, by asking the owning app."""
+    """Of rows (id, owner_app, ext_app, ext_kind, ext_id) the ids this person may read, by asking the owning app.
+    Never without sign-in (persons_closed)."""
+    if persons_closed():
+        return set()
     login = _login(session, user_id)
     if login is None:
         return set()

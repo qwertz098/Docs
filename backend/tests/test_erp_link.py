@@ -636,3 +636,39 @@ def test_admins_see_erp_files_in_the_quarantine_only_as_file_of_the_erp(client, 
     assert [(h["id"], h["filename"], h["document_id"], h["app_file"]) for h in mine] == [(vid, "version-geheim.txt", doc["id"], False)]
     r = client.post(f"{API}/quarantine/{vid}/release", headers=APP_H, json={"reason": "Lieferant bestaetigt"})
     assert r.status_code == 200 and r.json()["document_id"] == doc["id"]
+
+
+def test_without_sign_in_docs_never_asks_the_erp_for_a_person(client, erp, monkeypatch, caplog, tmp_path):
+    """2: DOCS_AUTH=none with the ERP link – ERP documents are closed for persons (only the token reads them), the ERP is
+    never asked, Settings › Apps says so and the start logs one line."""
+    from app.config import settings
+    a = app_upload(client, "a.txt", b"Lieferschein Kugelventil ohne Anmeldung", ref="PD-N").json()
+    erp.allow = {("me", "purchase_doc:PD-N")}
+    login(client, "me")
+    assert client.get(f"{API}/documents/{a['id']}").status_code == 200 and erp.calls  # with sign-in: the ERP decides
+    from app import erp as erp_mod
+    erp_mod.clear_cache()
+    n = len(erp.calls)
+    client.cookies.clear()
+    monkeypatch.setattr(settings, "auth", "none")
+    assert client.get(f"{API}/me").json()["login"] == "me"  # every request is the first administrator
+    assert client.get(f"{API}/documents/{a['id']}").status_code == 404
+    assert client.get(f"{API}/files/{a['files'][0]['id']}").status_code == 404
+    assert client.get(f"{API}/documents", params={"owner_app": "erp"}).json() == {"total": 0, "items": []}
+    assert client.get(f"{API}/documents", params={"owner_app": "erp", "q": "Kugelventil"}).json() == {"total": 0, "items": []}
+    out = client.post(f"{API}/ask", json={"question": "Kugelventil Lieferschein"}).json()
+    assert a["id"] not in json.dumps(out)
+    assert len(erp.calls) == n  # never asked
+    st = client.get(f"{API}/apps").json()
+    assert st["no_sign_in"] is True and st["erp_token"] is True
+    assert client.get(f"{API}/documents/{a['id']}", headers=APP_H).status_code == 200  # the ERP's token reads
+    # one line at start
+    from conftest import database_url
+    from app.main import create_app
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "start")
+    monkeypatch.setattr(settings, "storage_dir", tmp_path / "start" / "files")
+    import logging
+    with caplog.at_level(logging.WARNING, logger="docs"):
+        create_app(database_url(tmp_path), jobs=False)
+    lines = [r.getMessage() for r in caplog.records if "never asks the ERP" in r.getMessage()]
+    assert len(lines) == 1 and "DOCS_AUTH=none" in lines[0]

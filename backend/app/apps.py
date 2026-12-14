@@ -193,6 +193,8 @@ class AppStatus(BaseModel):
                                     "too short, CHANGE_ME)")
     erp_url: str | None = Field(None, description="DOCS_ERP_URL: where Docs asks whether a person may read an ERP document")
     erp_token: bool = Field(False, description="DOCS_ERP_TOKEN is set (without it no person reads ERP documents in Docs)")
+    no_sign_in: bool = Field(False, description="DOCS_AUTH=none: Docs never asks the ERP for a person, only the ERP's token reads "
+                             "its documents")
     bind_hours: float = Field(description="DOCS_ERP_BIND_HOURS: unbound ERP documents go to the trash after this time")
     documents: dict[str, int] = Field({}, description="Documents per app (not in the trash)")
     unbound: dict[str, int] = Field({}, description="Of them not bound yet (document.bind)")
@@ -220,7 +222,7 @@ def _out(t: AppToken) -> AppTokenOut:
 def status(ctx: Context, p: s.Empty) -> AppStatus:
     from sqlalchemy import func
 
-    from . import models as m
+    from . import erp, models as m
     from .config import settings
     rows = ctx.session.scalars(select(AppToken).order_by(AppToken.app, AppToken.created_at))
     live = (m.Document.owner_app != "docs", m.Document.deleted_at.is_(None))
@@ -229,7 +231,7 @@ def status(ctx: Context, p: s.Empty) -> AppStatus:
                                        .group_by(m.Document.owner_app)).all())
     return AppStatus(tokens=[_out(t) for t in rows], env_apps=sorted(env_tokens()), env_problems=env_problems(),
                      erp_url=settings.erp_url or None, erp_token=bool(os.environ.get("DOCS_ERP_TOKEN", "").strip()),
-                     bind_hours=bind_hours(), documents={k: int(v) for k, v in docs.items()},
+                     no_sign_in=erp.persons_closed(), bind_hours=bind_hours(), documents={k: int(v) for k, v in docs.items()},
                      unbound={k: int(v) for k, v in unbound.items()})
 
 

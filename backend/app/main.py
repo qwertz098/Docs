@@ -376,6 +376,9 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     if settings.erp_url and erp.endpoint("erp") is None:  # fail closed, but say so: nobody reads ERP documents in Docs
         log.error("DOCS_ERP_URL is set but DOCS_ERP_TOKEN is not (or is CHANGE_ME): Docs cannot ask the ERP, so no person "
                   "reads the ERP's documents in Docs. Set DOCS_ERP_TOKEN in .env.")
+    elif settings.erp_url and erp.persons_closed():  # owner's decision of 2026-12-14: an ERP account's rights not for everyone
+        log.warning("DOCS_AUTH=none with DOCS_ERP_URL: without sign-in Docs never asks the ERP for a person, so only the ERP's "
+                    "service token reads the ERP's documents. Switch sign-in on (DOCS_AUTH=local or proxy) to read them in Docs.")
     for bad in apps.env_problems():
         log.error("DOCS_APP_TOKENS: the entry for %r is ignored (app:token, the app not 'docs' or 'system', the token at least "
                   "20 characters, not CHANGE_ME).", bad)
