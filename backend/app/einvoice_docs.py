@@ -191,7 +191,7 @@ class EInvoiceOut(s.BaseModel):
 def document_einvoice(ctx: Context, p: EInvoiceIn) -> EInvoiceOut:
     from . import documents, filing, inspection, storage
     d = documents._doc(ctx, p.id, write=False)
-    f = filing.main_file(d)
+    f = filing.view_file(d)  # a PDF with a password: its unlocked copy, read as the text was
     data = storage.get(f.storage_key)
     if not may_be(data, f.filename):
         raise CommandError("This document is no e-invoice.", 404, code="not_einvoice")
