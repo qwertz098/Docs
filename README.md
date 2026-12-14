@@ -1373,6 +1373,7 @@ NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, 
 NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
 NODE_PATH=$(npm root -g) node e2e/fields.e2e.mjs  # custom fields, more filters, a saved view, a batch setting a field, ASN number ranges; phone
 NODE_PATH=$(npm root -g) node e2e/views.e2e.mjs   # saved views: new view tile, rename, change filters, copy a built-in view as a template; phone
+NODE_PATH=$(npm root -g) node e2e/stack-assign.e2e.mjs  # Stack: empty tiles (+ Correspondent), Space moves with Undo, Object sets its tag; phone sheet
 cd ../backend && .venv/bin/python scripts/bench_large.py --url sqlite:////tmp/bench.sqlite3 --docs 50000   # load test (README › Performance)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests

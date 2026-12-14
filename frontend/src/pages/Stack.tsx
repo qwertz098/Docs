@@ -11,9 +11,13 @@
 // A proposed page rotation ("page 1 is upside down"), "looks like …" (a possible duplicate) and "incomplete scan" (all
 // pages also in another document) take one line on a narrow card; "Pages" turns or splits pages (the original stays as
 // it is). Buttons only.
+// Correspondent, type, date and amount always have a tile (owner, 2026-12-14): without a suggestion or a value an empty
+// dashed one ("+ Correspondent") that opens the field. Above the tiles the document's space (only for people who may
+// write in more than one; a move renews the suggestions for the new space) and the object of its space (its tag).
+// On a narrow card all of this is in the Details sheet.
 import { memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
+import { api, pageUrl, thumbUrl, type DocDetail, type Obj, type Suggestion, type Tag, type TagSug } from '../api'
 import { Dialog } from '../components/Dialog'
 import { CustomFields } from '../components/CustomFields'
 import { Viewer } from '../components/Viewer'
@@ -24,9 +28,11 @@ import { WhyList } from '../components/Why'
 import { ErrorBox } from '../components/Load'
 import { changed, useChanged } from '../lib/events'
 import { fmtDate, isLocked, removeTag, shortcutAllowed, typeName } from '../lib/docs'
-import { editAmount, fmtAmount, parseAmount } from '../lib/format'
+import { editAmount, fmtAmount, parseAmount, splitCurrency } from '../lib/format'
 import { useLoad, usePageTitle, useStored } from '../lib/hooks'
 import { chipsFit, previewWidth, stackOrder } from '../lib/stack'
+import { readOnlyIn, writableSpaces } from '../lib/space'
+import { useMe } from '../lib/session'
 import { dismiss, toast, toastError, undoLast } from '../lib/toast'
 import { t, tMaybe, type Key } from '../i18n'
 
@@ -39,6 +45,8 @@ const FACTS: [string, Key][] = [['amount', 'amount'], ['due_date', 'due'], ['doc
 const IN_FIELDS = ['invoice_number', 'iban', 'net_amount', 'tax_amount', 'vat_id', 'buyer_reference', 'order_reference']
 const AMOUNTS = ['amount', 'net_amount', 'tax_amount']
 const DATE_KEYS = ['doc_date', 'due_date']
+/** These always have a tile (empty and dashed without a suggestion or a value), with their short names. */
+const ALWAYS: Record<string, Key> = { correspondent: 'stackPartner', doc_type: 'type', doc_date: 'date', amount: 'amount' }
 /** From this width of the stack's area on, the details stand next to the page; below, they fold into a sheet. */
 const WIDE = 860
 
@@ -60,6 +68,9 @@ function factValue(key: string, v: unknown, currency?: string | null) {
 type Named = { id: string; name: string; code?: string | null }
 let namesCache: Promise<{ types: Named[]; corrs: Named[] }> | null = null
 const names = () => (namesCache ??= Promise.all([api.docTypes(), api.correspondents()]).then(([a, b]) => ({ types: a.items, corrs: b.items })).catch(e => { namesCache = null; throw e }))
+/** The objects (house, car …) of all readable spaces: fetched once while the stack is open. */
+let objectsCache: Promise<Obj[]> | null = null
+const objectList = () => (objectsCache ??= api.objects().then(r => r.items).catch(e => { objectsCache = null; throw e }))
 
 // --- documents fetched ahead: the details and the page picture of the next ones, so a decision shows the next at once --
 const docs = new Map<string, DocDetail>()
@@ -123,42 +134,95 @@ function FactEdit({ k, label, value, onSave, onCancel }: { k: string; label: str
 
 type How = 'file' | 'later' | 'trash'
 type Edit = { apply: (keys: string[]) => void; save: (k: string, v: string) => void; addTag: (name: string, group?: string | null) => void; removeTag: (name: string) => void
-  set: (d: DocDetail) => void; pages: () => void; trash: () => void; gone: (id: string) => void; back: (id: string) => void }
+  set: (d: DocDetail) => void; pages: () => void; trash: () => void; gone: (id: string) => void; back: (id: string) => void
+  move: (spaceId: string) => void; object: (to: Obj | null, from: Obj | null) => void }
 
 /** What a document offers: its sure and unsure suggestions, and what is already filled in. */
 function factsOf(d: DocDetail) {
   const sug = d.suggestions ?? {}
   const tagSugs = ((sug.tags as TagSug[] | undefined) ?? []).filter(s => !d.tags.some(x => x.name.toLowerCase() === s.name.toLowerCase()))
   const facts = FACTS.filter(([k]) => sug[k] && !Array.isArray(sug[k]))
+  // the tiles: the suggested values, and correspondent, type, date and amount always
+  const tiles = FACTS.filter(([k]) => (sug[k] && !Array.isArray(sug[k])) || k in ALWAYS)
   const current = (k: string): unknown => IN_FIELDS.includes(k) ? d.fields?.[k] : (d as unknown as Record<string, unknown>)[k]
   const hasOwn = (k: string) => { const v = current(k); return v != null && v !== '' }
   const applied = (k: string) => hasOwn(k) && String(current(k)) === String((sug[k] as Suggestion).value)
   const currency = d.currency || String((sug.currency as Suggestion | undefined)?.value ?? '') || null
-  return { sug, tagSugs, facts, current, hasOwn, applied, currency }
+  return { sug, tagSugs, facts, tiles, current, hasOwn, applied, currency }
+}
+
+/** The object of the document's space it belongs to (by the object's tag), if any. */
+const objectOf = (d: DocDetail, objs: Obj[]) => objs.find(o => o.space_id === d.space_id && d.tags.some(x => (o.tag_id ? x.id === o.tag_id : x.name.toLowerCase() === o.tag?.toLowerCase())))
+
+/** Space and object in one compact row: the space only for people who may write in more than one (choosing another
+ * moves the document), the object only when the document's space has objects (choosing one sets its tag). */
+function AssignRow({ d, edit }: { d: DocDetail; edit: Edit }) {
+  const me = useMe()
+  const [objs, setObjs] = useState<Obj[]>([])
+  useEffect(() => { objectList().then(setObjs).catch(() => undefined) }, [])
+  const spaces = writableSpaces(me?.spaces)
+  const canMove = spaces.length > 1 && spaces.some(s => s.id === d.space_id)
+  const here = readOnlyIn(me?.spaces, d.space_id) ? [] : objs.filter(o => o.space_id === d.space_id && o.tag)
+  const obj = objectOf(d, here)
+  if (!canMove && !here.length) return null
+  return (
+    <div className="stack-assign">
+      {canMove && (
+        <label className="pick"><span className="small muted">{t('stackSpace')}</span>
+          <select className="field" value={d.space_id ?? ''} onChange={e => edit.move(e.target.value)}>
+            {spaces.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>
+      )}
+      {here.length > 0 && (
+        <label className="pick"><span className="small muted">{t('stackObject')}</span>
+          <select className="field" value={obj?.id ?? ''} onChange={e => edit.object(here.find(o => o.id === e.target.value) ?? null, obj ?? null)}>
+            <option value="">{t('stackNoObject')}</option>
+            {here.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        </label>
+      )}
+    </div>
+  )
 }
 
 /** The values, tags, tag suggestions and their reasons: on a wide card next to the page, on a narrow one in the sheet. */
 function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: Tag[]; edit: Edit; focusTags?: boolean; onFields?: () => void }) {
-  const { sug, tagSugs, facts, current, hasOwn, applied, currency } = factsOf(d)
+  const { sug, tagSugs, tiles, current, hasOwn, applied, currency } = factsOf(d)
   const [editing, setEditing] = useState<string | null>(null)
   return <>
     <RotateHint d={d} set={edit.set} compact />
     {(d.incomplete?.length ?? 0) > 0 && <div className="dup-box"><IncompleteList d={d} set={edit.set} onGone={edit.gone} onBack={edit.back} /></div>}
     {(d.duplicates?.length ?? 0) > 0 && <div className="dup-box"><DupList d={d} set={edit.set} onTrash={edit.trash} /></div>}
-    {facts.length > 0 && (
+    <AssignRow d={d} edit={edit} />
+    {tiles.length > 0 && (
       <div className="facts">
-        {facts.map(([k, label]) => {
-          const sg = sug[k] as Suggestion
+        {tiles.map(([k, label]) => {
+          const sg = sug[k] as Suggestion | undefined
           const own = hasOwn(k)
-          const shown = factValue(k, own ? current(k) : sg.value, currency)
           const title = t(label)
-          const cls = `fact ${own ? 'applied' : ''} ${sg.check === 'found' ? 'found' : 'tocheck'}`
+          const cls = `fact ${own ? 'applied' : ''} ${!sg ? '' : sg.check === 'found' ? 'found' : 'tocheck'}`
           if (editing === k) return (
             <div key={k} className={`${cls} editing`}>
               <div className="small muted">{title}</div>
-              <FactEdit k={k} label={title} value={editValue(k, own ? current(k) : sg.value)} onSave={v => { setEditing(null); edit.save(k, v) }} onCancel={() => setEditing(null)} />
+              <FactEdit k={k} label={title} value={editValue(k, own ? current(k) : sg?.value)} onSave={v => { setEditing(null); edit.save(k, v) }} onCancel={() => setEditing(null)} />
             </div>
           )
+          // no suggestion: the own value (a click changes it), or an empty tile that opens the field
+          if (!sg) return own ? (
+            <div key={k} className={cls}>
+              <button type="button" className="fact-main" onClick={() => setEditing(k)} aria-label={`${title}: ${factValue(k, current(k), currency)} – ${t('edit')}`}>
+                <span className="small muted">{title}</span>
+                <span className="v">{factValue(k, current(k), currency)}</span>
+              </button>
+              <button type="button" className="fact-edit" aria-label={`${title}: ${t('edit')}`} title={t('edit')} onClick={() => setEditing(k)}>✎</button>
+            </div>
+          ) : (
+            <button key={k} type="button" className="fact empty" onClick={() => setEditing(k)} aria-label={t('stackSetValue', title)}>
+              <span className="v">+ {t(ALWAYS[k])}</span>
+            </button>
+          )
+          const shown = factValue(k, own ? current(k) : sg.value, currency)
           return (
             <div key={k} className={cls}>
               <button type="button" className="fact-main" onClick={() => (own ? setEditing(k) : edit.apply([k]))}
@@ -266,10 +330,11 @@ const SUMMARY = ['correspondent', 'doc_date', 'amount', 'doc_type', 'due_date', 
 /** The compact card's line of values: as many as the line holds (at least one, cut with an ellipsis); a tap opens all. */
 function ValuesLine({ d, onOpen }: { d: DocDetail; onOpen: () => void }) {
   const { sug, facts, current, hasOwn, currency } = factsOf(d)
-  const values = SUMMARY.filter(k => facts.some(([f]) => f === k)).map(k => {
-    const sg = sug[k] as Suggestion
+  // the suggested values, and values set without a suggestion (e.g. a correspondent chosen in the sheet)
+  const values = SUMMARY.filter(k => facts.some(([f]) => f === k) || (k in ALWAYS && hasOwn(k))).map(k => {
+    const sg = sug[k] as Suggestion | undefined
     const label = t(FACTS.find(([f]) => f === k)![1])
-    return { k, label, value: factValue(k, hasOwn(k) ? current(k) : sg.value, currency), sure: hasOwn(k) || sg.check === 'found' }
+    return { k, label, value: factValue(k, hasOwn(k) ? current(k) : sg?.value, currency), sure: hasOwn(k) || sg?.check === 'found' }
   })
   const [box, room] = useWidth()
   const measure = useRef<HTMLSpanElement>(null)
@@ -329,6 +394,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
   const [pagesOpen, setPagesOpen] = useState(false)
   const [hintDone, setHintDone] = useStored('docs.stackHintDone')
   const card = useRef<HTMLElement>(null)
+  const me = useMe()
   useEffect(() => setD(doc), [doc])
   const { tagSugs } = factsOf(d)
   const set = (x: DocDetail) => { setD(x); onChange(x) }
@@ -340,13 +406,21 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
       const body: Record<string, unknown> = {}
       if (IN_FIELDS.includes(k)) body.fields = { ...(d.fields ?? {}), [k]: val }
       else if (k === 'amount') {
-        const n = parseAmount(val)
+        // "120 CHF" sets the currency too; without one a document that has none takes the suggested one
+        const [num, cur] = splitCurrency(val)
+        const n = parseAmount(num)
         if (n === null) body.clear = ['amount']
         else if (Number.isNaN(n)) { toastError(t('amountInvalid', val)); return }
-        else body.amount = n
+        else {
+          body.amount = n
+          const sugCur = (d.suggestions?.currency as Suggestion | undefined)?.value
+          if (cur && cur !== d.currency) body.currency = cur
+          else if (!cur && !d.currency && sugCur) body.currency = String(sugCur)
+        }
       }
       else if (DATE_KEYS.includes(k)) { if (val) body[k] = val; else body.clear = [k] }
       else body[k] = val
+      if (k === 'correspondent' || k === 'doc_type') namesCache = null  // a new name typed in is in the list next time
       step(async () => set(await api.update(d.id, body)))
     },
     addTag: (n, g) => { step(async () => set(await api.tag(d.id, [n], [], g))) },
@@ -356,6 +430,25 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
     trash: () => { setSheet(''); onDecide('trash', d) },
     gone: id => { setSheet(''); onGone(id) },
     back: id => onBack(id),
+    // another space: the server renews the suggestions for it; Undo moves it back
+    move: to => {
+      const from = d.space_id
+      if (!from || to === from) return
+      step(async () => {
+        set(await api.move(d.id, to)); changed('counts')
+        const name = writableSpaces(me?.spaces).find(s => s.id === to)?.name ?? ''
+        toast(t('stackMovedToast', name), () => { step(async () => { set(await api.move(d.id, from)); changed('counts') }) })
+      })
+    },
+    // an object of the space: its tag (instead of another object's); Undo puts the tags back
+    object: (to, from) => {
+      const add = to?.tag ? [to.tag] : [], remove = from?.tag && from.tag !== to?.tag ? [from.tag] : []
+      if (!add.length && !remove.length) return
+      step(async () => {
+        set(await api.tag(d.id, add, remove))
+        toast(to ? t('stackObjectToast', to.name) : t('stackObjectOffToast', from!.name), () => { step(async () => set(await api.tag(d.id, remove, add))) })
+      })
+    },
   }
   const decide = (how: How) => { if (!hintDone) setHintDone(true); onDecide(how, d) }
   useEffect(() => {
@@ -437,6 +530,7 @@ function useArea() {
 
 export function StackPage() {
   usePageTitle(t('stack'))
+  useState(() => { objectsCache = null })  // objects made since the last visit (before the first card asks for them)
   // A fixed screen: the page itself never scrolls or bounces while the stack is open (styles: html.fixed-screen).
   useEffect(() => {
     document.documentElement.classList.add('fixed-screen')

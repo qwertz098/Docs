@@ -19,6 +19,8 @@ Unter den Vorschlägen nennt *Warum diese Vorschläge?* für jeden, woher er kom
 
 Ein Tippen auf eine Angabe (Betrag, Fälligkeit, Art, Partner …) übernimmt den Vorschlag; ein zweites Tippen oder der Stift ✎ öffnet sie zum Bearbeiten. ↵ oder Verlassen des Feldes speichert, Esc bricht ab. Geänderte Werte tragen „✎ von dir“. Der Name eines Schlagworts tut beim Antippen nichts: **×** daneben entfernt es (mit Rückgängig), **+ Schlagwort** oder das Feld *Schlagwort…* fügt eines hinzu.
 
+**Immer eine Kachel:** Kommunikationspartner, Art, Datum und Betrag haben immer eine; ohne Vorschlag ist sie leer und gestrichelt (**+ Partner**), ein Tippen öffnet das Feld – Partner und Art bieten die vorhandenen an, ein neuer Name wird angelegt. Ein Betrag darf seine Währung tragen („120 CHF“). Über den Kacheln verschiebt **Bereich** das Dokument in einen anderen Bereich, in dem du schreiben darfst (nur sichtbar, wenn es mehrere gibt; die Vorschläge werden für diesen Bereich neu berechnet), und **Objekt** ordnet ihm ein Objekt seines Bereichs zu – ein Haus, ein Auto –, indem es das Schlagwort des Objekts setzt (**Kein Objekt** nimmt es wieder ab). Beides mit Rückgängig. Am Telefon steht das im Blatt *Angaben*.
+
 ## Große Ansicht
 
 Ein Tippen auf die Seite zeigt das Dokument groß in der App, mit allen Seiten und Zoom; von dort lässt es sich auch in einem neuen Tab öffnen oder herunterladen.

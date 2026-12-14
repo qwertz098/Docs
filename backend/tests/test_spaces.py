@@ -79,3 +79,34 @@ def test_kristians_example(client, multi):
     assert client.get(f"{API}/files/{file_id}").status_code == 404
     ask = client.post(f"{API}/ask", json={"question": "Inhalt privat"}).json()
     assert all(s["title"] != "p1-privat" for s in ask["sources"])
+
+
+def test_a_move_renews_the_suggestions_of_an_unfiled_document_for_the_new_space(client, multi):
+    """The stack's "Space" choice (decision 2026-12-14): learned words never cross spaces, so after a move the
+    suggestions come from the new space; a filed document keeps its suggestions."""
+    sp = login(client, "p1")
+    club = client.post(f"{API}/entities", json={"name": "Club"}).json()["id"]
+    letter = "Kegelclub Rote Kugel\nMitgliedsbeitrag Kegelbahn Bundeskegeln Vereinsabend\nBeitrag {n}"
+
+    def text_doc(name, n, space_id=None):
+        data = {"space_id": space_id} if space_id else {}
+        r = client.post(f"{API}/documents/upload", files={"files": (name, letter.format(n=n).encode(), "text/plain")}, data=data).json()
+        assert not r["errors"], r["errors"]
+        return r["added"][0]["id"]
+    for n in (1, 2, 3):  # the club's space learns its sender from three letters
+        d = text_doc(f"club-{n}.txt", n, club)
+        client.patch(f"{API}/documents/{d}", json={"correspondent": "Rote Kugel e.V."})
+        client.post(f"{API}/documents/{d}/file")
+    mine = text_doc("mine.txt", 4)
+    sug = lambda d: client.get(f"{API}/documents/{d}").json()["suggestions"]  # noqa: E731
+    assert (sug(mine).get("correspondent") or {}).get("value") != "Rote Kugel e.V."  # the personal space never learned it
+    moved = client.post(f"{API}/documents/{mine}/move", json={"space_id": club}).json()
+    assert moved["space_id"] == club and moved["suggestions"]["correspondent"]["value"] == "Rote Kugel e.V."
+    back = client.post(f"{API}/documents/{mine}/move", json={"space_id": sp["P1"]["id"]}).json()
+    assert (back["suggestions"].get("correspondent") or {}).get("value") != "Rote Kugel e.V."
+    # filed: moving leaves its suggestions as they are
+    client.post(f"{API}/documents/{mine}/move", json={"space_id": club})
+    client.post(f"{API}/documents/{mine}/file")
+    before = sug(mine)
+    client.post(f"{API}/documents/{mine}/move", json={"space_id": sp["P1"]["id"]})
+    assert sug(mine) == before

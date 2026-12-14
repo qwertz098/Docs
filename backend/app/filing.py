@@ -146,6 +146,21 @@ def _kept(doc: m.Document) -> dict:
     return {k: v for k, v in (doc.suggestions or {}).items() if k == "_recipient"}
 
 
+def resuggest(session, doc: m.Document) -> None:
+    """Suggestions renewed from the stored text for the document's space as it is now (its tags, names, types and what
+    it learned), e.g. after a move; no new reading. What came from the file itself stays: the ASN of a label, a mail's
+    subject as title, where a shared-inbox document came from; a bank file keeps only what bankfiles.recognise left."""
+    from . import einvoice_docs
+    old = doc.suggestions or {}
+    new = {**suggest_for(session, doc.text or "", doc.space_id, einvoice_docs.of(doc)), **_kept(doc)}
+    for k in ("asn", "title", "_notes"):
+        if k in old and k not in new:
+            new[k] = old[k]
+    if (doc.fields or {}).get("bank_format"):
+        new = {k: v for k, v in new.items() if k in ("tags", "title", "_recipient", "_notes", "asn")}
+    doc.suggestions = new
+
+
 def add_document(session, data: bytes, filename: str, content_type: str | None, actor: str, source: str = "upload",
                  title: str | None = None, sources: list[tuple[str, str, bytes]] | None = None,
                  keep_metadata: bool | None = None, space_id: str | None = None, text: str | None = None,

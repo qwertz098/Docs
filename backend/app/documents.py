@@ -637,7 +637,8 @@ def restore_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     return detail(d)
 
 
-@command("document.move", "Move a document to another space (needs write access to both; agents: proposal only)", input=s.MoveIn,
+@command("document.move", "Move a document to another space (needs write access to both; agents: proposal only); an unfiled "
+         "document's suggestions are made anew for the new space", input=s.MoveIn,
          output=s.DocumentDetail, method="POST", path="/documents/{id}/move", kind="propose")
 def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
     from . import auth
@@ -650,6 +651,9 @@ def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
     ctx.session.flush()
     from . import duplicates, fields, objects
     fields.moved(ctx.session, d, before)
+    if d.status == "inbox":  # not filed yet: its suggestions come from the new space (the stack's "Space" choice)
+        from .filing import resuggest
+        resuggest(ctx.session, d)
     search.index(ctx.session, d)  # custom field values count only in the fields of the document's space
     objects.sync_document(ctx.session, d)
     duplicates.refresh(ctx.session, d, text_changed=False)  # duplicates are looked for within a space

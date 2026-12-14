@@ -19,6 +19,8 @@ Below the suggestions, *Why these suggestions?* names for each one where it come
 
 A tap on a value (amount, due date, type, correspondent …) takes the suggestion; a second tap or the pencil ✎ opens it for editing. ↵ or leaving the field saves, Esc cancels. Changed values carry "✎ by you". A tag's name does nothing when tapped: **×** next to it removes the tag (with Undo), **+ Tag** or the field *Add tag…* adds one.
 
+**Always a tile:** correspondent, type, date and amount always have one; without a suggestion it is empty and dashed (**+ Correspondent**), and a tap opens the field – correspondent and type offer the existing ones, a new name is created. An amount may carry its currency (“120 CHF”). Above the tiles, **Space** moves the document to another space you may write in (shown only when there are several; the suggestions are made anew for that space), and **Object** gives it an object of its space – a house, a car – by setting the object's tag (**No object** takes it off). Both with Undo. On a phone this is in the *Details* sheet.
+
 ## Large view
 
 A tap on the page shows the document large inside the app, with every page and zoom; from there it also opens in a new tab or downloads.

@@ -19,6 +19,8 @@ Sotto i suggerimenti, *Perché questi suggerimenti?* indica per ciascuno da dove
 
 Un tocco su un valore (importo, scadenza, tipo, corrispondente …) prende il suggerimento; un secondo tocco o la matita ✎ lo apre per modificarlo. ↵ o uscire dal campo salva, Esc annulla. I valori cambiati portano «✎ da te». Il nome di un tag non fa nulla se toccato: **×** accanto lo rimuove (con Annulla), **+ Tag** o il campo *Aggiungi tag…* ne aggiunge uno.
 
+**Sempre un riquadro:** corrispondente, tipo, data e importo ne hanno sempre uno; senza suggerimento è vuoto e tratteggiato (**+ Corrispondente**), e un tocco apre il campo – corrispondente e tipo offrono quelli esistenti, un nome nuovo viene creato. Un importo può avere la sua valuta («120 CHF»). Sopra i riquadri, **Spazio** sposta il documento in un altro spazio in cui puoi scrivere (mostrato solo se ce ne sono più di uno; i suggerimenti vengono ricalcolati per quello spazio), e **Oggetto** gli assegna un oggetto del suo spazio – una casa, un'auto – mettendo il tag dell'oggetto (**Nessun oggetto** lo toglie). Entrambi con Annulla. Sul telefono tutto questo è nel foglio *Dettagli*.
+
 ## Vista grande
 
 Un tocco sulla pagina mostra il documento in grande nell’app, con tutte le pagine e lo zoom; da lì si apre anche in una nuova scheda o si scarica.
