@@ -83,6 +83,11 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   bounces (also in landscape and as installed app with safe areas): the page, one line of values, one line of tags,
   the buttons; everything else in a sheet. A short hint on first use. In desktop Chrome on a touch screen a sideways
   swipe on the Stack no longer goes back in the browser history (the Stack takes no sideways pan).
+- **Tags on the compact Stack card** (owner, 2026-12-14: „am desktop ist doch platz: warum sind die schlagworte nicht
+  sichtbar“): the document's tags (× removes) and the suggested tags (dashed "+ Name", one tap takes it, with Undo)
+  stand as chips on the card, as many as the measured width holds (ResizeObserver) – one row on a phone, up to two in
+  a wider window when the height allows; only the rest goes behind "+N". The values line shows as many values as fit
+  (correspondent, date, amount, type, due date …) in the normal font instead of a monospace one, on the wide card too.
 - **Tags, the same everywhere:** a tag's name does nothing when tapped; × (44 px on touch screens) removes it with
   Undo, the field or "+ Tag" adds one; long names end in "…" instead of wrapping out of the chip.
 - **Phone:** content and the batch bar stay clear of the scan button in the bottom bar, messages never cover the

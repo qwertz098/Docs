@@ -5,12 +5,13 @@
 // Filing takes only the suggestions that were found for sure; those marked "please check" stay open until the person
 // takes them. Undo after filing puts the document back and empties what filing filled in.
 // The page is a fixed screen: nothing scrolls (on a phone nothing may move under the finger). On a narrow card the
-// details are a one-line summary and a tag row; everything else opens in a sheet.
+// details are a line of values and a row of chips – the document's tags and the suggested ones, as many as the real
+// width holds (one row on a phone, two on a wider card when its height allows); everything else opens in a sheet.
 // Keys act only when the focus is on the card or on the page itself (never on a link, button or field).
 // A proposed page rotation ("page 1 is upside down"), "looks like …" (a possible duplicate) and "incomplete scan" (all
 // pages also in another document) take one line on a narrow card; "Pages" turns or splits pages (the original stays as
 // it is). Buttons only.
-import { memo, useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, pageUrl, thumbUrl, type DocDetail, type Suggestion, type Tag, type TagSug } from '../api'
 import { Dialog } from '../components/Dialog'
@@ -25,7 +26,7 @@ import { changed, useChanged } from '../lib/events'
 import { fmtDate, isLocked, removeTag, shortcutAllowed, typeName } from '../lib/docs'
 import { editAmount, fmtAmount, parseAmount } from '../lib/format'
 import { useLoad, usePageTitle, useStored } from '../lib/hooks'
-import { previewWidth, stackOrder, tagsShown } from '../lib/stack'
+import { chipsFit, previewWidth, stackOrder } from '../lib/stack'
 import { dismiss, toast, toastError, undoLast } from '../lib/toast'
 import { t, tMaybe, type Key } from '../i18n'
 
@@ -226,8 +227,94 @@ function StackSkeleton({ layout }: { layout: string }) {
   )
 }
 
-const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, onDecide, onChange, onGone, onBack }: {
-  doc: DocDetail; pool: Tag[]; layout: 'wide' | 'narrow' | 'narrow land'; w: number; roomForHint: boolean
+/** The width of an element, followed with a ResizeObserver (0 until known). */
+function useWidth() {
+  const [w, setW] = useState(0)
+  const ref = useCallback((el: HTMLElement | null) => {
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => { const x = Math.floor(e.contentRect.width); setW(v => (v === x ? v : x)) })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, w] as const
+}
+
+/** How many of the children of a hidden measuring box fit: their real widths, the room of the visible row. */
+function useFit(measure: React.RefObject<HTMLElement | null>, room: number, key: string, fit: (widths: number[], gap: number) => number) {
+  const [n, setN] = useState(Number.MAX_SAFE_INTEGER)
+  useLayoutEffect(() => {
+    const el = measure.current
+    if (!el || !room) return
+    const widths = [...el.children].map(c => (c as HTMLElement).getBoundingClientRect().width)
+    const gap = parseFloat(getComputedStyle(el).columnGap) || 0
+    // measuring needs the rendered copies, so it runs after the layout, before the paint
+    // eslint-disable-next-line react/set-state-in-effect
+    setN(fit(widths, gap))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, room])
+  return n
+}
+
+// The values of the compact card's line: who, when, how much and what first.
+const SUMMARY = ['correspondent', 'doc_date', 'amount', 'doc_type', 'due_date', 'invoice_number', 'iban']
+
+/** The compact card's line of values: as many as the line holds (at least one, cut with an ellipsis); a tap opens all. */
+function ValuesLine({ d, onOpen }: { d: DocDetail; onOpen: () => void }) {
+  const { sug, facts, current, hasOwn } = factsOf(d)
+  const values = SUMMARY.filter(k => facts.some(([f]) => f === k)).map(k => {
+    const sg = sug[k] as Suggestion
+    const label = t(FACTS.find(([f]) => f === k)![1])
+    return { k, label, value: factValue(k, hasOwn(k) ? current(k) : sg.value), sure: hasOwn(k) || sg.check === 'found' }
+  })
+  const [box, room] = useWidth()
+  const measure = useRef<HTMLSpanElement>(null)
+  const n = useFit(measure, room, values.map(v => v.k + v.value).join('|'), widths => Math.max(1, chipsFit(widths, room, 1, 0)))
+  const one = (v: (typeof values)[number]) => <span key={v.k} className={v.sure ? 'sure' : 'tocheck'}>{v.sure ? '' : '? '}{v.value}</span>
+  return (
+    <button type="button" className="stack-sum" onClick={onOpen} aria-label={`${t('stackDetails')}: ${values.map(v => `${v.label} ${v.value}`).join(', ')}`}>
+      <span className="vals" ref={box}>{values.length ? values.slice(0, n).map(one) : <span className="muted">{t('stackNoValues')}</span>}</span>
+      <span className="vals vals-measure" ref={measure} aria-hidden="true">{values.map(one)}</span>
+      <span className="sum-edit">✎ {t('stackDetails')}</span>
+    </button>
+  )
+}
+
+/** The compact card's chips: the document's tags (× removes, with Undo) and the suggested ones (a tap takes one, with
+ * Undo), as many as `rows` rows of the real width hold; the rest behind "+N"; "+ Tag" opens the sheet to type. */
+function ChipRow({ d, tagSugs, rows, edit, onSheet }: { d: DocDetail; tagSugs: TagSug[]; rows: number; edit: Edit; onSheet: () => void }) {
+  const [box, room] = useWidth()
+  const measure = useRef<HTMLDivElement>(null)
+  const items = [
+    ...d.tags.map(x => ({ key: `t:${x.id}`, el: (live: boolean) => <TagChip key={`t:${x.id}`} tag={x} onRemove={live ? () => removeTag(x, edit.removeTag, edit.addTag) : () => undefined} /> })),
+    ...tagSugs.map(sg => ({ key: `s:${sg.name}`, el: (live: boolean) => <SuggestChip key={`s:${sg.name}`} s={sg} onTake={live ? () => {
+      edit.addTag(sg.name, sg.group)
+      toast(t('tagAddedToast', sg.name), () => edit.removeTag(sg.name))
+    } : () => undefined} /> })),
+  ]
+  const n = useFit(measure, room, `${rows}|${items.map(x => x.key).join()}`, (widths, gap) => {
+    const k = items.length  // the measuring box ends with a "+N" and a "+ Tag" chip
+    return chipsFit(widths.slice(0, k), room, rows, gap, [widths[k + 1]], widths[k])
+  })
+  const shown = Math.min(n, items.length), more = items.length - shown
+  const add = <button type="button" className="chip add" onClick={onSheet}>+ {t('tagShort')}</button>
+  return (
+    <div className="stack-chips">
+      <div className={`stack-tags${rows > 1 ? ' rows-2' : ''}`} ref={box}>
+        {items.slice(0, shown).map(x => x.el(true))}
+        {more > 0 && <button type="button" className="chip more" onClick={onSheet} aria-label={t('stackMoreTags', more)}>+{more}</button>}
+        {add}
+      </div>
+      <div className="chip-measure" ref={measure} aria-hidden="true" inert>
+        {items.map(x => x.el(false))}
+        <span className="chip more">+{Math.max(items.length, 9)}</span>
+        <span className="chip add">+ {t('tagShort')}</span>
+      </div>
+    </div>
+  )
+}
+
+const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, tagRows, onDecide, onChange, onGone, onBack }: {
+  doc: DocDetail; pool: Tag[]; layout: 'wide' | 'narrow' | 'narrow land'; w: number; roomForHint: boolean; tagRows: number
   onDecide: (how: How, d: DocDetail) => void; onChange: (d: DocDetail) => void; onGone: (id: string) => void; onBack: (id: string) => void
 }) {
   const wide = layout === 'wide'
@@ -238,7 +325,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
   const [hintDone, setHintDone] = useStored('docs.stackHintDone')
   const card = useRef<HTMLElement>(null)
   useEffect(() => setD(doc), [doc])
-  const { sug, tagSugs, facts, current, hasOwn } = factsOf(d)
+  const { tagSugs } = factsOf(d)
   const set = (x: DocDetail) => { setD(x); onChange(x) }
   const step = async <R,>(fn: () => Promise<R>) => { try { return await fn() } catch (e) { toastError(e); return undefined } }
   const edit: Edit = {
@@ -280,13 +367,6 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   })
-  // The narrow card: three values in one line (a tap shows all values in the sheet), the tags in one line (× removes,
-  // "+N" and "+ Tag" open the sheet); no field on the card itself, so no keyboard pushes it around.
-  const summary = facts.slice(0, 3).map(([k, label]) => {
-    const sg = sug[k] as Suggestion
-    return { k, label: t(label), value: factValue(k, hasOwn(k) ? current(k) : sg.value), sure: hasOwn(k) || sg.check === 'found' }
-  })
-  const { shown, more } = tagsShown(d.tags.length, 2)
   return <>
     <article ref={card} className={`stack-card ${layout}`} tabIndex={0} aria-label={t('stackCard', d.title)} aria-describedby={wide ? 'keys-hint' : undefined}>
       <div className="preview"><Page key={d.id} d={d} w={w} onOpen={() => setBig(true)} /></div>
@@ -297,15 +377,8 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, o
           <h2 title={d.title}><Link to={`/documents/${d.id}`} className="plain">{d.title}</Link></h2>
         </div>
         {wide ? <Details d={d} pool={pool} edit={edit} onFields={() => setSheet('details')} /> : <>
-          <button type="button" className="stack-sum" onClick={() => setSheet('details')} aria-label={`${t('stackDetails')}: ${summary.map(s => `${s.label} ${s.value}`).join(', ')}`}>
-            <span className="vals">{summary.length ? summary.map(s => <span key={s.k} className={s.sure ? 'sure' : 'tocheck'}>{s.sure ? '' : '? '}{s.value}</span>) : <span className="muted">{t('stackNoValues')}</span>}</span>
-            <span className="sum-edit">✎ {t('stackDetails')}</span>
-          </button>
-          <div className="stack-tags">
-            {d.tags.slice(0, shown).map(x => <TagChip key={x.id} tag={x} onRemove={() => removeTag(x, edit.removeTag, edit.addTag)} />)}
-            {more > 0 && <button type="button" className="chip more" onClick={() => setSheet('tags')} aria-label={t('stackMoreTags', more)}>+{more}</button>}
-            <button type="button" className="chip add" onClick={() => setSheet('tags')}>+ {t('tagShort')}{tagSugs.length > 0 && <b className="badge" aria-label={t('stackTagSugs', tagSugs.length)}>{tagSugs.length}</b>}</button>
-          </div>
+          <ValuesLine d={d} onOpen={() => setSheet('details')} />
+          <ChipRow d={d} tagSugs={tagSugs} rows={tagRows} edit={edit} onSheet={() => setSheet('tags')} />
           {/* one line for what needs a look: an incomplete scan first, then a possible duplicate, else a proposed rotation */}
           {(d.incomplete?.length ?? 0) > 0
             ? <button type="button" className="stack-note" onClick={() => setSheet('inc')}><span className="grow ellipsis">◫ {t(d.incomplete![0].role === 'incomplete' ? 'incShort' : 'incShortOther')} {d.incomplete![0].title}</span><span className="sum-edit">{t('dupCheck')}</span></button>
@@ -381,6 +454,8 @@ export function StackPage() {
   const [wrapRef, area] = useArea()
   const wide = area.w >= WIDE
   const layout = wide ? 'wide' : area.w > area.h * 1.3 ? 'narrow land' : 'narrow'
+  // the chips of a compact card: one row on a phone (the screen never scrolls), two on a wider window when there is height
+  const tagRows = !wide && window.innerWidth > 699 && area.h >= 520 ? 2 : 1
   const w = previewWidth(wide ? area.w * 0.46 - 36 : area.w - 20, wide ? area.h - 36 : area.h * 0.6, window.devicePixelRatio || 1)
   const order = stackOrder(list.data ?? [], gone, skipped, front)
   const current = order[0]
@@ -461,7 +536,7 @@ export function StackPage() {
             <div key={all.length - i} className="stack-back" aria-hidden="true" style={{ transform: `translate(${x}px, ${y}px) rotate(${r}deg)` }} />
           ))}
           {doc && area.w > 0
-            ? <StackCard key={doc.id} doc={doc} pool={pool} layout={layout} w={w} roomForHint={wide || area.h >= 380} onDecide={decide} onChange={keep} onGone={toTrash} onBack={back} />
+            ? <StackCard key={doc.id} doc={doc} pool={pool} layout={layout} w={w} roomForHint={wide || area.h >= 380} tagRows={tagRows} onDecide={decide} onChange={keep} onGone={toTrash} onBack={back} />
             : failed?.id !== current && <StackSkeleton layout={layout} />}
         </div>
       )}

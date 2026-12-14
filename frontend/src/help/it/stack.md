@@ -31,6 +31,6 @@ Un tocco sulla pagina mostra il documento in grande nell’app, con tutte le pag
 
 ## Sul telefono e nelle finestre strette
 
-La pagina riempie la parte alta della scheda; sotto ci sono il titolo, una riga con i valori principali, una riga di tag e i tre pulsanti. Un tocco sui valori (**Dettagli**), su **+N** o su **+ Tag** apre tutto in un pannello: tutti i valori, tutti i tag, i suggerimenti di tag e il loro motivo. Titoli e nomi di tag lunghi finiscono con «…».
+La pagina riempie la parte alta della scheda; sotto ci sono il titolo, una riga con i valori che ci stanno (corrispondente, data, importo, tipo …), i tag e i tag suggeriti come chip, e i tre pulsanti. I chip riempiono la larghezza – una riga sul telefono, fino a due in una finestra più larga; **×** toglie un tag, un tocco su un suggerimento (**+ Nome**, tratteggiato) lo prende, entrambi con Annulla; ciò che non ci sta è dietro **+N**. Un tocco sui valori (**Dettagli**), su **+N** o su **+ Tag** apre tutto in un pannello: tutti i valori, tutti i tag, i suggerimenti di tag e il loro motivo. Titoli e nomi di tag lunghi finiscono con «…».
 
 Le parole sconosciute non vengono mai create di nascosto; i nuovi tag compaiono solo quando li prendi.

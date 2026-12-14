@@ -31,6 +31,6 @@ Un toucher sur la page affiche le document en grand dans l’application, avec t
 
 ## Sur le téléphone et dans les fenêtres étroites
 
-La page remplit le haut de la carte ; en dessous viennent le titre, une ligne avec les valeurs principales, une ligne d’étiquettes et les trois boutons. Un toucher sur les valeurs (**Détails**), sur **+N** ou sur **+ Étiquette** ouvre tout dans un panneau : toutes les valeurs, toutes les étiquettes, les suggestions d’étiquettes et leur raison. Les titres et noms d’étiquettes longs finissent par « … ».
+La page remplit le haut de la carte ; en dessous viennent le titre, une ligne avec les valeurs qui y tiennent (correspondant, date, montant, type …), les étiquettes et les étiquettes suggérées en puces, et les trois boutons. Les puces remplissent la largeur – une rangée sur le téléphone, jusqu’à deux dans une fenêtre plus large ; **×** retire une étiquette, un toucher sur une suggestion (**+ Nom**, en pointillés) la prend, les deux avec Annuler ; ce qui ne tient pas est derrière **+N**. Un toucher sur les valeurs (**Détails**), sur **+N** ou sur **+ Étiquette** ouvre tout dans un panneau : toutes les valeurs, toutes les étiquettes, les suggestions d’étiquettes et leur raison. Les titres et noms d’étiquettes longs finissent par « … ».
 
 Les mots inconnus ne sont jamais créés en silence ; les nouvelles étiquettes n’apparaissent que si vous les prenez.

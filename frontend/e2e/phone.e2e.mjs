@@ -2,7 +2,9 @@
 // the touchscreen, swipes and holds as raw touch events over CDP):
 // - the Stack is a fixed screen at 360×640, 412×839 (Pixel 7), 412×915, Pixel 7 landscape and as installed app (safe
 //   areas): nothing scrolls, nothing overflows, no inner scroll areas; the three buttons are whole, not covered (scan
-//   button, messages) and at least 44 px; no animation or transition on the card;
+//   button, messages) and at least 44 px; no animation or transition on the card; the tags and suggested tags in one
+//   row of chips as many as fit, the values line not in a monospace font; a compact card in a 1024×768 window shows the
+//   tags inline in up to two rows (the rest behind "+N") and several values;
 // - swipes on the card (slow, fast, vertical from the card, small finger jitter, a long press) move nothing and decide
 //   nothing; File, Later and Trash work by tap end to end (the server has it, the next document is there, Undo in the
 //   message puts it back);
@@ -166,7 +168,12 @@ for (const [name, device] of Object.entries(SIZES)) {
   const parts = [...await Promise.all(chips.map(box)), await box(page.locator('.stack-sum')), await box(page.locator('.stack-card h2'))]
   for (const sel of ['.act-file', '.act-later', '.act-trash']) for (const p of parts) assert.ok(!overlap(p, await box(page.locator(sel))), `${name}: ${sel} overlaps the card's details`)
   for (let i = 0; i < chips.length; i++) for (let j = i + 1; j < chips.length; j++) assert.ok(!overlap(parts[i], parts[j]), `${name}: tag chips overlap`)
-  for (const c of await page.locator('.stack-tags .chip .x, .stack-tags .chip.add, .stack-tags .chip.more').all()) big(await box(c), `${name} tag control`)
+  for (const c of await page.locator('.stack-tags .chip .x, .stack-tags .chip.add, .stack-tags .chip.more, .stack-tags .chip.ghost').all()) big(await box(c), `${name} tag control`)
+  // a phone: one row of chips, as many as fit (the rest behind "+N"), and the values line in the normal font
+  const tops = new Set(await Promise.all(chips.map(async c => Math.round((await box(c)).y))))
+  assert.equal(tops.size, 1, `${name}: the chips take more than one row`)
+  assert.ok(chips.length >= 3, `${name}: only ${chips.length} chips on the card`)
+  assert.ok(!/mono/i.test(await page.locator('.stack-sum .vals').first().evaluate(e => getComputedStyle(e).fontFamily)), `${name}: the values in a monospace font`)
   big(await box(page.locator('.stack-sum')), `${name} values line`)
   assert.ok(await noSideways(page), `${name}: sideways scrolling`)
   assert.deepEqual(await motion(page), [], `${name}: animations`)
@@ -190,6 +197,29 @@ for (const [name, device] of Object.entries(SIZES)) {
   assert.ok(fs2.scrollY === 0 && fs2.mainTop === 0, `${name}: the page moved`)
   assert.equal((await inbox()).length, 4, `${name}: a swipe decided something`)
   step(`${name}: fixed screen, buttons whole and ≥44 px, nothing overlaps, swipes move and decide nothing`)
+  await ctx.close()
+}
+
+// --- a compact card in a desktop window: the tags and suggestions inline, up to two rows, values in a line -------------
+{
+  const { ctx, page } = await signedIn({ viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1 }, { hasTouch: false })
+  await page.waitForSelector('.stack-card.narrow h2')
+  await page.waitForTimeout(400)
+  await shot(page, 'stack-compact-1024')
+  const id = (await page.locator('.stack-card h2 a').getAttribute('href')).split('/').pop()
+  const d = await (await api.get(`/api/v1/documents/${id}`)).json()
+  const sugs = (d.suggestions?.tags ?? []).filter(s => !d.tags.some(x => x.name.toLowerCase() === s.name.toLowerCase())).length
+  const row = page.locator('.stack-tags')
+  const shown = await row.locator('.chip.editable, .chip.ghost').count()
+  const more = await row.locator('.chip.more').count() ? Number((await row.locator('.chip.more').innerText()).replace('+', '')) : 0
+  assert.equal(shown + more, d.tags.length + sugs, 'every tag and suggestion is on the card or behind "+N"')
+  assert.ok(shown >= 4, `a wide compact card shows only ${shown} chips`)
+  const tops = new Set(await Promise.all((await row.locator('.chip').all()).map(async c => Math.round((await box(c)).y))))
+  assert.ok(tops.size <= 2, `the chips take ${tops.size} rows`)
+  assert.ok((await page.locator('.stack-sum .vals').first().locator('span').count()) >= 3, 'the values line shows several values')
+  const fs = await fixedScreen(page)
+  assert.ok(fs.fits && !fs.mainScrolls, 'the compact card fits the window')
+  step(`compact card at 1024×768: ${shown} chips inline${more ? ` (+${more})` : ''} in ${tops.size} row(s), several values in the line, no scrolling`)
   await ctx.close()
 }
 

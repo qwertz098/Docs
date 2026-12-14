@@ -31,6 +31,6 @@ A tap on the page shows the document large inside the app, with every page and z
 
 ## On the phone and in narrow windows
 
-The page fills the top of the card; below it the title, one line with the most important values, one line of tags and the three buttons. A tap on the values (**Details**), on **+N** or on **+ Tag** opens everything in a sheet: all values, all tags, the tag suggestions and why they were made. Long titles and tag names end in "…".
+The page fills the top of the card; below it the title, one line with the values that fit (correspondent, date, amount, type …), the tags and the suggested tags as chips and the three buttons. The chips fill the width – one row on a phone, up to two in a wider window; **×** removes a tag, a tap on a suggestion (**+ Name**, dashed) takes it, both with Undo; what does not fit is behind **+N**. A tap on the values (**Details**), on **+N** or on **+ Tag** opens everything in a sheet: all values, all tags, the tag suggestions and why they were made. Long titles and tag names end in "…".
 
 Unknown words are never created silently; new tags only appear when you take them.

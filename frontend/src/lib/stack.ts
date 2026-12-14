@@ -1,5 +1,5 @@
 // Pure pieces of the Stack page (tested in stack.test.ts): the order of the documents, the size of the preview picture
-// the server renders, and how many tag chips fit on the phone card.
+// the server renders, and how many chips (tags, suggestions, values) fit on the compact card.
 
 /** The order on the stack: what is left, the ones put back for later at the end, an undone one back on top. */
 export function stackOrder(ids: string[], gone: string[], skipped: string[], front: string | null): string[] {
@@ -20,10 +20,23 @@ export function previewWidth(w: number, h: number, dpr = 1): number {
   return PREVIEW_STEPS.find(s => s >= shown) ?? PREVIEW_STEPS[PREVIEW_STEPS.length - 1]
 }
 
-/** How many of `n` tags the one-line tag row of the phone card shows, and how many hide behind "+N". */
-export function tagsShown(n: number, room: number): { shown: number; more: number } {
-  const max = Math.max(0, room)
-  if (n <= max) return { shown: n, more: 0 }
-  const shown = Math.max(0, max - 1)  // the "+N" chip takes the place of one tag
-  return { shown, more: n - shown }
+/**
+ * How many chips of the given widths (in order) fit in `rows` rows of `room` px with `gap` px between chips, followed
+ * by the chips that always stay at the end (`tail`, e.g. "+ Tag") and – when not all fit – the "+N" chip (`more` px).
+ * The card measures the real widths (ResizeObserver), so a wide compact card shows many chips and a phone what fits.
+ * A chip wider than a row counts as one row (it shrinks with an ellipsis).
+ */
+export function chipsFit(widths: number[], room: number, rows: number, gap: number, tail: number[] = [], more = 0): number {
+  if (room <= 0 || rows < 1) return 0
+  const fits = (k: number) => {
+    let row = 1, x = 0
+    for (const w0 of [...widths.slice(0, k), ...(k < widths.length ? [more] : []), ...tail]) {
+      const w = Math.min(w0, room)
+      if (x > 0 && x + gap + w > room + 0.5) { row++; x = w } else x = x > 0 ? x + gap + w : w
+      if (row > rows) return false
+    }
+    return true
+  }
+  for (let k = widths.length; k > 0; k--) if (fits(k)) return k
+  return 0
 }

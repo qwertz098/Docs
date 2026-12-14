@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PREVIEW_STEPS, previewWidth, stackOrder, tagsShown } from './stack'
+import { chipsFit, PREVIEW_STEPS, previewWidth, stackOrder } from './stack'
 
 describe('stackOrder', () => {
   const ids = ['a', 'b', 'c', 'd']
@@ -38,16 +38,27 @@ describe('previewWidth', () => {
   })
 })
 
-describe('tagsShown', () => {
-  it('shows all tags that fit', () => {
-    expect(tagsShown(2, 3)).toEqual({ shown: 2, more: 0 })
-    expect(tagsShown(3, 3)).toEqual({ shown: 3, more: 0 })
+describe('chipsFit', () => {
+  it('shows every chip when the row is wide enough', () => {
+    expect(chipsFit([80, 60, 70], 400, 1, 6, [60])).toBe(3)  // 80+60+70+60 and three gaps = 288
   })
-  it('the "+N" chip takes the place of one tag', () => {
-    expect(tagsShown(7, 3)).toEqual({ shown: 2, more: 5 })
-    expect(tagsShown(2, 1)).toEqual({ shown: 0, more: 2 })
+  it('keeps room for the tail and the "+N" chip', () => {
+    // 100+100 + "+N" 40 + "+ Tag" 60 + three gaps 18 = 318 ≤ 320; a third chip would not fit
+    expect(chipsFit([100, 100, 100, 100], 320, 1, 6, [60], 40)).toBe(2)
+    expect(chipsFit([100, 100, 100, 100], 300, 1, 6, [60], 40)).toBe(1)
   })
-  it('no room: everything behind "+N"', () => {
-    expect(tagsShown(4, 0)).toEqual({ shown: 0, more: 4 })
+  it('fills a second row when there are two', () => {
+    expect(chipsFit([100, 100, 100, 100, 100], 320, 2, 6, [60], 40)).toBe(5)  // all fit: 3, then 2 + "+ Tag"
+    expect(chipsFit([100, 100, 100, 100, 100, 100, 100], 320, 2, 6, [60], 40)).toBe(5)  // 3, then 2 + "+N" + "+ Tag" = 318
+    expect(chipsFit([100, 100, 100, 100], 320, 2, 6, [60], 40)).toBe(4)  // all fit: no "+N"
+  })
+  it('a phone shows what fits, at least the tail stays', () => {
+    expect(chipsFit([150, 150], 200, 1, 6, [60], 40)).toBe(0)
+    expect(chipsFit([], 200, 1, 6, [60], 40)).toBe(0)
+    expect(chipsFit([300], 200, 1, 6, [], 0)).toBe(1)  // one value wider than the row: shown, cut with an ellipsis
+  })
+  it('nothing without room', () => {
+    expect(chipsFit([10], 0, 1, 6)).toBe(0)
+    expect(chipsFit([10], 100, 0, 6)).toBe(0)
   })
 })

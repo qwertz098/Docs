@@ -31,6 +31,6 @@ Ein Tippen auf die Seite zeigt das Dokument groß in der App, mit allen Seiten u
 
 ## Am Telefon und in schmalen Fenstern
 
-Die Seite füllt den oberen Teil der Karte; darunter stehen der Titel, eine Zeile mit den wichtigsten Angaben, eine Zeile Schlagworte und die drei Knöpfe. Ein Tippen auf die Angaben (**Angaben**), auf **+N** oder auf **+ Schlagwort** öffnet alles in einem Blatt: alle Angaben, alle Schlagworte, die Schlagwort-Vorschläge und warum sie kamen. Lange Titel und Schlagworte enden mit „…“.
+Die Seite füllt den oberen Teil der Karte; darunter stehen der Titel, eine Zeile mit den Angaben, die hineinpassen (Kommunikationspartner, Datum, Betrag, Typ …), die Schlagworte und die vorgeschlagenen Schlagworte als Chips und die drei Knöpfe. Die Chips füllen die Breite – am Telefon eine Reihe, in einem breiteren Fenster bis zu zwei; **×** entfernt ein Schlagwort, ein Tippen auf einen Vorschlag (**+ Name**, gestrichelt) übernimmt ihn, beides mit Rückgängig; was nicht passt, steht hinter **+N**. Ein Tippen auf die Angaben (**Angaben**), auf **+N** oder auf **+ Schlagwort** öffnet alles in einem Blatt: alle Angaben, alle Schlagworte, die Schlagwort-Vorschläge und warum sie kamen. Lange Titel und Schlagworte enden mit „…“.
 
 Unbekannte Wörter werden nie still angelegt; neue Schlagworte entstehen nur, wenn du sie übernimmst.
