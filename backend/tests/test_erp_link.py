@@ -589,3 +589,50 @@ def test_backup_restore_round_trip_keeps_owner_and_reference(client, erp, tmp_pa
         assert (after.owner_app, after.ext_app, after.ext_kind, after.ext_id, after.bound_at is not None, after.space_id) == want
         from app import auth
         assert s.get(auth.Space, after.space_id).kind == "app"
+
+
+# --- the owner's decisions of 2026-12-14 („Passt“, design questions of review 6a) --------------------------------------
+
+def test_admins_see_erp_files_in_the_quarantine_only_as_file_of_the_erp(client, erp, monkeypatch):
+    """1: no file name, reference, target or ERP user for persons; administrators may discard but never release; the
+    ERP's token releases (also an agent's proposal is refused)."""
+    from app import db, models as m
+    _suspicious(monkeypatch)
+    qid = app_upload(client, "geheim-lieferant.txt", b"VERDACHT Lieferschein", ref="PD-SECRET",
+                     headers={**APP_H, "X-Docs-Actor": "erp/kkrause"}).json()["quarantine_id"]
+    doc = app_upload(client, "ok.txt", b"Lieferschein ohne Befund", ref="PD-V").json()
+    vid = client.post(f"{API}/documents/{doc['id']}/versions-base64", headers=APP_H,
+                      json={"filename": "version-geheim.txt", "content_base64": b64(b"VERDACHT Version"), "content_type": "text/plain"}).json()["quarantine_id"]
+    login(client, "me")
+    r = client.get(f"{API}/quarantine")
+    items = {h["id"]: h for h in r.json()["items"]}
+    assert set(items) == {qid, vid}
+    for h in items.values():
+        assert h["filename"] == "File of the ERP" and h["app_file"] is True and h["owner_app"] == "erp"
+        assert h["external_ref"] is None and h["document_id"] is None and h["user"] == "app:erp"
+    for secret in ("geheim-lieferant", "version-geheim", "PD-SECRET", "PD-V", "kkrause", doc["id"]):
+        assert secret not in r.text, secret
+    # never released by a person: not directly, not as an agent's proposal
+    for q in (qid, vid):
+        r = client.post(f"{API}/quarantine/{q}/release", json={})
+        assert r.status_code == 409 and r.json()["code"] == "app_owned", r.text
+    from test_review4 import _tool
+    from test_security import _agent_token
+    uid = client.get(f"{API}/me").json()["id"]
+    tok = _agent_token(uid)["Authorization"].removeprefix("Bearer ")
+    assert _tool(client, "quarantine_release", {"id": qid}, token=tok).get("code") == "app_owned"
+    with db.SessionLocal() as s:
+        assert s.query(m.Proposal).count() == 0 and s.get(m.Quarantine, qid).status == "held"
+        assert [f.version for f in s.get(m.Document, doc["id"]).files if f.role == "main"] == [1]
+    # discarding protects: allowed, and the history does not name the file either
+    assert client.post(f"{API}/quarantine/{qid}/discard", json={}).status_code == 204
+    audit = client.get(f"{API}/audit", params={"limit": 200})
+    assert "geheim-lieferant" not in audit.text and "kkrause" not in audit.text and "PD-SECRET" not in audit.text
+    held = [e for e in audit.json()["items"] if e["action"] in ("quarantine", "quarantine_discard")]
+    assert held and all(e["detail"].get("hidden") and e["detail"]["owner_app"] == "erp" for e in held)
+    # the ERP's token still sees everything of its own files and releases them
+    client.cookies.clear()
+    mine = client.get(f"{API}/quarantine", headers=APP_H).json()["items"]
+    assert [(h["id"], h["filename"], h["document_id"], h["app_file"]) for h in mine] == [(vid, "version-geheim.txt", doc["id"], False)]
+    r = client.post(f"{API}/quarantine/{vid}/release", headers=APP_H, json={"reason": "Lieferant bestaetigt"})
+    assert r.status_code == 200 and r.json()["document_id"] == doc["id"]

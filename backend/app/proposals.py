@@ -71,7 +71,9 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
         d = _doc(ctx, values["id"])
         return d.space_id, d.id
     if cmd.name == "quarantine.release":
+        from .quarantine import refuse_release
         q = ctx.session.get(m.Quarantine, values["id"])
+        refuse_release(ctx, q)  # an app's file: only the app releases it, not even as a proposal
         return (q.space_id if q else None), None
     owner = {"mailbox.": m.Mailbox}.get(cmd.name.split(".")[0] + ".")
     if cmd.name.startswith("workflow.") or cmd.name.startswith("source.") or owner is not None or cmd.name.startswith("object."):

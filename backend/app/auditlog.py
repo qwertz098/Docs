@@ -107,6 +107,24 @@ def _purged_app_documents(session, rows) -> dict[str, str]:
     return out
 
 
+QUARANTINE_ACTIONS = ("quarantine", "quarantine_release", "quarantine_discard", "reject")
+
+
+def _app_files(session, rows) -> dict[int, str]:
+    """Of the entries about held or refused files those of an app's file (ERP link): entry id → app. A person sees
+    them only as "file of the ERP" – no file name, check details or ERP user (owner's decision of 2026-12-14)."""
+    rows = [r for r in rows if r.action in QUARANTINE_ACTIONS and r.document_id is None]
+    qids = {(r.detail or {}).get("quarantine") for r in rows if isinstance(r.detail, dict)} - {None}
+    held = {q.id: (q.meta or {}).get("owner_app") for q in session.scalars(select(m.Quarantine).where(m.Quarantine.id.in_(qids or {""})))}
+    out: dict[int, str] = {}
+    for r in rows:
+        detail = r.detail if isinstance(r.detail, dict) else {}
+        app = held.get(detail.get("quarantine")) or detail.get("owner_app") or (r.actor[4:].split("/")[0] if r.actor.startswith("app:") else None)
+        if isinstance(app, str) and app and app != "docs":
+            out[r.id] = app
+    return out
+
+
 def _actor_names(login: str) -> list[str]:
     return [login, f"agent for {login}", f"intake:{login}", f"{login} (agent)", f"agent for {login} (agent)"]
 
@@ -135,8 +153,16 @@ def list_audit(ctx: Context, p: s.AuditIn) -> s.AuditList:
             q = q.where(or_(readable_docs, mine))
     found = list(ctx.session.scalars(q))
     hidden = _purged_app_documents(ctx.session, found) if ctx.user_id is not None else {}
-    rows = [s.AuditOut(id=r.id, at=r.at, actor=r.actor, action=r.action, document_id=r.document_id, hash=r.hash,
-                       detail={"owner_app": hidden[r.document_id], "hidden": True} if r.document_id in hidden else r.detail)
+    files = _app_files(ctx.session, found) if ctx.user_id is not None else {}
+
+    def shown(r) -> dict:
+        if r.document_id in hidden:
+            return {"owner_app": hidden[r.document_id], "hidden": True}
+        if r.id in files:
+            return {"owner_app": files[r.id], "hidden": True, **{k: v for k, v in (r.detail or {}).items() if k in ("quarantine", "reason")}}
+        return r.detail
+    rows = [s.AuditOut(id=r.id, at=r.at, actor=f"app:{files[r.id]}" if r.id in files and r.actor.startswith("app:") else r.actor,
+                       action=r.action, document_id=r.document_id, hash=r.hash, detail=shown(r))
             for r in found]
     last = integrity.settings_of(ctx.session)
     return s.AuditList(items=rows, chain_ok=bool(last.get("chain_ok", True)), chain_checked_at=last.get("last_run"))
