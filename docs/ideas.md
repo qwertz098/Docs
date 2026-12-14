@@ -72,6 +72,7 @@ stehen in `decisions.md`.
 | Authelia vor der App im Internet, Personen in Docs verwaltet | gebaut | ein Konto, ein Passwort: innen Login-Karte, außen Authelia mit zweitem Faktor; `DOCS_PROXY_SECRET` |
 | Gruppen mit Rechten auf Bereiche | gebaut | Abgleich mit gleichnamigen Gruppen beim Anmeldedienst (`external`), Authelia bekommt die Gruppennamen |
 | Anmeldung über den Hub (OIDC) | Werkbank | mit der Suite; Authentik geht heute schon über `DOCS_AUTH_PROXY=external` |
+| OpenTodo in der ganzen Werkbank (statt oder neben den ToDos aus Hub-Issues) | später | 2026-12-14: erst der Docs-Anschluss; Suite-Nutzung prüfen |
 | Anmeldung per Client-Zertifikat (mTLS) | offen | To-do (2026-12-14): eigene kleine Docs-CA stellt je Person und Gerät ein `.p12` aus, Sperren in der Administration; Caddy prüft das Zertifikat (`client_auth`, Schalter `DOCS_MTLS=on` im Compose-Profil) und reicht die Person über den vorhandenen Weg `DOCS_AUTH_PROXY=external` weiter; Desktop über den Schlüsselbund; der Einwurf-Port bleibt ohne Zertifikat; Firefox auf Android kann nur eingeschränkt Zertifikate |
 | Benutzerverzeichnis mit Web-Oberfläche (LLDAP) | später | eigener Container hinter Authelia oder Authentik, nur wenn mehr als Docs' Personenverwaltung gebraucht wird |
 | Dateispeicher in S3 | später | gleiche Funktionen in `storage.py`; heute ein Ordner |
