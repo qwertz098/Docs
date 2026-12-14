@@ -11,7 +11,12 @@ RUN npm run build
 FROM python:3-slim AS build
 WORKDIR /src
 COPY backend/requirements.txt ./
-RUN python -m venv /opt/venv \
+# git only here, for the requirement from a git URL (werkbank-einvoice, the suite's shared e-invoice reader); the
+# runtime stage takes the venv alone and has no git.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/* \
+ && python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
 # Licences (Konventionen): every Python package the server needs has an allowed licence (a failure stops the build),

@@ -19,3 +19,6 @@ zxing-cpp>=3.2.2
 aiosmtpd>=1.4.6
 # Chinese and Japanese replies as PDF: only the used glyphs of the Noto font are embedded (cjk.py)
 fonttools>=4.69.1
+# E-invoices (XRechnung, ZUGFeRD, Factur-X): the suite's shared reader (Apache-2.0, with MiniERP; brings lxml, BSD-3-Clause).
+# Always the newest from GitHub (owner: no version pin); a build from it needs git (Dockerfile build stage, desktop build).
+werkbank-einvoice @ git+https://github.com/qwertz098/werkbank-einvoice

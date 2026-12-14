@@ -13,7 +13,10 @@ resource of the app and updated with it):
                                             [--tesseract-dir DIR]
     python3 desktop/scripts/build_server.py --system-python      # development only: a venv of this Python (not relocatable)
 
-Licences: Python packages are the ones of backend/requirements.txt (checked by scripts/check_licenses.py). From the
+Licences: Python packages are the ones of backend/requirements.txt (checked by scripts/check_licenses.py). A
+requirement from a git URL (the suite's shared e-invoice reader werkbank-einvoice, pure Python) is first built into a
+wheel with this machine's Python and git (vcs_wheels); the bundle installs that wheel, so --pip-platform (wheels only)
+works for it too and the bundled Python needs neither git nor a build backend. From the
 Python distribution, modules that link libraries outside the allowed licences are removed (Tcl/Tk, curses, dbm/gdbm,
 readline, bz2 – bzip2's licence is not on the list); the build fails if one of them is built into the interpreter
 itself and is GPL (GNU readline, gdbm). Which libraries are inside is read from the archive itself (fourth review):
@@ -178,8 +181,32 @@ def bundled_version(out: Path) -> str:
     return stdlib(out).name.removeprefix("python").replace(".", "")
 
 
-def install_packages(out: Path, pip_platform: str | None, version: str | None) -> None:
-    req = ROOT / "backend" / "requirements.txt"
+def vcs_wheels(requirements: Path, dest: Path) -> tuple[Path, list[str]]:
+    """backend/requirements.txt with every `name @ git+…` line replaced by a wheel built here from that source (pure
+    Python only: a wheel for one platform would not fit another target); (the new requirements file, the wheels)."""
+    lines, built = [], []
+    for line in requirements.read_text().splitlines():
+        spec = line.split("#")[0].strip()
+        if " @ git+" not in spec:
+            lines.append(line)
+            continue
+        name = spec.split("@", 1)[0].strip()
+        wheels = dest / "wheels" / name
+        wheels.mkdir(parents=True, exist_ok=True)
+        cmd = [sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-cache-dir", "--wheel-dir", str(wheels), spec]
+        log(" ".join(cmd))
+        subprocess.run(cmd, check=True)
+        found = sorted(wheels.glob("*.whl"))
+        if len(found) != 1 or not found[0].name.endswith("-py3-none-any.whl"):
+            raise SystemExit(f"{name}: expected one pure-Python wheel, got {[f.name for f in found]}")
+        lines.append(f"{name} @ {found[0].resolve().as_uri()}")
+        built.append(found[0].name)
+    out = dest / "requirements.txt"
+    out.write_text("\n".join(lines) + "\n")
+    return out, built
+
+
+def install_packages(out: Path, pip_platform: str | None, version: str | None, req: Path) -> None:
     if pip_platform:  # another architecture that cannot run here: wheels only, with this machine's pip
         cmd = [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--only-binary=:all:", "--platform", pip_platform,
                "--python-version", version or bundled_version(out), "--implementation", "cp", "--target", str(site_packages(out)), "-r", str(req)]
@@ -313,7 +340,8 @@ def main() -> None:
                 log("warning: no --python-sha256: the archive is not checked (development only)")
             safe_extract(archive, out)  # creates out/python
             meta["python"] = {"source": a.python_archive.rsplit("/", 1)[-1], "sha256": got}
-        install_packages(out, a.pip_platform, a.python_version)
+        req, meta["vcs_wheels"] = vcs_wheels(ROOT / "backend" / "requirements.txt", Path(tmp))
+        install_packages(out, a.pip_platform, a.python_version, req)
     meta["python"]["audit"] = audit_python(out, native=not a.pip_platform)
     removed = prune_python(out)
     if not a.system_python:

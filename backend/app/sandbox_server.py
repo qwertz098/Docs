@@ -43,6 +43,7 @@ START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fo
 # Loaded once by the fork server, so a child costs milliseconds: the main module (else every child imports it again), the
 # readers and the libraries they render and parse with
 PRELOAD = ["__main__", "app.sandbox_server", "app.filecheck", "app.reading", "app.pages", "app.mailtext", "app.officetext", "app.einvoice",
+           "werkbank_einvoice",
            "app.qrbill", "PIL.Image", "pypdf", "pypdfium2", "zxingcpp", "app.reader_warmup"]
 
 

@@ -1,7 +1,6 @@
-"""The e-invoice adapter (einvoice.read): the contract agreed with the MiniERP session on 2026-12-13 – the output shape
-of MiniERP's reader ({result, warnings}; floats, ISO dates) plus warning_codes, and the errors no_einvoice,
-unsupported_format, unreadable_xml. These tests are meant to run unchanged against the shared library that will
-replace the reader. Every company, VAT id, IBAN, address and number here is invented (the IBANs are well-known test
+"""The e-invoice adapter (einvoice.read) around the shared library werkbank-einvoice: the contract agreed with the
+MiniERP session on 2026-12-13 – the output shape of MiniERP's reader ({result, warnings}; floats, ISO dates) plus
+warning_codes, and the errors no_einvoice, unsupported_format, unreadable_xml. Every company, VAT id, IBAN, address and number here is invented (the IBANs are well-known test
 IBANs with a valid checksum)."""
 import io
 
@@ -133,8 +132,10 @@ def test_ubl_with_the_sum_warning():
     out = einvoice.read(UBL, "rechnung.xml")
     assert out == {"result": UBL_RESULT, "warnings": ["Net plus tax does not give the gross amount."], "warning_codes": ["sum_mismatch"]}
     assert einvoice.read(UBL, "rechnung.xml", "de")["warnings"] == ["Netto plus Steuer ergibt nicht den Bruttobetrag."]
-    for lang in einvoice.LANGS:  # every warning in every language of the app
-        assert all(len(texts) == len(einvoice.LANGS) and all(texts) for texts in einvoice.WARNINGS.values()), lang
+    import werkbank_einvoice
+    assert set(einvoice.LANGS) == {"en", "de", "fr", "es", "it", "zh", "ja"}  # the app's seven languages, all in the library
+    for lang in einvoice.LANGS:
+        assert set(werkbank_einvoice.messages(lang)) == set(einvoice.WARNING_CODES) and all(werkbank_einvoice.messages(lang).values()), lang
 
 
 def test_cii_en16931():
@@ -145,7 +146,7 @@ def test_cii_en16931():
 def test_cii_embedded_in_a_pdf():
     from app import einvoice
     out = einvoice.read(_zugferd(CII), "rechnung.pdf")
-    assert out["result"] == {**CII_RESULT, "source": "pdf"} and out["warnings"] == []
+    assert out["result"] == CII_RESULT and out["warnings"] == []  # structured data: source "xml" also inside a PDF
     assert einvoice.read(_zugferd(UBL, "xrechnung.xml"), "r.pdf")["result"]["number"] == "UBL-2026-0001"
 
 
@@ -159,7 +160,9 @@ def test_credit_note_and_more_checks():
     assert r["type_code"] == "381" and r["lines"][0]["qty"] == 3.0
     bare = {"number": None, "issue_date": None, "seller": {}, "currency": None, "totals": {"net": 10.0, "tax": 1.9, "gross": None},
             "lines": [{"net": 5.0}]}
-    assert einvoice.check_codes(bare) == ["no_number", "no_issue_date", "no_seller", "no_currency", "no_gross", "lines_mismatch"]
+    assert einvoice.check_codes(bare) == ["lines_mismatch", "no_number", "no_issue_date", "no_seller", "no_currency", "no_gross"]
+    assert einvoice.check(bare, "de")[0][0] == "Die Positionen ergeben 5.00, die Rechnung nennt netto 10.00 (Zu-/Abschläge oder Nebenkosten?)."
+    assert einvoice.check({**bare, "lines": [{"net": 10.04}]})[1][0] == "no_number"  # lines may differ by 5 cents
 
 
 @pytest.mark.parametrize("data,code,detail", [

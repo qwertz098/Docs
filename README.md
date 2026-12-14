@@ -735,13 +735,15 @@ belongs to the token, never to a header. It acts as the app (`app:erp` in the hi
 the size and the verdict); the suggestions of `read` use what was learned in the caller's own space only (the app's
 space for its token, a person's personal space), never words of documents the caller may not read. It runs in the sandbox when one is set up and fails closed: when the sandbox does not answer
 the check is `suspicious` with the reason and the other ops are skipped. The e-invoice op reads UBL (Invoice,
-CreditNote) and CII, also embedded in a PDF (ZUGFeRD, Factur-X), with the same safe XML rules as bank files (no DTD,
-no entities); its output has the shape of MiniERP's reader (floats, ISO dates; `source` is `xml`, or `pdf` for an
-embedded invoice) plus a machine code per warning; the warning texts follow `Accept-Language` (seven languages). An
-amount that is no decimal number (`nan`, `inf`, `1e400`, `1_00`) is left out and named in `bad_amounts`, the warning
-is `bad_amount` and the confidence 0.5.
-`backend/app/einvoice.py` is an adapter, to be replaced by the shared e-invoice library (owner's decision of
-2026-12-13). Mail-in with `DOCS_ERP_URL`: Docs has no own mailboxes then; the ERP's inbox can check attachments with
+CreditNote) and CII, also attached to a PDF (ZUGFeRD, Factur-X), with the suite's shared reader
+[werkbank-einvoice](https://github.com/qwertz098/werkbank-einvoice) (Apache-2.0, also used by MiniERP; owner's
+decision of 2026-12-13): no DTD, no entities, no network, size limits. Its output has the shape of MiniERP's reader
+(floats, ISO dates, IBANs without spaces in upper case; `source` is always `xml`, also for an invoice in a PDF) plus a
+machine code per warning (`bad_amount`, `lines_mismatch`, `sum_mismatch`, `no_number`, `no_issue_date`, `no_seller`,
+`no_currency`, `no_gross`); the warning texts follow `Accept-Language` (seven languages). An amount that is no
+`xs:decimal` (`nan`, `inf`, `1e400`, `1_00`, `1,190.00`) is left out and named in `bad_amounts` (`{field, raw}`),
+the warning is `bad_amount` and the confidence 0.5. `backend/app/einvoice.py` is the adapter that keeps Docs' API
+around the library. Mail-in with `DOCS_ERP_URL`: Docs has no own mailboxes then; the ERP's inbox can check attachments with
 `file_inspect` before it stores them.
 
 **Can-read: Docs asks the ERP.** When a person – in the app, over REST or MCP, or an agent for them – reads an ERP
