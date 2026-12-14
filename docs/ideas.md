@@ -21,6 +21,7 @@ stehen in `decisions.md`.
 | Persönliche Einwurf-Ordner `/consume/personal/<login>/` | gebaut | Unterordner werden Schlagworte; `DOCS_CONSUME_DISPLAY` zeigt den Netzwerkpfad |
 | Mail-Eingangsadresse `eingang@`, Weiterleiten mit `@name` und `#schlagwort` | gebaut | nur von bestätigten eigenen Adressen; geheime persönliche Adresse gegen gefälschte Absender |
 | Outlook-Mail über Microsoft Graph (Kategorien als Schlagworte) | gebaut | je Person, wie IMAP-Postfächer |
+| Kassenbons per QR-Code: Link zum digitalen Bon holen (erst nach Klick), KassenSichV-/TSE-Code auf Papierbons lokal lesen | gebaut | 2026-12-14; neue Art *Kassenbon*; ein HTML-Bon landet wie jede HTML-Datei in der Quarantäne |
 | PDF hinter dem Link holen: Mails, die nur einen Link zur Rechnung enthalten (statt Anhang) | offen | Idee (2026-12-14): Abruf nur über https, mit Schutz vor Adressen im eigenen Netz, Größen- und Zeitgrenze; erst nach Klick oder automatisch nur für freigegebene Absender; gleiche Abrufregeln wie beim Kassenbon-QR |
 | E-Rechnungen über Peppol empfangen (Zugangsanbieter per API) | Werkbank | Idee (2026-12-14): Eigentümer des Eingangs wäre MiniERP (Prüfung, Buchung), Docs archiviert; werkbank-einvoice liest XRechnung/ZUGFeRD. In Deutschland bleibt Mail üblich, Peppol ist nicht Pflicht |
 | Rechnungen per Shop-API oder Portal-Abruf mit gespeicherten Zugangsdaten | verworfen | (2026-12-14) echte Rechnungs-APIs haben fast nur Cloud-Dienste und Amazon Business; Portal-Abruf ist Scraping, fehleranfällig, Zugangsdaten bzw. Dokumente lägen bei Dritten |
@@ -42,6 +43,7 @@ stehen in `decisions.md`.
 | Idee | Stand | Notiz |
 |---|---|---|
 | Keine Mappen; Schlagworte mit Gruppen, Ansichten als Kacheln | gebaut | |
+| Schlagwort-Hierarchie: Filter auf ein übergeordnetes Schlagwort findet die darunter, Baum in Ablage und Filterleiste | gebaut | 2026-12-14; „Nur die gewählten Schlagworte“ unter *Weitere Filter*; höchstens 5 Ebenen; Abläufe und Ablageregeln prüfen genau das Schlagwort |
 | Fragen oben in der Suche, Antwort mit Quellen | gebaut | |
 | Steuer-Ansichten letztes und dieses Jahr | gebaut | |
 | Papier-Originale nach ASN, Kartons, Etiketten, Vernichtungsdatum | gebaut | |
