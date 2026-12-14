@@ -34,6 +34,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [Development and tests](#development-and-tests)
 - [Performance](#performance) – load test with 50,000 and 200,000 documents
 - [Versions, images and releases](#versions-images-and-releases)
+- [Homepage and configurator](#homepage-and-configurator) – GitHub Pages, the `.env` put together in the browser
 - [Screenshots](#screenshots)
 - [Part of 2K Werkbank](#part-of-2k-werkbank)
 - [License](#license)
@@ -1597,6 +1598,7 @@ NODE_PATH=$(npm root -g) node e2e/tags.e2e.mjs    # tag tree: parent in Settings
 NODE_PATH=$(npm root -g) node e2e/receipts.e2e.mjs  # receipts by QR code: a link shown and fetched only on the click, an internal one not; a TSE code's values, stored and taken over; phone
 NODE_PATH=$(npm root -g) node e2e/stack-assign.e2e.mjs  # Stack: empty tiles (+ Correspondent), Space moves with Undo, Object sets its tag; phone sheet
 NODE_PATH=$(npm root -g) node e2e/opentodo.e2e.mjs  # OpenTodo with a fake server: connect, create from a document, webhook done, link, batch; phone (Docs with DOCS_ALLOW_INTERNAL_HOSTS=127.0.0.1)
+NODE_PATH=$(npm root -g) node ../site/test/configurator.e2e.mjs  # the configurator and the homepage (README › Homepage and configurator)
 cd ../backend && .venv/bin/python scripts/bench_large.py --url sqlite:////tmp/bench.sqlite3 --docs 50000   # load test (README › Performance)
 
 cd desktop/src-tauri && cargo test                 # desktop app unit tests
@@ -1725,6 +1727,30 @@ fetched by id first, and the suggestion pool reading its sample in three queries
 
 A release: version number in both files and `CHANGELOG.md`, tests (SQLite and PostgreSQL), `npm run build`, demo
 build, then the tag, *Publish image* with the version, and the desktop draft checked and published.
+
+## Homepage and configurator
+
+`site/` holds the homepage (GitHub Pages) and the **configurator**: one HTML file that puts the `.env` together in
+the browser – every service and setting explained, secrets rolled there, nothing sent anywhere – and names the commands
+to run. It writes only the `.env`; `compose.yaml` stays the one file for every setup (linked and copied unchanged).
+
+```sh
+python3 scripts/build_site.py                      # → site/dist/ (homepage, demo, configurator); not committed
+python3 -m http.server -d site/dist 8000           # look at it: http://127.0.0.1:8000/
+NODE_PATH=$(npm root -g) node site/test/configurator.e2e.mjs   # Playwright: shortcuts = examples/*.env, import, clipboard, 360 px, no outside request
+```
+
+- **The single file:** `site/dist/configurator.html` has everything inlined and works offline, opened from disk. Get it
+  from the build above, from the artifact *configurator* of the *Homepage* workflow, or save it from the homepage.
+- **One source:** `site/options.json` lists every offered setting (type, default, when it applies, German and English
+  text) and every profile (services, ports, cost, conflicts, the files it mounts); variables that are not offered are
+  listed there with the reason. `backend/tests/test_site_options.py` fails when a variable in `compose.yaml`,
+  `.env.example`, `examples/`, the code or the configuration table is missing there, when a profile differs from
+  `compose.yaml`, or when an option names a variable that does not exist. A new setting or profile needs only an entry
+  there. The shortcuts are `examples/*.env`, read at build time.
+- **Publishing** (by hand, like the other workflows): once, *Settings › Pages › Build and deployment › Source: GitHub
+  Actions*; then *Actions › Homepage › Run workflow* (the workflow has to be on `main`). The pages load nothing from other
+  hosts (no fonts, CDNs or trackers; a Content-Security-Policy says so too) and link only to this repository.
 
 ## Screenshots
 
