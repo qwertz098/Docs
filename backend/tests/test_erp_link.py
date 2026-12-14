@@ -747,3 +747,40 @@ def test_erp_documents_in_the_trash_are_gone_for_persons(client, erp):
     assert client.post(f"{API}/documents/{a['id']}/restore", headers=APP_H).status_code == 200
     login(client, "anna")
     assert client.get(f"{API}/documents/{a['id']}").status_code == 200
+
+
+def test_backup_findings_name_erp_documents_only_by_id_and_kind(client, erp, tmp_path, monkeypatch):
+    """Decision 3 also for backup sets: a damaged or missing file of an ERP document is named `ERP document <id>
+    (<kind>)` in verify (Settings › Backups, the integrity run) and in a new set's problems, never by its path."""
+    from app import db, integrity, models as m, storage
+    monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))
+    d = app_upload(client, "x.txt", b"Vertrauliche Bestellung", ref="PD-BV", title="Geheime Bestellung Firma Y").json()
+    login(client, "me")
+    own = client.post(f"{API}/documents/upload-base64", json={"filename": "o.txt", "content_base64": b64(b"Eigene Notiz"),
+                                                              "content_type": "text/plain", "title": "Eigene Notiz"}).json()
+    name = client.post(f"{API}/backups", json={"label": ""}).json()["name"]
+    root = tmp_path / "backups" / name
+    data = json.loads((root / "docs.json").read_text(encoding="utf-8"))
+    paths = {doc["id"]: doc["files"][0]["backup_path"] for doc in data["documents"]}
+    assert "Geheime Bestellung" in paths[d["id"]]  # the set itself keeps the readable path (administrators' copy)
+    for doc_id in (d["id"], own["id"]):
+        (root / paths[doc_id]).write_bytes(b"changed in the set")
+    out = client.post(f"{API}/backups/{name}/verify").json()
+    text = " ".join(out["problems"])
+    assert out["ok"] is False and f"changed: ERP document {d['id']} (purchase_doc)" in text
+    assert f"document file wrong: ERP document {d['id']} (purchase_doc)" in text
+    assert "Geheime Bestellung" not in text and "Eigene Notiz" in text  # Docs' own documents keep their path
+    with db.SessionLocal() as s:
+        res = integrity.check(s, backups=True)
+        s.commit()
+    assert "Geheime Bestellung" not in " ".join(res["problems"]) and any(f"ERP document {d['id']}" in p for p in res["problems"])
+    # an older set without data/document.json: the app's space still tells
+    (root / "data" / "document.json").unlink()
+    text = " ".join(client.post(f"{API}/backups/{name}/verify").json()["problems"])
+    assert f"ERP document {d['id']}" in text and "Geheime Bestellung" not in text
+    # a file missing in storage when a set is made: the set's problems do not name it either
+    with db.SessionLocal() as s:
+        storage.remove(next(f for f in s.get(m.Document, d["id"]).files if f.role == "main").storage_key)
+    second = client.post(f"{API}/backups", json={"label": "b"}).json()
+    listed = next(b for b in client.get(f"{API}/backups").json()["items"] if b["name"] == second["name"])
+    assert f"missing: ERP document {d['id']} (purchase_doc)" in listed["problems"] and "Geheime" not in json.dumps(listed)

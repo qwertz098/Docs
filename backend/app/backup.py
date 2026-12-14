@@ -156,6 +156,8 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
     spaces = {x["id"]: x["name"] for x in data["spaces"]}
     used: set[str] = set()
     rows = []
+    apps = {i: (o, k) for i, o, k in session.execute(select(m.Document.id, m.Document.owner_app, m.Document.ext_kind)
+                                                     .where(m.Document.owner_app != "docs"))}
     for d in data["documents"]:
         space = _name(spaces.get(d["space_id"], "No space"), 60) + (" (trash)" if d["deleted_at"] else "")
         date = d["doc_date"] or d["created_at"][:10]
@@ -180,7 +182,8 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
             if content is None or hashlib.sha256(content).hexdigest() != f["sha256"]:
                 # Missing or changed in storage: not copied, marked, everything else is still saved.
                 f["backup_path"], f["damaged"] = "", True
-                data.setdefault("problems", []).append(f"{'missing' if content is None else 'changed'}: {candidate}")
+                data.setdefault("problems", []).append(f"{'missing' if content is None else 'changed'}: "
+                                                       f"{_app_label(d['id'], *apps[d['id']]) if d['id'] in apps else candidate}")
                 continue
             dest = files_dir / candidate
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -228,17 +231,51 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
     return root
 
 
+def _app_label(doc_id: str, owner: str, kind: str | None) -> str:
+    """An app's document in a finding: `ERP document <id> (<reference kind>)` – its path holds its title (owner's
+    decision of 2026-12-14 for the integrity report, applied to backup findings too)."""
+    from .integrity import named
+    return named("", doc_id, owner, kind)
+
+
+def _app_files(root: Path, data: dict) -> dict[str, str]:
+    """Backup path of every file of an app's document → how a finding names it. The app is known from data/document.json
+    (owner_app, ext_kind), else from the document's space (kind `app`, named after the app)."""
+    rows: dict[str, tuple[str, str | None]] = {}
+    try:
+        table = json.loads((root / "data" / "document.json").read_text(encoding="utf-8"))
+        cols = table["columns"]
+        for r in table.get("rows") or []:
+            row = dict(zip(cols, r))
+            if row.get("owner_app") not in (None, "docs"):
+                rows[row["id"]] = (str(row["owner_app"]), row.get("ext_kind"))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    app_spaces = {x["id"]: str(x.get("name") or "app").lower() for x in data.get("spaces") or [] if x.get("kind") == "app"}
+    out: dict[str, str] = {}
+    for d in data.get("documents") or []:
+        app = rows.get(d["id"]) or ((app_spaces[d["space_id"]], None) if d.get("space_id") in app_spaces else None)
+        if app is None:
+            continue
+        for f in d.get("files") or []:
+            if f.get("backup_path"):
+                out[f["backup_path"]] = _app_label(d["id"], *app)
+    return out
+
+
 def verify(root: Path) -> list[str]:
-    """Problems found (empty = fine): every checksum, and every document file against docs.json."""
+    """Problems found (empty = fine): every checksum, and every document file against docs.json. A file of an app's
+    document (the ERP's) is named `ERP document <id> (<kind>)`, never by its path, which holds its title."""
     problems = []
+    data = json.loads((root / "docs.json").read_text(encoding="utf-8"))
+    hidden = _app_files(root, data)
     for line in (root / "checksums.sha256").read_text(encoding="utf-8").splitlines():
         digest, rel = line.split("  ", 1)
         p = root / rel
         if not p.exists():
-            problems.append(f"missing: {rel}")
+            problems.append(f"missing: {hidden.get(rel, rel)}")
         elif _sha(p) != digest:
-            problems.append(f"changed: {rel}")
-    data = json.loads((root / "docs.json").read_text(encoding="utf-8"))
+            problems.append(f"changed: {hidden.get(rel, rel)}")
     base = (data.get("backup") or {}).get("base")
     if base and not (root.parent / base / "docs.json").exists():
         return problems + [f"base set missing: {base} (a differential set needs its full set next to it)"]
@@ -248,7 +285,7 @@ def verify(root: Path) -> list[str]:
                 continue  # known when the set was made: listed under "problems" in docs.json
             fp = file_path(root, f)
             if fp is None or not fp.is_file() or _sha(fp) != f["sha256"]:
-                problems.append(f"document file wrong: {f.get('backup_path')}")
+                problems.append(f"document file wrong: {hidden.get(f.get('backup_path') or '', f.get('backup_path'))}")
     return problems
 
 
