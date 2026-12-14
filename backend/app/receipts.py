@@ -8,7 +8,8 @@ Two kinds of QR code are on receipts:
    hop's host must be public (resolved and checked; loopback, private, link-local and other non-global addresses are
    refused, also when a redirect leads there, and no administrator's allowlist applies: the link came from a third
    party), at most 5 redirects, a size limit and timeouts, PDF, pictures and HTML only. The file then goes through the
-   normal intake (check, quarantine – a web page is held there like every HTML file –, text, suggestions) with the
+   normal intake (check, quarantine – a web page becomes a PDF when a renderer is set up, render.py, else it is held
+   there like every HTML file –, text, suggestions) with the
    source `url`; the link is kept in the field `source_url`.
 2. **The KassenSichV / TSE code on a paper receipt** (§ 146a AO). It is read locally, never over the network: when a
    stored picture or PDF carries it, its date, amounts and payments become suggestions marked `found` with the source
@@ -512,7 +513,8 @@ class FetchIn(s.BaseModel):
 
 @command("receipt.fetch", "Fetch a digital receipt from its https link (a request to the outside, only on a person's request): public "
          "hosts only (every redirect checked), at most 20 MB, PDF, pictures or HTML; stored like an upload (check, quarantine – a web "
-         "page is held there like every HTML file –, text, suggestions) with the source url and the link in the field source_url",
+         "page becomes a PDF next to the page when the PDF renderer is set up, else it is held there like every HTML file –, text, "
+         "suggestions) with the source url and the link in the field source_url",
          input=FetchIn, output=s.DocumentDetail, method="POST", path="/receipts/fetch", kind="write")
 def fetch_receipt(ctx: Context, p: FetchIn) -> s.DocumentDetail:
     from . import auth, documents, search

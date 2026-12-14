@@ -464,6 +464,9 @@ class InfoOut(BaseModel):
     assistant: bool
     keep_capture_metadata: bool
     counts: dict
+    render: dict = Field(default_factory=dict, description="The PDF renderer for web pages and Office files (Compose profile "
+                         "`render`, DOCS_RENDER_URL): {configured, reachable} – reachable is null without one, else whether it "
+                         "answered its health check (kept for a minute)")
     last_update: dict | None = Field(None, description="The last database update: schema versions from/to, when, the backup set made "
                                                         "before it (or skipped: DOCS_SKIP_PRE_MIGRATION_BACKUP=1); administrators only")
 

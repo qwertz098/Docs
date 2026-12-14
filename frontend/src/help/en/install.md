@@ -18,6 +18,8 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 
 Mount a NAS share with `uid=10001`. Import folders only need to be readable.
 
+**Web pages and Office files as PDF (optional):** add the profile `render` to `COMPOSE_PROFILES` and set `DOCS_RENDER_URL=http://gotenberg:3000` in `.env`. Gotenberg then runs in its own container without internet; *Status* in the side bar shows whether it is reachable.
+
 ## Desktop app
 
 For Windows, Linux and macOS there is also a [desktop app](/help/desktop) with watched folder, *Send to › Docs*, scanner and tray icon. At its first start you choose:

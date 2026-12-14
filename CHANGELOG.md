@@ -219,6 +219,16 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   (`mail_from`, `mail_to`, `mail_cc`, `mail_date`, `mail_subject`, `mail_attachments`), the subject as title and a
   searchable text; the document page shows a mail as a mail, as plain text only (`document.mail`). xlsx, pptx, odt,
   ods and odp give their text like docx; everything is read in the sandbox when one is set up.
+- **Web pages and Office files as PDF** (owner, 2026-12-14: „Gotenberg“): with the Compose profile `render`
+  (Gotenberg 8, MIT, its own container in the internal network `render` without internet, JavaScript off, every
+  address refused but the page itself) and `DOCS_RENDER_URL`, every HTML file from outside – upload, mail attachment,
+  mailbox, folder, intake port, desktop app, fetched receipt, a release from the quarantine, a new version – becomes a
+  PDF that is checked like a new file and kept next to the unchanged page as a machine-made file (`derived: rendered`);
+  pages, preview, text, suggestions and codes come from it. Office files (also doc, xls, ppt, rtf) get such a PDF for
+  their pages; their text is still read by Docs itself. The document page says *Made from HTML* / *Made from Word* …
+  with the original to download; the PDF is in backups and comes back without a renderer; the status lines say whether
+  the renderer answers. Without it, or when it fails: as before (a web page waits in the quarantine). Mail bodies stay
+  plain text. The protocol is a small documented Gotenberg subset (`render.py`), so another renderer can answer it.
 - **PDFs with a password** are stored as they came; a person enters the password (`document.unlock`, people only)
   and Docs keeps a machine-made unlocked copy for text, pages and payment codes. The original stays bit for bit and
   the source of truth; wrong passwords slow down. The copy is kept for good (owner, 2026-12-13: „Gesperrte PDFs.
@@ -510,6 +520,9 @@ search) were worked through before the release; in short:
   limit, repeated empty spreadsheet rows not expanded, a mail's HTML only as plain text. A PDF's password reaches the
   sandbox only in a request header and is stored only when remembered, encrypted; the unlocked copy is checked like a
   new file.
+- HTML is never opened by a browser engine in Docs: only the optional renderer (profile `render`) turns it into a PDF,
+  in its own read-only container without internet, with JavaScript off, host names resolving to nothing and limits
+  for size, time, memory and processes; the PDF is checked like a new file.
 - Outgoing requests to addresses people enter refuse internal addresses unless an administrator lists them, and
   connect to the address that was checked.
 - Intake port and mail receiver: code format check, bounded reads, rate limits, a Unix socket to Docs; the intake page
@@ -645,4 +658,5 @@ search) were worked through before the release; in short:
   `scripts/check_licenses.py` and `npm run licenses` fail on any licence outside MIT, Apache-2.0, BSD, ISC, Zlib and
   the decided exceptions (MPL-2.0 when used unmodified, PSF-2.0, MIT-0, 0BSD, CC0-1.0, MIT-CMU for Pillow; the Noto
   CJK fonts under OFL-1.1 loaded on demand; Tesseract with its LGPL/GPL-2 libraries as a separate program in the
-  Windows desktop installer).
+  Windows desktop installer). Gotenberg (MIT, profile `render`), like ClamAV (GPL), runs only as its own container
+  from its own image; Docs ships none of its parts.

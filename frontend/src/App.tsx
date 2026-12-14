@@ -307,6 +307,8 @@ function Shell() {
             {!!info.ocr.ocr_languages_missing?.length && <div className="warn">{t('ocrLangMissing', info.ocr.ocr_languages_missing.join(', '))}</div>}
             <div>{t('llm')}: {info.ocr.llm ? info.ocr.llm_name || t('on') : t('off')}</div>
             <div>{t('embeddings')}: {info.ocr.embeddings ? info.ocr.embed_name || t('on') : t('off')}</div>
+            {/* the PDF renderer for web pages and Office files (profile render): off, reachable or not */}
+            {info.render && <div className={info.render.configured && !info.render.reachable ? 'warn' : undefined}>{t('renderer')}: {!info.render.configured ? t('off') : info.render.reachable ? t('rendererUp') : t('rendererDown')}</div>}
             <div>{t('count', c.documents ?? 0)} · {fmtBytes(c.bytes ?? 0)}</div>
             {c.disk_free != null && <div>{t('diskFree', fmtBytes(c.disk_free))}</div>}
             {!!c.quarantine && <div className="warn">{t('quarantineCount', c.quarantine)}</div>}

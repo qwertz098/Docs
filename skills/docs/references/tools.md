@@ -31,7 +31,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | Tool | Kind | Limits | What |
 |---|---|---|---|
 | `document_list` | read | – | List and search documents (stack, filed, trash, filters, full text); filters below |
-| `document_get` | read | – | One document with text, files, suggestions |
+| `document_get` | read | – | One document with text, files, suggestions. A file of role `derived` with `derived.how: rendered` is the PDF Docs had made of a web page or an Office file (`derived.source`: html, word, excel, powerpoint, opendocument); the original (role `main`, e.g. `text/html`) stays unchanged, pages and preview come from the PDF, the text from the PDF for a web page |
 | `document_page_image` | read | – | One page as PNG (base64), e.g. for an external OCR or agent |
 | `document_mail` | read | – | A mail kept as a document (.eml or Outlook .msg) as a readable view: From, To, Cc, Date, Subject, the body as plain text and the attachments' names |
 | `document_links` | read | – | Documents linked to this one: the letter a reply answers and its replies; the source of split or merged pages and the documents made from them |
@@ -83,7 +83,7 @@ says yes).
 | `document_bind` | write | – | An app confirms its document after its own commit (service token only; agents and persons: 403 `app_only`; a document the app deleted itself: 409 `in_trash`) |
 | `file_inspect` | read | – | Check and read a file without storing anything: `ops` `check`, `text`, `read` (suggestions learned in the caller's own space only), `einvoice` |
 | `receipt_read_qr` | read | – | What a QR code holds (`text`, or a picture/PDF as `content_base64`, checked first, nothing stored): an https link to a digital receipt (`host`; nothing fetched) or the TSE code of a German receipt (`receipt`: date, time, amounts per VAT rate, total, payments, TSE serial, transaction) |
-| `receipt_fetch` | write | – | Fetch a digital receipt from its https link **only when the person asked for it** (a request to the outside): public hosts only, every redirect checked, ≤ 20 MB, PDF/picture/HTML (HTML waits in the quarantine); stored with `source` `url` and `fields.source_url` |
+| `receipt_fetch` | write | – | Fetch a digital receipt from its https link **only when the person asked for it** (a request to the outside): public hosts only, every redirect checked, ≤ 20 MB, PDF/picture/HTML (HTML becomes a PDF when the renderer is set up, else it waits in the quarantine); stored with `source` `url` and `fields.source_url` |
 | `document_assign_asn` | write | – | Keep the paper: the next free ASN of the document's number range (or a given `asn` or `range_id`) and its place; 409 `asn_taken`, `range_other_space` |
 | `document_set_fields` | write | – | Set or clear custom field values (`values`: field id or name → value, `null` clears); checked per type, see Custom fields below |
 | `document_buttons` | read | – | Button workflows that apply to a document (e.g. Paid) |

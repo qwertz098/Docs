@@ -12,7 +12,7 @@ Sous [Numériser](/scan), vous photographiez le papier ; Docs trouve les coins,
 
 **Scanner un code QR** sous [Scanner](/scan) lit le code QR d'un ticket de caisse – avec la caméra quand le navigateur le permet, sinon à partir d'une image que vous choisissez.
 
-- **Un lien vers un ticket numérique :** Docs affiche l'adresse (l'hôte) et **Récupérer le ticket**. Seul ce clic récupère le ticket – une requête vers l'extérieur, uniquement en https, jamais vers une adresse de votre propre réseau (pas non plus après une redirection), 20 Mo au plus. Un PDF ou une image arrive sur votre pile comme un envoi (avec le lien comme source) ; une page web attend en quarantaine comme tout fichier HTML.
+- **Un lien vers un ticket numérique :** Docs affiche l'adresse (l'hôte) et **Récupérer le ticket**. Seul ce clic récupère le ticket – une requête vers l'extérieur, uniquement en https, jamais vers une adresse de votre propre réseau (pas non plus après une redirection), 20 Mo au plus. Un PDF ou une image arrive sur votre pile comme un envoi (avec le lien comme source) ; une page web devient un PDF si l’administrateur a configuré la conversion PDF (la page elle-même est gardée comme original), sinon elle attend en quarantaine comme tout fichier HTML.
 - **Le code TSE d'un ticket allemand** (KassenSichV, imprimé sur les tickets papier) : Docs le lit sans aucune requête : date et heure, montants TTC par taux de TVA, total, espèces ou carte, et les numéros de la TSE. Un ticket scanné ou envoyé avec ce code reçoit la date, le total et le type *Ticket de caisse* comme suggestions trouvées ; une valeur que vous avez saisie reste. La signature du code n'est pas vérifiée.
 
 ## Partager depuis le téléphone

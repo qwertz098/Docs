@@ -12,7 +12,7 @@ Under [Scan](/scan) you photograph paper; Docs finds the corners, straightens an
 
 **Scan QR code** under [Scan](/scan) reads the QR code of a till receipt – with the camera where the browser can, otherwise from a picture you choose.
 
-- **A link to a digital receipt:** Docs shows the address (host) and **Fetch receipt**. Only that click fetches the receipt – a request to the outside, only over https, never to an address in your own network (also not after a redirect), at most 20 MB. A PDF or picture lands on your stack like an upload (with the link as its source); a web page waits in the quarantine like every HTML file.
+- **A link to a digital receipt:** Docs shows the address (host) and **Fetch receipt**. Only that click fetches the receipt – a request to the outside, only over https, never to an address in your own network (also not after a redirect), at most 20 MB. A PDF or picture lands on your stack like an upload (with the link as its source); a web page becomes a PDF when the administrator set up the PDF renderer (the page itself is kept as the original), otherwise it waits in the quarantine like every HTML file.
 - **The TSE code of a German receipt** (KassenSichV, printed on paper receipts): Docs reads it without any request: date and time, gross amounts per VAT rate, total, cash or card, and the TSE's numbers. A scanned or uploaded receipt with this code gets date, total and the type *Till receipt* as found suggestions; a value you set stays. The code's signature is not checked.
 
 ## Sharing from the phone

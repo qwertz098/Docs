@@ -18,6 +18,8 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 
 NAS の共有フォルダーは `uid=10001` でマウントしてください。取り込み用フォルダーは読み取りできれば十分です。
 
+**ウェブページと Office ファイルを PDF に（任意）:** `COMPOSE_PROFILES` にプロファイル `render` を追加し、`.env` に `DOCS_RENDER_URL=http://gotenberg:3000` を設定します。Gotenberg はインターネットのない専用コンテナーで動作し、サイドバーの *ステータス* で接続可能かどうかを確認できます。
+
 ## デスクトップアプリ
 
 Windows、Linux、macOS 用に、監視フォルダー、*送る › Docs*、スキャナー、通知領域のアイコンを備えた[デスクトップアプリ](/help/desktop)もあります。最初の起動時に選びます:

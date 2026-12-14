@@ -108,14 +108,14 @@ def capture(request: Request, pdf: UploadFile = File(..., description="PDF made 
 
 
 @router.get("/files/{file_id}", operation_id="file.content", tags=["document"],
-            summary="Content of a stored file (original, bit for bit, or the machine-made unlocked copy of a password-protected "
-                    "PDF); inline only for PDF and images",
+            summary="Content of a stored file (original, bit for bit, or a machine-made copy: the unlocked copy of a password-protected "
+                    "PDF, the PDF of a web page or an Office file); inline only for PDF and images",
             responses={200: {"content": {"application/octet-stream": {}}}})
 def file_content(file_id: str, request: Request, download: bool = False, session: Session = Depends(get_session)):
     ctx = _ctx(session, request)
     f = session.get(m.StoredFile, file_id)
-    unlocked = f is not None and f.role == "derived" and (f.check_detail or {}).get("derived") == "unlocked"
-    if f is None or (f.role == "derived" and not unlocked) or not erp.can_read(ctx, f.document):  # an app's document: the app decides (erp.py)
+    kept = f is not None and filing.kept_copy(f)  # the unlocked copy of a locked PDF, the PDF of a web page or an Office file
+    if f is None or (f.role == "derived" and not kept) or not erp.can_read(ctx, f.document):  # an app's document: the app decides (erp.py)
         raise CommandError("File not found.", 404, code="not_found")
     media, headers = filecheck.safe_headers(f.content_type, f.filename, inline=not download)
     auditlog.audit(session, ctx.actor, "view" if not download else "download", f.document_id, {"file": f.id})

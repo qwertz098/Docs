@@ -37,14 +37,15 @@ def check(session, backups: bool | None = None) -> dict:
     from .auditlog import chain_ok
     cfg = settings_of(session)
     started, problems, files, size = time.monotonic(), [], 0, 0
-    # The originals, and the unlocked copies of password-protected PDFs (kept for good and backed up, pdflock.py); other
+    # The originals, the unlocked copies of password-protected PDFs and the PDFs of web pages and Office files (kept for
+    # good and backed up, pdflock.py, render.py); other
     # derived files (previews) are made again.
     rows = session.execute(select(m.StoredFile.id, m.StoredFile.storage_key, m.StoredFile.sha256, m.StoredFile.size_bytes,
                                   m.Document.title, m.StoredFile.role, m.StoredFile.check_detail, m.Document.id, m.Document.owner_app,
                                   m.Document.ext_kind).join(m.Document)
                            .where(or_(m.StoredFile.role != "derived", m.StoredFile.content_type == "application/pdf"))).all()
     for fid, key, sha, n, title, role, detail, doc_id, owner, kind in rows:
-        if role == "derived" and (detail or {}).get("derived") != "unlocked":
+        if role == "derived" and (detail or {}).get("derived") not in ("unlocked", "rendered"):
             continue
         title = named(title, doc_id, owner, kind)
         files += 1

@@ -14,8 +14,9 @@ export type OcrLang = { lang: string; size: number; builtin: boolean; installed:
 export type OcrLanguages = { builtin: string[]; installed: OcrLang[]; available: OcrLang[]; folder: string; writable: boolean; source: string
   job: { state: string; langs: string[]; current?: string | null; done_bytes: number; total_bytes: number; fetched: string[]; failed: Record<string, string> } }
 export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null; created_at?: string; created_by?: string | null
-  /** A file Docs made, not an original: copied pages (split, merge, separator sheets) or the unlocked copy of a locked PDF. */
-  derived?: { how: 'split' | 'merge' | 'separator' | 'unlocked' | string; from?: { document_id: string; file_id: string; sha256: string; pages: number[]; unlocked?: boolean }[]; hidden?: number } | null }
+  /** A file Docs made, not an original: copied pages (split, merge, separator sheets), the unlocked copy of a locked PDF
+   *  or the PDF the renderer made of a web page or an Office file ('rendered', `source`: html, word, excel, powerpoint, opendocument). */
+  derived?: { how: 'split' | 'merge' | 'separator' | 'unlocked' | 'rendered' | string; source?: string | null; from?: { document_id: string; file_id: string; sha256: string; pages: number[]; unlocked?: boolean }[]; hidden?: number } | null }
 /** "Looks like …": a possible duplicate in the same space (never deleted automatically). */
 export type Duplicate = { id: string; title: string; reason: 'facts' | 'text' | 'facts+text' | string; score?: number | null; doc_date?: string | null; created_at?: string | null }
 /** An incomplete scan: every page of one document is also in the other one, which has more (role: what this document is). */
@@ -79,6 +80,8 @@ export type AsnRange = { id: string; name: string; prefix: string; separator: st
   location?: string | null; default: boolean; papers: number; example: string }
 export type View = { id: string; name: string; query: Record<string, unknown>; count: number; builtin?: string | null; hidden?: boolean; position?: number | null; previews?: string[]; period?: string | null }
 export type Info = { version: string; database: string; ocr: { engine: string; llm: boolean; embeddings: boolean; mail: boolean; llm_name?: string; embed_name?: string; ocr_ai_name?: string; ocr_languages?: string[]; ocr_languages_missing?: string[] }; assistant: boolean; keep_capture_metadata: boolean; counts: Record<string, number>
+  /** The PDF renderer for web pages and Office files (profile render): reachable is null without one. */
+  render?: { configured: boolean; reachable: boolean | null }
   /** The last database update (administrators): schema versions, the backup set made before it. */
   last_update?: { from: number; to: number; at: string; backup?: string | null; skipped: boolean; docs_version?: string } | null }
 /** "What's new" after an update: per version the keys of its short texts (locales wn_<key>). */

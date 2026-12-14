@@ -72,8 +72,14 @@ export function einvoicePending(d: { fields?: Record<string, unknown>; suggestio
 const MAIL_TYPES = ['message/rfc822', 'application/vnd.ms-outlook']
 /** A mail kept as a document (.eml, Outlook .msg): shown as a mail, not as pages. */
 export const isMail = (d: { files: FileInfo[] }) => d.files.some(f => f.role === 'main' && (MAIL_TYPES.includes(f.content_type) || /\.(eml|msg)$/i.test(f.filename)))
+/** The PDF the renderer made of a web page or an Office file (the original stays the document's file), or undefined. */
+export const renderedFile = (d: { files: FileInfo[] }) => d.files.find(f => f.role === 'derived' && f.derived?.how === 'rendered')
+/** The file whose pages are shown: the PDF made of a web page or an Office file, else the original. */
+export const viewFile = (d: { files: FileInfo[] }) => renderedFile(d) ?? d.files.find(f => f.role === 'main')
+/** "Made from HTML" / "Made from Word" …: the label of a rendered PDF by what it was made from. */
+export const renderedLabel = (f: FileInfo) => tMaybe(`rendered_${f.derived?.source ?? ''}`) ?? t('rendered_other')
 /** A PDF that needs its password before it can be read; false once a person made the unlocked copy. */
-export const isLocked = (d: { fields?: Record<string, unknown>; files: FileInfo[] }) => d.fields?._locked === true && !d.files.some(f => f.role === 'derived')
+export const isLocked = (d: { fields?: Record<string, unknown>; files: FileInfo[] }) => d.fields?._locked === true && !d.files.some(f => f.role === 'derived' && f.derived?.how !== 'rendered')
 
 /** Remove a tag and offer to put it back (the message's Undo, or Z / Ctrl+Z). */
 export function removeTag(tag: Pick<Tag, 'kind' | 'name'> & { group?: string | null }, remove: (name: string) => void, add: (name: string, group?: string | null) => void) {

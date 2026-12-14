@@ -12,7 +12,7 @@ Unter [Scannen](/scan) fotografierst du Papier; Docs erkennt die Ecken, entzerrt
 
 **QR-Code scannen** unter [Scannen](/scan) liest den QR-Code eines Kassenbons – mit der Kamera, wo der Browser das kann, sonst aus einem Bild, das du wählst.
 
-- **Ein Link zum digitalen Bon:** Docs zeigt die Adresse (Host) und **Bon abrufen**. Erst dieser Klick holt den Bon – eine Anfrage nach außen, nur über https, nie an eine Adresse im eigenen Netz (auch nicht nach einer Weiterleitung), höchstens 20 MB. Ein PDF oder Bild landet wie ein Upload auf deinem Stapel (mit dem Link als Quelle); eine Webseite wartet wie jede HTML-Datei in der Quarantäne.
+- **Ein Link zum digitalen Bon:** Docs zeigt die Adresse (Host) und **Bon abrufen**. Erst dieser Klick holt den Bon – eine Anfrage nach außen, nur über https, nie an eine Adresse im eigenen Netz (auch nicht nach einer Weiterleitung), höchstens 20 MB. Ein PDF oder Bild landet wie ein Upload auf deinem Stapel (mit dem Link als Quelle); eine Webseite wird zu einem PDF, wenn der Administrator die PDF-Umwandlung eingerichtet hat (die Seite selbst bleibt als Original), sonst wartet sie wie jede HTML-Datei in der Quarantäne.
 - **Der TSE-Code eines deutschen Kassenbons** (KassenSichV, auf Papierbons gedruckt): Docs liest ihn ohne jede Anfrage: Datum und Uhrzeit, Bruttobeträge je Steuersatz, Summe, bar oder unbar und die Nummern der TSE. Ein gescannter oder hochgeladener Bon mit diesem Code bekommt Datum, Summe und die Art *Kassenbon* als gefundene Vorschläge; ein Wert, den du gesetzt hast, bleibt. Die Signatur des Codes wird nicht geprüft.
 
 ## Teilen vom Telefon

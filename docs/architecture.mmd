@@ -42,6 +42,10 @@ flowchart TB
     ocr["<b>ocr</b> AI reader OvisOCR2<br/>profile ocr-ai"]
   end
 
+  subgraph RENDER["network render – internal, no internet"]
+    gtb["<b>gotenberg</b> – profile render<br/>HTML and Office files → PDF<br/>JavaScript off, nothing loaded"]
+  end
+
   subgraph AINET["network ai"]
     llm["<b>llm</b> Qwen3.5 4B · <b>embed</b> Qwen3-Embedding<br/>profile ai"]
     tfetch["<b>tessdata-fetch</b> – one-shot<br/>DOCS_OCR_LANGS from github.com<br/>tessdata_fast 4.1.0 → volume tessdata"]
@@ -83,6 +87,7 @@ flowchart TB
   relay --> agents
 
   api -->|"network sandbox"| sbx
+  api -->|"network render"| gtb
   sbx --> clam
   sbx --> ocr
   api -->|"network ai"| llm
@@ -106,5 +111,5 @@ flowchart TB
   class api,isock app
   class intake,mx take
   class relay,agents agent
-  class sbx,clam,ocr,llm,tfetch,helpers,db,vols svc
+  class sbx,clam,ocr,gtb,llm,tfetch,helpers,db,vols svc
   class aiapi,msgraph,store,imap,push cloud

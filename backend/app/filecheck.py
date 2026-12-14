@@ -75,6 +75,10 @@ class CheckResult:
     findings: list[str] = field(default_factory=list)  # alle Befunde, auch reine Hinweise
     reasons: list[str] = field(default_factory=list)  # nur die Befunde, die das Ergebnis verschärft haben
     scanner: str | None = None  # z. B. "ClamAV 1.4.1/27000" oder None, wenn nicht gescannt
+    # A web page held only for its possible script content: with a renderer it is stored as a PDF instead (render.py)
+    web_page: bool = False
+    # The PDF the renderer made of it, and that PDF's own check (filing.check_file; never serialised)
+    rendered: tuple | None = field(default=None, repr=False, compare=False)
 
     def raise_to(self, status: str, finding: str) -> None:
         self.findings.append(finding)
@@ -83,7 +87,8 @@ class CheckResult:
             self.status = status
 
     def as_dict(self) -> dict:
-        return {"status": self.status, "kind": self.kind, "findings": list(self.findings), "reasons": list(self.reasons), "scanner": self.scanner}
+        return {"status": self.status, "kind": self.kind, "findings": list(self.findings), "reasons": list(self.reasons), "scanner": self.scanner,
+                **({"web_page": True} if self.web_page else {})}
 
 
 def _ext(filename: str) -> str:
@@ -388,6 +393,7 @@ def check(data: bytes, filename: str, declared_type: str | None = None) -> Check
         res.raise_to(SUSPICIOUS, tr("RTF document contains embedded objects."))
     elif kind == "text" and ext in ("html", "htm", "svg", "xhtml") or (kind == "text" and re.search(rb"<\s*script", data[:200_000], re.I)):
         res.raise_to(SUSPICIOUS, tr("Web page or graphic with possible script content."))
+        res.web_page = ext != "svg"
     elif kind == "unknown" and ext not in KNOWN_EXT:
         res.raise_to(SUSPICIOUS, tr("Unknown file type; the content could not be checked."))
     if res.status != REJECTED and scan_enabled():

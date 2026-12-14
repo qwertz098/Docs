@@ -27,7 +27,7 @@ import { SuggestChip, TagChip, TagEditor } from '../components/Tags'
 import { WhyList } from '../components/Why'
 import { ErrorBox } from '../components/Load'
 import { changed, useChanged } from '../lib/events'
-import { fmtDate, isLocked, removeTag, shortcutAllowed, typeName } from '../lib/docs'
+import { fmtDate, isLocked, removeTag, shortcutAllowed, typeName, viewFile } from '../lib/docs'
 import { editAmount, fmtAmount, parseAmount, splitCurrency } from '../lib/format'
 import { useLoad, usePageTitle, useStored } from '../lib/hooks'
 import { chipsFit, previewWidth, stackOrder } from '../lib/stack'
@@ -80,7 +80,7 @@ const listeners = new Set<() => void>()
 
 /** The picture of a document's first page at width `w` (none for files without pages: the stored preview then). */
 function pictureOf(d: DocDetail, w: number): string | null {
-  const main = d.files.find(f => f.role === 'main')
+  const main = viewFile(d)  // a web page or an Office file: the PDF the renderer made of it
   if (!main || isLocked(d)) return null  // a PDF that needs its password has no pages until a person opens it
   return main.content_type === 'application/pdf' || main.content_type.startsWith('image/') ? pageUrl(d.id, 1, w, d.rotation?.['1'] ?? 0) : null
 }

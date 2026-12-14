@@ -58,13 +58,16 @@ def _sha(path: Path) -> str:
 
 
 def _kept_copy(f: m.StoredFile) -> bool:
-    """The unlocked copy of a password-protected PDF: kept for good, so it is in the set next to its original (pdflock.py)."""
-    return f.role == "derived" and (f.check_detail or {}).get("derived") == "unlocked"
+    """The unlocked copy of a password-protected PDF (pdflock.py) and the PDF of a web page or an Office file (render.py):
+    kept for good, so they are in the set next to their original."""
+    from .filing import kept_copy
+    return kept_copy(f)
 
 
 def collect(session) -> dict:
-    """Everything except passwords, keys and derived files (but the unlocked copies of password-protected PDFs)."""
-    from . import auth, fields, paper, pdflock
+    """Everything except passwords, keys and derived files (but the unlocked copies of password-protected PDFs and the
+    PDFs of web pages and Office files)."""
+    from . import auth, fields, filing, paper
     from .commands import Context
     reader = Context(session=session)
     users = [{"id": u.id, "name": u.name, "login": u.login, "is_admin": u.is_admin, "active": u.active, "email": u.email,
@@ -96,7 +99,7 @@ def collect(session) -> dict:
             "files": [{"id": f.id, "role": f.role, "version": f.version, "filename": f.filename, "content_type": f.content_type,
                        "size_bytes": f.size_bytes, "sha256": f.sha256, "storage_key": f.storage_key, "created_at": f.created_at.isoformat(),
                        "created_by": f.created_by,
-                       **({"derived": pdflock.copy_info(f)} if f.role == "derived" else {})}
+                       **({"derived": filing.copy_info(f)} if f.role == "derived" else {})}
                       for f in d.files if f.role in ("main", "source") or _kept_copy(f)]})
     return {"format": FORMAT, "docs_version": __version__, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "users": users, "spaces": spaces, "memberships": members, "groups": groups, "tags": tags, "views": views, "documents": docs,
@@ -169,7 +172,7 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
                 continue
             ext = PurePath(f["filename"]).suffix.lower() or ".bin"
             rel = base + (f"_camera-{len([x for x in used if x.startswith(base + '_camera')]) + 1}" if f["role"] == "source"
-                          else "_unlocked" if f["role"] == "derived" else "")
+                          else f"_{(f.get('derived') or {}).get('how') or 'unlocked'}" if f["role"] == "derived" else "")
             n = 2
             candidate = rel + ext
             while candidate in used:
@@ -487,8 +490,9 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
                "size_bytes": 12345, "sha256": "hex", "storage_key": "v/<file id>|r/<file id>", "created_at": "ISO 8601",
                "created_by": "login|null (who stored this version)",
                "backup_path": "files/P1/2026/2026-12-03_HDI Beitragsrechnung Kfz.pdf",
-               "derived": {"how": "unlocked", "machine_made": true, "from_file": "uuid", "from_sha256": "hex", "pages_copyable": false,
-                           "at": "ISO 8601", "by": "login", "opened_with": "uuid (remembered password)|absent"}}]
+               "derived": {"how": "unlocked|rendered", "machine_made": true, "from_file": "uuid", "from_sha256": "hex", "pages_copyable": false,
+                           "at": "ISO 8601", "by": "login", "opened_with": "uuid (remembered password)|absent",
+                           "from_kind": "html|word|excel|powerpoint|opendocument (rendered only)", "text_from_copy": true}}]
   }]
 }
 ```
@@ -506,6 +510,9 @@ Meaning:
   capture. Files are never re-encoded; `sha256` is of the exact bytes. `role: derived` (with `derived.how: unlocked`) is
   the machine-made copy without the password protection of a password-protected PDF (`from_sha256`: the original it was
   made from, which stays the source of truth); it is restored with the set, so no password is needed afterwards.
+  `derived.how: rendered` is the machine-made PDF of a web page or an Office file (`_rendered.pdf`, made by the renderer
+  of the Compose profile `render`; `text_from_copy`: the document's text was read from it); it is restored with the set
+  too, so no renderer is needed afterwards.
 - **Learned** (`learned`): what Docs learned and shows in Settings › Learned. Suggestion words are learned from the
   documents of a space that carry a tag, correspondent or type (so they come back with the documents); `learned:<space>`
   keeps the words a person deleted (`forgot`), the documents such an entry no longer learns from (`skip`) and usage counts;
@@ -516,7 +523,8 @@ Meaning:
 - **Text** is for search only; `text_source` tells whether it is exact (`textlayer`; `docx`, `office`, `mail`, `text`
   read from the file itself) or recognised (`ocr`, `ai_ocr`). A mail's headers are in `fields` (`mail_from`, `mail_to`,
   `mail_cc`, `mail_date`, `mail_subject`, `mail_attachments`); `fields._locked` marks a PDF that needs a password.
-- Not in `docs.json`: keys and derived files (thumbnails, search index, embeddings) other than the unlocked copies;
+- Not in `docs.json`: keys and derived files (thumbnails, search index, embeddings) other than the unlocked copies and
+  the PDFs of web pages and Office files;
   passwords only as the hashes in `users` and `data/app_user.json`; remembered PDF passwords only encrypted in
   `data/pdf_password.json`.
   The SQLite copy in `database/` is the complete database: password hashes, intake codes and encrypted secrets

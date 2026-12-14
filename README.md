@@ -20,7 +20,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [Setups](#setups)
 - [Architecture](#architecture)
 - [Sign-in](#sign-in)
-- [Security](#security)
+- [Security](#security) – files from outside, quarantine, [PDF renderer](#pdf-renderer), password-protected PDFs
 - [ERP link](#erp-link) – service tokens, the can-read contract, versions, inspect
 - [Backup, integrity, restore](#backup-integrity-restore)
 - [Import from Paperless-ngx and Papra](#import-from-paperless-ngx-and-papra)
@@ -59,7 +59,11 @@ that failed in three runs (it stays in the mailbox, the run's error and the hist
 **Read without extra services** – text comes from PDFs (text layer, else text recognition), pictures, **mails**
 (`.eml`, Outlook `.msg`: From, To, Cc, Date, Subject and the attachments' names become fields, the body becomes
 searchable and is shown as a readable mail – as plain text, nothing loaded from outside) and **Office files** (docx,
-xlsx, pptx, odt, ods, odp) – read by Docs itself, in the sandbox when one is set up, without Tika or Gotenberg. A
+xlsx, pptx, odt, ods, odp) – read by Docs itself, in the sandbox when one is set up, without Tika or Gotenberg. With
+the optional **PDF renderer** (profile `render`, Gotenberg) a **web page** – a fetched receipt, a mail attachment, an
+upload – becomes a PDF that Docs keeps next to the unchanged page, marked *Made from HTML*, and is read, shown and
+searched like any PDF; Office files (also doc, xls, ppt, rtf) get such a PDF for their pages (see [PDF
+renderer](#pdf-renderer)). A
 **PDF with a password** is kept as it came; enter the password once and Docs keeps a machine-made copy for text and
 pages (in backups too, so no password is needed after a restore) – the original stays bit for bit. If you want, Docs
 remembers the password, encrypted: for that document, or as a known password of the space that opens the next
@@ -96,7 +100,8 @@ reader's language; objects take the structured amount (a credit note's negative)
 **Receipts by QR code** – *Scan QR code* under Scan reads the QR code of a till receipt (camera with the browser's QR
 reader, else a picture the server reads; `receipt.read_qr`, nothing fetched). A link to a digital receipt shows its
 host; only *Fetch receipt* (`receipt.fetch`) fetches it – https only, never an internal address (checked at every
-redirect), ≤ 20 MB, PDF, picture or HTML (HTML waits in the quarantine) – into the normal intake with the source
+redirect), ≤ 20 MB, PDF, picture or HTML (HTML becomes a PDF with the [PDF renderer](#pdf-renderer), else it waits in
+the quarantine) – into the normal intake with the source
 `url`. The German TSE code on paper receipts (KassenSichV) is read locally from a stored picture or PDF: date, total
 and the type *Till receipt* become found suggestions (`source: "receipt_qr"`), the gross amounts per VAT rate,
 payments and TSE numbers are shown on the document page (`fields._receipt`).
@@ -324,7 +329,7 @@ One `compose.yaml` for everything; the env file chooses the services (`COMPOSE_P
 |---|---|---|---|
 | [`single.env`](examples/single.env) | none, one person, 127.0.0.1 only | nothing | – |
 | [`team-lan.env`](examples/team-lan.env) | login card, https through Caddy on the LAN address | nothing (on the road: your VPN) | `postgres,ocr-ai,caddy` |
-| [`team-full.env`](examples/team-full.env) | as team-lan; + local AI, sandbox with virus scan, mail receiver, intake port | 443 intake, 25 mail | `postgres,ai,ocr-ai,sandbox,clamav,mx,intake,caddy` |
+| [`team-full.env`](examples/team-full.env) | as team-lan; + local AI, sandbox with virus scan, PDF renderer, mail receiver, intake port | 443 intake, 25 mail | `postgres,ai,ocr-ai,sandbox,clamav,render,mx,intake,caddy` |
 | [`exposed-caddy.env`](examples/exposed-caddy.env) | login card at home, Authelia with second factor from the internet – one account | 443 app and portal | `postgres,ocr-ai,sandbox,clamav,caddy,authelia` |
 | [`exposed-npm.env`](examples/exposed-npm.env) | Authelia with second factor, behind Nginx Proxy Manager | 443 app and portal | `postgres,ocr-ai,sandbox,clamav,npm,authelia` |
 
@@ -383,6 +388,10 @@ flowchart TB
     ocr["<b>ocr</b> AI reader OvisOCR2<br/>profile ocr-ai"]
   end
 
+  subgraph RENDER["network render – internal, no internet"]
+    gtb["<b>gotenberg</b> – profile render<br/>HTML and Office files → PDF<br/>JavaScript off, nothing loaded"]
+  end
+
   subgraph AINET["network ai"]
     llm["<b>llm</b> Qwen3.5 4B · <b>embed</b> Qwen3-Embedding<br/>profile ai"]
     tfetch["<b>tessdata-fetch</b> – one-shot<br/>DOCS_OCR_LANGS from github.com<br/>tessdata_fast 4.1.0 → volume tessdata"]
@@ -424,6 +433,7 @@ flowchart TB
   relay --> agents
 
   api -->|"network sandbox"| sbx
+  api -->|"network render"| gtb
   sbx --> clam
   sbx --> ocr
   api -->|"network ai"| llm
@@ -447,7 +457,7 @@ flowchart TB
   class api,isock app
   class intake,mx take
   class relay,agents agent
-  class sbx,clam,ocr,llm,tfetch,helpers,db,vols svc
+  class sbx,clam,ocr,gtb,llm,tfetch,helpers,db,vols svc
   class aiapi,msgraph,store,imap,push cloud
 ```
 
@@ -460,7 +470,8 @@ flowchart TB
   the agent container listens on `relay.sock` in the same volume and starts nothing but the fixed agent commands.
 - **Networks:** `proxy` (Caddy .2, NPM .3, Docs, Authelia) and `edge` (Caddy, NPM, intake) with fixed addresses, so
   Docs and the intake port trust forwarded headers only from the two proxies; `sandbox` is internal (Docs, sandbox,
-  ClamAV, AI reader – no internet); `db` is internal (only Docs reaches PostgreSQL); `ai` (llm, embed, tessdata-fetch
+  ClamAV, AI reader – no internet); `render` is internal (only Docs and the PDF renderer Gotenberg – no internet); `db`
+  is internal (only Docs reaches PostgreSQL); `ai` (llm, embed, tessdata-fetch
   and the download helpers); `intake` (intake, mx); `agent` (the agent container's way to its provider).
 - **Ports:** every published port has its own bind address – the app on `DOCS_BIND` (127.0.0.1), Caddy's home-network
   site on `DOCS_LAN_BIND` (the LAN address, port 8443), Caddy/NPM 80 and 443 on `DOCS_PROXY_BIND`, the intake port on
@@ -673,7 +684,11 @@ The intake port is never behind the sign-in service: the personal code in the li
   process of its own with the same limits for memory, CPU and time (`DOCS_READ_LIMITS`, not on Windows); a file that
   reaches one is kept without text and with a note. Mails and Office files are read there too: XML without DTDs or
   entities (refused by the parser in any encoding), every part and every file with a size limit, pages rendered within a
-  pixel budget, mail HTML only as plain text. A PDF's password goes to the sandbox in a request header only (base64 of
+  pixel budget, mail HTML only as plain text. A web page (an HTML file) is never opened by a browser engine in Docs:
+  without the PDF renderer it goes to the quarantine; with it (profile `render`) Gotenberg makes a PDF in its own
+  container in an internal network without internet, with JavaScript off and every address refused but the page itself
+  (host names resolve to nothing), and that PDF is checked like a new file before Docs keeps it ([PDF
+  renderer](#pdf-renderer)). A PDF's password goes to the sandbox in a request header only (base64 of
   its UTF-8 bytes, so umlauts work), is logged nowhere and stored only if the person ticks *Remember password* –
   then encrypted with the installation key and never shown again (see [Password-protected PDFs](#password-protected-pdfs));
   only people may enter one (`document.unlock`), and wrong ones slow down like failed sign-ins; the unlocked copy is
@@ -693,11 +708,50 @@ The intake port is never behind the sign-in service: the personal code in the li
   that affects other people are proposals a person confirms. The agent with a subscription runs in its own container
   under its own uid, with only Docs' MCP tools ([AI](#ai)).
 - **Containers:** docs, sandbox, intake and mx run read-only as uid 10001 without capabilities, with a size-limited
-  `/tmp`, `mem_limit` and `pids_limit` ([Configuration](#configuration)). Caddy, Authelia and the llama.cpp services
-  run read-only without capabilities; the AI reader and the virus scanner sit only in the internal sandbox network
+  `/tmp`, `mem_limit` and `pids_limit` ([Configuration](#configuration)). Caddy, Authelia, Gotenberg and the llama.cpp
+  services run read-only without capabilities (Gotenberg as its own user, with `/tmp` and its home in memory, limits
+  for memory and processes, only in the network `render`, no port); the AI reader and the virus scanner sit only in the internal sandbox network
   (the model and the signatures are fetched by separate helpers, `ocr-fetch` and `clamav-update`). NPM needs root and
   keeps Docker's default capabilities.
 - **Secrets:** `.env` holds them once filled in (its header lists which); keep it out of Git and `chmod 600`.
+
+### PDF renderer
+
+Owner's decision 2026-12-14 („Gotenberg"): HTML is turned into a PDF in a container of its own; the original stays
+bit for bit. Profile `render` starts **Gotenberg** (`gotenberg/gotenberg:8`, MIT) and `DOCS_RENDER_URL=http://gotenberg:3000`
+switches it on (`team-full.env` has both).
+
+- **Web pages** (`.html`, `.htm`, `.xhtml`, or a file that starts like one: `<!doctype html>`, `<html>`) from every way
+  in – upload, scan, mail attachment, mailbox, folder, intake port, desktop app, fetched receipt, a release from the
+  quarantine, a new version – are sent to Gotenberg's Chromium (`POST /forms/chromium/convert/html`, the page as
+  `index.html`, A4, margins 1 cm, backgrounds printed). The PDF that comes back is checked like a new file (sandbox,
+  virus scan); then the page is stored as the document's original (`text/html`, bit for bit, only ever offered as a
+  download) and the PDF next to it as a derived, machine-made file (`derived: rendered`, `from_kind: html`): pages,
+  preview, text, suggestions, payment and receipt codes come from the PDF. The document page says *Made from HTML*
+  with a link to the original.
+- **Mail bodies stay text**: a mail kept as a document is shown as plain text as before; only HTML files attached to
+  a mail are rendered.
+- **Office files** (doc, docx, xls, xlsx, ppt, pptx, odt, ods, odp, rtf) that pass the check get a PDF from
+  Gotenberg's LibreOffice (`POST /forms/libreoffice/convert`) for their pages and preview (*Made from Word* …); the
+  file stays the original and the download. Their text is still read by Docs itself (`officetext.py`); only the old
+  binary formats and RTF, which Docs cannot read, take their text from the PDF. Old Office formats still wait in the
+  quarantine for macros; released, they get their PDF too.
+- **When it fails** (not set up, not reachable, an error, `DOCS_RENDER_TIMEOUT_S` (60 s) or `DOCS_RENDER_MAX_MB`
+  (50 MB) exceeded, a redirect, no PDF, or a PDF the check does not pass): a web page goes to the quarantine as
+  before, an Office file is stored without the PDF. Every failure is logged. The status lines (*Status* in the side
+  bar, `system.info` → `render`) say whether the renderer answers.
+- **Kept for good**: the PDF is listed under *Files* (*machine-made PDF*), is in every backup set next to its original
+  (`…_rendered.pdf`, `derived.how: rendered`) and comes back with a restore – no renderer needed afterwards; the
+  integrity run checks it like an original. A new version replaces it with the new version's PDF.
+- **Gotenberg's settings** (compose.yaml): JavaScript off, `--chromium-allow-list=^file:///tmp/.*` and a deny list for
+  everything else, host names resolve to nothing, downloads (`downloadFrom`), webhooks and metrics off, the API timeout
+  `DOCS_RENDER_API_TIMEOUT` (60s), read-only root with `/tmp` and its home in memory, `DOCS_RENDER_MEM_LIMIT` (2g),
+  `DOCS_RENDER_PIDS_LIMIT` (1024), healthcheck on `/health`, only in the internal network `render`, no published port.
+- **The protocol** is that documented subset of Gotenberg 8 (two routes, `files` in a multipart form, a PDF back,
+  `GET /health`), so another renderer – the desktop app's web view – can answer it the same way
+  (`backend/app/render.py`). `DOCS_RENDER_URL` may carry credentials (`http://user:secret@127.0.0.1:port`): they go
+  as basic auth, never into a log line or the status; a 404 from the Office route means a renderer without Office (no
+  PDF for Office files, no warning).
 
 ### Password-protected PDFs
 
@@ -856,7 +910,7 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
   remote (OneDrive/SharePoint, S3, SFTP – use a `crypt` remote for other providers' clouds;
   `docker compose exec docs rclone config`).
 - **Integrity:** before every backup (and on its own rhythm if wanted) every original (and the unlocked copy of a PDF
-  with a password) is read again and compared with its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
+  with a password, the PDF of a web page or an Office file) is read again and compared with its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
   is removed; administrators get a message (an ERP document only as `ERP document <id> (purchase_doc)`, not its
   title or path – the same in the findings of a backup set, Administration › Backups › Verify and a new set's problems).
 - **Complete without a database copy:** `data/<table>.json` holds every table with user data (also objects and
@@ -1235,6 +1289,8 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_SANDBOX_TIMEOUT_S` / `DOCS_SANDBOX_MEM_MB` / `DOCS_SANDBOX_CPU_S` / `DOCS_SANDBOX_PORT` | `180` / `1536` / `120` / `8090` | limits per file in the sandbox – or, without one, in Docs' reader child process (text recognition time not counted) –, the sandbox's port |
 | `DOCS_READ_LIMITS` | `1` | without a sandbox: read each file in a child process with the limits above (about 10–50 ms per file); `0`: in the Docs process itself, as always on Windows |
 | `DOCS_CLAMAV_HOST` / `DOCS_CLAMAV_PORT` | – / `3310` | virus scanner (`clamav`) |
+| `DOCS_RENDER_URL` | – | the PDF renderer for web pages and Office files (`http://gotenberg:3000`, profile `render`, [PDF renderer](#pdf-renderer)); empty: web pages go to the quarantine |
+| `DOCS_RENDER_MAX_MB` / `DOCS_RENDER_TIMEOUT_S` | `50` / `60` | per file: largest file sent and PDF taken back; time for one file |
 
 **Intake port and mail receiver (profiles `intake`, `mx`)**
 
@@ -1297,6 +1353,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_MEM_LIMIT` / `DOCS_PIDS_LIMIT` / `DOCS_TMP_SIZE` | `4g` / `512` / `1g` | the docs container |
 | `DOCS_INTAKE_MEM_LIMIT` / `DOCS_INTAKE_PIDS_LIMIT` / `DOCS_INTAKE_TMP_SIZE` | `768m` / `64` / `512m` | the intake port |
 | `DOCS_MX_MEM_LIMIT` / `DOCS_MX_PIDS_LIMIT` / `DOCS_MX_TMP_SIZE` | `512m` / `64` / `128m` | the mail receiver |
+| `DOCS_RENDER_MEM_LIMIT` / `DOCS_RENDER_PIDS_LIMIT` / `DOCS_RENDER_TMP_SIZE` / `DOCS_RENDER_API_TIMEOUT` | `2g` / `1024` / `512m` / `60s` | the PDF renderer (Gotenberg) |
 
 **Suite, image and desktop app**
 
@@ -1325,6 +1382,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `ocr-ai` | `ocr-fetch`, `ocr` (OvisOCR2) | AI reader for difficult scans, in the internal sandbox network | `DOCS_OCR_URL=http://ocr:8080` |
 | `sandbox` | `sandbox` | check and read every file from outside without internet | `DOCS_SANDBOX_URL`, `DOCS_SANDBOX_TOKEN` |
 | `clamav` | `clamav`, `clamav-update` | virus scan (GPL, own container) | `DOCS_CLAMAV_HOST=clamav` |
+| `render` | `gotenberg` (Gotenberg 8, MIT) | web pages and Office files as PDF, in the internal network `render` without internet | `DOCS_RENDER_URL=http://gotenberg:3000` |
 | `intake` | `intake` | intake port: scans and files with a personal code, nothing to see | `DOCS_INBOX_TOKEN`, `DOCS_INTAKE_URL` |
 | `mx` | `mx` | own mail receiver on port 25 | `DOCS_INBOX_TOKEN`, `DOCS_INBOX_DOMAIN` |
 | `caddy` | `caddy` | reverse proxy: home-network site, public intake, public app behind forward auth | `DOCS_LAN_*`, `DOCS_PUBLIC_SITE`, `DOCS_INTAKE_SITE`, `DOCS_FORWARD_AUTH` |
@@ -1374,6 +1432,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `filing.py` | storing files as documents: checks, quarantine, originals, text, suggestions, shared-inbox recipient |
 | `filecheck.py` | whole-file checks (type against name, active PDF content, macros, archives) |
 | `sandbox.py` | client of the sandbox container; without one, reading in a child process with limits |
+| `render.py` | client of the PDF renderer (Gotenberg, profile `render`): web pages and Office files as PDF, the protocol subset another renderer can answer |
 | `sandbox_server.py` | the sandbox server: checks and reads files in its own container; its child processes with limits (`reader_warmup.py` prepares their fork server) |
 | `quarantine.py` | the quarantine: list, release, discard (agents only propose) |
 | `storage.py` | file storage (a folder) |
@@ -1631,4 +1690,6 @@ Zlib, with the exceptions decided by Kristian (MPL-2.0 when used unmodified, e.g
 CC0-1.0; Pillow under MIT-CMU; in bundled libraries FreeType, ICU, IJG, libtiff and the GCC runtime exception; the
 Noto Sans CJK fonts under OFL-1.1, loaded on demand for Chinese and Japanese PDFs). The Windows desktop installer
 carries Tesseract as a separate program with LGPL/GPL-2 libraries (sources named in `THIRD_PARTY_NOTICES`).
-ClamAV (GPL) runs only as its own container; Authelia is Apache-2.0.
+ClamAV (GPL) runs only as its own container; Authelia is Apache-2.0. Gotenberg (MIT, profile `render`) also runs only
+as its own container from its own image; the Chromium and LibreOffice inside it are separate programs that Docs talks
+to over HTTP and does not ship.

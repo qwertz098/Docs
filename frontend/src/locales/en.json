@@ -1613,5 +1613,18 @@
   "errCode_too_many_redirects": "Too many redirects.",
   "errCode_not_clean": "The picture was not read: the check found something suspicious.",
   "errCode_no_picture": "A QR code is read from a picture or a PDF.",
-  "errCode_no_qr_reader": "No QR code reader is installed on the server."
+  "errCode_no_qr_reader": "No QR code reader is installed on the server.",
+  "renderer": "PDF renderer",
+  "rendererUp": "reachable",
+  "rendererDown": "not reachable",
+  "renderedHint": "Docs had this PDF made from the original for pages, preview and search; the original is kept unchanged.",
+  "renderedOriginal": "Download original",
+  "renderedPdf": "Download PDF",
+  "renderedCopy": "machine-made PDF",
+  "rendered_html": "Made from HTML",
+  "rendered_word": "Made from Word",
+  "rendered_excel": "Made from Excel",
+  "rendered_powerpoint": "Made from PowerPoint",
+  "rendered_opendocument": "Made from OpenDocument",
+  "rendered_other": "Made from the original"
 }
