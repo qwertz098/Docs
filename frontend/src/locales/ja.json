@@ -1613,5 +1613,18 @@
   "errCode_too_many_redirects": "リダイレクトが多すぎます。",
   "errCode_not_clean": "画像は読み取られませんでした：検査で不審な点が見つかりました。",
   "errCode_no_picture": "QRコードは画像またはPDFから読み取ります。",
-  "errCode_no_qr_reader": "サーバーにQRコードリーダーがインストールされていません。"
+  "errCode_no_qr_reader": "サーバーにQRコードリーダーがインストールされていません。",
+  "renderer": "PDF 変換",
+  "rendererUp": "接続可能",
+  "rendererDown": "接続不可",
+  "renderedHint": "Docs はページ、プレビュー、検索のために原本からこの PDF を作成させました。原本は変更されません。",
+  "renderedOriginal": "原本をダウンロード",
+  "renderedPdf": "PDF をダウンロード",
+  "renderedCopy": "機械で作成した PDF",
+  "rendered_html": "HTML から作成",
+  "rendered_word": "Word から作成",
+  "rendered_excel": "Excel から作成",
+  "rendered_powerpoint": "PowerPoint から作成",
+  "rendered_opendocument": "OpenDocument から作成",
+  "rendered_other": "原本から作成"
 }

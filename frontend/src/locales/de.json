@@ -1613,5 +1613,18 @@
   "errCode_too_many_redirects": "Zu viele Weiterleitungen.",
   "errCode_not_clean": "Das Bild wurde nicht gelesen: Die Prüfung hat Auffälliges gefunden.",
   "errCode_no_picture": "Ein QR-Code wird aus einem Bild oder PDF gelesen.",
-  "errCode_no_qr_reader": "Auf dem Server ist kein Leser für QR-Codes installiert."
+  "errCode_no_qr_reader": "Auf dem Server ist kein Leser für QR-Codes installiert.",
+  "renderer": "PDF-Umwandlung",
+  "rendererUp": "erreichbar",
+  "rendererDown": "nicht erreichbar",
+  "renderedHint": "Docs hat dieses PDF aus dem Original erzeugen lassen – für Seiten, Vorschau und Suche; das Original bleibt unverändert.",
+  "renderedOriginal": "Original herunterladen",
+  "renderedPdf": "PDF herunterladen",
+  "renderedCopy": "maschinell erzeugtes PDF",
+  "rendered_html": "Aus HTML erzeugt",
+  "rendered_word": "Aus Word erzeugt",
+  "rendered_excel": "Aus Excel erzeugt",
+  "rendered_powerpoint": "Aus PowerPoint erzeugt",
+  "rendered_opendocument": "Aus OpenDocument erzeugt",
+  "rendered_other": "Aus dem Original erzeugt"
 }

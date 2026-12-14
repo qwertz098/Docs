@@ -272,6 +272,8 @@ class DocsBackup(Source):
             sources = [f for f in d["files"] if f["role"] == "source" and f.get("backup_path")]
             copy = next((f for f in d["files"] if f["role"] == "derived" and (f.get("derived") or {}).get("how") == "unlocked"
                          and f.get("backup_path")), None)  # the unlocked copy of a password-protected PDF (pdflock.py)
+            made = next((f for f in d["files"] if f["role"] == "derived" and (f.get("derived") or {}).get("how") == "rendered"
+                         and f.get("backup_path")), None)  # the PDF of a web page or an Office file (render.py)
             yield Rec(load=partial(_read_file, path), filename=main["filename"], content_type=main["content_type"],
                       title=d["title"], text=d["text"] or "", doc_date=_date(d["doc_date"]), correspondent=d["correspondent"],
                       doc_type=d["doc_type"], asn=d.get("asn"), note=d.get("note"), fields=d.get("fields") or {},
@@ -286,7 +288,8 @@ class DocsBackup(Source):
                              "first_by": main.get("created_by"),
                              "versions": [(f.get("version") or n, f["filename"], f["content_type"], file_path(self.root, f), f.get("created_by"))
                                           for n, f in enumerate(mains[1:], 2)],
-                             "unlocked": (copy["filename"], file_path(self.root, copy), copy.get("derived") or {}, copy["sha256"]) if copy else None})
+                             "unlocked": (copy["filename"], file_path(self.root, copy), copy.get("derived") or {}, copy["sha256"]) if copy else None,
+                             "rendered": (made["filename"], file_path(self.root, made), made.get("derived") or {}, made["sha256"]) if made else None})
 
 
     def tag_parents(self) -> list[tuple[TagRec, TagRec]]:
@@ -735,10 +738,22 @@ def _later_versions(session, doc: m.Document, rec: Rec, actor: str) -> None:
     session.refresh(doc)
 
 
+def _rendered(rec: Rec) -> tuple[bytes, dict] | None:
+    """A backup set's PDF of a web page or an Office file (render.py) and what the set says about it, when its bytes are
+    the ones the set names: it comes back as it was, so no renderer is needed after a restore."""
+    got = (rec.extra or {}).get("rendered")
+    if not got or got[1] is None or not Path(got[1]).is_file():
+        return None
+    pdf = Path(got[1]).read_bytes()
+    return (pdf, got[2] or {}) if hashlib.sha256(pdf).hexdigest() == got[3] else None
+
+
 def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: bool = False) -> str:
     """One record: 'new', or 'skipped' when its file is already stored."""
     from . import auditlog, filing, masterdata, search
     data = rec.load()
+    rendered = _rendered(rec)
+    given = rendered[0] if rendered and rendered[1].get("from_sha256") == hashlib.sha256(data).hexdigest() else None
     sources = []
     for name, ctype, path in rec.extra.get("sources") or []:
         if path is not None and Path(path).is_file():
@@ -747,7 +762,7 @@ def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: 
         doc = filing.add_document(session, data, rec.filename, rec.content_type, actor, source="import", title=rec.title,
                                    sources=sources or None, keep_metadata=True, space_id=_space(session, rec, space_id),
                                    text=rec.text, text_source="external",
-                                   quiet=True, doc_id=rec.doc_id if keep_ids else None)
+                                   quiet=True, doc_id=rec.doc_id if keep_ids else None, rendered=given)
     except CommandError as exc:
         if exc.status == 409:
             return "skipped"
@@ -792,6 +807,8 @@ def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: 
         if hashlib.sha256(pdf).hexdigest() == unlocked[3]:
             from . import pdflock
             pdflock.restore_copy(session, doc, pdf, unlocked[0], unlocked[2], actor)
+    if rendered and filing.rendered_file(doc) is None:  # a later version's PDF of a web page or an Office file
+        filing.restore_rendered(session, doc, rendered[0], rendered[1], actor)
     search.index(session, doc)
     auditlog.audit(session, actor, "import", doc.id, {"origin": rec.origin, "file": rec.filename})
     return "new"

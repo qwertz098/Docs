@@ -4,10 +4,12 @@ import { api, type DocDetail } from '../api'
 import { changed } from './events'
 import { toast, toastError } from './toast'
 import { t } from '../i18n'
+import { viewFile } from './docs'
 
 const PAGED = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/tiff', 'image/gif', 'image/bmp']
 
-export const mainFile = (d: DocDetail) => d.files.find(f => f.role === 'main')
+/** The file whose pages are shown: the original, or the PDF the renderer made of a web page or an Office file. */
+export const mainFile = (d: DocDetail) => viewFile(d)
 /** Pages Docs can show (and turn): PDFs and pictures. */
 export const hasPages = (d: DocDetail) => { const f = mainFile(d); return !!f && PAGED.includes(f.content_type) }
 export const pageCount = (d: DocDetail) => { const f = mainFile(d); return f?.content_type === 'application/pdf' ? Math.max(1, f.pages ?? 1) : 1 }

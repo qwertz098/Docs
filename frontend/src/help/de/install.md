@@ -18,6 +18,8 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 
 Eine NAS-Freigabe mit `uid=10001` einhängen. Import-Ordner müssen nur lesbar sein.
 
+**Webseiten und Office-Dateien als PDF (optional):** das Profil `render` zu `COMPOSE_PROFILES` hinzufügen und `DOCS_RENDER_URL=http://gotenberg:3000` in `.env` setzen. Gotenberg läuft dann in einem eigenen Container ohne Internet; *Status* in der Seitenleiste zeigt, ob es erreichbar ist.
+
 ## Desktop-App
 
 Für Windows, Linux und macOS gibt es außerdem eine [Desktop-App](/help/desktop) mit beobachtetem Ordner, *Senden an › Docs*, Scanner und Symbol im Infobereich. Beim ersten Start wählst du:

@@ -401,9 +401,11 @@ def _derived(session, new: m.Document, how: str, origin: list[dict]) -> None:
 
 
 def _origin(d: m.Document, f: m.StoredFile, pages: list[int]) -> dict:
-    """Where copied pages came from; `unlocked`: from the unlocked copy of a password-protected PDF."""
+    """Where copied pages came from; `unlocked`: from the unlocked copy of a password-protected PDF; `rendered`: from the
+    machine-made PDF of a web page or an Office file (render.py)."""
+    how = (f.check_detail or {}).get("derived") if f.role == "derived" else None
     return {"document_id": d.id, "file_id": f.id, "sha256": f.sha256, "pages": pages,
-            **({"unlocked": True} if (f.check_detail or {}).get("derived") == "unlocked" else {})}
+            **({"unlocked": True} if how == "unlocked" else {}), **({"rendered": True} if how == "rendered" else {})}
 
 
 def _link(session, new_id: str, source_id: str, kind: str) -> None:
@@ -456,11 +458,14 @@ def _count(f: m.StoredFile) -> int:
 
 
 def _paged_file(d: m.Document, copy: bool = False) -> m.StoredFile:
-    """The file whose pages are shown, turned and (`copy`: split, merge) copied: the original, or the unlocked copy of a
-    password-protected PDF (see the module's docstring for what is refused)."""
+    """The file whose pages are shown, turned and (`copy`: split, merge) copied: the original, the unlocked copy of a
+    password-protected PDF, or the machine-made PDF of a web page or an Office file (see the module's docstring for what
+    is refused)."""
     from . import reading
-    from .filing import main_file, unlocked_file
+    from .filing import main_file, rendered_file, unlocked_file
     f = main_file(d)
+    if not pageable(f) and (r := rendered_file(d)) is not None:
+        return r
     if not pageable(f):
         mail = f.content_type in reading.MAIL_TYPES or d.text_source == "mail"
         office = d.text_source in ("office", "docx") or f.filename.lower().rsplit(".", 1)[-1] in ("docx", "xlsx", "pptx", "odt", "ods", "odp")
@@ -484,7 +489,8 @@ def _thumb(session, d: m.Document, data: bytes, f: m.StoredFile) -> None:
     from . import sandbox
     from .filing import _store_file
     thumb = sandbox.thumbnail(data, f.content_type, angle_of(d, 1))
-    for old in [x for x in d.files if x.role == "derived" and (x.check_detail or {}).get("derived") != "unlocked"]:  # the preview only
+    from .filing import kept_copy
+    for old in [x for x in d.files if x.role == "derived" and not kept_copy(x)]:  # the preview only
         storage.remove(old.storage_key)
         d.files.remove(old)
         session.delete(old)

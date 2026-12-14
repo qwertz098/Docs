@@ -27,7 +27,7 @@ import { SendMailDialog } from '../components/SendMail'
 import { DocSpace } from '../components/SpacePicker'
 import { readOnlyIn } from '../lib/space'
 import { changed } from '../lib/events'
-import { einvoiceOf, einvoicePending, fmtDate, isBankFile, isLocked, isMail, receiptOf, typeName } from '../lib/docs'
+import { einvoiceOf, einvoicePending, fmtDate, isBankFile, isLocked, isMail, receiptOf, renderedFile, renderedLabel, typeName } from '../lib/docs'
 import { editAmount, parseAmount } from '../lib/format'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { useMe } from '../lib/session'
@@ -104,6 +104,8 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const leave = () => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) nav(-1); else nav('/documents', { replace: true }) }
   const tagSugs = ((d.suggestions?.tags as TagSug[] | undefined) ?? []).filter(s => !d.tags.some(x => x.name.toLowerCase() === s.name.toLowerCase()))
   const main = d.files.find(f => f.role === 'main')
+  // A web page or an Office file: the PDF the renderer made of it is shown; the original stays the document's file
+  const rendered = renderedFile(d)
   // Came from the shared inbox and was put here (sure, by a marker or by hand): "wrong recipient" sends it back there.
   const rec = d.suggestions?._recipient as unknown as (Recipient & { assigned?: string }) | undefined
   const routedHere = !!rec && !d.deleted_at && (d.space_id === rec.assigned || (rec.sure && d.space_id === rec.space_id))
@@ -170,6 +172,13 @@ function DocumentView({ initial }: { initial: DocDetail }) {
               ? <div className="col" style={{ minWidth: 0 }}><PdfUnlock id={d.id} readOnly={readOnly} appOwned={appOwned} onDone={x => { set(x, true); changed('docs') }} /></div>
               : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
         <div className="col">
+          {rendered && main && (
+            <div className="row small hint-row compact" role="note" data-testid="rendered-hint">
+              <span className="grow" title={t('renderedHint')}>📄 {renderedLabel(rendered)}</span>
+              <a className="btn sm" href={fileUrl(main.id, true)} title={main.filename}>{t('renderedOriginal')}</a>
+              <a className="btn sm" href={fileUrl(rendered.id, true)} title={rendered.filename}>{t('renderedPdf')}</a>
+            </div>
+          )}
           {!readOnly && <RotateHint d={d} set={x => set(x)} />}
           {!readOnly && <IncompleteHint d={d} set={x => set(x)} />}
           {!readOnly && <DupHint d={d} set={x => set(x)} onTrash={toTrash} />}
@@ -237,7 +246,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             <div className="small muted">{t('files')}</div>
             <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
               {d.files.filter(f => f.role !== 'main').map(f => (
-                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : f.derived && f.derived.how !== 'unlocked' ? t('derivedFile') : t('unlockedCopy')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
+                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : f.derived?.how === 'rendered' ? `${t('renderedCopy')} – ${renderedLabel(f)}` : f.derived && f.derived.how !== 'unlocked' ? t('derivedFile') : t('unlockedCopy')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
               ))}
             </ul>
             {d.pdf_password && <PdfPasswordNote pw={d.pdf_password} readOnly={readOnly} onForgotten={() => { api.get(d.id).then(x => set(x)).catch(toastError) }} />}

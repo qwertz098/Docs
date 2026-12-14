@@ -1613,5 +1613,18 @@
   "errCode_too_many_redirects": "Trop de redirections.",
   "errCode_not_clean": "L'image n'a pas été lue : la vérification a trouvé quelque chose de suspect.",
   "errCode_no_picture": "Un code QR se lit dans une image ou un PDF.",
-  "errCode_no_qr_reader": "Aucun lecteur de code QR n'est installé sur le serveur."
+  "errCode_no_qr_reader": "Aucun lecteur de code QR n'est installé sur le serveur.",
+  "renderer": "Conversion PDF",
+  "rendererUp": "joignable",
+  "rendererDown": "injoignable",
+  "renderedHint": "Docs a fait créer ce PDF à partir de l’original pour les pages, l’aperçu et la recherche ; l’original reste inchangé.",
+  "renderedOriginal": "Télécharger l’original",
+  "renderedPdf": "Télécharger le PDF",
+  "renderedCopy": "PDF créé par la machine",
+  "rendered_html": "Créé à partir de HTML",
+  "rendered_word": "Créé à partir de Word",
+  "rendered_excel": "Créé à partir d’Excel",
+  "rendered_powerpoint": "Créé à partir de PowerPoint",
+  "rendered_opendocument": "Créé à partir d’OpenDocument",
+  "rendered_other": "Créé à partir de l’original"
 }

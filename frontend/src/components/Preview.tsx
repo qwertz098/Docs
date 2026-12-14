@@ -2,21 +2,23 @@
 // inside the app (with "open in new tab" there).
 import { useState } from 'react'
 import { fileUrl, pageUrl, thumbUrl, type DocDetail } from '../api'
-import { dragOut } from '../lib/docs'
+import { dragOut, viewFile } from '../lib/docs'
 import { Viewer } from './Viewer'
 import { t } from '../i18n'
 
 export function Preview({ doc, all = false }: { doc: DocDetail; all?: boolean }) {
   const [big, setBig] = useState(false)
   const main = doc.files.find(f => f.role === 'main')
-  if (!main) return null
-  const pdf = main.content_type === 'application/pdf'
-  const n = all && pdf ? Math.min(main.pages ?? 1, 30) : 1
+  // a web page or an Office file: the pages of the PDF the renderer made; dragging out still gives the original
+  const shown = viewFile(doc)
+  if (!main || !shown) return null
+  const pdf = shown.content_type === 'application/pdf'
+  const n = all && pdf ? Math.min(shown.pages ?? 1, 30) : 1
   return (
     <>
       <button type="button" className="pages-col" onClick={() => setBig(true)} title={`${t('enlarge')} · ${t('dragHint')}`} aria-label={`${t('enlarge')}: ${doc.title}`}
         draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>
-        {pdf || main.content_type.startsWith('image/')
+        {pdf || shown.content_type.startsWith('image/')
           ? Array.from({ length: n }, (_, i) => <img key={i} src={pageUrl(doc.id, i + 1, 1200, doc.rotation?.[String(i + 1)] ?? 0)} alt="" loading="lazy" draggable={false} />)
           : <img src={thumbUrl(doc.id, doc.rotation?.['1'] ?? 0)} alt="" draggable={false} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />}
       </button>

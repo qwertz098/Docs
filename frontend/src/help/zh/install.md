@@ -18,6 +18,8 @@ mkdir -p consume backups && sudo chown -R 10001 consume backups
 
 NAS 共享请用 `uid=10001` 挂载。导入文件夹只需可读。
 
+**网页和 Office 文件转为 PDF（可选）：** 在 `COMPOSE_PROFILES` 中加入配置 `render`，并在 `.env` 中设置 `DOCS_RENDER_URL=http://gotenberg:3000`。Gotenberg 随后在独立的无互联网容器中运行；侧边栏的 *状态* 显示它是否可访问。
+
 ## 桌面应用
 
 适用于 Windows、Linux 和 macOS 的[桌面应用](/help/desktop)提供监视文件夹、*发送到 › Docs*、扫描仪和通知区域图标。首次启动时选择：

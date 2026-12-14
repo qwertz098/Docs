@@ -2,7 +2,8 @@
 # for, then `docker compose up -d`. COMPOSE_PROFILES in that file switches the optional services on:
 #   examples/single.env          one person on this machine: SQLite, no sign-in, nothing else
 #   examples/team-lan.env        several people in the home network: sign-in, PostgreSQL, AI reader, Caddy (https)
-#   examples/team-full.env       + language model, semantic search, sandbox with virus scan, mail receiver, intake
+#   examples/team-full.env       + language model, semantic search, sandbox with virus scan, PDF renderer, mail
+#                                receiver, intake
 #   examples/exposed-caddy.env   the whole app on the internet: Caddy + Authelia in front (password + second factor)
 #   examples/exposed-npm.env     the same behind Nginx Proxy Manager
 # Add the profile "agent" to any of them for the agent (subscription) in its own container (Administration › AI).
@@ -30,6 +31,8 @@ services:
     environment:
       DOCS_LLM_URL: ${DOCS_LLM_URL:-}
       DOCS_EMBED_URL: ${DOCS_EMBED_URL:-}
+      # Profile "render": http://gotenberg:3000 (web pages and Office files as PDF); empty: no renderer
+      DOCS_RENDER_URL: ${DOCS_RENDER_URL:-}
       DOCS_BACKUP_DIR: /backups
       # Who may hand over client addresses and, with DOCS_AUTH_PROXY, the signed-in person: by default exactly the
       # two proxies of this stack (Caddy .2 and NPM .3 have fixed addresses in the network "proxy"). Set
@@ -70,7 +73,7 @@ services:
     tmpfs: ["/tmp:size=${DOCS_TMP_SIZE:-1g}"]
     mem_limit: ${DOCS_MEM_LIMIT:-4g}
     pids_limit: ${DOCS_PIDS_LIMIT:-512}
-    networks: [default, proxy, ai, sandbox, db]
+    networks: [default, proxy, ai, sandbox, render, db]
     depends_on:
       db: { condition: service_healthy, required: false }
       authelia-init: { condition: service_completed_successfully, required: false }
@@ -137,6 +140,41 @@ services:
     <<: *hardened
     tmpfs: ["/tmp:size=256m"]
     mem_limit: 2g
+
+  # PDF renderer (profile "render", optional; Gotenberg, MIT, its own image with Chromium and LibreOffice as separate
+  # programs): turns every HTML file from outside (fetched receipts, uploads, mail attachments, folders, intake) into a
+  # PDF that Docs keeps next to the unchanged page, and Office files into a PDF for their pages; without it a web page
+  # goes to the quarantine. Set DOCS_RENDER_URL=http://gotenberg:3000. Only in the internal network "render" (only Docs
+  # reaches it, no internet, no published port); JavaScript off, every address refused except the converted file in
+  # its own /tmp, host names resolve to nothing, no downloads, no webhooks. "8" follows the newest 8.x.
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    profiles: ["render"]
+    restart: unless-stopped
+    command:
+      - gotenberg
+      - --api-timeout=${DOCS_RENDER_API_TIMEOUT:-60s}
+      - --api-disable-download-from=true
+      - --chromium-disable-javascript=true
+      - --chromium-allow-list=^file:///tmp/.*
+      - --chromium-deny-list=^(?!file:///tmp/).*
+      - --chromium-host-resolver-rules=MAP * ~NOTFOUND
+      - --libreoffice-disable-routes=false
+      - --webhook-disable=true
+      - --prometheus-disable=true
+      - --log-level=info
+    <<: *hardened
+    # Chromium, LibreOffice and their profiles write only here; the image runs as its own user gotenberg (1001)
+    tmpfs: ["/tmp:size=${DOCS_RENDER_TMP_SIZE:-512m}", "/home/gotenberg:size=64m,uid=1001,gid=1001"]
+    mem_limit: ${DOCS_RENDER_MEM_LIMIT:-2g}
+    pids_limit: ${DOCS_RENDER_PIDS_LIMIT:-1024}
+    networks: [render]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   # Agent (subscription) (profile "agent", optional): Claude Code, Codex or OpenCode with your own login instead of an
   # API key (Administration › AI › Agent: Install, Sign in). Its own container (S4): no /data, no database, no .env, no
@@ -481,6 +519,9 @@ networks:
           gateway: ${DOCS_EDGE_NET:-172.30.250}.1
   # Internal network of the sandbox: no way out. Docs, the sandbox, the virus scanner and the AI-OCR are in it.
   sandbox:
+    internal: true
+  # Docs ↔ the PDF renderer (Gotenberg): internal, no way out, nothing else in it.
+  render:
     internal: true
   # Intake port and mail receiver; Docs is not in it (they reach Docs only through intake-socket), the proxies use "edge".
   intake: {}

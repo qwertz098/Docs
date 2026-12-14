@@ -1613,5 +1613,18 @@
   "errCode_too_many_redirects": "重定向次数过多。",
   "errCode_not_clean": "图片未被读取：检查发现可疑内容。",
   "errCode_no_picture": "二维码需从图片或 PDF 中读取。",
-  "errCode_no_qr_reader": "服务器上未安装二维码读取器。"
+  "errCode_no_qr_reader": "服务器上未安装二维码读取器。",
+  "renderer": "PDF 转换",
+  "rendererUp": "可访问",
+  "rendererDown": "无法访问",
+  "renderedHint": "Docs 从原件生成了此 PDF，用于页面、预览和搜索；原件保持不变。",
+  "renderedOriginal": "下载原件",
+  "renderedPdf": "下载 PDF",
+  "renderedCopy": "机器生成的 PDF",
+  "rendered_html": "由 HTML 生成",
+  "rendered_word": "由 Word 生成",
+  "rendered_excel": "由 Excel 生成",
+  "rendered_powerpoint": "由 PowerPoint 生成",
+  "rendered_opendocument": "由 OpenDocument 生成",
+  "rendered_other": "由原件生成"
 }

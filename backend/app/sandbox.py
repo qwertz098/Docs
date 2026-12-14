@@ -111,7 +111,7 @@ def check(data: bytes, filename: str, content_type: str | None) -> filecheck.Che
         res.raise_to(filecheck.SUSPICIOUS, f"The sandbox could not check the file ({exc}).")
         return res
     res = filecheck.CheckResult(status=d["status"], kind=d.get("kind") or "unknown", findings=list(d.get("findings") or []),
-                                reasons=list(d.get("reasons") or []), scanner=d.get("scanner"))
+                                reasons=list(d.get("reasons") or []), scanner=d.get("scanner"), web_page=d.get("web_page") is True)
     res.findings.append("Checked in the sandbox.")
     return res
 

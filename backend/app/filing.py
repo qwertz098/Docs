@@ -61,16 +61,19 @@ def check_out(status: str, reasons: list[str], quarantine_id: str | None = None)
 
 
 def check_file(session, data: bytes, filename: str, ctype: str, actor: str, source: str = "upload", space_id: str | None = None,
-               meta: dict | None = None) -> tuple[filecheck.CheckResult, str]:
+               meta: dict | None = None, rendered: bytes | None = None) -> tuple[filecheck.CheckResult, str]:
     """Check one file (sandbox, if set up). Rejected: an audit entry and 422. Suspicious: kept in the quarantine,
     an audit entry and 202. Both are recorded on their own (S17): the caller's transaction is not committed here.
-    Both errors carry `check` ({status, reasons, quarantine_id}); `meta`: what an app meant the file for (ERP link)."""
+    Both errors carry `check` ({status, reasons, quarantine_id}); `meta`: what an app meant the file for (ERP link).
+    A web page held only for its possible script content is turned into a PDF by the renderer instead (render.py) and
+    stored with it (`res.rendered`); `rendered`: such a PDF made before (a restore), used instead of the renderer."""
     if not data:
         raise CommandError("The file is empty.", 400, code="empty")
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise CommandError(f"The file is larger than {settings.max_upload_mb} MB.", 413, code="too_large")
     from . import sandbox
     res = sandbox.check(data, filename, ctype)
+    _render_web_page(res, data, filename, ctype, rendered)
     if res.status == filecheck.REJECTED:
         audit_now(session, actor, "reject", None, {"file": filename, "check": res.as_dict()})
         raise CommandError(f"„{filename}“ was not accepted: {' '.join(res.reasons)}", 422, code="rejected", reasons=list(res.reasons),
@@ -90,7 +93,94 @@ def check_file(session, data: bytes, filename: str, ctype: str, actor: str, sour
         audit_now(session, actor, "quarantine", None, {"file": filename, "check": res.as_dict(), "quarantine": q.id}, extra=[q])
         raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=q.id,
                            reasons=list(res.reasons), check=check_out(filecheck.SUSPICIOUS, res.reasons, q.id))
-    return res, stored_type(res.kind, filename, ctype)
+    return res, ("text/html" if res.rendered and res.rendered[2] == "html" else stored_type(res.kind, filename, ctype))
+
+
+def _render_web_page(res: filecheck.CheckResult, data: bytes, filename: str, ctype: str, given: bytes | None,
+                     released: bool = False) -> None:
+    """A web page (HTML) with nothing against it but its possible script content – or a clean one – becomes a PDF made by
+    the renderer (render.py); the result then counts as clean and carries the PDF. Without a renderer, or when it
+    fails, nothing changes (a held web page goes to the quarantine as before). `released`: an administrator released
+    it from the quarantine – it gets its PDF too, and its findings stay as they are."""
+    from . import render
+    if res.kind != "text" or not render.is_html(data, filename, ctype) or (given is None and not render.enabled()):
+        return
+    if not released and not (res.status == filecheck.CLEAN
+                             or (res.status == filecheck.SUSPICIOUS and res.web_page and len(res.reasons) == 1)):
+        return
+    made = _make_copy(data, filename, "html", given)
+    if made is None:
+        return
+    if released:
+        res.findings.append("Web page rendered to a PDF.")
+        res.rendered = (made[0], made[1], "html")
+        return
+    held = res.status == filecheck.SUSPICIOUS
+    res.status, res.reasons = filecheck.CLEAN, []
+    res.findings.append("Web page rendered to a PDF without JavaScript and without loading anything from outside; the page itself "
+                        "is kept unchanged and only offered as a download." if held else "Web page rendered to a PDF.")
+    res.rendered = (made[0], made[1], "html")
+
+
+def _make_copy(data: bytes, filename: str, kind: str, given: bytes | None = None) -> tuple[bytes, filecheck.CheckResult] | None:
+    """The renderer's PDF of a web page or an Office file (`given`: one made before), checked like a file from outside.
+    None: no PDF, or its check found something (logged; the caller keeps today's behaviour)."""
+    import logging
+    from . import render, sandbox
+    pdf = given if given is not None else render.to_pdf(data, filename, kind)
+    if not pdf:
+        return None
+    check = sandbox.check(pdf, "rendered.pdf", "application/pdf")
+    if check.status != filecheck.CLEAN:
+        logging.getLogger("docs.render").warning("the PDF made of a %s file was not kept: %s", kind, " ".join(check.reasons)[:300])
+        return None
+    return pdf, check
+
+
+def _keep_copy(session, doc: m.Document, f: m.StoredFile, data: bytes, ctype: str, res: filecheck.CheckResult, actor: str,
+               given: bytes | None = None) -> m.StoredFile | None:
+    """The machine-made PDF of a web page or an Office file next to its original `f` (role derived, `derived: rendered`):
+    from the check (a web page) or made now (an Office file, when a renderer is set up or `given`). None: no copy."""
+    from . import officetext, render
+    if res.rendered is not None:
+        pdf, check, kind = res.rendered
+    else:
+        kind = render.OFFICE_KIND.get(PurePath(f.filename.lower()).suffix.lstrip("."))
+        if kind is None or res.kind not in ("zip", "office", "ole", "rtf") or (given is None and not render.enabled()):
+            return None
+        made = _make_copy(data, f.filename, kind, given)
+        if made is None:
+            return None
+        pdf, check = made
+    from datetime import datetime, timezone
+    ext = PurePath(f.filename.lower()).suffix.lstrip(".")
+    check.findings.append(f"Machine-made PDF of {f.filename} (SHA-256 {f.sha256[:12]}…), made by the renderer; the original is unchanged.")
+    copy = _store_file(session, doc, pdf, f"{PurePath(f.filename).stem}.pdf"[:255], "application/pdf", "derived", f.version, check, actor)
+    copy.check_detail = {**(copy.check_detail or {}), "derived": "rendered", "machine_made": True, "from_file": f.id, "from_sha256": f.sha256,
+                         "from_kind": kind, "text_from_copy": kind == "html" or ext not in officetext.EXTENSIONS,
+                         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": actor}
+    from . import sandbox
+    try:
+        copy.pages = int(sandbox.codes(pdf, "application/pdf", 0)["count"]) or None
+    except (ValueError, ImportError, KeyError, TypeError):
+        copy.pages = None
+    return copy
+
+
+def _stored(session, doc: m.Document, f: m.StoredFile, data: bytes, ctype: str, res: filecheck.CheckResult, actor: str,
+            given: bytes | None = None) -> tuple[bytes, str, str]:
+    """After a new main file `f`: its machine-made PDF (a web page, an Office file) and the preview. Returns what text,
+    suggestions and codes are read from: the PDF of a web page (or of an Office file Docs cannot read itself), else the
+    original."""
+    from . import sandbox
+    copy = _keep_copy(session, doc, f, data, ctype, res, actor, given)
+    shown = (storage.get(copy.storage_key), "application/pdf") if copy is not None else (data, ctype)
+    thumb = sandbox.thumbnail(*shown)
+    if thumb:
+        _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", f.version, None)
+    if copy is not None and (copy.check_detail or {}).get("text_from_copy"):
+        return shown[0], copy.filename, "application/pdf"
+    return data, f.filename, ctype
 
 
 def stored_type(kind: str, filename: str, declared: str | None) -> str:
@@ -137,7 +227,7 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
         r.setdefault("notes", []).append(note)
     if r.get("pages"):
         for f in doc.files:
-            if f.role == "main" and f.pages is None:
+            if f.role == "main" and f.pages is None and not (f.content_type == "text/html" and rendered_file(doc) is not None):
                 f.pages = r["pages"]
     return r.get("notes", [])
 
@@ -168,13 +258,15 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
                  keep_metadata: bool | None = None, space_id: str | None = None, text: str | None = None,
                  text_source: str = "external", quiet: bool = False, doc_id: str | None = None,
                  precheck: tuple[filecheck.CheckResult, str] | None = None, route: bool | str = False,
-                 recipient: dict | None = None, owner_app: str = "docs", external_ref: dict | None = None) -> m.Document:
+                 recipient: dict | None = None, owner_app: str = "docs", external_ref: dict | None = None,
+                 rendered: bytes | None = None) -> m.Document:
     """Store a new document. Imports pass the text they already have (no second recognition), quiet=True (no
     workflows for old documents) and, for a restore, the original document id. `route`: a document of the shared
     inbox; the recipient on the letter decides its space when that is sure (routing.py); "hold": it stays in the
     shared inbox with the letter's candidates only. `recipient`: a decision made before (mail-in markers).
     `owner_app`/`external_ref`: a document another app owns (ERP link): filed at once, workflows leave it alone, a
-    duplicate is the same file for the same reference (409 `duplicate` with the document id)."""
+    duplicate is the same file for the same reference (409 `duplicate` with the document id). A web page or an Office
+    file gets a machine-made PDF next to it when a renderer is set up (render.py); `rendered`: that PDF from a backup set."""
     filename = _safe_name(filename)
     if space_id is None:
         from . import auth
@@ -182,7 +274,10 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     keep = settings.keep_capture_metadata if keep_metadata is None else keep_metadata
     # Every file is checked before anything is created (S17): a refused camera image leaves no half document behind.
     meta = {"owner_app": owner_app, "external_ref": external_ref, "title": title} if owner_app != "docs" else None
-    res, ctype = precheck or check_file(session, data, filename, content_type or "", actor, source, space_id, meta=meta)
+    res, ctype = precheck or check_file(session, data, filename, content_type or "", actor, source, space_id, meta=meta, rendered=rendered)
+    if precheck and res.rendered is None and res.status == filecheck.SUSPICIOUS:  # released from the quarantine: a web page still becomes a PDF
+        _render_web_page(res, data, filename, content_type or "", rendered, released=True)
+        ctype = "text/html" if res.rendered else ctype
     checked = []
     for name, sctype, sdata in sources or []:
         name = _safe_name(name)
@@ -203,17 +298,15 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
                      status="filed" if owner_app != "docs" else "inbox")
     session.add(doc)
     session.flush()
-    _store_file(session, doc, data, filename, ctype, "main", 1, res, actor)
+    main = _store_file(session, doc, data, filename, ctype, "main", 1, res, actor)
     for name, sctype2, sdata, sres in checked:
         _store_file(session, doc, sdata, name, sctype2, "source", 1, sres, actor)
-    from . import sandbox
-    thumb = sandbox.thumbnail(data, ctype)
-    if thumb:
-        _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", 1, None)
+    session.flush()
+    read = _stored(session, doc, main, data, ctype, res, actor, rendered)
     session.flush()
     session.refresh(doc)
     if text is None:
-        notes = process_text(session, doc, data, filename, ctype)
+        notes = process_text(session, doc, *read)
         from . import pdflock
         pdflock.try_known(session, doc, actor, data)  # a locked PDF: the remembered passwords of its space (never an app's document)
     else:
@@ -290,6 +383,9 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
     ext = {"kind": doc.ext_kind, "id": doc.ext_id} if doc.owner_app != "docs" else {}
     meta = {"owner_app": doc.owner_app, "external_ref": {"app": doc.ext_app, **ext} if ext.get("kind") else None, "document_id": doc.id}
     res, ctype = precheck or check_file(session, data, filename, content_type or "", actor, "api", doc.space_id, meta=meta)
+    if precheck and res.rendered is None and res.status == filecheck.SUSPICIOUS:  # released from the quarantine: a web page still becomes a PDF
+        _render_web_page(res, data, filename, content_type or "", None, released=True)
+        ctype = "text/html" if res.rendered else ctype
     sha = hashlib.sha256(data).hexdigest()
     # one new version of a document at a time (two at once took the same number, review 6a); the same file for the same
     # reference too (a retried upload running in parallel)
@@ -308,22 +404,22 @@ def add_version(session, doc: m.Document, data: bytes, filename: str, content_ty
         storage.remove(f.storage_key)
         raise CommandError("Another version of this document was stored at the same moment; send yours again.", 409,
                            code="version_conflict") from None
-    from . import sandbox
     # Derived files belong to the version they were made from: the preview and the unlocked copy of a password-protected
     # PDF (pdflock.py) go; a preview of the new version is made, a new locked PDF is tried with the remembered passwords
     # (pdflock.try_known) or waits for its password like an upload.
+    # The machine-made PDF of a web page or an Office file goes too; the new version gets its own (render.py).
     for old in [x for x in doc.files if x.role == "derived"]:
         storage.remove(old.storage_key)
         session.delete(old)
     # So do the page state (pages.py: rotation per page, proposed turns, the angles pages were read at – they were of the
     # older version's pages) and the text signature of the possible duplicates: both are made again from the new version.
     doc.page_state = None
-    thumb = sandbox.thumbnail(data, ctype)
-    if thumb:
-        _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", version, None)
     session.flush()
     session.refresh(doc)
-    notes = process_text(session, doc, data, filename, ctype)
+    read = _stored(session, doc, f, data, ctype, res, actor)
+    session.flush()
+    session.refresh(doc)
+    notes = process_text(session, doc, *read)
     from . import pdflock
     pdflock.try_known(session, doc, actor, data)  # a locked new version: the document's remembered password, then its space's
     audit(session, actor, "add_version", doc.id, {"file": filename, "sha256": sha, "version": version, "notes": notes})
@@ -370,6 +466,67 @@ def unlocked_file(doc: m.Document) -> m.StoredFile | None:
     return next((f for f in doc.files if f.role == "derived" and (f.check_detail or {}).get("derived") == "unlocked"), None)
 
 
+def rendered_file(doc: m.Document) -> m.StoredFile | None:
+    """The machine-made PDF of a web page or an Office file (render.py), if the renderer made one."""
+    return next((f for f in doc.files if f.role == "derived" and (f.check_detail or {}).get("derived") == "rendered"), None)
+
+
+KEPT_COPIES = ("unlocked", "rendered")
+
+
+def kept_copy(f: m.StoredFile) -> bool:
+    """A machine-made file kept for good next to its original (listed, backed up, checked by the integrity run): the
+    unlocked copy of a password-protected PDF or the PDF of a web page or an Office file. Previews are made again."""
+    return f.role == "derived" and (f.check_detail or {}).get("derived") in KEPT_COPIES
+
+
 def view_file(doc: m.Document) -> m.StoredFile:
-    """The file pages, pictures and text are read from: the unlocked copy of a password-protected PDF, else the original."""
-    return unlocked_file(doc) or main_file(doc)
+    """The file pages and pictures are shown from: the unlocked copy of a password-protected PDF, the PDF of a web page
+    or an Office file, else the original."""
+    return unlocked_file(doc) or rendered_file(doc) or main_file(doc)
+
+
+def read_file(doc: m.Document) -> m.StoredFile:
+    """The file text is read from: as view_file, but an Office file Docs reads itself (docx, xlsx, …) keeps its own text."""
+    r = rendered_file(doc)
+    return unlocked_file(doc) or (r if r is not None and (r.check_detail or {}).get("text_from_copy") else None) or main_file(doc)
+
+
+def restore_rendered(session, doc: m.Document, pdf: bytes, info: dict, actor: str) -> m.StoredFile | None:
+    """A backup set's machine-made PDF of a web page or an Office file (importer, restore): kept as it was, after the same
+    check, when it belongs to the document's current original (`from_sha256`) and the document has none yet."""
+    if rendered_file(doc) is not None:
+        return None
+    f = main_file(doc)
+    if info.get("from_sha256") and info["from_sha256"] != f.sha256:
+        return None
+    res = filecheck.CheckResult(kind="text" if f.content_type == "text/html" else "zip")
+    kind = info.get("from_kind") or ("html" if f.content_type == "text/html" else None)
+    made = _make_copy(b"", f.filename, kind, pdf) if kind else None
+    if made is None or kind is None:
+        return None
+    res.rendered = (made[0], made[1], kind)
+    copy = _keep_copy(session, doc, f, b"", f.content_type, res, actor)
+    if copy is not None:
+        detail = copy.check_detail or {}
+        copy.check_detail = {**detail, "at": info.get("at") or detail.get("at"),
+                             "by": info.get("by") or actor, "restored": True}
+        for old in [x for x in doc.files if x.role == "derived" and not kept_copy(x)]:
+            storage.remove(old.storage_key)
+            session.delete(old)
+        from . import sandbox
+        if thumb := sandbox.thumbnail(pdf, "application/pdf"):
+            _store_file(session, doc, thumb, "thumbnail.webp", "image/webp", "derived", f.version, None)
+        session.flush()
+        session.refresh(doc)
+    return copy
+
+
+def copy_info(f: m.StoredFile) -> dict:
+    """What a backup set keeps about a machine-made file kept for good (docs.json `files[].derived`)."""
+    c = f.check_detail or {}
+    if c.get("derived") == "rendered":
+        return {"how": "rendered", "machine_made": True, "from_file": c.get("from_file"), "from_sha256": c.get("from_sha256"),
+                "from_kind": c.get("from_kind"), "text_from_copy": bool(c.get("text_from_copy")), "at": c.get("at"), "by": c.get("by")}
+    from . import pdflock
+    return pdflock.copy_info(f)

@@ -9,7 +9,7 @@ and in the README's [configuration table](../README.md#configuration); the profi
 |---|---|---|---|---|
 | [`single.env`](single.env) | none – one person | http://127.0.0.1:8090 | nothing | – |
 | [`team-lan.env`](team-lan.env) | login card | https://docs.home.arpa:8443 (Caddy, LAN address only) | nothing | postgres, ocr-ai, caddy |
-| [`team-full.env`](team-full.env) | login card | as team-lan; + sandbox, virus scan, local AI, mail receiver, intake port | 443 intake, 25 mail | postgres, ai, ocr-ai, sandbox, clamav, mx, intake, caddy |
+| [`team-full.env`](team-full.env) | login card | as team-lan; + sandbox, virus scan, PDF renderer, local AI, mail receiver, intake port | 443 intake, 25 mail | postgres, ai, ocr-ai, sandbox, clamav, render, mx, intake, caddy |
 | [`exposed-caddy.env`](exposed-caddy.env) | login card at home, Authelia with second factor outside | home: as team-lan; outside: https://docs.example.com | 443 app (Authelia), portal | postgres, ocr-ai, sandbox, clamav, caddy, authelia |
 | [`exposed-npm.env`](exposed-npm.env) | Authelia with second factor | https://docs.example.com (Nginx Proxy Manager) | 443 app (Authelia), portal | postgres, ocr-ai, sandbox, clamav, npm, authelia |
 
@@ -42,6 +42,11 @@ docker compose up -d
 - **More text recognition languages.** German and English are built in; `DOCS_OCR_LANGS=fra spa ita chi_sim jpn`
   loads more at the start (or Administration › Text recognition languages).
 - **The intake port stays outside the sign-in service**: the personal code in the link is the key.
+- **Web pages and Office files as PDF** – profile `render` (in `team-full.env`; add it to any other) with
+  `DOCS_RENDER_URL=http://gotenberg:3000`: Gotenberg (MIT, its own container in an internal network without internet,
+  JavaScript off, nothing loaded from outside) turns an HTML file – a fetched receipt, a mail attachment, an upload –
+  into a PDF that Docs keeps next to the unchanged page, marked as made by Docs; without it a web page waits in the
+  quarantine. Office files get such a PDF for their pages; their text is still read by Docs itself.
 - **Agent (subscription)** – Claude Code, Codex or OpenCode with your own login: add `agent` to `COMPOSE_PROFILES`.
   It runs in its own container without Docs' data, database or `.env` and reaches Docs only through a Unix socket
   (fixed commands) and the MCP tools with a short-lived token; install and sign in under Administration › AI.

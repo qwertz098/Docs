@@ -35,7 +35,8 @@ EXCLUDED = {
     "login_throttle": "failed sign-in counters",
     "proxy_seen": "sessions of the sign-in service in front",
     "schema_migration": "schema versions: the restoring installation keeps its own",
-    "stored_file": "the originals and unlocked PDF copies are in documents[].files (bytes under files/); other derived files are made again",
+    "stored_file": "the originals, unlocked PDF copies and rendered PDFs of web pages and Office files are in documents[].files (bytes under "
+                   "files/); other derived files are made again",
     "chunk": "text pieces with embeddings for the semantic search: made again from the text",
     "doc_signature": "text signatures for possible duplicates: made again from the text (duplicates.backfill)",
     "doc_band": "bands of those signatures: made again with them",

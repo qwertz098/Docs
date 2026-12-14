@@ -13,7 +13,7 @@ from . import erp, reading, schemas as s, search, storage
 from .auditlog import audit
 from .commands import CommandError, Context, command
 from .config import settings
-from .filing import _kept, add_document, main_file, process_text
+from .filing import _kept, add_document, kept_copy, main_file, process_text
 from .masterdata import _correspondent, _doc_type, _tag, _tag_by_name, forget_pool, suggest_for
 
 
@@ -84,6 +84,8 @@ def _derived_out(f: m.StoredFile, session) -> dict | None:
     der = (f.check_detail or {}).get("derived")
     if der is None:
         return None
+    if der == "rendered":  # the PDF of a web page or an Office file (render.py)
+        return {"how": "rendered", "source": (f.check_detail or {}).get("from_kind")}
     if not isinstance(der, dict):
         return {"how": str(der)}
     origin = [o for o in der.get("from") or [] if isinstance(o, dict)]
@@ -127,7 +129,7 @@ def detail(d: m.Document) -> s.DocumentDetail:
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
                        derived=_derived_out(f, object_session(d)),
                        created_by=f.created_by or (d.created_by if f.version == 1 and f.role != "derived" else None))
-             for f in d.files if f.role in ("main", "source") or (f.check_detail or {}).get("derived") == "unlocked"]
+             for f in d.files if f.role in ("main", "source") or kept_copy(f)]
     from . import duplicates, incomplete, pdflock
     from .pages import open_proposals
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
@@ -677,8 +679,8 @@ def move_document(ctx: Context, p: s.MoveIn) -> s.DocumentDetail:
          output=s.DocumentDetail, method="POST", path="/documents/{id}/reread", kind="write")
 def reread_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
-    from .filing import view_file
-    f = view_file(d)  # a password-protected PDF: its unlocked copy, if a person made one
+    from .filing import read_file
+    f = read_file(d)  # a password-protected PDF: its unlocked copy, if a person made one; a web page: its PDF
     notes = process_text(ctx.session, d, storage.get(f.storage_key), f.filename, f.content_type)
     audit(ctx.session, ctx.actor, "reread", d.id, {"engine": reading.engine(), "notes": notes})
     search.index(ctx.session, d)

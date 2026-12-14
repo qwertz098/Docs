@@ -12,7 +12,7 @@ En [Escanear](/scan) fotografías papel; Docs encuentra las esquinas, endereza y
 
 **Escanear código QR** en [Escanear](/scan) lee el código QR de un tique de caja: con la cámara si el navegador puede, si no, desde una imagen que elijas.
 
-- **Un enlace a un tique digital:** Docs muestra la dirección (el host) y **Obtener tique**. Solo ese clic obtiene el tique: una solicitud al exterior, solo por https, nunca a una dirección de tu propia red (tampoco tras una redirección), 20 MB como máximo. Un PDF o una imagen llega a tu pila como una subida (con el enlace como origen); una página web espera en cuarentena como cualquier archivo HTML.
+- **Un enlace a un tique digital:** Docs muestra la dirección (el host) y **Obtener tique**. Solo ese clic obtiene el tique: una solicitud al exterior, solo por https, nunca a una dirección de tu propia red (tampoco tras una redirección), 20 MB como máximo. Un PDF o una imagen llega a tu pila como una subida (con el enlace como origen); una página web se convierte en PDF si el administrador configuró la conversión a PDF (la página misma se guarda como original); si no, espera en cuarentena como cualquier archivo HTML.
 - **El código TSE de un tique alemán** (KassenSichV, impreso en los tiques de papel): Docs lo lee sin ninguna solicitud: fecha y hora, importes brutos por tipo de IVA, total, efectivo o tarjeta y los números de la TSE. Un tique escaneado o subido con este código recibe fecha, total y el tipo *Tique de caja* como sugerencias encontradas; un valor que hayas puesto se mantiene. La firma del código no se comprueba.
 
 ## Compartir desde el móvil
