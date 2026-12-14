@@ -420,9 +420,6 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
   </>
 })
 
-// The sheets under the top one on a wide card: a still pile of paper (nearest first). None on a narrow card.
-const PILE: [number, number, number][] = [[6, 8, 1.2], [-4, 14, -1.3], [8, 19, 1.8], [-6, 24, -0.9]]
-
 /** The stack's area: its size decides the card's layout and the picture width the server renders. */
 function useArea() {
   const [area, setArea] = useState({ w: 0, h: 0 })
@@ -539,9 +536,6 @@ export function StackPage() {
       {current && failed?.id === current && !doc ? <ErrorBox error={failed.error} onRetry={() => { forget(current); setFailed(null); fetchDoc(current, w).catch(e => setFailed({ id: current, error: e })) }} /> : null}
       {current && (
         <div className={`stack-wrap ${wide ? 'wide' : ''}`} ref={wrapRef}>
-          {wide && PILE.slice(0, Math.min(order.length - 1, PILE.length)).reverse().map(([x, y, r], i, all) => (
-            <div key={all.length - i} className="stack-back" aria-hidden="true" style={{ transform: `translate(${x}px, ${y}px) rotate(${r}deg)` }} />
-          ))}
           {doc && area.w > 0
             ? <StackCard key={doc.id} doc={doc} pool={pool} layout={layout} w={w} roomForHint={wide || area.h >= 380} tagRows={tagRows} onDecide={decide} onChange={keep} onGone={toTrash} onBack={back} />
             : failed?.id !== current && <StackSkeleton layout={layout} />}

@@ -126,7 +126,6 @@ label.check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .stack-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .stack-page > .page-head { flex: none; margin-bottom: 12px; }
 .stack-wrap { position: relative; flex: 1; min-height: 0; }
-.stack-back { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 3px rgba(20, 30, 45, .08); }
 .stack-card { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; overflow: hidden; }
 .preview { width: 46%; background: var(--panel2); border-right: 1px solid var(--line); display: flex; align-items: center; justify-content: center; padding: 18px; }
 .preview .pages-col { display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; align-items: center; }
@@ -161,7 +160,6 @@ button.stack-page img.loading { position: absolute; opacity: 0; }
 .stack-actions .btn.big { gap: 8px; }
 .stack-card.wide .stack-actions { flex-wrap: wrap; }
 .stack-card.wide .act-trash { margin-left: auto; background: transparent; }
-.stack-wrap.wide { margin-bottom: 26px; }  /* room for the pile under the card */
 /* narrow card (phone, small window): the page on top, then title, one line of values, one line of tags, the hint on
    first use and three large buttons; nothing on it scrolls, longer content waits in the sheet */
 .stack-card.narrow { flex-direction: column; touch-action: none; -webkit-user-select: none; user-select: none; }
@@ -496,7 +494,6 @@ dialog.gate .auth-card { margin: 0; border: 0; padding: 0; }
 .swatch { width: 36px; height: 36px; border: 0; background: none; padding: 0; }
 .stack-card { outline-offset: -3px; }
 .stack-card img { -webkit-user-drag: none; }
-.stack-wrap { overflow-x: clip; }  /* the turned sheets of the pile must not widen the page */
 .main code { overflow-wrap: anywhere; }
 
 /* No field or row may push the page sideways on a narrow screen. */
