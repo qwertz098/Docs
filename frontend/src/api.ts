@@ -112,7 +112,9 @@ export type Cond = { field: string; op: string; value?: unknown }
 export type Action = { type: string; [k: string]: unknown }
 export type Workflow = { id?: string; name: string; enabled: boolean; position: number; trigger: Record<string, unknown>; conditions: Cond[]; actions: Action[]; space_id?: string | null; created_by?: string | null }
 export type Channel = { id: string; kind: string; name: string; config: Record<string, unknown>; minimal: boolean; enabled: boolean; external: boolean }
-export type Held = { id: string; filename: string; size: number; reason: string; source: string; created_at: string; user?: string | null }
+export type Held = { id: string; filename: string; size: number; reason: string; source: string; created_at: string; user?: string | null
+  /** an app's file (ERP link): name and reference hidden; only the app releases it, a person may discard it */
+  owner_app?: string | null; app_file?: boolean }
 export type User = { id: string; name: string; login: string; email?: string | null; is_admin: boolean; active: boolean; has_password: boolean; must_change_password?: boolean }
 /** Access group: read or write on spaces, inherited by its members (members and spaces only for administrators). */
 export type Group = { id: string; name: string; description?: string | null; sync: boolean; members: { user_id: string; name: string; login: string; active: boolean }[]; spaces: { space_id: string; name: string; kind: string; access: string }[] }
@@ -136,7 +138,7 @@ export type Letterhead = { id: string; name: string; street: string; postal_code
 /** A connected desktop app (Settings › Desktop app); `code` while the approval waits for the app. */
 // Settings › Apps: service tokens of other apps (the ERP) and the ERP link's settings
 export type AppToken = { id: string; app: string; name: string; created_at: string; created_by?: string | null; last_used_at?: string | null }
-export type AppStatus = { tokens: AppToken[]; env_apps: string[]; env_problems: string[]; erp_url?: string | null; erp_token: boolean; bind_hours: number
+export type AppStatus = { tokens: AppToken[]; env_apps: string[]; env_problems: string[]; erp_url?: string | null; erp_token: boolean; no_sign_in?: boolean; bind_hours: number
   documents: Record<string, number>; unbound: Record<string, number> }
 export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null
   expires_at?: string | null; login?: string | null; person?: string | null }

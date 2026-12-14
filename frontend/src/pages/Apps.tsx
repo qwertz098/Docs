@@ -27,6 +27,7 @@ export function AppsPage() {
           <b>{t('appsErp')}</b>
           {st.erp_url ? <div className="small">{t('appsErpUrl', st.erp_url)}</div> : <div className="small warn-text" role="status">{t('appsErpNoUrl')}</div>}
           {st.erp_url && !st.erp_token && <div className="small warn-text" role="status">{t('appsErpNoToken')}</div>}
+          {st.erp_url && st.no_sign_in && <div className="small warn-text" role="status">{t('appsNoSignIn')}</div>}
           <div className="small muted">{t('appsBind', String(st.bind_hours))}</div>
           {Object.entries(st.documents).map(([app, n]) => <div key={app} className="small">{t('appsDocs', app, String(n), String(st.unbound[app] ?? 0))}</div>)}
           {st.env_apps.length > 0 && <div className="small muted">{t('appsEnv', st.env_apps.join(', '))}</div>}

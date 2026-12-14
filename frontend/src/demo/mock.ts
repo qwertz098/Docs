@@ -66,6 +66,8 @@ const channels: Doc[] = [
 const held: Doc[] = [
   { id: 'q1', filename: 'Rechnung_Dezember.pdf.exe', size: 184_320, reason: 'Virus scan: Win.Trojan.Agent', source: 'mail', created_at: '2026-12-10T21:14:00', user: 'Kristian' },
   { id: 'q2', filename: 'Scan_0042.pdf', size: 2_310_400, reason: 'Sandbox did not answer in time', source: 'intake', created_at: '2026-12-11T07:51:00', user: 'Anna' },
+  // a file of the ERP: a person sees no name or reference and may only discard it (owner's decision of 2026-12-14)
+  { id: 'q3', filename: 'File of the ERP', size: 96_512, reason: 'The PDF runs JavaScript when opened.', source: 'upload', created_at: '2026-12-12T10:05:00', user: 'app:erp', owner_app: 'erp', app_file: true },
 ]
 const notifications: Doc[] = [{ time: '2026-12-11T08:02:00', recipient: 'anna@example.org', subject: 'Confirm your identity', body: 'Hi Anna,\n\nthe code to register your new authenticator is: 492 118\n\nIt is valid for 5 minutes.' }]
 const reminders: Doc[] = []
@@ -552,6 +554,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/quarantine\/([^/]+)\/(release|discard)$/))) {
     const i = held.findIndex(x => x.id === m![1])
     if (i < 0) return json({ detail: 'Not found' }, 404)
+    if (m[2] === 'release' && held[i].app_file) return json({ detail: 'This file belongs to the ERP: only the ERP releases it. You may discard it.', code: 'app_owned' }, 409)
     const [h] = held.splice(i, 1)
     if (m[2] === 'discard') return new Response(null, { status: 204 })
     if (h.user !== ME.name) return json({ document_id: uid(), readable: false, space_name: h.user })  // went to the sender's stack (M7)
