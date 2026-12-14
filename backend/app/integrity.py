@@ -40,11 +40,13 @@ def check(session, backups: bool | None = None) -> dict:
     # The originals, and the unlocked copies of password-protected PDFs (kept for good and backed up, pdflock.py); other
     # derived files (previews) are made again.
     rows = session.execute(select(m.StoredFile.id, m.StoredFile.storage_key, m.StoredFile.sha256, m.StoredFile.size_bytes,
-                                  m.Document.title, m.StoredFile.role, m.StoredFile.check_detail).join(m.Document)
+                                  m.Document.title, m.StoredFile.role, m.StoredFile.check_detail, m.Document.id, m.Document.owner_app,
+                                  m.Document.ext_kind).join(m.Document)
                            .where(or_(m.StoredFile.role != "derived", m.StoredFile.content_type == "application/pdf"))).all()
-    for fid, key, sha, n, title, role, detail in rows:
+    for fid, key, sha, n, title, role, detail, doc_id, owner, kind in rows:
         if role == "derived" and (detail or {}).get("derived") != "unlocked":
             continue
+        title = named(title, doc_id, owner, kind)
         files += 1
         try:
             data = storage.get(key)
@@ -65,6 +67,15 @@ def check(session, backups: bool | None = None) -> dict:
     if problems:
         _notify(session, problems)
     return result
+
+
+def named(title: str, doc_id: str, owner: str, kind: str | None) -> str:
+    """How a finding names its document. An app's document (ERP link) only by its kind of owner, id and reference kind –
+    the administrators get the report but may not read the document (owner's decision of 2026-12-14, „Passt“); the id
+    is enough to bring the file back from a backup."""
+    if owner == "docs":
+        return title
+    return f"{owner.upper()} document {doc_id}" + (f" ({kind})" if kind else "")
 
 
 def _check_backups() -> list[str]:

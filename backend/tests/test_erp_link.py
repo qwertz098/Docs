@@ -672,3 +672,28 @@ def test_without_sign_in_docs_never_asks_the_erp_for_a_person(client, erp, monke
         create_app(database_url(tmp_path), jobs=False)
     lines = [r.getMessage() for r in caplog.records if "never asks the ERP" in r.getMessage()]
     assert len(lines) == 1 and "DOCS_AUTH=none" in lines[0]
+
+
+def test_integrity_report_names_erp_documents_only_by_id_and_kind(client, erp, monkeypatch):
+    """3: a missing or changed file of an ERP document: "ERP document <id> (purchase_doc)", never its title."""
+    from app import db, integrity, models as m, notify, storage
+    d = app_upload(client, "x.txt", b"Vertrauliche Bestellung", ref="PD-I", title="Geheime Bestellung Firma X").json()
+    login(client, "me")
+    own = client.post(f"{API}/documents/upload-base64", json={"filename": "o.txt", "content_base64": b64(b"Eigene Notiz"),
+                                                              "content_type": "text/plain", "title": "Eigene Notiz"}).json()
+    sent = []
+    monkeypatch.setattr(notify, "send", lambda session, users, note, only=None: sent.append(note("en")) or [])
+    with db.SessionLocal() as s:
+        for doc_id in (d["id"], own["id"]):
+            f = next(f for f in s.get(m.Document, doc_id).files if f.role == "main")
+            storage._path(f.storage_key).write_bytes(b"changed behind Docs' back")
+        v2 = app_upload(client, "y.txt", b"Noch eine vertrauliche Bestellung", ref="PD-J", title="Geheim zwei").json()
+        storage.remove(next(f for f in s.get(m.Document, v2["id"]).files if f.role == "main").storage_key)  # missing
+        res = integrity.check(s, backups=False)
+        s.commit()
+    text = " ".join(res["problems"])
+    assert f"changed: ERP document {d['id']} (purchase_doc)" in text and f"missing: ERP document {v2['id']} (purchase_doc)" in text
+    assert "Geheim" not in text and "PD-I" not in text and "PD-J" not in text
+    assert "Eigene Notiz" in text  # Docs' own documents keep their title
+    assert sent and "Geheime Bestellung" not in " ".join(sent[0].lines)
+    assert "Geheime Bestellung" not in client.get(f"{API}/integrity").text
