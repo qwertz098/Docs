@@ -22,7 +22,38 @@ def make_engine(url: str):
             cur.execute("PRAGMA foreign_keys=ON")
             cur.execute("PRAGMA busy_timeout=10000")
             cur.close()
+        _close_cursors_on_checkin(engine)
     return engine
+
+
+def _close_cursors_on_checkin(engine) -> None:
+    """SQLite: no connection goes back to the pool with a statement still running on it.
+
+    A query whose rows were not all read (a streamed Core result, `yield_per`, `fetchone` of several rows) keeps its
+    statement active while its cursor lives, and with it the WAL read snapshot of the moment it started. The pool's reset
+    on return does not end that: Python's sqlite3 sends no ROLLBACK outside an explicit transaction and, since Python
+    3.11, no longer resets the statements on rollback. A cursor kept alive past its session (by an exception's traceback
+    in a reference cycle, which may wait for a full garbage collection, or by anything else) thus leaves one pooled
+    connection reading the database as it was: every n-th request (n = pool size) misses rows written since, and a
+    sign-in made a moment ago answers 401. So every cursor the engine opens is remembered with its connection and closed
+    when the connection is checked in; a result read after its session ended fails loudly instead of reading old rows."""
+    import weakref
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _remember(conn, cursor, *_):
+        cursors = conn.info.get("cursors")
+        if cursors is None:
+            cursors = conn.info["cursors"] = weakref.WeakSet()
+        cursors.add(cursor)
+
+    @event.listens_for(engine, "checkin")
+    def _close(dbapi_connection, record):
+        cursors = record.info.pop("cursors", None)
+        for cur in list(cursors or ()):
+            try:
+                cur.close()
+            except Exception:  # noqa: BLE001  a cursor of a connection that is gone: nothing left to end
+                pass
 
 
 engine = None

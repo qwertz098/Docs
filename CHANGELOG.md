@@ -598,6 +598,9 @@ search) were worked through before the release; in short:
   `start.bat` for Windows without Docker.
 - Page pictures are rendered one at a time: PDFium is not thread-safe, and two at once (the stack fetching ahead, a
   document's pages loading side by side) crashed the server process when no sandbox is set up.
+- SQLite: a database connection goes back to the pool without a query still open on it. A result not read to the end
+  and kept alive past its request held the connection on the database as it was then (the pool's rollback does not end
+  it), so every fifth request missed newer rows – a fresh sign-in answered 401 – until a restart.
 - Schema versions: an own migration table (`schema_migration`) with the baseline of 0.1.0; later changes come as
   numbered steps (step 2: contracts and accounts exported and dropped); a database newer than the program is refused.
   New tables, nullable columns and indexes on existing tables are added at every start.
