@@ -46,8 +46,8 @@ export function MoreFilters({ params, update, tags }: { params: URLSearchParams;
     <details className="facet more-filters" open={moreChips(params, update).length > 0}>
       <summary>{t('mfTitle')}</summary>
       <div className="col" style={{ gap: 8 }}>
-        <div className="row mf-row">{input('from', t('mfDateFrom'))}{input('to', t('mfDateTo'))}</div>
-        <div className="row mf-row">{input('added_from', t('mfAddedFrom'))}{input('added_to', t('mfAddedTo'))}</div>
+        <div className="row mf-row mf-dates">{input('from', t('mfDateFrom'))}{input('to', t('mfDateTo'))}</div>
+        <div className="row mf-row mf-dates">{input('added_from', t('mfAddedFrom'))}{input('added_to', t('mfAddedTo'))}</div>
         <div className="row mf-row">
           {input('amin', t('mfAmountMin'), 'number', { inputMode: 'decimal', step: 'any' })}
           {input('amax', t('mfAmountMax'), 'number', { inputMode: 'decimal', step: 'any' })}
