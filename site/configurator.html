@@ -266,7 +266,11 @@ const T = {
       noAuthNotLocal: 'Ohne Anmeldung sollte Docs nur auf diesem Rechner laufen (DOCS_BIND=127.0.0.1, ohne Reverse Proxy).',
       ok: 'Keine Probleme gefunden.',
       localBuild: 'Image-Quelle local: der erste Start baut das Image aus dem Repository (git clone nötig, dauert einige Minuten).',
-      heavy: 'Die Modelle werden beim ersten Start geladen ({p}); bis dahin antwortet die KI nicht.'
+      heavy: 'Die Modelle werden beim ersten Start geladen ({p}); bis dahin antwortet die KI nicht.',
+      todoPrivate: 'OpenTodo darf Webhooks in private Netze senden (nötig für die Rückmeldung an Docs): jedes OpenTodo-Konto kann dann Adressen im Heimnetz erreichen. Nur Personen, denen du traust, ein Konto geben – oder abschalten.',
+      todoHttp: 'OpenTodos eigener Port ist auf {b} offen: nur http, ohne Verschlüsselung, Passkeys gehen nicht.',
+      todoUnreachable: 'OpenTodo ist so nur auf diesem Rechner erreichbar: die Caddy-Seite für OpenTodo einschalten, NPM nehmen oder DOCS_TODO_BIND auf die LAN-Adresse setzen.',
+      todoNoCode: 'Ohne Einrichtungscode wird Eigentümer von OpenTodo, wer es zuerst öffnet.'
     },
     c: {
       clone: 'Das Repository holen (der erste Start baut daraus das Image):',
@@ -287,6 +291,7 @@ const T = {
       signIn: 'Anmelden als „{l}“ mit dem Passwort aus der .env (DOCS_ADMIN_PASSWORD); danach in Docs ändern und die Zeile aus der .env löschen.',
       authelia: 'Von außen: {u} – Authelia fragt Passwort und richtet den zweiten Faktor ein (Hilfe › „Von außen erreichbar“).',
       agent: 'Agent: in Docs unter Einstellungen › Administration › KI › Agent installieren und anmelden.',
+      todo: 'OpenTodo: {u} öffnen und das erste Konto (Eigentümer) anlegen – mit dem Einrichtungscode aus dem Log; dann in OpenTodo einen API-Token erzeugen und in Docs unter Einstellungen › OpenTodo eintragen. Weitere OpenTodo-Einstellungen optional in opentodo.env neben compose.yaml.',
       update: 'Später aktualisieren: git pull (oder TAG erhöhen), dann docker compose up -d.'
     }
   },
@@ -347,7 +352,11 @@ const T = {
       noAuthNotLocal: 'Without sign-in Docs should run on this machine only (DOCS_BIND=127.0.0.1, no reverse proxy).',
       ok: 'No problems found.',
       localBuild: 'Image source local: the first start builds the image from the repository (git clone needed, takes a few minutes).',
-      heavy: 'The models are downloaded on the first start ({p}); the AI does not answer until then.'
+      heavy: 'The models are downloaded on the first start ({p}); the AI does not answer until then.',
+      todoPrivate: 'OpenTodo may send webhooks into private networks (needed to report back to Docs): every OpenTodo account can then reach addresses in the home network. Give accounts only to people you trust – or switch it off.',
+      todoHttp: 'OpenTodo\'s own port is open on {b}: plain http, unencrypted, no passkeys.',
+      todoUnreachable: 'OpenTodo can be reached on this machine only: switch on its Caddy site, use NPM or set DOCS_TODO_BIND to the LAN address.',
+      todoNoCode: 'Without the setup code whoever opens OpenTodo first becomes its owner.'
     },
     c: {
       clone: 'Get the repository (the first start builds the image from it):',
@@ -368,6 +377,7 @@ const T = {
       signIn: 'Sign in as “{l}” with the password from the .env (DOCS_ADMIN_PASSWORD); change it in Docs afterwards and remove the line from the .env.',
       authelia: 'From outside: {u} – Authelia asks for the password and sets up the second factor (Help › “Reachable from outside”).',
       agent: 'Agent: install and sign in under Settings › Administration › AI › Agent in Docs.',
+      todo: 'OpenTodo: open {u} and create the first account (owner) – with the setup code from the log; then make an API token in OpenTodo and enter it in Docs under Settings › OpenTodo. More OpenTodo settings optionally in opentodo.env next to compose.yaml.',
       update: 'Update later: git pull (or raise TAG), then docker compose up -d.'
     }
   }
@@ -567,6 +577,12 @@ function warnings() {
   }
   if (on('mx')) w('info', 'mx', { d: eff('DOCS_INBOX_DOMAIN') || '…' });
   if (on('npm')) w('warn', 'npm');
+  if (on('opentodo')) {
+    if (eff('DOCS_TODO_WEBHOOKS_PRIVATE') === 'true') w('info', 'todoPrivate');
+    if (!LOOP(eff('DOCS_TODO_BIND'))) w('info', 'todoHttp', { b: eff('DOCS_TODO_BIND') });
+    if (!(on('caddy') && eff('DOCS_TODO_SITE') === 'on') && !on('npm') && LOOP(eff('DOCS_TODO_BIND'))) w('warn', 'todoUnreachable');
+    if (eff('DOCS_TODO_SETUP_CODE') === 'off') w('warn', 'todoNoCode');
+  }
   for (const o of O.options) {  // a name or address that still points at the example domain
     if ((o.type === 'host' || o.type === 'url') && visible(o)) {
       const v = eff(o.key);
@@ -610,6 +626,7 @@ function commands() {
   if ((on('caddy') && eff('DOCS_PUBLIC_SITE') === 'on') || on('npm')) pub.push(eff('DOCS_APP_HOST'));
   if (on('authelia')) pub.push(eff('DOCS_AUTH_HOST'));
   if (on('caddy') && on('intake') && eff('DOCS_INTAKE_SITE') === 'on') pub.push(eff('DOCS_INTAKE_HOST'));
+  if (on('caddy') && on('opentodo') && eff('DOCS_TODO_SITE') === 'on') pub.push(eff('DOCS_TODO_HOST'));
   if (pub.length) out.push({ text: fmt(C.dnsPublic, { h: [...new Set(pub)].join(', ') }) });
   if (on('mx')) out.push({ text: fmt(C.mx, { d: eff('DOCS_INBOX_DOMAIN') || '…' }) });
   if (on('npm')) out.push({ text: C.npm });
@@ -622,6 +639,7 @@ function commands() {
   out.push({ text: fmt(C.open, { u: url }) + ' ' + (auth === 'none' ? C.noSignIn : fmt(C.signIn, { l: eff('DOCS_ADMIN_LOGIN') || 'admin' })) });
   if (on('authelia')) out.push({ text: fmt(C.authelia, { u: 'https://' + eff('DOCS_APP_HOST') }) });
   if (on('agent') || eff('DOCS_LLM_PROTOCOL') === 'agent') out.push({ text: C.agent });
+  if (on('opentodo')) out.push({ text: fmt(C.todo, { u: eff('DOCS_OPENTODO_PUBLIC_URL') || ('http://' + eff('DOCS_TODO_BIND') + ':' + eff('DOCS_TODO_PORT')) }), code: eff('DOCS_TODO_SETUP_CODE') === 'off' ? null : 'docker compose logs opentodo' });
   out.push({ text: C.update });
   return out;
 }
@@ -822,7 +840,17 @@ function renderOut() {
     ol.append(li);
   }
 }
-function refresh() { syncInputs(); renderOut(); }
+const followed = {};  // key -> the value it was filled with by "follow"
+function follow() {
+  for (const o of O.options) {
+    if (!o.follow) continue;
+    const want = cond(o.follow.when) ? o.follow.value.replace(/\{(\w+)\}/g, (m, k) => eff(k)) : '';
+    const v = raw(o.key); const last = followed[o.key];
+    if (want && (v === '' || v === last || v === want)) { setVal(o.key, want); followed[o.key] = want; }
+    else if (!want && last !== undefined && v === last) { setVal(o.key, o.default); delete followed[o.key]; }
+  }
+}
+function refresh() { follow(); syncInputs(); renderOut(); }
 
 // ---- Actions -------------------------------------------------------------------------------------------------------
 function toggleProfile(id, onNow) {
@@ -837,7 +865,7 @@ function toggleProfile(id, onNow) {
   }
   S.preset = null; fillSecrets(); refresh(); save();
 }
-function reset() { S.v = {}; S.p = new Set(); S.extra = ''; S.manualDb = false; S.preset = null; }
+function reset() { S.v = {}; S.p = new Set(); S.extra = ''; S.manualDb = false; S.preset = null; for (const k in followed) delete followed[k]; }
 function loadPairs(pairs) {  // returns [known, extra]
   let known = 0; const extra = []; let url = null;
   for (const [k, v] of pairs) {
