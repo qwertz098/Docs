@@ -1,0 +1,65 @@
+<!-- title: Docs installieren | description: Docs mit Docker Compose, als Desktop-App oder unter Windows ohne Docker installieren. -->
+<div class="in">
+  <section class="hero">
+    <h1>Installieren</h1>
+    <p class="lead">Drei Wege: Docker Compose auf einem Rechner, Server oder NAS; die Desktop-App; oder unter Windows ohne
+      Docker mit <code>start.bat</code>. Alle Einstellungen erklärt und zum Herunterladen stellt dir der
+      <a href="{{root}}konfigurator.html">Konfigurator</a> zusammen – auch als <a href="{{root}}configurator.html" download>einzelne Datei</a>, die ohne Netz im Browser läuft.</p>
+  </section>
+
+  <section class="block">
+    <h2>Docker Compose</h2>
+    <p>Eine <code>compose.yaml</code> für jeden Aufbau; die <code>.env</code> wählt die Dienste (<code>COMPOSE_PROFILES</code>)
+      und wie Docs erreichbar ist. Für eine Person, nur auf diesem Rechner:</p>
+    <pre>git clone {{repo}}.git &amp;&amp; cd Docs
+cp examples/single.env .env
+mkdir -p consume backups &amp;&amp; sudo chown -R 10001 consume backups
+docker compose up -d          # baut das Image beim ersten Start</pre>
+    <p>Dann <code>http://127.0.0.1:8090</code> öffnen – SQLite, ohne Anmeldung. Der Container läuft als Benutzer 10001; die
+      Ordner für Scanner und Sicherung müssen für ihn beschreibbar sein.</p>
+    <p>Fertige Aufbauten liegen in <code>examples/</code> (im Konfigurator als Schnellwahl):</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Aufbau</th><th>Anmeldung</th><th>Offen zum Internet</th><th>Profile</th></tr></thead>
+      <tbody>
+        <tr><td>Allein auf diesem Rechner (<code>single.env</code>)</td><td>keine, eine Person</td><td>nichts</td><td>–</td></tr>
+        <tr><td>Familie im Heimnetz (<code>team-lan.env</code>)</td><td>Anmeldekarte, https über Caddy</td><td>nichts (unterwegs: VPN)</td><td><code>postgres, ocr-ai, caddy</code></td></tr>
+        <tr><td>Team im LAN (<code>team-full.env</code>)</td><td>wie oben; dazu lokale KI, Sandbox mit Virenscan, PDF-Renderer, Mail-Empfänger, Eingangs-Port</td><td>443 Eingang, 25 Mail</td><td><code>postgres, ai, ocr-ai, sandbox, clamav, render, mx, intake, caddy</code></td></tr>
+        <tr><td>Team mit Internet (<code>exposed-caddy.env</code>)</td><td>zu Hause Anmeldekarte, draußen Authelia mit zweitem Faktor</td><td>443 App und Portal</td><td><code>postgres, ocr-ai, sandbox, clamav, caddy, authelia</code></td></tr>
+        <tr><td>Team mit Internet, NPM (<code>exposed-npm.env</code>)</td><td>Authelia mit zweitem Faktor hinter Nginx Proxy Manager</td><td>443 App und Portal</td><td><code>postgres, ocr-ai, sandbox, clamav, npm, authelia</code></td></tr>
+      </tbody>
+    </table></div>
+    <p>Statt selbst zu bauen gehen die fertigen Images: <code>REGISTRY=ghcr.io/qwertz098</code> und <code>TAG={{version}}</code>
+      in der <code>.env</code>. Das Profil <code>agent</code> lässt sich zu jedem Aufbau dazunehmen (Agent mit eigenem Abo,
+      eigener Container).</p>
+  </section>
+
+  <section class="block">
+    <h2>Desktop-App</h2>
+    <p>Für Windows, Linux und macOS (<a href="{{repo}}/releases" rel="noopener">Releases</a>). Zwei Arten, beim ersten Start gewählt:</p>
+    <ul class="plain">
+      <li><strong>Mit einem Docs-Server verbinden:</strong> in Docs unter Einstellungen › Allgemein › Desktop-App bestätigen.
+        Die App bekommt ein widerrufbares Geräte-Token und kann in den eigenen Bereich hochladen – überwachter Ordner,
+        „Senden an › Docs“, Scanner.</li>
+      <li><strong>Nur dieser Rechner:</strong> die App startet ihr eigenes Docs auf 127.0.0.1, Daten im Benutzerordner,
+        ohne Docker. Später umziehen auf einen Server: Sicherungssatz und Wiederherstellen.</li>
+    </ul>
+    <p class="muted">Die Installer sind noch nicht signiert: Windows SmartScreen fragt einmal („Weitere Informationen ›
+      Trotzdem ausführen“); unter macOS beim ersten Mal mit Rechtsklick › Öffnen. Linux: .deb und .rpm für Ubuntu 26.04 oder
+      neuer (glibc 2.43, WebKitGTK 2.52).</p>
+  </section>
+
+  <section class="block">
+    <h2>Windows ohne Docker</h2>
+    <p>Im geholten Repository <code>start.bat</code> doppelklicken: holt die neueste Version, legt <code>backend\.venv</code> an,
+      baut die Web-App und startet Docs unter <code>http://127.0.0.1:8090/</code>, Daten in <code>data\</code>; Einstellungen in
+      einer optionalen <code>start.env</code>.</p>
+  </section>
+
+  <section class="block">
+    <h2>Mehr</h2>
+    <p>Alle Einstellungen: <a href="{{repo}}/blob/main/.env.example" rel="noopener">.env.example</a> und die
+      <a href="{{repo}}#configuration" rel="noopener">Konfigurationstabelle im README</a>. Aktualisieren: <code>git pull</code>
+      (oder <code>TAG</code> erhöhen), dann <code>docker compose up -d</code>; Docs macht vor jedem Datenbank-Update einen
+      Sicherungssatz.</p>
+  </section>
+</div>

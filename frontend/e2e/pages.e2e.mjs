@@ -1,0 +1,238 @@
+// Pages without changing the original, possible duplicates and separator sheets in the browser (owner 2026-12-13:
+// „und alles Offene dann auch noch umsetzen.“), at desktop size and on a phone by touch (Pixel 7, and 390 px):
+// - an upside-down scan: Tesseract's orientation detection proposes the turn; "Turn" on the Stack (desktop and phone)
+//   turns the page picture, Undo in the message turns it back; the original file stays byte for byte;
+// - a three-page document: "Pages" turns one page, ✂ marks a split, "Split into 2" makes two new documents linked to
+//   their source; the dialog fits 390 px without sideways scrolling;
+// - two scans of the same letter: "Looks like …" on the phone's Stack (one line, the screen stays fixed), "Not a
+//   duplicate" in the sheet; the list filter "Possible duplicates"; two ticked documents merged from the list's bar;
+// - Settings › Filing has the separator sheet (a PDF), Settings › Sources the switch "Split at separator sheets".
+// Needs Docs with Tesseract and its OSD data (DOCS_OCR=tesseract), same setup as share.e2e.mjs otherwise.
+//   Run: NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs     (DOCS_URL, LOGIN, PASSWORD; SHOTS: a folder)
+import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const { chromium, devices, request } = createRequire(import.meta.url)('playwright')
+const DOCS = process.env.DOCS_URL ?? 'http://localhost:8855'
+const LOGIN = process.env.LOGIN ?? 'anna', PASSWORD = process.env.PASSWORD ?? 'anna-secret-pw'
+const SHOTS = process.env.SHOTS
+const run = Date.now().toString(36)
+const step = s => console.log(`- ${s}`)
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }) }
+const sha = b => crypto.createHash('sha256').update(b).digest('hex')
+
+/** A PDF with a text layer, one page per entry of `pages` (each a list of lines). */
+function pdf(pages) {
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', null, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+  const kids = []
+  for (const lines of pages) {
+    const content = 'BT /F1 12 Tf 72 760 Td 16 TL ' + lines.map(l => `(${l}) Tj T*`).join(' ') + ' ET'
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${objs.length + 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`)
+    kids.push(`${objs.length} 0 R`)
+    objs.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
+  }
+  objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>`
+  let out = '%PDF-1.4\n'
+  const offs = objs.map((o, i) => { const at = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return at })
+  const xref = out.length
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(out, 'latin1')
+}
+
+const api = await request.newContext({ baseURL: DOCS, extraHTTPHeaders: { 'Accept-Language': 'en' } })
+assert.equal((await api.post('/api/v1/auth/login', { data: { login: LOGIN, password: PASSWORD } })).status(), 200)
+await api.post('/api/v1/account/language', { data: { lang: 'en' } })
+const doc = async id => (await api.get(`/api/v1/documents/${id}`)).json()
+const inbox = async () => (await (await api.get('/api/v1/documents?status=inbox&limit=500')).json()).items
+async function upload(name, buffer, mimeType) {
+  const r = await api.post('/api/v1/documents/upload', { multipart: { files: { name, mimeType, buffer } }, timeout: 180_000 })  // OCR and OSD of a scan
+  assert.equal(r.status(), 200, await r.text())
+  const out = await r.json()
+  assert.equal(out.added.length, 1, JSON.stringify(out))
+  return out.added[0]
+}
+const original = async d => (await api.get(`/api/v1/files/${d.files.find(f => f.role === 'main').id}`)).body()
+
+const browser = await chromium.launch()
+async function signedIn(device) {
+  const ctx = await browser.newContext({ ...device, locale: 'en-US' })
+  const page = await ctx.newPage()
+  page.on('pageerror', e => { throw e })
+  await page.goto(`${DOCS}/`)
+  await page.fill('input[autocomplete=username]', LOGIN)
+  await page.fill('input[autocomplete=current-password]', PASSWORD)
+  await (device.hasTouch ? page.locator('button.primary').tap() : page.locator('button.primary').click())
+  await page.waitForSelector('nav[aria-label="Main menu"]', { state: 'attached' })
+  return { ctx, page }
+}
+const noSideways = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
+const fixedScreen = page => page.evaluate(() => { const se = document.scrollingElement; return se.scrollHeight <= innerHeight + 0.5 && se.scrollWidth <= innerWidth + 0.5 })
+const DESKTOP = { viewport: { width: 1280, height: 860 }, hasTouch: false }
+const PIXEL7 = { ...devices['Pixel 7'], hasTouch: true }
+const PHONE390 = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true }
+
+// --- test documents --------------------------------------------------------------------------------------------------
+for (const d of await inbox()) await api.post(`/api/v1/documents/${d.id}/file`)  // a known stack: only this run's documents
+const desk = await signedIn(DESKTOP)
+// an upside-down scan, drawn by the browser: a letter's lines turned by 180° as a JPEG picture
+const jpeg = Buffer.from(await desk.page.evaluate(async run => {
+  const c = document.createElement('canvas'); c.width = 1240; c.height = 1754
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
+  g.translate(c.width, c.height); g.rotate(Math.PI); g.fillStyle = '#000'; g.font = '34px serif'
+  const lines = ['Stadtwerke Musterstadt GmbH', 'Postfach 12 34, 12345 Musterstadt', 'Jahresabrechnung Strom 2026', 'Sehr geehrte Damen und Herren,',
+    'mit diesem Schreiben erhalten Sie Ihre Abrechnung', 'für den Zeitraum vom 1. Januar bis 31. Dezember.', 'Ihr Verbrauch betrug 3.412 Kilowattstunden.',
+    'Der Gesamtbetrag beträgt 1.234,56 Euro.', 'Ihre Abschläge betragen 1.200,00 Euro.', 'Der Rest wird am 15. Februar abgebucht.', `Mit freundlichen Grüßen ${run}`]
+  lines.concat(lines).forEach((l, i) => g.fillText(l, 110, 150 + i * 62))
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9))
+  return [...new Uint8Array(await blob.arrayBuffer())]
+}, run))
+const turned = await upload(`Upside down ${run}.jpg`, jpeg, 'image/jpeg')
+assert.equal(turned.rotation_proposed?.['1']?.angle, 180, `the orientation detection proposes 180°: ${JSON.stringify(turned.rotation_proposed)} (Tesseract with OSD data?)`)
+step('upside-down scan: the orientation detection proposes 180° (Tesseract OSD)')
+const LETTER = ['Hausverwaltung Meier GmbH, Lindenstrasse 12, 12345 Musterstadt', 'Nebenkostenabrechnung fuer das Jahr 2026, Wohnung 3 links',
+  'Sehr geehrte Frau Schmidt, anbei erhalten Sie die Abrechnung der Betriebskosten fuer den Zeitraum vom 01.01. bis 31.12.2026.',
+  'Die Kosten fuer Heizung, Wasser, Muellabfuhr, Strassenreinigung und Hausmeister verteilen sich nach Wohnflaeche und Personen.',
+  'Ihr Anteil betraegt 1.876,40 EUR, Ihre Vorauszahlungen betrugen 1.800,00 EUR, es ergibt sich eine Nachzahlung von 76,40 EUR.',
+  'Bitte ueberweisen Sie den Betrag bis zum 31.01.2027 auf das bekannte Konto. Bei Fragen erreichen Sie uns montags bis freitags.',
+  `Mit freundlichen Gruessen, Ihre Hausverwaltung Meier (${run})`]
+const dupA = await upload(`Statement ${run} first scan.pdf`, pdf([LETTER]), 'application/pdf')
+const dupB = await upload(`Statement ${run} second scan.pdf`, pdf([LETTER.map((l, i) => (i === 3 ? l.replace('Hausmeister', 'Hausmeisler') : l))]), 'application/pdf')
+assert.ok((await doc(dupB.id)).duplicates?.some(x => x.id === dupA.id), 'the second scan looks like the first')
+const three = await upload(`Three pages ${run}.pdf`, pdf([['Letter one, page one', `run ${run}`], ['Letter one, page two'], ['Letter two, a single page']]), 'application/pdf')
+step('two scans of one letter look alike; a three-page document')
+
+// --- desktop: the proposal on the Stack -------------------------------------------------------------------------------
+const before = sha(await original(turned))
+await desk.page.goto(`${DOCS}/`)
+const hint = desk.page.locator('.stack-card .hint-row')
+await hint.waitFor()
+assert.match(await hint.textContent(), /Page 1 seems turned/)
+await shot(desk.page, 'stack-desktop-rotation-proposed')
+await hint.getByRole('button', { name: 'Turn' }).click()
+const upright = () => { const i = document.querySelector('.stack-card .stack-page img.page'); return !!i && i.complete && i.naturalWidth > 0 && i.currentSrc.includes('r=180') }
+await desk.page.waitForFunction(upright)
+assert.deepEqual((await doc(turned.id)).rotation, { 1: 180 })
+await shot(desk.page, 'stack-desktop-rotation-taken')
+await desk.page.locator('.toast button', { hasText: 'Undo' }).first().click()
+await desk.page.waitForFunction(() => !!document.querySelector('.stack-card .hint-row'))
+assert.deepEqual((await doc(turned.id)).rotation, {})
+assert.equal(sha(await original(await doc(turned.id))), before, 'the original stays byte for byte')
+step('desktop Stack: "Turn" turns the page picture, Undo turns it back and the proposal is there again; original unchanged')
+
+// --- phone (Pixel 7, touch): the proposal and "looks like" as one line each, the screen stays fixed ----------------------
+const phone = await signedIn(PIXEL7)
+await phone.page.goto(`${DOCS}/`)
+const line = phone.page.locator('.stack-card .hint-row.compact')
+await line.waitFor()
+assert.ok(await fixedScreen(phone.page), 'the Stack stays a fixed screen with the hint line')
+for (const b of await line.locator('button').all()) { const r = await b.boundingBox(); assert.ok(r.height >= 36 - 0.5, `hint button ${Math.round(r.height)} px high`) }
+await shot(phone.page, 'stack-pixel7-rotation-proposed')
+await line.getByRole('button', { name: 'Turn' }).tap()
+await phone.page.waitForFunction(() => !document.querySelector('.stack-card .hint-row'))
+await phone.page.waitForFunction(upright)
+assert.deepEqual((await doc(turned.id)).rotation, { 1: 180 })
+await shot(phone.page, 'stack-pixel7-rotation-taken')
+await phone.page.locator('.act-later').tap()  // to the next document: the first scan of the statement
+await phone.page.waitForFunction(t => document.querySelector('.stack-card h2')?.textContent?.includes(t), `Statement ${run} first`)
+const note = phone.page.locator('.stack-card .stack-note')
+await note.waitFor()
+assert.match(await note.textContent(), /Looks like/)
+assert.ok(await fixedScreen(phone.page), 'the Stack stays a fixed screen with "looks like"')
+await shot(phone.page, 'stack-pixel7-looks-like')
+await note.tap()
+const sheet = phone.page.locator('dialog.sheet-dlg')
+await sheet.waitFor()
+await shot(phone.page, 'stack-pixel7-looks-like-sheet')
+await sheet.getByRole('button', { name: 'Not a duplicate' }).tap()
+await phone.page.waitForFunction(() => !document.querySelector('dialog.sheet-dlg .dup-item'))
+assert.deepEqual((await doc(dupA.id)).duplicates, [])
+await sheet.getByRole('button', { name: 'Close' }).tap()
+await phone.page.waitForFunction(() => !document.querySelector('.stack-card .stack-note'))
+step('Pixel 7 Stack by touch: one hint line, fixed screen; "Turn" and "Not a duplicate" in the sheet work')
+await api.post(`/api/v1/documents/${dupA.id}/not-duplicate`, { data: { other_id: dupB.id, undo: true } })
+
+// --- document page: Pages dialog (desktop), turn, split ------------------------------------------------------------
+const dp = desk.page
+await dp.goto(`${DOCS}/documents/${three.id}`)
+await dp.getByRole('button', { name: /Pages/ }).click()
+const dlg = dp.locator('dialog.pages-dlg')
+await dlg.waitFor()
+assert.equal(await dlg.locator('.page-tile').count(), 3)
+await dlg.getByRole('button', { name: 'Turn page 2 to the right' }).click()
+await dp.waitForFunction(() => { const i = document.querySelectorAll('dialog.pages-dlg .page-tile')[1]?.querySelector('img'); return !!i && i.complete && i.currentSrc.includes('r=90') })
+await dlg.getByRole('button', { name: 'Split after page 2' }).click()
+assert.match(await dlg.locator('.pages-actions').textContent(), /2 new documents: pages 1–2 \| 3/)
+await shot(dp, 'document-desktop-pages-dialog')
+await dlg.getByRole('button', { name: /Split into 2/ }).click()
+await dp.locator('.toast', { hasText: '2 new documents made' }).waitFor()
+await dlg.getByRole('button', { name: 'Close' }).click()
+const links = (await (await api.get(`/api/v1/documents/${three.id}/links`)).json()).items
+assert.deepEqual(links.map(x => x.kind), ['split_into', 'split_into'])
+await dp.locator('.card', { hasText: 'Split into' }).waitFor()
+await shot(dp, 'document-desktop-split-links')
+const part = await doc(links[0].id)
+assert.equal(part.files.find(f => f.role === 'main').derived?.how, 'split')
+step('document page: Pages turns page 2, ✂ after page 2, "Split into 2" made two documents linked to their source')
+
+// --- phone 390 px: the Pages dialog fits ------------------------------------------------------------------------------
+const small = await signedIn(PHONE390)
+await small.page.goto(`${DOCS}/documents/${part.id}`)
+await small.page.getByRole('button', { name: /Pages/ }).tap()
+await small.page.locator('dialog.pages-dlg .page-tile').first().waitFor()
+assert.ok(await noSideways(small.page), 'no sideways scrolling at 390 px')
+const dlgBox = await small.page.locator('dialog.pages-dlg').boundingBox()
+assert.ok(dlgBox.x >= 0 && dlgBox.x + dlgBox.width <= 390 + 0.5, `dialog inside 390 px: ${JSON.stringify(dlgBox)}`)
+for (const b of await small.page.locator('dialog.pages-dlg .page-bar button').all()) { const r = await b.boundingBox(); assert.ok(r.width >= 44 - 0.5 && r.height >= 40 - 0.5) }
+await shot(small.page, 'document-390-pages-dialog')
+await small.page.locator('dialog.pages-dlg').getByRole('button', { name: 'Close' }).tap()
+step('390 px: the Pages dialog fits, turn buttons at least 44 × 40 px')
+
+// --- list: possible duplicates, merge -----------------------------------------------------------------------------------
+await dp.goto(`${DOCS}/documents?dups=1`)
+await dp.locator('.tile', { hasText: `Statement ${run} first scan` }).waitFor()
+assert.equal(await dp.locator('.tile').count(), 2)
+await shot(dp, 'documents-desktop-possible-duplicates')
+await dp.goto(`${DOCS}/documents?all=1`)
+for (const t of [`Statement ${run} second scan`, `Statement ${run} first scan`]) {
+  await dp.locator('.tile-wrap', { hasText: t }).locator('.tile-check input').click()
+}
+await dp.locator('.batch-bar').getByRole('button', { name: /Merge/ }).click()
+const mg = dp.locator('dialog.merge-dlg')
+await mg.waitFor()
+await mg.locator('input.field').fill(`Merged ${run}`)
+await shot(dp, 'documents-desktop-merge-dialog')
+await mg.getByRole('button', { name: 'Merge 2' }).click()
+await dp.waitForURL(/\/documents\/[0-9a-f-]{36}$/)
+const merged = await doc(dp.url().split('/').pop())
+assert.equal(merged.title, `Merged ${run}`)
+assert.equal(merged.files.find(f => f.role === 'main').derived?.how, 'merge')
+await dp.locator('.card', { hasText: 'Merged from' }).waitFor()
+await shot(dp, 'document-desktop-merged')
+step('list: "Possible duplicates" shows both scans; two ticked documents merged from the bar into a new document')
+
+// --- settings: separator sheet and the source switch ---------------------------------------------------------------------
+await dp.goto(`${DOCS}/settings/filing`)
+await dp.getByRole('tab', { name: /Paper/ }).click()
+const sep = dp.locator('.card', { hasText: 'Separator sheet for batch scans' })
+await sep.waitFor()
+const href = await sep.locator('a.btn').getAttribute('href')
+const sheetPdf = await api.get(href)
+assert.equal(sheetPdf.status(), 200)
+assert.ok((await sheetPdf.body()).subarray(0, 4).toString() === '%PDF')
+await sep.scrollIntoViewIfNeeded()
+await shot(dp, 'settings-desktop-separator-sheet')
+await dp.goto(`${DOCS}/settings/sources`)
+await dp.getByRole('button', { name: 'New folder source' }).click()
+const sw = dp.getByLabel('Split at separator sheets')
+assert.equal(await sw.isChecked(), false, 'off for a new source')
+await sw.check()
+await dp.locator('.card', { hasText: 'batch scan stays as their source' }).locator('a', { hasText: 'Print separator sheet' }).waitFor()
+await sw.scrollIntoViewIfNeeded()
+await shot(dp, 'settings-desktop-source-separator')
+step(`Settings › Filing: the separator sheet (${href}) is a PDF; Settings › Sources: "Split at separator sheets", off by default`)
+
+await browser.close()
+console.log('pages e2e: ok')

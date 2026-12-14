@@ -1,0 +1,9 @@
+**/node_modules
+**/.venv
+**/__pycache__
+**/dist
+data
+backups
+.git
+**/target
+desktop/src-tauri/server

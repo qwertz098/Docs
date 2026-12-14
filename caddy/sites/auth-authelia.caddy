@@ -1,0 +1,5 @@
+# Authelia's sign-in portal: https://DOCS_AUTH_HOST (a host under DOCS_AUTH_DOMAIN, like the app).
+{$DOCS_AUTH_HOST:auth.docs.example.com} {
+	import public
+	reverse_proxy authelia:9091
+}

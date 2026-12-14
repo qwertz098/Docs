@@ -1,0 +1,40 @@
+flowchart LR
+  %% How a request becomes a person in Docs (backend/app/auth.py, caddy/, npm/, authelia/).
+  home["🏠 Browser in the<br/>home network"]
+  net["🌍 Browser on<br/>the internet"]
+  desk["🖥️ Desktop app<br/>server mode"]
+  solo["🖥️ Desktop app<br/>only this computer"]
+  tool["🤖 AI tool / agent<br/>(MCP)"]
+
+  lan["Caddy LAN site :8443<br/>removes Remote-* and the secret"]
+  pub["Caddy / NPM public site :443<br/>removes Remote-* and the secret"]
+  auth["Authelia<br/>password + second factor"]
+
+  card["<b>Login card</b><br/>DOCS_AUTH=local<br/>password (scrypt), session cookie"]
+  proxy["<b>Sign-in service</b><br/>DOCS_AUTH_PROXY=authelia · external<br/>Remote-User + X-Docs-Proxy-Secret,<br/>only from Caddy .2 / NPM .3"]
+  device["<b>Device token</b><br/>/api/v1/device/* only<br/>uploads into the own space"]
+  local["<b>Per-install token</b><br/>DOCS_AUTH=none + DOCS_REQUIRE_TOKEN=1<br/>DOCS_SERVICE_TOKEN from the keychain"]
+  bearer["<b>Bearer token</b><br/>the person's token, or a short-lived<br/>agent token (proposals only)"]
+  none["<b>No sign-in</b><br/>DOCS_AUTH=none<br/>one person, 127.0.0.1"]
+
+  docs(("Docs<br/>one person,<br/>their rights"))
+
+  home --> lan --> card --> docs
+  net --> pub --> auth
+  auth -->|"yes: Remote-* + secret"| proxy --> docs
+  pub -->|"device paths pass Authelia"| device
+  desk --> lan
+  desk -.-> pub
+  lan --> device --> docs
+  solo -->|"127.0.0.1:8765"| local --> docs
+  tool --> bearer --> docs
+  none --> docs
+
+  classDef who fill:#FDF3E1,stroke:#B26A00,color:#1B2330
+  classDef edge fill:#EDE7F6,stroke:#5E35B1,color:#1B2330
+  classDef way fill:#E3F2FD,stroke:#1F6FD1,color:#1B2330
+  classDef core fill:#E8F5E9,stroke:#2E7D32,color:#1B2330
+  class home,net,desk,solo,tool who
+  class lan,pub,auth edge
+  class card,proxy,device,local,bearer,none way
+  class docs core

@@ -1,0 +1,1 @@
+export{i as PDFDocument,l as StandardFonts}from"./es-DFofs9Tf.js";
