@@ -349,6 +349,10 @@ there (or with the profile), dashed ones are opt-in; the labels name the Compose
 same picture is in the app under Help › "Reachable from outside"; sources: [`docs/architecture.mmd`](docs/architecture.mmd),
 [`docs/signin-paths.mmd`](docs/signin-paths.mmd), [`docs/desktop-modes.mmd`](docs/desktop-modes.mmd).
 
+![Docs from the outside in: ports, proxies, containers and networks](docs/architecture.png)
+
+<details><summary>Mermaid source (also in <code>docs/architecture.mmd</code>)</summary>
+
 ```mermaid
 flowchart TB
   %% Docs from the outside in, drawn from compose.yaml, caddy/, npm/ and backend/app/main.py.
@@ -473,6 +477,8 @@ flowchart TB
   class aiapi,msgraph,store,imap,push cloud
 ```
 
+</details>
+
 - **One app container** (`docs`): FastAPI with the web app, the REST API (`/api/v1`, Swagger at `/docs`), MCP at
   `/mcp` and the desktop app's device routes. Every feature is a command in one registry; UI, REST and MCP only call
   commands (Kristian 2026-12-12: „Alles immer über api und mcp.“) – the exceptions are listed below.
@@ -577,6 +583,10 @@ commands and these, that every command is an MCP tool, and that this table names
 
 ## Sign-in
 
+![The ways to sign in to Docs](docs/signin-paths.png)
+
+<details><summary>Mermaid source (also in <code>docs/signin-paths.mmd</code>)</summary>
+
 ```mermaid
 flowchart LR
   %% How a request becomes a person in Docs (backend/app/auth.py, caddy/, npm/, authelia/).
@@ -619,6 +629,8 @@ flowchart LR
   class card,proxy,device,local,bearer,none way
   class docs core
 ```
+
+</details>
 
 - `DOCS_AUTH=none` – one person, no password, this machine only.
 - `DOCS_AUTH=local` – accounts with password (at least 10 characters, scrypt) on Docs' login card, over https. The
@@ -1182,6 +1194,10 @@ if the first page turns out to be in another installed language, Docs reads it a
 
 ## Desktop app
 
+![The two modes of the desktop app](docs/desktop-modes.png)
+
+<details><summary>Mermaid source (also in <code>docs/desktop-modes.mmd</code>)</summary>
+
 ```mermaid
 flowchart LR
   %% The desktop app (desktop/, Tauri 2): two modes, chosen at the first start; one profile per person.
@@ -1212,6 +1228,8 @@ flowchart LR
   class confirm,tok,srv s
   class bundled,port,data,mcpl l
 ```
+
+</details>
 
 `desktop/` holds the desktop app for Windows, Linux and macOS (Tauri 2): Docs in its own window plus what a browser
 cannot do – a watched folder per profile (sub-folders become tags; sent files move to *Gesendet*, refused ones to

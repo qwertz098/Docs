@@ -14,7 +14,7 @@ flowchart LR
   proxy["<b>Sign-in service</b><br/>DOCS_AUTH_PROXY=authelia · external<br/>Remote-User + X-Docs-Proxy-Secret,<br/>only from Caddy .2 / NPM .3"]
   device["<b>Device token</b><br/>/api/v1/device/* only<br/>uploads into the own space"]
   local["<b>Per-install token</b><br/>DOCS_AUTH=none + DOCS_REQUIRE_TOKEN=1<br/>DOCS_SERVICE_TOKEN from the keychain"]
-  bearer["<b>Bearer token</b><br/>the person's token, or a short-lived<br/>agent token (proposals only)"]
+  bearer["<b>Bearer token</b><br/>the person's token, or a short-lived<br/>agent token (as an agent)"]
   none["<b>No sign-in</b><br/>DOCS_AUTH=none<br/>one person, 127.0.0.1"]
 
   docs(("Docs<br/>one person,<br/>their rights"))
