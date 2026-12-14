@@ -3,14 +3,15 @@
 #   examples/single.env          one person on this machine: SQLite, no sign-in, nothing else
 #   examples/team-lan.env        several people in the home network: sign-in, PostgreSQL, AI reader, Caddy (https)
 #   examples/team-full.env       + language model, semantic search, sandbox with virus scan, PDF renderer, mail
-#                                receiver, intake
+#                                receiver, intake, OpenTodo
 #   examples/exposed-caddy.env   the whole app on the internet: Caddy + Authelia in front (password + second factor)
 #   examples/exposed-npm.env     the same behind Nginx Proxy Manager
 # Add the profile "agent" to any of them for the agent (subscription) in its own container (Administration › AI).
 # Published ports: the app on DOCS_BIND (127.0.0.1 unless set), Caddy's home-network port only on DOCS_LAN_BIND (the
 # machine's LAN address), Caddy/NPM 80 and 443 on DOCS_PROXY_BIND, the intake port on 127.0.0.1 unless DOCS_INTAKE_BIND
-# says otherwise, port 25 with the mail receiver. Docker publishes past the host firewall (ufw rules do not apply), so
-# the bind address is the real limit. Every other service is reachable inside the stack only.
+# says otherwise, OpenTodo's port on 127.0.0.1 unless DOCS_TODO_BIND says otherwise, port 25 with the mail receiver.
+# Docker publishes past the host firewall (ufw rules do not apply), so the bind address is the real limit. Every
+# other service is reachable inside the stack only.
 name: docs
 
 x-hardened: &hardened
@@ -33,6 +34,17 @@ services:
       DOCS_EMBED_URL: ${DOCS_EMBED_URL:-}
       # Profile "render": http://gotenberg:3000 (web pages and Office files as PDF); empty: no renderer
       DOCS_RENDER_URL: ${DOCS_RENDER_URL:-}
+      # Profile "opentodo": the OpenTodo of this stack. DOCS_OPENTODO_URL=http://opentodo:8080 (its API, network todo;
+      # every person then enters only their token), DOCS_OPENTODO_PUBLIC_URL the address people open (links; also
+      # OpenTodo's OPENTODO_BASE_URL), DOCS_OPENTODO_HOOK_URL where OpenTodo's webhook reaches Docs. Empty: each person
+      # enters the address of their own OpenTodo.
+      DOCS_OPENTODO_URL: ${DOCS_OPENTODO_URL:-}
+      DOCS_OPENTODO_PUBLIC_URL: ${DOCS_OPENTODO_PUBLIC_URL:-}
+      DOCS_OPENTODO_HOOK_URL: ${DOCS_OPENTODO_HOOK_URL:-http://docs:8080}
+      # OpenTodo's volume, read-only: backup sets take a copy of it (DOCS_BACKUP_OPENTODO: empty = when there is
+      # one, 0 = never, 1 = always)
+      DOCS_OPENTODO_DATA_DIR: /opentodo
+      DOCS_BACKUP_OPENTODO: ${DOCS_BACKUP_OPENTODO:-}
       DOCS_BACKUP_DIR: /backups
       # Who may hand over client addresses and, with DOCS_AUTH_PROXY, the signed-in person: by default exactly the
       # two proxies of this stack (Caddy .2 and NPM .3 have fixed addresses in the network "proxy"). Set
@@ -68,12 +80,14 @@ services:
       - agent-socket:/run/docs-agent
       # More Tesseract languages: loaded by tessdata-fetch (DOCS_OCR_LANGS) or in Administration
       - tessdata:/tessdata
+      # OpenTodo's data (profile "opentodo"), read-only, for the backup sets; an empty volume without the profile
+      - opentodo-data:/opentodo:ro
     <<: *hardened
     # Uploads and text recognition use /tmp. It lives in memory, so it has a size, and the container has limits.
     tmpfs: ["/tmp:size=${DOCS_TMP_SIZE:-1g}"]
     mem_limit: ${DOCS_MEM_LIMIT:-4g}
     pids_limit: ${DOCS_PIDS_LIMIT:-512}
-    networks: [default, proxy, ai, sandbox, render, db]
+    networks: [default, proxy, ai, sandbox, render, db, todo]
     depends_on:
       db: { condition: service_healthy, required: false }
       authelia-init: { condition: service_completed_successfully, required: false }
@@ -235,6 +249,80 @@ services:
     mem_limit: ${DOCS_INTAKE_MEM_LIMIT:-768m}
     pids_limit: ${DOCS_INTAKE_PIDS_LIMIT:-64}
 
+  # OpenTodo (profile "opentodo", optional; open-todo.app, AGPL-3.0): the official image, unchanged, as a container
+  # of its own – Docs talks to it only over its HTTP API (Settings › OpenTodo: each person enters only their token).
+  # People open it at DOCS_OPENTODO_PUBLIC_URL (its own origin: a subdomain through Caddy, DOCS_TODO_SITE=on, or its
+  # own port in the LAN, DOCS_TODO_BIND); it has its own accounts, so no sign-in service is put in front (its apps
+  # talk to its API directly). Networks: "todo" (internal, only Docs and OpenTodo: Docs reaches http://opentodo:8080,
+  # the webhook back reaches http://docs:8080) and "proxy" (Caddy/NPM; its way out for web push and maps). Its data
+  # is in the volume opentodo-data; Docs reads it read-only for the backup sets. It runs as uid 10001 (like Docs),
+  # because OpenTodo keeps attachments and its push key readable only for its own user and Docs must read them for
+  # the backup; opentodo-init hands the volume to that user. "stable" follows OpenTodo's newest stable release.
+  #   First start: the owner account is created by the first person who opens it, with the one-time setup code from
+  #   `docker compose logs opentodo` (DOCS_TODO_SETUP_CODE=required, the default). More OpenTodo settings (mail,
+  #   single sign-on, push, MCP …): OPENTODO_* lines in opentodo.env next to this file (optional).
+  opentodo-init:
+    image: ${REGISTRY:-local}/docs-api:${TAG:-latest}
+    profiles: ["opentodo"]
+    restart: "no"
+    user: "0:0"
+    command:
+      - python
+      - -c
+      - |
+        import os
+        n = 0
+        for top, dirs, files in os.walk("/data"):
+            for p in [top] + [os.path.join(top, x) for x in dirs + files]:
+                st = os.lstat(p)
+                if (st.st_uid, st.st_gid) != (10001, 10001):
+                    os.lchown(p, 10001, 10001)
+                    n += 1
+        print("opentodo-data: handed", n, "entries to uid 10001")
+    volumes: [opentodo-data:/data]
+    <<: *hardened
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    healthcheck: { disable: true }
+    network_mode: none
+
+  opentodo:
+    image: ghcr.io/opentodoapp/opentodo:stable
+    profiles: ["opentodo"]
+    restart: unless-stopped
+    user: "10001:10001"
+    env_file:
+      - path: opentodo.env
+        required: false
+    environment:
+      # The exact address people open (its own origin, no path); empty: taken from each request (LAN port only)
+      OPENTODO_BASE_URL: ${DOCS_OPENTODO_PUBLIC_URL:-}
+      # The first account needs the one-time code from the log: nobody else can claim the server first
+      OPENTODO_SETUP_CODE: ${DOCS_TODO_SETUP_CODE:-required}
+      # Webhooks into private networks: needed for the webhook to Docs (http://docs:8080, network todo). OpenTodo
+      # cannot limit this to one address: it allows every private target for every account (also calendar
+      # subscriptions and issue connections). Preset on the first start only; afterwards its owner's Settings win.
+      # false: Docs fetches the states when a document opens instead.
+      OPENTODO_WEBHOOKS_ALLOW_PRIVATE: ${DOCS_TODO_WEBHOOKS_PRIVATE:-true}
+      # Client addresses only from the two proxies of this stack (Caddy .2, NPM .3)
+      OPENTODO_TRUSTED_PROXIES: ${DOCS_PROXY_NET:-172.30.249}.2 ${DOCS_PROXY_NET:-172.30.249}.3
+    ports:
+      - "${DOCS_TODO_BIND:-127.0.0.1}:${DOCS_TODO_PORT:-8092}:8080"
+    volumes: [opentodo-data:/data]
+    <<: *hardened
+    # As OpenTodo's own Kubernetes chart: read-only root, /tmp in memory, no capabilities, no privilege escalation
+    tmpfs: ["/tmp:size=${DOCS_TODO_TMP_SIZE:-64m}"]
+    mem_limit: ${DOCS_TODO_MEM_LIMIT:-512m}
+    pids_limit: ${DOCS_TODO_PIDS_LIMIT:-256}
+    networks: [todo, proxy]
+    healthcheck:
+      test: ["CMD", "/opentodo", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      opentodo-init: { condition: service_completed_successfully }
+
   # Own mail receiver for tag1+tag2+person@DOCS_INBOX_DOMAIN (profile "mx", optional): port 25 open to the internet
   # and an MX record needed. Takes mail only for that domain, never relays, accepts only senders listed in Settings ›
   # Sources – checked by the From address only, without SPF/DKIM. Without it: a catch-all mailbox at your mail
@@ -270,6 +358,8 @@ services:
   #   DOCS_PUBLIC_SITE   on: the app at https://DOCS_APP_HOST on the internet, only behind the sign-in service
   #                      DOCS_FORWARD_AUTH (password + second factor); off (default)
   #   DOCS_INTAKE_SITE   on: the intake port at https://DOCS_INTAKE_HOST; off (default)
+  #   DOCS_TODO_SITE     on: OpenTodo (profile opentodo) at https://DOCS_TODO_HOST, without the sign-in service (its
+  #                      own accounts; its apps talk to its API directly); off (default)
   #   DOCS_FORWARD_AUTH  off (default: the public site refuses every request) | authelia (profile "authelia", in this
   #                      stack) | authentik (Werkbank: its outpost at DOCS_AUTHENTIK_URL, Docs with DOCS_AUTH_PROXY=external)
   # Both app sites can run side by side: one account and password, inside with the login card, from the internet
@@ -288,11 +378,13 @@ services:
       DOCS_LAN_SITE: ${DOCS_LAN_SITE:-on}
       DOCS_PUBLIC_SITE: ${DOCS_PUBLIC_SITE:-off}
       DOCS_INTAKE_SITE: ${DOCS_INTAKE_SITE:-off}
+      DOCS_TODO_SITE: ${DOCS_TODO_SITE:-off}
       DOCS_FORWARD_AUTH: ${DOCS_FORWARD_AUTH:-off}
       DOCS_LAN_HOST: ${DOCS_LAN_HOST:-docs.home.arpa}
       DOCS_APP_HOST: ${DOCS_APP_HOST:-docs.example.com}
       DOCS_AUTH_HOST: ${DOCS_AUTH_HOST:-auth.docs.example.com}
       DOCS_INTAKE_HOST: ${DOCS_INTAKE_HOST:-in.docs.example.com}
+      DOCS_TODO_HOST: ${DOCS_TODO_HOST:-todo.example.com}
       DOCS_AUTHENTIK_URL: ${DOCS_AUTHENTIK_URL:-http://authentik-server:9000}
       DOCS_PROXY_SECRET: ${DOCS_PROXY_SECRET:-}
     volumes:
@@ -308,7 +400,8 @@ services:
   # Nginx Proxy Manager (profile "npm"): set up in the browser on port 81 (127.0.0.1 only). Its first sign-in is the
   # publicly known admin@example.com / changeme – change e-mail and password at the first sign-in, before anything
   # else. Proxy hosts: the app → docs:8080 with the Authelia snippets from npm/ (mounted at /snippets), the sign-in
-  # portal → authelia:9091, the intake address → intake:8091. The Authelia snippet also sends DOCS_PROXY_SECRET, from
+  # portal → authelia:9091, the intake address → intake:8091, OpenTodo's address → opentodo:8080 (no Authelia,
+  # npm/todo-advanced.conf). The Authelia snippet also sends DOCS_PROXY_SECRET, from
   # /docs-proxy/secret.conf that authelia-init writes. NPM needs root and writes its configuration inside the
   # image, so it keeps Docker's default capabilities and a writable root; no-new-privileges still applies.
   npm:
@@ -530,6 +623,10 @@ networks:
     internal: true
   # The agent container's way to the internet (its provider, npm); Docs is not in it.
   agent: {}
+  # Docs ↔ OpenTodo (profile opentodo): internal, nothing else in it. OpenTodo reaches the proxies and the internet
+  # (web push, maps) through "proxy".
+  todo:
+    internal: true
 
 volumes:
   # Unix socket between Docs and the intake port / mail receiver: in memory, only for the docs user (uid 10001).
@@ -556,3 +653,5 @@ volumes:
   proxy-secret:
   models:
   clamavdb:
+  # OpenTodo's data (profile opentodo): opentodo.db, attachments, push key; Docs mounts it read-only for the backup
+  opentodo-data:

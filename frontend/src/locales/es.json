@@ -1680,6 +1680,7 @@
   "otDoneTag": "Hecha en OpenTodo: la etiqueta «pendiente» pasa a «hecho»",
   "otDocsUrl": "Dirección de Docs (enlaces a documentos, webhook)",
   "otDocsUrlFixed": "Fijada por el administrador (DOCS_PUBLIC_URL).",
+  "otAddressFixed": "El OpenTodo de esta instalación, fijado por el administrador: introduzca solo su token de API.",
   "otConnect": "Conectar",
   "otCheck": "Comprobar conexión",
   "otCheckOk": "Conectado como {0} · OpenTodo {1}",

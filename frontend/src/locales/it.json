@@ -1680,6 +1680,7 @@
   "otDoneTag": "Fatta in OpenTodo: il tag «da fare» diventa «fatto»",
   "otDocsUrl": "Indirizzo di Docs (link ai documenti, webhook)",
   "otDocsUrlFixed": "Impostato dall’amministratore (DOCS_PUBLIC_URL).",
+  "otAddressFixed": "L’OpenTodo di questa installazione, impostato dall’amministratore: inserisci solo il tuo token API.",
   "otConnect": "Collega",
   "otCheck": "Verifica connessione",
   "otCheckOk": "Connesso come {0} · OpenTodo {1}",

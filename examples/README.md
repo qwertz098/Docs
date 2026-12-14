@@ -9,7 +9,7 @@ and in the README's [configuration table](../README.md#configuration); the profi
 |---|---|---|---|---|
 | [`single.env`](single.env) | none – one person | http://127.0.0.1:8090 | nothing | – |
 | [`team-lan.env`](team-lan.env) | login card | https://docs.home.arpa:8443 (Caddy, LAN address only) | nothing | postgres, ocr-ai, caddy |
-| [`team-full.env`](team-full.env) | login card | as team-lan; + sandbox, virus scan, PDF renderer, local AI, mail receiver, intake port | 443 intake, 25 mail | postgres, ai, ocr-ai, sandbox, clamav, render, mx, intake, caddy |
+| [`team-full.env`](team-full.env) | login card | as team-lan; + sandbox, virus scan, PDF renderer, local AI, mail receiver, intake port, OpenTodo (https://todo.example.com) | 443 intake and OpenTodo, 25 mail | postgres, ai, ocr-ai, sandbox, clamav, render, mx, intake, caddy, opentodo |
 | [`exposed-caddy.env`](exposed-caddy.env) | login card at home, Authelia with second factor outside | home: as team-lan; outside: https://docs.example.com | 443 app (Authelia), portal | postgres, ocr-ai, sandbox, clamav, caddy, authelia |
 | [`exposed-npm.env`](exposed-npm.env) | Authelia with second factor | https://docs.example.com (Nginx Proxy Manager) | 443 app (Authelia), portal | postgres, ocr-ai, sandbox, clamav, npm, authelia |
 
@@ -47,6 +47,12 @@ docker compose up -d
   JavaScript off, nothing loaded from outside) turns an HTML file – a fetched receipt, a mail attachment, an upload –
   into a PDF that Docs keeps next to the unchanged page, marked as made by Docs; without it a web page waits in the
   quarantine. Office files get such a PDF for their pages; their text is still read by Docs itself.
+- **OpenTodo** – profile `opentodo` (in `team-full.env`; add it to any other): the official OpenTodo image
+  (AGPL-3.0, unchanged, its own container) next to Docs. Docs reaches it at `DOCS_OPENTODO_URL=http://opentodo:8080`
+  in an internal network, people at `DOCS_OPENTODO_PUBLIC_URL` – its own subdomain through Caddy (`DOCS_TODO_SITE=on`,
+  `DOCS_TODO_HOST`) or NPM, or its own port in the LAN (`DOCS_TODO_BIND`, `DOCS_TODO_PORT`). Each person enters only
+  their API token in Settings › OpenTodo. The first person to open it becomes its owner, with the setup code from
+  `docker compose logs opentodo`. Backup sets take its data along (`DOCS_BACKUP_OPENTODO=0` switches that off).
 - **Agent (subscription)** – Claude Code, Codex or OpenCode with your own login: add `agent` to `COMPOSE_PROFILES`.
   It runs in its own container without Docs' data, database or `.env` and reaches Docs only through a Unix socket
   (fixed commands) and the MCP tools with a short-lived token; install and sign in under Administration › AI.

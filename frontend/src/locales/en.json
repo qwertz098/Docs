@@ -1680,6 +1680,7 @@
   "otDoneTag": "Done in OpenTodo: tag “to do” becomes “done”",
   "otDocsUrl": "Address of Docs (links to documents, webhook)",
   "otDocsUrlFixed": "Set by the administrator (DOCS_PUBLIC_URL).",
+  "otAddressFixed": "The OpenTodo of this installation, set by the administrator: enter only your API token.",
   "otConnect": "Connect",
   "otCheck": "Check connection",
   "otCheckOk": "Connected as {0} · OpenTodo {1}",

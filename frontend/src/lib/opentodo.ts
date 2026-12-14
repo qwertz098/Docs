@@ -6,7 +6,7 @@ import { http } from './http'
 export type TodoKind = 'task' | 'note'
 export type TodoState = 'open' | 'done' | 'deleted'
 export type TodoConnection = {
-  connected: boolean; base_url?: string | null; account?: string | null; server_version?: string | null; encrypted?: boolean
+  connected: boolean; base_url?: string | null; base_url_fixed?: boolean; account?: string | null; server_version?: string | null; encrypted?: boolean
   default_project_id?: string | null; default_project_name?: string | null; docs_url?: string | null; docs_url_fixed?: boolean
   hook: 'auto' | 'manual' | 'off'; hook_url?: string | null; hook_note?: string | null; hook_seen_at?: string | null
   done_tag?: boolean; checked_at?: string | null; last_error?: string | null

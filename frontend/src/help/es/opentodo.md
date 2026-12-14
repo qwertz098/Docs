@@ -26,3 +26,7 @@ Si usa [OpenTodo](https://open-todo.app/) (un gestor de tareas que aloja usted m
 - Hecha o eliminada vuelve por **webhook**. Docs lo configura en OpenTodo cuando puede; OpenTodo solo envía a la red doméstica si su propietario lo permite (*Permitir destinos de red privada*). Si no, los ajustes muestran la dirección para introducir en OpenTodo y aceptan su secreto. Sin webhook, el estado se consulta al abrir un documento.
 - Con una cuenta de OpenTodo **cifrada de extremo a extremo**, crear y el estado funcionan, pero Docs no puede leer los títulos ni buscar: pegue el enlace de la tarea.
 - Los agentes (MCP) actúan con sus derechos: pueden crear y vincular, pero solo usted conecta o desconecta.
+
+## Para administradores: OpenTodo junto a Docs
+
+Con el perfil de Compose `opentodo`, la imagen oficial de OpenTodo funciona en su propio contenedor junto a Docs (README › OpenTodo › In the Compose file). Defina `DOCS_OPENTODO_URL=http://opentodo:8080` y `DOCS_OPENTODO_PUBLIC_URL` (la dirección que abren las personas, a través de Caddy con `DOCS_TODO_SITE=on` o su propio puerto en la red doméstica): la dirección en Ajustes › OpenTodo queda fija, cada persona introduce solo su token y el webhook de vuelta a Docs se configura solo. La primera cuenta necesita el código de configuración de `docker compose logs opentodo`. Las copias de seguridad incluyen los datos de OpenTodo; restáurelos con `opentodo restore` con OpenTodo detenido (`opentodo/README.txt` en la copia).

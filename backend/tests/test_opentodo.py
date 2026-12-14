@@ -207,6 +207,88 @@ def test_address_rules(client, monkeypatch):
     assert opentodo.parse_ref("abc_2", BASE) == (None, "abc_2") and opentodo.parse_ref("a b", BASE) is None
 
 
+# --- the OpenTodo of this stack (Compose profile opentodo) ----------------------------------------------------------------
+
+INTERNAL = "http://opentodo:8080"
+PUBLIC = "https://todo.example.com"
+
+
+@pytest.fixture()
+def stack(monkeypatch, fake):
+    """DOCS_OPENTODO_URL / _PUBLIC_URL / _HOOK_URL as compose.yaml sets them."""
+    monkeypatch.setenv("DOCS_OPENTODO_URL", INTERNAL + "/")
+    monkeypatch.setenv("DOCS_OPENTODO_PUBLIC_URL", PUBLIC)
+    monkeypatch.setenv("DOCS_OPENTODO_HOOK_URL", "http://docs:8080/")
+    return fake
+
+
+def test_stack_connection_is_prefilled_and_split(client, stack):
+    from app import db
+    from app.todos import TodoConnection
+    c = client.get(f"{API}/todo/connection").json()
+    assert c["connected"] is False and c["base_url_fixed"] is True and c["base_url"] == PUBLIC  # shown, not to be typed
+    # only the token: any address sent along is ignored, the API is called at the internal address
+    c = client.post(f"{API}/todo/connection", json={"base_url": "https://elsewhere.example.test", "token": TOKEN}).json()
+    assert c["connected"] and c["base_url_fixed"] and c["base_url"] == PUBLIC
+    assert {x[3]["host"] for x in stack.calls} == {"opentodo:8080"}
+    with db.SessionLocal() as s:
+        assert s.query(TodoConnection).one().base_url == INTERNAL
+    # the webhook goes to Docs inside the stack, made automatically without DOCS_PUBLIC_URL or a typed address of Docs
+    assert c["hook"] == "auto" and c["hook_url"].startswith("http://docs:8080/api/v1/opentodo/hook/")
+    assert next(iter(stack.webhooks.values()))["url"] == c["hook_url"]
+    # links people click use the public address; the document link in the task still uses Docs' own address
+    d = invoice(client)
+    x = client.post(f"{API}/documents/{d['id']}/todos", json={"kind": "task"}).json()
+    assert x["url"] == f"{PUBLIC}/?task={x['remote_id']}"
+    assert {x[3]["host"] for x in stack.calls} == {"opentodo:8080"}
+    # a pasted link with the public address (or the internal one) is this server's
+    other = upload(client, "Brief.txt", "Brief der Hausverwaltung Musterweg 3")
+    for ref in (f"{PUBLIC}/?task={x['remote_id']}", f"{INTERNAL}/?task={x['remote_id']}"):
+        r = client.post(f"{API}/documents/{other['id']}/todos/link", json={"id": other["id"], "ref": ref})
+        assert r.status_code == 200 and r.json()["url"] == f"{PUBLIC}/?task={x['remote_id']}", r.text
+    hits = client.get(f"{API}/todo/search", params={"q": "Stadtwerke"}).json()["items"]
+    assert hits and all(h["url"].startswith(PUBLIC + "/?task=") for h in hits)
+    assert client.post(f"{API}/documents/{other['id']}/todos/link",
+                       json={"id": other["id"], "ref": f"https://evil.example.test/?task={x['remote_id']}"}).json()["code"] == "todo_bad_ref"
+    # the webhook from OpenTodo reaches Docs at the internal address (host "docs") and is taken
+    hook = next(iter(stack.webhooks.values()))
+    body = json.dumps({"version": 1, "id": "d-stack", "event": "task.completed",
+                       "data": {"task": {**stack.tasks[x["remote_id"]], "completed_at": 1760000000000}}}).encode()
+    r = client.post(c["hook_url"].removeprefix("http://docs:8080"), content=body, headers={**sign(hook["secret"], body), "Host": "docs:8080"})
+    assert r.status_code == 200 and r.json()["links"] >= 1, r.text
+
+
+def test_stack_without_public_url_and_older_connection(client, stack, monkeypatch):
+    monkeypatch.delenv("DOCS_OPENTODO_PUBLIC_URL")
+    monkeypatch.delenv("DOCS_OPENTODO_URL")
+    connect(client)  # a person's own OpenTodo, connected before the administrator added the stack's
+    monkeypatch.setenv("DOCS_OPENTODO_URL", INTERNAL)
+    c = client.get(f"{API}/todo/connection").json()
+    assert c["base_url_fixed"] and c["base_url"] == BASE  # it keeps working where it is
+    assert c["hook_url"].startswith("https://docs.example.test/")  # not the stack's internal Docs address
+    # moving to the stack's OpenTodo needs the token again: a token is never sent to another server
+    assert client.post(f"{API}/todo/connection", json={}).json()["code"] == "todo_token_missing"
+    c = client.post(f"{API}/todo/connection", json={"token": TOKEN}).json()
+    assert c["base_url"] == INTERNAL  # without DOCS_OPENTODO_PUBLIC_URL the links use the internal address
+
+
+def test_stack_address_passes_the_check(monkeypatch):
+    from app import net, opentodo
+    from app.config import settings
+    answers = {"opentodo": ["172.18.0.5"], "todo.host": ["127.0.0.1"]}
+    monkeypatch.setattr(net, "_resolve", lambda h: [ipaddress.ip_address(x) for x in answers.get(h, [])])
+    monkeypatch.setattr(settings, "auth", "local")
+    monkeypatch.delenv("DOCS_OPENTODO_URL", raising=False)
+    opentodo.check_address(opentodo.clean_base(INTERNAL))  # a Compose service: a private address, plain http
+    with pytest.raises(opentodo.TodoError):
+        opentodo.check_address("http://todo.host:8080")  # this computer with several people …
+    monkeypatch.setenv("DOCS_OPENTODO_URL", "http://todo.host:8080")
+    opentodo.check_address("http://todo.host:8080")  # … unless it is the administrator's DOCS_OPENTODO_URL
+    monkeypatch.setenv("DOCS_OPENTODO_HOOK_URL", "ftp://docs")
+    with pytest.raises(opentodo.TodoError):
+        opentodo.hook_base()
+
+
 # --- tasks and notes from documents ------------------------------------------------------------------------------------
 
 def test_draft_create_note_and_list(client, fake):
