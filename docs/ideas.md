@@ -21,6 +21,9 @@ stehen in `decisions.md`.
 | Persönliche Einwurf-Ordner `/consume/personal/<login>/` | gebaut | Unterordner werden Schlagworte; `DOCS_CONSUME_DISPLAY` zeigt den Netzwerkpfad |
 | Mail-Eingangsadresse `eingang@`, Weiterleiten mit `@name` und `#schlagwort` | gebaut | nur von bestätigten eigenen Adressen; geheime persönliche Adresse gegen gefälschte Absender |
 | Outlook-Mail über Microsoft Graph (Kategorien als Schlagworte) | gebaut | je Person, wie IMAP-Postfächer |
+| PDF hinter dem Link holen: Mails, die nur einen Link zur Rechnung enthalten (statt Anhang) | offen | Idee (2026-12-14): Abruf nur über https, mit Schutz vor Adressen im eigenen Netz, Größen- und Zeitgrenze; erst nach Klick oder automatisch nur für freigegebene Absender; gleiche Abrufregeln wie beim Kassenbon-QR |
+| E-Rechnungen über Peppol empfangen (Zugangsanbieter per API) | Werkbank | Idee (2026-12-14): Eigentümer des Eingangs wäre MiniERP (Prüfung, Buchung), Docs archiviert; werkbank-einvoice liest XRechnung/ZUGFeRD. In Deutschland bleibt Mail üblich, Peppol ist nicht Pflicht |
+| Rechnungen per Shop-API oder Portal-Abruf mit gespeicherten Zugangsdaten | verworfen | (2026-12-14) echte Rechnungs-APIs haben fast nur Cloud-Dienste und Amazon Business; Portal-Abruf ist Scraping, fehleranfällig, Zugangsdaten bzw. Dokumente lägen bei Dritten |
 | Teilen am Telefon: Android als Teilen-Ziel | gebaut | ohne Verlust: Warteschlange auf dem Telefon (ohne Netz, ohne Anmeldung, nur unter dem eigenen Konto), alle Dateiarten, Text/Link als Notiz, kurzer Dialog (Titel, Schlagworte, Bereich); Firefox kann kein Teilen-Ziel sein |
 | Einwurf-App als Teilen-Ziel (Android) | gebaut | Warteschlange der Einwurf-App; ohne Service Worker nimmt der Einwurf-Port es selbst an |
 | Teilen am iPhone über einen Kurzbefehl an den Einwurf-Link | gebaut (Anleitung) | Schritt für Schritt in der Hilfe zum Selbstbauen; ohne Netz keine Warteschlange |
