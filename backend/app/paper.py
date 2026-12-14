@@ -257,10 +257,9 @@ def label_of_codes(session, doc: m.Document, codes: list[str]) -> tuple[m.AsnRan
 QR_SCALE = 3.0  # 216 dpi: a label's QR code (8 mm, 21 modules) has more than 3 pixels per module
 
 
-def take_asn_from_qr(session, doc: m.Document, data: bytes, content_type: str) -> str | None:
-    """The QR code of an ASN label on the first page (surer than the label's text): sets the ASN when the document has
-    none and the number is free. A different ASN on the document, or a number another document has, is never
-    overwritten: the number becomes a suggestion to check (`asn`). None: no label found (the page text is tried then)."""
+def first_page_codes(data: bytes, content_type: str) -> list[str] | None:
+    """The QR codes of the first page (ASN label, the TSE code of a receipt); None when the file has no pages or no QR
+    reader is there."""
     from . import pages, sandbox
     if content_type not in pages.PAGED:
         return None
@@ -268,8 +267,22 @@ def take_asn_from_qr(session, doc: m.Document, data: bytes, content_type: str) -
         found = sandbox.codes(data, content_type, 1, scale=QR_SCALE)
     except (ImportError, ValueError):
         return None
+    return list((found.get("pages") or [[]])[0]) if found.get("pages") else []
+
+
+def take_asn_from_qr(session, doc: m.Document, data: bytes, content_type: str) -> str | None:
+    """The QR code of an ASN label on the first page (surer than the label's text): sets the ASN when the document has
+    none and the number is free. A different ASN on the document, or a number another document has, is never
+    overwritten: the number becomes a suggestion to check (`asn`). None: no label found (the page text is tried then)."""
+    return take_asn_from_codes(session, doc, first_page_codes(data, content_type))
+
+
+def take_asn_from_codes(session, doc: m.Document, found: list[str] | None) -> str | None:
+    """take_asn_from_qr with the first page's QR codes read already (first_page_codes; None: none read)."""
+    if found is None:
+        return None
     cfg = settings_of(session)
-    found_label = label_of_codes(session, doc, (found.get("pages") or [[]])[0] if found.get("pages") else [])
+    found_label = label_of_codes(session, doc, found)
     if found_label is None:
         return None
     r, raw = found_label

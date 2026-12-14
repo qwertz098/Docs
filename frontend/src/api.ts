@@ -175,6 +175,14 @@ export type BankRow = { date?: string | null; value_date?: string | null; amount
 export type BankFile = { document_id: string; kind: 'statement' | 'payment'; format: string; account_iban?: string | null; holder?: string | null; currency?: string | null
   period_from?: string | null; period_to?: string | null; execution_date?: string | null; total?: number | null; total_others?: Record<string, number>; count: number
   closing_balance?: number | null; closing_date?: string | null; rows: BankRow[]; truncated: boolean }
+/** The TSE code of a German receipt (KassenSichV), read locally by the server (field `_receipt`, receipt.read_qr).
+ *  `amounts`: gross per VAT category (normal 19 %, reduced 7 %, average_24_1_3 10.7 %, average_24_1_2 5.5 %, zero). */
+export type ReceiptData = { kind?: string | null; process_type?: string | null; date?: string; time?: string; amounts?: Record<string, number>
+  total?: number; currency?: string; payments?: { type: 'cash' | 'non_cash' | 'other'; name: string; amount: number; currency: string }[]
+  client_serial?: string | null; tse_serial?: string; transaction?: string | null; signature_counter?: string | null; warnings: string[] }
+/** What a QR code holds: a link (an https one can be fetched on request), a receipt's TSE code, or other text. */
+export type QrCode = { text: string; kind: 'url' | 'receipt' | 'text'; url?: string | null; host?: string | null; fetchable: boolean
+  problem?: 'https_only' | 'bad_url' | 'private_address' | null; receipt?: ReceiptData | null }
 /** An e-invoice kept as a document (XRechnung XML, or a PDF with the invoice XML attached), read by werkbank-einvoice. */
 export type EInvoiceParty = { name?: string | null; vat_id?: string | null; tax_number?: string | null; street?: string | null; zip?: string | null; city?: string | null
   country?: string | null; email?: string | null; iban?: string | null; bic?: string | null }
@@ -339,6 +347,11 @@ export const api = {
   bankFile: (id: string, limit = 500) => http.get<BankFile>(`/documents/${id}/bank-file`, { limit }),
   einvoice: (id: string) => http.get<EInvoice>(`/documents/${id}/einvoice`),
   mail: (id: string) => http.get<MailView>(`/documents/${id}/mail`),
+  /** What a QR code holds (its text from the device, or a picture the server reads); nothing is fetched. */
+  readQr: (b: { text: string } | { filename: string; content_base64: string; content_type?: string }) => http.post<{ codes: QrCode[]; pages?: number | null }>('/receipts/read-qr', b),
+  /** Fetch a digital receipt from its https link – only on the person's click (a request to the outside). A web page
+   *  waits in the quarantine like every HTML file (answer 202 with `quarantined`). */
+  fetchReceipt: (url: string, space_id?: string) => http.post<DocDetail | { ok: false; quarantined: true; message: string }>('/receipts/fetch', { url, space_id }),
   /** Opens a password-protected PDF once; the password is sent in the body and stored nowhere. */
   unlock: (id: string, password: string, opts: UnlockOpts = {}) => http.post<DocDetail & { stored?: { opened: number; pending: boolean } | null }>(`/documents/${id}/unlock`, { password, ...opts }),
   pdfPasswords: (space: string) => http.get<{ items: PdfPassword[] }>(`/spaces/${space}/pdf-passwords`).then(r => r.items),

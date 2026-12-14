@@ -8,6 +8,13 @@ In [Scansiona](/scan) fotografi la carta; Docs trova gli angoli, raddrizza e rit
 - Senza connessione le scansioni aspettano sul dispositivo e vengono caricate dopo. Se Docs ne rifiuta una (troppo grande, link non più valido …), resta con il motivo in **Scansioni in attesa** su questa pagina: riprova, salva come PDF o elimina.
 - Le foto originali sono conservate accanto al PDF; i loro metadati (EXIF) solo se lo scegli.
 
+## Codice QR di uno scontrino
+
+**Scansiona codice QR** in [Scansiona](/scan) legge il codice QR di uno scontrino: con la fotocamera dove il browser lo consente, altrimenti da un'immagine che scegli.
+
+- **Un link a uno scontrino digitale:** Docs mostra l'indirizzo (l'host) e **Scarica scontrino**. Solo quel clic scarica lo scontrino: una richiesta verso l'esterno, solo via https, mai verso un indirizzo della tua rete (nemmeno dopo un reindirizzamento), al massimo 20 MB. Un PDF o un'immagine arriva nella tua pila come un caricamento (con il link come origine); una pagina web attende in quarantena come ogni file HTML.
+- **Il codice TSE di uno scontrino tedesco** (KassenSichV, stampato sugli scontrini cartacei): Docs lo legge senza alcuna richiesta: data e ora, importi lordi per aliquota IVA, totale, contanti o carta e i numeri della TSE. Uno scontrino scansionato o caricato con questo codice riceve data, totale e il tipo *Scontrino* come suggerimenti trovati; un valore che hai impostato resta. La firma del codice non viene verificata.
+
 ## Condividere dal telefono
 
 ### Android

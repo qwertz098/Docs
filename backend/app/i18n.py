@@ -146,6 +146,17 @@ BY_CODE = {
     "unlocked_suspicious": "Das geöffnete PDF wurde nicht behalten: Die Prüfung hat Auffälliges gefunden.",
     "label_is_password": "Der Name darf nicht das Passwort sein.",
     "too_many_passwords": "Ein Bereich behält höchstens 20 bekannte Passwörter; zuerst eines in den Einstellungen des Bereichs vergessen.",
+    "private_address": "Diese Adresse liegt im internen Netz; Docs holt Kassenbons nur von öffentlichen Adressen.",
+    "https_only": "Docs holt Kassenbons nur über https.",
+    "fetch_failed": "Der Kassenbon ließ sich nicht abrufen.",
+    "fetch_timeout": "Der Abruf hat zu lange gedauert.",
+    "unsupported_type": "Unter dem Link liegt kein PDF, kein Bild und keine Webseite.",
+    "too_many_redirects": "Zu viele Weiterleitungen.",
+    "nothing_to_read": "Bitte den Text des Codes oder ein Bild mit dem Code angeben.",
+    "not_clean": "Das Bild wurde nicht gelesen: Die Prüfung hat Auffälliges gefunden.",
+    "no_picture": "Ein QR-Code wird aus einem Bild oder PDF gelesen.",
+    "no_qr_reader": "Es ist kein Leser für QR-Codes installiert.",
+    "unreadable": "Das Bild lässt sich nicht lesen.",
 }
 BY_TEXT = [
     (r"Please sign in\.", "Bitte anmelden."),
@@ -167,6 +178,13 @@ BY_TEXT = [
     (r"(.+) cannot be resolved\.", r"\1 lässt sich nicht auflösen."),
     (r"Unknown filter: (.+) \(a view takes the filters of document\.list\)\.", r"Unbekannter Filter: \1 (eine Ansicht nimmt die Filter der Dokumentliste)."),
     (r"Invalid filter (\S+): (.*)", r"Ungültiger Filter \1: \2"),
+    (r"This is no web address Docs can fetch\.", "Das ist keine Webadresse, die Docs abrufen kann."),
+    (r"(.+) is an internal address; Docs fetches receipts only from public addresses\.", r"\1 liegt im internen Netz; Docs holt Kassenbons nur von öffentlichen Adressen."),
+    (r"(.+) answered HTTP (\d+)\.", r"\1 antwortete mit HTTP \2."),
+    (r"(.+) could not be reached\.", r"\1 ist nicht erreichbar."),
+    (r"(.+) took too long\.", r"\1 hat zu lange gebraucht."),
+    (r"The receipt is larger than (\d+) MB\.", r"Der Kassenbon ist größer als \1 MB."),
+    (r"(.+) sent no PDF, picture or web page \((.*)\)\.", r"\1 schickte kein PDF, kein Bild und keine Webseite (\2)."),
 ]
 
 

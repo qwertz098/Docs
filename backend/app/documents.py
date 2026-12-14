@@ -721,8 +721,8 @@ def mail_view(ctx: Context, p: s.IdIn) -> MailOut:
          output=s.DocumentDetail, method="POST", path="/documents/{id}/suggest", kind="write")
 def suggest_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
-    from . import einvoice_docs
-    d.suggestions = {**suggest_for(ctx.session, d.text or "", d.space_id, einvoice_docs.of(d)), **_kept(d)}
+    from . import einvoice_docs, receipts
+    d.suggestions = {**suggest_for(ctx.session, d.text or "", d.space_id, einvoice_docs.of(d), receipts.of(d)), **_kept(d)}
     return detail(d)
 
 
@@ -749,8 +749,8 @@ def page_image(ctx: Context, p: s.PageIn) -> s.PageOut:
 def set_text(ctx: Context, p: s.SetTextIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     d.text, d.text_source = p.text[:1_000_000], p.source[:20]
-    from . import einvoice_docs
-    d.suggestions = suggest_for(ctx.session, d.text, d.space_id, einvoice_docs.of(d))
+    from . import einvoice_docs, receipts
+    d.suggestions = suggest_for(ctx.session, d.text, d.space_id, einvoice_docs.of(d), receipts.of(d))
     audit(ctx.session, ctx.actor, "set_text", d.id, {"source": p.source, "chars": len(p.text), "via": ctx.via})
     search.index(ctx.session, d)
     from . import duplicates, semantic

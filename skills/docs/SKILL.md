@@ -42,11 +42,10 @@ More detail, loaded only when needed (read the file next to this one, or – wit
 6. **What a person corrected stays.** Do not overwrite a value a person set (a corrected type, date, amount, category,
    period) with a suggestion or a re-read. `document_apply_suggestions` with no `keys` applies *all* suggestions:
    name the keys.
-7. **Never add amounts in different currencies** (section 10). No conversion unless the person gives the rate and its
-   source.
+7. **Never add amounts in different currencies** (section 10). No conversion unless the person gives the rate and source.
 8. **Nothing goes outside.** Do not send document content, names, addresses, IBANs or other contact data to any
    service outside Docs (web search, other tools, other MCP servers). Docs' own language models are configured by
-   an administrator; that is not your channel.
+   an administrator; that is not your channel. `receipt_fetch` reaches outside: only for a link the person asked for.
 9. **Retention only grows.** `destroy_after` is the day after which a kept paper original may be destroyed.
    `document_update` sets it where there is none or moves it later; earlier or clearing answers 409
    `retention_shorten`. A correction (earlier, or none) is `document_retention` with a `reason` – a proposal a person
@@ -157,9 +156,9 @@ the text (`source: "einvoice"`: exact data of an e-invoice, section 9), `check: 
 – look again. Take values over with `document_apply_suggestions` and named `keys` (e.g. `["doc_type", "doc_date"]`,
 `tag:<name>` for one tag) or set them with `document_update`; `document_file` takes a document off the stack.
 
-- **Document type**: a code from `doc_type_list` (`invoice`, `contract`, `letter`, `receipt`, `insurance`, `tax`,
-  `payslip`, `statement`, `reminder` (payment reminder), `credit_note`, `other`; bank files get `statement` /
-  `payment_file`). An unknown code creates a new type: never invent one.
+- **Document type**: a code from `doc_type_list` (`invoice`, `contract`, `letter`, `receipt`, `till_receipt` (Kassenbon),
+  `insurance`, `tax`, `payslip`, `statement`, `reminder` (payment reminder), `credit_note`, `other`; bank files get
+  `statement` / `payment_file`). An unknown code creates a new type: never invent one.
 - **Correspondent**: an existing name from `correspondent_list`; a new name creates a correspondent.
 - **Tags**: labels from `tag_list` (`path` "Haus › Strom"; `tag_update` with `parent_id` moves one, `""` to the top);
   status tags `todo`, `done`, `important`, `unpaid`, `paid`, `tax`. `document_tag` creates unknown names: check spelling.
@@ -195,8 +194,7 @@ the text (`source: "einvoice"`: exact data of an e-invoice, section 9), `check: 
 Pitfalls the rules fall into (details and more in `references/classification.md`): a payment reminder (`reminder`)
 or credit note (`credit_note`) is recognised only by its heading near the top – check the type before counting or
 paying, a reminder is no new invoice and a credit note's `amount` is positive (objects count it negative); an
-amount written `1,234` or `1.234`
-(no decimals) is read as 1234; the rules know EUR, CHF, USD and GBP only; `doc_date` is the letter's date (after the
+amount written `1,234` or `1.234` (no decimals) is read as 1234; the rules know EUR, CHF, USD and GBP only; `doc_date` is the letter's date (after the
 place or "Datum:", alone in the head; month names in seven languages, 年月日), never a due date, period or birth
 date – but a letter without a clear date gets the likeliest one as `check`; the largest total wins (gross, or a sum of
 earlier payments). A second scan of the same letter is marked as a possible duplicate (`duplicates`), never removed:
@@ -264,7 +262,9 @@ an undecided proposal is dropped and read again.
 Statements (camt.053/052, MT940, CSV of a known bank layout) and payment files (pain.001) are documents with exact
 fields (`bank_format`, `account_iban`, period, `total`, `total_others`, `entries`, `closing_balance`); `document_bank_file`
 reads the entries. An e-invoice (XRechnung XML, ZUGFeRD/Factur-X PDF) has `fields._einvoice` and found suggestions;
-`document_einvoice` reads lines, totals, warnings. Invoices: `document_payment` (payee, IBAN check, amount, currency),
+`document_einvoice` reads lines, totals, warnings. A receipt with the German TSE code (KassenSichV) has `fields._receipt`
+and found suggestions (`source: "receipt_qr"`: date, total, `till_receipt`). `receipt_read_qr` says what a QR code holds
+(a receipt link's host, a TSE code), nothing fetched; `receipt_fetch` stores a receipt link's file. Invoices: `document_payment` (payee, IBAN check, amount, currency),
 `document_payment_qr` (QR code of the scan), `document_payment_code` (GiroCode: EUR only; Swiss QR-bill: CHF or EUR to
 a CH/LI IBAN), `iban_check`. "Known payee with a new IBAN" is a fraud signal: tell the person, never explain it away.
 

@@ -34,13 +34,23 @@ When a document is stored or read again, Docs fills `suggestions` (`document_get
 
 ## Document types
 
-Codes that come with Docs: `invoice`, `contract`, `letter`, `receipt`, `insurance`, `tax`, `payslip`, `statement`,
+Codes that come with Docs: `invoice`, `contract`, `letter`, `receipt`, `till_receipt` (till receipt, "Kassenbon"),
+`insurance`, `tax`, `payslip`, `statement`,
 `reminder` (payment reminder, "Mahnung"), `credit_note` (credit note, "Gutschrift"), `other`; bank files get
 `statement` or `payment_file` (exact, not a guess). An administrator may add more (`doc_type_create`).
 `document_update` with an unknown code **creates** a new type – use `doc_type_list`. An installation whose person made
 their own type for reminders or credit notes before (named "Mahnung", "Zahlungserinnerung", "Gutschrift", "Avoir",
 "Credit note" …) keeps it and gets no built-in one; suggestions and `document_update` with `reminder` or
-`credit_note` then use the person's type (its own code, e.g. `mahnung`).
+`credit_note` then use the person's type (its own code, e.g. `mahnung`). The same holds for `till_receipt` and a type
+named "Kassenbon", "Kassenzettel", "Ticket de caisse", "Scontrino", "レシート" ….
+
+A receipt whose picture or PDF carries the German **TSE code** (KassenSichV, starts with `V0;`) gets its values from
+the code, read locally: `doc_date` (the local German date of the end of the transaction), and for a sale (`kind`
+`Beleg`) `amount` (the total of the gross amounts), `currency` `EUR` and `doc_type` `till_receipt`, each with
+`source: "receipt_qr"` and `check: "found"`. The rest is in `fields._receipt`: `time`, `amounts` per VAT category
+(`normal` 19 %, `reduced` 7 %, `average_24_1_3` 10.7 %, `average_24_1_2` 5.5 %, `zero`), `payments` (`cash`,
+`non_cash`), `client_serial` (the till), `tse_serial`, `transaction`, `signature_counter`, `warnings`
+(`payments_mismatch`: payments and total differ, e.g. change; the signature is not checked).
 
 The rules go through these in order and take the first that fits: payslip ("Entgeltabrechnung", "Lohnabrechnung",
 "payslip"); tax notice ("Steuerbescheid", "Bescheid für 2025 über", "tax assessment"); **payment reminder** and
@@ -58,7 +68,8 @@ The rules go through these in order and take the first that fits: payslip ("Entg
   statement ("Kontoauszug": its bookings say "Gutschrift").
 
 Then invoice ("Rechnung" – not "Berechnung", "Verrechnung", "Anrechnung", "Umrechnung", "Hochrechnung" … –,
-"invoice"); insurance named near the top ("Versicherung", "insurance"); contract; receipt; insurance anywhere; tax
+"invoice"); insurance named near the top ("Versicherung", "insurance"); contract; till receipt ("Kassenbon",
+"Kassenzettel", "KassenSichV"); receipt ("Quittung", "Beleg"); insurance anywhere; tax
 office ("Finanzamt"); letter ("sehr geehrte", "dear"). A reminder or credit note heading beats a type learned from
 the sender's words (a supplier's reminders share every word with its invoices); a matching rule a person set
 (`any`, `all`, `exact`, `regex`) still beats it. So:
