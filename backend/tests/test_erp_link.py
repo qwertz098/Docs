@@ -697,3 +697,18 @@ def test_integrity_report_names_erp_documents_only_by_id_and_kind(client, erp, m
     assert "Eigene Notiz" in text  # Docs' own documents keep their title
     assert sent and "Geheime Bestellung" not in " ".join(sent[0].lines)
     assert "Geheime Bestellung" not in client.get(f"{API}/integrity").text
+
+
+def test_service_token_actor_header_is_cleaned_and_prefixed(client, monkeypatch):
+    """5: with DOCS_SERVICE_TOKEN, X-Docs-Actor never writes a person's login as the actor: `service/<name>`."""
+    from app import db, models as m
+    monkeypatch.setenv("DOCS_SERVICE_TOKEN", "svc-token-0123456789abcdef")
+    d = client.post(f"{API}/documents/upload-base64", json={"filename": "n.txt", "content_base64": b64(b"Notiz"), "content_type": "text/plain"}).json()
+    h = {"Authorization": "Bearer svc-token-0123456789abcdef"}
+    for i, (header, want) in enumerate((("me", "service/me"), ("service/backup job", "service/backupjob"),
+                                        ("<script>anna</script>", "service/scriptanna/script"), (None, "service"))):
+        r = client.post(f"{API}/documents/{d['id']}/tags", json={"add": [f"t{i}"]}, headers={**h, **({"X-Docs-Actor": header} if header else {})})
+        assert r.status_code == 200, r.text
+        with db.SessionLocal() as s:
+            last = s.query(m.AuditLog).filter(m.AuditLog.document_id == d["id"]).order_by(m.AuditLog.id.desc()).first()
+            assert last.actor == want, (header, last.actor)

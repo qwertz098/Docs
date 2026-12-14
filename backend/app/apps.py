@@ -11,6 +11,7 @@ that with a service token of its own, not as a person:
   in a space of their own (kind `app`) that no person has rights on: Docs stores no rights on the app's records and
   asks the app whether a person may read one (erp.py).
 - X-Docs-Actor: only together with a service token, and only for the audit log (`app:erp/kkrause`); it grants nothing.
+  With the installation's DOCS_SERVICE_TOKEN it is cleaned and prefixed the same way (`service/kkrause`).
 """
 import hashlib
 import hmac
@@ -133,6 +134,14 @@ def actor(app: str, header: str | None) -> str:
     who = re.sub(r"[^\w.@/+-]", "", (header or "").strip())[:80]
     who = who.removeprefix(f"{app}/")
     return f"app:{app}/{who}" if who else f"app:{app}"
+
+
+def service_actor(header: str | None) -> str:
+    """The audit actor of a request with DOCS_SERVICE_TOKEN: `service`, plus the name a script gives in X-Docs-Actor,
+    cleaned and prefixed like an app's (`kkrause` → `service/kkrause`). Never a person's bare login: the history must
+    not show someone who did not act themselves (owner's decision of 2026-12-14)."""
+    who = re.sub(r"[^\w.@/+-]", "", (header or "").strip())[:80].removeprefix("service/")
+    return f"service/{who}" if who else "service"
 
 
 def find_space(session, app: str) -> str | None:

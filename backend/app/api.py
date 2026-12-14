@@ -128,8 +128,8 @@ def _make_ctx(session: Session, request: Request) -> Context:
     if w.how == "proxy":
         loc["proxy_digest"] = auth.proxy_cookie_digest(request)  # type: ignore[assignment]
     if w.how == "service":
-        name = (request.headers.get("X-Docs-Actor") or "service").strip()[:120] or "service"
-        return Context(session=session, actor=name, via="api", user_id=user.id, how=w.how, ip=ip, **loc)
+        from . import apps
+        return Context(session=session, actor=apps.service_actor(request.headers.get("X-Docs-Actor")), via="api", user_id=user.id, how=w.how, ip=ip, **loc)
     if w.how == "device":  # a connected desktop app (devices.py): reaches only the device routes
         return Context(session=session, actor=f"{user.login[:100]} (desktop)", via="api", user_id=user.id, how=w.how, ip=ip, **loc)
     if w.how == "agent":
