@@ -11,6 +11,9 @@
 //! Fourth review D6: the upload worker owns its state on its own thread; the window and the tray read only the shared
 //! status (its own short lock). The commands are async and run their blocking work (network, files, starting and
 //! stopping the own Docs) on the blocking pool, never on the main thread.
+//!
+//! 2026-12-14: updates (update.rs: check at the start and once a day, install with a click where the build carries the
+//! updater key) and a preset server for rollouts (preset.rs: `--server`, `docs-desktop.json`).
 
 pub mod api;
 pub mod cli;
@@ -18,9 +21,11 @@ pub mod config;
 pub mod keychain;
 pub mod local_server;
 pub mod pdf;
+pub mod preset;
 pub mod revoke;
 pub mod scan;
 pub mod spool;
+pub mod update;
 pub mod watch;
 pub mod worker;
 
@@ -71,6 +76,16 @@ pub struct AppState {
     scan_pages: Mutex<Vec<PathBuf>>,
     client: api::Client,
     tray: Mutex<Option<TrayIcon>>,
+    /// Updates (update.rs): what the last check found, while installing the progress.
+    update: Mutex<update::Status>,
+    /// When to ask GitHub again, and the Docs servers for their minimum app version (Unix seconds).
+    next_check: Mutex<Option<u64>>,
+    next_server_check: Mutex<Option<u64>>,
+    /// This build installs updates itself (Windows, macOS, with the updater key).
+    can_install: bool,
+    /// The preset server of this start (preset.rs) and what is wrong with a preset file.
+    preset: Mutex<Option<preset::Preset>>,
+    preset_warning: Mutex<Option<String>>,
 }
 
 type Res<T> = Result<T, String>;
@@ -399,6 +414,10 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let lang = s.lang();
     let c = s.config.lock().unwrap().clone();
     let menu = Menu::new(app)?;
+    if let Some(notice) = update_notice(app, &lang) {
+        menu.append(&MenuItem::with_id(app, "update", notice, true, None::<&str>)?)?;
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
     menu.append(&MenuItem::with_id(app, "open", text(&lang, "trayOpen"), true, None::<&str>)?)?;
     if c.profiles.len() > 1 {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -420,6 +439,24 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Ok(menu)
 }
 
+/// The oldest app version a profile's Docs expects, when this app is older (client mode).
+fn server_min(s: &AppState, p: &Profile) -> Option<String> {
+    if p.mode != Mode::Server {
+        return None;
+    }
+    s.client.min_version(&p.server).filter(|min| update::below(update::CURRENT, min))
+}
+
+/// "Update to <v> available", or that a Docs server expects a newer app: the tray's menu item and tooltip.
+fn update_notice(app: &AppHandle, lang: &str) -> Option<String> {
+    let s = st(app);
+    if let Some(v) = s.update.lock().unwrap().available.clone() {
+        return Some(if s.can_install { text(lang, "updateAvailable") } else { text(lang, "updateNewVersion") }.replace("{0}", &v));
+    }
+    let profiles = s.config.lock().unwrap().profiles.clone();
+    profiles.iter().find_map(|p| server_min(&s, p)).map(|min| text(lang, "serverMinVersion").replace("{0}", &min))
+}
+
 fn refresh_tray(app: &AppHandle) {
     let menu = tray_menu(app);
     if let (Some(tray), Ok(menu)) = (st(app).tray.lock().unwrap().as_ref(), menu) {
@@ -437,6 +474,8 @@ fn tray_tooltip(app: &AppHandle) {
         text(&lang, "tipOffline").replace("{0}", &waiting.to_string())
     } else if waiting > 0 {
         text(&lang, "tipWaiting").replace("{0}", &waiting.to_string())
+    } else if let Some(notice) = update_notice(app, &lang) {
+        format!("Docs – {notice}")
     } else {
         "Docs".into()
     };
@@ -454,6 +493,7 @@ fn on_menu(app: &AppHandle, id: &str) {
         }
         "scan" => show_settings(app, "scan"),
         "settings" => show_settings(app, "profiles"),
+        "update" => show_settings(app, "about"),
         "pause" => {
             let s = st(app);
             let mut c = s.config.lock().unwrap();
@@ -489,6 +529,12 @@ fn on_menu(app: &AppHandle, id: &str) {
 // --- command line and Send to ----------------------------------------------------------------------------------------
 
 fn handle_args(app: &AppHandle, a: cli::Args, first: bool) {
+    // a second start with --server while the app has no profile yet (a rollout script that starts it again)
+    if !first && a.server.is_some() && st(app).config.lock().unwrap().profiles.is_empty() {
+        load_preset(app, a.server.as_deref());
+        show_settings(app, "start");
+        return;
+    }
     if !a.send.is_empty() {
         let h = app.clone();
         std::thread::spawn(move || match queue_files(&h, &a.send) {
@@ -510,6 +556,21 @@ fn handle_args(app: &AppHandle, a: cli::Args, first: bool) {
         let h = app.clone();
         std::thread::spawn(move || show_main(&h));
     }
+}
+
+/// Reads the preset server (preset.rs) for this start.
+fn load_preset(app: &AppHandle, cli_server: Option<&str>) {
+    let places = std::env::current_exe().map(|exe| preset::paths(&exe)).unwrap_or_default();
+    let (p, warning) = preset::load(cli_server, &places);
+    let s = st(app);
+    *s.preset.lock().unwrap() = p;
+    *s.preset_warning.lock().unwrap() = warning;
+}
+
+/// Is the start assistant to make the preset's profile by itself (the first start without profiles)?
+fn preset_pending(s: &AppState) -> bool {
+    let c = s.config.lock().unwrap();
+    s.preset.lock().unwrap().is_some() && c.profiles.is_empty() && !c.preset_done
 }
 
 /// Queues files for the active profile (Send to, command line, Open with).
@@ -557,11 +618,26 @@ async fn state(app: AppHandle) -> Res<Value> {
                     "insecure": p.mode == Mode::Server && config::insecure_remote(&p.server),
                     "pairing": pairing.get(&p.id),
                     "status": status.get(&p.id),
+                    "min_version": server_min(&s, p),
                 })
             })
             .collect();
+        let upd = s.update.lock().unwrap().clone();
+        let preset = s.preset.lock().unwrap().clone();
         Ok(json!({
             "version": env!("CARGO_PKG_VERSION"),
+            "update": {
+                "check": c.update_check,
+                "can_install": s.can_install,
+                "page": update::release_page(upd.available.as_deref()),
+                "status": upd,
+            },
+            "preset": preset.map(|p| json!({
+                "server": p.server, "label": p.label, "local_allowed": p.local_allowed, "source": p.source,
+                "insecure": config::insecure_remote(&p.server),
+                "auto": preset_pending(&s),
+            })),
+            "preset_warning": s.preset_warning.lock().unwrap().clone(),
             "os": std::env::consts::OS,
             "lang": s.lang(),
             "profiles": profiles,
@@ -629,6 +705,9 @@ fn new_profile(app: &AppHandle, mode: Mode, label: &str, server: String, open: b
     let mut c = s.config.lock().unwrap();
     c.profiles.push(p.clone());
     c.active = Some(p.id.clone());
+    if s.preset.lock().unwrap().is_some() {
+        c.preset_done = true; // the start assistant made a profile: the preset is not applied by itself again
+    }
     s.save(&c)?;
     Ok(p)
 }
@@ -669,6 +748,9 @@ async fn add_local_profile(app: AppHandle, label: String) -> Res<Value> {
         let s = st(&app);
         if s.config.lock().unwrap().profiles.iter().any(|p| p.mode == Mode::Local) {
             return Err(text(&s.lang(), "localExists"));
+        }
+        if s.preset.lock().unwrap().as_ref().is_some_and(|p| !p.local_allowed) {
+            return Err(text(&s.lang(), "presetNoLocal"));
         }
         if !local_server::bundled(&s.server_root) {
             return Err(text(&s.lang(), "localMissing"));
@@ -848,6 +930,7 @@ async fn connect(app: AppHandle, id: String) -> Res<String> {
                 }
                 s.pairing.lock().unwrap().remove(&id);
                 s.wake();
+                let _ = s.client.me(&p.server, Some(&claimed.token)); // the server's minimum app version, if any
                 return;
             }
         }
@@ -1071,10 +1154,192 @@ fn reveal(path: &Path) -> Res<()> {
     std::process::Command::new(program).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+// --- updates (update.rs) ---------------------------------------------------------------------------------------------
+
+/// Asks GitHub for the latest published version (only that request goes out).
+fn check_updates(app: &AppHandle) {
+    let s = st(app);
+    {
+        let mut u = s.update.lock().unwrap();
+        if u.checking || u.installing {
+            return;
+        }
+        u.checking = true;
+        u.error = None;
+    }
+    let found = update::fetch_latest(&update::http());
+    let now = update::now();
+    {
+        let mut u = s.update.lock().unwrap();
+        u.checking = false;
+        match &found {
+            Ok(v) => {
+                u.checked = Some(now);
+                u.available = update::newer(update::CURRENT, v).then(|| v.to_string());
+            }
+            Err(e) => u.error = Some(e.chars().take(300).collect()),
+        }
+    }
+    *s.next_check.lock().unwrap() = Some(update::next_check(found.is_ok(), now));
+    refresh_tray(app);
+}
+
+/// Asks each connected Docs server which app version it expects at least (client mode, /device/me).
+fn check_servers(app: &AppHandle) {
+    let s = st(app);
+    let profiles = s.config.lock().unwrap().profiles.clone();
+    for p in profiles.iter().filter(|p| p.mode == Mode::Server) {
+        let token = s.tokens.get(&p.id);
+        if token.is_some() || p.open {
+            let _ = s.client.me(&p.server, token.as_deref());
+        }
+    }
+    *s.next_server_check.lock().unwrap() = Some(update::next_check(true, update::now()));
+    refresh_tray(app);
+}
+
+/// Shortly after the start, then once a day (wall-clock time); GitHub only while "Check for updates" is on.
+fn update_loop(app: AppHandle) {
+    std::thread::sleep(update::FIRST_CHECK);
+    loop {
+        let s = st(&app);
+        let now = update::now();
+        if s.config.lock().unwrap().update_check && update::due(*s.next_check.lock().unwrap(), now) {
+            check_updates(&app);
+        }
+        if update::due(*s.next_server_check.lock().unwrap(), now) {
+            check_servers(&app);
+        }
+        std::thread::sleep(Duration::from_secs(15 * 60));
+    }
+}
+
+#[tauri::command]
+async fn set_update_check(app: AppHandle, on: bool) -> Res<()> {
+    blocking(move || {
+        let s = st(&app);
+        let mut c = s.config.lock().unwrap();
+        c.update_check = on;
+        s.save(&c)?;
+        drop(c);
+        if on {
+            *s.next_check.lock().unwrap() = None; // the background check looks again within a quarter of an hour
+        } else {
+            s.update.lock().unwrap().available = None;
+        }
+        refresh_tray(&app);
+        Ok(())
+    })
+    .await
+}
+
+/// "Check now" (Settings › About): GitHub and the connected Docs servers.
+#[tauri::command]
+async fn update_check_now(app: AppHandle) -> Res<update::Status> {
+    blocking(move || {
+        check_updates(&app);
+        check_servers(&app);
+        let u = st(&app).update.lock().unwrap().clone();
+        match &u.error {
+            Some(e) => Err(e.clone()),
+            None => Ok(u),
+        }
+    })
+    .await
+}
+
+/// The release page in the browser (builds that cannot install, Linux, or when installing failed).
+#[tauri::command]
+async fn open_release(app: AppHandle) -> Res<()> {
+    let version = st(&app).update.lock().unwrap().available.clone();
+    let url = tauri::Url::parse(&update::release_page(version.as_deref())).map_err(|e| e.to_string())?;
+    open_external(&url);
+    Ok(())
+}
+
+/// Download, check the signature, stop the own Docs, install, restart – only on the person's click, never by itself.
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Res<()> {
+    let s = st(&app);
+    if !s.can_install {
+        return Err(text(&s.lang(), "updateNoInstall"));
+    }
+    {
+        let mut u = s.update.lock().unwrap();
+        if u.installing {
+            return Ok(());
+        }
+        u.installing = true;
+        u.done = 0;
+        u.total = None;
+    }
+    let result = install_update(&app).await;
+    let mut u = s.update.lock().unwrap();
+    u.installing = false;
+    if let Err(e) = &result {
+        u.error = Some(e.chars().take(300).collect());
+    }
+    result
+}
+
+async fn install_update(app: &AppHandle) -> Res<()> {
+    use tauri_plugin_updater::UpdaterExt;
+    let lang = st(app).lang();
+    let endpoint = tauri::Url::parse(update::LATEST_URL).map_err(|e| e.to_string())?;
+    let updater = app.updater_builder().endpoints(vec![endpoint]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?;
+    let found = updater.check().await.map_err(|e| format!("{}: {e}", text(&lang, "updateNoPackage")))?;
+    let Some(pkg) = found else { return Err(text(&lang, "updateNoPackage")) };
+    let h = app.clone();
+    // the download is checked against the signature before anything is installed
+    let bytes = pkg
+        .download(
+            move |n, total| {
+                let s = st(&h);
+                let mut u = s.update.lock().unwrap();
+                u.done += n as u64;
+                u.total = total;
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    // the own Docs ends cleanly first (its lock file, the job object on Windows): the installer replaces its files;
+    // its pre-migration backup protects the database at the next start
+    let had_local = st(app).server.url().is_some();
+    {
+        let h = app.clone();
+        blocking(move || {
+            st(&h).server.stop();
+            Ok(())
+        })
+        .await?;
+    }
+    // Windows: the installer takes over and ends the app here; macOS: the new app is in place, start it
+    if let Err(e) = pkg.install(&bytes) {
+        if had_local {
+            let h = app.clone();
+            let _ = blocking(move || {
+                st(&h).start_local();
+                Ok(())
+            })
+            .await;
+        }
+        return Err(e.to_string());
+    }
+    app.restart()
+}
+
 // --- start -----------------------------------------------------------------------------------------------------------
 
 pub fn run() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    // installing updates only in a build with the updater key (the workflow injects it), never on Linux (update.rs)
+    let can_install = update::can_install(context.config());
+    let mut builder = tauri::Builder::default();
+    if can_install {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             handle_args(app, cli::parse(&argv, Path::new(&cwd)), false);
         }))
@@ -1103,8 +1368,12 @@ pub fn run() {
             local_set_port,
             local_restart,
             open_path,
+            set_update_check,
+            update_check_now,
+            update_install,
+            open_release,
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_local_data_dir()?;
@@ -1133,7 +1402,24 @@ pub fn run() {
                 scan_pages: Mutex::new(Vec::new()),
                 client: api::Client::new(),
                 tray: Mutex::new(None),
+                update: Mutex::new(update::Status::default()),
+                next_check: Mutex::new(None),
+                next_server_check: Mutex::new(None),
+                can_install,
+                preset: Mutex::new(None),
+                preset_warning: Mutex::new(None),
             });
+
+            let argv: Vec<String> = std::env::args().collect();
+            let cwd = std::env::current_dir().unwrap_or_default();
+            let mut args = cli::parse(&argv, &cwd);
+            // the preset server matters only while there is no profile (existing profiles are never changed)
+            if st(&handle).config.lock().unwrap().profiles.is_empty() {
+                load_preset(&handle, args.server.as_deref());
+                if preset_pending(&st(&handle)) {
+                    args.minimized = false; // the first start of a rollout shows the pairing code
+                }
+            }
 
             let tray = TrayIconBuilder::with_id("docs")
                 .icon(app.default_window_icon().cloned().ok_or("no icon")?)
@@ -1182,9 +1468,10 @@ pub fn run() {
                 }
             });
 
-            let argv: Vec<String> = std::env::args().collect();
-            let cwd = std::env::current_dir().unwrap_or_default();
-            let args = cli::parse(&argv, &cwd);
+            // updates: shortly after the start, then once a day
+            let h = handle.clone();
+            std::thread::spawn(move || update_loop(h));
+
             let local_first = st(&handle).config.lock().unwrap().active_profile().map(|p| p.mode == Mode::Local).unwrap_or(false);
             if local_first && !args.minimized && args.send.is_empty() && !args.scan && !args.settings {
                 // the own Docs needs a moment: the window opens when it answers
@@ -1212,7 +1499,7 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building the Docs desktop app")
         .run(|app, event| match event {
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),

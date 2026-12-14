@@ -53,7 +53,7 @@ fn default_sent() -> String {
     "Gesendet".into()
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Config {
     #[serde(default)]
     pub profiles: Vec<Profile>,
@@ -73,6 +73,32 @@ pub struct Config {
     /// be reached; the token itself waits in the keychain under `key`, never in this file (fourth review).
     #[serde(default)]
     pub revoke: Vec<Revocation>,
+    /// Look for a new version of the app at the start and once a day (update.rs; Settings › About; on by default).
+    #[serde(default = "yes")]
+    pub update_check: bool,
+    /// The preset server (preset.rs) made its profile once: it is not made again by itself (the start assistant still
+    /// shows the address).
+    #[serde(default)]
+    pub preset_done: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            profiles: Vec::new(),
+            active: None,
+            paused: false,
+            lang: None,
+            local_port: None,
+            revoke: Vec::new(),
+            update_check: true,
+            preset_done: false,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -402,6 +428,15 @@ mod tests {
     }
 
     #[test]
+    fn updates_are_checked_unless_switched_off() {
+        assert!(Config::default().update_check);
+        let old: Config = serde_json::from_str(r#"{"profiles": []}"#).unwrap(); // a file from before the setting
+        assert!(old.update_check);
+        let off: Config = serde_json::from_str(r#"{"update_check": false}"#).unwrap();
+        assert!(!off.update_check);
+    }
+
+    #[test]
     fn config_round_trip() {
         let dir = std::env::temp_dir().join(format!("docs-conf-{}", random_hex(6)));
         let mut c = Config::default();
@@ -410,6 +445,7 @@ mod tests {
         c.save(&dir).unwrap();
         let back = Config::load(&dir);
         assert_eq!(back.profiles, c.profiles);
+        assert!(back.update_check && !back.preset_done);
         assert_eq!(back.active_profile().unwrap().id, "x");
         fs::remove_dir_all(dir).unwrap();
     }

@@ -20,7 +20,15 @@ name: Desktop app
 # see Help › Desktop app). To sign later, add the secrets and pass them as env to the build step: Windows –
 # a code-signing certificate (tauri.conf.json bundle.windows.certificateThumbprint or signCommand); macOS –
 # APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
-# (needs Kristian's Apple developer account). The updater stays off (no keys in the repo).
+# (needs Kristian's Apple developer account).
+#
+# Updates (owner 2026-12-14, desktop/src-tauri/src/update.rs): the draft release always gets a latest.json (version,
+# date) that the apps read once a day from the PUBLISHED release (releases/latest/download/latest.json; a draft is
+# invisible there). Signed update files for Windows and macOS – the app installs them with one click – are made only
+# when both are set: the repository VARIABLE TAURI_UPDATER_PUBKEY (the public key, injected into the app's config) and
+# the SECRET TAURI_SIGNING_PRIVATE_KEY (plus TAURI_SIGNING_PRIVATE_KEY_PASSWORD if the key has one). Without them the
+# build works as before and the apps only show "New version" with a link to the release page; Linux (deb/rpm) always
+# does. No key is in the repository; how to make the pair once: README › Desktop app › Updates.
 on:
   workflow_dispatch:
     inputs:
@@ -107,6 +115,7 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis
+            updater: windows-x86_64
             pbs_sha256: d6205403f8dff62c5351d99dc6dbd799e5a12032d8e7c93ab25f9e1b267f93c4
           # Linux on Ubuntu 26.04 LTS (owner 2026-12-12: „26.04“): the packages are linked against its glibc 2.43 and
           # WebKitGTK 2.52 (API 4.1) and need at least these – Ubuntu 26.04 or a distribution as new; Debian 12/13
@@ -126,11 +135,13 @@ jobs:
             os: macos-26
             target: aarch64-apple-darwin
             bundles: app,dmg
+            updater: darwin-aarch64
             pbs_sha256: de308fcaed7217c60ca3c0c4cf8afc1f77c07fc929432100beb77b28b33d0a1b
           - name: macos-x64
             os: macos-26-intel
             target: x86_64-apple-darwin
             bundles: app,dmg
+            updater: darwin-x86_64
             pbs_sha256: e179ebf3a1bcf9a3a127172c1a38921932855be6100565b14b635d38aa822fd5
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -139,6 +150,8 @@ jobs:
       BUNDLES: ${{ matrix.bundles }}
       PBS_SHA256: ${{ matrix.pbs_sha256 }}
       VERSION: ${{ needs.licences.outputs.version }}
+      # the updater platform of this build (windows-x86_64, darwin-…); empty on Linux: no update files there
+      UPDATER_PLATFORM: ${{ matrix.updater || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -204,9 +217,58 @@ jobs:
           kill $pid || true
       - name: Build the app
         shell: bash
+        env:
+          # the updater key pair (see the header): the public key is no secret, the private key only reaches this step
+          # of the Windows and macOS builds
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ matrix.updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ matrix.updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           cd desktop && npm ci
-          npx tauri build --target "$TARGET" --bundles "$BUNDLES" --config "{\"version\": \"$VERSION\"}"
+          # the config override: always the version; with both keys also the updater (public key, the published
+          # release's latest.json, the signature bound to the version) and the signed update files
+          signed=0
+          if [ -n "$UPDATER_PLATFORM" ] && [ -n "$UPDATER_PUBKEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            signed=1
+          elif [ -n "$UPDATER_PLATFORM" ]; then
+            echo "::notice::no updater key pair (variable TAURI_UPDATER_PUBKEY, secret TAURI_SIGNING_PRIVATE_KEY): the app only shows new versions"
+          fi
+          SIGNED=$signed python -c '
+          import json, os
+          c = {"version": os.environ["VERSION"]}
+          if os.environ["SIGNED"] == "1":
+              c["bundle"] = {"createUpdaterArtifacts": True}
+              c["plugins"] = {"updater": {"pubkey": os.environ["UPDATER_PUBKEY"].strip(), "requireSignedVersion": True,
+                                          "endpoints": ["https://github.com/" + os.environ["GITHUB_REPOSITORY"] + "/releases/latest/download/latest.json"]}}
+          open(os.path.join(os.environ["RUNNER_TEMP"], "tauri-override.json"), "w").write(json.dumps(c))
+          '
+          npx tauri build --target "$TARGET" --bundles "$BUNDLES" --config "$RUNNER_TEMP/tauri-override.json"
+          echo "SIGNED=$signed" >> "$GITHUB_ENV"
+      - name: Update files (signed builds)
+        if: env.SIGNED == '1'
+        shell: bash
+        run: |
+          # Windows: the setup .exe is the update file itself (uploaded with the installers), here only its signature;
+          # macOS: the app as .app.tar.gz under a name per architecture (both builds make Docs.app.tar.gz). And the
+          # part of latest.json for this platform.
+          bundle="desktop/src-tauri/target/$TARGET/release/bundle"
+          mkdir -p dist-updater
+          case "$UPDATER_PLATFORM" in
+            windows-*) src=$(ls "$bundle"/nsis/*-setup.exe); name=$(basename "$src") ;;
+            darwin-*) src="$bundle/macos/Docs.app.tar.gz"; name="Docs_${VERSION}_${UPDATER_PLATFORM#darwin-}.app.tar.gz"
+                      cp "$src" "dist-updater/$name" ;;
+          esac
+          test -f "$src" && test -f "$src.sig"
+          cp "$src.sig" "dist-updater/$name.sig"
+          NAME="$name" python -c '
+          import json, os
+          p = os.environ["UPDATER_PLATFORM"]
+          sig = open(os.path.join("dist-updater", os.environ["NAME"] + ".sig")).read().strip()
+          url = "https://github.com/%s/releases/download/v%s/%s" % (os.environ["GITHUB_REPOSITORY"], os.environ["VERSION"], os.environ["NAME"])
+          kind = "nsis" if p.startswith("windows") else "app"
+          entry = {"signature": sig, "url": url}
+          open(os.path.join("dist-updater", "updater-" + p + ".json"), "w").write(json.dumps({p: entry, p + "-" + kind: entry}))
+          '
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: docs-desktop-${{ needs.licences.outputs.version }}-${{ matrix.name }}
@@ -215,9 +277,11 @@ jobs:
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            dist-updater/*
           if-no-files-found: error
 
-  # Only when asked (input draft_release): a DRAFT release with the installers. A person reads it and publishes it.
+  # Only when asked (input draft_release): a DRAFT release with the installers and latest.json. A person reads it and
+  # publishes it; only then do the apps see the new version.
   draft-release:
     if: inputs.draft_release
     needs: [licences, build]
@@ -229,6 +293,24 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: latest.json (the version for every app; the signed update files where there are some)
+        env:
+          VERSION: ${{ needs.licences.outputs.version }}
+        run: |
+          # the artifacts keep their folders (nsis/, deb/, dist-updater/ …): the release gets the files, flat
+          mkdir -p parts release
+          find dist -type f -name 'updater-*.json' -exec mv {} parts/ \;
+          find dist -type f -exec mv -n {} release/ \;
+          python3 -c '
+          import datetime, glob, json, os
+          platforms = {}
+          for f in sorted(glob.glob("parts/updater-*.json")):
+              platforms.update(json.load(open(f)))
+          latest = {"version": os.environ["VERSION"], "notes": "See CHANGELOG.md and Help › Desktop app.",
+                    "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "platforms": platforms}
+          open("release/latest.json", "w").write(json.dumps(latest, indent=1))
+          print("latest.json:", os.environ["VERSION"], sorted(platforms) or "no signed update files (hint only)")
+          '
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -240,4 +322,4 @@ jobs:
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Docs $TAG" \
               --notes "Desktop app installers (unsigned). See CHANGELOG.md and Help › Desktop app."
           fi
-          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber

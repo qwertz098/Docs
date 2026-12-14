@@ -1,7 +1,12 @@
 ; Installer hooks (Tauri NSIS, per-user install): "Send to › Docs" and "Open with › Docs" for common document types.
 ; Nothing becomes the default program of a file type; uninstalling removes all of it again.
+; Rollouts (preset.rs): a docs-desktop.json next to the setup .exe is copied into the install folder, where the app
+; reads it at its first start without profiles (the preset Docs server). An update runs the setup from a temporary
+; folder and finds none there; the preset matters only for the first start anyway.
 
 !macro NSIS_HOOK_POSTINSTALL
+  IfFileExists "$EXEDIR\docs-desktop.json" 0 +2
+    CopyFiles /SILENT "$EXEDIR\docs-desktop.json" "$INSTDIR\docs-desktop.json"
   CreateShortCut "$APPDATA\Microsoft\Windows\SendTo\Docs.lnk" "$INSTDIR\docs-desktop.exe" "--send" "$INSTDIR\docs-desktop.exe" 0
   WriteRegStr HKCU "Software\Classes\Applications\docs-desktop.exe\shell\open\command" "" '"$INSTDIR\docs-desktop.exe" --send "%1"'
   WriteRegStr HKCU "Software\Classes\Applications\docs-desktop.exe" "FriendlyAppName" "Docs"
@@ -17,6 +22,7 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  Delete "$INSTDIR\docs-desktop.json"
   Delete "$APPDATA\Microsoft\Windows\SendTo\Docs.lnk"
   DeleteRegKey HKCU "Software\Classes\Applications\docs-desktop.exe"
   !insertmacro DOCS_OPEN_WITH_REMOVE ".pdf"

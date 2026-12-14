@@ -1,5 +1,6 @@
-// The app's own window: start assistant (two modes), profiles, scan, Docs on this computer (port, AI tools, OCR
-// languages, move to a server), about. Only this window may call the app's commands (capabilities/settings.json).
+// The app's own window: start assistant (two modes, a preset server of a rollout), profiles, scan, Docs on this
+// computer (port, AI tools, OCR languages, move to a server), about (version, updates). Only this window may call the
+// app's commands (capabilities/settings.json).
 'use strict'
 
 const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args || {})
@@ -11,6 +12,8 @@ let busy = false
 let revealToken = false
 let token = ''
 let lastScan = ''
+let serverForm = null // the start assistant's server form, while it is shown
+let presetTried = false // the preset's profile is made by itself at most once per window
 
 function t(key, ...args) {
   const s = (TEXTS[lang] && TEXTS[lang][key]) || TEXTS.en[key] || key
@@ -71,32 +74,37 @@ window.addEventListener('hashchange', () => { section = location.hash.slice(1) |
 // --- sections ------------------------------------------------------------------------------------------------------
 
 function startView() {
-  const name = h('input', { type: 'text', class: 'wide', placeholder: t('fieldName'), 'aria-label': t('fieldName') })
-  const addr = h('input', { type: 'text', class: 'wide', placeholder: t('fieldAddress'), 'aria-label': t('fieldAddress') })
+  const P = S.preset // a preset server (--server, docs-desktop.json): the form is filled in
+  const name = h('input', { type: 'text', class: 'wide', placeholder: t('fieldName'), 'aria-label': t('fieldName'), value: P ? P.label : null })
+  const addr = h('input', { type: 'text', class: 'wide', placeholder: t('fieldAddress'), 'aria-label': t('fieldAddress'), value: P ? P.server : null })
   const lname = h('input', { type: 'text', class: 'wide', placeholder: t('fieldName'), 'aria-label': t('fieldName') })
   const hasLocal = S.profiles.some(p => p.mode === 'local')
+  const localOffered = !P || P.local_allowed || hasLocal
+  serverForm = h('form', { class: 'card', onsubmit: e => {
+    e.preventDefault()
+    run(async () => {
+      let r
+      try {
+        r = await invoke('add_server_profile', { label: name.value, server: addr.value })
+      } catch (e) {
+        // plain http to a host on the internet: only after an explicit yes (fourth review D9)
+        if (String(e) !== 'insecure_http' || !confirm(t('insecureAsk', addr.value.trim()))) throw e === 'insecure_http' ? t('insecureChip') : e
+        r = await invoke('add_server_profile', { label: name.value, server: addr.value, confirmInsecure: true })
+      }
+      location.hash = '#profiles'
+      return r
+    }, r => r.paired ? t('saved') : t('pairingCode', r.code))
+  } },
+    h('h2', {}, t('modeServerTitle')), h('p', { class: 'small' }, t('modeServerText')),
+    P ? h('p', { class: 'small' }, t('presetFrom', P.source)) : null,
+    name, addr, h('div', { class: 'row' }, h('button', { class: 'primary', disabled: busy }, t('btnConnect'))))
   return [
     h('h1', {}, t('startTitle')),
     h('p', { class: 'muted' }, t('startIntro')),
+    S.preset_warning ? h('div', { class: 'card warn' }, t('presetBroken', S.preset_warning)) : null,
     h('div', { class: 'modes' },
-      h('form', { class: 'card', onsubmit: e => {
-        e.preventDefault()
-        run(async () => {
-          let r
-          try {
-            r = await invoke('add_server_profile', { label: name.value, server: addr.value })
-          } catch (e) {
-            // plain http to a host on the internet: only after an explicit yes (fourth review D9)
-            if (String(e) !== 'insecure_http' || !confirm(t('insecureAsk', addr.value.trim()))) throw e === 'insecure_http' ? t('insecureChip') : e
-            r = await invoke('add_server_profile', { label: name.value, server: addr.value, confirmInsecure: true })
-          }
-          location.hash = '#profiles'
-          return r
-        }, r => r.paired ? t('saved') : t('pairingCode', r.code))
-      } },
-        h('h2', {}, t('modeServerTitle')), h('p', { class: 'small' }, t('modeServerText')),
-        name, addr, h('div', { class: 'row' }, h('button', { class: 'primary', disabled: busy }, t('btnConnect')))),
-      h('form', { class: 'card', onsubmit: e => {
+      serverForm,
+      !localOffered ? h('p', { class: 'small muted' }, t('presetNoLocal')) : h('form', { class: 'card', onsubmit: e => {
         e.preventDefault()
         run(async () => { await invoke('add_local_profile', { label: lname.value }); location.hash = '#local' }, t('localStarting'))
       } },
@@ -129,6 +137,7 @@ function profileCard(p) {
       p.insecure ? h('span', { class: 'chip warn' }, t('insecureChip')) : null,
       active ? h('span', { class: 'chip on' }, t('activeChip')) : h('button', { disabled: busy, onclick: () => run(() => invoke('set_active', { id: p.id })) }, t('btnUse'))),
     h('div', { class: 'small muted' }, who),
+    p.min_version ? h('div', { class: 'small warn' }, t('serverMinVersion', p.min_version)) : null,
     statusLine(p),
     p.pairing ? h('div', { class: 'row' }, h('span', { class: 'small' }, t('pairingHint')), h('span', { class: 'code' }, p.pairing)) : null,
     h('div', { class: 'row' },
@@ -230,6 +239,41 @@ function localView() {
   ]
 }
 
+// --- updates (update.rs) -------------------------------------------------------------------------------------------
+
+function installUpdate() {
+  const v = S.update.status.available
+  if (confirm(t('updateInstallAsk', v))) run(() => invoke('update_install'))
+}
+
+/** The card above every section when a newer version is published or a Docs server expects one. */
+function updateCard() {
+  const U = S.update
+  const st = U.status
+  const min = S.profiles.find(p => p.min_version)
+  if (!st.available && !min && !st.installing) return null
+  const v = st.available
+  const pct = st.total ? `${Math.min(100, Math.round(st.done / st.total * 100))} %` : st.done ? `${Math.round(st.done / 1048576)} MB` : ''
+  return h('div', { class: 'card update' },
+    h('b', {}, v ? (U.can_install ? t('updateAvailable', v) : t('updateNewVersion', v)) : t('serverMinVersion', min.min_version)),
+    v && min ? h('div', { class: 'small warn' }, `${min.label}: ${t('serverMinVersion', min.min_version)}`) : null,
+    st.installing ? h('div', { class: 'small' }, t('updateInstalling', pct))
+      : h('div', { class: 'small muted' }, U.can_install ? t('updateInstallHint') : S.os === 'linux' ? t('updateLinuxHint') : t('updateManualHint')),
+    h('div', { class: 'row' },
+      U.can_install && v ? h('button', { class: 'primary', disabled: busy || st.installing, onclick: installUpdate }, t('updateInstall')) : null,
+      !v ? h('button', { disabled: busy || st.checking, onclick: () => run(() => invoke('update_check_now')) }, t('updateCheckNow')) : null,
+      h('button', { onclick: () => run(() => invoke('open_release')) }, t('updateReleasePage'))))
+}
+
+function updateLine() {
+  const st = S.update.status
+  if (st.checking) return h('span', {}, t('updateChecking'))
+  if (st.error) return h('span', { class: 'warn' }, t('updateFailed', st.error))
+  if (st.available) return h('span', { class: 'ok' }, S.update.can_install ? t('updateAvailable', st.available) : t('updateNewVersion', st.available))
+  if (st.checked) return h('span', {}, t('updateUpToDate', new Date(st.checked * 1000).toLocaleString(lang)))
+  return h('span', { class: 'muted' }, t('updateNotYet'))
+}
+
 function aboutView() {
   const names = { en: 'English', de: 'Deutsch', fr: 'Français', es: 'Español', it: 'Italiano', zh: '中文', ja: '日本語' }
   const sel = h('select', { 'aria-label': t('language'), onchange: e => { try { localStorage.setItem('lang-picked', '1') } catch { /* private mode */ } run(() => invoke('set_lang', { lang: e.target.value })) } },
@@ -238,6 +282,10 @@ function aboutView() {
     h('h1', {}, t('aboutTitle')),
     h('div', { class: 'card' },
       h('div', {}, t('aboutVersion', S.version)),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.update.check, onchange: e => run(() => invoke('set_update_check', { on: e.target.checked })) }), t('updateCheck')),
+      h('div', { class: 'small muted' }, t('updateCheckHint')),
+      h('div', { class: 'row small' }, h('span', { class: 'grow' }, updateLine()),
+        h('button', { disabled: busy || S.update.status.checking || S.update.status.installing, onclick: () => run(() => invoke('update_check_now')) }, t('updateCheckNow'))),
       h('label', { class: 'row small' }, t('language'), sel),
       h('div', { class: 'small muted' }, t('help')),
       h('div', { class: 'small muted' }, t('licences'))),
@@ -250,11 +298,20 @@ function render(force) {
   document.documentElement.lang = lang
   for (const a of document.querySelectorAll('[data-t]')) a.textContent = t(a.dataset.t)
   for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.getAttribute('href') === '#' + section)
+  // a rollout that keeps everything on its server does not offer "Only this computer" (preset.rs)
+  document.getElementById('nav-local').hidden = !!(S.preset && !S.preset.local_allowed) && !S.profiles.some(p => p.mode === 'local')
   const view = { start: startView, profiles: profilesView, scan: scanView, local: localView, about: aboutView }[section] || profilesView
   const main = document.getElementById('main')
   const focus = document.activeElement && document.activeElement.tagName === 'INPUT' && main.contains(document.activeElement)
   if (focus && !force) return // do not take away what someone is typing; the next refresh draws it
-  main.replaceChildren(...view())
+  serverForm = null
+  main.replaceChildren(...[updateCard(), ...view()].filter(x => x != null && x !== false)) // null would show as text
+  // the first start of a rollout: make the preset's profile and go straight to the pairing code – through the same
+  // form, so a plain-http address on the internet asks first
+  if (serverForm && S.preset && S.preset.auto && !presetTried && !busy) {
+    presetTried = true
+    serverForm.requestSubmit()
+  }
 }
 
 async function boot() {

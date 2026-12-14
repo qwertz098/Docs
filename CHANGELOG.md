@@ -394,6 +394,18 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   (later when offline), reconnecting ends the old one; plain `http://` outside the home network needs a confirmation;
   the window stays on its Docs; keychain errors and a damaged `config.json` are shown, never silently replaced.
   Device tokens end after a year without use; administrators remove any person's desktop app.
+- Owner, 2026-12-14 („1. ok“): **updates.** The app reads `latest.json` of the published GitHub release shortly after
+  the start and once a day (Settings › About: *Check for updates*, on by default, *Check now*; only that request goes
+  out). A newer version shows in the tray and as a card; Windows and macOS builds with the updater key install it on
+  one click (signature bound to the version, the own Docs stopped cleanly first, then restart), never by themselves;
+  builds without the key and Linux show *New version* with a link. The workflow writes `latest.json` into the draft
+  release and, with the repository variable `TAURI_UPDATER_PUBKEY` and the secret `TAURI_SIGNING_PRIVATE_KEY`, the
+  signed update files. `DOCS_DESKTOP_MIN_VERSION` (in `/api/v1/device/me`) lets a server ask connected apps for a
+  newer version.
+- Owner, 2026-12-14 („2. ja“): **preset server for rollouts** – `docs-desktop --server <address>` or a
+  `docs-desktop.json` (`server`, optional `label`, `local_allowed: false` hides "only this computer"; the Windows
+  installer copies one lying next to the setup `.exe`): the first start without profiles makes that server profile and
+  goes straight to the pairing code, with the same checks as typed in; existing profiles are never changed.
 
 ### AI
 

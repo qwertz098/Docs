@@ -23,6 +23,10 @@ const COMMANDS: &[&str] = &[
     "local_set_port",
     "local_restart",
     "open_path",
+    "set_update_check",
+    "update_check_now",
+    "update_install",
+    "open_release",
 ];
 
 fn main() {

@@ -65,3 +65,25 @@ No hay sincronización entre los dos modos. Para mudarte:
 ## Instalar
 
 Los instaladores para Windows (`.exe`), Linux (`.deb`, `.rpm`; usan WebKitGTK y GTK del sistema, sin AppImage; Ubuntu 26.04 o una distribución con al menos glibc 2.43 y WebKitGTK 2.52: Debian 12/13 y Ubuntu 22.04/24.04 son demasiado antiguos) y macOS (`.dmg`, Apple silicon e Intel) están en la página de versiones. Aún no están firmados: Windows SmartScreen pregunta una vez (*Más información › Ejecutar de todas formas*); en macOS abre la aplicación la primera vez con clic derecho › **Abrir** (o *Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente*).
+
+## Actualizaciones
+
+La aplicación busca una nueva versión al iniciar y una vez al día (*Acerca de › Buscar actualizaciones*, activado por defecto; **Buscar ahora** busca de inmediato). Solo la consulta del número de versión más reciente va a GitHub: ni documentos, ni ajustes, ni identificadores. Si hay una, el área de notificación y la ventana muestran **Actualización a <versión> disponible**.
+
+En Windows y macOS, **Instalar y reiniciar** la instala con un clic: la aplicación descarga la actualización, comprueba su firma, detiene *Solo este equipo* de forma ordenada, instala y se reinicia. Nunca se instala nada sin tu clic. Antes de cambiar la base de datos, Docs crea por sí mismo un conjunto de copia de seguridad en el siguiente inicio. En Linux y en una compilación sin firma, la aplicación solo muestra **Nueva versión <versión>** con un enlace a la página de la versión; descarga allí el nuevo paquete o instalador.
+
+Si tu servidor Docs espera una aplicación más reciente, el perfil muestra **El servidor espera al menos la versión <versión>** con la misma acción.
+
+## Para administradores: predefinir un servidor
+
+Para una distribución se puede predefinir la dirección de Docs, con `docs-desktop --server https://docs.example.com` o un archivo `docs-desktop.json`:
+
+```json
+{ "server": "https://docs.example.com", "label": "Firma", "local_allowed": false }
+```
+
+- **Windows:** coloca el archivo junto al `.exe` de instalación; el instalador lo copia a la carpeta de instalación, junto a `docs-desktop.exe`.
+- **macOS:** junto a `Docs.app` o como `/Library/Application Support/Docs/docs-desktop.json`.
+- **Linux:** `/etc/docs-desktop.json` (o junto al programa).
+
+En el primer inicio sin perfil, la aplicación crea entonces el perfil de servidor y pasa directamente al código para conectar; nunca cambia los perfiles existentes. `label` da nombre al perfil (vacío: nombre del equipo y de la cuenta), `local_allowed: false` oculta *Solo este equipo*. Una dirección `http://` en internet pregunta primero, como al escribirla.

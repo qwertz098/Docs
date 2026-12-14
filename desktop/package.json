@@ -12,6 +12,6 @@
     "licenses": "python3 ../scripts/desktop_licenses.py"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.0"
+    "@tauri-apps/cli": "^2.13.1"
   }
 }

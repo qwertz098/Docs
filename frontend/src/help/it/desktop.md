@@ -65,3 +65,25 @@ Tra le due modalità non c’è sincronizzazione. Per traslocare:
 ## Installare
 
 I programmi di installazione per Windows (`.exe`), Linux (`.deb`, `.rpm`; usano WebKitGTK e GTK del sistema, nessun AppImage; Ubuntu 26.04 o una distribuzione con almeno glibc 2.43 e WebKitGTK 2.52 – Debian 12/13 e Ubuntu 22.04/24.04 sono troppo vecchi) e macOS (`.dmg`, Apple silicon e Intel) sono nella pagina delle versioni. Non sono ancora firmati: Windows SmartScreen chiede una volta (*Ulteriori informazioni › Esegui comunque*); su macOS apri l’app la prima volta con clic destro › **Apri** (oppure *Impostazioni di Sistema › Privacy e sicurezza › Apri comunque*).
+
+## Aggiornamenti
+
+L’app cerca una nuova versione all’avvio e una volta al giorno (*Informazioni › Cerca aggiornamenti*, attivo per impostazione predefinita; **Cerca ora** cerca subito). A GitHub va solo la richiesta del numero di versione più recente – nessun documento, nessuna impostazione, nessun identificativo. Se ce n’è una, l’area di notifica e la finestra mostrano **Aggiornamento a <versione> disponibile**.
+
+Su Windows e macOS, **Installa e riavvia** la installa con un clic: l’app scarica l’aggiornamento, ne verifica la firma, ferma in modo pulito *Solo questo computer*, installa e si riavvia. Senza il tuo clic non viene mai installato nulla. Prima di modificare il database, Docs crea da sé un set di backup all’avvio successivo. Su Linux e in una build senza firma, l’app mostra solo **Nuova versione <versione>** con un link alla pagina della versione; lì si prende il nuovo pacchetto o programma di installazione.
+
+Se il tuo server Docs richiede un’app più recente, il profilo mostra **Il server richiede almeno la versione <versione>** con la stessa azione.
+
+## Per gli amministratori: preimpostare un server
+
+Per una distribuzione si può preimpostare l’indirizzo di Docs, con `docs-desktop --server https://docs.example.com` o un file `docs-desktop.json`:
+
+```json
+{ "server": "https://docs.example.com", "label": "Firma", "local_allowed": false }
+```
+
+- **Windows:** mettere il file accanto al `.exe` di installazione; il programma di installazione lo copia nella cartella di installazione, accanto a `docs-desktop.exe`.
+- **macOS:** accanto a `Docs.app` o come `/Library/Application Support/Docs/docs-desktop.json`.
+- **Linux:** `/etc/docs-desktop.json` (o accanto al programma).
+
+Al primo avvio senza profilo, l’app crea così il profilo server e passa subito al codice per collegarsi; non modifica mai i profili esistenti. `label` dà il nome al profilo (vuoto: nome del computer e dell’account), `local_allowed: false` nasconde *Solo questo computer*. Un indirizzo `http://` su internet chiede prima conferma, come quando lo si digita.

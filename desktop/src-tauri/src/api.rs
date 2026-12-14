@@ -99,6 +99,9 @@ pub struct DeviceMe {
     /// The largest file Docs takes (MB); missing in Docs before 0.1.
     #[serde(default)]
     pub max_upload_mb: Option<u64>,
+    /// The oldest app version this Docs works with (DOCS_DESKTOP_MIN_VERSION); missing: any.
+    #[serde(default)]
+    pub desktop_min_version: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -118,6 +121,8 @@ pub struct Client {
     http: reqwest::blocking::Client,
     /// The upload limit per Docs (from /device/me), asked at most once an hour.
     limits: Mutex<HashMap<String, (Option<u64>, Instant)>>,
+    /// The oldest app version each Docs expects (DOCS_DESKTOP_MIN_VERSION), from its last answer of /device/me.
+    mins: Mutex<HashMap<String, Option<String>>>,
 }
 
 impl Client {
@@ -128,7 +133,7 @@ impl Client {
             .timeout(Duration::from_secs(60)) // short calls; an upload sets its own (upload_timeout)
             .build()
             .expect("HTTP client");
-        Client { http, limits: Mutex::new(HashMap::new()) }
+        Client { http, limits: Mutex::new(HashMap::new()), mins: Mutex::new(HashMap::new()) }
     }
 
     /// The largest file this Docs takes, in bytes (None: unknown, Docs checks anyway).
@@ -141,6 +146,15 @@ impl Client {
         let v = self.me(server, token).ok().and_then(|m| m.max_upload_mb).map(|mb| mb * 1024 * 1024);
         self.limits.lock().unwrap().insert(server.to_string(), (v, Instant::now()));
         v
+    }
+
+    fn remember(&self, server: &str, me: &DeviceMe) {
+        self.mins.lock().unwrap().insert(server.to_string(), me.desktop_min_version.clone());
+    }
+
+    /// The oldest app version this Docs expects, as it said last (None: any, or not asked yet).
+    pub fn min_version(&self, server: &str) -> Option<String> {
+        self.mins.lock().unwrap().get(server).cloned().flatten()
     }
 
     fn url(server: &str, path: &str) -> String {
@@ -158,7 +172,11 @@ impl Client {
     pub fn probe(&self, server: &str) -> Result<Probe, String> {
         let r = self.http.get(Self::url(server, "me")).send().map_err(|e| e.to_string())?;
         match r.status().as_u16() {
-            200 => r.json::<DeviceMe>().map(Probe::Open).map_err(|e| e.to_string()),
+            200 => {
+                let me = r.json::<DeviceMe>().map_err(|e| e.to_string())?;
+                self.remember(server, &me);
+                Ok(Probe::Open(me))
+            }
             401 => Ok(Probe::NeedsPairing),
             s => Err(format!("HTTP {s}: this does not look like Docs (0.1 or newer)")),
         }
@@ -167,7 +185,11 @@ impl Client {
     pub fn me(&self, server: &str, token: Option<&str>) -> Result<DeviceMe, Failure> {
         let r = Self::auth(self.http.get(Self::url(server, "me")), token).send().map_err(|e| Failure::Offline(e.to_string()))?;
         match r.status().as_u16() {
-            200 => r.json().map_err(|e| Failure::Offline(e.to_string())),
+            200 => {
+                let me: DeviceMe = r.json().map_err(|e| Failure::Offline(e.to_string()))?;
+                self.remember(server, &me);
+                Ok(me)
+            }
             401 | 403 => Err(Failure::NotConnected),
             s => Err(Failure::Offline(format!("HTTP {s}"))),
         }
@@ -305,6 +327,15 @@ mod tests {
         assert_eq!(upload_timeout(0), Duration::from_secs(120));
         assert!(upload_timeout(1024 * 1024 * 1024) > Duration::from_secs(8000));
         // 1 GB never hits a fixed 300 s
+    }
+
+    #[test]
+    fn device_me_with_and_without_a_minimum_version() {
+        let base = r#""login":"p1","name":"P1","device":null,"space":"P1","version":"0.2.0""#;
+        let old: DeviceMe = serde_json::from_str(&format!("{{{base}}}")).unwrap(); // Docs before the setting
+        assert_eq!(old.desktop_min_version, None);
+        let new: DeviceMe = serde_json::from_str(&format!("{{{base},\"max_upload_mb\":100,\"desktop_min_version\":\"0.2.0\"}}")).unwrap();
+        assert_eq!(new.desktop_min_version.as_deref(), Some("0.2.0"));
     }
 
     #[test]
