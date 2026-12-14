@@ -152,10 +152,10 @@ person you act for may read it, every time (no answer = no). For you as an agent
 ## 5. Classifying
 
 Docs suggests values in `suggestions` (`{field: {value, source, check}}`): `check: "found"` means the value occurs in
-the text, `check: "check"` that it does not or is a guess (a date like `04/03/2025` whose day and month could be
-swapped while no country is set, or a letter date with a rival) – look again. Take values over with `document_apply_suggestions` and
-named `keys` (e.g. `["doc_type", "doc_date"]`, `tag:<name>` for one tag) or set them with `document_update`;
-`document_file` takes a document off the stack.
+the text (`source: "einvoice"`: exact data of an e-invoice, section 9), `check: "check"` that it does not or is a guess
+(a date like `04/03/2025` whose day and month could be swapped while no country is set, or a letter date with a rival)
+– look again. Take values over with `document_apply_suggestions` and named `keys` (e.g. `["doc_type", "doc_date"]`,
+`tag:<name>` for one tag) or set them with `document_update`; `document_file` takes a document off the stack.
 
 - **Document type**: a code from `doc_type_list` (`invoice`, `contract`, `letter`, `receipt`, `insurance`, `tax`,
   `payslip`, `statement`, `reminder` (payment reminder), `credit_note`, `other`; bank files get `statement` /
@@ -259,14 +259,14 @@ teaches the category) only after the person agreed to the values. Taking the tag
 another space, sets a confirmed or ignored cost aside (not counted, not shown) and the tag brings it back unchanged;
 an undecided proposal is dropped and read again.
 
-## 9. Bank files and paying (see `references/bank-files.md`)
+## 9. Bank files, e-invoices and paying (see `references/bank-files.md`)
 
 Statements (camt.053/052, MT940, CSV of a known bank layout) and payment files (pain.001) are documents with exact
-fields (`bank_format`, `account_iban`, period, `total` in `currency`, `total_others` per other currency, `entries`,
-`closing_balance`); `document_bank_file` reads the entries. For an invoice: `document_payment` (payee, IBAN check,
-amount, currency), `document_payment_qr` (read a QR code from the scan), `document_payment_code` (GiroCode: EUR
-only; Swiss QR-bill: CHF or EUR to a CH/LI IBAN), `iban_check`. A warning such as "known payee with a new IBAN" is
-a fraud signal: tell the person, do not explain it away.
+fields (`bank_format`, `account_iban`, period, `total`, `total_others`, `entries`, `closing_balance`); `document_bank_file`
+reads the entries. An e-invoice (XRechnung XML, ZUGFeRD/Factur-X PDF) has `fields._einvoice` and found suggestions;
+`document_einvoice` reads lines, totals, warnings. Invoices: `document_payment` (payee, IBAN check, amount, currency),
+`document_payment_qr` (QR code of the scan), `document_payment_code` (GiroCode: EUR only; Swiss QR-bill: CHF or EUR to
+a CH/LI IBAN), `iban_check`. "Known payee with a new IBAN" is a fraud signal: tell the person, never explain it away.
 
 ## 10. Currencies (see `references/currencies.md`)
 

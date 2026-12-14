@@ -19,6 +19,7 @@ Over MCP a refused call answers `{"error": text, "status": n, "code": c}`; over 
 | 403 `owner_app`, `app_only`, `app_scope` | only an app's own service token may do this | do not retry; persons and agents never set `owner_app` |
 | 409 `duplicate` | the same file is already stored (`document_id` names it) | use that document |
 | 422 `rejected`, `no_einvoice`, `unsupported_format`, `unreadable_xml` | the file was refused / holds no readable e-invoice | report the reasons |
+| 404 `not_bank_file`, `not_einvoice` | the document is no bank file / no e-invoice | read it as an ordinary document (`document_get`) |
 | 422 `bank_file_unreadable`, `no_page`, `not_copyable` | the file cannot be read or its pages copied that way | report; do not retry blindly |
 | 422 `pdf_locked` | a PDF with a password that nobody opened yet | ask the person to open it in Docs; never ask for the password |
 | 400 `no_pages`, `no_parts`, `nothing_to_split`, `no_separators`, `spaces_differ`, `bad_angle` | pages: a file without pages, no pages named, the whole document unchanged, no separator sheet found, documents of different spaces, an angle not 0/90/180/270 | fix the request or report |

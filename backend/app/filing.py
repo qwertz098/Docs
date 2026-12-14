@@ -118,7 +118,11 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     elif "_locked" in (doc.fields or {}) and unlocked_file(doc) is None:
         doc.fields = {k: v for k, v in (doc.fields or {}).items() if k != "_locked"}
     pages.after_reading(doc, r)  # the angles pages were read at, rotations the orientation detection proposes
-    doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id), **_kept(doc)}
+    from . import einvoice_docs
+    note = einvoice_docs.recognise(session, doc, data, filename)  # an e-invoice: its data (and a pure XML one its readable text)
+    if note:
+        r.setdefault("notes", []).append(note)
+    doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id, einvoice_docs.of(doc)), **_kept(doc)}
     subject = (r.get("fields") or {}).get("mail_subject")
     if subject and "title" not in doc.suggestions:  # a mail is called by its subject
         doc.suggestions["title"] = {"value": str(subject)[:300], "source": "rules", "check": "found"}
@@ -205,7 +209,8 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
             rec = {**rec, "sure": False, "held": True}
         if rec.get("sure") and rec.get("space_id"):
             doc.space_id = rec["space_id"]
-            doc.suggestions = suggest_for(session, doc.text or "", doc.space_id)
+            from . import einvoice_docs
+            doc.suggestions = suggest_for(session, doc.text or "", doc.space_id, einvoice_docs.of(doc))
         doc.suggestions = {**(doc.suggestions or {}), "_recipient": rec}
         session.flush()
     sug = doc.suggestions or {}

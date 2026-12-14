@@ -330,3 +330,51 @@ def test_mail_markers_teach_nothing_wrong(client, monkeypatch, people):
     assert variants == 0 and tags_after == tags_before and not learned_rows
     login(client, "bob")  # anna's forbidden @bob did not put anything into bob's space
     assert client.get(f"{API}/documents").json()["items"] == []
+
+
+# --- 5. e-invoices teach the text learning nothing wrong ---------------------------------------------------------------
+
+def _xrechnung(seller: str, vat: str, number: str, item: str, net: str, other: bool = False) -> bytes:
+    """test_einvoice.CII with another seller, number, line and amounts; `other`: also another address, IBAN, dates and
+    references (a second firm); the buyer stays the same, as on every invoice of one reader."""
+    from test_einvoice import CII
+    gross = f"{float(net) * 1.19:.2f}"
+    tax = f"{float(net) * 0.19:.2f}"
+    x = (CII.replace(b"Muster Armaturen GmbH", seller.encode()).replace(b"DE123456789", vat.encode()).replace(b"RE-2026-0815", number.encode())
+         .replace(b"Kugelventil DN25", item.encode()).replace(b">100.00<", f">{net}<".encode()).replace(b">19.00<", f">{tax}<".encode())
+         .replace(b">119.00<", f">{gross}<".encode()).replace(b">50.00<", f">{float(net) / 2:.2f}<".encode()))
+    if other:
+        for a, b in ((b"Hauptstr. 1", b"Lindenallee 22"), (b"70173", b"20095"), (b"Stuttgart", b"Hamburg"), (b"DE02120300000000202051", b"DE89370400440532013000"),
+                     (b"04011000-12345-34", b"991-77"), (b"B-2026-0042", b"PO-8812"), (b"KV-100", b"PAP-A4"), (b"20261201", b"20261105"),
+                     (b"20261231", b"20261205")):
+            x = x.replace(a, b)
+    return x
+
+
+def test_einvoices_teach_nothing_wrong(client):
+    """Structured fields are no text: an XML invoice's markup (the same in every XRechnung) and the buyer (the reader on
+    every invoice) never become learned words (sent as text/xml, which Docs would otherwise keep as the text), so a seller's invoices do not pull another seller's toward its tag or name;
+    the e-invoice's own suggestions are not counted as learned ones; the words of its lines do teach, as a letter's do."""
+    from test_core import upload
+    for i in range(4):  # some unrelated documents, as in every real space
+        _up(client, f"misc{i}.txt", f"Notiz {i}\nEinkaufsliste Brot Milch Äpfel Termin {i}\n")
+    for n in range(1, 4):
+        d = upload(client, f"a{n}.xml", _xrechnung("Heizungsbau Sonnental GmbH", "DE999999999", f"HB-{n}", "Wartung Heizkessel Brennwerttherme", f"{180 + n}.00"),
+                   "text/xml")
+        assert d["suggestions"]["correspondent"] == {"value": "Heizungsbau Sonnental GmbH", "source": "einvoice", "check": "found", "existing": False} or n > 1
+        client.post(f"{API}/documents/{d['id']}/apply-suggestions", json={"keys": ["correspondent", "doc_type", "amount", "doc_date"]})
+        client.post(f"{API}/documents/{d['id']}/tags", json={"add": ["Heizung"]})
+    other = upload(client, "b.xml", _xrechnung("Papierhandel Muster KG", "DE123456789", "PM-77", "Druckerpapier A4 Recycling", "42.00", other=True),
+                   "text/xml")
+    sug = other["suggestions"]
+    assert sug["correspondent"]["value"] == "Papierhandel Muster KG" and "why" not in sug["correspondent"]
+    assert not any(t["name"] == "Heizung" for t in sug.get("tags") or []), sug.get("tags")
+    REPORT.add("e-invoices", "tag of another seller suggested (must be 0)", int(any(t["name"] == "Heizung" for t in sug.get("tags") or [])), 1)
+    learned = {e["name"]: e for s_ in client.get(f"{API}/learned").json()["spaces"] for e in s_["suggestions"]}
+    words = set(learned["Heizung"]["words"]) | set(learned["Heizungsbau Sonnental GmbH"]["words"])
+    assert not words & {"crossindustryinvoice", "ram", "udt", "rsm", "beispiel", "technik", "urn", "en16931"}, words
+    assert learned["Heizungsbau Sonnental GmbH"]["used"] == 0  # the e-invoices' correspondent is no learned suggestion
+    # what an invoice's lines say teaches like a letter: a plain letter of the same firm finds its name and tag
+    letter_ = _up(client, "brief.txt", "Heizungsbau Sonnental GmbH\nIhre Brennwerttherme: Wartung Heizkessel im Januar\nMit freundlichen Grüßen\n")
+    assert letter_["suggestions"]["correspondent"]["value"] == "Heizungsbau Sonnental GmbH"
+    assert any(t["name"] == "Heizung" for t in letter_["suggestions"].get("tags") or [])

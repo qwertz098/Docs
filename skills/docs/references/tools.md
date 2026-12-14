@@ -201,6 +201,7 @@ to the fields of the same name and type there.
 | Tool | Kind | Limits | What |
 |---|---|---|---|
 | `document_bank_file` | read | – | A bank exchange file kept as a document (statement: camt.053/052, MT940, CSV; payment file: pain.001) read as a table… |
+| `document_einvoice` | read | – | An electronic invoice kept as a document (XRechnung/UBL/CII XML, or a PDF with the invoice XML attached: ZUGFeRD, F… |
 | `document_payment` | read | – | Payment data of an invoice (payee, IBAN check, amount, currency, purpose, QR-bill address) |
 | `document_payee` | write | – | Payee address and payment reference of an invoice (for the Swiss QR-bill) |
 | `document_payment_qr` | write | – | Read a payment QR code (Swiss QR-bill, GiroCode) from the scanned invoice and keep it with the invoice's payment data |

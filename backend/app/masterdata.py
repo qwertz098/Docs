@@ -230,10 +230,15 @@ def _pool(session, space_id: str | None) -> dict:
     return {"tags": tags, "correspondents": corrs, "doc_types": types, "costs": costs}
 
 
-def suggest_for(session, text: str, space_id: str | None) -> dict:
-    """Suggestions for a text in a space (the pool of that space), noting which learned entries were used."""
+def suggest_for(session, text: str, space_id: str | None, einvoice: dict | None = None) -> dict:
+    """Suggestions for a text in a space (the pool of that space), noting which learned entries were used. `einvoice`:
+    what a document's e-invoice holds (einvoice_docs, field `_einvoice`): its values beat the text's."""
     from . import learned, region
-    out = suggest.suggest(text, pool(session, space_id), region.date_order(session))
+    the_pool = pool(session, space_id)
+    out = suggest.suggest(text, the_pool, region.date_order(session))
+    if einvoice:
+        from . import einvoice_docs
+        out = einvoice_docs.overlay(out, einvoice, the_pool)
     learned.note_used(session, space_id, out)
     return out
 
