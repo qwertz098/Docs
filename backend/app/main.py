@@ -17,6 +17,7 @@ from . import duplicates, incomplete, pages  # noqa: F401  (possible duplicates,
 from . import einvoice_docs  # noqa: F401  (e-invoices kept as documents: their data as suggestions, document.einvoice)
 from . import receipts  # noqa: F401  (receipts by QR code: receipt.read_qr, receipt.fetch; the TSE code as suggestions)
 from . import api_auth, api_devices  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app)
+from . import todos  # noqa: F401  (OpenTodo: the connection, tasks and notes on documents, the webhook receiver)
 from .commands import CommandError, Context
 from .config import settings
 

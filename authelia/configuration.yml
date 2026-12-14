@@ -63,6 +63,12 @@ access_control:
       resources:
         - '^/api/v1/device/(claim|me|upload|disconnect)$'
       policy: 'bypass'
+    # OpenTodo's webhook (the states of tasks linked to documents): a server, not a person. Docs checks OpenTodo's
+    # signature with the secret of that person's connection, refuses old timestamps and limits the rate.
+    - domain: {{ env "DOCS_APP_HOST" | squote }}
+      resources:
+        - '^/api/v1/opentodo/hook/[A-Za-z0-9-]+$'
+      policy: 'bypass'
     # Everything else of Docs: password and second factor.
     - domain: {{ env "DOCS_APP_HOST" | squote }}
       policy: 'two_factor'

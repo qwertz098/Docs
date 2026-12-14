@@ -11,6 +11,7 @@ import { ReceiptCard } from '../components/Receipt'
 import { BatchUndoButton } from '../components/Batch'
 import { CustomFields } from '../components/CustomFields'
 import { DocLinks, DocReminders } from '../components/DocReminders'
+import { DocTodos } from '../components/Todos'
 import { MailGroup } from '../components/MailGroup'
 import { promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
@@ -236,6 +237,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             {tagSugs.length > 0 && !readOnly && <div className="tag-row"><span className="group">{t('suggestions')}</span>{tagSugs.map((s, i) => <SuggestChip key={s.name} s={s} index={i + 1} onTake={() => tagOp(() => api.tag(d.id, [s.name], [], s.group))} />)}</div>}
           </div>
           {!d.deleted_at && <DocReminders id={d.id} spaceId={d.space_id} due={d.due_date} />}
+          {!d.deleted_at && !appOwned && <DocTodos id={d.id} />}
           {Object.keys(d.fields ?? {}).filter(k => !k.startsWith('_')).length > 0 && (
             <div className="card"><div className="small muted">{t('fields')}</div>
               {Object.entries(d.fields).filter(([k]) => !k.startsWith('_')).map(([k, v]) => <div key={k} className="row small"><span className="lbl">{k}</span><span className="mono">{String(v)}</span></div>)}

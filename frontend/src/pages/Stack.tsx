@@ -35,6 +35,8 @@ import { readOnlyIn, writableSpaces } from '../lib/space'
 import { useMe } from '../lib/session'
 import { dismiss, toast, toastError, undoLast } from '../lib/toast'
 import { t, tMaybe, type Key } from '../i18n'
+import { TodoQuick } from '../components/Todos'
+import { useTodoConnection } from '../lib/opentodo'
 
 const Svg = ({ d }: { d: string }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 const ICON_FILE = 'M5 12.5l4.5 4.5L19 7.5', ICON_LATER = 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', ICON_TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
@@ -190,6 +192,8 @@ function AssignRow({ d, edit }: { d: DocDetail; edit: Edit }) {
 function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: Tag[]; edit: Edit; focusTags?: boolean; onFields?: () => void }) {
   const { sug, tagSugs, tiles, current, hasOwn, applied, currency } = factsOf(d)
   const [editing, setEditing] = useState<string | null>(null)
+  const todo = !!useTodoConnection()  // OpenTodo: a small "Task" next to the pages, never a fourth big button
+  const pagesOk = hasPages(d) && !isLocked(d)
   return <>
     <RotateHint d={d} set={edit.set} compact />
     {(d.incomplete?.length ?? 0) > 0 && <div className="dup-box"><IncompleteList d={d} set={edit.set} onGone={edit.gone} onBack={edit.back} /></div>}
@@ -247,7 +251,10 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
       </div>
     )}
     <WhyList sug={sug} />
-    {hasPages(d) && !isLocked(d) && <div className="row"><button type="button" className="btn sm" onClick={edit.pages} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button></div>}
+    {(pagesOk || todo) && <div className="row">
+      {pagesOk && <button type="button" className="btn sm" onClick={edit.pages} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button>}
+      {todo && <TodoQuick id={d.id} />}
+    </div>}
     {onFields && (d.custom_fields?.length ?? 0) > 0 && (
       <button type="button" className="chip stack-cf" onClick={onFields}>
         ✎ {t('cfTitle')} · {t('cfSet', d.custom_fields!.filter(c => c.value != null).length, d.custom_fields!.length)}

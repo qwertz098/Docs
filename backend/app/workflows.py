@@ -16,7 +16,7 @@ A workflow = trigger + conditions + actions, stored as data and edited by people
   message to the channels of the people in its "to" field (reminders.py: a person, the people of a space, a group;
   default the creator of the workflow; workflows without a creator: the people who may write in the document's space)
   over mail, push, Telegram, WhatsApp, ntfy, webhook, see notify.py; with links to the button workflows that match the
-  document), log
+  document), log, todo (a task or note in OpenTodo with the acting person's connection, else the author's; todos.py)
 
 Documents owned by an ERP are skipped: the ERP runs its own processes. "Invoice to pay" ships as a template of three
 workflows (recognise, remind, paid button) that people change, switch off or delete.
@@ -48,7 +48,7 @@ CHANGE_FIELDS = ("tag", "doc_type", "correspondent", "title", "doc_date", "amoun
 _COLUMNS = {"doc_type_id": "doc_type", "correspondent_id": "correspondent", **{c: c for c in CHANGE_FIELDS if c not in ("tag", "doc_type", "correspondent", "fields")}}
 RHYTHMS = ("daily", "weekly", "monthly")
 OPS = ("is", "is_not", "has", "has_not", "contains", "gt", "lt", "set", "unset")
-ACTIONS = ("add_tags", "remove_tags", "set_field", "notify", "log")
+ACTIONS = ("add_tags", "remove_tags", "set_field", "notify", "log", "todo")
 LINK_DAYS = 30
 
 
@@ -201,6 +201,9 @@ def _actions(ctx: Context, wf: Workflow, d: m.Document, send: bool, notes: list[
             notes.append(notify(ctx, wf, d, a))
         elif kind == "log":
             notes.append(str(a.get("text", "")))
+        elif kind == "todo" and send:  # a task in OpenTodo (todos.py); not for every old document (apply_existing)
+            from .todos import workflow_action
+            notes.append(workflow_action(ctx, wf, d, a))
 
 
 # --- trigger "changed" -----------------------------------------------------------------------------------------------
@@ -580,7 +583,7 @@ class WorkflowIn(s.BaseModel):
     position: int = 0
     trigger: dict = s.Field(description='{"type": "added|filed|tagged|changed|date|schedule|button", "tag": "for tagged", "fields": ["tag", "doc_type", "correspondent", "amount", "fields.x", "custom.<custom field name>", ...] for changed (the values whose change starts it), "field": "due_date", "days": 3, "hour": 8, "every": "daily|weekly|monthly", "weekday": 1, "day": 1}')
     conditions: list[dict] = s.Field([], description='[{"field": "doc_type|tag|correspondent|amount|text|space_id|source|status|due_date|fields.x|custom.<field name>", "op": "is|is_not|has|has_not|contains|gt|lt|set|unset", "value": ..., "currency": "for amount and money fields: amounts are only compared within one currency (money field default: its own)"}]')
-    actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "due_date|doc_date|amount|title|note|fields.x|custom.<field name>", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "...", "to": [{"type": "person", "id"}, {"type": "space", "id", "who": "read|write"}, {"type": "doc_space", "who": "read|write"}, {"type": "group", "id"}] (empty: the creator of the workflow)}, {"type": "log", "text": "..."}]')
+    actions: list[dict] = s.Field([], description='[{"type": "add_tags|remove_tags", "tags": [...]}, {"type": "set_field", "field": "due_date|doc_date|amount|title|note|fields.x|custom.<field name>", "value": "literal|today|today+N|suggestion"}, {"type": "notify", "task_tag": "todo", "channels": ["mail", "push", "telegram", "whatsapp", "ntfy", "webhook"] (empty: all of the person), "message": "...", "to": [{"type": "person", "id"}, {"type": "space", "id", "who": "read|write"}, {"type": "doc_space", "who": "read|write"}, {"type": "group", "id"}] (empty: the creator of the workflow)}, {"type": "log", "text": "..."}, {"type": "todo", "kind": "task|note", "title": "... (empty: from the document)", "days": "due in N days (empty: the document due date)"} (a task in the OpenTodo of the acting person, else of the workflow author)]')
     space_id: str | None = None
 
 

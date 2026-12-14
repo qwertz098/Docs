@@ -245,6 +245,23 @@ to the fields of the same name and type there.
 Workflow conditions and `set_field` steps reach custom fields as `custom.<name>` (the field of that name in the
 document's space; a value its type does not take leaves the document as it was).
 
+## OpenTodo (tasks and notes in the person's own OpenTodo, see `opentodo.md`)
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `todo_connection` | read | – | My OpenTodo connection: address, account, default project, webhook (never the token); `connected: false` without one |
+| `todo_connect` | write | people only | Connect or change the connection (address, token, default project, done tag, webhook secret) |
+| `todo_disconnect` | write | people only | Remove the connection |
+| `todo_check` | read | – | Check the connection now: account, server version, end-to-end encryption, projects |
+| `todo_projects` | read | – | The projects of the person's OpenTodo |
+| `todo_draft` | read | – | What a task or note from a document would hold (title, due date, text with partner, amount, date, ASN, link) |
+| `todo_create` | write | – | Create a task or note from a document (prefilled like the draft), with a link to the document on it |
+| `todo_create_many` | write | – | For up to 50 documents: one task each (`mode: each`) or one for all, linked to each (`mode: one`) |
+| `todo_search` | read | – | Find tasks and notes by words, or by a pasted link or id (encrypted accounts: only by link or id) |
+| `todo_link` | write | – | Link a document to an existing task or note (link or id) |
+| `todo_unlink` | write | – | Remove a link from the document (the task stays in OpenTodo) |
+| `todo_list_for_document` | read | – | The person's tasks and notes linked to a document: title, due date, state (`refresh: true` asks OpenTodo, at most once a minute per link) |
+
 ## This skill
 
 | Tool | Kind | Limits | What |

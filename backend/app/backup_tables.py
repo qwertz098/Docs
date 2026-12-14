@@ -4,7 +4,7 @@ without a database copy (PostgreSQL). Decided for the first release: the readabl
 Each file holds `{"table", "columns", "rows"}`; a row is a list of values in the order of `columns`: text, numbers,
 booleans and JSON as they are, dates and times as ISO 8601, decimals as text, bytes as base64. Secrets stay as they are
 stored: mailbox and source passwords, AI keys, the WebDAV password of the backup plan and remembered passwords of
-password-protected PDFs (`pdf_password.secret_enc`) are encrypted with the installation's key (`DOCS_SECRET_KEY` or
+password-protected PDFs (`pdf_password.secret_enc`) and the OpenTodo token and webhook secret (`todo_connection`) are encrypted with the installation's key (`DOCS_SECRET_KEY` or
 `<data>/secret.key`, never in a set); a notification channel's `config` (tokens, push subscriptions, webhook addresses)
 is encrypted with the same key here. Without that key a restore brings back everything else; those secrets have to be
 entered again (the unlocked copies of PDFs opened before come back, so they need no password).
@@ -53,7 +53,7 @@ ENCRYPTED_JSON = {("notify_channel", "config")}
 
 
 def _models() -> None:
-    from . import auth, batch, devices, duplicates, fields, incomplete, models, notify, objects, reminders, reply, routing, sources, workflows  # noqa: F401  (register tables)
+    from . import auth, batch, devices, duplicates, fields, incomplete, models, notify, objects, reminders, reply, routing, sources, todos, workflows  # noqa: F401  (register tables)
 
 
 def tables():

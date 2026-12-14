@@ -214,9 +214,11 @@ function BatchSteps({ title, params, action, preview, run, names, hint, danger, 
 
 /** The most documents one "send by mail" takes (document.send_mail). */
 export const MAIL_MAX = 50
+/** The most documents one OpenTodo batch takes (todo.create_many). */
+export const TODO_MAX = 50
 
 /** The bar under a selection: how many, "select all N matches", and the actions. */
-export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, onClear, onAction, onMerge, onMail, onWithMail }: {
+export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, onClear, onAction, onMerge, onMail, onWithMail, onTodo }: {
   count: number; offerAll: boolean; total: number; allSelected: boolean; onShown: () => void; onAll: () => void; onClear: () => void; onAction: (k: BatchKind) => void
   /** Merge the ticked documents into a new one (only for a few ticked ones, not "all matches"). */
   onMerge?: () => void
@@ -224,6 +226,8 @@ export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, 
   onMail?: (() => void) | null
   /** Tick the mails and attachments that came with the ticked documents (only for a few ticked ones). */
   onWithMail?: () => void
+  /** Tasks in OpenTodo for the selection (only with a connection; null: too many, at most TODO_MAX). */
+  onTodo?: (() => void) | null
 }) {
   return (
     <div className="batch-bar" role="toolbar" aria-label={t('btBar')}>
@@ -239,6 +243,7 @@ export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, 
         {BATCH_KINDS.map(k => <button key={k} type="button" className={`btn sm ${k === 'delete' ? 'danger' : ''}`} onClick={() => onAction(k)}>{label(k)}</button>)}
         {onMerge && <button type="button" className="btn sm" onClick={onMerge} title={t('mgHint')}>⧉ {t('mgMerge')}</button>}
         {onMail !== undefined && <button type="button" className="btn sm" disabled={!onMail} title={onMail ? t('smHint') : t('smTooMany', MAIL_MAX)} onClick={() => onMail?.()}>✉ {t('smButton')}</button>}
+        {onTodo !== undefined && <button type="button" className="btn sm" disabled={!onTodo} title={onTodo ? t('otBatchHint') : t('otTooMany', TODO_MAX)} onClick={() => onTodo?.()}>☐ {t('otBatch')}</button>}
       </div>
     </div>
   )

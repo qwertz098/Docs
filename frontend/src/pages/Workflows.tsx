@@ -21,7 +21,7 @@ const WATCH: [string, Key][] = [['tag', 'tags'], ['doc_type', 'type'], ['corresp
 const OPS = ['is', 'is_not', 'has', 'has_not', 'contains', 'gt', 'lt', 'set', 'unset']
 const FIELDS: [string, Key][] = [['doc_type', 'type'], ['tag', 'tags'], ['correspondent', 'correspondent'], ['amount', 'amount'], ['due_date', 'due'],
   ['status', 'f_status'], ['source', 'f_source'], ['text', 'f_text']]
-const ACTIONS = ['add_tags', 'remove_tags', 'set_field', 'notify', 'log']
+const ACTIONS = ['add_tags', 'remove_tags', 'set_field', 'notify', 'log', 'todo']
 const CHANNELS = ['mail', 'push', 'telegram', 'whatsapp', 'ntfy', 'webhook']
 const SET_FIELDS = ['due_date', 'doc_date', 'amount', 'title', 'note', 'fields.paid_on']
 /** Names of the custom fields (fields.py): workflows read and set them as `custom.<name>`. */
@@ -125,6 +125,12 @@ function ActionEditor({ a, set, remove, targets, made }: { a: Action; set: (x: A
         </div>
       </>}
       {a.type === 'log' && <input className="field grow" value={String(a.text ?? '')} onChange={e => set({ ...a, text: e.target.value })} aria-label={t('note')} />}
+      {a.type === 'todo' && <>
+        {sel(String(a.kind ?? 'task'), [['task', t('otKind_task')], ['note', t('otKind_note')]], v => set({ ...a, kind: v }), t('kind'), 110)}
+        <input className="field grow" style={{ minWidth: 140 }} value={String(a.title ?? '')} placeholder={t('otWfTitle')} aria-label={t('title')} onChange={e => set({ ...a, title: e.target.value })} />
+        <input className="field" type="number" style={{ width: 90 }} value={a.days == null ? '' : String(a.days)} placeholder={t('otWfDays')} aria-label={t('otWfDays')}
+          onChange={e => set({ ...a, days: e.target.value === '' ? undefined : Number(e.target.value) })} />
+      </>}
       <button type="button" className="btn ghost" aria-label={`${t('remove')}: ${t(`act_${a.type}` as Key)}`} onClick={remove}>×</button>
     </div>
   )

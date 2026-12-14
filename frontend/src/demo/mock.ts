@@ -109,6 +109,22 @@ function pagesDoc(like: Doc, title: string, text: string, how: string, from: Doc
   docs.unshift(nd)
   return nd
 }
+// OpenTodo: a connection to an invented server; two invented tasks linked to the first documents (after `docs`)
+let todoConn: Doc = { connected: true, base_url: 'https://todo.example.com', account: 'Kristian', server_version: '1.20.0', encrypted: false, default_project_id: 'p-home',
+  default_project_name: 'Haushalt', docs_url: 'https://docs.example.com', docs_url_fixed: false, hook: 'auto', hook_url: 'https://docs.example.com/api/v1/opentodo/hook/demo',
+  hook_note: null, hook_seen_at: '2026-12-13T18:02:00+00:00', done_tag: true, checked_at: '2026-12-14T08:00:00+00:00', last_error: null }
+const TODO_PROJECTS = [{ id: 'p-home', name: 'Haushalt' }, { id: 'p-car', name: 'Auto' }, { id: 'p-firm', name: '2K technology' }]
+const TODO_POOL: { kind: 'task' | 'note'; id: string; title: string; due: string | null; state: string }[] = [
+  { kind: 'task', id: 't-kfz', title: 'Kfz-Versicherung bezahlen', due: '2027-01-01', state: 'open' },
+  { kind: 'task', id: 't-steuer', title: 'Unterlagen für die Steuer sammeln', due: '2027-03-31', state: 'open' },
+  { kind: 'note', id: 'n-zaehler', title: 'Zählerstände 2026', due: null, state: 'open' },
+]
+const todoLinks: Doc[] = []
+function todoLink(docId: string, kind: string, rid: string, title: string, due: string | null = null, state = 'open') {
+  const x = { id: uid(), document_id: docId, kind, remote_id: rid, url: `${todoConn.base_url}/?${kind}=${rid}`, title, due, state, attached: 'attachment', created_at: now(), updated_at: now() }
+  todoLinks.push(x)
+  return x
+}
 const docs: Doc[] = [
   sample('HDI Beitragsrechnung Kfz 2027', 'HDI Versicherung AG', 'Beitragsrechnung Kfz-Haftpflicht\nKennzeichen H-KK 2026\nJahresbeitrag 486,20 EUR\nfällig am 01.01.2027', {
     status: 'inbox', source: 'mail', amount: 486.2, sug: {
@@ -128,6 +144,8 @@ const docs: Doc[] = [
     sug: { _recipient: { space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2, sure: false, candidates: [{ space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2 }, { space_id: 's-me', name: 'Kristian', kind: 'person', score: 1 }] } } }),
   sample('Rechnung Schrauben M6', 'Würth', 'Rechnung RE-77821\nSchrauben M6 x 30, 500 Stück\nGesamtbetrag 89,40 EUR', { amount: 89.4, tags: ['paid'], space: 's-firm', date: '2026-12-05', src: 'erp' }),
 ]
+todoLink(docs[0].id, 'task', 't-kfz', 'Kfz-Versicherung bezahlen', '2027-01-01')
+todoLink(docs[0].id, 'task', 't-beleg', 'Beleg an die Buchhaltung', '2026-12-10', 'done')
 
 // An incomplete scan: the tenancy agreement scanned again because page 3 was missing (both documents say so)
 {
@@ -658,6 +676,38 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   { const vm = path.match(/^\/shared-inbox\/variants\/(\d+)$/); if (vm) { const i = variants.findIndex(v => v.id === Number(vm[1])); if (i >= 0) variants.splice(i, 1); return json({ ok: true }) } }
   if (path === '/shared-inbox/variants') return json({ items: variants, sure_after: 2 })
   if (path === '/shared-inbox' && method === 'GET') return json({ items: docs.filter(d => d.space_id === 's-inbox' && !d.deleted_at).map(d => ({ ...d, recipient: d.suggestions?._recipient ?? null })) })
+  // OpenTodo (Settings › OpenTodo, the box on a document): a fake connection with two invented tasks
+  if (path === '/todo/connection' && method === 'GET') return json(todoConn)
+  if (path === '/todo/connection' && method === 'POST') { todoConn = { ...todoConn, connected: true, base_url: String(b.base_url ?? todoConn.base_url).replace(/\/+$/, ''), done_tag: b.done_tag ?? todoConn.done_tag, default_project_id: b.default_project_id ?? null, default_project_name: b.default_project_name ?? null }; return json(todoConn) }
+  if (path === '/todo/connection' && method === 'DELETE') { todoConn = { connected: false, hook: 'off' }; return json({ ok: true }) }
+  if (path === '/todo/check') return json({ account: 'Kristian', server_version: '1.20.0', encrypted: false, projects: TODO_PROJECTS })
+  if (path === '/todo/projects') return json({ items: TODO_PROJECTS })
+  if (path === '/todo/search') {
+    const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const mine = todoLinks.filter(x => x.document_id === q.get('document_id')).map(x => x.remote_id)
+    return json({ encrypted: false, items: TODO_POOL.filter(x => words.every(w => x.title.toLowerCase().includes(w))).map(x => ({ ...x, url: `${todoConn.base_url}/?task=${x.id}`, linked: mine.includes(x.id) })) })
+  }
+  if (path === '/todos/batch' && method === 'POST') {
+    const ids: string[] = b.ids ?? [], rid = `t-${uid().slice(0, 8)}`
+    const made = ids.map((id, i) => todoLink(id, b.kind ?? 'task', b.mode === 'one' ? rid : `t-${uid().slice(0, 8)}${i}`, b.title || (docs.find(d => d.id === id)?.title ?? '')))
+    return json({ items: made, skipped: [] })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/todo-draft$/))) {
+    const d = docs.find(x => x.id === m![1]), kind = q.get('kind') ?? 'task'
+    const bill = kind === 'task' && d?.amount != null && d?.due_date
+    return json({ kind, title: bill ? `Bezahlen: ${d!.correspondent ?? ''} ${Number(d!.amount).toFixed(2).replace('.', ',')} ${d!.currency ?? 'EUR'}` : d?.title ?? '', due: kind === 'task' ? d?.due_date ?? null : null,
+      description: `Partner: ${d?.correspondent ?? '–'}\nDokument in Docs: ${location.origin}/documents/${m[1]}`, project_id: todoConn.default_project_id ?? null, link: `${location.origin}/documents/${m[1]}` })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/todos\/link$/))) {
+    const id = String(b.ref ?? '').split('=').pop()!, x = TODO_POOL.find(p => p.id === id)
+    if (!x) return json({ detail: 'Your OpenTodo has no such task or note.', code: 'todo_not_found' }, 404)
+    return json(todoLink(m[1], x.kind, x.id, x.title, x.due, x.state))
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/todos\/([^/]+)$/)) && method === 'DELETE') { const i = todoLinks.findIndex(x => x.id === m![2]); if (i >= 0) todoLinks.splice(i, 1); return json({ ok: true }) }
+  if ((m = path.match(/^\/documents\/([^/]+)\/todos$/))) {
+    if (method === 'POST') return json(todoLink(m[1], b.kind ?? 'task', `t-${uid().slice(0, 8)}`, b.title ?? '', b.kind === 'note' ? null : b.due ?? null))
+    return json({ connected: todoConn.connected, encrypted: false, stale: false, items: todoConn.connected ? todoLinks.filter(x => x.document_id === m![1]) : [] })
+  }
   if (path === '/apps' && method === 'GET') return json({ tokens: appTokens, env_apps: [], env_problems: [], erp_url: 'http://erp:8000', erp_token: true, bind_hours: 24, documents: { erp: 128 }, unbound: { erp: 1 } })
   if (path === '/apps/tokens' && method === 'POST') { const tk = { id: `app-${appTokens.length + 1}`, app: String(b.app ?? 'erp'), name: String(b.name ?? ''), created_at: new Date().toISOString(), created_by: 'kristian', last_used_at: null }; appTokens.push(tk); return json({ ...tk, token: 'app_demo-token-not-for-use-0000000000000000000' }) }
   if ((m = path.match(/^\/apps\/tokens\/([^/]+)\/revoke$/))) { const i = appTokens.findIndex(x => x.id === m![1]); if (i >= 0) appTokens.splice(i, 1); return json({ ok: true }) }

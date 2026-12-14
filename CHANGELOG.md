@@ -429,6 +429,25 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   the ERP's token reads and restores it. Tags, correspondents and types the ERP sets stay shared master data
   (documented in README and help).
 
+### OpenTodo
+
+- **Connection per person** (Settings › OpenTodo, decision of 2026-12-14): the address of one's own OpenTodo and one's
+  own API token, checked before it is stored (account and server version shown), stored encrypted with the
+  installation's key and sent only to that address; a default project; "done in OpenTodo: tag to do → done";
+  disconnect. Private networks are allowed for this address, this computer only without sign-in or when an
+  administrator allowed it; plain http only inside the home network. Only HTTP API calls – no OpenTodo code in Docs.
+- **Tasks and notes from documents:** on the document page ("Tasks in OpenTodo": create task, create note, link…), on
+  a Stack card (*Task* in the details) and for many documents from the batch bar (one each or one for all). Prefilled
+  by the server (`todo.draft`): "Pay: <partner> <amount>" with the due date for an invoice, else the title; the text
+  names partner, amount, date, ASN and the link to the document, which is also put on the task as a link attachment.
+  *Remind* can create a task due on the reminder's day; workflows get the action "create task in OpenTodo".
+- **Linking and states:** search by words, a pasted link or id (end-to-end encrypted accounts: link or id only);
+  unlink with Undo. Done and deleted come back by OpenTodo's signed webhook (made in OpenTodo automatically when it
+  can, else set up by hand with the secret pasted in Docs; timestamps older than five minutes and repeated
+  deliveries refused; rate-limited; bypassed in Authelia) and, without webhooks, when a document opens (each link at
+  most once a minute). Commands `todo.*` over REST and MCP with the person's rights; agents may create, link and
+  unlink. New tables `todo_connection`, `todo_link` (schema step 7), in the backup.
+
 ### Desktop app
 
 - Windows, Linux, macOS (Tauri 2): Docs in its own window with profiles per person, a watched folder per profile
