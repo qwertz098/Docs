@@ -6,6 +6,8 @@ WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend ./
+# the folder scripts the settings page offers for download (bundled from ../tools, lib/sendscript.ts)
+COPY tools /tools
 RUN npm run build
 
 FROM python:3-slim AS build

@@ -161,6 +161,24 @@ BY_TEXT = [
     (r"(.+) cannot be resolved\.", r"\1 lässt sich nicht auflösen."),
     (r"Unknown filter: (.+) \(a view takes the filters of document\.list\)\.", r"Unbekannter Filter: \1 (eine Ansicht nimmt die Filter der Dokumentliste)."),
     (r"Invalid filter (\S+): (.*)", r"Ungültiger Filter \1: \2"),
+    # values given with a file (given.py, the folder script and mail markers) and the checks of custom fields (fields.py)
+    (r"The space has no field „(.+)“\.", r"Der Bereich hat kein Feld „\1“."),
+    (r"(.+): no value\.", r"\1: kein Wert."),
+    (r"(.+): at most (\d+) field values per file\.", r"\1: höchstens \2 Feldwerte je Datei."),
+    (r"(„.*“: )?[Aa] field value is given as Name=Value\.", r"\1Ein Feldwert wird als Name=Wert angegeben."),
+    (r"(.+): „(.*)“ is not an option \(only an administrator adds options\)\.",
+     r"\1: „\2“ ist keine Auswahl (neue Auswahlen ergänzt nur eine Administratorin oder ein Administrator)."),
+    (r"(.+): „(.*)“ is not an option and the field has (\d+) options already\.", r"\1: „\2“ ist keine Auswahl, und das Feld hat schon \3 Auswahlen."),
+    (r"(.+): a link to a document is not given by a name\.", r"\1: ein Verweis auf ein Dokument lässt sich nicht als Name angeben."),
+    (r"(.+): a date as YYYY-MM-DD\.", r"\1: ein Datum als JJJJ-MM-TT (oder TT.MM.JJJJ)."),
+    (r"(.+): a number\.", r"\1: eine Zahl."),
+    (r"(.+): a finite number below (.+)\.", r"\1: eine Zahl unter \2."),
+    (r"(.+): true or false\.", r"\1: ja oder nein."),
+    (r"(.+): a text of 1 to (\d+) characters\.", r"\1: ein Text mit 1 bis \2 Zeichen."),
+    (r"(.+): one of (.*)\.", r"\1: eines von \2."),
+    (r"(.+): a web address starting with https:// or http://\.", r"\1: eine Webadresse, die mit https:// oder http:// beginnt."),
+    (r"(.+): not an amount\.", r"\1: kein Betrag."),
+    (r"(.+): an amount\.", r"\1: ein Betrag."),
 ]
 
 

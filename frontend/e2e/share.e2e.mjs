@@ -1,7 +1,8 @@
 // End-to-end check of sharing from an Android phone (Chromium with an emulated Pixel 7, service workers on): a share
 // is simulated as the share menu does it – a navigating multipart POST to the manifest's share action from a page in
 // scope – for the full app and the intake app, online and offline, signed out and with nobody known on the device;
-// closing the share dialog sends nothing; a file Docs would not take is marked in the dialog and never sent.
+// closing the share dialog sends nothing; a file Docs would not take is marked in the dialog and never sent. Also the
+// folder script: downloaded from Settings › Sources with the link filled in, its folder fields through the intake port.
 //
 // Needs the built app (`npm run build`), Docs and the intake port running with it, and the pre-installed Playwright:
 //   Docs:   DOCS_AUTH=local DOCS_ADMIN_LOGIN=anna DOCS_ADMIN_PASSWORD=anna-secret-pw DOCS_INSECURE_COOKIE=1 DOCS_OCR=off \
@@ -323,6 +324,42 @@ try {
     await docByTitle(`App fallback ${run}`)
     await ctx.close()
   }
+  step('folder script: Settings › Sources downloads it with the link filled in; its fields reach Docs through the intake port')
+  {
+    const ctx = await browser.newContext({ locale: 'en-US', acceptDownloads: true })
+    const page = await ctx.newPage()
+    await page.goto(DOCS)
+    await page.fill('input[autocomplete=username]', LOGIN)
+    await page.fill('input[autocomplete=current-password]', PASSWORD)
+    await page.click('button.primary')
+    await page.waitForLoadState('networkidle')
+    await page.goto(`${DOCS}/settings/sources`)
+    const link = (await (await api.get('/api/v1/intake-link')).json()).link
+    for (const [label, file] of [['Windows (.bat)', 'docs-send.bat'], ['Linux/macOS (.sh)', 'docs-send.sh']]) {
+      const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: label }).click()])
+      assert.equal(dl.suggestedFilename(), file)
+      const body = Buffer.concat(await (async () => { const out = []; for await (const c of await dl.createReadStream()) out.push(c); return out })()).toString('utf8')
+      if (file.endsWith('.bat')) {
+        assert.ok(body.includes(`\r\nset "DOCS_URL=${link}"\r\n`), 'the link in the DOCS_URL line')
+        assert.equal(body.replace(/\r\n/g, '').search(/[\r\n]/), -1, 'CRLF only')
+      } else {
+        assert.ok(body.startsWith('#!/bin/sh\n') && body.includes(`\nDOCS_URL='${link}'\n`) && !body.includes('\r'))
+      }
+    }
+    await shot(page, 'folder-script')
+    await ctx.close()
+    const r = await api.post(`${INTAKE}/i/${code}`, { multipart: {
+      files: { name: `folder-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`folder script ${run}`) },
+      folder: `Stadtwerke ${run}/Strom`, levels: 'korrespondent' } })
+    assert.equal(r.status(), 200)
+    const j = await r.json()
+    assert.equal(j.accepted, 1)
+    assert.deepEqual(j.warnings, [])
+    const d = await docByTitle(`folder-${run}`)
+    assert.equal(d.correspondent, `Stadtwerke ${run}`)
+    assert.deepEqual(d.tags.map(x => x.name), ['Strom'])
+  }
+
   assert.deepEqual(errors, [], 'no errors in the console (CSP, scripts)')
   console.log('ok: all share checks passed')
 } finally {

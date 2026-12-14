@@ -71,6 +71,8 @@ Cuando reenvía un correo desde una de **sus direcciones propias**, escriba `@no
 - **Gmail:** *Reenviar*, escriba `@nombre #etiqueta` en la primera línea encima de «---------- Forwarded message ---------».
 - **Outlook / Apple Mail / Thunderbird:** igual, en el asunto o en la primera línea.
 
+**Rellenar campos:** `#Nombre=Valor` rellena un campo propio del espacio (sin importar mayúsculas), p. ej. `#Proyecto="Norte nuevo"` (un valor con espacios entre comillas, también “…”), `#Año=2026`, `#Vence=31.12.2026`; `#correspondent=…` y `#type=…` (o `#korrespondent`, `#dokumentart`) fijan el remitente y el tipo de documento. Como `#etiqueta`, vale para el correo y sus adjuntos. Lo que no encaja (no existe el campo, un valor que el campo no admite) no se aplica, y una nota en el documento lo indica. Una opción nueva de un campo de selección solo se añade para administradores (o la única persona). La dirección `etiqueta+nombre@…` solo pone etiquetas.
+
 ## Guardar el correo en sí (#mail)
 
 Un buzón guarda por defecto solo los **adjuntos**; el texto del correo pasa a ser una nota en ellos. Con *Guardar cada correo también* en [Ajustes › Fuentes](/settings/sources) cada correo se guarda además como documento. Los buzones configurados antes mantienen su ajuste.
@@ -85,3 +87,13 @@ Un buzón guarda por defecto solo los **adjuntos**; el texto del correo pasa a s
 ## Dirección personal secreta
 
 Las direcciones de remitente se pueden falsificar: un correo no demuestra quién lo envió. En [Ajustes › Fuentes](/settings/sources) puede crear una **dirección personal secreta** como `anna.k7x2m9q4@docs.example.com` que solo usted conoce, y reenviar a ella como a su dirección normal. Con **Tener en cuenta @nombre y #etiqueta solo en correos a esta dirección**, sus marcas solo cuentan allí; un correo falsificado a su dirección normal no puede asignar nada. **Renovar** crea una nueva; la anterior deja de funcionar.
+
+## Script de carpeta
+
+En [Ajustes › Fuentes](/settings/sources), junto al enlace de entrada, **Script de carpeta** descarga `docs-send.bat` (Windows) o `docs-send.sh` (Linux, macOS) con su enlace ya puesto. Póngalo en una carpeta y ejecútelo (Windows: doble clic; Linux/macOS: `sh docs-send.sh`): envía cada archivo de la carpeta y sus subcarpetas a Docs, uno tras otro, y dice de cada uno si llegó. Solo necesita `curl` (incluido en Windows 10 y 11).
+
+- **Las subcarpetas pasan a ser etiquetas** de su contenido: `Facturas\Luz\a.pdf` recibe *Facturas* y *Luz*. `-t "Impuestos,2026"` da más etiquetas a todos los archivos.
+- **Asignar niveles de carpeta:** `--levels` dice por nivel, desde arriba, qué es el nombre de la carpeta: `tag`, `correspondent`, `type`, `field:Nombre` (un campo propio) o `skip`; los niveles más profundos son etiquetas. `--levels "correspondent,field:Año"` convierte `Compañía\2026\factura.pdf` en el remitente *Compañía* y Año = 2026. Un valor que no encaja (un campo desconocido, no es una fecha) no se aplica y se muestra como aviso; el archivo llega igualmente. Una opción nueva de un campo de selección solo se añade para administradores.
+- Los archivos se quedan donde están: Docs reconoce los envíos repetidos; con `--move` los enviados pasan a la subcarpeta `gesendet`. `--dry-run` solo muestra lo que se enviaría. Se omiten archivos ocultos, `Thumbs.db`, `desktop.ini` y descargas a medias.
+- Si Docs funciona sin inicio de sesión (`DOCS_AUTH=none`), en lugar del enlace sirve también la dirección de Docs, p. ej. `docs-send.bat http://localhost:8080`.
+- Los certificados se comprueban. Con una autoridad de certificación propia (Caddy en la red local), añada antes su certificado raíz al sistema.

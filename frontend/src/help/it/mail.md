@@ -71,6 +71,8 @@ Quando inoltri una mail da uno dei **tuoi indirizzi propri**, scrivi `@nome` e `
 - **Gmail:** *Inoltra*, scrivi `@nome #etichetta` nella prima riga sopra «---------- Forwarded message ---------».
 - **Outlook / Apple Mail / Thunderbird:** allo stesso modo – nell'oggetto o nella prima riga.
 
+**Impostare campi:** `#Nome=Valore` imposta un campo personalizzato dello spazio (maiuscole indifferenti), ad es. `#Progetto="Nord nuovo"` (un valore con spazi tra virgolette, anche “…”), `#Anno=2026`, `#Scadenza=31.12.2026`; `#correspondent=…` e `#type=…` (o `#korrespondent`, `#dokumentart`) impostano corrispondente e tipo di documento. Come `#etichetta`, vale per la mail e i suoi allegati. Ciò che non va (campo inesistente, valore che il campo non accetta) non viene impostato e una nota sul documento lo dice. Una nuova scelta di un campo a scelta viene aggiunta solo per gli amministratori (o l'unica persona). L'indirizzo `etichetta+nome@…` imposta solo etichette.
+
 ## Conservare la mail stessa (#mail)
 
 Una casella di posta conserva per impostazione predefinita solo gli **allegati**; il testo della mail diventa una nota su di essi. Con *Conserva anche ogni mail* in [Impostazioni › Fonti](/settings/sources) ogni mail viene conservata anche come documento. Le caselle configurate prima mantengono la loro impostazione.
@@ -85,3 +87,13 @@ Una casella di posta conserva per impostazione predefinita solo gli **allegati**
 ## Indirizzo personale segreto
 
 Gli indirizzi del mittente si possono falsificare: una mail non prova chi l'ha inviata. In [Impostazioni › Fonti](/settings/sources) puoi creare un **indirizzo personale segreto** come `anna.k7x2m9q4@docs.example.com` che conosci solo tu, e inoltrare a esso come al tuo indirizzo normale. Con **Considerare @nome e #tag solo nelle mail a questo indirizzo** i tuoi segni valgono solo lì; una mail falsificata al tuo indirizzo normale non può assegnare nulla. **Rinnova** ne crea uno nuovo; il vecchio smette di funzionare.
+
+## Script della cartella
+
+In [Impostazioni › Fonti](/settings/sources), accanto al link di invio, **Script della cartella** scarica `docs-send.bat` (Windows) o `docs-send.sh` (Linux, macOS) con il tuo link già inserito. Mettilo in una cartella e avvialo (Windows: doppio clic; Linux/macOS: `sh docs-send.sh`): invia a Docs ogni file della cartella e delle sottocartelle, uno dopo l'altro, e dice per ciascuno se è arrivato. Serve solo `curl` (incluso in Windows 10 e 11).
+
+- **Le sottocartelle diventano etichette** del loro contenuto: `Fatture\Luce\a.pdf` riceve *Fatture* e *Luce*. `-t "Tasse,2026"` dà altre etichette a tutti i file.
+- **Assegnare i livelli:** `--levels` dice per ogni livello, dall'alto, cos'è il nome della cartella: `tag`, `correspondent`, `type`, `field:Nome` (un campo personalizzato) o `skip`; i livelli più profondi diventano etichette. `--levels "correspondent,field:Anno"` trasforma `Fornitore\2026\fattura.pdf` nel corrispondente *Fornitore* e Anno = 2026. Un valore che non va (campo sconosciuto, non una data) non viene impostato e appare come avviso; il file arriva comunque. Una nuova scelta di un campo a scelta viene aggiunta solo per gli amministratori.
+- I file restano dove sono – Docs riconosce gli invii doppi; con `--move` quelli inviati vanno nella sottocartella `gesendet`. `--dry-run` mostra solo cosa verrebbe inviato. File nascosti, `Thumbs.db`, `desktop.ini` e download parziali vengono saltati.
+- Se Docs funziona senza accesso (`DOCS_AUTH=none`), al posto del link va bene anche l'indirizzo di Docs, ad es. `docs-send.bat http://localhost:8080`.
+- I certificati vengono verificati. Con un'autorità di certificazione propria (Caddy nella rete di casa), aggiungi prima il suo certificato radice al sistema.

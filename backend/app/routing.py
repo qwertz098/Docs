@@ -338,7 +338,8 @@ def _target_space(session, space_id: str):
 
 def _move(ctx: Context, d: m.Document, space_id: str) -> None:
     from .masterdata import suggest_for
-    keep = {k: v for k, v in (d.suggestions or {}).items() if k == "_recipient"}
+    from .filing import _kept
+    keep = _kept(d)
     d.space_id = space_id
     from . import einvoice_docs
     d.suggestions = {**suggest_for(ctx.session, d.text or "", space_id, einvoice_docs.of(d)), **keep}

@@ -37,7 +37,9 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("GET", "/api/v1/auth/local", "desktop app, only this computer: turns the one-time ticket of auth.local_ticket into the sign-in "
                                   "cookie (redirect)"),
     ("POST", "/api/v1/device/claim", "desktop app: fetches its device token once after the approval; before that it has no credential"),
-    ("POST", "/api/v1/device/upload", "desktop app: file upload (multipart stream) with the device token, which reaches nothing else"),
+    ("POST", "/api/v1/device/upload", "desktop app and folder script: file upload (multipart stream) with the device token, which "
+                                      "reaches nothing else, or without one under DOCS_AUTH=none; tags, folder + levels, "
+                                      "correspondent, doctype, field (given.py)"),
     ("POST", "/api/v1/documents/upload", "file upload (multipart stream); the command document.upload takes a file as base64"),
     ("POST", "/api/v1/documents/{id}/versions", "file upload (multipart stream) of a new version; the command document.add_version "
                                                 "takes it as base64"),
@@ -53,7 +55,8 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("GET", "/api/v1/agent/skill.zip", "ZIP download (stream) of the agent skill; the command agent.skill answers it as base64"),
     ("GET", "/api/v1/intake/{code}", "intake port (internal socket): the intake container asks for the person of an intake link; "
                                      "keyed by the link and the internal token, not by a sign-in"),
-    ("POST", "/api/v1/intake/{code}", "intake port (internal socket): files for the person of an intake link (multipart stream)"),
+    ("POST", "/api/v1/intake/{code}", "intake port (internal socket): files for the person of an intake link (multipart stream); "
+                                      "the folder script's tags, folder + levels, correspondent, doctype, field (given.py)"),
     ("POST", "/api/v1/intake/{code}/capture", "intake port (internal socket): a scan for the person of an intake link (multipart stream)"),
     ("POST", "/api/v1/inbox/receive", "own mail receiver (internal socket): the raw mail (stream), from the mail container, not a person"),
     ("POST", "/share", "Web Share Target of the installed app: a browser form post with files, answered with a redirect"),

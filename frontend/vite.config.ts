@@ -38,5 +38,6 @@ export default defineConfig({
       workbox: { importScripts: ['push-sw.js', 'share-sw.js'], navigateFallbackDenylist: [/^\/api/, /^\/mcp/, /^\/docs/, /^\/openapi/, /^\/health/, /^\/share/, /^\/act/, /^\/calendar/] },
     }),
   ],
-  server: { proxy: { '/api': 'http://127.0.0.1:8765', '/mcp': 'http://127.0.0.1:8765', '/docs': 'http://127.0.0.1:8765', '/openapi.json': 'http://127.0.0.1:8765' } },
+  // the folder scripts (tools/docs-send.*) are bundled as raw text from the repository (lib/sendscript.ts)
+  server: { fs: { allow: ['.', '../tools'] }, proxy: { '/api': 'http://127.0.0.1:8765', '/mcp': 'http://127.0.0.1:8765', '/docs': 'http://127.0.0.1:8765', '/openapi.json': 'http://127.0.0.1:8765' } },
 })

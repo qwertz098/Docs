@@ -492,6 +492,8 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
                     have.add(t.id)
             ctx.session.flush()
             ctx.session.expire(d, ["tags"])
+    if route:
+        inbox.apply_given(ctx, [d for d, _, _ in docs], route)  # #Name=Wert: correspondent, type, custom fields
     mailparts.link(ctx.session, delivery)
     stats.documents += len(docs)
     stats.new += 1

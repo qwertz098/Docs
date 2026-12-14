@@ -142,8 +142,9 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
 
 
 def _kept(doc: m.Document) -> dict:
-    """Suggestion entries that new suggestions do not replace: where a shared-inbox document came from (routing.py)."""
-    return {k: v for k, v in (doc.suggestions or {}).items() if k == "_recipient"}
+    """Suggestion entries that new suggestions do not replace: where a shared-inbox document came from (routing.py) and
+    which values were given with the file (given.py)."""
+    return {k: v for k, v in (doc.suggestions or {}).items() if k in ("_recipient", "_given")}
 
 
 def add_document(session, data: bytes, filename: str, content_type: str | None, actor: str, source: str = "upload",

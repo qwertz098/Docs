@@ -15,6 +15,15 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   PDF, delete). The upload takes an optional title and tags.
 - **Intake link:** a personal link with its own small app (scan and send, nothing else), also without network; the
   intake port is the only part that has to face the internet and holds no data.
+- **Folder script:** `tools/docs-send.bat` (Windows, only cmd and curl.exe) and `tools/docs-send.sh` (Linux, macOS)
+  send the current folder to the personal intake link (home network or internet), or to Docs itself without sign-in;
+  Settings › Sources offers both with the link filled in. Sub-folders become tags; `--levels` maps each folder level to
+  a tag, the correspondent, the document type or a custom field (`--levels korrespondent,feld:Jahr`:
+  `Stadtwerke/2026/rechnung.pdf` gets the correspondent Stadtwerke and Jahr 2026), deeper levels are tags; `-t` adds tags,
+  `--move` moves sent files to `gesendet`, `--dry-run` only lists. Values that do not fit are not set and are reported
+  per file; a new choice of a choice field is added only for administrators or the sole user. Given correspondents and
+  types stay when all suggestions are applied later. One server-side place (`given.py`) applies what comes with a file
+  for the intake link, the device upload and mail.
 - **Sharing from the phone:** on Android (Chrome, Edge, Samsung Internet; Firefox cannot be a share target) the
   installed app takes every file type Docs stores plus shared text or links, which become a note. Each share waits on
   the phone first, so nothing is lost without network or with an expired sign-in; a short dialog asks for title, tags
@@ -44,6 +53,10 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   before the loose PDF search (a small PDF in an Outlook message no longer makes it a PDF).
   In a plain IMAP or Outlook mailbox `#tag` from a confirmed own address now counts without a deciding `@name` (the
   mail stays in the mailbox's space; known tags set, other words only suggested).
+- **Mail markers for fields:** `#Name=Wert` next to `#tag` (subject or first lines, from one's own address; value up to
+  the next blank or quoted, also „…“ and “…”) sets a custom field of the target space; `#korrespondent=…`/`#correspondent=…`
+  and `#dokumentart=…`/`#type=…` set correspondent and type – at the own receiver, the intake mail address, IMAP and
+  Outlook mailboxes, on the mail and its attachments. What does not fit is not set and named in a note on the document.
 - **Folders:** scanner shares and WebDAV folders; refused files remembered and moved to `Docs-abgelehnt`.
 - **Microsoft 365:** OneDrive (personal, work or school) and SharePoint libraries as folder sources (administrators),
   and Outlook mail for every person, over Microsoft Graph with the owner's own app registration (client id and tenant,

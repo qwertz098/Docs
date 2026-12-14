@@ -31,6 +31,9 @@ When a document is stored or read again, Docs fills `suggestions` (`document_get
   number, such as the "ASN 202512345" of a delivery notice) instead of overwriting an ASN, taking a number another
   document has or moving the number range – ask the person which is right. Without `keys` a suggestion to check is
   left out; only `keys: ["asn"]` takes it.
+- A correspondent or type the person **gave with the file** (a folder level of the folder script, a `#korrespondent=`
+  or `#dokumentart=` mail marker) is listed in `suggestions._given`; applying all suggestions leaves it, only naming
+  its key replaces it – do that only when the person asks.
 
 ## Document types
 

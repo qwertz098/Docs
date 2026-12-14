@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api'
 import { ErrorBox } from '../../components/Load'
 import { http } from '../../lib/http'
+import { saveFolderScript, type ScriptKind } from '../../lib/sendscript'
 import { useBusy, useLoad } from '../../lib/hooks'
 import { useMe } from '../../lib/session'
 import { afterUndo, toast, toastError } from '../../lib/toast'
@@ -13,6 +14,21 @@ type Inbox = { domain: string; require_sender: boolean; shared_addresses: string
 type Tried = { user: string | null; space?: string | null; tags: string[]; unknown: string[]; corrected: Record<string, string> }
 
 const split = (v: string) => v.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean)
+
+/** The folder script with this link filled in: sends a folder to Docs, sub-folders as tags (tools/docs-send.*). */
+function FolderScript({ link }: { link: string }) {
+  const get = (kind: ScriptKind) => { try { saveFolderScript(kind, link) } catch (e) { toastError(e) } }
+  return (
+    <div className="col" style={{ gap: 4 }}>
+      <div className="row">
+        <b className="small grow">{t('sendScript')}</b>
+        <button type="button" className="btn sm" onClick={() => get('bat')}>{t('sendScriptWindows')}</button>
+        <button type="button" className="btn sm" onClick={() => get('sh')}>{t('sendScriptUnix')}</button>
+      </div>
+      <div className="small muted">{t('sendScriptHint')}</div>
+    </div>
+  )
+}
 
 export function MailIn() {
   const [cfg, setCfg] = useState<Inbox | null>(null)
@@ -62,6 +78,7 @@ export function MailIn() {
             <button className="btn sm" onClick={async () => { try { await navigator.clipboard.writeText(link.link!); toast(t('copied')) } catch { /* select instead */ } }}>{t('copy')}</button>
             <button className="btn sm ghost" onClick={() => afterUndo(t('intakeRotateToast'), 'intake-link', async () => { await http.post('/intake-link'); state.reload() })}>{t('intakeRotate')}</button></div>
         ) : <div className="small muted">{t('intakeNoUrl')}</div>}
+        {link.link && <FolderScript link={link.link} />}
       </div>
       <div className="card col" style={{ gap: 8 }}>
         <b>{t('mailInAddress')}</b>

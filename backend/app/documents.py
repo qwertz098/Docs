@@ -507,6 +507,9 @@ def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
     sug = {k: v for k, v in (d.suggestions or {}).items() if not k.startswith("_") and (not p.keys or k in p.keys)}
     if not p.keys and isinstance(sug.get("asn"), dict) and sug["asn"].get("check") == "check":
         sug.pop("asn")  # a number read from a scan to check is only taken when asked for by its key
+    if not p.keys:  # a correspondent or type given with the file (folder name, mail marker) stays unless named (given.py)
+        for k in (d.suggestions or {}).get("_given") or []:
+            sug.pop(k, None)
     if p.keys and "tags" not in p.keys and any(k.startswith("tag:") for k in p.keys):
         wanted = {k[4:] for k in p.keys if k.startswith("tag:")}
         sug["tags"] = [t for t in (d.suggestions or {}).get("tags", []) if isinstance(t, dict) and t.get("name") in wanted]
@@ -741,7 +744,7 @@ def set_text(ctx: Context, p: s.SetTextIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     d.text, d.text_source = p.text[:1_000_000], p.source[:20]
     from . import einvoice_docs
-    d.suggestions = suggest_for(ctx.session, d.text, d.space_id, einvoice_docs.of(d))
+    d.suggestions = {**suggest_for(ctx.session, d.text, d.space_id, einvoice_docs.of(d)), **_kept(d)}
     audit(ctx.session, ctx.actor, "set_text", d.id, {"source": p.source, "chars": len(p.text), "via": ctx.via})
     search.index(ctx.session, d)
     from . import duplicates, semantic

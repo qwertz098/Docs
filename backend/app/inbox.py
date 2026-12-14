@@ -241,6 +241,10 @@ def apply(session, doc: m.Document, route: dict) -> None:
 
 _AT = re.compile(r"(?<![\w.@&])@([^\W_][\w.\-]{0,79})", re.UNICODE)
 _HASH = re.compile(r"(?<![\w&#/])#([^\W_][\w\-/]{0,79})", re.UNICODE)
+# `#Name=Wert` sets a custom field, `#korrespondent=…`/`#dokumentart=…` the correspondent or type (given.py; owner
+# 2026-12-14): the value runs to the next blank, or is quoted ("…", „…“, “…”). Read before the #tags, so the name never
+# becomes a tag.
+_FIELD = re.compile(r'(?<![\w&#/])#([^\W_][\w\-]{0,79})=(?:"([^"\n]{0,300})"|„([^“”\n]{0,300})[“”]|“([^”\n]{0,300})”|(\S{0,300}))', re.UNICODE)
 _QUOTE_START = re.compile(r"^\s*(>|-{2,}.*(original|forward|weitergeleitet|ursprüngliche|message|nachricht).*|begin forwarded message|"
                           r"(von|from|de|da|发件人|差出人)\s*:|on .* wrote:|am .* schrieb .*:)", re.IGNORECASE)
 
@@ -271,23 +275,34 @@ MAIL_MARKER = "mail"
 
 
 def markers(subject: str, text: str) -> dict:
-    """@names and #tags from the subject and the beginning of the body; all come back without the markers. `mail`:
-    the control marker #mail was there (it is not among the tags)."""
+    """@names, #tags and #Name=Wert from the subject and the beginning of the body; all come back without the markers.
+    `mail`: the control marker #mail was there (it is not among the tags); `fields`: [(name, value)] (#tag=… and
+    #schlagwort=… are tags)."""
+    from .given import target_of
     head, end = _head_lines(text)
-    names, tags = [], []
+    names, tags, fields = [], [], []
     for part in [subject or "", *head]:
+        for x in _FIELD.finditer(part):
+            name, value = x.group(1), next((v for v in x.groups()[1:] if v is not None), "")
+            if x.group(5) is not None:  # unquoted: up to the blank, without a sentence's end ("#Jahr=2026.") or a stray quote
+                value = value.strip('"„“”').rstrip(".,;:!?")
+            if target_of(name) == "tag":
+                tags.append(value)
+            else:
+                fields.append((name, value))
+        part = _FIELD.sub(" ", part)
         names += [x.rstrip(".-") for x in _AT.findall(part)]
         tags += [x.rstrip("-/") for x in _HASH.findall(part)]
     keep = any(t.lower() == MAIL_MARKER for t in tags)
     tags = [t for t in tags if t.lower() != MAIL_MARKER]
 
     def strip(t: str) -> str:
-        return re.sub(r"[ \t]{2,}", " ", _HASH.sub("", _AT.sub("", t))).strip()
-    found = bool(names or tags or keep)
+        return re.sub(r"[ \t]{2,}", " ", _HASH.sub("", _AT.sub("", _FIELD.sub("", t)))).strip()
+    found = bool(names or tags or keep or fields)
     lines = (text or "").splitlines()
     body = "\n".join([strip(x) for x in lines[:end]] + lines[end:]).strip() if found else (text or "")
     return {"names": list(dict.fromkeys(n for n in names if n)), "tags": list(dict.fromkeys(t for t in tags if t)),
-            "subject": strip(subject or "") if found else (subject or ""), "text": body, "mail": keep}
+            "subject": strip(subject or "") if found else (subject or ""), "text": body, "mail": keep, "fields": fields}
 
 
 def drop_mail_marker(subject: str) -> str:
@@ -365,7 +380,8 @@ def plan(session, cfg: dict, msg, sender: str, local: str | None) -> dict:
     out: dict[str, Any] = {"how": "none", "space_id": None, "route": False, "recipient": None, "tags": [], "unknown": [], "corrected": {},
            "user_id": forwarder.id if forwarder else None, "why": None, "subject": mk["subject"] if forwarder else subject,
            "text": mk["text"] if forwarder else mail_text(msg), "markers": names,
-           "keep_mail": bool(mk["mail"] and forwarder is not None)}  # #mail: same sender rule as the other markers
+           "keep_mail": bool(mk["mail"] and forwarder is not None),  # #mail: same sender rule as the other markers
+           "fields": mk["fields"] if forwarder is not None else [], "given_by": forwarder.id if forwarder else None}
     if mtags:
         out.update(tag_words(session, mtags))
     if names and forwarder is not None:  # names are only read from a known forwarder
@@ -414,6 +430,23 @@ def marker_note(route: dict, lang: str = "en") -> str | None:
     if not route.get("refused") or not route.get("markers"):
         return None
     return text("marker_note", lang, "@" + ", @".join(route["markers"]))
+
+
+def apply_given(ctx: Context, docs: list, route: dict) -> list[dict]:
+    """The #Name=Wert markers of a mail on its documents (given.py: correspondent, type, custom fields; choices added
+    as the forwarder may); what was not set is said in a note on each document, as for an unclear @name."""
+    from . import given
+    from .notify import text
+    g = given.from_markers(route.get("fields") or [])
+    if not docs or not (g or g.warnings):
+        return []
+    warnings = given.apply(ctx, docs, g, source="mail", person=route.get("given_by"), tags=False)
+    if warnings:
+        names = ", ".join(dict.fromkeys("#" + (w.get("field") or "?") for w in warnings))
+        for d in docs:
+            why = text("given_note", note_lang(ctx.session, d.space_id, route.get("user_id")), names)
+            d.note = "\n\n".join(x for x in [d.note, why] if x)
+    return warnings
 
 
 def note_lang(session, space_id: str | None, user_id: str | None) -> str:
@@ -505,9 +538,11 @@ def receive(ctx: Context, raw: bytes, envelope_from: str | None = None, envelope
     for d, part, g in delivery.docs:
         d.fields = {**(d.fields or {}), **mailparts.fields(g, part, parseaddr(sender)[1], subject), "mail_to": locals_[0]}
         apply(ctx.session, d, {**route, "space_id": None})
+    apply_given(ctx, [d for d, _, _ in delivery.docs], route)
     mailparts.link(ctx.session, delivery)
     audit(ctx.session, "inbox", "inbox_receive", None, {"to": locals_[0], "how": route["how"], "documents": [d.id for d in made],
-                                                         "tags": route["tags"], "unknown": route["unknown"], "dropped": len(dropped)})
+                                                         "tags": route["tags"], "unknown": route["unknown"], "dropped": len(dropped),
+                                                         **({"fields": [n for n, _ in route["fields"]]} if route.get("fields") else {})})
     return {"documents": [d.id for d in made], "how": route["how"], "user": route.get("user"), "space": route.get("space"),
             "space_id": made[0].space_id if made else None, "tags": route["tags"], "unknown": route["unknown"], "corrected": route["corrected"]}
 
