@@ -2,7 +2,7 @@
 
 [Dokumente](/documents) zeigt zuerst deine **Ansichten** als Kacheln: ab Werk *Zu erledigen, Unbezahlt, Zuletzt abgelegt, Steuer dieses Jahr, Verträge und Versicherungen, Kontoauszüge, Papier-Originale, Papierkorb* – dazu eigene.
 
-- **Suche** oben: Wörter, Bedeutung oder beides. Klingt die Eingabe wie eine Frage, antwortet die KI über den Treffern mit Quellen [1], [2].
+- **Suche** oben: Wörter, Bedeutung oder beides. Klingt die Eingabe wie eine Frage, antwortet die KI über den Treffern mit Quellen [1], [2]. Das Symbol **✦ KI** rechts im Suchfeld zeigt, dass die KI Fragen beantworten kann; ein Klick darauf stellt den Text als Frage, auch wenn er nicht wie eine klingt.
 - **Wörter:** Jedes Wort muss vorkommen, das letzte auch als Wortanfang (*rech* findet *Rechnung*), „Wörter in Anführungszeichen“ genau in dieser Reihenfolge; Groß- und Kleinschreibung und Akzente sind egal. Die besten Treffer stehen oben, und die Treffer sind in Titeln und Ausschnitten markiert. Ein Dokument, das du aus den Treffern öffnest, zeigt sie markiert in seinem Text: **Nächster Treffer** springt weiter, ✕ entfernt die Markierungen.
 - **Filter** links (Telefon: Knopf „Filter“): Status, Schlagwort-Gruppen, Kommunikationspartner, Arten, Kartons. Mehrere Filter kombinieren sich.
 - **Weitere Filter** (am Ende der Filter): Dokumentdatum und Hinzufügedatum von/bis, ein Betragsbereich in einer Währung, Schlagworte, die ein Dokument nicht trägt, *eines* statt *alle* der gewählten Schlagworte, Bedingungen auf eigene Felder (ist, ist nicht, vor/unter, nach/über, enthält, leer, gesetzt) und die Reihenfolge – auch nach einem eigenen Feld. Mehrere Partner oder Arten lassen sich wählen. Gespeicherte Ansichten, der Export und *Alle N Treffer auswählen* nehmen dieselben Filter.

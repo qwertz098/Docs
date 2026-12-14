@@ -888,6 +888,8 @@ class MeOut(s.BaseModel):
     drop_folder: str | None = s.Field(None, description="Personal drop folder (when switched on): files put there land in the personal space")
     lang: str | None = s.Field(None, description="The person's app language (reminders and notifications use it); null: not chosen yet")
     max_upload_mb: int = s.Field(100, description="Largest file Docs takes (DOCS_MAX_UPLOAD_MB): the phone checks shared files against it")
+    ask_ready: bool = s.Field(False, description="Questions get an answer from the language model for this person (the command "
+                              "`ask` would answer: set up, confirmed when outside the own network, allowed); the search field shows the AI symbol")
 
 
 class UserIn(s.BaseModel):
@@ -942,17 +944,19 @@ def _space_out(session, sp: Space, user_id: str | None) -> SpaceOut:
     return SpaceOut(id=sp.id, name=sp.name, kind=sp.kind, access=access, members=members, groups=groups)
 
 
-def me_out(session, user: User, via: str = "none") -> MeOut:
+def me_out(session, user: User, via: str = "none", ctx: Context | None = None) -> MeOut:
+    """`ctx`: the asking request (rights of `ask`); without one, the person signed in with a session (login)."""
     ids = readable(session, user.id)
     spaces = [_space_out(session, session.get(Space, i), user.id) for i in ids]
     spaces.sort(key=lambda x: (x.access != "owner", x.kind != "personal", x.name.lower()))
-    from . import authelia, routing
+    from . import authelia, questions, routing
     groups = group_names(session, user.id)
     return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces, via=via,
                  must_change_password=bool(user.must_change_password) and passwords_here(),
                  auth_provider=authelia.provider(), auth_portal_url=authelia.portal_url() if authelia.provider() else None,
                  several_people=several_people(session), groups=groups, drop_folder=routing.drop_folder_shown(session, user), lang=user.lang,
-                 max_upload_mb=settings.max_upload_mb)
+                 max_upload_mb=settings.max_upload_mb,
+                 ask_ready=questions.ask_ready(ctx or Context(session=session, user_id=user.id, how="session")))
 
 
 def passwords_here() -> bool:
@@ -975,7 +979,7 @@ def _user_out(u: User) -> UserOut:
 @command("me", "The asking person and the spaces they may read or write", input=s.Empty, output=MeOut, method="GET", path="/me")
 def me(ctx: Context, p: s.Empty) -> MeOut:
     user = user_of(ctx.session, ctx.user_id) if ctx.user_id else seed(ctx.session)
-    return me_out(ctx.session, user, via_of(ctx.how))
+    return me_out(ctx.session, user, via_of(ctx.how), ctx)
 
 
 class LanguageIn(s.BaseModel):

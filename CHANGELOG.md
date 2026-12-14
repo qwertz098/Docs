@@ -371,6 +371,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   resources `docs://skill/…`, the MCP prompt `docs_skill`, the command `agent.skill` (REST and MCP tool, also as ZIP),
   the download `/api/v1/agent/skill.zip` (Settings › AI) and in the agent container's home (Claude Code's skill
   folder, `CLAUDE.md`, `AGENTS.md`); the MCP instructions point to it. A test keeps every tool name and kind in it true.
+- **AI symbol in the search field** (owner, 2026-12-14: „zeig mir im Schfeld rchts ein AI/KI symbol an, wenn AI
+  vorhanden ist unf fragen in der suchleiste beantworten kann“): *✦ KI* / *✦ AI* at the right inside the search field
+  when a question would get an AI answer for the signed-in person – `ask_ready` on `GET /me`, by the rules of the command
+  `ask` (job set up, confirmed when outside the own network, the agent included; the person's rights and the forced
+  password change), read from the settings without a network call. Hover or focus explains it; a click asks the text
+  as a question (`/documents?q=…&ask=1`), also when it does not sound like one. Hidden otherwise; in the demo shown.
 
 ### Sign-in
 

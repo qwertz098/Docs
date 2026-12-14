@@ -2,7 +2,7 @@
 
 [Documents](/documents) first shows your **views** as tiles: out of the box *To do, Unpaid, Recently filed, Tax this year, Contracts and insurance, Bank statements, Paper originals, Trash* – plus your own.
 
-- **Search** at the top: words, meaning or both. If the input sounds like a question, the AI answers above the hits with sources [1], [2].
+- **Search** at the top: words, meaning or both. If the input sounds like a question, the AI answers above the hits with sources [1], [2]. The **✦ AI** symbol at the right of the search field shows that the AI can answer questions; clicking it asks the text as a question, even when it does not sound like one.
 - **Words:** every word must occur; the last one also as the beginning of a word (*rech* finds *Rechnung*), "words in quotes" in exactly this order; capitals and accents do not matter. The best hits come first, and the hits are marked in titles and snippets. A document opened from the hits shows them marked in its text: **Next hit** steps through them, ✕ removes the marks.
 - **Filters** on the left (phone: the "Filters" button): status, tag groups, correspondents, types, boxes. Several filters combine.
 - **More filters** (at the end of the filters): document date and added date from/to, an amount range in one currency, tags none of which a document carries, *any* instead of *all* chosen tags, conditions on custom fields (is, is not, before/below, after/above, contains, empty, set) and the order – also by a custom field. Several correspondents or types may be chosen. Saved views, the export and *Select all N matches* take the same filters.

@@ -118,7 +118,7 @@ export function DocumentsPage() {
   const [error, setError] = useState<unknown>(null)
   const [more, setMore] = useState(false)
   const [sheet, setSheet] = useState(false)
-  const [askAnyway, setAskAnyway] = useState(false)
+  const [askClicked, setAskAnyway] = useState(false)
   // the selection belongs to one filter: another filter starts with nothing ticked; gone documents drop out
   const [picks, setPicks] = useState<{ key: string; sel: Selection }>({ key: '', sel: NONE })
   const [batch, setBatch] = useState<BatchKind | null>(null)
@@ -127,6 +127,7 @@ export function DocumentsPage() {
   const [mail, setMail] = useState<string[] | null>(null)
   const [exporting, runExport] = useBusy()
   const q = params.get('q') ?? '', mode = params.get('mode') ?? 'hybrid', status = params.get('status') ?? '', trash = params.get('trash') === '1'
+  const askAnyway = askClicked || params.get('ask') === '1'  // ✦ Ask AI here, or the AI symbol in the search field
   const chosen = params.getAll('tag'), viewId = params.get('view'), place = params.get('place') ?? '', all = params.get('all') === '1'
   // correspondents and types: several may be chosen (any of them)
   const corrList = params.getAll('correspondent'), typeList = params.getAll('doc_type')

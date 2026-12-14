@@ -24,6 +24,8 @@ export type Me = {
   lang?: string | null
   /** The largest file Docs takes (MB): shared files are checked against it on the phone already. */
   max_upload_mb?: number
+  /** A question gets an answer from the language model (the rules of `ask`): the search field shows the AI symbol. */
+  ask_ready?: boolean
 }
 
 function store<T>(initial: T) {

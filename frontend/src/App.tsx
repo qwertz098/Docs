@@ -90,13 +90,24 @@ function UploadButton() {
   )
 }
 
+// The AI symbol at the right inside the field: shown only when a question would get an answer from the language model
+// (GET /me ask_ready, the rules of the command `ask`); a click asks the text as a question (the documents page answers).
 function SearchBox() {
   const nav = useNavigate()
   const [params] = useSearchParams()
   const [q, setQ] = useState(params.get('q') ?? '')
+  const ai = !!useMe()?.ask_ready
+  const input = useRef<HTMLInputElement>(null)
+  const ask = () => { if (q.trim()) nav(`/documents?q=${encodeURIComponent(q)}&ask=1`); else input.current?.focus() }
   return (
-    <form className="search" role="search" onSubmit={e => { e.preventDefault(); nav(`/documents?q=${encodeURIComponent(q)}`) }}>
-      <input type="search" value={q} placeholder={t('search')} aria-label={t('search')} onChange={e => setQ(e.target.value)} />
+    <form className={`search${ai ? ' with-ai' : ''}`} role="search" onSubmit={e => { e.preventDefault(); nav(`/documents?q=${encodeURIComponent(q)}`) }}>
+      <input ref={input} type="search" value={q} placeholder={t('search')} aria-label={t('search')} onChange={e => setQ(e.target.value)} />
+      {ai && <>
+        <button type="button" className="search-ai" aria-label={t('aiSearchLabel')} aria-describedby="search-ai-tip" onClick={ask}>
+          <span aria-hidden="true">✦</span>{t('aiSearchBadge')}
+        </button>
+        <span className="search-ai-tip" id="search-ai-tip" role="tooltip">{t('aiSearchHint')}</span>
+      </>}
     </form>
   )
 }
