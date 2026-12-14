@@ -71,6 +71,8 @@ Wenn du eine Mail von einer **deiner eigenen Adressen** weiterleitest, schreib `
 - **Gmail:** *Weiterleiten*, `@name #schlagwort` in die erste Zeile über „---------- Forwarded message ---------“ schreiben.
 - **Outlook / Apple Mail / Thunderbird:** genauso – im Betreff oder in der ersten Zeile.
 
+**Felder setzen:** `#Name=Wert` setzt ein eigenes Feld des Bereichs (Groß- und Kleinschreibung egal), etwa `#Projekt="Neubau Nord"` (Werte mit Leerzeichen in Anführungszeichen, auch „…“), `#Jahr=2026`, `#Fällig=31.12.2026`; `#korrespondent=…` und `#dokumentart=…` (oder `#correspondent`, `#type`) setzen Korrespondent und Dokumentart. Wie `#schlagwort` gilt es für die Mail und ihre Anhänge. Was nicht passt (kein solches Feld, ein Wert, den das Feld nicht nimmt), wird nicht gesetzt; eine Notiz am Dokument sagt es. Eine neue Auswahl eines Auswahlfelds legt Docs nur für Administratoren an (oder für die einzige Person). Die Adresse `schlagwort+name@…` setzt nur Schlagworte.
+
 ## Die Mail selbst aufbewahren (#mail)
 
 Ein Postfach bewahrt standardmäßig nur die **Anhänge** auf; der Text der Mail wird eine Notiz an ihnen. Mit *Jede Mail selbst aufbewahren* unter [Einstellungen › Quellen](/settings/sources) wird jede Mail zusätzlich als Dokument aufbewahrt. Früher eingerichtete Postfächer behalten ihre Einstellung.
@@ -85,3 +87,13 @@ Ein Postfach bewahrt standardmäßig nur die **Anhänge** auf; der Text der Mail
 ## Geheime persönliche Adresse
 
 Absenderadressen lassen sich fälschen: eine Mail beweist nicht, wer sie geschickt hat. Unter [Einstellungen › Quellen](/settings/sources) kannst du eine **geheime persönliche Adresse** wie `anna.k7x2m9q4@docs.example.com` anlegen, die nur du kennst, und an sie weiterleiten wie an deine normale Adresse. Mit **@name und #tag nur bei Mails an diese Adresse beachten** zählen deine Markierungen nur dort; eine gefälschte Mail an deine normale Adresse kann dann nichts zuordnen. **Neu erzeugen** legt eine neue an; die alte funktioniert nicht mehr.
+
+## Ordner-Skript
+
+Unter [Einstellungen › Quellen](/settings/sources) beim Einwurf-Link lädt **Ordner-Skript laden** `docs-send.bat` (Windows) oder `docs-send.sh` (Linux, macOS) mit deinem Link schon eingetragen. Leg es in einen Ordner und starte es (Windows: Doppelklick; Linux/macOS: `sh docs-send.sh`): es schickt jede Datei des Ordners und seiner Unterordner an Docs, eine nach der anderen, und sagt zu jeder, ob sie angekommen ist. Es braucht nur `curl` (bei Windows 10 und 11 dabei).
+
+- **Unterordner werden Schlagworte** für ihren Inhalt: `Rechnungen\Strom\a.pdf` bekommt *Rechnungen* und *Strom*. `-t "Steuer,2026"` gibt allen Dateien weitere Schlagworte.
+- **Ordnerebenen zuordnen:** `--levels` sagt je Ebene, von oben, was der Ordnername ist: `schlagwort`, `korrespondent`, `dokumentart`, `feld:Name` (ein eigenes Feld) oder `ignorieren`; tiefere Ebenen werden Schlagworte. `--levels "korrespondent,feld:Jahr"` macht aus `Stadtwerke\2026\rechnung.pdf` den Korrespondenten *Stadtwerke* und Jahr = 2026. Ein Wert, der nicht passt (ein unbekanntes Feld, kein Datum), wird nicht gesetzt und als Hinweis gezeigt; die Datei kommt trotzdem an. Eine neue Auswahl eines Auswahlfelds legt Docs nur für Administratoren an.
+- Dateien bleiben liegen – Docs erkennt doppelt Geschicktes; mit `--move` wandern gesendete in den Unterordner `gesendet`. `--dry-run` zeigt nur, was gesendet würde. Versteckte Dateien, `Thumbs.db`, `desktop.ini` und halbe Downloads werden übersprungen.
+- Läuft Docs ohne Anmeldung (`DOCS_AUTH=none`), geht statt des Links auch die Adresse von Docs selbst, etwa `docs-send.bat http://localhost:8080`.
+- Zertifikate werden geprüft. Bei einer eigenen Zertifizierungsstelle (Caddy im Heimnetz) deren Stammzertifikat vorher im System hinterlegen.

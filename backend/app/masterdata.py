@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from . import models as m
 from . import schemas as s
@@ -197,7 +197,8 @@ def _doc_type(session, code: str) -> m.DocType:
 
 def _tag_by_name(session, name: str, create: bool = True, group: str | None = None) -> m.Tag | None:
     name = name.strip()
-    t = session.scalars(select(m.Tag).where(func.lower(m.Tag.name) == name.lower()).order_by(m.Tag.kind.desc())).first()
+    # the exact name too: SQLite's lower() leaves letters beyond ASCII as they are ("Ärzte")
+    t = session.scalars(select(m.Tag).where(or_(m.Tag.name == name, func.lower(m.Tag.name) == name.lower())).order_by(m.Tag.kind.desc())).first()
     if t is None and create:
         t = m.Tag(name=name[:120], kind="label", group=(group or None))
         session.add(t)

@@ -26,6 +26,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [Import from Paperless-ngx and Papra](#import-from-paperless-ngx-and-papra)
 - [AI](#ai)
 - [Desktop app](#desktop-app)
+- [Folder script](#folder-script) – a folder to the intake link from Windows, Linux, macOS
 - [Configuration](#configuration) – every environment variable
 - [Compose profiles](#compose-profiles)
 - [Code layout](#code-layout)
@@ -44,8 +45,11 @@ unknown words only suggested), mailboxes over IMAP, scanner shares, WebDAV folde
 mail** (Microsoft 365, with your own app registration), **Share on Android** (every file type, shared text as a note;
 kept on the phone until it is sent, also from the intake app), a shortcut you build once on the iPhone, "Open with ›
 Docs" on the PC, the **desktop app** (watched folder, Send to, scanner), a personal **intake link** for scanning from
-anywhere, and imports from Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for
-that person or entity (only from your own confirmed address, only where you may write). Mailboxes keep the attachments
+anywhere, the **folder script** (`tools/docs-send.bat` and `.sh`: a whole folder to the intake link, sub-folders as
+tags or mapped to correspondent, type or custom fields; see [Folder script](#folder-script)), and imports from
+Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for that person or entity (only
+from your own confirmed address, only where you may write); `#Name=Value` sets a custom field, `#correspondent=…` and
+`#type=…` the correspondent and type. Mailboxes keep the attachments
 (the mail text as their note); the mail itself too when the mailbox is set to (*Keep every mail itself*, off for new
 mailboxes) or the mail says `#mail`. A mail and its attachments link to each other; a mail **forwarded as an
 attachment** (Outlook, Thunderbird) is kept as the original with its own sender, date and headers, its attachments as
@@ -506,7 +510,7 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/auth/return` | a browser navigation back from the sign-in service's portal (redirect past the service worker) |
 | GET | `/api/v1/auth/local` | desktop app, only this computer: turns the one-time ticket of auth.local_ticket into the sign-in cookie (redirect) |
 | POST | `/api/v1/device/claim` | desktop app: fetches its device token once after the approval; before that it has no credential |
-| POST | `/api/v1/device/upload` | desktop app: file upload (multipart stream) with the device token, which reaches nothing else |
+| POST | `/api/v1/device/upload` | desktop app and folder script: file upload (multipart stream) with the device token, which reaches nothing else, or without one under `DOCS_AUTH=none`; `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py) |
 | POST | `/api/v1/documents/upload` | file upload (multipart stream); the command document.upload takes a file as base64 |
 | POST | `/api/v1/documents/{id}/versions` | file upload (multipart stream) of a new version; the command document.add_version takes it as base64 |
 | POST | `/api/v1/capture` | scan upload: the PDF and the unchanged camera images (multipart stream) |
@@ -520,7 +524,7 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/paper/separator.pdf` | PDF download (stream); the command paper.separator_sheet answers it as base64 |
 | GET | `/api/v1/agent/skill.zip` | ZIP download (stream) of the agent skill; the command agent.skill answers it as base64 |
 | GET | `/api/v1/intake/{code}` | intake port (internal socket): the intake container asks for the person of an intake link; keyed by the link and the internal token, not by a sign-in |
-| POST | `/api/v1/intake/{code}` | intake port (internal socket): files for the person of an intake link (multipart stream) |
+| POST | `/api/v1/intake/{code}` | intake port (internal socket): files for the person of an intake link (multipart stream); the folder script's `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py), answer `{accepted, warnings, errors}` |
 | POST | `/api/v1/intake/{code}/capture` | intake port (internal socket): a scan for the person of an intake link (multipart stream) |
 | POST | `/api/v1/inbox/receive` | own mail receiver (internal socket): the raw mail (stream), from the mail container, not a person |
 | POST | `/share` | Web Share Target of the installed app: a browser form post with files, answered with a redirect |
@@ -537,7 +541,7 @@ commands and these, that every command is an MCP tool, and that this table names
 | any | `/mcp` | the MCP endpoint: every command is a tool there |
 | GET | `/{path:path}` | the web app: index.html, assets, service worker, manifest (static files) |
 | GET | `/i/{code}/who` | intake port: whose link this is (forwarded over the internal socket) |
-| POST | `/i/{code}` | intake port: files (multipart stream, forwarded) |
+| POST | `/i/{code}` | intake port: files (multipart stream, forwarded), with the folder script's fields (see [Folder script](#folder-script)) |
 | POST | `/i/{code}/capture` | intake port: a scan (multipart stream, forwarded) |
 | POST | `/i/{code}/share` | intake port: shared files from the intake app (multipart stream, forwarded) |
 
@@ -1082,6 +1086,40 @@ cd desktop/src-tauri && cargo test                        # unit tests (profiles
 python3 scripts/desktop_licenses.py                       # crate licences; writes desktop/third-party.json
 ```
 
+## Folder script
+
+`tools/docs-send.bat` (Windows 10/11: only cmd and the curl.exe Windows brings) and `tools/docs-send.sh` (Linux, macOS:
+POSIX sh and curl) send every file of the current folder and its sub-folders to Docs, one request per file, with a
+line per file and a summary (exit code 1 when one failed). Settings › Sources offers both next to the intake link with
+the person's link filled in (the `DOCS_URL` line); otherwise give the link as the first argument or in `DOCS_SEND_URL`.
+
+```sh
+cd ~/Scans && sh docs-send.sh https://in.docs.example.com/i/<code>            # every folder level becomes a tag
+sh docs-send.sh --levels korrespondent,feld:Jahr -t Steuer --move            # Stadtwerke/2026/a.pdf: correspondent Stadtwerke, Jahr 2026, tag Steuer
+docs-send.bat http://localhost:8080 --levels "type,skip" --dry-run           # Docs itself, only with DOCS_AUTH=none
+```
+
+- **Targets:** an intake link (`…/i/<code>`, through the intake port or on the home network) posts to it; a plain Docs
+  address posts to `/api/v1/device/upload`, which takes no token only under `DOCS_AUTH=none` (the script says so on 401).
+- **Folder levels:** `--levels` (or `DOCS_LEVELS` at the top of the script, `DOCS_SEND_LEVELS`) names per level, from the
+  start folder down: `tag`/`schlagwort`, `correspondent`/`korrespondent`, `type`/`dokumentart`, `field:<Name>`/`feld:<Name>`,
+  `skip`/`ignorieren`; deeper levels are tags. The script sends the file's folder (`folder`) and the list (`levels`); Docs
+  maps them (`given.py`), so both scripts behave alike. An unknown key refuses the request (400 `bad_levels`).
+- **Values:** tags at most 10 of 60 characters each (Unicode NFC, blanks collapsed); correspondent and type matched by name
+  in any case (a type also by its code and the app's names for the built-in types in all 7 languages), else created;
+  a custom field value checked by the field's type (a date also as `31.12.2026`, a number with a decimal comma). A choice
+  that is no option yet is added only when the person may define fields (administrator or sole user, audited). What is
+  not set comes back as `warnings` and is printed; the file is stored all the same. A given correspondent or type is
+  never replaced when all suggestions are applied later (`suggestions._given`).
+- **Taken:** 200 with the document, 202 held in the quarantine and 409 already in Docs. `--move` moves taken files to
+  `gesendet/<same path>`; by default they stay (Docs recognises a file sent again). Skipped: dot names, hidden files
+  and folders (Windows), `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.part`, `*.crdownload`, `*.tmp`, `gesendet/` and the
+  script. The intake port's limit per address and minute makes the script wait a minute and go on.
+- **Certificates** are checked; there is no option to skip that. With Caddy's internal certificate authority, add its
+  root certificate to the system's store.
+- **Messages** in German or English (`LANG`; on Windows the regional setting). Mail markers `#Name=Value` set the same
+  values (see the mail help).
+
 ## Configuration
 
 Every setting is an environment variable in `.env` – the one `compose.yaml` passes them on. [`.env.example`](.env.example)
@@ -1301,6 +1339,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `backend/app/` | the server (Python 3.15, FastAPI, SQLAlchemy; SQLite or PostgreSQL) – modules below |
 | `backend/tests/` | pytest suite (SQLite by default, PostgreSQL with `DOCS_TEST_DATABASE_URL`), learning corpus |
 | `frontend/` | the web app (React, Vite, TypeScript, PWA): `src/pages`, `src/components`, `src/locales/<lang>.json`, `src/help/<lang>/*.md`, `src/demo` (demo without a server), `e2e/` |
+| `tools/` | the folder script: `docs-send.bat` (Windows, cmd and curl.exe only, CRLF) and `docs-send.sh` (Linux, macOS, POSIX sh and curl); the settings page offers both with the person's link filled in |
 | `desktop/` | the desktop app (Tauri 2, Rust in `src-tauri/`, its UI in `ui/`, `scripts/build_server.py` for the bundled Docs) |
 | `caddy/`, `npm/`, `authelia/` | proxy sites and snippets, Authelia's configuration – filled from `.env` |
 | `examples/` | ready env files per setup |
@@ -1373,7 +1412,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `m365_mail.py` | Outlook mail over Microsoft Graph (categories as tags) |
 | `webdav.py` | a small WebDAV client |
 | `mail.py` | IMAP mailboxes |
-| `inbox.py` | mail-in addresses, own and allowed senders, `@name`/`#tag`/`#mail` markers |
+| `inbox.py` | mail-in addresses, own and allowed senders, `@name`/`#tag`/`#mail`/`#Name=Value` markers |
 | `mailparts.py` | one mail as documents: the mail and its attachments as one linked group, an original forwarded as an attachment |
 | `mx_server.py` | the own mail receiver (profile `mx`) |
 | `intake_server.py` | the intake port (profile `intake`) |
@@ -1393,6 +1432,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `qrbill.py` | Swiss QR-bill: payload, picture, reading payment QR codes |
 | `region.py` | country of the installation and its tax year |
 | `paper.py` | paper originals: ASN number ranges (per space or box; also from a label's QR code), boxes, labels, destroy dates |
+| `given.py` | what is given with a file (folder names of the folder script and the desktop app, `#Name=Value` mail markers): tags, correspondent, type, custom field values, one place for intake, device upload and mail |
 | `fields.py` | typed custom fields per space: definitions, values (own table with typed columns), filters and sorting of `document.list` |
 | `pages.py` | pages without changing the original: rotation for display (and the orientation detection's proposal), split and merge into new documents of copied pages, separator sheets for batch scans |
 | `duplicates.py` | possible duplicates: same correspondent, date and amount, or very similar text (MinHash signatures with LSH bands); "not a duplicate" |

@@ -74,6 +74,14 @@ TEXTS: dict[str, dict[str, str]] = {
     "name_shared": {"en": "shared", "de": "geteilt", "fr": "partagé", "es": "compartido", "it": "condiviso", "zh": "共享", "ja": "共有"},
     "name_file": {"en": "file", "de": "Datei", "fr": "fichier", "es": "archivo", "it": "file", "zh": "文件", "ja": "ファイル"},
     "name_note": {"en": "Note", "de": "Notiz", "fr": "Note", "es": "Nota", "it": "Nota", "zh": "笔记", "ja": "メモ"},
+    # on a mailed document whose #Name=Wert markers were not all set (inbox.apply_given): the markers named
+    "given_note": {"en": "Not taken from the mail: {0} (no such field, or the value does not fit it).",
+                   "de": "Aus der Mail nicht übernommen: {0} (kein solches Feld, oder der Wert passt nicht).",
+                   "fr": "Non repris du courriel : {0} (champ inconnu, ou valeur non valable).",
+                   "es": "No se tomó del correo: {0} (no existe ese campo o el valor no es válido).",
+                   "it": "Non ripreso dalla mail: {0} (campo inesistente o valore non valido).",
+                   "zh": "未从邮件中采用：{0}（没有此字段，或值不符合）。",
+                   "ja": "メールから反映されませんでした：{0}（該当する項目がないか、値が合いません）。"},
     # on a mailed document whose @name decided nothing (inbox.marker_note)
     "marker_note": {"en": "Not assigned to {0}: unclear or not allowed for this sender.",
                     "de": "Nicht {0} zugeordnet: unklar oder für diesen Absender nicht erlaubt.",

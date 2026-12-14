@@ -71,6 +71,8 @@ Quand vous transférez un mail depuis une de **vos adresses personnelles**, écr
 - **Gmail :** *Transférer*, écrivez `@nom #étiquette` sur la première ligne au-dessus de « ---------- Forwarded message --------- ».
 - **Outlook / Apple Mail / Thunderbird :** pareil – dans l'objet ou la première ligne.
 
+**Remplir des champs :** `#Nom=Valeur` remplit un champ personnalisé de l'espace (majuscules indifférentes), par ex. `#Projet="Nord neuf"` (une valeur avec espaces entre guillemets, aussi “…”), `#Année=2026`, `#Échéance=31.12.2026` ; `#correspondent=…` et `#type=…` (ou `#korrespondent`, `#dokumentart`) fixent le correspondant et le type de document. Comme `#étiquette`, cela vaut pour le courriel et ses pièces jointes. Ce qui ne convient pas (champ inconnu, valeur refusée par le champ) n'est pas repris, et une note sur le document le dit. Un nouveau choix d'un champ à choix n'est ajouté que pour les administrateurs (ou l'unique utilisateur). L'adresse `étiquette+nom@…` ne met que des étiquettes.
+
 ## Conserver l’e-mail lui-même (#mail)
 
 Une boîte aux lettres ne conserve par défaut que les **pièces jointes** ; le texte de l’e-mail devient une note sur elles. Avec *Conserver chaque e-mail lui-même* sous [Paramètres › Sources](/settings/sources), chaque e-mail est aussi conservé comme document. Les boîtes configurées auparavant gardent leur réglage.
@@ -85,3 +87,13 @@ Une boîte aux lettres ne conserve par défaut que les **pièces jointes** ; le 
 ## Adresse personnelle secrète
 
 Les adresses d'expéditeur peuvent être falsifiées : un mail ne prouve pas qui l'a envoyé. Sous [Paramètres › Sources](/settings/sources), vous pouvez créer une **adresse personnelle secrète** comme `anna.k7x2m9q4@docs.example.com` que vous seul connaissez, et y transférer comme à votre adresse habituelle. Avec **Ne tenir compte de @nom et #tag que pour les mails à cette adresse**, vos marques ne comptent que là ; un mail falsifié envoyé à votre adresse habituelle ne peut alors rien attribuer. **Renouveler** en crée une nouvelle ; l'ancienne ne fonctionne plus.
+
+## Script de dossier
+
+Dans [Paramètres › Sources](/settings/sources), à côté du lien de dépôt, **Script de dossier** télécharge `docs-send.bat` (Windows) ou `docs-send.sh` (Linux, macOS) avec votre lien déjà inscrit. Placez-le dans un dossier et lancez-le (Windows : double-clic ; Linux/macOS : `sh docs-send.sh`) : il envoie chaque fichier du dossier et de ses sous-dossiers à Docs, l'un après l'autre, et dit pour chacun s'il est arrivé. Il ne lui faut que `curl` (fourni avec Windows 10 et 11).
+
+- **Les sous-dossiers deviennent des étiquettes** de leur contenu : `Factures\Électricité\a.pdf` reçoit *Factures* et *Électricité*. `-t "Impôts,2026"` donne d'autres étiquettes à tous les fichiers.
+- **Attribuer les niveaux :** `--levels` indique pour chaque niveau, depuis le haut, ce qu'est le nom du dossier : `tag`, `correspondent`, `type`, `field:Nom` (un champ personnalisé) ou `skip` ; les niveaux plus profonds deviennent des étiquettes. `--levels "correspondent,field:Année"` fait de `Fournisseur\2026\facture.pdf` le correspondant *Fournisseur* et Année = 2026. Une valeur qui ne convient pas (champ inconnu, pas une date) n'est pas reprise et s'affiche comme remarque ; le fichier arrive quand même. Un nouveau choix d'un champ à choix n'est ajouté que pour les administrateurs.
+- Les fichiers restent en place – Docs reconnaît les envois en double ; avec `--move`, ceux envoyés vont dans le sous-dossier `gesendet`. `--dry-run` montre seulement ce qui serait envoyé. Les fichiers cachés, `Thumbs.db`, `desktop.ini` et les téléchargements partiels sont ignorés.
+- Si Docs fonctionne sans connexion (`DOCS_AUTH=none`), l'adresse de Docs lui-même fonctionne à la place du lien, par ex. `docs-send.bat http://localhost:8080`.
+- Les certificats sont vérifiés. Avec votre propre autorité de certification (Caddy dans le réseau local), ajoutez d'abord son certificat racine au système.

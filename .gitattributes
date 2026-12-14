@@ -6,3 +6,6 @@
 *.sh  text eol=lf
 # Test fixtures stay byte for byte (MT940 uses CRLF)
 backend/tests/data/** -text
+# The folder scripts (tools/): the Windows one keeps CRLF also when Docs builds the download from it
+tools/*.bat text eol=crlf
+tools/*.sh text eol=lf

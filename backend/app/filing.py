@@ -143,22 +143,23 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
 
 
 def _kept(doc: m.Document) -> dict:
-    """Suggestion entries that new suggestions do not replace: where a shared-inbox document came from (routing.py)."""
-    return {k: v for k, v in (doc.suggestions or {}).items() if k == "_recipient"}
+    """Suggestion entries that new suggestions do not replace: where a shared-inbox document came from (routing.py) and
+    which values were given with the file (given.py)."""
+    return {k: v for k, v in (doc.suggestions or {}).items() if k in ("_recipient", "_given")}
 
 
 def resuggest(session, doc: m.Document) -> None:
     """Suggestions renewed from the stored text for the document's space as it is now (its tags, names, types and what
     it learned), e.g. after a move; no new reading. What came from the file itself stays: the ASN of a label, a mail's
     subject as title, where a shared-inbox document came from; a bank file keeps only what bankfiles.recognise left."""
-    from . import einvoice_docs
+    from . import einvoice_docs, receipts
     old = doc.suggestions or {}
-    new = {**suggest_for(session, doc.text or "", doc.space_id, einvoice_docs.of(doc)), **_kept(doc)}
+    new = {**suggest_for(session, doc.text or "", doc.space_id, einvoice_docs.of(doc), receipts.of(doc)), **_kept(doc)}
     for k in ("asn", "title", "_notes"):
         if k in old and k not in new:
             new[k] = old[k]
     if (doc.fields or {}).get("bank_format"):
-        new = {k: v for k, v in new.items() if k in ("tags", "title", "_recipient", "_notes", "asn")}
+        new = {k: v for k, v in new.items() if k in ("tags", "title", "_recipient", "_notes", "asn", "_given")}
     doc.suggestions = new
 
 

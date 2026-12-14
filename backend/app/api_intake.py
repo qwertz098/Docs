@@ -37,17 +37,28 @@ def intake_who(code: str, request: Request, session: Session = Depends(get_sessi
 
 @router.post("/intake/{code}", include_in_schema=False)
 def intake_upload(code: str, request: Request, files: list[UploadFile] = File(...), title: str | None = Form(None),
+                  tags: list[str] = Form([]), correspondent: str | None = Form(None), doctype: str | None = Form(None),
+                  field: list[str] = Form([]), folder: str | None = Form(None), levels: str | None = Form(None),
                   session: Session = Depends(get_session)):
-    """Files from the intake port (its page, the intake app's shares). `title` only with a single file; each error
-    carries its status (202 quarantine and 409 already there mean: taken)."""
-    from . import auth, notify
+    """Files from the intake port (its page, the intake app's shares, the folder script). `title` only with a single
+    file; each error carries its status (202 quarantine and 409 already there mean: taken). The folder script gives
+    `folder` (the file's sub-folder path) with `levels` (what each folder level is), extra `tags`; `correspondent`,
+    `doctype` and repeated `field` (Name=Value) name values directly: set as the person's own (given.py); what is not
+    set comes back in `warnings` (before `errors`: the Windows script reads only the start of the answer)."""
+    from . import auth, given, notify
+    from .i18n import lang_of
     _intake_guard(request)
     u = _intake_user(session, code)
+    lang = lang_of(request.headers.get("accept-language"))
     one = (title or "").strip()[:300] or None
+    g = given.from_form(tags, correspondent, doctype, field, folder, levels)
     added, errors = store_files(session, files, f"intake:{u.login}", auth.personal_space(session, u).id, source="intake",
                                 fallback=notify.text("name_file", notify.lang_of(session, u.id)),
-                                title=one if len(files) == 1 else None)
-    return {"accepted": len(added), "errors": [{k: e[k] for k in ("filename", "message", "code", "status")} for e in errors]}
+                                title=one if len(files) == 1 else None, lang=lang)
+    warnings = given.apply(Context(session=session, actor=f"intake:{u.login}", via="api", user_id=u.id, how="intake"), added, g)
+    session.commit()
+    return {"accepted": len(added), "warnings": given.in_lang(warnings, lang),
+            "errors": [{k: e[k] for k in ("filename", "message", "code", "status")} for e in errors]}
 
 
 @router.post("/inbox/receive", include_in_schema=False)

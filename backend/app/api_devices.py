@@ -13,14 +13,12 @@ from sqlalchemy.orm import Session
 from . import auditlog, devices, documents
 from . import schemas as s
 from .api import _ctx, store_files
-from .api_documents import UploadResult
 from .commands import CommandError, Context, command
 from .config import settings
 from .db import get_session
 
 router = APIRouter(prefix="/api/v1/device")
 log = logging.getLogger("docs.devices")
-MAX_TAGS, MAX_TAG = 10, 60  # sub-folder names that become tags: at most 10, each cut to 60 characters
 
 
 class ClaimIn(BaseModel):
@@ -109,19 +107,28 @@ def me(ctx: Context, p: s.Empty) -> DeviceMe:
                     max_upload_mb=settings.max_upload_mb, desktop_min_version=desktop_min_version())
 
 
-@router.post("/upload", response_model=UploadResult, operation_id="device.upload", tags=["device"],
-             summary="Desktop app: upload files (watched folder, Send to, scanner) into the person's own personal space; "
-                     "`tags`: the sub-folder names of the watched folder (as on the server's personal drop folders)")
-def upload(request: Request, files: list[UploadFile] = File(...), tags: list[str] = Form([]), session: Session = Depends(get_session)):
-    from . import auth
+class DeviceUploadResult(BaseModel):
+    # warnings and errors before the documents: the folder script for Windows reads only the start of the answer
+    warnings: list[dict] = Field([], description="What was given with the files but not set (given.py): code, message, field")
+    errors: list[dict]
+    added: list[s.DocumentDetail]
+
+
+@router.post("/upload", response_model=DeviceUploadResult, operation_id="device.upload", tags=["device"],
+             summary="Desktop app and folder script: upload files into the person's own personal space; `tags`: the "
+                     "sub-folder names (as on the server's personal drop folders); `correspondent`, `doctype`, repeated "
+                     "`field` (Name=Value), or `folder` (the sub-folder path) with `levels` (what each folder level is)")
+def upload(request: Request, files: list[UploadFile] = File(...), tags: list[str] = Form([]), correspondent: str | None = Form(None),
+           doctype: str | None = Form(None), field: list[str] = Form([]), folder: str | None = Form(None),
+           levels: str | None = Form(None), session: Session = Depends(get_session)):
+    from . import auth, given
     ctx = _device_ctx(session, request)
     space = auth.personal_space(session, auth.user_of(session, ctx.user_id)).id
-    names = list(dict.fromkeys(n for n in (" ".join(x.split()).strip()[:MAX_TAG] for x in tags) if n))[:MAX_TAGS]
-    added, errors = store_files(session, files, ctx.actor, space, source="desktop")
-    for d in added if names else []:
-        documents.tag_document(ctx, s.TagChangeIn(id=d.id, add=names, group=None, source="rule"))
-        session.commit()
-    return UploadResult(added=[documents.detail(d) for d in added], errors=errors)
+    g = given.from_form(tags, correspondent, doctype, field, folder, levels)
+    added, errors = store_files(session, files, ctx.actor, space, source="desktop", lang=ctx.lang)
+    warnings = given.apply(ctx, added, g)
+    session.commit()
+    return DeviceUploadResult(added=[documents.detail(d) for d in added], errors=errors, warnings=given.in_lang(warnings, ctx.lang))
 
 
 @command("device.disconnect", "Desktop app: end its own device token (the profile was removed in the app)", input=s.Empty,

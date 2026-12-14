@@ -349,7 +349,7 @@ def recognise(session, doc, data: bytes, filename: str) -> bool:
         doc.doc_date = date.fromisoformat(when)
     if info["currency"] and not doc.currency:
         doc.currency = info["currency"]
-    doc.suggestions = {k: v for k, v in (doc.suggestions or {}).items() if k in ("tags", "title", "_recipient", "_notes")}
+    doc.suggestions = {k: v for k, v in (doc.suggestions or {}).items() if k in ("tags", "title", "_recipient", "_notes", "_given")}
     return True
 
 

@@ -6,7 +6,8 @@ Start in the same image as Docs:  python -m app.intake_server   (port 8091)
 - GET  /i/<code>/sw.js   the intake app's service worker: the page opens without network, with its waiting scans
 - POST /i/<code>   files; each is passed to Docs over the internal network (POST /api/v1/intake) with the shared
                    token. Docs checks the code, puts the files on that person's stack and, with the sandbox, checks
-                   and reads them there.
+                   and reads them there. The folder script (tools/docs-send.*) adds the file's folder and what
+                   each folder level is (`folder`, `levels`), extra `tags`.
 - POST /i/<code>/share   the share menu of the phone (Web Share Target of the installed intake app). The intake app's
                    service worker normally takes the share into the app's waiting queue; only without it the share
                    arrives here and is passed on like the upload above (same limits), then the page opens.
@@ -379,7 +380,26 @@ async def size_first(request: Request, call_next):
     return await call_next(request)
 
 
-def _forward(code: str, request: Request, files: list[UploadFile], title: str | None = None) -> dict:
+# What the folder script gives with a file (its folder names, given.py in Docs): passed on cut to these limits; Docs
+# itself checks and cuts them further.
+MAX_GIVEN, MAX_GIVEN_LEN = 20, 300
+
+
+def _given(tags: list[str], correspondent: str | None, doctype: str | None, field: list[str], folder: str | None = None,
+           levels: str | None = None) -> dict:
+    out: dict = {}
+    for key, values in (("tags", tags), ("field", field)):
+        kept = [v[:MAX_GIVEN_LEN] for v in values if v and v.strip()][:MAX_GIVEN]
+        if kept:
+            out[key] = kept
+    for key, value, most in (("correspondent", correspondent, MAX_GIVEN_LEN), ("doctype", doctype, MAX_GIVEN_LEN),
+                             ("folder", folder, 4 * MAX_GIVEN_LEN), ("levels", levels, 4 * MAX_GIVEN_LEN)):
+        if value and value.strip():
+            out[key] = value[:most]
+    return out
+
+
+def _forward(code: str, request: Request, files: list[UploadFile], title: str | None = None, given: dict | None = None) -> dict:
     """Files to Docs for the person of the code, with the limits of the intake port; Docs checks and stores them."""
     _limit(request.client.host if request.client else "?")
     path = _path(code)
@@ -393,16 +413,21 @@ def _forward(code: str, request: Request, files: list[UploadFile], title: str | 
             raise HTTPException(413, f"{f.filename}: too large.")
         parts.append(("files", (f.filename or "datei", data, f.content_type or "application/octet-stream")))
     with _client(600) as c:
-        r = c.post(path, files=parts, data={"title": title} if title else None,
+        form = {**({"title": title} if title else {}), **(given or {})}
+        r = c.post(path, files=parts, data=form or None,
                    headers={"X-Docs-Intake-Token": _token(), "Accept-Language": request.headers.get("accept-language", "")})
     if r.status_code != 200:
-        raise HTTPException(r.status_code if r.status_code in (404, 413, 429) else 502, r.json().get("detail", "Not accepted.") if r.headers.get("content-type", "").startswith("application/json") else "Not accepted.")
+        raise HTTPException(r.status_code if r.status_code in (400, 404, 413, 429) else 502, r.json().get("detail", "Not accepted.") if r.headers.get("content-type", "").startswith("application/json") else "Not accepted.")
     return r.json()
 
 
 @app.post("/i/{code}")
-def upload(code: str, request: Request, files: list[UploadFile] = File(...)):
-    return _forward(code, request, files)
+def upload(code: str, request: Request, files: list[UploadFile] = File(...), tags: list[str] = Form([]),
+           correspondent: str | None = Form(None), doctype: str | None = Form(None), field: list[str] = Form([]),
+           folder: str | None = Form(None), levels: str | None = Form(None)):
+    """Files from the page or the folder script (tools/docs-send.*): `folder` (the file's sub-folder path) with `levels`
+    (what each folder level is), extra `tags`; `correspondent`, `doctype` and repeated `field` (Name=Value)."""
+    return _forward(code, request, files, given=_given(tags, correspondent, doctype, field, folder, levels))
 
 
 SHARE_TEXT = {"de": {"title": "Docs – Teilen", "failed": "Das Geteilte kam nicht an:", "back": "Zum Einwurf"},

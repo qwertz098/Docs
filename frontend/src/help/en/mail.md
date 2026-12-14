@@ -71,6 +71,8 @@ When you forward a mail from one of **your own addresses**, write `@name` and `#
 - **Gmail:** *Forward*, write `@name #tag` in the first line above "---------- Forwarded message ---------".
 - **Outlook / Apple Mail / Thunderbird:** the same – in the subject or the first line.
 
+**Setting fields:** `#Name=Value` sets a custom field of the space (the name in any case), e.g. `#Project="New North"` (a value with spaces in quotes, also “…”), `#Year=2026`, `#Due=2026-12-31`; `#correspondent=…` and `#type=…` (or `#korrespondent`, `#dokumentart`) set the correspondent and document type. Like `#tag` it counts for the mail and its attachments. What does not fit (no such field, a value the field does not take) is not set, and a note on the document says so. A new choice of a choice field is added only for administrators (or the sole user). The address `tag+name@…` sets tags only.
+
 ## Keeping the mail itself (#mail)
 
 A mailbox keeps only the **attachments** by default; the mail's text becomes a note on them. With *Keep every mail itself* under [Settings › Sources](/settings/sources) each mail is kept as a document too. Mailboxes set up earlier keep their setting.
@@ -85,3 +87,13 @@ A mailbox keeps only the **attachments** by default; the mail's text becomes a n
 ## Secret personal address
 
 Sender addresses can be forged: a mail does not prove who sent it. Under [Settings › Sources](/settings/sources) you can make a **secret personal address** such as `anna.k7x2m9q4@docs.example.com` that only you know, and forward to it like to your normal address. With **Honour @name and #tag only on mails to this address** your markers count only there, so a forged mail to your normal address cannot route anything. **Renew** makes a new one; the old one stops working.
+
+## Folder script
+
+In [Settings › Sources](/settings/sources), next to the intake link, **Folder script** downloads `docs-send.bat` (Windows) or `docs-send.sh` (Linux, macOS) with your link already filled in. Put it into a folder and start it (Windows: double-click; Linux/macOS: `sh docs-send.sh`): it sends every file of the folder and its sub-folders to Docs, one after the other, and says for each whether it arrived. It needs only `curl` (part of Windows 10 and 11).
+
+- **Sub-folders become tags** of what is in them: `Bills\Power\a.pdf` gets *Bills* and *Power*. `-t "Tax,2026"` gives all files more tags.
+- **Mapping folder levels:** `--levels` says per level, from the top, what the folder name is: `tag`, `correspondent`, `type`, `field:Name` (a custom field) or `skip`; deeper levels become tags. `--levels "correspondent,field:Year"` turns `Utility\2026\bill.pdf` into the correspondent *Utility* and Year = 2026. A value that does not fit (an unknown field, no date) is not set and shown as a note; the file arrives all the same. A new choice of a choice field is added only for administrators.
+- Files stay where they are – Docs recognises files sent twice; with `--move` sent ones go to the sub-folder `gesendet`. `--dry-run` only shows what would be sent. Hidden files, `Thumbs.db`, `desktop.ini` and partial downloads are skipped.
+- When Docs runs without sign-in (`DOCS_AUTH=none`), the address of Docs itself works instead of the link, e.g. `docs-send.bat http://localhost:8080`.
+- Certificates are checked. With an own certificate authority (Caddy in the home network), add its root certificate to the system first.
