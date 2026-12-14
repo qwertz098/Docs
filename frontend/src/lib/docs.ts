@@ -49,6 +49,21 @@ export function shortcutAllowed(e: KeyboardEvent, zone?: HTMLElement | null): bo
 
 /** Docs recognised the document's file as a bank file (statement, payment file; fields set when it was stored or read again). */
 export const isBankFile = (d: { fields?: Record<string, unknown> }) => typeof d.fields?.bank_format === 'string'
+/** An e-invoice (XRechnung XML, ZUGFeRD/Factur-X PDF): what the server read of it (field `_einvoice`), or null. */
+export const einvoiceOf = (d: { fields?: Record<string, unknown> }) => {
+  const v = d.fields?._einvoice
+  return v && typeof v === 'object' ? v as { format?: string; embedded?: boolean; kind?: string; warnings?: string[] } : null
+}
+const COLUMNS = ['doc_date', 'due_date', 'amount', 'currency', 'doc_type', 'correspondent']
+/** Keys of an e-invoice's suggestions (source "einvoice") the document has no value for yet: what "Take over" fills in.
+ * A value a person set (or took over before) is never replaced. */
+export function einvoicePending(d: { fields?: Record<string, unknown>; suggestions?: Record<string, unknown> } & Record<string, unknown>): string[] {
+  return Object.entries(d.suggestions ?? {}).filter(([k, v]) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v) || (v as { source?: string }).source !== 'einvoice') return false
+    const own = COLUMNS.includes(k) ? d[k] : d.fields?.[k]
+    return own == null || own === ''
+  }).map(([k]) => k)
+}
 const MAIL_TYPES = ['message/rfc822', 'application/vnd.ms-outlook']
 /** A mail kept as a document (.eml, Outlook .msg): shown as a mail, not as pages. */
 export const isMail = (d: { files: FileInfo[] }) => d.files.some(f => f.role === 'main' && (MAIL_TYPES.includes(f.content_type) || /\.(eml|msg)$/i.test(f.filename)))

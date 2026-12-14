@@ -172,6 +172,16 @@ export type BankRow = { date?: string | null; value_date?: string | null; amount
 export type BankFile = { document_id: string; kind: 'statement' | 'payment'; format: string; account_iban?: string | null; holder?: string | null; currency?: string | null
   period_from?: string | null; period_to?: string | null; execution_date?: string | null; total?: number | null; total_others?: Record<string, number>; count: number
   closing_balance?: number | null; closing_date?: string | null; rows: BankRow[]; truncated: boolean }
+/** An e-invoice kept as a document (XRechnung XML, or a PDF with the invoice XML attached), read by werkbank-einvoice. */
+export type EInvoiceParty = { name?: string | null; vat_id?: string | null; tax_number?: string | null; street?: string | null; zip?: string | null; city?: string | null
+  country?: string | null; email?: string | null; iban?: string | null; bic?: string | null }
+export type EInvoiceLine = { pos?: string | null; text?: string | null; description?: string | null; seller_item_id?: string | null; qty?: number | null; unit?: string | null
+  unit_price?: number | null; net?: number | null; tax_rate?: number | null; tax_category?: string | null }
+export type EInvoice = { document_id: string; embedded: boolean; warnings: string[]; warning_codes: string[]
+  result: { format: 'cii' | 'ubl' | string; profile?: string | null; number?: string | null; type_code?: string | null; issue_date?: string | null; due_date?: string | null
+    payment_terms?: string | null; currency?: string | null; seller: EInvoiceParty; buyer: EInvoiceParty; buyer_reference?: string | null; order_reference?: string | null
+    lines: EInvoiceLine[]; tax_groups: { rate?: number | null; basis?: number | null; tax?: number | null; category?: string | null }[]
+    totals: { net?: number | null; tax?: number | null; gross?: number | null; due?: number | null }; confidence: number } }
 /** A mail kept as a document (.eml, .msg) as the server reads it: headers, the body as plain text, the attachments' names. */
 export type MailView = { document_id: string; format: 'eml' | 'msg' | string; subject?: string | null; sender?: string | null; to?: string | null; cc?: string | null
   date?: string | null; body: string; body_kind: 'plain' | 'html' | 'rtf' | string; attachments: { name: string; content_type: string; size: number }[]; notes: string[] }
@@ -322,6 +332,7 @@ export const api = {
   saveCost: (id: string, b: { state?: string; amount?: number | null; currency?: string; period_from?: string; period_to?: string; category?: string; odometer?: number | null; clear?: string[] }) => http.post<Cost>(`/object-costs/${id}`, b),
   exportObject: (id: string, detail: boolean) => http.get<{ filename: string; csv: string }>(`/objects/${id}/export`, { detail }),
   bankFile: (id: string, limit = 500) => http.get<BankFile>(`/documents/${id}/bank-file`, { limit }),
+  einvoice: (id: string) => http.get<EInvoice>(`/documents/${id}/einvoice`),
   mail: (id: string) => http.get<MailView>(`/documents/${id}/mail`),
   /** Opens a password-protected PDF once; the password is sent in the body and stored nowhere. */
   unlock: (id: string, password: string, opts: UnlockOpts = {}) => http.post<DocDetail & { stored?: { opened: number; pending: boolean } | null }>(`/documents/${id}/unlock`, { password, ...opts }),

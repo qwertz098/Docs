@@ -1,10 +1,12 @@
 // One document: the pages, the values (form), paper original, tags, own fields, files, text, history. "Pages" turns
 // pages for display and splits the document into new ones (the original stays); hints for a proposed rotation and for
-// a possible duplicate stand at the top.
+// a possible duplicate stand at the top. An e-invoice shows its data (an XRechnung as a table in place of the pages, a
+// ZUGFeRD/Factur-X PDF in a card with its warnings) and offers to take over the values not set yet.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, fileUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
+import { EInvoiceCard, EInvoiceTable } from '../components/EInvoice'
 import { BatchUndoButton } from '../components/Batch'
 import { CustomFields } from '../components/CustomFields'
 import { DocLinks, DocReminders } from '../components/DocReminders'
@@ -24,7 +26,7 @@ import { SendMailDialog } from '../components/SendMail'
 import { DocSpace } from '../components/SpacePicker'
 import { readOnlyIn } from '../lib/space'
 import { changed } from '../lib/events'
-import { fmtDate, isBankFile, isLocked, isMail, typeName } from '../lib/docs'
+import { einvoiceOf, einvoicePending, fmtDate, isBankFile, isLocked, isMail, typeName } from '../lib/docs'
 import { editAmount, parseAmount } from '../lib/format'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { useMe } from '../lib/session'
@@ -113,6 +115,17 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   // does not look like a label of the range): to check
   const qrAsn = d.suggestions?.asn as (Suggestion & { label?: string }) | undefined
   const qrAsnShown = qrAsn && (qrAsn.label ? qrAsn.label !== d.asn_label : Number(qrAsn.value) !== d.asn) ? (qrAsn.label ?? `ASN ${Number(qrAsn.value)}`) : null
+  // An e-invoice: its values not taken over yet (never over a value that is set) and a version that reloads its view
+  const inv = einvoiceOf(d)
+  const invPending = inv && !readOnly && !d.deleted_at ? einvoicePending(d as unknown as Parameters<typeof einvoicePending>[0]) : []
+  const invVersion = JSON.stringify(inv ?? '').length + String(d.files.find(f => f.role === 'main')?.version ?? '')
+  const invTake = invPending.length > 0 && (
+    <div className="row small hint-row compact" role="note">
+      <span className="grow">🧾 {t('eiPending', invPending.length)}</span>
+      <button type="button" className="btn sm" disabled={busy} title={t('eiTakeHint')}
+        onClick={() => run(async () => { set(await api.apply(d.id, invPending), true); changed('docs') }, t('saved'))}>{t('eiTake')}</button>
+    </div>
+  )
   return (
     <section>
       <div className="page-head">
@@ -136,7 +149,9 @@ function DocumentView({ initial }: { initial: DocDetail }) {
         </div>
       </div>
       <div className="doc">
-        {isBankFile(d)
+        {inv && !inv.embedded
+          ? <div className="col" style={{ minWidth: 0 }}><EInvoiceTable id={d.id} version={invVersion} /></div>
+          : isBankFile(d)
           ? <div className="col" style={{ minWidth: 0 }}><BankFileTable id={d.id} version={String(d.fields.bank_format) + (d.fields.entries ?? '')} /></div>
           : isMail(d)
             ? <div className="col" style={{ minWidth: 0 }}><MailView id={d.id} version={String(d.fields.mail_subject ?? '') + (d.text?.length ?? 0)} /></div>
@@ -147,6 +162,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           {!readOnly && <RotateHint d={d} set={x => set(x)} />}
           {!readOnly && <IncompleteHint d={d} set={x => set(x)} />}
           {!readOnly && <DupHint d={d} set={x => set(x)} onTrash={toTrash} />}
+          {inv?.embedded ? <EInvoiceCard id={d.id} version={invVersion}>{invTake}</EInvoiceCard> : invTake}
           <MailGroup d={d} />
           <DocLinks id={d.id} version={d.status} />
           {(d.tags.some(x => x.name === 'unpaid') || ((d.doc_type === 'invoice' || d.doc_type === 'reminder') && d.amount != null)) && <PaymentBox id={d.id} version={d.tags.map(x => x.name).join()} />}

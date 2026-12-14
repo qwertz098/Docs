@@ -20,6 +20,10 @@ Les relevés et fichiers de paiement en provenance ou à destination de la banqu
 
 Docs les reconnaît à l’enregistrement et fixe le type de document avec le **compte (IBAN)**, la **période** ou la **date d’exécution**, le **total** (un par devise, jamais additionnés) et le **nombre d’opérations** – recherchables et étiquetables comme tout autre document. Ouverts, ils s’affichent sous forme de **tableau** (date, montant, contrepartie, libellé) au lieu de XML ou de CSV ; le fichier d’origine reste à un clic. Un CSV dont Docs ne connaît pas le format reste un document CSV ordinaire. Docs ne comptabilise rien et ne rapproche rien.
 
+## Factures électroniques
+
+Une **facture électronique** – une XRechnung (XML) ou un PDF auquel les données de la facture sont jointes (ZUGFeRD, Factur-X) – apporte ses valeurs : numéro, date de facture, échéance, montants TTC, HT et de TVA avec la devise, le vendeur avec son n° TVA et son IBAN, les références acheteur et commande, et s'il s'agit d'une facture ou d'un avoir. Docs les propose comme valeurs **de la facture électronique**, avant ce qu'il lit dans le texte : le classement sur la pile les reprend, et sur le document **Reprendre** remplit ce qui est encore vide – une valeur que vous avez saisie vous-même reste toujours. Une XRechnung sans PDF s'affiche sous forme de **tableau** de ses lignes, taxes et totaux ; un PDF garde ses pages et affiche les données de la facture électronique en dessous. Des remarques comme « Le montant HT plus la TVA ne donne pas le montant TTC » apparaissent sur le document, dans votre langue. Docs ne comptabilise rien.
+
 ## Devises
 
 Chaque facture garde sa **devise** (EUR, CHF, GBP, …) ; les montants s’affichent avec elle au format de votre langue. Le GiroCode est réservé à l’euro ; la QR-facture suisse accepte CHF et EUR.

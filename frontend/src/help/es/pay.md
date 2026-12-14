@@ -20,6 +20,10 @@ Los extractos y ficheros de pagos que vienen del banco o van a él se quedan en 
 
 Docs los reconoce al guardarlos y fija el tipo de documento con la **cuenta (IBAN)**, el **periodo** o la **fecha de ejecución**, el **total** (uno por moneda, nunca sumados) y el **número de movimientos**: se pueden buscar y etiquetar como cualquier otro documento. Al abrirlos se muestran como **tabla** (fecha, importe, contraparte, concepto) en vez de XML o CSV; el fichero original queda a un clic. Un CSV con un formato que Docs no conoce sigue siendo un documento CSV normal. Docs no contabiliza ni concilia nada.
 
+## Facturas electrónicas
+
+Una **factura electrónica** – una XRechnung (XML) o un PDF con los datos de la factura adjuntos (ZUGFeRD, Factur-X) – trae sus valores: número, fecha de la factura, vencimiento, importes bruto, neto y del impuesto con la moneda, el vendedor con su NIF-IVA e IBAN, las referencias del comprador y del pedido, y si es una factura o una nota de crédito. Docs los ofrece como valores **de la factura electrónica**, por delante de lo que lee en el texto: archivar en la pila los aplica, y en el documento **Aplicar** rellena lo que aún está vacío; un valor que hayas puesto tú siempre se queda. Una XRechnung sin PDF se muestra como **tabla** de sus líneas, impuestos y totales; un PDF conserva sus páginas y muestra debajo los datos de la factura electrónica. Avisos como «El neto más el impuesto no da el importe bruto» aparecen en el documento, en tu idioma. Docs no contabiliza nada.
+
 ## Monedas
 
 Cada factura conserva su **moneda** (EUR, CHF, GBP, …); los importes se muestran con ella en el formato de tu idioma. El GiroCode es solo para euros; la factura QR suiza admite CHF y EUR.

@@ -20,6 +20,10 @@ Estratti conto e file di pagamento da e per la banca restano in Docs come docume
 
 Docs li riconosce al salvataggio e imposta il tipo di documento con **conto (IBAN)**, **periodo** o **data di esecuzione**, **totale** (uno per valuta, mai sommati) e **numero di movimenti**: si cercano e si taggano come qualsiasi altro documento. Aperti, si mostrano come **tabella** (data, importo, controparte, causale) invece che come XML o CSV; il file originale resta a un clic. Un CSV in un formato che Docs non conosce resta un normale documento CSV. Docs non registra e non riconcilia nulla.
 
+## Fatture elettroniche
+
+Una **fattura elettronica** – una XRechnung (XML) o un PDF con i dati della fattura allegati (ZUGFeRD, Factur-X) – porta con sé i suoi valori: numero, data della fattura, scadenza, importi lordo, netto e IVA con la valuta, il venditore con partita IVA e IBAN, i riferimenti dell'acquirente e dell'ordine, e se si tratta di una fattura o di una nota di credito. Docs li propone come valori **dalla fattura elettronica**, prima di ciò che legge nel testo: archiviare dalla pila li riprende, e sul documento **Riprendi** compila ciò che è ancora vuoto – un valore che hai impostato tu resta sempre. Una XRechnung senza PDF appare come **tabella** delle sue righe, imposte e totali; un PDF mantiene le sue pagine e mostra sotto i dati della fattura elettronica. Avvisi come «L'imponibile più l'imposta non dà l'importo lordo» compaiono sul documento, nella tua lingua. Docs non registra nulla.
+
 ## Valute
 
 Ogni fattura conserva la sua **valuta** (EUR, CHF, GBP, …); gli importi compaiono con essa nel formato della tua lingua. Il GiroCode è solo per l’euro; la QR-fattura svizzera accetta CHF ed EUR.

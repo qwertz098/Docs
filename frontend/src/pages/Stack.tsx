@@ -2,8 +2,8 @@
 // No gestures and no animation (owner, 2026-12-12: "Die Animation ist das Problem."): a decision replaces the card at
 // once with the next document, which was fetched ahead together with its page picture at the size the screen needs;
 // the server call runs behind it, with Undo in the message, and puts the document back if it fails.
-// Filing takes only the suggestions that were found for sure; those marked "please check" stay open until the person
-// takes them. Undo after filing puts the document back and empties what filing filled in.
+// Filing takes only the suggestions that were found for sure (an e-invoice's structured data always are), with the
+// currency of a taken amount; those marked "please check" stay open until the person takes them. Undo after filing puts the document back and empties what filing filled in.
 // The page is a fixed screen: nothing scrolls (on a phone nothing may move under the finger). On a narrow card the
 // details are a line of values and a row of chips – the document's tags and the suggested ones, as many as the real
 // width holds (one row on a phone, two on a wider card when its height allows); everything else opens in a sheet.
@@ -33,8 +33,11 @@ import { t, tMaybe, type Key } from '../i18n'
 const Svg = ({ d }: { d: string }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 const ICON_FILE = 'M5 12.5l4.5 4.5L19 7.5', ICON_LATER = 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', ICON_TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
 
-const FACTS: [string, Key][] = [['amount', 'amount'], ['due_date', 'due'], ['doc_date', 'date'], ['doc_type', 'type'], ['correspondent', 'correspondent'], ['invoice_number', 'invoiceNo'], ['iban', 'iban']]
-const IN_FIELDS = ['invoice_number', 'iban']
+// The last ones come from an e-invoice only (its structured data: net and tax amount, the seller's VAT ID, references)
+const FACTS: [string, Key][] = [['amount', 'amount'], ['due_date', 'due'], ['doc_date', 'date'], ['doc_type', 'type'], ['correspondent', 'correspondent'], ['invoice_number', 'invoiceNo'], ['iban', 'iban'],
+  ['net_amount', 'eiNetAmount'], ['tax_amount', 'eiTaxAmount'], ['vat_id', 'eiVatId'], ['buyer_reference', 'eiBuyerRef'], ['order_reference', 'eiOrderRef']]
+const IN_FIELDS = ['invoice_number', 'iban', 'net_amount', 'tax_amount', 'vat_id', 'buyer_reference', 'order_reference']
+const AMOUNTS = ['amount', 'net_amount', 'tax_amount']
 const DATE_KEYS = ['doc_date', 'due_date']
 /** From this width of the stack's area on, the details stand next to the page; below, they fold into a sheet. */
 const WIDE = 860
@@ -42,12 +45,13 @@ const WIDE = 860
 /** The value as it is typed: amounts in the language's form (486,20), dates as ISO for the date field. */
 function editValue(key: string, v: unknown): string {
   if (v == null) return ''
-  if (key === 'amount' && !Number.isNaN(Number(v))) return editAmount(Number(v))
+  if (AMOUNTS.includes(key) && !Number.isNaN(Number(v))) return editAmount(Number(v))
   return String(v)
 }
 
-function factValue(key: string, v: unknown) {
-  if (key === 'amount') return fmtAmount(Number(v), 'EUR')
+/** `currency`: the document's, else the suggested one (an amount without a currency is shown as euro, as before). */
+function factValue(key: string, v: unknown, currency?: string | null) {
+  if (AMOUNTS.includes(key)) return fmtAmount(Number(v), currency || 'EUR')
   if (key.endsWith('date')) return fmtDate(String(v))
   if (key === 'doc_type') return typeName(String(v))
   return String(v)
@@ -129,12 +133,13 @@ function factsOf(d: DocDetail) {
   const current = (k: string): unknown => IN_FIELDS.includes(k) ? d.fields?.[k] : (d as unknown as Record<string, unknown>)[k]
   const hasOwn = (k: string) => { const v = current(k); return v != null && v !== '' }
   const applied = (k: string) => hasOwn(k) && String(current(k)) === String((sug[k] as Suggestion).value)
-  return { sug, tagSugs, facts, current, hasOwn, applied }
+  const currency = d.currency || String((sug.currency as Suggestion | undefined)?.value ?? '') || null
+  return { sug, tagSugs, facts, current, hasOwn, applied, currency }
 }
 
 /** The values, tags, tag suggestions and their reasons: on a wide card next to the page, on a narrow one in the sheet. */
 function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: Tag[]; edit: Edit; focusTags?: boolean; onFields?: () => void }) {
-  const { sug, tagSugs, facts, current, hasOwn, applied } = factsOf(d)
+  const { sug, tagSugs, facts, current, hasOwn, applied, currency } = factsOf(d)
   const [editing, setEditing] = useState<string | null>(null)
   return <>
     <RotateHint d={d} set={edit.set} compact />
@@ -145,7 +150,7 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
         {facts.map(([k, label]) => {
           const sg = sug[k] as Suggestion
           const own = hasOwn(k)
-          const shown = factValue(k, own ? current(k) : sg.value)
+          const shown = factValue(k, own ? current(k) : sg.value, currency)
           const title = t(label)
           const cls = `fact ${own ? 'applied' : ''} ${sg.check === 'found' ? 'found' : 'tocheck'}`
           if (editing === k) return (
@@ -162,7 +167,7 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
                 <span className="v">{shown}</span>
                 {own && !applied(k)
                   ? <span className="ok">✎ {t('src_user')}</span>
-                  : <span className={sg.check === 'found' ? 'ok' : 'chk'}>{sg.check === 'found' ? `✓ ${t('found')}` : `? ${t('check')}`}{sg.source === 'llm' ? ' · ✦' : ''}</span>}
+                  : <span className={sg.check === 'found' ? 'ok' : 'chk'}>{sg.source === 'einvoice' ? `✓ ${t('eiFound')}` : sg.check === 'found' ? `✓ ${t('found')}` : `? ${t('check')}`}{sg.source === 'llm' ? ' · ✦' : ''}</span>}
               </button>
               <button type="button" className="fact-edit" aria-label={`${title}: ${t('edit')}`} title={t('edit')} onClick={() => setEditing(k)}>✎</button>
             </div>
@@ -260,11 +265,11 @@ const SUMMARY = ['correspondent', 'doc_date', 'amount', 'doc_type', 'due_date', 
 
 /** The compact card's line of values: as many as the line holds (at least one, cut with an ellipsis); a tap opens all. */
 function ValuesLine({ d, onOpen }: { d: DocDetail; onOpen: () => void }) {
-  const { sug, facts, current, hasOwn } = factsOf(d)
+  const { sug, facts, current, hasOwn, currency } = factsOf(d)
   const values = SUMMARY.filter(k => facts.some(([f]) => f === k)).map(k => {
     const sg = sug[k] as Suggestion
     const label = t(FACTS.find(([f]) => f === k)![1])
-    return { k, label, value: factValue(k, hasOwn(k) ? current(k) : sg.value), sure: hasOwn(k) || sg.check === 'found' }
+    return { k, label, value: factValue(k, hasOwn(k) ? current(k) : sg.value, currency), sure: hasOwn(k) || sg.check === 'found' }
   })
   const [box, room] = useWidth()
   const measure = useRef<HTMLSpanElement>(null)
@@ -491,6 +496,8 @@ export function StackPage() {
     const { sug, hasOwn } = factsOf(d)
     // Only sure suggestions, and only where nothing is filled in yet; "please check" stays for the person.
     const keys = how === 'file' ? FACTS.map(([k]) => k).filter(k => { const s = sug[k] as Suggestion | undefined; return !!s && !Array.isArray(s) && !hasOwn(k) && s.check === 'found' }) : []
+    // the currency goes with the amount it belongs to (when the document has none yet)
+    if (keys.includes('amount') && !d.currency && (sug.currency as Suggestion | undefined)?.check === 'found') keys.push('currency')
     const fieldsBefore = d.fields ?? {}
     const work = how === 'file'
       ? (async () => { if (keys.length) await api.apply(id, keys); await api.file(id) })()

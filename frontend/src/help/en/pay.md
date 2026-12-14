@@ -20,6 +20,10 @@ Statements and payment files from and for the bank stay in Docs as documents:
 
 Docs recognises them when they are stored and sets the document type with the **account (IBAN)**, the **period** or the **execution date**, the **total** (one per currency, never added up) and the **number of entries** – searchable and taggable like any other document. Opened, they show as a **table** (date, amount, counterparty, purpose) instead of XML or CSV; the original file stays one click away. A CSV whose layout Docs does not know stays an ordinary CSV document. Docs books nothing and matches nothing.
 
+## E-invoices
+
+An **e-invoice** – an XRechnung (XML) or a PDF with the invoice data attached (ZUGFeRD, Factur-X) – brings its values along: number, invoice date, due date, gross, net and tax amount with currency, the seller with VAT ID and IBAN, buyer and order reference, and whether it is an invoice or a credit note. Docs offers them as values **from the e-invoice**, ahead of what it reads in the text: filing on the stack takes them, and on the document **Take over** fills in what is still empty – a value you set yourself always stays. An XRechnung without a PDF shows as a **table** of its lines, taxes and totals; a PDF keeps its pages and shows the e-invoice data below. Hints such as "net plus tax does not give the gross amount" show on the document, in your language. Docs books nothing.
+
 ## Currencies
 
 Every invoice keeps its **currency** (EUR, CHF, GBP, …); amounts are shown with it in your language's format. The GiroCode is euro only; the Swiss QR-bill takes CHF and EUR.

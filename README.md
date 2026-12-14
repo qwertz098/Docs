@@ -75,6 +75,20 @@ picture, while the server call runs behind it with Undo in the message. No swipi
 is a fixed screen that never scrolls – the page on top, one line of values, one line of tags (× removes, + adds), the
 buttons; everything else in a sheet.
 
+**E-invoices** – an XRechnung or another EN 16931 invoice (UBL or CII XML) and a PDF with the invoice XML attached
+(ZUGFeRD, Factur-X) are read with the suite's shared library
+[werkbank-einvoice](https://github.com/qwertz098/werkbank-einvoice) (also used by MiniERP), in the sandbox or the
+reader child like every file. Structured data beats the text rules: number, invoice and due date, gross, net and tax
+amount with currency, the seller (as correspondent, an existing one of that name taken), the seller's VAT ID and IBAN,
+buyer and order reference, and invoice or credit note from the type code become suggestions marked *from the
+e-invoice* (`source: "einvoice"`, `check: "found"`) – filing takes them where nothing is set, a value a person set
+stays. An XRechnung without a PDF is shown as a table of its lines, taxes and totals (`document.einvoice`, REST
+`GET /api/v1/documents/{id}/einvoice`, MCP `document_einvoice`) and keeps a readable text of its values instead of
+its markup (no labels, not the buyer), so search finds it and the learning never takes the XML tags all e-invoices
+share; a PDF keeps its pages and shows the data below. The plausibility warnings (lines against net, net plus tax
+against gross, missing number, date, seller, currency or gross, amounts that are no number) are shown in the
+reader's language; objects take the structured amount (a credit note's negative). Docs books nothing.
+
 **Many documents at once** – tick documents in the list (Shift for a range, or every match of the current filter) and
 change them together: tags, type, correspondent, object, a custom field, move, keep the paper longer, read again, delete. Docs first
 shows what changes and what is skipped and why ("37 documents, 3 without the right to change them"), then changes
@@ -1316,6 +1330,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `objects.py` | objects (property, vehicle, more kinds): their tag, the costs read from their documents, per year and category, CSV |
 | `banking.py` | paying an invoice from the document: payee, IBAN check, GiroCode and Swiss QR-bill, bank code file |
 | `bankfiles.py` | bank exchange files as documents: camt.053/052, MT940, CSV and pain.001 recognised and read as a table |
+| `einvoice_docs.py` | e-invoices kept as documents: their data as found suggestions, the readable text of an XRechnung, `document.einvoice` |
 | `bankcsv.py` | CSV statements: the layouts of common European exports, decimal sign and date format |
 | `iban.py` | IBAN check for all IBAN countries, bank directory |
 | `money.py` | currencies (ISO 4217) |

@@ -277,6 +277,17 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   "Bank statement" or "Payment file" with account IBAN, period or execution date, total and number of entries (read in
   the sandbox), searchable and taggable; the document page and the large view show them as a table (date, amount,
   counterparty, purpose; command `document.bank_file`). Docs books and matches nothing.
+- **E-invoices kept as documents** (Paperless-ngx comparison, item 4; owner, 2026-12-14: „und alles Offene dann auch
+  noch umsetzen.“): an XRechnung or other UBL/CII invoice and a PDF with the invoice XML attached (ZUGFeRD,
+  Factur-X) bring their data as suggestions *from the e-invoice* (`source: "einvoice"`, found) that beat the text
+  rules: number, invoice and due date, gross, net and tax amount with currency, seller as correspondent (an existing
+  one of that name taken), the seller's VAT ID and IBAN, buyer and order reference, invoice or credit note from the
+  type code. Filing takes them where nothing is set; the document page offers *Take over* for what is still empty; a
+  value a person set always stays. An XRechnung without a PDF is shown as a table of its lines, taxes and totals
+  (command `document.einvoice`), a PDF keeps its pages with the data below; the warnings are in the reader's language.
+  A pure XML invoice keeps a readable text of its values instead of the markup, so the learning never takes the XML
+  tags every e-invoice shares (a learning test shows a seller's tag no longer spilling over to another seller's
+  XRechnung). Objects take the structured amount.
 
 ### Replies and reminders
 
@@ -325,7 +336,13 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   `app_owned`).
 - **`document.bind`** after the ERP's commit; unbound ERP documents go to the trash after `DOCS_ERP_BIND_HOURS` (24).
 - **`file.inspect`**: check, text, read and e-invoice (UBL, CII, ZUGFeRD/Factur-X in a PDF) without storing anything,
-  in the sandbox, fail closed; output like MiniERP's reader, warnings in seven languages with codes. The op `text`
+  in the sandbox, fail closed; output like MiniERP's reader, warnings in seven languages with codes. E-invoices are
+  read with the suite's shared library **werkbank-einvoice** (Apache-2.0, with MiniERP; owner, 2026-12-13: „Eine
+  kleine gemeinsame Bibliothek.“), installed from its git URL without a version pin; `backend/app/einvoice.py` keeps
+  Docs' API around it. Changed with it: `source` is always `xml` (also inside a PDF), IBANs are upper case without
+  spaces, the tolerances are the library's (lines 0.05, sums 0.02) and `lines_mismatch` names both amounts, one
+  `no_einvoice` text, unknown date formats are empty, a UBL invoice without type code is `380`, and `bad_amounts`
+  lists `{field, raw}`. The Docker build stage installs git for it; the desktop build makes a wheel of it first. The op `text`
   reads mails and Office files like an upload (a mail's headers as `fields`) and answers `locked` for a PDF with a
   password.
 - New versions are read like uploads: a mail gets its headers, a PDF with a password its mark, and the unlocked copy

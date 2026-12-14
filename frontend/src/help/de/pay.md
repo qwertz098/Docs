@@ -20,6 +20,10 @@ Kontoauszüge und Zahlungsdateien von und für die Bank bleiben als Dokumente in
 
 Docs erkennt sie beim Ablegen und setzt die Dokumentart mit **Konto (IBAN)**, **Zeitraum** oder **Ausführungsdatum**, **Summe** (je Währung eine, nie zusammengezählt) und **Anzahl der Einträge** – such- und verschlagwortbar wie jedes andere Dokument. Geöffnet zeigen sie sich als **Tabelle** (Datum, Betrag, Gegenseite, Verwendungszweck) statt als XML oder CSV; die Originaldatei bleibt einen Klick entfernt. Eine CSV-Datei in einem Format, das Docs nicht kennt, bleibt ein gewöhnliches CSV-Dokument. Docs bucht nichts und gleicht nichts ab.
 
+## E-Rechnungen
+
+Eine **E-Rechnung** – eine XRechnung (XML) oder ein PDF mit angehängten Rechnungsdaten (ZUGFeRD, Factur-X) – bringt ihre Werte mit: Nummer, Rechnungsdatum, Fälligkeit, Brutto-, Netto- und Steuerbetrag mit Währung, den Verkäufer mit USt-IdNr. und IBAN, Käufer- und Bestellreferenz und ob es eine Rechnung oder eine Gutschrift ist. Docs bietet sie als Werte **aus der E-Rechnung** an, vor dem, was es im Text liest: Ablegen auf dem Stapel übernimmt sie, und am Dokument füllt **Übernehmen** aus, was noch leer ist – einen Wert, den du selbst gesetzt hast, behält Docs immer. Eine XRechnung ohne PDF erscheint als **Tabelle** ihrer Positionen, Steuern und Summen; ein PDF behält seine Seiten und zeigt die E-Rechnungsdaten darunter. Hinweise wie „Netto plus Steuer ergibt nicht den Bruttobetrag“ stehen am Dokument, in deiner Sprache. Docs bucht nichts.
+
 ## Währungen
 
 Jede Rechnung behält ihre **Währung** (EUR, CHF, GBP, …); Beträge erscheinen damit im Format deiner Sprache. Der GiroCode gilt nur für Euro, die Schweizer QR-Rechnung für CHF und EUR.

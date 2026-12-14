@@ -237,6 +237,32 @@ const BANK_FILE = { document_id: statement.id, kind: 'statement', format: 'camt'
     { date: '2026-11-05', amount: -60, currency: 'EUR', name: 'Garagen Krause GbR', iban: 'DE02120300000000202051', purpose: 'Miete Garage November' },
     { date: '2026-11-02', amount: -5.25, currency: 'EUR', name: 'Bäckerei Lindenweg', iban: null, purpose: 'Kartenzahlung' }] }
 
+// An XRechnung (UBL XML) on the stack: its values are suggestions "from the e-invoice", the document shows it as a table
+const einv = (() => {
+  const f = (value: unknown) => ({ value, source: 'einvoice', check: 'found' })
+  const d = sample('xrechnung_RE-2026-1187', 'Bürobedarf Lindner GmbH', 'Am Hafen 12\n28195 Bremen\nDE999999999\nDE89370400440532013000\nRE-2026-1187\n2026-12-08\n2027-01-07\n'
+    + '991-12345-07\nB-2026-0815\n1 Bürostuhl ergonomisch BS-200 2 249.00 498.00\n2 Druckerpapier A4 500 Blatt PAP-A4 10 4.90 49.00\n547.00 103.93 650.93 EUR', {
+    status: 'inbox', space: 's-me', type: 'invoice', date: '2026-12-08', created: '2026-12-13T08:20:00Z',
+    fields: { _einvoice: { format: 'ubl', embedded: false, kind: 'invoice', type_code: '380', number: 'RE-2026-1187', warnings: [] } },
+    sug: { invoice_number: f('RE-2026-1187'), doc_date: f('2026-12-08'), due_date: f('2027-01-07'), amount: f(650.93), currency: f('EUR'), net_amount: f(547), tax_amount: f(103.93),
+      correspondent: { ...f('Bürobedarf Lindner GmbH'), existing: false }, vat_id: f('DE999999999'), iban: f('DE89370400440532013000'), buyer_reference: f('991-12345-07'),
+      order_reference: f('B-2026-0815'), doc_type: f('invoice'), tags: [{ name: 'Büro', group: 'Bereich', existing: false, source: 'llm' }] } })
+  d.text = d.text.replace(/^[^\n]*\n/, 'Bürobedarf Lindner GmbH\n')
+  d.text_source = 'einvoice'
+  d.files[0] = { ...d.files[0], filename: 'xrechnung_RE-2026-1187.xml', content_type: 'application/xml', pages: null }
+  docs.push(d)
+  return d
+})()
+const EINVOICE = { document_id: einv.id, embedded: false, warnings: [], warning_codes: [], result: {
+  format: 'ubl', profile: 'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0', number: 'RE-2026-1187', type_code: '380', issue_date: '2026-12-08',
+  due_date: '2027-01-07', payment_terms: 'Zahlbar innerhalb von 30 Tagen ohne Abzug', currency: 'EUR',
+  seller: { name: 'Bürobedarf Lindner GmbH', vat_id: 'DE999999999', tax_number: null, street: 'Am Hafen 12', zip: '28195', city: 'Bremen', country: 'DE', email: null, iban: 'DE89370400440532013000', bic: null },
+  buyer: { name: 'Kristian', vat_id: null, tax_number: null, street: 'Lindenweg 3', zip: '30159', city: 'Hannover', country: 'DE', email: null },
+  buyer_reference: '991-12345-07', order_reference: 'B-2026-0815',
+  lines: [{ pos: '1', text: 'Bürostuhl ergonomisch', description: 'mit Armlehnen', seller_item_id: 'BS-200', qty: 2, unit: 'C62', unit_price: 249, net: 498, tax_rate: 19, tax_category: 'S' },
+    { pos: '2', text: 'Druckerpapier A4 500 Blatt', description: null, seller_item_id: 'PAP-A4', qty: 10, unit: 'C62', unit_price: 4.9, net: 49, tax_rate: 19, tax_category: 'S' }],
+  tax_groups: [{ rate: 19, basis: 547, tax: 103.93, category: 'S' }], totals: { net: 547, tax: 103.93, gross: 650.93, due: 650.93 }, source: 'xml', confidence: 1 } }
+
 /** A picture that looks like a payment QR code (the demo has no code generator). */
 function demoCode(seed: string): string {
   let h = 0
@@ -729,10 +755,13 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/payment$/))) {
     const d = docs.find(x => x.id === m![1])
-    return json({ data: { name: d?.correspondent ?? '', iban: 'DE02120300000000202051', amount: d?.amount ?? null, currency: d?.currency ?? 'EUR', purpose: d?.title ?? '', address: {}, girocode: (d?.currency ?? 'EUR') === 'EUR', qrbill: false,
+    return json({ data: { name: d?.correspondent ?? '', iban: String(d?.fields?.iban ?? 'DE02120300000000202051'), amount: d?.amount ?? null, currency: d?.currency ?? 'EUR', purpose: d?.title ?? '', address: {}, girocode: (d?.currency ?? 'EUR') === 'EUR', qrbill: false,
       report: { ok: true, bank: { name: 'Beispielbank' }, known_names: [], warnings: [] } } })
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/payment-code$/))) return json({ kind: q.get('kind') === 'qrbill' ? 'qrbill' : 'girocode', payload: 'BCD\n002\n1\nSCT', svg: demoCode(m[1]) })
+  if ((m = path.match(/^\/documents\/([^/]+)\/einvoice$/))) {
+    return m[1] === einv.id ? json(EINVOICE) : json({ detail: 'This document is no e-invoice.', code: 'not_einvoice' }, 404)
+  }
   if ((m = path.match(/^\/documents\/([^/]+)\/bank-file$/))) {
     const d = docs.find(x => x.id === m![1])
     return d?.fields?.bank_format ? json(BANK_FILE) : json({ detail: 'This document is not a bank file.', code: 'not_bank_file' }, 404)
@@ -915,8 +944,10 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (act === 'tags') { addTags(d, b.add ?? [], b.group ?? null); d.tags = d.tags.filter((x: Tag) => !(b.remove ?? []).includes(x.name)) }
     if (act === 'apply-suggestions') {
       const s = d.suggestions, keys: string[] = b.keys ?? []
-      for (const k of ['amount', 'due_date', 'doc_date', 'doc_type', 'correspondent']) if (s[k] && (!keys.length || keys.includes(k))) d[k] = s[k].value
-      if (d.amount) d.currency = 'EUR'
+      for (const k of ['amount', 'due_date', 'doc_date', 'doc_type', 'correspondent', 'currency']) if (s[k] && (!keys.length || keys.includes(k))) d[k] = s[k].value
+      if (d.amount && !d.currency) d.currency = 'EUR'
+      for (const k of ['invoice_number', 'iban', 'net_amount', 'tax_amount', 'vat_id', 'buyer_reference', 'order_reference'])  // no column: the document's own fields
+        if (s[k] && (!keys.length || keys.includes(k))) d.fields = { ...d.fields, [k]: s[k].value }
       const tk = keys.filter(k => k.startsWith('tag:')).map(k => k.slice(4))
       for (const t of (s.tags ?? []) as Doc[]) if (!keys.length || tk.includes(t.name)) addTags(d, [t.name], t.group, t.source === 'llm' ? 'ai' : 'rule')
     }
