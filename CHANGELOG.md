@@ -660,6 +660,22 @@ search) were worked through before the release; in short:
 - Documentation: README with the architecture, sign-in and desktop diagrams (Mermaid, also as pictures in the help),
   help in seven languages for every page.
 
+### Homepage and configurator
+
+- **Configurator** (owner, 2026-12-14: „eine all in one html die mir die compose bzw. Env zusammenstellt“): one
+  self-contained HTML file, German and English, that puts together the `.env` for `compose.yaml` – every service
+  (Compose profile) and setting with a short explanation, shown only where its service or switch is on, checked as you
+  type, with warnings (ports open past the firewall, http on the internet, Authelia without a proxy, example domains
+  …) and the commands to run. Opens on the defaults; the five setups of `examples/` are shortcuts (with Undo), an
+  existing `.env` can be imported. Secrets are rolled in the browser (`crypto.getRandomValues`) and kept only if asked;
+  the page makes no request at all. `compose.yaml` itself stays one unchanged file: the page links it at the version it
+  was built from and copies it to the clipboard, with the files it mounts (`caddy/`, `npm/`, `authelia/`).
+  `site/options.json` is the one list of settings; `backend/tests/test_site_options.py` keeps it in step with
+  `compose.yaml`, `.env.example`, `examples/`, the code and the README.
+- **Homepage** for GitHub Pages (`site/`, built by `scripts/build_site.py`, published by hand with *Actions › Homepage*):
+  what Docs does with the screenshots, the demo, installation, the configurator, licence; German and English, no
+  trackers, no fonts or scripts from other hosts.
+
 ### Development
 
 - Backend tests (pytest) on SQLite and PostgreSQL, ruff, mypy; web unit tests (vitest), oxlint; end-to-end checks

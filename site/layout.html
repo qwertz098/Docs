@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1F6FD1">
+<meta name="description" content="{{description}}">
+<title>{{title}}</title>
+<link rel="icon" href="{{root}}icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{root}}site.css">
+<link rel="alternate" hreflang="{{alt_lang_code}}" href="{{alt_href}}">
+</head>
+<body>
+<a class="skip" href="#main">{{skip}}</a>
+<header class="site">
+  <div class="in">
+    <a class="brand" href="{{home}}"><img src="{{root}}icon.svg" alt="" width="28" height="28"> Docs</a>
+    <nav aria-label="Website">
+      {{nav}}
+    </nav>
+    <a class="lang" href="{{alt_href}}" hreflang="{{alt_lang_code}}" lang="{{alt_lang_code}}">{{alt_lang}}</a>
+  </div>
+</header>
+<main id="main">
+{{content}}
+</main>
+<footer class="site">
+  <div class="in">
+    <p>Docs {{version}} · Apache-2.0 · <a href="{{repo}}" rel="noopener">github.com/qwertz098/Docs</a> · <a href="{{repo}}/releases" rel="noopener">Releases</a></p>
+    <p class="muted">{{footer_note}}</p>
+  </div>
+</footer>
+</body>
+</html>

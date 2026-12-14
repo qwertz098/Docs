@@ -1,0 +1,929 @@
+<!doctype html>
+<!-- Docs configurator: one self-contained page that puts together the .env for compose.yaml. Template: scripts/build_site.py
+     inlines site/options.json, the presets from examples/*.env and the repository files (compose.yaml, caddy/, npm/,
+     authelia/) at __DOCS_DATA__ and writes site/dist/configurator.html. No request leaves the page (see the CSP). -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1F6FD1">
+<title>Docs – Konfigurator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231F6FD1'/%3E%3Crect x='18' y='14' width='28' height='36' rx='3' fill='%23fff'/%3E%3Cpath d='M23 24h18M23 30h18M23 36h11' stroke='%231F6FD1' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #EEF1F5; --panel: #FFFFFF; --panel2: #F5F7FA; --line: #D5DBE3; --fg: #1B2330; --muted: #5D6878;
+  --accent: #1F6FD1; --on-accent: #FFFFFF; --accent-soft: rgba(31,111,209,.12); --warn: #A86400; --ok: #2E7D32; --bad: #C62828;
+  --shadow: 0 8px 24px rgba(27,35,48,.08); --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #12161D; --panel: #1B212B; --panel2: #222935; --line: #323B49; --fg: #E3E8EF; --muted: #9AA5B5;
+    --accent: #5AA2F5; --on-accent: #0B1A2E; --accent-soft: rgba(90,162,245,.16); --warn: #E0A24A; --ok: #6CC070; --bad: #EF7B7B;
+    --shadow: 0 12px 30px rgba(0,0,0,.4); color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--font); }
+a { color: var(--accent); }
+code, pre, .mono { font-family: var(--mono); font-size: 13px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.skip { position: absolute; left: -9999px; top: 0; }
+.skip:focus { left: 8px; top: 8px; background: var(--panel); padding: 6px 10px; z-index: 10; }
+header.top { padding: 16px 20px 8px; max-width: 1680px; margin: 0 auto; }
+.titlebar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.titlebar h1 { font-size: 22px; margin: 0; flex: 1 1 auto; }
+.titlebar svg { width: 32px; height: 32px; flex: none; }
+.lead { margin: 6px 0 10px; color: var(--muted); max-width: 90ch; }
+.langs { display: flex; gap: 4px; }
+.btn { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 8px;
+  padding: 6px 12px; cursor: pointer; min-height: 36px; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.btn.small { padding: 3px 8px; min-height: 30px; font-size: 13px; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; }
+.quick .lbl { font-weight: 600; margin-right: 4px; }
+.quick .sep { flex: 1 1 auto; }
+.hint { color: var(--muted); font-size: 13px; margin: 6px 2px 0; }
+.privacy { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); margin: 8px 2px 0; }
+.layout { display: grid; grid-template-columns: 210px minmax(0, 1fr) minmax(0, 460px); gap: 16px; padding: 8px 20px 40px;
+  max-width: 1680px; margin: 0 auto; align-items: start; }
+nav.toc { position: sticky; top: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+nav.toc a { display: block; padding: 6px 10px; border-radius: 8px; text-decoration: none; color: var(--fg); }
+nav.toc a:hover { background: var(--accent-soft); }
+main { min-width: 0; }
+section.sec { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; scroll-margin-top: 12px; }
+section.sec > details > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; align-items: center; gap: 8px; }
+section.sec > details > summary::-webkit-details-marker { display: none; }
+section.sec > details > summary::before { content: "▸"; color: var(--muted); transition: transform .1s; }
+section.sec > details[open] > summary::before { transform: rotate(90deg); }
+section.sec h2 { font-size: 18px; margin: 0; }
+.secbody { padding: 0 16px 14px; }
+.intro { margin: 0 0 12px; color: var(--muted); }
+.sub { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.sub h3 { font-size: 15px; margin: 0 0 6px; }
+details.more { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 8px; }
+details.more > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.field { padding: 8px 0; }
+.field > label, .field .lab { display: block; font-weight: 600; }
+code.k { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; word-break: break-all; }
+.field input[type=text], .field input[type=password], .field select, textarea {
+  font: inherit; width: 100%; max-width: 560px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel2); color: var(--fg); min-height: 38px; }
+.field input[readonly] { opacity: .8; }
+.field input.bad, .field select.bad { border-color: var(--bad); }
+textarea { font-family: var(--mono); font-size: 13px; max-width: 100%; }
+.help { margin: 4px 0 0; color: var(--muted); font-size: 13px; max-width: 80ch; }
+.def { white-space: nowrap; }
+.err { margin: 4px 0 0; color: var(--bad); font-size: 13px; }
+.err:empty { display: none; }
+.chk, .field > label.chk { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.chk input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; max-width: 560px; }
+.row input { flex: 1 1 180px; min-width: 0; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.prof { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--panel2); }
+.prof.on { border-color: var(--accent); background: var(--accent-soft); }
+.prof .chk { font-size: 15px; }
+.prof p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.prof .cost, .prof .ports, .prof .pnote { font-size: 12px; }
+.prof .pnote { color: var(--warn); }
+.tag { display: inline-block; font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-left: 6px;
+  color: var(--muted); font-weight: 400; vertical-align: 1px; }
+.tag.heavy { color: var(--warn); border-color: var(--warn); }
+aside.out { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+aside.out h2 { font-size: 16px; margin: 14px 0 6px; }
+aside.out h2:first-child { margin-top: 0; }
+pre { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow: auto; margin: 6px 0;
+  max-width: 100%; white-space: pre; }
+pre#env-text { max-height: 46vh; }
+.btns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.warns { list-style: none; padding: 0; margin: 0; }
+.warns li { border-left: 4px solid var(--warn); padding: 4px 8px; margin: 4px 0; background: var(--panel2); border-radius: 0 6px 6px 0; font-size: 13px; }
+.warns li.error { border-color: var(--bad); }
+.warns li.info { border-color: var(--accent); }
+.warns li.ok { border-color: var(--ok); }
+ol.cmds { padding-left: 20px; margin: 4px 0; }
+ol.cmds li { margin: 6px 0; font-size: 14px; }
+ol.cmds pre { white-space: pre-wrap; word-break: break-all; }
+.files li { margin: 4px 0; font-size: 13px; }
+.files { padding-left: 18px; margin: 4px 0; }
+.small { font-size: 13px; color: var(--muted); }
+#toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 12px;
+  border-radius: 10px; display: none; gap: 10px; align-items: center; box-shadow: var(--shadow); z-index: 20; max-width: calc(100vw - 24px); }
+#toast.show { display: flex; }
+#toast button { background: transparent; color: inherit; border: 1px solid currentColor; border-radius: 6px; font: inherit; padding: 2px 8px; cursor: pointer; }
+#import-box { margin-top: 8px; }
+#import-box textarea { min-height: 140px; }
+.jump { display: none; }
+footer.foot { max-width: 1680px; margin: 0 auto; padding: 0 20px 30px; color: var(--muted); font-size: 13px; }
+@media (max-width: 1199px) {
+  .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); }
+  nav.toc { display: none; }
+}
+@media (max-width: 799px) {
+  header.top { padding: 12px 12px 6px; }
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 8px 12px 30px; }
+  aside.out { position: static; max-height: none; }
+  .jump { display: inline-block; }
+  .titlebar h1 { font-size: 19px; }
+  .secbody { padding: 0 12px 12px; }
+  section.sec > details > summary { padding: 12px; }
+  footer.foot { padding: 0 12px 24px; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#form" data-t="skip">Zum Formular</a>
+<!--SITE-NAV-->
+<header class="top">
+  <div class="titlebar">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1F6FD1"/><rect x="18" y="14" width="28" height="36" rx="3" fill="#fff"/><path d="M23 24h18M23 30h18M23 36h11" stroke="#1F6FD1" stroke-width="3" stroke-linecap="round"/></svg>
+    <h1 data-t="title">Docs – Konfigurator</h1>
+    <a class="btn small jump" href="#out" data-t="jump">Zum Ergebnis</a>
+    <div class="langs" role="group" aria-label="Sprache / Language">
+      <button class="btn small" type="button" data-lang="de" lang="de">Deutsch</button>
+      <button class="btn small" type="button" data-lang="en" lang="en">English</button>
+    </div>
+  </div>
+  <p class="lead" data-t="lead"></p>
+  <div class="quick" role="group" aria-labelledby="quick-lbl">
+    <span class="lbl" id="quick-lbl" data-t="quick">Schnellwahl:</span>
+    <span id="presets" class="btns"></span>
+    <span class="sep"></span>
+    <button class="btn small" type="button" id="reset" data-t="reset">Zurücksetzen auf Standard</button>
+    <button class="btn small" type="button" id="import-toggle" aria-expanded="false" aria-controls="import-box" data-t="import">Importieren</button>
+  </div>
+  <p class="hint" data-t="quickHint"></p>
+  <div id="import-box" hidden>
+    <label for="import-text" class="lab" data-t="importLabel"></label>
+    <textarea id="import-text" spellcheck="false" autocomplete="off"></textarea>
+    <div class="btns">
+      <button class="btn primary small" type="button" id="import-go" data-t="importGo">Laden</button>
+      <label class="btn small"><span data-t="importFile">Datei wählen</span> <input type="file" id="import-file" accept=".env,text/plain" hidden></label>
+    </div>
+  </div>
+  <p class="privacy"><span aria-hidden="true">🔒</span><span data-t="privacy"></span></p>
+</header>
+<div class="layout">
+  <nav class="toc" id="toc" aria-label="Abschnitte"></nav>
+  <main id="form" tabindex="-1"></main>
+  <aside class="out" id="out" aria-labelledby="out-h">
+    <h2 id="out-h" data-t="outHint">Hinweise</h2>
+    <ul class="warns" id="warns" aria-live="polite"></ul>
+    <h2 data-t="envTitle">Deine .env</h2>
+    <div class="btns">
+      <button class="btn primary small" type="button" id="env-copy" data-t="copy">Kopieren</button>
+      <button class="btn small" type="button" id="env-download" data-t="download">Herunterladen (.env)</button>
+      <label class="chk small"><input type="checkbox" id="env-show"> <span data-t="showSecrets">Geheimnisse zeigen</span></label>
+    </div>
+    <pre id="env-text" tabindex="0" aria-label=".env"></pre>
+    <label class="chk small"><input type="checkbox" id="remember"> <span data-t="remember"></span></label>
+    <h2 data-t="composeTitle">compose.yaml</h2>
+    <p class="small" data-t="composeNote"></p>
+    <div class="btns">
+      <a id="compose-link" href="#" rel="noopener noreferrer" target="_blank"></a>
+      <button class="btn small" type="button" id="compose-copy" data-t="clip">In die Zwischenablage kopieren</button>
+    </div>
+    <div id="helpers"></div>
+    <h2 data-t="cmdTitle">So geht’s weiter</h2>
+    <ol class="cmds" id="cmds"></ol>
+  </aside>
+</div>
+<footer class="foot"><span data-t="footer"></span> <span id="build-info"></span></footer>
+<div id="toast" role="status" aria-live="polite"><span id="toast-text"></span><button type="button" id="toast-undo" hidden></button></div>
+<script id="docs-data" type="application/json">__DOCS_DATA__</script>
+<script>
+'use strict';
+(function () {
+const DATA = JSON.parse(document.getElementById('docs-data').textContent);
+const O = DATA.options;
+const OPT = new Map(O.options.map(o => [o.key, o]));
+const PROF = new Map(O.profiles.map(p => [p.id, p]));
+const STORE = 'docs-configurator-v1';
+
+// ---- UI texts ------------------------------------------------------------------------------------------------------
+const T = {
+  de: {
+    title: 'Docs – Konfigurator', skip: 'Zum Formular', jump: 'Zum Ergebnis',
+    lead: 'Stell zusammen, was Docs bei dir tun soll: Dienste, Adresse, Anmeldung, KI und mehr – jede Einstellung mit Erklärung. Heraus kommt die .env für die compose.yaml und die Befehle zum Start.',
+    quick: 'Schnellwahl:', reset: 'Zurücksetzen auf Standard', import: 'Importieren',
+    quickHint: 'Die Schnellwahl füllt das Formular wie die Beispiele in examples/ – alles bleibt danach änderbar. Ohne Schnellwahl gelten die Standardwerte (eine Person, nur dieser Rechner).',
+    importLabel: 'Eine vorhandene .env hier einfügen (bleibt im Browser):', importGo: 'Laden', importFile: 'Datei wählen',
+    privacy: 'Alles bleibt in diesem Browser: die Seite lädt nichts nach und sendet nichts. Geheimnisse würfelt der Browser selbst (crypto.getRandomValues).',
+    sections: 'Abschnitte', more: 'Mehr Einstellungen', def: 'Standard', none: 'leer', outHint: 'Hinweise', noWarn: 'Keine Hinweise – passt so.',
+    envTitle: 'Deine .env', copy: 'Kopieren', download: 'Herunterladen (.env)', showSecrets: 'Geheimnisse zeigen',
+    remember: 'Geheimnisse in diesem Browser merken (sonst werden sie beim nächsten Öffnen neu gewürfelt)',
+    composeTitle: 'compose.yaml', clip: 'In die Zwischenablage kopieren',
+    composeNote: 'Eine compose.yaml für jeden Aufbau: die .env schaltet mit COMPOSE_PROFILES die Dienste. Der Konfigurator ändert sie nicht, er schreibt nur die .env.',
+    composeLink: 'compose.yaml im Repository ({v})', helpersTitle: 'Dazu aus dem Repository',
+    helpersNote: 'compose.yaml bindet diese Dateien ein; sie liegen unverändert im Repository (mit git clone sind sie schon da).',
+    cmdTitle: 'So geht’s weiter', copied: 'Kopiert ✓', copyFail: 'Kopieren ging nicht – bitte von Hand markieren.',
+    show: 'Zeigen', hide: 'Verbergen', regen: 'Neu würfeln', gen: 'Erzeugen', copyOne: 'Kopieren', auto: 'Automatisch',
+    secretNote: 'Gewürfelt im Browser, verlässt ihn nicht.', undo: 'Rückgängig', applied: 'Schnellwahl „{p}“ übernommen.',
+    resetDone: 'Auf Standard zurückgesetzt.', imported: '.env geladen ({n} Einstellungen{x}).', importedExtra: ', {n} weitere Zeile(n) unter Erweitert › Weitere Zeilen',
+    importEmpty: 'Keine Zeile der Form NAME=Wert gefunden.', undone: 'Rückgängig gemacht.',
+    proxySwitched: '{a} ausgeschaltet – nur ein Reverse Proxy zur Zeit.',
+    extraLabel: 'Weitere Zeilen', extraHelp: 'Werden unverändert ans Ende der .env gestellt (z. B. Zeilen aus einem Import, die der Konfigurator nicht kennt).',
+    ports: 'Öffnet', on: 'auf', heavy: 'schwer', services: 'Container', alwaysDocs: 'Immer dabei: docs (die App) und tessdata-fetch (lädt Sprachen der Texterkennung).',
+    required: 'Bitte ausfüllen.', badInt: 'Eine ganze Zahl{r}.', badUrl: 'Eine Adresse mit http:// oder https://.', badHost: 'Ein Hostname wie docs.example.com.',
+    badIp: 'Eine IP-Adresse wie 127.0.0.1 oder 192.168.178.20.', badSize: 'Eine Größe wie 512m oder 2g.', badDuration: 'Eine Dauer wie 1h, 12h, 3d (oder -1).',
+    badEmail: 'Eine Mail-Adresse.', badPattern: 'Diese Form passt nicht.', tooShort: 'Mindestens {n} Zeichen.', placeholder: 'Noch ein Platzhalter – bitte eintragen.',
+    envHeader: 'Docs – .env, zusammengestellt mit dem Konfigurator ({v}).', envHeader2: 'Nur was vom Standard abweicht; alle Einstellungen: .env.example und README › Configuration.',
+    envHeader3: 'Enthält Geheimnisse: nicht in Git, nur für dich lesbar (chmod 600 .env).', envNoEffect: 'Ohne Wirkung bei dieser Auswahl (Dienst oder Schalter aus):',
+    envExtra: 'Weitere Zeilen', footer: 'Docs ist Apache-2.0. Dieser Konfigurator läuft ohne Server und ohne Netz.',
+    builtFrom: 'Stand: Docs {v}, {r}',
+    w: {
+      bindOpen: 'Der App-Port ist auf {b} offen – Docker veröffentlicht an der Firewall vorbei. Fürs Heimnetz Caddy nehmen und DOCS_BIND=127.0.0.1 lassen.',
+      bindOpenNoAuth: 'Ohne Anmeldung und mit dem App-Port auf {b} kann jeder im Netz alles lesen und ändern.',
+      lanAny: 'DOCS_LAN_BIND=0.0.0.0 stellt die App auf jede Adresse – auf einem Rechner mit öffentlicher Adresse ins Internet. Die LAN-Adresse eintragen.',
+      lanExample: 'DOCS_LAN_BIND ist noch die Beispieladresse {b}: der Start scheitert, bis deine LAN-Adresse drinsteht (hostname -I).',
+      lanLocal: 'Die Heimnetz-Seite von Caddy liegt auf 127.0.0.1 – andere Geräte erreichen sie so nicht. Die LAN-Adresse dieses Rechners eintragen.',
+      proxyBoth: 'Caddy und Nginx Proxy Manager zugleich geht nicht: beide wollen die Ports 80 und 443.',
+      autheliaNoProxy: 'Authelia braucht Caddy oder Nginx Proxy Manager davor.',
+      autheliaAuth: 'Mit Authelia muss die Anmeldung „Konten mit Passwort“ sein und der Anmeldedienst „Authelia“.',
+      caddyNoAuth: 'Caddy ohne Anmeldung: wer die Heimnetz-Adresse erreicht, sieht alles. Für mehrere Personen „Konten mit Passwort“ wählen.',
+      publicNoAuth: 'Die App im Internet lehnt jede Anfrage ab, solange kein Anmeldedienst gewählt ist.',
+      publicAuthelia: 'Für die App im Internet mit Authelia auch das Profil Authelia einschalten.',
+      httpPublic: 'Die Adresse für Links nutzt http:// zu einem Namen im Internet – Passwörter gingen unverschlüsselt. https nehmen.',
+      insecure: 'Anmeldung über http ist an: Passwort und Sitzung sind auf dem Weg lesbar. Nur in einem Netz, dem du ganz vertraust.',
+      intakeOpen: 'Der Eingangs-Port ist direkt auf {b} offen: die persönlichen Codes gehen unverschlüsselt. Besser Caddy oder NPM davor und 127.0.0.1.',
+      intakeNoProxy: 'Der Eingangs-Port ist nur auf diesem Rechner erreichbar; fürs Internet Caddy (Eingangs-Port im Internet) oder NPM davor.',
+      mx: 'Der Mail-Empfänger öffnet Port 25: im Router freigeben und einen MX-Eintrag für {d} auf diesen Rechner setzen. Er prüft nur die From-Adresse (ohne SPF/DKIM).',
+      exampleDomain: '{k} ist noch {v} – deine eigene Domain eintragen.',
+      external: '{k}: ein Dienst außerhalb deines Netzes ist erlaubt – Dokumente (mit Namen und Adressen) gehen dorthin.',
+      erpNoAuth: 'Die ERP-Anbindung nie ohne Anmeldung: „Konten mit Passwort“ wählen.',
+      erpNoPg: 'Die ERP-Anbindung braucht PostgreSQL.',
+      teamSqlite: 'Mehrere Konten mit SQLite gehen für wenige Personen; Rollen, Gruppen und die ERP-Anbindung brauchen PostgreSQL.',
+      agentProfile: 'Das Protokoll agent braucht das Profil „Agent (Abo)“.',
+      ocrAiNoUrl: 'Texterkennung „ai“ ohne Adresse des KI-Lesers liest nichts.',
+      npm: 'Nginx Proxy Manager: die erste Anmeldung admin@example.com / changeme ist öffentlich bekannt – sofort ändern (http://127.0.0.1:81).',
+      noAuthNotLocal: 'Ohne Anmeldung sollte Docs nur auf diesem Rechner laufen (DOCS_BIND=127.0.0.1, ohne Reverse Proxy).',
+      ok: 'Keine Probleme gefunden.',
+      localBuild: 'Image-Quelle local: der erste Start baut das Image aus dem Repository (git clone nötig, dauert einige Minuten).',
+      heavy: 'Die Modelle werden beim ersten Start geladen ({p}); bis dahin antwortet die KI nicht.'
+    },
+    c: {
+      clone: 'Das Repository holen (der erste Start baut daraus das Image):',
+      cloneTag: 'Auf die Version dieses Konfigurators wechseln:',
+      ready: 'Einen Ordner anlegen; dort hinein compose.yaml (oben kopieren und als compose.yaml speichern) und die .env:',
+      readyHelpers: 'Dazu die Dateien aus dem Repository an ihren Pfad (Liste oben) – oder einfacher das ganze Repository holen:',
+      env: 'Die .env herunterladen (der Browser speichert sie als docs.env), in diesen Ordner legen, umbenennen und nur für dich lesbar machen:',
+      folders: 'Die Ordner anlegen; der Container läuft als Benutzer 10001 und muss hineinschreiben dürfen:',
+      start: 'Starten:',
+      startModels: 'Beim ersten Start lädt Docker die Modelle ({p}) – das dauert.',
+      dnsLan: 'Heim-DNS oder hosts-Datei jedes Geräts: {h} → {b}.',
+      rootCert: 'Caddys Stammzertifikat einmal holen und auf jedem Gerät als vertrauenswürdig installieren:',
+      dnsPublic: 'DNS: {h} → deine öffentliche Adresse. Im Router die Ports 80 und 443 zu diesem Rechner weiterleiten.',
+      mx: 'MX-Eintrag für {d} auf diesen Rechner, im Router Port 25 zu diesem Rechner.',
+      npm: 'Nginx Proxy Manager einrichten unter http://127.0.0.1:81 (von einem anderen Rechner: ssh -L 81:127.0.0.1:81 <server>): zuerst die bekannte Anmeldung admin@example.com / changeme ändern, dann die Proxy-Hosts mit den Bausteinen aus npm/ (Hilfe › „Von außen erreichbar“).',
+      open: 'Öffnen: {u}',
+      noSignIn: 'Ohne Anmeldung – du bist gleich drin.',
+      signIn: 'Anmelden als „{l}“ mit dem Passwort aus der .env (DOCS_ADMIN_PASSWORD); danach in Docs ändern und die Zeile aus der .env löschen.',
+      authelia: 'Von außen: {u} – Authelia fragt Passwort und richtet den zweiten Faktor ein (Hilfe › „Von außen erreichbar“).',
+      agent: 'Agent: in Docs unter Einstellungen › Administration › KI › Agent installieren und anmelden.',
+      update: 'Später aktualisieren: git pull (oder TAG erhöhen), dann docker compose up -d.'
+    }
+  },
+  en: {
+    title: 'Docs – configurator', skip: 'Skip to the form', jump: 'To the result',
+    lead: 'Put together what Docs should do for you: services, address, sign-in, AI and more – every setting explained. Out comes the .env for compose.yaml and the commands to start.',
+    quick: 'Shortcuts:', reset: 'Reset to defaults', import: 'Import',
+    quickHint: 'A shortcut fills the form like the examples in examples/ – everything stays editable afterwards. Without one the defaults apply (one person, this machine only).',
+    importLabel: 'Paste an existing .env here (it stays in the browser):', importGo: 'Load', importFile: 'Choose file',
+    privacy: 'Everything stays in this browser: the page loads nothing and sends nothing. Secrets are rolled by the browser itself (crypto.getRandomValues).',
+    sections: 'Sections', more: 'More settings', def: 'Default', none: 'empty', outHint: 'Notes', noWarn: 'No notes – looks fine.',
+    envTitle: 'Your .env', copy: 'Copy', download: 'Download (.env)', showSecrets: 'Show secrets',
+    remember: 'Remember secrets in this browser (otherwise they are rolled again next time)',
+    composeTitle: 'compose.yaml', clip: 'Copy to clipboard',
+    composeNote: 'One compose.yaml for every setup: the .env switches the services with COMPOSE_PROFILES. The configurator does not change it, it only writes the .env.',
+    composeLink: 'compose.yaml in the repository ({v})', helpersTitle: 'Also from the repository',
+    helpersNote: 'compose.yaml mounts these files; they are in the repository unchanged (with git clone they are there already).',
+    cmdTitle: 'Next steps', copied: 'Copied ✓', copyFail: 'Copying failed – please select it by hand.',
+    show: 'Show', hide: 'Hide', regen: 'Roll again', gen: 'Generate', copyOne: 'Copy', auto: 'Automatic',
+    secretNote: 'Rolled in the browser, never leaves it.', undo: 'Undo', applied: 'Shortcut “{p}” applied.',
+    resetDone: 'Reset to defaults.', imported: '.env loaded ({n} settings{x}).', importedExtra: ', {n} more line(s) under Advanced › More lines',
+    importEmpty: 'No line of the form NAME=value found.', undone: 'Undone.',
+    proxySwitched: '{a} switched off – one reverse proxy at a time.',
+    extraLabel: 'More lines', extraHelp: 'Put unchanged at the end of the .env (e.g. lines from an import the configurator does not know).',
+    ports: 'Opens', on: 'on', heavy: 'heavy', services: 'Containers', alwaysDocs: 'Always there: docs (the app) and tessdata-fetch (loads text recognition languages).',
+    required: 'Please fill in.', badInt: 'A whole number{r}.', badUrl: 'An address with http:// or https://.', badHost: 'A host name like docs.example.com.',
+    badIp: 'An IP address like 127.0.0.1 or 192.168.178.20.', badSize: 'A size like 512m or 2g.', badDuration: 'A duration like 1h, 12h, 3d (or -1).',
+    badEmail: 'A mail address.', badPattern: 'This form does not fit.', tooShort: 'At least {n} characters.', placeholder: 'Still a placeholder – please fill in.',
+    envHeader: 'Docs – .env, put together with the configurator ({v}).', envHeader2: 'Only what differs from the defaults; every setting: .env.example and README › Configuration.',
+    envHeader3: 'Holds secrets: keep it out of Git and readable only by you (chmod 600 .env).', envNoEffect: 'Without effect in this choice (service or switch off):',
+    envExtra: 'More lines', footer: 'Docs is Apache-2.0. This configurator runs without a server and without network.',
+    builtFrom: 'Built from Docs {v}, {r}',
+    w: {
+      bindOpen: 'The app port is open on {b} – Docker publishes past the firewall. For the home network use Caddy and keep DOCS_BIND=127.0.0.1.',
+      bindOpenNoAuth: 'Without sign-in and with the app port on {b}, anyone in the network can read and change everything.',
+      lanAny: 'DOCS_LAN_BIND=0.0.0.0 puts the app on every address – on a machine with a public address onto the internet. Enter the LAN address.',
+      lanExample: 'DOCS_LAN_BIND is still the example address {b}: the start fails until your LAN address is there (hostname -I).',
+      lanLocal: 'Caddy\'s home-network site is on 127.0.0.1 – other devices cannot reach it. Enter this machine\'s LAN address.',
+      proxyBoth: 'Caddy and Nginx Proxy Manager at the same time do not work: both want ports 80 and 443.',
+      autheliaNoProxy: 'Authelia needs Caddy or Nginx Proxy Manager in front.',
+      autheliaAuth: 'With Authelia the sign-in must be “Accounts with password” and the sign-in service “Authelia”.',
+      caddyNoAuth: 'Caddy without sign-in: whoever reaches the home-network address sees everything. For several people choose “Accounts with password”.',
+      publicNoAuth: 'The app on the internet refuses every request as long as no sign-in service is chosen.',
+      publicAuthelia: 'For the app on the internet with Authelia also switch on the profile Authelia.',
+      httpPublic: 'The address for links uses http:// to a name on the internet – passwords would travel unencrypted. Use https.',
+      insecure: 'Sign-in over http is on: password and session can be read on the way. Only in a network you trust completely.',
+      intakeOpen: 'The intake port is open directly on {b}: the personal codes travel unencrypted. Better Caddy or NPM in front and 127.0.0.1.',
+      intakeNoProxy: 'The intake port is reachable on this machine only; for the internet put Caddy (intake port on the internet) or NPM in front.',
+      mx: 'The mail receiver opens port 25: forward it in the router and set an MX record for {d} to this machine. It checks the From address only (no SPF/DKIM).',
+      exampleDomain: '{k} is still {v} – enter your own domain.',
+      external: '{k}: a service outside your network is allowed – documents (with names and addresses) go there.',
+      erpNoAuth: 'Never the ERP link without sign-in: choose “Accounts with password”.',
+      erpNoPg: 'The ERP link needs PostgreSQL.',
+      teamSqlite: 'Several accounts on SQLite are fine for a few people; roles, groups and the ERP link need PostgreSQL.',
+      agentProfile: 'The protocol agent needs the profile “Agent (subscription)”.',
+      ocrAiNoUrl: 'Text recognition “ai” without the AI reader\'s address reads nothing.',
+      npm: 'Nginx Proxy Manager: the first sign-in admin@example.com / changeme is publicly known – change it at once (http://127.0.0.1:81).',
+      noAuthNotLocal: 'Without sign-in Docs should run on this machine only (DOCS_BIND=127.0.0.1, no reverse proxy).',
+      ok: 'No problems found.',
+      localBuild: 'Image source local: the first start builds the image from the repository (git clone needed, takes a few minutes).',
+      heavy: 'The models are downloaded on the first start ({p}); the AI does not answer until then.'
+    },
+    c: {
+      clone: 'Get the repository (the first start builds the image from it):',
+      cloneTag: 'Switch to the version of this configurator:',
+      ready: 'Make a folder; put compose.yaml there (copy it above and save it as compose.yaml) and the .env:',
+      readyHelpers: 'Plus the files from the repository at their path (list above) – or simply get the whole repository:',
+      env: 'Download the .env (the browser saves it as docs.env), put it into this folder, rename it and make it readable only by you:',
+      folders: 'Create the folders; the container runs as user 10001 and must be able to write into them:',
+      start: 'Start:',
+      startModels: 'On the first start Docker downloads the models ({p}) – that takes a while.',
+      dnsLan: 'Home DNS or every device\'s hosts file: {h} → {b}.',
+      rootCert: 'Fetch Caddy\'s root certificate once and install it as trusted on every device:',
+      dnsPublic: 'DNS: {h} → your public address. In the router forward ports 80 and 443 to this machine.',
+      mx: 'MX record for {d} to this machine, in the router port 25 to this machine.',
+      npm: 'Set up Nginx Proxy Manager at http://127.0.0.1:81 (from another machine: ssh -L 81:127.0.0.1:81 <server>): first change the known sign-in admin@example.com / changeme, then the proxy hosts with the snippets from npm/ (Help › “Reachable from outside”).',
+      open: 'Open: {u}',
+      noSignIn: 'No sign-in – you are in at once.',
+      signIn: 'Sign in as “{l}” with the password from the .env (DOCS_ADMIN_PASSWORD); change it in Docs afterwards and remove the line from the .env.',
+      authelia: 'From outside: {u} – Authelia asks for the password and sets up the second factor (Help › “Reachable from outside”).',
+      agent: 'Agent: install and sign in under Settings › Administration › AI › Agent in Docs.',
+      update: 'Update later: git pull (or raise TAG), then docker compose up -d.'
+    }
+  }
+};
+
+// ---- State ---------------------------------------------------------------------------------------------------------
+let L = 'de';
+const S = { v: {}, p: new Set(), extra: '', manualDb: false, remember: false, preset: null };
+const prevVisible = new Map();
+
+function fmt(s, a) { return String(s).replace(/\{(\w+)\}/g, (m, k) => (a && k in a ? a[k] : m)); }
+function tx(o) { return o ? (o[L] || o.en || '') : ''; }
+function t(k) { return T[L][k] ?? T.en[k] ?? k; }
+function defOf(k) { const o = OPT.get(k); return o ? o.default : ''; }
+function raw(k) { return k in S.v ? S.v[k] : defOf(k); }
+function setVal(k, v) { if (v === defOf(k)) delete S.v[k]; else S.v[k] = v; }
+
+let depth = 0;
+function eff(k) {  // the value as it works: a hidden option has its default
+  const o = OPT.get(k);
+  if (!o) return '';
+  if (o.derived === 'database_url') return dbUrl();
+  return visible(o) ? raw(k) : o.default;
+}
+function cond(c) {
+  if (!c) return true;
+  if (c.all) return c.all.every(cond);
+  if (c.any) return c.any.some(cond);
+  if (c.not) return !cond(c.not);
+  if (c.profile) return S.p.has(c.profile);
+  if (c.set) return eff(c.set) !== '';
+  if (c.key) {
+    const v = eff(c.key);
+    if ('eq' in c) return v === c.eq;
+    if ('ne' in c) return v !== c.ne;
+    if (c.in) return c.in.includes(v);
+  }
+  return true;
+}
+function visible(o) {
+  if (!o.when) return true;
+  if (depth > 20) return false;
+  depth++;
+  try { return cond(o.when); } finally { depth--; }
+}
+function encPw(s) { return encodeURIComponent(s); }
+function dbAuto() { return 'postgresql://docs:' + encPw(raw('DOCS_DB_PASSWORD')) + '@db:5432/docs'; }
+function dbUrl() { return S.p.has('postgres') && !S.manualDb ? dbAuto() : raw('DOCS_DATABASE_URL'); }
+
+// ---- Secrets -------------------------------------------------------------------------------------------------------
+function randomInt(n) {  // unbiased 0..n-1
+  const lim = Math.floor(0x100000000 / n) * n; const b = new Uint32Array(1);
+  do { crypto.getRandomValues(b); } while (b[0] >= lim);
+  return b[0] % n;
+}
+function gen(o) {
+  const g = o.generate || { bytes: 32 };
+  if (g.alphabet === 'words') {
+    const a = 'abcdefghjkmnpqrstuvwxyz23456789'; const parts = [];
+    for (let i = 0; i < 4; i++) { let p = ''; for (let j = 0; j < 5; j++) p += a[randomInt(a.length)]; parts.push(p); }
+    return parts.join('-');
+  }
+  const b = new Uint8Array(g.bytes || 32); crypto.getRandomValues(b);
+  return (g.prefix || '') + Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+}
+function isPlaceholder(v) { return /CHANGE_ME/.test(v); }
+function fillSecrets() {
+  for (const o of O.options) {
+    if (o.type !== 'secret') continue;
+    const v = raw(o.key);
+    if ((o.auto && visible(o) && v === '') || (v !== '' && isPlaceholder(v) && (o.auto || o.generate))) setVal(o.key, gen(o));
+  }
+}
+
+// ---- .env reading and writing --------------------------------------------------------------------------------------
+function parseEnv(text) {
+  const out = []; const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i].trim();
+    if (!line || line.startsWith('#')) continue;
+    if (line.startsWith('export ')) line = line.slice(7).trim();
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    let v = m[2];
+    if (v.startsWith("'")) {
+      const end = v.indexOf("'", 1); v = end > 0 ? v.slice(1, end) : v.slice(1);
+    } else if (v.startsWith('"')) {
+      let r = ''; let j = 1;
+      for (; j < v.length; j++) {
+        const ch = v[j];
+        if (ch === '\\' && j + 1 < v.length) { const n = v[++j]; r += n === 'n' ? '\n' : n; continue; }
+        if (ch === '"') break;
+        if (ch === '$' && v[j + 1] === '$') { r += '$'; j++; continue; }
+        r += ch;
+      }
+      v = r;
+    } else {
+      const c = v.search(/\s#/); if (c >= 0) v = v.slice(0, c);
+      v = v.trim().replace(/\$\$/g, '$');
+    }
+    out.push([m[1], v]);
+  }
+  return out;
+}
+function quote(v) {
+  if (v === '' || (/^[A-Za-z0-9_./:@,+=%<>*?~ -]*$/.test(v) && !/^\s|\s$/.test(v))) return v;
+  if (!v.includes("'") && !v.includes('\n')) return "'" + v + "'";
+  return '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '$$$$').replace(/\n/g, '\\n') + '"';
+}
+function profileList() { return O.profiles.map(p => p.id).filter(id => S.p.has(id)); }
+function buildEnv(mask) {
+  const lines = []; const c = s => lines.push('# ' + s);
+  c(fmt(t('envHeader'), { v: versionText() })); c(t('envHeader2')); c(t('envHeader3'));
+  const hidden = [];
+  for (const sec of O.env_sections) {
+    const block = [];
+    if (sec.id === 'services') block.push('COMPOSE_PROFILES=' + profileList().join(','));
+    for (const o of O.options) {
+      if (o.env !== sec.id || o.type === 'profile') continue;
+      const v = o.derived === 'database_url' ? dbUrl() : raw(o.key);
+      if (v === o.default) continue;
+      if (!visible(o) && o.derived !== 'database_url') { if (!o.secret) hidden.push('# ' + o.key + '=' + quote(v)); continue; }
+      block.push('# ' + tx(o.label));
+      let out = quote(v);
+      if (mask && o.secret && v) out = '•'.repeat(12);
+      else if (mask && o.key === 'DOCS_DATABASE_URL') out = out.replace(/^(['"]?[a-z+]+:\/\/[^:@/]*:)[^@]*@/, '$1' + '•'.repeat(12) + '@');
+      block.push(o.key + '=' + out);
+    }
+    if (block.length) { lines.push(''); c('--- ' + sec[L] + ' ---'); lines.push(...block); }
+  }
+  if (S.extra.trim()) { lines.push(''); c('--- ' + t('envExtra') + ' ---'); lines.push(...S.extra.replace(/\r\n?/g, '\n').split('\n').filter(x => x.trim() !== '')); }
+  if (hidden.length) { lines.push(''); c(t('envNoEffect')); lines.push(...hidden); }
+  return lines.join('\n') + '\n';
+}
+function versionText() { return 'Docs ' + DATA.version + ', ' + (DATA.ref_kind === 'tag' ? DATA.ref : DATA.ref.slice(0, 12)); }
+
+// ---- Validation ----------------------------------------------------------------------------------------------------
+const RX = {
+  url: /^https?:\/\/[^\s/$.?#][^\s]*$/i, host: /^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/,
+  ip: /^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)$|^\[?[0-9A-Fa-f:]+\]?$/, size: /^\d+(\.\d+)?[bkmgBKMG]?$/,
+  duration: /^(-1|\d+[smhdwMy]?)$/, email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, int: /^-?\d+$/
+};
+function check(o) {
+  if (!visible(o) || o.type === 'profile' || o.type === 'bool' || o.type === 'enum') return '';
+  const v = o.derived === 'database_url' ? dbUrl() : raw(o.key);
+  if (v === '') return o.required_when && cond(o.required_when) ? t('required') : '';
+  if (isPlaceholder(v)) return t('placeholder');
+  switch (o.type) {
+    case 'int': {
+      if (!RX.int.test(v)) return fmt(t('badInt'), { r: '' });
+      const n = Number(v);
+      if ((o.min != null && n < o.min) || (o.max != null && n > o.max))
+        return fmt(t('badInt'), { r: ' (' + (o.min ?? '') + '–' + (o.max ?? '') + ')' });
+      break;
+    }
+    case 'url': if (!RX.url.test(v)) return t('badUrl'); break;
+    case 'host': if (!RX.host.test(v)) return t('badHost'); break;
+    case 'ip': if (!RX.ip.test(v)) return t('badIp'); break;
+    case 'size': if (!RX.size.test(v)) return t('badSize'); break;
+    case 'duration': if (!RX.duration.test(v)) return t('badDuration'); break;
+    case 'email': if (!RX.email.test(v)) return t('badEmail'); break;
+    case 'secret': if (o.min && v.length < o.min) return fmt(t('tooShort'), { n: o.min }); break;
+  }
+  if (o.pattern && !new RegExp(o.pattern).test(v)) return t('badPattern');
+  return '';
+}
+
+// ---- Warnings ------------------------------------------------------------------------------------------------------
+const LOOP = v => /^(127\.|::1$|\[::1\]$|localhost$)/.test(v);
+function warnings() {
+  const W = []; const w = (level, k, a) => W.push({ level, text: fmt(T[L].w[k], a) });
+  const on = id => S.p.has(id); const auth = eff('DOCS_AUTH');
+  const bind = eff('DOCS_BIND');
+  if (!LOOP(bind)) w(auth === 'none' ? 'error' : 'warn', auth === 'none' ? 'bindOpenNoAuth' : 'bindOpen', { b: bind });
+  if (auth === 'none' && (on('caddy') || on('npm'))) w('warn', 'noAuthNotLocal');
+  if (on('caddy') && on('npm')) w('error', 'proxyBoth');
+  if (on('authelia') && !on('caddy') && !on('npm')) w('error', 'autheliaNoProxy');
+  if (on('authelia') && (auth !== 'local' || eff('DOCS_AUTH_PROXY') !== 'authelia')) w('error', 'autheliaAuth');
+  if (on('caddy') && eff('DOCS_LAN_SITE') === 'on') {
+    const lb = eff('DOCS_LAN_BIND');
+    if (lb === '0.0.0.0' || lb === '::' || lb === '[::]') w('error', 'lanAny');
+    else if (/^192\.0\.2\./.test(lb)) w('warn', 'lanExample', { b: lb });
+    else if (LOOP(lb)) w('info', 'lanLocal');
+    if (auth === 'none') w('warn', 'caddyNoAuth');
+  }
+  if (on('caddy') && eff('DOCS_PUBLIC_SITE') === 'on') {
+    if (eff('DOCS_FORWARD_AUTH') === 'off') w('error', 'publicNoAuth');
+    if (eff('DOCS_FORWARD_AUTH') === 'authelia' && !on('authelia')) w('error', 'publicAuthelia');
+  }
+  const pu = eff('DOCS_PUBLIC_URL');
+  if (/^http:\/\//i.test(pu) && !/^http:\/\/(127\.|localhost|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[^/:]*\.home\.arpa|[^/:]*\.local\b)/i.test(pu)) w('warn', 'httpPublic');
+  if (auth === 'local' && eff('DOCS_INSECURE_COOKIE') === '1') w('warn', 'insecure');
+  if (on('intake')) {
+    const ib = eff('DOCS_INTAKE_BIND');
+    if (!LOOP(ib)) w('warn', 'intakeOpen', { b: ib });
+    else if (!(on('caddy') && eff('DOCS_INTAKE_SITE') === 'on') && !on('npm')) w('info', 'intakeNoProxy');
+  }
+  if (on('mx')) w('info', 'mx', { d: eff('DOCS_INBOX_DOMAIN') || '…' });
+  if (on('npm')) w('warn', 'npm');
+  for (const o of O.options) {  // a name or address that still points at the example domain
+    if ((o.type === 'host' || o.type === 'url') && visible(o)) {
+      const v = eff(o.key);
+      if (/^([a-z]+:\/\/)?([^/:]*\.)?example\.(com|org|net)([:/]|$)/i.test(v)) w('info', 'exampleDomain', { k: o.key, v });
+    }
+  }
+  for (const k of ['DOCS_LLM_EXTERNAL_OK', 'DOCS_EMBED_EXTERNAL_OK', 'DOCS_OCR_EXTERNAL_OK', 'DOCS_ASK_EXTERNAL_OK', 'DOCS_REPLY_EXTERNAL_OK'])
+    if (eff(k) === '1') w('info', 'external', { k });
+  if (eff('DOCS_ERP_URL')) { if (auth === 'none') w('error', 'erpNoAuth'); if (!on('postgres') && !/^postgresql/.test(dbUrl())) w('warn', 'erpNoPg'); }
+  else if (auth === 'local' && !on('postgres') && !/^postgresql/.test(dbUrl())) w('info', 'teamSqlite');
+  if ((eff('DOCS_LLM_PROTOCOL') === 'agent' || eff('DOCS_OCR_PROTOCOL') === 'agent' || eff('DOCS_ASK_PROTOCOL') === 'agent' || eff('DOCS_REPLY_PROTOCOL') === 'agent') && !on('agent')) w('warn', 'agentProfile');
+  if (eff('DOCS_OCR') === 'ai' && !eff('DOCS_OCR_URL')) w('error', 'ocrAiNoUrl');
+  if (eff('REGISTRY') === 'local') w('info', 'localBuild');
+  const heavy = O.profiles.filter(p => p.weight === 'heavy' && on(p.id)).map(p => tx(p.label));
+  if (heavy.length) w('info', 'heavy', { p: heavy.join(', ') });
+  return W;
+}
+
+// ---- Commands ------------------------------------------------------------------------------------------------------
+function shq(s) { return /^[A-Za-z0-9_./~-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'"; }
+function commands() {
+  const C = T[L].c; const out = []; const on = id => S.p.has(id);
+  const repo = DATA.repo; const ready = eff('REGISTRY') !== 'local';
+  if (!ready) {
+    out.push({ text: C.clone, code: 'git clone ' + repo + '.git && cd Docs' });
+    if (DATA.ref_kind === 'tag') out.push({ text: C.cloneTag, code: 'git checkout ' + DATA.ref });
+  } else {
+    out.push({ text: C.ready, code: 'mkdir docs && cd docs' });
+    if (helperFiles().length) out.push({ text: C.readyHelpers, code: 'git clone ' + repo + '.git && cd Docs' });
+  }
+  out.push({ text: C.env, code: 'mv ~/Downloads/docs.env .env && chmod 600 .env' });
+  const dirs = [eff('DOCS_CONSUME_DIR'), eff('DOCS_BACKUP_PATH')].map(shq).join(' ');
+  out.push({ text: C.folders, code: 'mkdir -p ' + dirs + ' && sudo chown -R 10001 ' + dirs });
+  const heavy = O.profiles.filter(p => p.weight === 'heavy' && on(p.id)).map(p => tx(p.label));
+  out.push({ text: C.start + (heavy.length ? ' ' + fmt(C.startModels, { p: heavy.join(', ') }) : ''), code: 'docker compose up -d' });
+  if (on('caddy') && eff('DOCS_LAN_SITE') === 'on') {
+    out.push({ text: fmt(C.dnsLan, { h: eff('DOCS_LAN_HOST'), b: eff('DOCS_LAN_BIND') }) });
+    out.push({ text: C.rootCert, code: 'docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt docs-root.crt' });
+  }
+  const pub = [];
+  if ((on('caddy') && eff('DOCS_PUBLIC_SITE') === 'on') || on('npm')) pub.push(eff('DOCS_APP_HOST'));
+  if (on('authelia')) pub.push(eff('DOCS_AUTH_HOST'));
+  if (on('caddy') && on('intake') && eff('DOCS_INTAKE_SITE') === 'on') pub.push(eff('DOCS_INTAKE_HOST'));
+  if (pub.length) out.push({ text: fmt(C.dnsPublic, { h: [...new Set(pub)].join(', ') }) });
+  if (on('mx')) out.push({ text: fmt(C.mx, { d: eff('DOCS_INBOX_DOMAIN') || '…' }) });
+  if (on('npm')) out.push({ text: C.npm });
+  let url = eff('DOCS_PUBLIC_URL');
+  if (!url) {
+    if (on('caddy') && eff('DOCS_LAN_SITE') === 'on') url = 'https://' + eff('DOCS_LAN_HOST') + ':' + eff('DOCS_LAN_PORT');
+    else { const b = eff('DOCS_BIND'); url = 'http://' + (b === '0.0.0.0' ? '127.0.0.1' : b) + ':' + eff('DOCS_PORT'); }
+  }
+  const auth = eff('DOCS_AUTH');
+  out.push({ text: fmt(C.open, { u: url }) + ' ' + (auth === 'none' ? C.noSignIn : fmt(C.signIn, { l: eff('DOCS_ADMIN_LOGIN') || 'admin' })) });
+  if (on('authelia')) out.push({ text: fmt(C.authelia, { u: 'https://' + eff('DOCS_APP_HOST') }) });
+  if (on('agent') || eff('DOCS_LLM_PROTOCOL') === 'agent') out.push({ text: C.agent });
+  out.push({ text: C.update });
+  return out;
+}
+function helperFiles() {
+  const out = [];
+  for (const [prof, paths] of Object.entries(DATA.helpers)) if (S.p.has(prof)) for (const p of paths) if (!out.includes(p)) out.push(p);
+  return out;
+}
+
+// ---- DOM helpers ---------------------------------------------------------------------------------------------------
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'text') e.textContent = v; else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+const $ = id => document.getElementById(id);
+let toastTimer = 0; let undoFn = null;
+function toast(msg, undo) {
+  $('toast-text').textContent = msg; undoFn = undo || null;
+  const b = $('toast-undo'); b.hidden = !undo; b.textContent = t('undo');
+  $('toast').classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), undo ? 12000 : 2500);
+}
+function copied(btn) {  // feedback on the button itself, so a message with Undo stays
+  if (!btn) return;
+  if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+  btn.textContent = t('copied'); clearTimeout(btn._t);
+  btn._t = setTimeout(() => { btn.textContent = btn.dataset.label; delete btn.dataset.label; }, 1500);
+}
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); copied(btn); return; } catch (e) { /* fall back below */ }
+  const ta = h('textarea', { style: 'position:fixed;left:-9999px;top:0', readonly: true }); ta.value = text; document.body.append(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove(); if (ok) copied(btn); else toast(t('copyFail'));
+}
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+  const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function snapshot() { return { v: { ...S.v }, p: new Set(S.p), extra: S.extra, manualDb: S.manualDb, preset: S.preset }; }
+function restore(s) { S.v = { ...s.v }; S.p = new Set(s.p); S.extra = s.extra; S.manualDb = s.manualDb; S.preset = s.preset; }
+
+// ---- Form ----------------------------------------------------------------------------------------------------------
+const fields = new Map();  // key -> {wrap, input, err}
+function defText(o) {
+  if (o.type === 'bool') return o.default === o.true ? (L === 'de' ? 'an' : 'on') : (L === 'de' ? 'aus' : 'off');
+  if (o.type === 'enum') { const x = (o.values || []).find(v => v.v === o.default); return x ? (x.v || tx(x)) : o.default; }
+  return o.default === '' ? t('none') : o.default;
+}
+function fieldFor(o) {
+  const id = 'f-' + o.key; const hid = 'h-' + o.key; const eid = 'e-' + o.key;
+  const keyCode = h('code', { class: 'k' }, o.key);
+  const help = h('p', { class: 'help', id: hid }, tx(o.help) + ' ', h('span', { class: 'def' }, '(' + t('def') + ': ' + defText(o) + ')'));
+  const err = h('p', { class: 'err', id: eid, role: 'alert' });
+  let input; const wrap = h('div', { class: 'field', 'data-key': o.key });
+  const changed = () => { S.preset = null; refresh(); save(); };
+  if (o.type === 'bool') {
+    input = h('input', { type: 'checkbox', id, 'aria-describedby': hid });
+    input.addEventListener('change', () => { setVal(o.key, input.checked ? o.true : o.false); fillSecrets(); changed(); });
+    wrap.append(h('label', { class: 'chk', for: id }, input, h('span', {}, tx(o.label), keyCode)), help, err);
+  } else if (o.type === 'enum') {
+    input = h('select', { id, 'aria-describedby': hid + ' ' + eid }, (o.values || []).map(v => h('option', { value: v.v }, tx(v))));
+    input.addEventListener('change', () => { setVal(o.key, input.value); fillSecrets(); changed(); });
+    wrap.append(h('label', { for: id }, tx(o.label), keyCode), input, help, err);
+  } else {
+    input = h('input', { type: o.type === 'secret' ? 'password' : 'text', id, 'aria-describedby': hid + ' ' + eid, autocomplete: 'off', spellcheck: 'false',
+      inputmode: o.type === 'int' ? 'numeric' : null, placeholder: o.placeholder || (o.default || null) });
+    input.addEventListener('input', () => {
+      if (o.derived === 'database_url') { S.manualDb = true; S.v[o.key] = input.value; if (input.value === o.default) delete S.v[o.key]; }
+      else setVal(o.key, input.value);
+      changed();
+    });
+    const row = h('div', { class: 'row' }, input);
+    if (o.type === 'secret') {
+      const show = h('button', { type: 'button', class: 'btn small', 'aria-controls': id, 'aria-pressed': 'false' }, t('show'));
+      show.addEventListener('click', () => { const p = input.type === 'password'; input.type = p ? 'text' : 'password'; show.textContent = p ? t('hide') : t('show'); show.setAttribute('aria-pressed', String(p)); });
+      row.append(show, h('button', { type: 'button', class: 'btn small', onclick: e => copyText(raw(o.key), e.currentTarget), 'aria-label': t('copyOne') + ': ' + tx(o.label) }, t('copyOne')));
+      if (o.generate || o.auto) row.append(h('button', { type: 'button', class: 'btn small', 'data-regen': o.key, onclick: () => { setVal(o.key, gen(o)); changed(); } }, o.auto ? t('regen') : t('gen')));
+      if (o.auto || o.generate) help.append(' ' + t('secretNote'));
+    }
+    if (o.derived === 'database_url') {
+      row.append(h('button', { type: 'button', class: 'btn small', 'data-auto-db': '1', onclick: () => { S.manualDb = false; delete S.v[o.key]; changed(); } }, t('auto')));
+    }
+    wrap.append(h('label', { for: id }, tx(o.label), keyCode), row);
+    if (o.examples) wrap.append(h('div', { class: 'chips' }, o.examples.map(x => { const val = x.replace('{version}', DATA.version); return h('button', { type: 'button', class: 'btn small', onclick: () => { setVal(o.key, val); changed(); } }, val); })));
+    wrap.append(help, err);
+  }
+  fields.set(o.key, { wrap, input, err, o });
+  return wrap;
+}
+function profileCard(p) {
+  const id = 'p-' + p.id; const hid = 'ph-' + p.id;
+  const input = h('input', { type: 'checkbox', role: 'switch', id, 'data-profile': p.id, 'aria-describedby': hid });
+  input.addEventListener('change', () => toggleProfile(p.id, input.checked));
+  const card = h('div', { class: 'prof', 'data-prof': p.id },
+    h('label', { class: 'chk', for: id }, input, h('span', {}, tx(p.label), p.weight === 'heavy' ? h('span', { class: 'tag heavy' }, t('heavy')) : null, h('code', { class: 'k' }, p.id))),
+    h('p', { id: hid }, tx(p.help)),
+    p.cost ? h('p', { class: 'cost' }, tx(p.cost)) : null,
+    p.note ? h('p', { class: 'pnote' }, tx(p.note)) : null,
+    h('p', { class: 'ports', 'data-ports': p.id }),
+    h('p', { class: 'small' }, t('services') + ': ' + p.services.join(', ')));
+  return card;
+}
+function render() {
+  fields.clear();
+  const form = $('form'); form.textContent = '';
+  const toc = $('toc'); toc.textContent = ''; toc.setAttribute('aria-label', t('sections'));
+  const narrow = window.matchMedia('(max-width: 799px)').matches;
+  for (const sec of O.sections) {
+    const sid = 'sec-' + sec.id;
+    toc.append(h('a', { href: '#' + sid }, tx(sec.label)));
+    const body = h('div', { class: 'secbody' }, h('p', { class: 'intro' }, tx(sec.intro)));
+    const profs = O.profiles.filter(p => (p.section || 'services') === sec.id);
+    if (profs.length) {
+      body.append(h('div', { class: 'profiles' }, profs.map(profileCard)));
+      if (sec.id === 'services') body.append(h('p', { class: 'small' }, t('alwaysDocs')));
+    }
+    const opts = O.options.filter(o => o.section === sec.id && o.type !== 'profile');
+    const subs = sec.subs || [];
+    const group = (list) => {
+      const out = [];
+      const plain = list.filter(o => !o.sub || !subs.find(s => s.id === o.sub));
+      out.push(...plain.map(fieldFor));
+      for (const s of subs) {
+        const mine = list.filter(o => o.sub === s.id);
+        if (mine.length) out.push(h('div', { class: 'sub', 'data-sub': s.id }, h('h3', {}, tx(s.label)), mine.map(fieldFor)));
+      }
+      return out;
+    };
+    body.append(...group(opts.filter(o => !o.advanced)));
+    const adv = opts.filter(o => o.advanced);
+    if (sec.id === 'advanced') {
+      const ta = h('textarea', { id: 'f-extra', rows: '4', spellcheck: 'false', 'aria-describedby': 'h-extra' });
+      ta.addEventListener('input', () => { S.extra = ta.value; S.preset = null; refresh(); save(); });
+      body.append(h('div', { class: 'sub' }, h('h3', {}, t('extraLabel')), h('div', { class: 'field' }, h('label', { for: 'f-extra' }, t('extraLabel')), ta, h('p', { class: 'help', id: 'h-extra' }, t('extraHelp')))));
+    }
+    if (adv.length) body.append(h('details', { class: 'more' }, h('summary', {}, t('more')), ...group(adv)));
+    const det = h('details', { open: !(sec.collapsed || (narrow && sec.id !== 'services')) }, h('summary', {}, h('h2', {}, tx(sec.label))), body);
+    form.append(h('section', { class: 'sec', id: sid, 'data-section': sec.id }, det));
+  }
+  toc.querySelectorAll('a').forEach(a => a.addEventListener('click', () => { const d = document.querySelector(a.getAttribute('href') + ' > details'); if (d) d.open = true; }));
+  const ps = $('presets'); ps.textContent = '';
+  for (const p of O.presets) ps.append(h('button', { type: 'button', class: 'btn small', 'data-preset': p.id, title: tx(p.help), 'aria-pressed': 'false', onclick: () => applyPreset(p.id) }, tx(p.label)));
+}
+function syncInputs() {
+  for (const [k, f] of fields) {
+    const o = f.o; const vis = visible(o);
+    f.wrap.hidden = !vis;
+    const v = o.derived === 'database_url' ? dbUrl() : raw(k);
+    if (o.type === 'bool') f.input.checked = v === o.true;
+    else if (document.activeElement !== f.input || o.type === 'enum') f.input.value = v;
+    if (o.derived === 'database_url') {
+      const auto = S.p.has('postgres') && !S.manualDb;
+      f.input.readOnly = auto;
+      f.wrap.querySelector('[data-auto-db]').hidden = !(S.p.has('postgres') && S.manualDb);
+    }
+    const e = check(o); f.err.textContent = e;
+    f.input.classList.toggle('bad', !!e); f.input.setAttribute('aria-invalid', e ? 'true' : 'false');
+  }
+  document.querySelectorAll('.sub').forEach(s => { const any = [...s.querySelectorAll('.field')].some(x => !x.hidden); s.hidden = !any; });
+  document.querySelectorAll('details.more').forEach(d => { d.hidden = ![...d.querySelectorAll('.field')].some(x => !x.hidden); });
+  for (const p of O.profiles) {
+    const i = document.querySelector('[data-profile="' + p.id + '"]'); if (!i) continue;
+    i.checked = S.p.has(p.id); i.closest('.prof').classList.toggle('on', i.checked);
+    const ports = []; for (const x of p.ports || []) ports.push((OPT.has(x.port) ? eff(x.port) : x.port) + ' ' + t('on') + ' ' + eff(x.bind));
+    const pe = document.querySelector('[data-ports="' + p.id + '"]'); pe.textContent = ports.length ? t('ports') + ': ' + ports.join('; ') : ''; pe.hidden = !ports.length;
+  }
+  const ex = $('f-extra'); if (ex && document.activeElement !== ex) ex.value = S.extra;
+  document.querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === S.preset)));
+}
+function renderOut() {
+  const W = warnings(); const ul = $('warns'); ul.textContent = '';
+  const errs = [...fields.values()].filter(f => !f.wrap.hidden && f.err.textContent).map(f => tx(f.o.label) + ' (' + f.o.key + '): ' + f.err.textContent);
+  for (const e of errs) ul.append(h('li', { class: 'error' }, e));
+  const order = { error: 0, warn: 1, info: 2 };
+  for (const x of W.sort((a, b) => order[a.level] - order[b.level])) ul.append(h('li', { class: x.level }, x.text));
+  if (!ul.children.length) ul.append(h('li', { class: 'ok' }, t('noWarn')));
+  $('env-text').textContent = buildEnv(!$('env-show').checked);
+  const link = $('compose-link'); link.href = DATA.repo + '/blob/' + DATA.ref + '/compose.yaml'; link.textContent = fmt(t('composeLink'), { v: versionText() });
+  const hp = $('helpers'); hp.textContent = '';
+  const files = helperFiles();
+  if (files.length) {
+    hp.append(h('h2', {}, t('helpersTitle')), h('p', { class: 'small' }, t('helpersNote')));
+    hp.append(h('ul', { class: 'files' }, files.map(f => h('li', {},
+      h('a', { href: DATA.repo + '/blob/' + DATA.ref + '/' + f, target: '_blank', rel: 'noopener noreferrer' }, f), ' ',
+      h('button', { type: 'button', class: 'btn small', 'data-copy-file': f, onclick: e => copyText(DATA.files[f], e.currentTarget), 'aria-label': t('clip') + ': ' + f }, t('copyOne'))))));
+  }
+  const ol = $('cmds'); ol.textContent = '';
+  for (const c of commands()) {
+    const li = h('li', {}, c.text);
+    if (c.code) li.append(h('pre', {}, c.code), h('button', { type: 'button', class: 'btn small', onclick: e => copyText(c.code, e.currentTarget) }, t('copyOne')));
+    ol.append(li);
+  }
+}
+function refresh() { syncInputs(); renderOut(); }
+
+// ---- Actions -------------------------------------------------------------------------------------------------------
+function toggleProfile(id, onNow) {
+  const p = PROF.get(id);
+  if (onNow) {
+    S.p.add(id);
+    for (const c of p.conflicts || []) if (S.p.has(c)) { S.p.delete(c); toast(fmt(t('proxySwitched'), { a: tx(PROF.get(c).label) })); }
+    for (const [k, v] of Object.entries(p.sets || {})) if (raw(k) === defOf(k)) setVal(k, v);
+  } else {
+    S.p.delete(id);
+    for (const k of p.reset || Object.keys(p.sets || {})) if (p.sets && raw(k) === p.sets[k]) delete S.v[k];
+  }
+  S.preset = null; fillSecrets(); refresh(); save();
+}
+function reset() { S.v = {}; S.p = new Set(); S.extra = ''; S.manualDb = false; S.preset = null; }
+function loadPairs(pairs) {  // returns [known, extra]
+  let known = 0; const extra = []; let url = null;
+  for (const [k, v] of pairs) {
+    if (k === 'COMPOSE_PROFILES') { S.p = new Set(v.split(',').map(s => s.trim()).filter(s => PROF.has(s))); known++; continue; }
+    if (k === 'DOCS_DATABASE_URL') { url = v; known++; continue; }
+    const o = OPT.get(k);
+    if (o) { setVal(k, v); known++; } else extra.push(k + '=' + quote(v));
+  }
+  if (url !== null) {
+    if (S.p.has('postgres') && url === dbAuto()) S.manualDb = false;
+    else { S.manualDb = S.p.has('postgres'); if (url === '') delete S.v.DOCS_DATABASE_URL; else S.v.DOCS_DATABASE_URL = url; }
+  }
+  S.extra = extra.join('\n');
+  return [known, extra.length];
+}
+function applyPreset(id) {
+  const before = snapshot(); reset();
+  loadPairs(Object.entries(DATA.presets[id] || {}));
+  S.preset = id; fillSecrets(); refresh(); save();
+  toast(fmt(t('applied'), { p: tx(O.presets.find(p => p.id === id).label) }), () => { restore(before); refresh(); save(); toast(t('undone')); });
+}
+function importText(text) {
+  const pairs = parseEnv(text);
+  if (!pairs.length) { toast(t('importEmpty')); return; }
+  const before = snapshot(); reset();
+  const [n, x] = loadPairs(pairs);
+  fillSecrets(); refresh(); save();
+  toast(fmt(t('imported'), { n, x: x ? fmt(t('importedExtra'), { n: x }) : '' }), () => { restore(before); refresh(); save(); toast(t('undone')); });
+}
+
+// ---- Storage (per browser; secrets only when asked) ---------------------------------------------------------------
+function save() {
+  try {
+    const v = {}; for (const [k, x] of Object.entries(S.v)) { const o = OPT.get(k); if (!o || !o.secret || S.remember) v[k] = x; }
+    localStorage.setItem(STORE, JSON.stringify({ v, p: [...S.p], extra: S.extra, manualDb: S.manualDb, remember: S.remember, lang: L, preset: S.preset }));
+  } catch (e) { /* storage blocked: the form still works */ }
+}
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (!d) return null;
+    S.v = d.v || {}; S.p = new Set((d.p || []).filter(x => PROF.has(x))); S.extra = d.extra || ''; S.manualDb = !!d.manualDb; S.remember = !!d.remember; S.preset = d.preset || null;
+    for (const k of Object.keys(S.v)) if (!OPT.has(k)) delete S.v[k];
+    return d;
+  } catch (e) { return null; }
+}
+
+// ---- Language ------------------------------------------------------------------------------------------------------
+function applyLang() {
+  document.documentElement.lang = L;
+  document.title = t('title');
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll('[data-de]').forEach(e => { e.textContent = e.getAttribute('data-' + L) || e.textContent; });
+  document.querySelectorAll('[data-href-de]').forEach(e => { e.setAttribute('href', e.getAttribute('data-href-' + L)); });
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === L)));
+  $('build-info').textContent = fmt(t('builtFrom'), { v: DATA.version, r: DATA.ref_kind === 'tag' ? DATA.ref : DATA.ref.slice(0, 12) });
+  render(); refresh();
+}
+function pickLang(stored) {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q === 'de' || q === 'en') return q;
+  const forced = document.documentElement.getAttribute('data-site-lang');
+  if (forced === 'de' || forced === 'en') return forced;
+  if (stored === 'de' || stored === 'en') return stored;
+  return /^de\b/i.test(navigator.language || '') ? 'de' : 'en';
+}
+
+// ---- Start ---------------------------------------------------------------------------------------------------------
+const stored = load();
+L = pickLang(stored && stored.lang);
+fillSecrets();
+$('remember').checked = S.remember;
+$('remember').addEventListener('change', e => { S.remember = e.target.checked; save(); });
+document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { L = b.dataset.lang; applyLang(); save(); }));
+$('reset').addEventListener('click', () => { const before = snapshot(); reset(); fillSecrets(); refresh(); save(); toast(t('resetDone'), () => { restore(before); refresh(); save(); toast(t('undone')); }); });
+$('import-toggle').addEventListener('click', e => { const box = $('import-box'); box.hidden = !box.hidden; e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) $('import-text').focus(); });
+$('import-go').addEventListener('click', () => importText($('import-text').value));
+$('import-file').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('import-text').value = String(r.result); importText(String(r.result)); }; r.readAsText(f); });
+$('env-copy').addEventListener('click', e => copyText(buildEnv(false), e.currentTarget));
+$('env-download').addEventListener('click', () => download('docs.env', buildEnv(false)));  // browsers drop a leading dot
+$('env-show').addEventListener('change', renderOut);
+$('compose-copy').addEventListener('click', e => copyText(DATA.files['compose.yaml'], e.currentTarget));
+$('toast-undo').addEventListener('click', () => { const f = undoFn; undoFn = null; $('toast').classList.remove('show'); if (f) f(); });
+applyLang();
+save();
+})();
+</script>
+</body>
+</html>
