@@ -47,6 +47,7 @@ BUILTIN_TYPE_NAMES: dict[str, tuple[str, ...]] = {
     "statement": ("Statement", "Kontoauszug", "Relevé de compte", "Extracto", "Estratto conto", "对账单", "明細書"),
     "reminder": ("Payment reminder", "Mahnung", "Rappel de paiement", "Recordatorio de pago", "Sollecito di pagamento", "催款通知", "督促状"),
     "credit_note": ("Credit note", "Gutschrift", "Avoir", "Nota de crédito", "Nota di credito", "贷项通知单", "クレジットノート"),
+    "till_receipt": ("Till receipt", "Kassenbon", "Ticket de caisse", "Tique de caja", "Scontrino", "购物小票", "レシート"),
     "payment_file": ("Payment file", "Zahlungsdatei", "Fichier de paiement", "Fichero de pagos", "File di pagamento", "付款文件", "支払ファイル"),
     "other": ("Other", "Sonstiges", "Autre", "Otro", "Altro", "其他", "その他"),
 }
