@@ -51,6 +51,7 @@ Docs funciona en `http://127.0.0.1:<puerto>` y solo responde a este equipo. Las 
 - **IA:** la aplicación no trae modelos de IA. Sugerencias, preguntas, reconocimiento de texto con IA de escaneos difíciles y búsqueda semántica usan un proveedor que eliges en [Administración › IA](/admin/ai) (Claude, OpenAI, Mistral, Gemini, OpenRouter o un servicio propio, por ejemplo un Ollama o LM Studio que ejecutas tú) o los agentes de tu suscripción. El contenido de los documentos solo va a un servicio externo cuando lo confirmas. Sin IA todo funciona con reglas y aprendizaje.
 - **Herramientas de IA** en este equipo (Claude Code, Claude Desktop, otros clientes MCP): ver [IA](/help/ai).
 - Registros: *Este equipo › Abrir registros*. Si Docs se detiene de forma inesperada, la aplicación lo vuelve a iniciar.
+- **Archivos HTML** (por ejemplo correos o facturas guardados): la aplicación los convierte en PDF con la vista web del sistema – WebView2 en Windows, WebKit en macOS y Linux –, como Gotenberg en un servidor. De forma invisible, sin JavaScript y sin cargar nada de internet: las imágenes y fuentes externas faltan entonces en el PDF. *Este equipo* muestra **Vista HTML: activada**. Los archivos de Office se quedan aquí en el texto.
 
 - **Seguridad:** la aplicación solo habla con su propio Docs – comprueba una prueba antes de entregar su clave o un archivo – y mantiene la carpeta de datos legible solo para tu cuenta. Un Docs que siguió en marcha tras un cierre inesperado de la aplicación se termina en el siguiente inicio; nunca trabajan dos con los mismos datos.
 

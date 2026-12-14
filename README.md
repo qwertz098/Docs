@@ -1040,6 +1040,19 @@ bundles LGPL DLLs) and a tray icon with pause and autostart. Two modes, chosen a
   (`DOCS_AI_TOKEN`, only `/mcp`, renewable on its own; what it may do: see Sign-in › AI token). Moving to a server
   later: backup set and restore.
 
+**HTML to PDF without Gotenberg** (only this computer; `render.rs`, `render_view.rs`): the app serves its own Docs the
+part of Gotenberg 8 that Docs uses – `POST /forms/chromium/convert/html` (`index.html` plus files next to it; paper,
+margins, landscape, printBackground, scale; other fields are ignored) and `GET /health` – on `127.0.0.1:<random port>`
+with a new secret at every start (HTTP basic auth; Docs gets `DOCS_RENDER_URL=http://docs:<secret>@127.0.0.1:<port>`).
+Each page is printed by the system's web view in a hidden window with JavaScript off and incognito: Windows WebView2
+`PrintToPdf`, macOS `NSPrintOperation` of the WKWebView (paginated, unlike `createPDF`), Linux `WebKitPrintOperation`
+to a file. The page comes from the app's own scheme, which serves only that job's files to that window with a
+Content-Security-Policy allowing nothing else (inline styles, `data:` images and fonts); the window cannot navigate,
+open windows or download; on Windows a request filter answers every other request 403. Limits: 20 MB, 30 seconds, one
+page at a time; the window and its files are always removed. Errors answer 5xx, and Docs falls back as without
+Gotenberg; `/forms/libreoffice/convert` answers 404, so Office files keep their text. A real render runs on Linux with
+`xvfb-run -a cargo test --test render_webview`.
+
 ![Settings › General › Desktop app: connected apps](docs/screenshots/settings-desktop.png)
 
 Profiles (one Docs address, one person, one folder each) serve a computer shared under one OS account. Help ›
