@@ -65,3 +65,25 @@ Docs 运行在 `http://127.0.0.1:<端口>`，只响应本机。没有应用保�
 ## 安装
 
 Windows（`.exe`）、Linux（`.deb`、`.rpm`；使用系统的 WebKitGTK 和 GTK，不提供 AppImage；需要 Ubuntu 26.04 或至少带 glibc 2.43 和 WebKitGTK 2.52 的发行版，Debian 12/13 和 Ubuntu 22.04/24.04 太旧）和 macOS（`.dmg`，Apple 芯片和 Intel）的安装程序在发布页面提供。它们尚未签名：Windows SmartScreen 会询问一次（*更多信息 › 仍要运行*）；在 macOS 上首次请右键单击应用 › **打开**（或 *系统设置 › 隐私与安全性 › 仍要打开*）。
+
+## 更新
+
+应用在启动时以及每天一次查找新版本（*关于 › 检查更新*，默认开启；**立即检查** 会马上查找）。发往 GitHub 的只有对最新版本号的查询——不含文档、设置或任何标识。有新版本时，通知区域和窗口会显示 **可更新到 <版本>**。
+
+在 Windows 和 macOS 上，**安装并重新启动** 一键完成安装：应用下载更新、检查其签名、正常停止 *仅此计算机*、安装并重新启动。没有你的点击绝不会安装任何东西。在数据库发生变化之前，Docs 会在下次启动时自行创建一个备份集。在 Linux 上以及没有签名的版本中，应用只显示 **新版本 <版本>** 和指向发布页面的链接；请在那里获取新的软件包或安装程序。
+
+如果你的 Docs 服务器要求更新的应用，配置文件会显示 **服务器要求至少版本 <版本>**，并提供相同的操作。
+
+## 管理员：预设服务器
+
+分发时可以预设 Docs 地址，使用 `docs-desktop --server https://docs.example.com` 或文件 `docs-desktop.json`：
+
+```json
+{ "server": "https://docs.example.com", "label": "Firma", "local_allowed": false }
+```
+
+- **Windows：** 将文件放在安装程序 `.exe` 旁边；安装程序会把它复制到安装文件夹中 `docs-desktop.exe` 的旁边。
+- **macOS：** 放在 `Docs.app` 旁边，或放为 `/Library/Application Support/Docs/docs-desktop.json`。
+- **Linux：** `/etc/docs-desktop.json`（或放在程序旁边）。
+
+在没有配置文件的首次启动时，应用会据此创建服务器配置文件并直接显示连接代码；它从不更改已有的配置文件。`label` 为配置文件命名（为空：计算机和账户名），`local_allowed: false` 隐藏 *仅此计算机*。互联网上的 `http://` 地址会像手动输入时一样先询问。

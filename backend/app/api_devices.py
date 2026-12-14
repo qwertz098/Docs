@@ -2,6 +2,10 @@
 credential before the claim, and uploads are file streams), who the token belongs to and ending it (commands). With a
 sign-in service in front, only the device paths pass it without its sign-in (authelia/configuration.yml), plus the app
 ending its own token: the device token is the key, Docs checks it."""
+import functools
+import logging
+import re
+
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -15,6 +19,7 @@ from .config import settings
 from .db import get_session
 
 router = APIRouter(prefix="/api/v1/device")
+log = logging.getLogger("docs.devices")
 MAX_TAGS, MAX_TAG = 10, 60  # sub-folder names that become tags: at most 10, each cut to 60 characters
 
 
@@ -36,6 +41,29 @@ class DeviceMe(BaseModel):
     space: str = Field(description="Name of the personal space uploads go to")
     version: str
     max_upload_mb: int = Field(description="Largest file Docs takes (DOCS_MAX_UPLOAD_MB): the app checks the size before it uploads")
+    desktop_min_version: str | None = Field(None, description="Oldest desktop app version this Docs works with "
+                                            "(DOCS_DESKTOP_MIN_VERSION); an older app asks its person to update. None: any")
+
+
+_VERSION = re.compile(r"v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)")
+
+
+def desktop_min_version() -> str | None:
+    """DOCS_DESKTOP_MIN_VERSION as the app reads it ("0.2.0", "v0.2.0" → "0.2.0"); anything else is no minimum (a typo
+    must not lock every app out), logged once."""
+    raw = settings.desktop_min_version.strip()
+    if not raw:
+        return None
+    m = _VERSION.fullmatch(raw)
+    if m is None:
+        _warn_once(raw)
+        return None
+    return m.group(1)
+
+
+@functools.lru_cache(maxsize=4)
+def _warn_once(raw: str) -> None:
+    log.warning("DOCS_DESKTOP_MIN_VERSION=%r is not a version like 0.2.0: ignored", raw[:40])
 
 
 def _device_ctx(session: Session, request: Request):
@@ -78,7 +106,7 @@ def me(ctx: Context, p: s.Empty) -> DeviceMe:
     dev = devices.find(ctx.session, ctx.token) if ctx.how == "device" and ctx.token else None
     sp = auth.personal_space(ctx.session, u)
     return DeviceMe(login=u.login, name=u.name, device=dev.name if dev else None, space=sp.name, version=__version__,
-                    max_upload_mb=settings.max_upload_mb)
+                    max_upload_mb=settings.max_upload_mb, desktop_min_version=desktop_min_version())
 
 
 @router.post("/upload", response_model=UploadResult, operation_id="device.upload", tags=["device"],

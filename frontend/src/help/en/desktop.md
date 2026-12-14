@@ -65,3 +65,25 @@ There is no synchronisation between the two modes. To move:
 ## Installing
 
 Installers for Windows (`.exe`), Linux (`.deb`, `.rpm`; they use the system's WebKitGTK and GTK, no AppImage; Ubuntu 26.04 or a distribution with at least glibc 2.43 and WebKitGTK 2.52 – Debian 12/13 and Ubuntu 22.04/24.04 are too old) and macOS (`.dmg`, Apple silicon and Intel) come from the release page. They are not signed yet: Windows SmartScreen asks once (*More info › Run anyway*); on macOS open the app the first time with right-click › **Open** (or *System Settings › Privacy & Security › Open anyway*).
+
+## Updates
+
+The app looks for a new version at the start and once a day (*About › Check for updates*, on by default; **Check now** looks at once). Only the question for the latest version number goes to GitHub – no documents, no settings, no ids. When there is one, the tray and the window show **Update to <version> available**.
+
+On Windows and macOS, **Install and restart** installs it with one click: the app downloads the update, checks its signature, stops *Only this computer* cleanly, installs and restarts. Nothing is ever installed without your click. Before the database changes, Docs makes a backup set by itself at the next start. On Linux and in a build without a signature, the app only shows **New version <version>** with a link to the release page; get the new package or installer there.
+
+When your Docs server expects a newer app, the profile shows **The server expects at least version <version>** with the same action.
+
+## For administrators: preset a server
+
+For a rollout, the Docs address can be preset, with `docs-desktop --server https://docs.example.com` or a file `docs-desktop.json`:
+
+```json
+{ "server": "https://docs.example.com", "label": "Firma", "local_allowed": false }
+```
+
+- **Windows:** put the file next to the setup `.exe`; the installer copies it into the install folder next to `docs-desktop.exe`.
+- **macOS:** next to `Docs.app` or as `/Library/Application Support/Docs/docs-desktop.json`.
+- **Linux:** `/etc/docs-desktop.json` (or next to the program).
+
+At the first start without a profile, the app then makes the server profile and goes straight to the code for connecting; it never changes existing profiles. `label` names the profile (empty: the computer and account name), `local_allowed: false` hides *Only this computer*. An `http://` address on the internet asks first, as when typed in.

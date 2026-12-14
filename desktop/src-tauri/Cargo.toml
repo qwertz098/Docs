@@ -28,6 +28,11 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
+# Auto-update (owner 2026-12-14): signed update files from the published GitHub release; installs only on Windows and
+# macOS and only when the build carries an updater public key (the workflow injects it). The operating system's TLS,
+# like reqwest below.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The operating system's TLS (SChannel on Windows, OpenSSL on Linux): certificates of Caddy's own authority that are

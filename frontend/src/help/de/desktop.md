@@ -65,3 +65,25 @@ Zwischen beiden Betriebsarten wird nichts abgeglichen. So ziehst du um:
 ## Installieren
 
 Installer für Windows (`.exe`), Linux (`.deb`, `.rpm`; sie nutzen WebKitGTK und GTK des Systems, kein AppImage; ab Ubuntu 26.04 oder einer Distribution mit mindestens glibc 2.43 und WebKitGTK 2.52 – Debian 12/13 und Ubuntu 22.04/24.04 reichen nicht) und macOS (`.dmg`, Apple Silicon und Intel) gibt es auf der Release-Seite. Sie sind noch nicht signiert: Windows SmartScreen fragt einmal (*Weitere Informationen › Trotzdem ausführen*); unter macOS die App beim ersten Mal mit Rechtsklick › **Öffnen** starten (oder *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*).
+
+## Updates
+
+Die App sucht beim Start und einmal täglich nach einer neuen Version (*Über › Nach Updates suchen*, standardmäßig an; **Jetzt suchen** sucht sofort). Dabei geht nur die Frage nach der neuesten Versionsnummer an GitHub – keine Dokumente, keine Einstellungen, keine Kennungen. Gibt es eine, zeigen der Infobereich und das Fenster **Update auf <Version> verfügbar**.
+
+Unter Windows und macOS installiert **Installieren und neu starten** sie mit einem Klick: Die App lädt das Update, prüft seine Signatur, beendet *Nur dieser Rechner* sauber, installiert und startet neu. Ohne deinen Klick wird nie etwas installiert. Vor einer Änderung der Datenbank legt Docs beim nächsten Start selbst einen Sicherungssatz an. Unter Linux und in einer Ausgabe ohne Signatur zeigt die App nur **Neue Version <Version>** mit einem Link zur Release-Seite; dort das neue Paket oder den neuen Installer holen.
+
+Erwartet dein Docs-Server eine neuere App, steht am Profil **Der Server erwartet mindestens Version <Version>** mit derselben Aktion.
+
+## Für Administratoren: Server vorgeben
+
+Für die Verteilung lässt sich die Docs-Adresse vorgeben, mit `docs-desktop --server https://docs.example.com` oder einer Datei `docs-desktop.json`:
+
+```json
+{ "server": "https://docs.example.com", "label": "Firma", "local_allowed": false }
+```
+
+- **Windows:** die Datei neben die Setup-`.exe` legen; der Installer kopiert sie in den Installationsordner neben `docs-desktop.exe`.
+- **macOS:** neben `Docs.app` oder als `/Library/Application Support/Docs/docs-desktop.json`.
+- **Linux:** `/etc/docs-desktop.json` (oder neben das Programm).
+
+Beim ersten Start ohne Profil legt die App damit das Server-Profil an und zeigt gleich den Code zum Verbinden; bestehende Profile ändert sie nie. `label` benennt das Profil (leer: Name des Rechners und Kontos), `local_allowed: false` blendet *Nur dieser Rechner* aus. Eine `http://`-Adresse im Internet fragt wie beim Eintippen erst nach.

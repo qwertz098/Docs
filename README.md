@@ -1041,6 +1041,40 @@ bundles LGPL DLLs) and a tray icon with pause and autostart. Two modes, chosen a
 Profiles (one Docs address, one person, one folder each) serve a computer shared under one OS account. Help ›
 Desktop app explains it for users.
 
+**Updates** (`update.rs`): the app asks the *published* GitHub release for
+`releases/latest/download/latest.json` about 30 seconds after the start and then once a day (Settings › About › *Check
+for updates*, on by default; *Check now*). Only that request goes out (user agent `docs-desktop/<version>`), no data and
+no ids; drafts are invisible there, so only a release Kristian publishes counts. A newer version shows in the tray and
+as a card in the window. Windows and macOS builds that carry the updater public key install it on one click: download,
+check the minisign signature (bound to the version), stop the own Docs cleanly (its lock file, the job object), install,
+restart – never by themselves; the backend's pre-migration backup protects the database at the next start. Builds
+without the key and Linux (deb/rpm) only show *New version* with a link to the release page. In client mode a server
+can ask for a newer app with `DOCS_DESKTOP_MIN_VERSION` (in `/api/v1/device/me`): the profile then says *The server
+expects at least version …* with the same action.
+
+**Preset server for rollouts** (`preset.rs`): `docs-desktop --server <address>` or a `docs-desktop.json`
+(`{"server": "https://docs.example.com", "label": "optional", "local_allowed": false}`; `server` required, unknown keys
+refused). Looked for next to the executable – on Windows the NSIS installer copies a `docs-desktop.json` lying next to
+the setup `.exe` into the install folder (`windows/hooks.nsh`) –, on macOS also next to `Docs.app` and in
+`/Library/Application Support/Docs/`, on Linux also `/etc/docs-desktop.json`; `--server` wins over the file's address.
+At the first start without profiles the start assistant fills in the preset and makes the server profile by itself
+(same checks as typed in: plain `http://` to the internet asks first), straight to the pairing code; existing profiles
+are never changed, and it happens once (`preset_done` in the settings). `local_allowed: false` hides *Only this
+computer*.
+
+Updater-Schlüssel einmalig anlegen (für Kristian):
+
+1. Lokal: `npx @tauri-apps/cli signer generate -w ~/.tauri/docs-updater.key` (mit Passwort). Es entstehen
+   `docs-updater.key` (privat) und `docs-updater.key.pub` (öffentlich).
+2. GitHub › Settings › Secrets and variables › Actions: unter *Secrets* `TAURI_SIGNING_PRIVATE_KEY` = Inhalt von
+   `docs-updater.key` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` = das Passwort; unter *Variables*
+   `TAURI_UPDATER_PUBKEY` = Inhalt von `docs-updater.key.pub`.
+3. Ab dem nächsten Lauf von *Actions › Desktop app* sind die Windows- und macOS-Installer updatefähig und das
+   Draft-Release enthält `latest.json` mit Signaturen; veröffentlichen macht es für die Apps sichtbar.
+4. Den privaten Schlüssel zusätzlich sicher aufbewahren (Passwortmanager, Sicherung). **Geht er verloren**, können
+   bestehende Installationen kein signiertes Update mehr annehmen: Alle müssen einmal von Hand die neue Version
+   installieren (die trägt dann den neuen öffentlichen Schlüssel). Kein Schlüssel gehört ins Repository.
+
 ```sh
 cd desktop && npm ci && npx tauri dev                     # the app (Linux: libwebkit2gtk-4.1-dev, libayatana-appindicator3-dev)
 python3 desktop/scripts/build_server.py --system-python   # development copy of its own Docs (not relocatable)
@@ -1237,6 +1271,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_AI_TOKEN` | desktop app (works wherever set) | the token for AI tools: valid only on `/mcp`, as the first administrator with agent rules (`propose` tools become proposals, other writes run directly, people-only tools refused); refused on REST |
 | `DOCS_FONTS_DIR` / `DOCS_FONTS_URL` | `<data>/fonts` / the pinned Noto CJK release | where the fonts for Chinese and Japanese PDFs are kept / your own mirror (https) |
 | `DOCS_LOCAL_APP` | desktop app | `desktop`: the app's own Docs (no Compose AI presets) |
+| `DOCS_DESKTOP_MIN_VERSION` | – | the oldest desktop app this Docs works with (`0.2.0`): connected older apps show "The server expects at least version …" with their update action (in `/api/v1/device/me`); not a version: ignored |
 | `DOCS_DESKTOP_SERVER_DIR` | – | desktop development: where the app finds its bundled server |
 
 ## Compose profiles
@@ -1508,7 +1543,9 @@ fetched by id first, and the suggestion pool reading its sample in three queries
   private); without them, `docker compose up` builds the image locally.
 - **Desktop installers** – *Actions › Desktop app* ([`desktop.yml`](.github/workflows/desktop.yml)), by hand only
   (no tag trigger); with the input *draft_release* it also makes a **draft** release `v<version>` that a person
-  publishes: Windows x64 (`.exe`), Linux x64 and arm64 (`.deb`, `.rpm`), macOS Apple silicon and Intel (`.dmg`). There
+  publishes: Windows x64 (`.exe`), Linux x64 and arm64 (`.deb`, `.rpm`), macOS Apple silicon and Intel (`.dmg`), and
+  `latest.json` for the apps' update check (with signed update files when the updater key pair is set, see
+  [Desktop app](#desktop-app)). There
   is no AppImage: the Linux packages depend on the system's WebKitGTK and GTK (LGPL-2.1-or-later), which are not
   bundled. They are built on Ubuntu 26.04 LTS (hosted runners `ubuntu-26.04` and `ubuntu-26.04-arm`) and need
   **Ubuntu 26.04 or a distribution with at least glibc 2.43 and WebKitGTK 2.52 (API 4.1)**; Debian 12/13 and Ubuntu

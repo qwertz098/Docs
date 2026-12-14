@@ -180,3 +180,27 @@ def test_app_disconnects_itself(client, people):
     assert client.post(f"{API}/device/disconnect", headers=bearer(token)).status_code == 200
     assert client.get(f"{API}/device/me", headers=bearer(token)).status_code == 401
     assert client.get(f"{API}/device/me", headers=bearer(other)).status_code == 200  # P2's app stays connected
+
+
+def test_minimum_desktop_version(client, people, monkeypatch):
+    """DOCS_DESKTOP_MIN_VERSION reaches connected apps in /device/me (owner 2026-12-14): older apps ask for an update.
+    Not set, or not a version: no minimum (a typo must not lock every app out)."""
+    from app.config import settings
+    token, _ = connect(client, "p1")
+    me = client.get(f"{API}/device/me", headers=bearer(token))
+    assert me.status_code == 200 and me.json()["desktop_min_version"] is None
+    for raw, shown in [("0.2.0", "0.2.0"), (" v1.4.10 ", "1.4.10"), ("1.0.0-rc.1", "1.0.0-rc.1"), ("1.0", None), ("latest", None),
+                       ("1.0.0+build", None)]:
+        monkeypatch.setattr(settings, "desktop_min_version", raw)
+        assert client.get(f"{API}/device/me", headers=bearer(token)).json()["desktop_min_version"] == shown, raw
+    # still only for a connected app: without its token there is nothing to read
+    monkeypatch.setattr(settings, "desktop_min_version", "0.2.0")
+    client.cookies.clear()
+    assert client.get(f"{API}/device/me").status_code == 401
+
+
+def test_minimum_desktop_version_without_sign_in(client, monkeypatch):
+    """Docs without sign-in (DOCS_AUTH=none): the app probes /device/me without a token and sees the minimum, too."""
+    from app.config import settings
+    monkeypatch.setattr(settings, "desktop_min_version", "0.3.0")
+    assert client.get(f"{API}/device/me").json()["desktop_min_version"] == "0.3.0"
