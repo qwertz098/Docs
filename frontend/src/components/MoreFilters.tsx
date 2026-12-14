@@ -1,11 +1,11 @@
-// More filters of the document list (document.list): document date and added date from/to, amount range in one
+// More filters of the document list (document.list): document date and added date from/to, the (tax) year, amount range in one
 // currency, tags none of which a document carries, any instead of all chosen tags, conditions on custom fields and the
 // order (also by a custom field). They live in the URL like the facets, so a saved view, the export and a batch over
 // "all matches" take exactly the same filter.
 import { useEffect, useState } from 'react'
 import { api, type FieldCond, type FieldDef, type Tag } from '../api'
 import { tagLabel } from '../lib/docs'
-import { moreChips, sortLabel } from '../lib/filters'
+import { moreChips, sortLabel, yearLabel } from '../lib/filters'
 import { t, type Key } from '../i18n'
 
 const OPS: Record<string, FieldCond['op'][]> = {
@@ -14,7 +14,7 @@ const OPS: Record<string, FieldCond['op'][]> = {
   boolean: ['eq', 'empty', 'not_empty'], document: ['empty', 'not_empty'],
 }
 
-export function MoreFilters({ params, update, tags }: { params: URLSearchParams; update: (fn: (p: URLSearchParams) => void) => void; tags: Tag[] }) {
+export function MoreFilters({ params, update, tags, open = false }: { params: URLSearchParams; update: (fn: (p: URLSearchParams) => void) => void; tags: Tag[]; open?: boolean }) {
   const [fields, setFields] = useState<FieldDef[]>([])
   const [cond, setCond] = useState<{ field: string; op: FieldCond['op']; value: string; currency: string }>({ field: '', op: 'eq', value: '', currency: '' })
   const [not, setNot] = useState('')
@@ -43,11 +43,17 @@ export function MoreFilters({ params, update, tags }: { params: URLSearchParams;
   }
   const sorts = ['new', 'date', 'due', 'asn', ...fields.flatMap(f => [`field:${f.name}`, `field:${f.name}:desc`])]
   return (
-    <details className="facet more-filters" open={moreChips(params, update).length > 0}>
+    <details className="facet more-filters" open={open || moreChips(params, update).length > 0}>
       <summary>{t('mfTitle')}</summary>
       <div className="col" style={{ gap: 8 }}>
         <div className="row mf-row mf-dates">{input('from', t('mfDateFrom'))}{input('to', t('mfDateTo'))}</div>
         <div className="row mf-row mf-dates">{input('added_from', t('mfAddedFrom'))}{input('added_to', t('mfAddedTo'))}</div>
+        <label className="f">{t('mfTaxYear')}
+          <select className="field" value={params.get('year') ?? ''} onChange={e => set('year', e.target.value)}>
+            <option value="">–</option>
+            {['current', 'last', ...(params.get('year') && !['current', 'last'].includes(params.get('year')!) ? [params.get('year')!] : [])].map(y => <option key={y} value={y}>{yearLabel(y)}</option>)}
+          </select>
+        </label>
         <div className="row mf-row">
           {input('amin', t('mfAmountMin'), 'number', { inputMode: 'decimal', step: 'any' })}
           {input('amax', t('mfAmountMax'), 'number', { inputMode: 'decimal', step: 'any' })}

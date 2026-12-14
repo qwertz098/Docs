@@ -224,7 +224,9 @@ export const api = {
   views: () => http.get<{ items: View[] }>('/views'),
   createView: (name: string, query: Record<string, unknown>) => http.post<View>('/views', { name, query }),
   deleteView: (id: string) => http.del(`/views/${id}`),
-  updateView: (id: string, b: { name?: string; hidden?: boolean; position?: number }) => http.patch<View>(`/views/${id}`, { id, ...b }),
+  updateView: (id: string, b: { name?: string; query?: Record<string, unknown>; hidden?: boolean; position?: number }) => http.patch<View>(`/views/${id}`, { id, ...b }),
+  /** An own copy of a view (also one that comes with Docs) to adapt; the original stays. */
+  copyView: (id: string, name: string) => http.post<View>(`/views/${id}/copy`, { id, name }),
   sources: () => http.get<{ items: Source[]; m365_defaults?: { client_id: string; tenant: string; cloud: string } }>('/sources'),
   m365SignOut: (id: string) => http.post<Source>(`/sources/${id}/m365/signout`),
   m365Browse: (id: string, b: { drive_id?: string | null; item_id?: string | null; url?: string | null }) => http.post<M365Browse>(`/sources/${id}/m365/browse`, { id, ...b }),
