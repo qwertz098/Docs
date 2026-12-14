@@ -77,9 +77,9 @@ Sans service de connexion (`DOCS_FORWARD_AUTH=off`), le site public refuse toute
 Personne ne modifie de fichiers : Docs gère les personnes et écrit lui-même la liste des utilisateurs d’Authelia.
 
 - **Premier administrateur :** depuis `.env` au premier démarrage.
-- **Créer, désactiver, nommer administrateur :** [Paramètres › Personnes](/settings/people), comme toujours. Désactivé signifie plus aucune connexion, ni sur la carte de connexion ni via Authelia ; les sessions ouvertes se terminent.
+- **Créer, désactiver, nommer administrateur :** [Administration › Personnes](/admin/people), comme toujours. Désactivé signifie plus aucune connexion, ni sur la carte de connexion ni via Authelia ; les sessions ouvertes se terminent.
 - **Mot de passe :** un seul mot de passe pour les deux accès. Un changement, ou une réinitialisation par un administrateur (mot de passe à usage unique), vaut pour les deux à la fois.
-- **Second facteur :** chaque personne le configure sur la page d’Authelia (lien sous [Paramètres › Général](/settings)). Sans e-mail, les administrateurs trouvent les codes sous Paramètres › Personnes › **Messages de connexion** et les transmettent en personne.
+- **Second facteur :** chaque personne le configure sur la page d’Authelia (lien sous [Paramètres › Général](/settings)). Sans e-mail, les administrateurs trouvent les codes sous Administration › Personnes › **Messages de connexion** et les transmettent en personne.
 - **Dans Docs :** espaces, entités, adhésions, administrateurs. **Chez Authelia :** le second facteur et la connexion depuis l’extérieur.
 - **Adresse e-mail :** nécessaire pour chacun, car Authelia y envoie les codes du second facteur.
 - **Réinitialisation, désactivation, « Se déconnecter partout » :** Docs met aussi fin aux sessions Authelia qu’il a vues. Limite : Authelia n’indique pas à Docs quand une session s’est connectée ; Docs se fie au moment où il l’a vue pour la première fois. Une session jamais passée par Docs auparavant, et son usage sur d’autres sites du même domaine de cookie, durent jusqu’à ce qu’Authelia les termine – gardez « rester connecté » court.

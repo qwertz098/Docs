@@ -25,7 +25,7 @@ search hits, file, page and preview, ZIP export, batch), Docs asks the app:
   restores it (owner's decision of 2026-12-14, „Passt“).
 - without sign-in (DOCS_AUTH=none) every request is the first administrator, so Docs never asks the app for a person:
   an app account's rights must not go to whoever reaches the address (owner's decision of 2026-12-14). Only the app's
-  token reads its documents then; Docs logs it at start and Settings › Apps shows it.
+  token reads its documents then; Docs logs it at start and Administration › Apps shows it.
 Apps other than the ERP have no address to ask yet: their documents are read only by their own service token.
 """
 import logging

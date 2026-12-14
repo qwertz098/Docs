@@ -5,7 +5,7 @@
 #   examples/team-full.env       + language model, semantic search, sandbox with virus scan, mail receiver, intake
 #   examples/exposed-caddy.env   the whole app on the internet: Caddy + Authelia in front (password + second factor)
 #   examples/exposed-npm.env     the same behind Nginx Proxy Manager
-# Add the profile "agent" to any of them for the agent (subscription) in its own container (Settings › AI).
+# Add the profile "agent" to any of them for the agent (subscription) in its own container (Administration › AI).
 # Published ports: the app on DOCS_BIND (127.0.0.1 unless set), Caddy's home-network port only on DOCS_LAN_BIND (the
 # machine's LAN address), Caddy/NPM 80 and 443 on DOCS_PROXY_BIND, the intake port on 127.0.0.1 unless DOCS_INTAKE_BIND
 # says otherwise, port 25 with the mail receiver. Docker publishes past the host firewall (ufw rules do not apply), so
@@ -52,9 +52,9 @@ services:
       #   sudo chown -R 10001 ./consume ./backups
       # A scanner share or other folder to take files from (Sources › Folder, path /consume):
       - ${DOCS_CONSUME_DIR:-./consume}:/consume
-      # Backups: their own folder, best on another disk or a NAS share (Settings › Backup).
+      # Backups: their own folder, best on another disk or a NAS share (Administration › Backup).
       - ${DOCS_BACKUP_PATH:-./backups}:/backups
-      # Import (Settings › Import), read-only: a Paperless-ngx export (document_exporter) and Papra's app-data folder.
+      # Import (Administration › Import), read-only: a Paperless-ngx export (document_exporter) and Papra's app-data folder.
       - ${PAPERLESS_IMPORT_DIR:-./import/paperless}:/import/paperless:ro
       - ${PAPRA_IMPORT_DIR:-./import/papra}:/import/papra:ro
       # With Authelia (DOCS_AUTH_PROXY=authelia): Docs writes its user file and reads its messages.
@@ -63,7 +63,7 @@ services:
       # Intake port and mail receiver reach Docs only through this socket (internal listener: intake routes only)
       - intake-socket:/run/docs-intake
       - agent-socket:/run/docs-agent
-      # More Tesseract languages: loaded by tessdata-fetch (DOCS_OCR_LANGS) or in Settings › Administration
+      # More Tesseract languages: loaded by tessdata-fetch (DOCS_OCR_LANGS) or in Administration
       - tessdata:/tessdata
     <<: *hardened
     # Uploads and text recognition use /tmp. It lives in memory, so it has a size, and the container has limits.
@@ -139,12 +139,12 @@ services:
     mem_limit: 2g
 
   # Agent (subscription) (profile "agent", optional): Claude Code, Codex or OpenCode with your own login instead of an
-  # API key (Settings › AI › Agent: Install, Sign in). Its own container (S4): no /data, no database, no .env, no
+  # API key (Administration › AI › Agent: Install, Sign in). Its own container (S4): no /data, no database, no .env, no
   # network to Docs – only its home volume (the agents' logins and packages) and the internet to its provider. Docs
   # starts the fixed agent commands through the relay in this container (socket in agent-socket, uid 10001 only); the
   # agent reaches Docs' MCP tools at http://127.0.0.1:8099/mcp/ inside this container, which the relay passes on to
   # Docs' agent-only socket (short-lived agent token, proposals only). Codex and OpenCode get fixed settings
-  # without shell, files and web before every start; Settings › AI warns where Docs cannot confirm them.
+  # without shell, files and web before every start; Administration › AI warns where Docs cannot confirm them.
   agent:
     image: ${REGISTRY:-local}/docs-api:${TAG:-latest}-agent
     build:
@@ -501,7 +501,7 @@ volumes:
   # The agent container's home: the agents' logins (~/.claude, ~/.codex, …) and their npm packages.
   agent-home:
   docs-data:
-  # Tesseract languages beyond German and English (tessdata-fetch and Settings › Administration write, the sandbox reads)
+  # Tesseract languages beyond German and English (tessdata-fetch and Administration write, the sandbox reads)
   tessdata:
   pgdata:
   caddy-data:

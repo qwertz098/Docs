@@ -22,8 +22,8 @@ On a letter, **Reply** writes a draft answer for you.
 
 Your address for letters is set per space under [Settings › General](/settings): your personal space, or an entity you may write in. It never goes to an AI.
 
-- **AI:** Docs uses the AI of the job *Replies to letters* (Settings › AI; without settings of its own the one for suggestions). Without AI the draft comes from templates with the values Docs found.
-- An AI **outside your own network** is used only when an administrator confirmed it under Settings › AI, and then Docs asks again for each letter before its text goes there.
+- **AI:** Docs uses the AI of the job *Replies to letters* (Administration › AI; without settings of its own the one for suggestions). Without AI the draft comes from templates with the values Docs found.
+- An AI **outside your own network** is used only when an administrator confirmed it under Administration › AI, and then Docs asks again for each letter before its text goes there.
 - Only people who may read the letter **and** write in its space can reply. Agents may prepare and draft replies; filing one is a proposal a person confirms.
 
 ## Spaces

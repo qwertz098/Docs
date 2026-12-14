@@ -77,9 +77,9 @@ Sin servicio de inicio de sesión (`DOCS_FORWARD_AUTH=off`), el sitio público r
 Nadie edita archivos: Docs gestiona las personas y escribe él mismo la lista de usuarios de Authelia.
 
 - **Primer administrador:** desde `.env` en el primer arranque.
-- **Crear, desactivar, hacer administrador:** [Ajustes › Personas](/settings/people), como siempre. Desactivada significa que ya no puede iniciar sesión, ni en la tarjeta de inicio de sesión ni a través de Authelia; las sesiones abiertas terminan.
+- **Crear, desactivar, hacer administrador:** [Administración › Personas](/admin/people), como siempre. Desactivada significa que ya no puede iniciar sesión, ni en la tarjeta de inicio de sesión ni a través de Authelia; las sesiones abiertas terminan.
 - **Contraseña:** una sola contraseña para ambas vías. Un cambio, o un restablecimiento por parte de un administrador (contraseña de un solo uso), vale para las dos a la vez.
-- **Segundo factor:** cada persona lo configura en la página de Authelia (enlace en [Ajustes › General](/settings)). Sin correo, los administradores encuentran los códigos en Ajustes › Personas › **Mensajes de inicio de sesión** y los entregan en persona.
+- **Segundo factor:** cada persona lo configura en la página de Authelia (enlace en [Ajustes › General](/settings)). Sin correo, los administradores encuentran los códigos en Administración › Personas › **Mensajes de inicio de sesión** y los entregan en persona.
 - **En Docs:** espacios, entidades, membresías, administradores. **En Authelia:** el segundo factor y el inicio de sesión desde fuera.
 - **Dirección de correo:** necesaria para cada persona, porque Authelia envía allí los códigos del segundo factor.
 - **Restablecer, desactivar, «Cerrar sesión en todas partes»:** Docs también termina las sesiones de Authelia que ha visto. Límite: Authelia no le dice a Docs cuándo inició sesión una sesión; Docs se guía por cuándo la vio por primera vez. Una sesión que antes nunca llegó a Docs, y su uso en otros sitios bajo el mismo dominio de cookie, duran hasta que Authelia las termine: mantén «recordarme» corto.

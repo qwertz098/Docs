@@ -13,7 +13,7 @@ Une sauvegarde est un **dossier lisible** qui s’ouvre sans Docs :
 └─ SPEC.md, README.txt
 ```
 
-Tout se trouve sous [Paramètres › Sauvegardes](/settings/backup) (administrateurs).
+Tout se trouve sous [Administration › Sauvegardes](/admin/backup) (administrateurs).
 
 ## Sauvegardes planifiées
 

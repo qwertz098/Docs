@@ -45,7 +45,7 @@ def test_token_for_api_and_the_app_window(local):
     assert me["is_admin"] and me["auth"] == "none"
     assert local.get(f"{API}/documents").status_code == 200
     # a page to land on (only paths of this Docs)
-    for to, where in (("/settings/backup", "/settings/backup"), ("//evil.example", "/"), ("https://evil.example", "/")):
+    for to, where in (("/admin/backup", "/admin/backup"), ("//evil.example", "/"), ("https://evil.example", "/")):
         t2 = local.post(f"{API}/auth/local-ticket", headers=bearer()).json()["ticket"]
         assert local.get(f"{API}/auth/local", params={"ticket": t2, "to": to}, follow_redirects=False).headers["location"] == where
     # the ticket works once

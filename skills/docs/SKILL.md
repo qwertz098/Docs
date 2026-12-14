@@ -92,7 +92,7 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   answers 403 `ai_token_scope`); it acts as the **first administrator** with exactly the rules above – reads what that
   administrator reads, `propose` tools become proposals, **every other write runs directly**, people-only tools are
   refused. Be as careful as with an administrator's key.
-- **The agent inside Docs** (Settings › AI, agent container) gets a short-lived token of the asking person: the same
+- **The agent inside Docs** (Administration › AI, agent container) gets a short-lived token of the asking person: the same
   rules, the person's rights, no files, shell or web of its own.
 
 ## 4. Finding and reading

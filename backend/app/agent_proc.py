@@ -50,7 +50,7 @@ AGENTS = {
         "models": [""],
     },
 }
-# run: the ACP agent itself; the others are the terminal of Settings › AI (the version comes with `info`).
+# run: the ACP agent itself; the others are the terminal of Administration › AI (the version comes with `info`).
 ACTIONS = ("run", "install", "login", "logout", "status")
 KEEP_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "COMSPEC", "PATHEXT", "TEMP", "TMP",
             "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
@@ -105,7 +105,7 @@ enabled = false
 # setting (keys of ConfigRequirementsToml in codex-rs/config/src/config_requirements.rs at
 # https://raw.githubusercontent.com/openai/codex/rust-v0.176.1/; the path is a fixed system path in @openai/codex
 # 0.176.1, with no environment variable to move it). The agent image writes it from this text, root-owned and
-# read-only; Settings › AI checks it there. Checked on 2026-12-11 with that binary as root: codex-acp 2.14.0 then
+# read-only; Administration › AI checks it there. Checked on 2026-12-11 with that binary as root: codex-acp 2.14.0 then
 # offers the session mode "read-only" only (also with INITIAL_AGENT_MODE=agent-full-access), and these features stay
 # off against a config.toml that switches them on. Multi-agent tools follow `[agents] enabled` of config.toml, which
 # requirements cannot pin. Without the container (in-process fallback) there is no such file: Codex is then held only
@@ -179,7 +179,7 @@ RESTRICT_ENV = {
 # DOCS_AGENT_PASS_ENV must not move the agents' configuration elsewhere or override the switches above.
 PROTECTED_ENV = re.compile(r"^(HOME|USERPROFILE|PATH|NPM_CONFIG_PREFIX|XDG_.*|CODEX_HOME|CODEX_CONFIG|CODEX_PATH|INITIAL_AGENT_MODE|"
                            r"OPENCODE_(CONFIG.*|PERMISSION|DISABLE_.*|ENABLE_.*|EXPERIMENTAL.*|TEST_.*|PURE)|CLAUDE_CONFIG_DIR)$", re.IGNORECASE)
-# Adapter versions whose switches were checked (major.minor); another version gets a warning in Settings › AI.
+# Adapter versions whose switches were checked (major.minor); another version gets a warning in Administration › AI.
 VERIFIED = {"codex": ("2.14",), "opencode": ("1.19",)}
 # Tools Codex may still show the model under these settings: the code-mode runner (no files, no network; it only calls
 # the tools listed here), waiting, questions to the user, MCP resources (Docs' server only) and apply_patch (each edit

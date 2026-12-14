@@ -14,24 +14,24 @@ Jede Person hat einen **persönlichen Bereich**; **Entitäten** (Haushalt, Firma
 
 ## Passwort und Sitzungen
 
-- **Neue Person:** ein Administrator legt sie unter [Einstellungen › Personen](/settings/people) mit Name, Zugangsname und E-Mail an. Ein dort vergebenes Passwort ist ein Einmal-Passwort: die Person wählt bei der ersten Anmeldung ihr eigenes. Ohne Passwort über **Passwort zurücksetzen** ein Einmal-Passwort erzeugen.
+- **Neue Person:** ein Administrator legt sie unter [Administration › Personen](/admin/people) mit Name, Zugangsname und E-Mail an. Ein dort vergebenes Passwort ist ein Einmal-Passwort: die Person wählt bei der ersten Anmeldung ihr eigenes. Ohne Passwort über **Passwort zurücksetzen** ein Einmal-Passwort erzeugen.
 - **Ein Passwort setzen** für jemand anderen verlangt dein eigenes Passwort. Mit Authelia braucht jede Person eine Mail-Adresse.
 - **Eigenes Passwort ändern:** [Einstellungen › Allgemein](/settings) › Passwort ändern. Deine anderen Geräte werden abgemeldet.
 - **Abmelden** beendet diese Sitzung; **Überall abmelden** beendet die Sitzungen auf allen deinen Geräten (z. B. nach dem Verlust eines Telefons). Über Authelia angemeldet, meldet Abmelden dich auch dort ab.
 - **Abmelden mit wartenden Scans:** Docs fragt vorher – jetzt senden, für dich behalten (sie gehen erst hoch, wenn du dich wieder anmeldest, nie unter einem anderen Konto) oder löschen. Das Gerät vergisst außerdem deinen Einwurf-Link und den angefangenen Scan.
-- **Vergessen:** ein Administrator wählt bei der Person unter [Einstellungen › Personen](/settings/people) **Passwort zurücksetzen** und bestätigt mit dem eigenen Passwort. Docs zeigt einmal ein **Einmalpasswort** – persönlich weitergeben. Die Sitzungen der Person enden; bei der nächsten Anmeldung setzt sie zuerst ein neues Passwort.
+- **Vergessen:** ein Administrator wählt bei der Person unter [Administration › Personen](/admin/people) **Passwort zurücksetzen** und bestätigt mit dem eigenen Passwort. Docs zeigt einmal ein **Einmalpasswort** – persönlich weitergeben. Die Sitzungen der Person enden; bei der nächsten Anmeldung setzt sie zuerst ein neues Passwort.
 - **Kein Administrator kommt mehr hinein:** auf dem Server `docker compose exec docs python -m app.auth set-password <login>`.
 - Ein Zurücksetzen per Mail gibt es nicht.
 
 ## Administration
 
-Administratoren sehen in den Einstellungen die Gruppe **Administration**: [Personen](/settings/people) (anlegen, Administrator, aktiv, Passwort zurücksetzen), [KI](/settings/ai), [Sicherung](/settings/backup), [Import](/settings/import), [Quarantäne](/settings/quarantine), [Bankleitzahlen](/settings/bank-codes) und [Sprachen der Texterkennung](/settings/ocr-languages). Sie bekommen die Meldungen zu Sicherung und Integrität. Mindestens ein aktiver Administrator bleibt immer.
+Administratoren haben einen eigenen Menüpunkt **Administration** (neben den Einstellungen, am Telefon unter *Mehr*): [Personen](/admin/people) (anlegen, Administrator, aktiv, Passwort zurücksetzen), [KI](/admin/ai), [Sicherung](/admin/backup), [Import](/admin/import), [Quarantäne](/admin/quarantine), [Apps](/admin/apps), [Bankleitzahlen](/admin/bank-codes) und [Sprachen der Texterkennung](/admin/ocr-languages). Sie bekommen die Meldungen zu Sicherung und Integrität. Mindestens ein aktiver Administrator bleibt immer.
 
 Bei mehr als einer Person legen nur Administratoren gemeinsame **Schlagworte, Kommunikationspartner, Dokumentarten und Abläufe** an, ändern und löschen sie; alle nutzen sie. Das Protokoll zeigt jeder Person nur Einträge zu Dokumenten und Bereichen, die sie lesen darf.
 
 ## Gruppen
 
-Gruppen machen Zugriffe bei vielen Personen leichter zu organisieren: Unter [Einstellungen › Personen](/settings/people) › **Gruppen** legt ein Administrator eine Gruppe an (Name, Beschreibung), nimmt Personen auf oder heraus und gibt der Gruppe **Lese-** oder **Schreibrecht** auf Entitäten. Jedes Mitglied bekommt diesen Zugriff; hat jemand zusätzlich ein eigenes Recht, zählt das höhere. Wer aus einer Gruppe genommen wird (oder wenn die Gruppe gelöscht wird), verliert den Zugriff sofort – Listen, Suche, Fragen, Zahlen, Export und der Agent folgen sofort.
+Gruppen machen Zugriffe bei vielen Personen leichter zu organisieren: Unter [Administration › Personen](/admin/people) › **Gruppen** legt ein Administrator eine Gruppe an (Name, Beschreibung), nimmt Personen auf oder heraus und gibt der Gruppe **Lese-** oder **Schreibrecht** auf Entitäten. Jedes Mitglied bekommt diesen Zugriff; hat jemand zusätzlich ein eigenes Recht, zählt das höhere. Wer aus einer Gruppe genommen wird (oder wenn die Gruppe gelöscht wird), verliert den Zugriff sofort – Listen, Suche, Fragen, Zahlen, Export und der Agent folgen sofort.
 
 - Einen **persönlichen Bereich** gibt nur sein Eigentümer für eine Gruppe frei: [Einstellungen › Allgemein](/settings) › der Bereich › *Für eine Gruppe freigeben*.
 - **Anmeldedienst davor:** Mit `DOCS_AUTH_PROXY=external` (z. B. Authentik) kann eine Gruppe *Mitglieder vom Anmeldedienst übernehmen*: wer dort in der gleichnamigen Gruppe ist, ist in Docs Mitglied, geprüft bei jeder Anmeldung. Mit `authelia` ist Docs maßgeblich und schreibt die Gruppennamen in Authelias Benutzerdatei (nutzbar in Authelias Zugriffsregeln).

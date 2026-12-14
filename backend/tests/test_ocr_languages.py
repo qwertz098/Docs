@@ -185,7 +185,7 @@ def test_plausible_header():
     assert not tessdata.plausible(b"<html></html>") and not tessdata.plausible(struct.pack("<i", 2) + struct.pack("<qq", -1, -1))
 
 
-# --- commands: Settings › Administration › Text recognition languages (and the desktop app) ---------------------------
+# --- commands: Administration › Text recognition languages (and the desktop app) ---------------------------
 
 def _wait():
     from app import tessdata

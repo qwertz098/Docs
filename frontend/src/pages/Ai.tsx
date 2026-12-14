@@ -1,4 +1,4 @@
-// Settings › AI: a model service per job (tagging/questions, AI text recognition, semantic search), and the agent
+// Administration › AI: a model service per job (tagging/questions, AI text recognition, semantic search), and the agent
 // (subscription) with a small terminal for its fixed commands: install, sign in (type the code), sign out, status.
 import { useEffect, useRef, useState } from 'react'
 import { Load } from '../components/Load'

@@ -77,9 +77,9 @@ Ohne Anmeldedienst (`DOCS_FORWARD_AUTH=off`) lehnt die öffentliche Seite jede A
 Niemand bearbeitet Dateien: Docs verwaltet die Personen und schreibt Authelias Benutzerliste selbst.
 
 - **Erster Administrator:** aus der `.env` beim ersten Start.
-- **Anlegen, abschalten, zum Administrator machen:** [Einstellungen › Personen](/settings/people), wie immer. Abgeschaltet heißt: keine Anmeldung mehr, weder an der Anmeldekarte noch über Authelia; offene Sitzungen enden.
+- **Anlegen, abschalten, zum Administrator machen:** [Administration › Personen](/admin/people), wie immer. Abgeschaltet heißt: keine Anmeldung mehr, weder an der Anmeldekarte noch über Authelia; offene Sitzungen enden.
 - **Passwort:** ein Passwort für beide Wege. Eine Änderung oder ein Zurücksetzen durch einen Administrator (Einmalpasswort) gilt für beide zugleich.
-- **Zweiter Faktor:** jede Person richtet ihn auf Authelias Seite ein (Link unter [Einstellungen › Allgemein](/settings)). Ohne Mail finden Administratoren die Codes unter Einstellungen › Personen › **Anmelde-Nachrichten** und geben sie persönlich weiter.
+- **Zweiter Faktor:** jede Person richtet ihn auf Authelias Seite ein (Link unter [Einstellungen › Allgemein](/settings)). Ohne Mail finden Administratoren die Codes unter Administration › Personen › **Anmelde-Nachrichten** und geben sie persönlich weiter.
 - **In Docs:** Bereiche, Entitäten, Mitgliedschaften, Administratoren. **Bei Authelia:** der zweite Faktor und die Anmeldung von außen.
 - **Mail-Adresse:** für jede Person nötig, weil Authelia die Codes für den zweiten Faktor dorthin schickt.
 - **Zurücksetzen, Abschalten, „Überall abmelden“:** Docs beendet auch die Authelia-Sitzungen, die es gesehen hat. Grenze: Authelia sagt Docs nicht, wann sich eine Sitzung angemeldet hat; Docs richtet sich danach, wann es sie zuerst gesehen hat. Eine Sitzung, die vorher nie bei Docs war, und ihre Nutzung bei anderen Seiten unter derselben Cookie-Domain gelten, bis Authelia sie beendet – „angemeldet bleiben“ also kurz halten.

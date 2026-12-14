@@ -1,4 +1,4 @@
-"""Agent (subscription) over ACP with a fake agent; the terminal of Settings › AI with a fake login command."""
+"""Agent (subscription) over ACP with a fake agent; the terminal of Administration › AI with a fake login command."""
 import json
 import sys
 import time

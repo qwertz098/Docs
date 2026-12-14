@@ -80,7 +80,7 @@ def _q(value: str) -> str:
 
 def render(session) -> str:
     from .auth import User, group_names
-    lines = ["# Written by Docs (people are managed in Docs › Settings › People). Changes made here are overwritten.", "users:"]
+    lines = ["# Written by Docs (people are managed in Docs › Administration › People). Changes made here are overwritten.", "users:"]
     for u in session.scalars(select(User).order_by(User.login)):
         pw = u.authelia_digest or digest(os.urandom(24).hex())  # no password known yet: nobody can sign in with it
         email = u.email or f"{u.login}@localhost.invalid"

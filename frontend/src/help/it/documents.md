@@ -22,8 +22,8 @@ Su una lettera, **Rispondi** scrive una bozza di risposta.
 
 Il proprio indirizzo per le lettere si imposta per spazio in [Impostazioni › Generale](/settings): il tuo spazio personale o un'entità in cui puoi scrivere. Non viene mai inviato a un'IA.
 
-- **IA:** Docs usa l'IA dell'attività *Risposte alle lettere* (Impostazioni › IA; senza impostazioni proprie, quella dei suggerimenti). Senza IA la bozza nasce da modelli con i dati trovati.
-- Un'IA **fuori dalla propria rete** viene usata solo se un amministratore l'ha confermata in Impostazioni › IA, e Docs chiede di nuovo per ogni lettera prima di inviarne il testo.
+- **IA:** Docs usa l'IA dell'attività *Risposte alle lettere* (Amministrazione › IA; senza impostazioni proprie, quella dei suggerimenti). Senza IA la bozza nasce da modelli con i dati trovati.
+- Un'IA **fuori dalla propria rete** viene usata solo se un amministratore l'ha confermata in Amministrazione › IA, e Docs chiede di nuovo per ogni lettera prima di inviarne il testo.
 - Può rispondere solo chi può leggere la lettera **e** scrivere nel suo spazio. Gli agenti possono preparare e redigere risposte; l'archiviazione è una proposta che una persona conferma.
 
 ## Spazi

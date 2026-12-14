@@ -8,7 +8,7 @@ stdin/stdout) with the agent. Docs holds no key: the agent keeps its own login i
 fixed configuration files written before every start (`agent_proc.write_restrictions`); Codex's session mode is
 checked here. Every permission request that is not for a tool of Docs' own MCP server is refused. With `mcp` on it
 gets Docs' MCP server (as the asking person, with a short-lived agent token) and nothing else. Where Docs cannot
-confirm a restriction (unknown adapter version, a tool still offered), Settings › AI warns (`agent_proc.check`).
+confirm a restriction (unknown adapter version, a tool still offered), Administration › AI warns (`agent_proc.check`).
 
 Where the agent runs (S4):
 - DOCS_AGENT_SOCKET set (Compose, profile `agent`): in its own container without Docs' data, database or network to
@@ -18,7 +18,7 @@ Where the agent runs (S4):
   Less isolated: next to Docs' data, with only the restrictions above between them. Logged as a warning.
 
 The agent packages are not part of Docs (the Claude Agent SDK is under Anthropic's own terms): the administration
-installs them from Settings › AI, which runs only the fixed commands of `agent_proc.AGENTS`. The same page shows their
+installs them from Administration › AI, which runs only the fixed commands of `agent_proc.AGENTS`. The same page shows their
 output in a small terminal and takes typed input (the login code).
 """
 import json
@@ -94,7 +94,7 @@ def info(agent: str) -> dict:
 
 
 def selected(job: str = "chat") -> dict:
-    """Agent of a job (chat or ask): Settings › AI (protocol agent) over DOCS_AGENT. `id` is the entry of AGENTS that
+    """Agent of a job (chat or ask): Administration › AI (protocol agent) over DOCS_AGENT. `id` is the entry of AGENTS that
     is started; `name` is "custom" when DOCS_AGENT_COMMAND replaces it (only from Compose, never from the web page)."""
     from . import ai
     c = ai.config(job)
@@ -132,7 +132,7 @@ class Acp:
         try:
             self.proc = start(agent["id"], "run", self._out, self._err, self._exit)
         except FileNotFoundError as exc:
-            raise AcpError(f"{exc} (Settings › AI › Agent: Install).") from exc
+            raise AcpError(f"{exc} (Administration › AI › Agent: Install).") from exc
         except RelayDown as exc:
             raise AcpError(f"{exc} Start the agent container (Compose profile agent).") from exc
         except (NotAllowed, OSError) as exc:
@@ -223,7 +223,7 @@ class Acp:
         if "error" in msg:
             err = msg["error"] or {}
             if err.get("code") == -32000 or "auth" in str(err.get("message", "")).lower():
-                raise AcpError("The agent is not signed in (Settings › AI › Agent: Sign in).")
+                raise AcpError("The agent is not signed in (Administration › AI › Agent: Sign in).")
             raise AcpError(f"Agent: {err.get('message', err)}")
         return msg.get("result")
 
@@ -239,7 +239,7 @@ class Acp:
             sid = res["sessionId"]
             if self.agent["id"] == "codex":
                 self._read_only(sid, res)
-            for opt in res.get("configOptions") or []:  # model chosen in Settings › AI, if the agent offers it
+            for opt in res.get("configOptions") or []:  # model chosen in Administration › AI, if the agent offers it
                 want = self.agent.get("model")
                 if opt.get("id") == "model" and want and want != opt.get("currentValue") and any(o.get("value") == want for o in opt.get("options", [])):
                     self.call("session/set_config_option", {"sessionId": sid, "configId": "model", "value": want}, timeout=60)
@@ -359,7 +359,7 @@ def ask(system: str, text: str, user_id: str | None = None, job: str = "chat", i
                 session.commit()
 
 
-# --- the terminal of Settings › AI ------------------------------------------------------------------------------
+# --- the terminal of Administration › AI ------------------------------------------------------------------------------
 
 class Terminal:
     """One fixed command at a time; output is kept for the page, input goes to the process (the login code)."""

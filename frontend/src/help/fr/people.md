@@ -14,24 +14,24 @@ Chaque personne a un **espace personnel** ; les **entités** (foyer, entreprise
 
 ## Mot de passe et sessions
 
-- **Nouvelle personne :** un administrateur la crée sous [Paramètres › Personnes](/settings/people) avec nom, identifiant et e-mail. Un mot de passe donné là est un mot de passe à usage unique : la personne choisit le sien à la première connexion. Sans mot de passe, choisissez **Réinitialiser le mot de passe** pour en obtenir un à usage unique.
+- **Nouvelle personne :** un administrateur la crée sous [Administration › Personnes](/admin/people) avec nom, identifiant et e-mail. Un mot de passe donné là est un mot de passe à usage unique : la personne choisit le sien à la première connexion. Sans mot de passe, choisissez **Réinitialiser le mot de passe** pour en obtenir un à usage unique.
 - **Définir un mot de passe** pour quelqu’un d’autre exige votre propre mot de passe. Avec Authelia, chaque personne a besoin d’une adresse e-mail.
 - **Changer son mot de passe :** [Paramètres › Général](/settings) › Changer le mot de passe. Vos autres appareils sont déconnectés.
 - **Se déconnecter** termine cette session ; **Se déconnecter partout** termine les sessions sur tous vos appareils (par exemple après la perte d’un téléphone). Connecté via Authelia, la déconnexion vous déconnecte aussi là-bas.
 - **Se déconnecter avec des numérisations en attente :** Docs demande d’abord – les envoyer maintenant, les garder pour vous (elles ne partent qu’à votre prochaine connexion, jamais sous un autre compte) ou les supprimer. L’appareil oublie aussi votre lien de dépôt et la numérisation en cours.
-- **Oublié :** un administrateur choisit **Réinitialiser le mot de passe** chez la personne sous [Paramètres › Personnes](/settings/people) et confirme avec son propre mot de passe. Docs affiche une seule fois un **mot de passe à usage unique** – à transmettre en personne. Les sessions de la personne se terminent ; à la prochaine connexion, elle définit d’abord un nouveau mot de passe.
+- **Oublié :** un administrateur choisit **Réinitialiser le mot de passe** chez la personne sous [Administration › Personnes](/admin/people) et confirme avec son propre mot de passe. Docs affiche une seule fois un **mot de passe à usage unique** – à transmettre en personne. Les sessions de la personne se terminent ; à la prochaine connexion, elle définit d’abord un nouveau mot de passe.
 - **Plus aucun administrateur ne peut se connecter :** sur le serveur `docker compose exec docs python -m app.auth set-password <login>`.
 - Il n’y a pas de réinitialisation par e-mail.
 
 ## Administration
 
-Les administrateurs voient le groupe **Administration** dans les paramètres : [Personnes](/settings/people) (créer, administrateur, actif, réinitialiser le mot de passe), [IA](/settings/ai), [Sauvegardes](/settings/backup), [Import](/settings/import), [Quarantaine](/settings/quarantine), [Codes bancaires](/settings/bank-codes) et [Langues de la reconnaissance de texte](/settings/ocr-languages). Ils reçoivent les messages sur les sauvegardes et l’intégrité. Il reste toujours au moins un administrateur actif.
+Les administrateurs ont leur propre entrée de menu **Administration** (à côté des paramètres, sur le téléphone sous *Plus*) : [Personnes](/admin/people) (créer, administrateur, actif, réinitialiser le mot de passe), [IA](/admin/ai), [Sauvegardes](/admin/backup), [Import](/admin/import), [Quarantaine](/admin/quarantine), [Applications](/admin/apps), [Codes bancaires](/admin/bank-codes) et [Langues de la reconnaissance de texte](/admin/ocr-languages). Ils reçoivent les messages sur les sauvegardes et l’intégrité. Il reste toujours au moins un administrateur actif.
 
 Avec plus d’une personne, seuls les administrateurs créent, modifient et suppriment les **étiquettes, correspondants, types de documents et automatisations** communs ; tout le monde les utilise. Le journal ne montre à chacun que les entrées des documents et espaces qu’il peut lire.
 
 ## Groupes
 
-Les groupes facilitent l'organisation des accès quand il y a beaucoup de personnes : dans [Paramètres › Personnes](/settings/people) › **Groupes**, un administrateur crée un groupe (nom, description), y ajoute ou en retire des personnes et donne au groupe un droit de **lecture** ou d'**écriture** sur des entités. Chaque membre reçoit cet accès ; si quelqu'un a aussi un droit propre, le plus élevé compte. Retirer une personne d'un groupe (ou supprimer le groupe) lui retire l'accès immédiatement – listes, recherche, Demander, compteurs, export et l'agent suivent aussitôt.
+Les groupes facilitent l'organisation des accès quand il y a beaucoup de personnes : dans [Administration › Personnes](/admin/people) › **Groupes**, un administrateur crée un groupe (nom, description), y ajoute ou en retire des personnes et donne au groupe un droit de **lecture** ou d'**écriture** sur des entités. Chaque membre reçoit cet accès ; si quelqu'un a aussi un droit propre, le plus élevé compte. Retirer une personne d'un groupe (ou supprimer le groupe) lui retire l'accès immédiatement – listes, recherche, Demander, compteurs, export et l'agent suivent aussitôt.
 
 - Un **espace personnel** n'est ouvert à un groupe que par son propriétaire : [Paramètres › Général](/settings) › l'espace › *Partager avec un groupe*.
 - **Service de connexion en amont :** avec `DOCS_AUTH_PROXY=external` (par exemple Authentik), un groupe peut *reprendre ses membres du service de connexion* : qui est dans le groupe du même nom là-bas est membre dans Docs, vérifié à chaque connexion. Avec `authelia`, Docs fait foi et écrit les noms des groupes dans le fichier d'utilisateurs d'Authelia (utilisables dans ses règles d'accès).

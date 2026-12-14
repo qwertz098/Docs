@@ -47,8 +47,8 @@ Les PDF existants ne sont jamais modifiés ; une numérisation devient un nouvea
 Docs tourne sur `http://127.0.0.1:<port>` et ne répond qu’à cet ordinateur. Les autres comptes et programmes de l’ordinateur n’obtiennent rien sans la clé que l’application garde dans votre trousseau.
 
 - **Port local :** 8765 par défaut (ou le suivant libre). À modifier dans l’application sous *Cet ordinateur* ; si le port est occupé au démarrage, l’application le dit et en propose un libre.
-- **Reconnaissance de texte :** l’allemand et l’anglais sont fournis avec l’application sous Windows ; d’autres langues sous [Réglages](/settings/ocr-languages) › Administration › *Langues de la reconnaissance de texte*. Sous Linux et macOS, installez Tesseract (`tesseract-ocr`, `tesseract-ocr-deu` ; macOS : `brew install tesseract tesseract-lang`).
-- **IA :** l’application n’apporte aucun modèle d’IA. Suggestions, questions, reconnaissance de texte par IA des numérisations difficiles et recherche sémantique utilisent un fournisseur choisi sous [Réglages › IA](/settings/ai) – Claude, OpenAI, Mistral, Gemini, OpenRouter ou votre propre service (par exemple un Ollama ou LM Studio que vous faites tourner vous-même) – ou les agents de votre abonnement. Le contenu des documents ne part vers un service extérieur qu’après votre confirmation. Sans IA, tout fonctionne avec des règles et l’apprentissage.
+- **Reconnaissance de texte :** l’allemand et l’anglais sont fournis avec l’application sous Windows ; d’autres langues sous [Administration](/admin/ocr-languages) › *Langues de la reconnaissance de texte*. Sous Linux et macOS, installez Tesseract (`tesseract-ocr`, `tesseract-ocr-deu` ; macOS : `brew install tesseract tesseract-lang`).
+- **IA :** l’application n’apporte aucun modèle d’IA. Suggestions, questions, reconnaissance de texte par IA des numérisations difficiles et recherche sémantique utilisent un fournisseur choisi sous [Administration › IA](/admin/ai) – Claude, OpenAI, Mistral, Gemini, OpenRouter ou votre propre service (par exemple un Ollama ou LM Studio que vous faites tourner vous-même) – ou les agents de votre abonnement. Le contenu des documents ne part vers un service extérieur qu’après votre confirmation. Sans IA, tout fonctionne avec des règles et l’apprentissage.
 - **Outils d’IA** sur cet ordinateur (Claude Code, Claude Desktop, autres clients MCP) : voir [IA](/help/ai).
 - Journaux : *Cet ordinateur › Ouvrir les journaux*. Si Docs s’arrête de façon inattendue, l’application le redémarre.
 
@@ -58,7 +58,7 @@ Docs tourne sur `http://127.0.0.1:<port>` et ne répond qu’à cet ordinateur. 
 
 Il n’y a aucune synchronisation entre les deux modes. Pour déménager :
 
-1. Dans le Docs de l’application : [Réglages › Sauvegarde](/settings/backup) – créez un jeu de sauvegarde.
+1. Dans le Docs de l’application : [Administration › Sauvegarde](/admin/backup) – créez un jeu de sauvegarde.
 2. Installez Docs sur le serveur et restaurez-y le jeu de sauvegarde ([Sauvegarde](/help/backup)).
 3. Dans l’application : ajoutez un profil **Se connecter à un serveur Docs**, puis supprimez le profil *Cet ordinateur* (ses données restent dans votre dossier utilisateur jusqu’à ce que vous les supprimiez).
 

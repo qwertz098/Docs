@@ -5,7 +5,7 @@
 #   /users          the people – written by Docs whenever someone is created, changed, switched off or gets a new
 #                   password (volume authelia-users); Authelia only reads it and notices changes by itself
 #   /notify         messages to people (codes for setting up a second factor) when no mail server is set; Docs shows
-#                   them to administrators under Settings › People › Sign-in messages (volume authelia-notify)
+#                   them to administrators under Administration › People › Sign-in messages (volume authelia-notify)
 # Reference: https://www.authelia.com/configuration/prologue/introduction/
 
 server:

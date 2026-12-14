@@ -332,7 +332,7 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `quarantine_list` | read | admins | Files held in the quarantine |
 | `quarantine_release` | propose | admins | Release a file from the quarantine: it becomes a document on the stack (never a file of the ERP: only its token releases it) |
 | `quarantine_discard` | write | people only, admins | Delete a file from the quarantine for good |
-| `app_status` | read | people only, admins | Settings › Apps: service tokens of other apps (the ERP), the ERP link's settings and its documents |
+| `app_status` | read | people only, admins | Administration › Apps: service tokens of other apps (the ERP), the ERP link's settings and its documents |
 | `app_token_create` | write | people only, admins | Create a service token for an app (shown once) |
 | `app_token_revoke` | write | people only, admins | Revoke a service token (it stops working at once) |
 | `region_save` | write | people only, shared | Set the country (tax year of the tax views; IBANs abroad); empty: from the locale |

@@ -3,7 +3,7 @@
 An app such as MiniERP stores its files in Docs ("first the file into Docs, then the reference in the ERP"). It does
 that with a service token of its own, not as a person:
 
-- Where a token comes from: an administrator creates one under Settings › Apps (shown once, only its SHA-256 is
+- Where a token comes from: an administrator creates one under Administration › Apps (shown once, only its SHA-256 is
   stored, revocable), or the environment names it: DOCS_APP_TOKENS=erp:<token>[,plan:<token>…] (each at least 20
   characters; compared in constant time, never stored). The app name belongs to the token, never to a header.
 - What it may do: only the commands in APP_COMMANDS, and only on documents of its own app (owner_app = the app name);
@@ -48,7 +48,7 @@ APP_COMMANDS = frozenset({
 
 
 class AppToken(Base):
-    """A service token made under Settings › Apps. Only the SHA-256 (hex) of the token is stored."""
+    """A service token made under Administration › Apps. Only the SHA-256 (hex) of the token is stored."""
     __tablename__ = "app_token"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     app: Mapped[str] = mapped_column(String(20))
@@ -184,7 +184,7 @@ def bind_hours() -> float:
         return 24.0
 
 
-# --- Settings › Apps -------------------------------------------------------------------------------------------------
+# --- Administration › Apps -------------------------------------------------------------------------------------------------
 
 class AppTokenOut(BaseModel):
     id: str
@@ -226,7 +226,7 @@ def _out(t: AppToken) -> AppTokenOut:
     return AppTokenOut(id=t.id, app=t.app, name=t.name, created_at=t.created_at, created_by=t.created_by, last_used_at=t.last_used_at)
 
 
-@command("app.status", "Settings › Apps: service tokens of other apps (the ERP), the ERP link's settings and its documents "
+@command("app.status", "Administration › Apps: service tokens of other apps (the ERP), the ERP link's settings and its documents "
          "(administrators, people only)", input=s.Empty, output=AppStatus, method="GET", path="/apps", admin=True, people_only=True)
 def status(ctx: Context, p: s.Empty) -> AppStatus:
     from sqlalchemy import func

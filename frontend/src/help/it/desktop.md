@@ -47,8 +47,8 @@ I PDF esistenti non vengono mai modificati; una scansione diventa un nuovo PDF s
 Docs gira su `http://127.0.0.1:<porta>` e risponde solo a questo computer. Gli altri account e programmi del computer non ottengono nulla senza la chiave che l’app conserva nel tuo portachiavi.
 
 - **Porta locale:** 8765 per impostazione predefinita (o la successiva libera). Si cambia nell’app in *Questo computer*; se la porta è occupata all’avvio, l’app lo dice e ne propone una libera.
-- **Riconoscimento del testo:** tedesco e inglese arrivano con l’app su Windows; altre lingue in [Impostazioni](/settings/ocr-languages) › Amministrazione › *Lingue del riconoscimento del testo*. Su Linux e macOS installa Tesseract (`tesseract-ocr`, `tesseract-ocr-deu`; macOS: `brew install tesseract tesseract-lang`).
-- **IA:** l’app non porta modelli di IA. Suggerimenti, domande, riconoscimento del testo con IA delle scansioni difficili e ricerca semantica usano un fornitore che scegli in [Impostazioni › IA](/settings/ai) – Claude, OpenAI, Mistral, Gemini, OpenRouter o un servizio proprio (ad esempio un Ollama o LM Studio che fai girare tu) – oppure gli agenti del tuo abbonamento. Il contenuto dei documenti va a un servizio esterno solo dopo la tua conferma. Senza IA tutto funziona con regole e apprendimento.
+- **Riconoscimento del testo:** tedesco e inglese arrivano con l’app su Windows; altre lingue in [Amministrazione](/admin/ocr-languages) › *Lingue del riconoscimento del testo*. Su Linux e macOS installa Tesseract (`tesseract-ocr`, `tesseract-ocr-deu`; macOS: `brew install tesseract tesseract-lang`).
+- **IA:** l’app non porta modelli di IA. Suggerimenti, domande, riconoscimento del testo con IA delle scansioni difficili e ricerca semantica usano un fornitore che scegli in [Amministrazione › IA](/admin/ai) – Claude, OpenAI, Mistral, Gemini, OpenRouter o un servizio proprio (ad esempio un Ollama o LM Studio che fai girare tu) – oppure gli agenti del tuo abbonamento. Il contenuto dei documenti va a un servizio esterno solo dopo la tua conferma. Senza IA tutto funziona con regole e apprendimento.
 - **Strumenti di IA** su questo computer (Claude Code, Claude Desktop, altri client MCP): vedi [IA](/help/ai).
 - Log: *Questo computer › Apri i log*. Se Docs si ferma inaspettatamente, l’app lo riavvia.
 
@@ -58,7 +58,7 @@ Docs gira su `http://127.0.0.1:<porta>` e risponde solo a questo computer. Gli a
 
 Tra le due modalità non c’è sincronizzazione. Per traslocare:
 
-1. Nel Docs dell’app: [Impostazioni › Backup](/settings/backup) – crea un set di backup.
+1. Nel Docs dell’app: [Amministrazione › Backup](/admin/backup) – crea un set di backup.
 2. Installa Docs sul server e ripristina lì il set di backup ([Backup](/help/backup)).
 3. Nell’app: aggiungi un profilo **Collegarsi a un server Docs**, poi rimuovi il profilo *Questo computer* (i suoi dati restano nella tua cartella utente finché non li elimini).
 

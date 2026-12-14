@@ -159,7 +159,7 @@ def test_reply_with_a_fake_model_and_the_external_confirmation(client, monkeypat
     # without a model: the template
     off = client.post(f"{API}/documents/{d['id']}/reply/draft", json={"language": "de", "use_ai": False, "answers": {"stance": "agree"}}).json()
     assert off["ai"] == "off" and "Einverständnis" in off["body"]
-    # a model outside the own network, not confirmed in Settings › AI: not used at all
+    # a model outside the own network, not confirmed in Administration › AI: not used at all
     n = len(calls)
     client.post(f"{API}/ai", json={"job": "reply", "protocol": "openai", "url": "https://api.example.com/v1", "model": "x", "api_key": "k"})
     prep = client.post(f"{API}/documents/{d['id']}/reply/prepare", json={"allow_external": True}).json()

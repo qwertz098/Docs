@@ -137,7 +137,7 @@ pub fn command(spec: &Spec, listener: Option<i32>, lock: Option<i32>) -> Command
         ("DOCS_CONSUME_ROOT", d.join("consume").display().to_string()),
         ("DOCS_IMPORT_DIR", d.join("import").display().to_string()),
         ("DOCS_BACKUP_DIR", d.join("backups").display().to_string()),
-        // further OCR languages, installed in Docs (Settings › Administration › Text recognition languages)
+        // further OCR languages, installed in Docs (Administration › Text recognition languages)
         ("DOCS_TESSDATA_DIR", d.join("tessdata").display().to_string()),
         ("DOCS_LOCAL_APP", "desktop".into()),
     ]);

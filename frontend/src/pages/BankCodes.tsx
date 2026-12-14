@@ -1,4 +1,4 @@
-// Settings › Bank codes (administrators): what the offline IBAN check knows, and the Bundesbank bank code file for
+// Administration › Bank codes (administrators): what the offline IBAN check knows, and the Bundesbank bank code file for
 // German IBANs (bank name, place, BIC). Used where an invoice is paid from the document (Payment.tsx).
 import { api } from '../api'
 import { Load } from '../components/Load'

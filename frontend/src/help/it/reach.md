@@ -77,9 +77,9 @@ Senza servizio di accesso (`DOCS_FORWARD_AUTH=off`) il sito pubblico rifiuta ogn
 Nessuno modifica file: Docs gestisce le persone e scrive da sé l'elenco utenti di Authelia.
 
 - **Primo amministratore:** dal `.env` al primo avvio.
-- **Creare, disattivare, rendere amministratore:** [Impostazioni › Persone](/settings/people), come sempre. Disattivata significa nessun accesso, né dalla scheda di accesso né tramite Authelia; le sessioni aperte terminano.
+- **Creare, disattivare, rendere amministratore:** [Amministrazione › Persone](/admin/people), come sempre. Disattivata significa nessun accesso, né dalla scheda di accesso né tramite Authelia; le sessioni aperte terminano.
 - **Password:** una sola password per entrambe le vie. Un cambio, o un reset da parte di un amministratore (password monouso), vale per entrambe insieme.
-- **Secondo fattore:** ogni persona lo configura sulla pagina di Authelia (link in [Impostazioni › Generale](/settings)). Senza mail gli amministratori trovano i codici in Impostazioni › Persone › **Messaggi di accesso** e li consegnano di persona.
+- **Secondo fattore:** ogni persona lo configura sulla pagina di Authelia (link in [Impostazioni › Generale](/settings)). Senza mail gli amministratori trovano i codici in Amministrazione › Persone › **Messaggi di accesso** e li consegnano di persona.
 - **In Docs:** spazi, entità, appartenenze, amministratori. **In Authelia:** il secondo fattore e l'accesso da fuori.
 - **Indirizzo e-mail:** serve per ogni persona, perché Authelia vi invia i codici del secondo fattore.
 - **Reimpostazione, disattivazione, «Esci ovunque»:** Docs chiude anche le sessioni Authelia che ha visto. Limite: Authelia non dice a Docs quando una sessione ha fatto l’accesso; Docs si basa su quando l’ha vista per la prima volta. Una sessione mai arrivata prima a Docs, e il suo uso su altri siti dello stesso dominio del cookie, durano finché Authelia non le chiude: tieni «ricordami» breve.

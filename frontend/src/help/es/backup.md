@@ -13,7 +13,7 @@ Una copia de seguridad es una **carpeta legible** que se abre sin Docs:
 └─ SPEC.md, README.txt
 ```
 
-Todo está en [Ajustes › Copias de seguridad](/settings/backup) (administradores).
+Todo está en [Administración › Copias de seguridad](/admin/backup) (administradores).
 
 ## Copias de seguridad programadas
 

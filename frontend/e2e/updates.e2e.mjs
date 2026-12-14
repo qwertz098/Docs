@@ -1,6 +1,6 @@
 // Safe updates and the open points of the Paperless comparison, in the browser against a running Docs:
 // - "What's new" shows once after an update and stays away once closed (also after a reload);
-// - Settings › Backup names the last database update and the backup set made before it;
+// - Administration › Backup names the last database update and the backup set made before it;
 // - the document page lists the file versions (date, size, checksum, who, current marked) and stores a new version;
 // - "Send by mail" from a document and from a selection of the list (the server sends over SMTP, the history names the
 //   recipient);
@@ -74,9 +74,9 @@ try {
     assert.equal((await (await api.get('/api/v1/whats-new')).json()).show, false)
   }
   {
-    step('Settings › Backup names the last database update')
+    step('Administration › Backup names the last database update')
     const info = await (await api.get('/api/v1/info')).json()
-    await page.goto(`${DOCS}/settings/backup`)
+    await page.goto(`${DOCS}/admin/backup`)
     if (info.last_update) {
       const line = page.locator('[data-testid=last-update]')
       await line.waitFor()

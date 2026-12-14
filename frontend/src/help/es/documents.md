@@ -22,8 +22,8 @@ En una carta, **Responder** redacta un borrador de respuesta.
 
 Su dirección para cartas se indica por espacio en [Ajustes › General](/settings): su espacio personal o una entidad en la que puede escribir. Nunca se envía a una IA.
 
-- **IA:** Docs usa la IA de la tarea *Respuestas a cartas* (Ajustes › IA; sin ajustes propios, la de las sugerencias). Sin IA, el borrador sale de plantillas con los datos encontrados.
-- Una IA **fuera de su red** solo se usa si un administrador la confirmó en Ajustes › IA, y entonces Docs vuelve a preguntar en cada carta antes de enviar su texto.
+- **IA:** Docs usa la IA de la tarea *Respuestas a cartas* (Administración › IA; sin ajustes propios, la de las sugerencias). Sin IA, el borrador sale de plantillas con los datos encontrados.
+- Una IA **fuera de su red** solo se usa si un administrador la confirmó en Administración › IA, y entonces Docs vuelve a preguntar en cada carta antes de enviar su texto.
 - Solo pueden responder quienes pueden leer la carta **y** escribir en su espacio. Los agentes pueden preparar y redactar respuestas; archivarlas es una propuesta que confirma una persona.
 
 ## Espacios

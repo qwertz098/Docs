@@ -28,6 +28,7 @@ import { TasksPage } from './pages/Tasks'
 // Loaded when first opened: the scanner (with the PDF library), settings, objects, help.
 const CapturePage = lazy(() => import('./pages/Capture').then(m => ({ default: m.CapturePage })))
 const SettingsPage = lazy(() => import('./pages/Settings').then(m => ({ default: m.SettingsPage })))
+const AdminPage = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminPage })))
 const ObjectsPage = lazy(() => import('./pages/Objects').then(m => ({ default: m.ObjectsPage })))
 const ObjectPage = lazy(() => import('./pages/Objects').then(m => ({ default: m.ObjectPage })))
 const HelpPage = lazy(() => import('./pages/Help').then(m => ({ default: m.HelpPage })))
@@ -120,10 +121,11 @@ const ICON = {
   objects: 'M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-5h4v5', scan: 'M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0',
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z',
   help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01',
-  info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01', collapse: 'M15 6l-6 6 6 6', expand: 'M9 6l6 6-6 6',
+  info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01', admin: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4', collapse: 'M15 6l-6 6 6 6', expand: 'M9 6l6 6-6 6',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', shared: 'M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z', waiting: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
 }
 const MORE: [string, Key, string][] = [['/objects', 'obNav', ICON.objects], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
+const ADMIN: [string, Key, string] = ['/admin', 'administration', ICON.admin]  // administrators only
 
 // Docs at home is reached over the VPN; on the road without it the installed app still opens. Then a banner says so,
 // scans go over the personal intake link (remembered on the device, capture/queue.ts), else they wait in the queue.
@@ -203,7 +205,7 @@ function OfflineBanner() {
   )
 }
 
-const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/objects/, 'obNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/help/, 'help'], [/^\/shared-inbox/, 'grpSharedInbox']]
+const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/objects/, 'obNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/admin/, 'administration'], [/^\/help/, 'help'], [/^\/shared-inbox/, 'grpSharedInbox']]
 
 function Shell() {
   useLang()  // a new language re-renders everything; nothing is remounted, so open input stays
@@ -215,7 +217,7 @@ function Shell() {
   const nav = useNavigate()
   const here = useLocation().pathname
   const [more, setMore] = useState(false)
-  const moreActive = MORE.some(([to]) => here.startsWith(to)) || here.startsWith('/shared-inbox')
+  const moreActive = MORE.some(([to]) => here.startsWith(to)) || here.startsWith('/shared-inbox') || here.startsWith('/admin')
   const [showInfo, setShowInfo] = useStored('docs.statusLines')
   const [narrow, setNarrow] = useStored('docs.sideCollapsed')
   const mainRef = useRef<HTMLElement>(null)
@@ -266,7 +268,8 @@ function Shell() {
     // the shared inbox of a central scanner: only for who may see it (the count is there only then)
     ...(c.shared_inbox !== undefined ? [['/shared-inbox', t('grpSharedInbox'), ICON.shared, c.shared_inbox] as [string, string, string, number?]] : []),
   ]
-  const moreItems: [string, Key, string][] = c.shared_inbox !== undefined ? [['/shared-inbox', 'grpSharedInbox', ICON.shared], ...MORE] : MORE
+  const moreMenu: [string, Key, string][] = me?.is_admin ? [...MORE.slice(0, 2), ADMIN, ...MORE.slice(2)] : MORE
+  const moreItems: [string, Key, string][] = c.shared_inbox !== undefined ? [['/shared-inbox', 'grpSharedInbox', ICON.shared], ...moreMenu] : moreMenu
   return (
     <div className={`app ${narrow ? 'narrow' : ''}`}>
       <a className="skip" href="#main" onClick={e => { e.preventDefault(); mainRef.current?.focus() }}>{t('skipToContent')}</a>
@@ -282,10 +285,14 @@ function Shell() {
           </NavLink>
         ))}
         <div className="side-bottom">
-          <NavLink to={me?.is_admin && c.quarantine ? '/settings/quarantine' : '/settings'} title={narrow ? t('settings') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink to="/settings" title={narrow ? t('settings') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon d={ICON.settings} size={21} /><span className="label">{t('settings')}</span>
-            {me?.is_admin && c.quarantine ? <b className="badge warn-badge" title={t('quarantineCount', c.quarantine)} aria-label={t('quarantineCount', c.quarantine)}>{c.quarantine}</b> : null}
           </NavLink>
+          {/* administrators only; the quarantine count (administrators only too) sits here and leads there */}
+          {me?.is_admin && <NavLink to={c.quarantine ? '/admin/quarantine' : '/admin/people'} title={narrow ? t('administration') : undefined} className={here.startsWith('/admin') ? 'active' : ''}>
+            <Icon d={ICON.admin} size={21} /><span className="label">{t('administration')}</span>
+            {c.quarantine ? <b className="badge warn-badge" title={t('quarantineCount', c.quarantine)} aria-label={t('quarantineCount', c.quarantine)}>{c.quarantine}</b> : null}
+          </NavLink>}
           <NavLink to="/help" title={narrow ? t('help') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
             <Icon d={ICON.help} size={21} /><span className="label">{t('help')}</span>
           </NavLink>
@@ -326,6 +333,8 @@ function Shell() {
               <Route path="/help/:topic" element={<HelpPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/settings/:tab" element={<SettingsPage />} />
+              <Route path="/admin" element={<Navigate to="/admin/people" replace />} />
+              <Route path="/admin/:tab" element={<AdminPage />} />
               <Route path="/tasks" element={<TasksPage />} />
               <Route path="/ask" element={<Navigate to="/documents" replace />} />
               <Route path="/objects" element={<ObjectsPage />} />

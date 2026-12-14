@@ -13,7 +13,7 @@ A backup is a **readable folder** that opens without Docs:
 └─ SPEC.md, README.txt
 ```
 
-Everything is under [Settings › Backup](/settings/backup) (administrators).
+Everything is under [Administration › Backup](/admin/backup) (administrators).
 
 ## Scheduled backups
 

@@ -1,5 +1,5 @@
 // Whether an address leaves the own network: the same rule as the server's `ai.is_external` (S12 rest), so the
-// warning in Settings › AI says what the server will do. Public host names and public IP addresses are external;
+// warning in Administration › AI says what the server will do. Public host names and public IP addresses are external;
 // localhost, names without a dot (compose services such as llm or ollama), .local/.lan/.home.arpa/.internal and
 // addresses that are not global (private, loopback, link-local, shared, documentation, reserved, multicast) are not.
 

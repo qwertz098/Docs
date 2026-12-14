@@ -1,6 +1,6 @@
 # Import from Paperless-ngx and Papra
 
-Under [Settings › Import](/settings/import) (administrators) you bring documents over from Paperless-ngx, Papra or a Docs backup – with tags, correspondents, types, text, ASN, notes and own fields. Files stay bit for bit, the existing text is taken over (no second text recognition). What is already here is skipped, so a second run only adds what is new. Imported documents count as filed; workflows do not fire for them.
+Under [Administration › Import](/admin/import) (administrators) you bring documents over from Paperless-ngx, Papra or a Docs backup – with tags, correspondents, types, text, ASN, notes and own fields. Files stay bit for bit, the existing text is taken over (no second text recognition). What is already here is skipped, so a second run only adds what is new. Imported documents count as filed; workflows do not fire for them.
 
 First **Check** (counts what is there), then **Start import**. The import runs in the background and can be stopped.
 

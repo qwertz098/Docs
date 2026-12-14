@@ -3,7 +3,7 @@
 The standard PDF fonts (Helvetica, reply.py) have no Chinese or Japanese characters. For those letters Docs uses Noto
 Sans CJK (SIL Open Font License 1.1, https://github.com/notofonts/noto-cjk): the region subsets Noto Sans SC (Chinese)
 and Noto Sans JP (Japanese) of the official release Sans2.004, each pinned by SHA-256 and size. They are not part of
-the image or the app (8 and 4.5 MB): a server loads one when an administrator says so (Settings › Text recognition and
+the image or the app (8 and 4.5 MB): a server loads one when an administrator says so (Administration › Text recognition and
 fonts, command `fonts.install`); the desktop app's own Docs ("only this computer", DOCS_LOCAL_APP=desktop) loads it by
 itself the first time such a reply is made. Nothing about the letter goes anywhere: only the font file is fetched.
 

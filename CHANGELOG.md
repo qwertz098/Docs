@@ -178,7 +178,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   `choose`; a proposal shows what it `asks`); `document.not_incomplete` dismisses (with undo). Fingerprints rebuilt from the text, not
   backed up; a background job fills older documents. Measured with 50,000 documents (README).
 - **Text recognition:** Tesseract with German and English in the image; more languages loaded on demand
-  (`DOCS_OCR_LANGS` at the start through the one-shot service `tessdata-fetch`, or Settings › Administration › Text
+  (`DOCS_OCR_LANGS` at the start through the one-shot service `tessdata-fetch`, or Administration › Text
   recognition languages, also for the desktop app) from the official `tesseract-ocr/tessdata_fast` 4.1.0 with pinned
   checksums (other languages only from an own mirror, `DOCS_TESSDATA_URL`). Each document is read in its own language
   (text layer, else the reader's language or the installation's country, plus English; a first page in another
@@ -281,7 +281,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   itself in the desktop app's own Docs, pinned by checksum, only the used glyphs embedded; without it a text file) or
   text for a mail; filed linked to the letter with the status tag
   `reply` and an optional reminder. The AI job "Replies to letters" is optional (else templates); an AI outside the
-  network needs the confirmation in Settings › AI and a yes for each letter; the own address never goes to a model.
+  network needs the confirmation in Administration › AI and a yes for each letter; the own address never goes to a model.
 - **Reminders** by e-mail, push, phone calendar (address valid for a year, renewable), Telegram, WhatsApp, ntfy,
   webhook. A **To** field on reminders and the "Remind" step of workflows: a person, everyone who
   may read a space or only its writers, a group, or the document's space; worked out when sent, each person once, only
@@ -290,15 +290,20 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### People, spaces and groups
 
-- Personal spaces and entities (household, company) shared to read or write; an administration group (people, AI,
-  backup, import, quarantine, bank codes, text recognition languages).
+- Personal spaces and entities (household, company) shared to read or write.
+- **Administration** as its own menu entry and page next to Settings, for administrators only (owner, 2026-12-14:
+  „mach mal administration einen eigenen punkt hier und damit eine eigene seite“): people, AI, backup, import,
+  quarantine, apps, bank codes, text recognition languages at `/admin/<tab>`, tabs in one left-aligned row; Settings
+  keeps the personal tabs. The quarantine count sits on the Administration entry; on the phone it is in *More*.
+  Old addresses `/settings/<tab>` of these tabs lead there (help, notifications, the desktop app, bookmarks);
+  notifications about failed backups and the integrity check link to Administration › Backup.
 - **Groups** with read or write on entities (and on a personal space when its owner allows it); every rights check
   follows groups, and a removal counts at once. With `DOCS_AUTH_PROXY=external` a group can take its members from the
   sign-in service; with `authelia` Docs writes the group names into Authelia's user file.
 
 ### ERP link
 
-- **Service tokens per app** (Settings › Apps or `DOCS_APP_TOKENS=erp:<token>`): stored hashed, shown once, revocable;
+- **Service tokens per app** (Administration › Apps or `DOCS_APP_TOKENS=erp:<token>`): stored hashed, shown once, revocable;
   the token acts as the app (`app:erp`), runs only the app's commands and reaches only its own documents, on REST and
   `/mcp`. `X-Docs-Actor` only labels the history and only with the token (an actor text starting with "erp" no longer
   makes a tag's source "erp").
@@ -326,9 +331,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   the ERP's files in the quarantine only as "File of the ERP" (no file name, reference, target document or ERP user,
   also not in the history) and may discard but never release them (409 `app_owned`, also as an agent's proposal);
   without sign-in (`DOCS_AUTH=none`) Docs never asks the ERP for a person, so only the ERP's token reads its documents
-  (one line in the start log, Settings › Apps says so); the integrity report names an ERP document only as
+  (one line in the start log, Administration › Apps says so); the integrity report names an ERP document only as
   `ERP document <id> (<reference kind>)`, and so do backup findings (verify, a new set's problems) instead of paths
-  with the title; with sign-in off Settings › Apps shows only the ERP's address and that note; `X-Docs-Actor` with `DOCS_SERVICE_TOKEN` is cleaned and prefixed
+  with the title; with sign-in off Administration › Apps shows only the ERP's address and that note; `X-Docs-Actor` with `DOCS_SERVICE_TOKEN` is cleaned and prefixed
   (`service/<name>`), never a person's login; an ERP document in the trash is 404 for persons on every read path, only
   the ERP's token reads and restores it. Tags, correspondents and types the ERP sets stay shared master data
   (documented in README and help).
@@ -369,7 +374,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   agent rights and proposals, search, classifying without teaching Docs wrong things, the recognition pitfalls,
   objects and costs, bank files and currencies (never adding amounts in different currencies). Delivered as MCP
   resources `docs://skill/…`, the MCP prompt `docs_skill`, the command `agent.skill` (REST and MCP tool, also as ZIP),
-  the download `/api/v1/agent/skill.zip` (Settings › AI) and in the agent container's home (Claude Code's skill
+  the download `/api/v1/agent/skill.zip` (Administration › AI) and in the agent container's home (Claude Code's skill
   folder, `CLAUDE.md`, `AGENTS.md`); the MCP instructions point to it. A test keeps every tool name and kind in it true.
 - **AI symbol in the search field** (owner, 2026-12-14: „zeig mir im Schfeld rchts ein AI/KI symbol an, wenn AI
   vorhanden ist unf fragen in der suchleiste beantworten kann“): *✦ KI* / *✦ AI* at the right inside the search field
@@ -426,7 +431,7 @@ search) were worked through before the release; in short:
   Docs' MCP tools only through a second socket with a short-lived agent token. The agents run under their own uid
   10002, the relay as 10001 with only CAP_SETUID/CAP_SETGID. Codex and OpenCode are restricted like Claude Code (no
   shell, files, web or sub-agents, only Docs' MCP tools; fixed settings written before every start, Codex read-only
-  with managed requirements in the image); Settings › AI warns where Docs cannot confirm the restriction. Without the
+  with managed requirements in the image); Administration › AI warns where Docs cannot confirm the restriction. Without the
   container the agent runs inside Docs, shown as a warning.
 - Web app (fourth review): the upload target is named at every upload button, on the drop zone and in the toast, lasts
   one session and resets on sign-out; only a navigation from the share menu is a share, the dialog names the app it
@@ -506,7 +511,7 @@ search) were worked through before the release; in short:
 - **Safe updates** (Paperless comparison no. 9): before the numbered steps run on a database with data, a backup set
   `<date>_before-update-<from>-to-<to>` is made with the normal backup (not for a new, empty database); if it fails
   Docs does not start and says why, `DOCS_SKIP_PRE_MIGRATION_BACKUP=1` skips it. The last update is shown in
-  Settings › Backup and `system.info`. Old environment variable names keep working with a warning (none renamed so
+  Administration › Backup and `system.info`. Old environment variable names keep working with a warning (none renamed so
   far); retired ones (`DOCS_REMIND_DAYS`, `DOCS_REQUIRE_2FA`, `DOCS_PAIN_XSD_DIR`, `DOCS_IMAGE_SUFFIX`) are named at
   startup with what replaced them. "What's new" once per person after an update (`system.whats_new`, short texts per
   CHANGELOG section in seven languages).

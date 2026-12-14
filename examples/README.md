@@ -40,11 +40,11 @@ docker compose up -d
   people who have not chosen a language in the app (each person's own choice under Settings › General wins). Use
   `en`, `fr`, `es`, `it`, `zh` or `ja` instead as fits.
 - **More text recognition languages.** German and English are built in; `DOCS_OCR_LANGS=fra spa ita chi_sim jpn`
-  loads more at the start (or Settings › Administration › Text recognition languages).
+  loads more at the start (or Administration › Text recognition languages).
 - **The intake port stays outside the sign-in service**: the personal code in the link is the key.
 - **Agent (subscription)** – Claude Code, Codex or OpenCode with your own login: add `agent` to `COMPOSE_PROFILES`.
   It runs in its own container without Docs' data, database or `.env` and reaches Docs only through a Unix socket
-  (fixed commands) and the MCP tools with a short-lived token; install and sign in under Settings › AI.
+  (fixed commands) and the MCP tools with a short-lived token; install and sign in under Administration › AI.
 - **Nginx Proxy Manager** instead of Caddy: its admin UI is on 127.0.0.1:81, and its first sign-in
   (`admin@example.com` / `changeme`) is publicly known – change it before anything else. The snippets for the proxy
   hosts are in [`npm/`](../npm).
@@ -53,5 +53,5 @@ The **desktop app** connects to any of these setups (Settings › Desktop app; b
 pass without the sign-in), or runs its own Docs on the PC without any of them ("only this computer").
 
 Changing setup later: from one person to a team, set `DOCS_AUTH=local` with `DOCS_ADMIN_LOGIN`/`DOCS_ADMIN_PASSWORD`.
-From SQLite to PostgreSQL: make a backup set, switch, and restore it (Settings › Backup › Restore) – the documents keep
+From SQLite to PostgreSQL: make a backup set, switch, and restore it (Administration › Backup › Restore) – the documents keep
 their ids. Step by step: Help › "Reachable from outside".

@@ -7,7 +7,7 @@ const uid = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 // Signed in with the app's own login; Authelia (managed by Docs) is on for access from outside.
 const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_provider: 'authelia', auth_portal_url: 'https://auth.example.com', must_change_password: false, several_people: true,
-  groups: ['Buchhaltung'], drop_folder: '/consume/personal/kristian', ask_ready: true }  // the demo answers questions (/ask, Settings › AI: ready)
+  groups: ['Buchhaltung'], drop_folder: '/consume/personal/kristian', ask_ready: true }  // the demo answers questions (/ask, Administration › AI: ready)
 const SPACES = [
   { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
   { id: 's-home', name: 'Haushalt', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }, { user_id: 'u-anna', name: 'Anna', access: 'write' }] },
@@ -45,7 +45,7 @@ const proposals: Doc[] = []
 const USERS: Doc[] = [{ id: 'u-me', name: 'Kristian', login: 'kristian', email: 'kristian@example.org', is_admin: true, active: true, has_password: true, must_change_password: false }, { id: 'u-anna', name: 'Anna', login: 'anna', email: 'anna@example.org', is_admin: false, active: true, has_password: true, must_change_password: false }]
 const network: { allow_internal: string[]; from_env: string[] } = { allow_internal: ['nas.home.arpa'], from_env: [] }
 let calendarCode = 'demo'
-// Service tokens of other apps (Settings › Apps)
+// Service tokens of other apps (Administration › Apps)
 const appTokens: Doc[] = [{ id: 'app-1', app: 'erp', name: 'MiniERP', created_at: '2026-12-13T09:00:00Z', created_by: 'kristian', last_used_at: '2026-12-13T10:15:00Z' }]
 // Connected desktop apps (Settings › Desktop app)
 const devices: Doc[] = [{ id: 'dev-1', name: 'Büro-PC', connected: true, code: null, created_at: '2026-12-02T09:12:00Z', last_used_at: '2026-12-11T08:40:00Z', expires_at: '2027-12-11T08:40:00Z', login: 'kristian', person: 'Kristian' }]

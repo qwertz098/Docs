@@ -25,7 +25,7 @@ Pages turned for display come as `rot` ("1:90,3:180").
 
 `run_isolated` is also what Docs itself uses without a sandbox (sandbox.py, DOCS_READ_LIMITS): the same child process
 with the same limits, started from a fork server in the Docs process; text recognition is then asked back from Docs
-(`ask`), so the engines set up there (Settings › AI, the agent, Tesseract) are used and their time does not count.
+(`ask`), so the engines set up there (Administration › AI, the agent, Tesseract) are used and their time does not count.
 """
 import base64
 import multiprocessing as mp

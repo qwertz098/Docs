@@ -77,9 +77,9 @@ Without a sign-in service (`DOCS_FORWARD_AUTH=off`) the public site refuses ever
 Nobody edits files: Docs manages the people and writes Authelia's user list itself.
 
 - **First administrator:** from `.env` at the first start.
-- **Add, switch off, make administrator:** [Settings › People](/settings/people), as always. Switched off means no sign-in at all, neither on the login card nor through Authelia; open sessions end.
+- **Add, switch off, make administrator:** [Administration › People](/admin/people), as always. Switched off means no sign-in at all, neither on the login card nor through Authelia; open sessions end.
 - **Password:** one password for both ways in. A change, or a reset by an administrator (one-time password), applies to both at once.
-- **Second factor:** each person sets it up on Authelia's page (link in [Settings › General](/settings)). Without mail, administrators find the codes under Settings › People › **Sign-in messages** and pass them on in person.
+- **Second factor:** each person sets it up on Authelia's page (link in [Settings › General](/settings)). Without mail, administrators find the codes under Administration › People › **Sign-in messages** and pass them on in person.
 - **In Docs:** spaces, entities, memberships, administrators. **At Authelia:** the second factor and the sign-in from outside.
 - **Mail address:** needed for everyone, because Authelia sends the codes for the second factor there.
 - **Reset, switching off, "Sign out everywhere":** Docs also ends the Authelia sessions it has seen. Limit: Authelia does not tell Docs when a session signed in, so Docs goes by when it first saw it. A session that did not reach Docs before, and its use at other sites under the same cookie domain, last until Authelia ends them – keep "remember me" short.

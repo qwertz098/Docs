@@ -387,7 +387,7 @@ def test_only_docs_tools_are_permitted(client, relay, monkeypatch, adapter, thro
 
 def test_codex_session_is_switched_to_read_only(client, monkeypatch):
     """codex-acp starts a session in the mode "agent" (writes in its folder, approvals by a model) unless told
-    otherwise; Docs switches it to "read-only", and where that does not hold, Settings › AI says so."""
+    otherwise; Docs switches it to "read-only", and where that does not hold, Administration › AI says so."""
     from app import agent, agent_proc
     monkeypatch.setenv("DOCS_AGENT_COMMAND", f"{sys.executable} {FAKE}")
     monkeypatch.setenv("FAKE_ACP_MODE", "agent")
@@ -435,7 +435,7 @@ OPENCODE_PROBE = {"name": "build", "permission": [{"permission": "*", "action": 
 
 
 def test_status_reports_whether_the_restriction_holds(client, monkeypatch):
-    """Settings › AI: Docs asks the installed Codex (debug prompt-input) and OpenCode (debug agent build) what the
+    """Administration › AI: Docs asks the installed Codex (debug prompt-input) and OpenCode (debug agent build) what the
     model gets under the written configuration, and warns for an unchecked version, a tool still offered, a check
     that fails or an own command."""
     import copy
@@ -480,7 +480,7 @@ def test_status_reports_whether_the_restriction_holds(client, monkeypatch):
 
 def test_agent_commands_are_started_under_the_agents_uid(tmp_path, monkeypatch):
     """With DOCS_AGENT_RUN_UID (agent image) every agent command – the agent, the terminal's commands and the checks
-    behind Settings › AI – is started under the agents' uid and group without other groups, never as the relay; the
+    behind Administration › AI – is started under the agents' uid and group without other groups, never as the relay; the
     variable itself does not reach the agent."""
     from app import agent_proc
     monkeypatch.setenv("DOCS_AGENT_RUN_UID", "12345")
@@ -611,7 +611,7 @@ def test_write_restrictions_follows_no_links(tmp_path, monkeypatch):
 
 def test_codex_requirements_file_of_the_agent_image(tmp_path, monkeypatch, client):
     """The agent image carries Codex's managed requirements (read-only mode only, approvals by the user, no web
-    search, shell and image features pinned off), root's and read-only; in the container Settings › AI reports a
+    search, shell and image features pinned off), root's and read-only; in the container Administration › AI reports a
     missing or changed file. Without the container (in-process) there is no such file and nothing to check."""
     from app import agent, agent_proc
     r = agent_proc.CODEX_REQUIREMENTS

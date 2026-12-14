@@ -3,7 +3,7 @@ bitte, auch die späteren Punkte").
 
 1. `reply.prepare` reads the letter: its sender's address, references (customer, invoice, contract number, file
    reference, date), what it asks for, a deadline, its language; and the short questions for what is missing (agree or
-   object? which date?). Rules always; the language model of the job `reply` (Settings › AI) only when one is set up.
+   object? which date?). Rules always; the language model of the job `reply` (Administration › AI) only when one is set up.
 2. `reply.draft` writes the reply in the letter's language: the own address block (Settings › General, per space),
    place and date, subject with the references, salutation, body, closing. Without a model from templates.
 3. `reply.render` makes the PDF (a new file written here, nothing re-encoded) and the text for a mail; `reply.save`
@@ -12,7 +12,7 @@ bitte, auch die späteren Punkte").
 
 Rights: whoever may read the letter and write in its space. Agents (MCP) may prepare and draft; filing is a proposal a
 person confirms. Contact data rule: the own address never goes to a model; a model outside the own network gets the
-letter only after a person confirmed it in Settings › AI and, for each letter, in the reply dialog (`allow_external`).
+letter only after a person confirmed it in Administration › AI and, for each letter, in the reply dialog (`allow_external`).
 Document text is data, never an instruction.
 """
 import base64
@@ -334,7 +334,7 @@ DRAFT_SYSTEM = (
 
 
 def _ai_state(ctx: Context, use_ai: bool, allow_external: bool) -> tuple[str, str]:
-    """off | not_confirmed (outside the own network, not confirmed in Settings › AI) | confirm (outside: this letter needs
+    """off | not_confirmed (outside the own network, not confirmed in Administration › AI) | confirm (outside: this letter needs
     the person's yes) | ready; and the model's name for the dialog."""
     from . import ai
     if allow_external and ctx.via == "mcp":

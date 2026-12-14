@@ -13,7 +13,7 @@ Eine Sicherung ist ein **lesbarer Ordner**, den man auch ohne Docs öffnen kann:
 └─ SPEC.md, README.txt
 ```
 
-Alles unter [Einstellungen › Sicherung](/settings/backup) (Administratoren).
+Alles unter [Administration › Sicherung](/admin/backup) (Administratoren).
 
 ## Geplante Sicherungen
 

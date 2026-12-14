@@ -22,7 +22,7 @@ ASK_SYSTEM = ("You answer questions about the user's own documents. Use only the
 def ask_ready(ctx: Context) -> bool:
     """Whether `ask` answers this person with the language model, by the same rules as the command: the person may run
     it (declared rights, the forced password change) and the job is set up and, outside the own network, confirmed in
-    Settings › AI (ai.ready, an agent included). Reads the settings only, no network call: the search field shows the
+    Administration › AI (ai.ready, an agent included). Reads the settings only, no network call: the search field shows the
     AI symbol by it (GET /me)."""
     from . import ai, auth
     from .commands import REGISTRY, check

@@ -136,7 +136,7 @@ export type DraftOut = Draft & { ai: ReplyAi; ai_model: string; ai_note?: string
   font_needed?: string | null }
 export type Letterhead = { id: string; name: string; street: string; postal_code: string; city: string; country: string; email: string; phone: string; signature: string; stored: boolean; may_edit: boolean }
 /** A connected desktop app (Settings › Desktop app); `code` while the approval waits for the app. */
-// Settings › Apps: service tokens of other apps (the ERP) and the ERP link's settings
+// Administration › Apps: service tokens of other apps (the ERP) and the ERP link's settings
 export type AppToken = { id: string; app: string; name: string; created_at: string; created_by?: string | null; last_used_at?: string | null }
 export type AppStatus = { tokens: AppToken[]; env_apps: string[]; env_problems: string[]; erp_url?: string | null; erp_token: boolean; no_sign_in?: boolean; bind_hours: number
   documents: Record<string, number>; unbound: Record<string, number> }

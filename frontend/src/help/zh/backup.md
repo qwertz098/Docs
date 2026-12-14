@@ -13,7 +13,7 @@
 └─ SPEC.md, README.txt
 ```
 
-所有设置都在 [设置 › 备份](/settings/backup) 中（管理员）。
+所有设置都在 [管理 › 备份](/admin/backup) 中（管理员）。
 
 ## 计划备份
 

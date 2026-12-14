@@ -244,7 +244,7 @@ is written as its range prints labels and lies at most `DOCS_ASN_READ_WINDOW` be
 writers) of a space, or a group, worked out when they are sent, each person in their own language. Also: paper
 originals by archive serial number (ASN) with boxes, labels and a destroy date that saving only moves later (earlier
 or none is a correction with a reason, `document.retention`, for agents a proposal); **text recognition** in German
-and English, more languages loaded on demand (`DOCS_OCR_LANGS` or Settings › Administration), each document read in
+and English, more languages loaded on demand (`DOCS_OCR_LANGS` or Administration), each document read in
 its own language; help in every language; **every function over the API and MCP** with the same rights as in the app
 – the few routes that cannot be commands are listed under [Not commands, and why](#not-commands-and-why).
 
@@ -585,7 +585,7 @@ flowchart LR
   On a server with several people it is therefore an administrator-level key for AI tools: set it only when that is
   wanted, and keep it like a password.
 
-- **Service tokens of apps (`DOCS_APP_TOKENS`, Settings › Apps):** the ERP and other apps of the suite act as
+- **Service tokens of apps (`DOCS_APP_TOKENS`, Administration › Apps):** the ERP and other apps of the suite act as
   themselves, never as a person, and reach only their own documents – see [ERP link](#erp-link).
 
 Docs itself has no second factor; for the internet that is Authelia's (or Authentik's) job.
@@ -593,7 +593,7 @@ Docs itself has no second factor; for the internet that is Authelia's (or Authen
 ![Settings › General: password, sign-out, second factor at Authelia, spaces](docs/screenshots/settings-signin.png)
 
 **Passwords and sessions.** Sessions are stored on the server. Settings › General: change password (ends your other
-sessions), sign out, sign out everywhere. Forgotten: an administrator resets it under Settings › People (confirmed with
+sessions), sign out, sign out everywhere. Forgotten: an administrator resets it under Administration › People (confirmed with
 their own password) and passes on the one-time password shown once; the person must set a new one at the next
 sign-in, and their sessions end. Nobody can sign in as administrator any more:
 `docker compose exec docs python -m app.auth set-password <login>`. No reset by mail. After a few wrong passwords for
@@ -608,11 +608,11 @@ the scan in progress, and scans are only ever sent under the account that made t
 1. First administrator: `DOCS_ADMIN_LOGIN`, `DOCS_ADMIN_PASSWORD`, `DOCS_ADMIN_EMAIL` in `.env`; Docs writes them to
    Authelia's user file on the first start. Authelia's secrets (JWT, session, storage key) are created by the one-shot
    service `authelia-init` in the volume `authelia-secrets` – nothing secret in the repository, nothing to edit.
-2. Add, switch off, make administrator, reset a password: Settings › People, as with the login card; every change is
+2. Add, switch off, make administrator, reset a password: Administration › People, as with the login card; every change is
    written to Authelia at once. A switched-off person can sign in neither way, and their Docs sessions end.
 3. Second factor: each person sets it up on Authelia's page (`DOCS_AUTH_PORTAL_URL`, linked in Settings › General).
    Authelia sends a confirmation code by mail (`DOCS_AUTH_SMTP_*`) or, without mail, into a file that administrators
-   see in Docs under Settings › People › Sign-in messages. The very first one (the administrator's own):
+   see in Docs under Administration › People › Sign-in messages. The very first one (the administrator's own):
    `docker compose exec docs cat /authelia/notify/notification.txt`.
 4. Sessions: `DOCS_AUTH_INACTIVITY` (1h), `DOCS_AUTH_EXPIRATION` (12h), `DOCS_AUTH_REMEMBER_ME` (3d, `-1` off). A
    password reset, switching off and "sign out everywhere" also end, for Docs, the Authelia sessions Docs has seen
@@ -703,7 +703,7 @@ one (no answer = no). Designed by the MiniERP session and approved on 2026-12-13
 **Service token.** The ERP talks to Docs with a service token of its own, sent as `Authorization: Bearer <token>` on
 REST and `/mcp`: from `DOCS_APP_TOKENS=erp:<token>` (several comma-separated, each at least 20 characters, compared
 in constant time; the names `docs` and `system` are reserved – such an entry is ignored and logged at start) or created
-by an administrator under Settings › Apps (shown once, only its SHA-256 is stored, revocable at once). The app name
+by an administrator under Administration › Apps (shown once, only its SHA-256 is stored, revocable at once). The app name
 belongs to the token, never to a header. It acts as the app (`app:erp` in the history), not as a person:
 
 - it runs only `document_upload`, `document_add_version`, `document_get`, `document_list`, `document_bind`,
@@ -764,10 +764,10 @@ no answer, another status or another shape: deny. After a failure the ERP is not
 question is denied without asking), and one question takes at most 5 s altogether (what is not answered by then is
 denied). Answers are kept per (user, ref) for at most 60 s (`DOCS_ERP_CACHE_SECONDS`). Without
 `DOCS_ERP_URL` or `DOCS_ERP_TOKEN` nobody is asked and no person reads ERP documents – administrators and the sole
-user of an installation without sign-in included (fail closed; Docs logs it at start, Settings › Apps shows it).
+user of an installation without sign-in included (fail closed; Docs logs it at start, Administration › Apps shows it).
 **Without sign-in** (`DOCS_AUTH=none`) every request is the first administrator, so Docs never asks the ERP for a
 person – the rights of an ERP account must not go to whoever reaches the address: ERP documents are closed for
-persons, only the ERP's token reads them (one line in the start log, Settings › Apps shows it; owner's decision of
+persons, only the ERP's token reads them (one line in the start log, Administration › Apps shows it; owner's decision of
 2026-12-14). A document without `external_ref` cannot be asked about and is denied. **A document in the trash** (the
 ERP deleted it, or the clean-up trashed it unbound) is gone for persons without asking the ERP: 404 on every read path
 (get, files, pages, lists, search, the trash view, `ask`, export, batches, mail groups, hints); only the ERP's token
@@ -783,12 +783,12 @@ instead (`document_add_version`). ERP documents are not in the default lists (th
 stack, views, tasks); `document_list` with `owner_app: "erp"` lists those the person may read.
 
 **Quarantine.** A file of the ERP that the check holds back is the ERP's to decide: its token lists it with name and
-reference and releases or discards it with a reason. Persons – administrators included – see it in Settings ›
+reference and releases or discards it with a reason. Persons – administrators included – see it in Administration ›
 Quarantine only as "File of the ERP" (`app_file: true`; no file name, `external_ref`, target document or ERP user, and
 the history does not name it either). They may discard it (that protects) but never release it (409 `app_owned`, also
 as an agent's proposal): a release would write into the ERP's record. The integrity report names a damaged file of an
 ERP document only as `ERP document <id> (<reference kind>)`, never by its title; so do the findings of a backup set
-(verify, a new set's problems), whose paths would hold the title. With sign-in off, Settings › Apps shows the ERP's
+(verify, a new set's problems), whose paths would hold the title. With sign-in off, Administration › Apps shows the ERP's
 address and the note that Docs never asks it, not "asks the ERP at …".
 
 **Binding and clean-up.** After its own commit the ERP calls `document_bind`. Documents not bound within
@@ -818,14 +818,14 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
 - **Integrity:** before every backup (and on its own rhythm if wanted) every original (and the unlocked copy of a PDF
   with a password) is read again and compared with its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
   is removed; administrators get a message (an ERP document only as `ERP document <id> (purchase_doc)`, not its
-  title or path – the same in the findings of a backup set, Settings › Backups › Verify and a new set's problems).
+  title or path – the same in the findings of a backup set, Administration › Backups › Verify and a new set's problems).
 - **Complete without a database copy:** `data/<table>.json` holds every table with user data (also objects and
   their costs, workflows, channels, settings and everything Docs learned; people with their password hashes), so the
   restore from the set brings everything back on PostgreSQL too. Stored secrets stay encrypted with the installation
   key (`DOCS_SECRET_KEY` or `secret.key` in the data volume) – keep that key apart from the backups; without it
   mailbox, source and AI passwords and remembered PDF passwords have to be entered again. Sessions, agent and device tokens, intake links,
   calendar feeds and secret mail-in addresses never come back as valid.
-- **Restore:** in Settings › Backup "Restore" brings back every missing document of a set (same ids, nothing
+- **Restore:** in Administration › Backup "Restore" brings back every missing document of a set (same ids, nothing
   overwritten); what the installation made on its first start (built-in tags, document types, object kinds, views,
   workflow templates, the first administrator with a personal space) is matched by name, login or code instead of
   doubled, and rows that cannot be restored are listed in the result. Back to an older state completely: `docker compose run --rm docs python -m app.backup restore
@@ -872,10 +872,10 @@ stay bit for bit; what is already there is skipped, so a second run only adds wh
 Every job – suggestions, questions, replies to letters, text recognition, semantic search – can use its own service:
 local models in the stack (`ai`, `ocr-ai`: llama.cpp with Qwen3.5 4B, Qwen3-Embedding, OvisOCR2), Ollama, Claude,
 OpenAI, Mistral, Gemini, OpenRouter, your own OpenAI-compatible service, or a **coding agent with your subscription**
-(Claude Code, Codex, OpenCode over ACP, signed in right in Settings › AI). Services outside your network only run after
+(Claude Code, Codex, OpenCode over ACP, signed in right in Administration › AI). Services outside your network only run after
 you confirm that document contents go there; a reply to a letter asks again for each letter, and your own address
 never goes to a model. Without AI, rules and learned matching still suggest tags, and replies come from templates.
-Settings › AI wins over the environment (`DOCS_LLM_*`, `DOCS_ASK_*`, `DOCS_REPLY_*`, `DOCS_OCR_*`, `DOCS_EMBED_*`).
+Administration › AI wins over the environment (`DOCS_LLM_*`, `DOCS_ASK_*`, `DOCS_REPLY_*`, `DOCS_OCR_*`, `DOCS_EMBED_*`).
 
 The agent runs in its own container (profile `agent`, image tag suffix `-agent`): no `/data`, no database, no `.env`
 and no network to Docs, only its home volume with the agents' logins and the way to its provider. Docs asks a small
@@ -894,7 +894,7 @@ shell, image, sub-agent and app tools off, web search disabled, started read-onl
 `~/.config/opencode/opencode.json`: every tool denied except `docs_*`), and it refuses every permission request that
 is not for one of its own tools. In the agent container Codex also gets a root-owned, read-only
 `/etc/codex/requirements.toml` (managed requirements: read-only mode and user approvals only, no web search, shell
-and image features pinned off), which Codex enforces over every other setting. Settings › AI asks the installed agent
+and image features pinned off), which Codex enforces over every other setting. Administration › AI asks the installed agent
 what it would offer the model and warns where that cannot be confirmed (an adapter version Docs has not checked, a
 tool still offered, an own agent command).
 
@@ -923,7 +923,7 @@ is delivered every way an agent can take it:
 | MCP resources | `docs://skill/SKILL.md`, `docs://skill/references/<name>.md` (`resources/list`, `resources/read`) |
 | MCP prompt | `docs_skill` (SKILL.md; clients show it as a slash command) |
 | Command | `agent.skill` – MCP tool `agent_skill`, REST `GET /api/v1/agent/skill`: the files, `file=…` one of them, `zip=true` the folder as base64 |
-| ZIP download | `GET /api/v1/agent/skill.zip` (Settings › AI › "Skill for AI agents"): upload it as a skill in Claude's settings or unpack it into `~/.claude/skills/` for Claude Code |
+| ZIP download | `GET /api/v1/agent/skill.zip` (Administration › AI › "Skill for AI agents"): upload it as a skill in Claude's settings or unpack it into `~/.claude/skills/` for Claude Code |
 | Agent container | before every start the relay lays it down in the agents' home: `~/.claude/skills/docs/`, its text as `CLAUDE.md` and `AGENTS.md` in the working folder, a pointer in OpenCode's global `AGENTS.md` |
 
 Resources and the prompt describe Docs and hold nothing of an installation; like the tool list they need no sign-in.
@@ -937,7 +937,7 @@ start, not built in: name them in `DOCS_OCR_LANGS` (for example `fra spa ita chi
 them from the official repository `tesseract-ocr/tessdata_fast`, tag 4.1.0 (Apache-2.0, 1–8 MB each, checksums checked
 for the common languages) into the volume `tessdata`, which Docs and the sandbox read. Files already there are not
 loaded again; if a download fails, Docs starts anyway and Status shows what is missing. Administrators can also
-install and remove languages in Settings › Administration › Text recognition languages (the same checked list and
+install and remove languages in Administration › Text recognition languages (the same checked list and
 source; German and English always stay). Each document is read in its language: the language of its text layer, else
 the language of the person who brings it (or the country of the installation for mail and folders), plus English – and
 if the first page turns out to be in another installed language, Docs reads it again with that one.
@@ -1109,7 +1109,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_AGENT_MCP` | `0` | `1`: the agent may use Docs' tools as the asking person (`propose` tools become proposals, other writes run) |
 | `DOCS_AGENT_HTTPS_PROXY` / `DOCS_AGENT_NO_PROXY` | – | proxy of the agent container to its provider |
 | `DOCS_AGENT_MEM_LIMIT` / `DOCS_AGENT_PIDS_LIMIT` / `DOCS_AGENT_TMP_SIZE` | `2g` / `256` / `512m` | limits of the agent container |
-| `DOCS_AGENT_COMMAND` | – | replaces the run command of every agent (read from the environment only; Settings › AI warns) |
+| `DOCS_AGENT_COMMAND` | – | replaces the run command of every agent (read from the environment only; Administration › AI warns) |
 | `DOCS_AGENT_PASS_ENV` | – | names of further variables passed to the agents (never `DOCS_*`, `HOME`, `PATH` …) |
 | `DOCS_AGENT_RUN_UID` / `DOCS_AGENT_RUN_GID` | – | without Compose: run the agents under another user |
 | `DOCS_AGENT_SOCKET` / `DOCS_AGENT_MCP_SOCKET` / `DOCS_AGENT_MCP_PORT` | Compose: `/run/docs-agent/relay.sock` / `…/mcp.sock` / `8099` | relay socket, agent MCP socket, the MCP port inside the agent container |
@@ -1155,7 +1155,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_M365_DOWNLOAD_HOSTS` | – | more download host suffixes, only if Microsoft sends files from another host |
 | `DOCS_ERP_URL` | – | Docs as the ERP's file service: mail comes through the ERP, no own mailboxes; Docs asks it who may read ERP documents ([ERP link](#erp-link)); never with `DOCS_AUTH=none` (then only the ERP's token reads them) |
 | `DOCS_ERP_TOKEN` | – | Docs' bearer token for the ERP's can-read endpoint (secret); without it no person reads ERP documents in Docs |
-| `DOCS_APP_TOKENS` | – | service tokens of apps, `erp:<token>` comma-separated (each ≥ 20 characters, not the names `docs` or `system`; secret); or Settings › Apps |
+| `DOCS_APP_TOKENS` | – | service tokens of apps, `erp:<token>` comma-separated (each ≥ 20 characters, not the names `docs` or `system`; secret); or Administration › Apps |
 | `DOCS_ERP_BIND_HOURS` | `24` | ERP documents not confirmed by `document_bind` go to the trash after this |
 | `DOCS_ERP_CACHE_SECONDS` | `60` | how long an answer of the ERP's can-read is kept (at most 60) |
 
@@ -1220,7 +1220,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `caddy` | `caddy` | reverse proxy: home-network site, public intake, public app behind forward auth | `DOCS_LAN_*`, `DOCS_PUBLIC_SITE`, `DOCS_INTAKE_SITE`, `DOCS_FORWARD_AUTH` |
 | `npm` | `npm` | Nginx Proxy Manager instead of Caddy (set up in its web UI) | `DOCS_PROXY_BIND`, `DOCS_NPM_ADMIN_BIND` |
 | `authelia` | `authelia-init`, `authelia` | sign-in with second factor in front of the public app | `DOCS_AUTH=local`, `DOCS_AUTH_PROXY=authelia`, `DOCS_PROXY_SECRET`, `DOCS_AUTH_HOST`, `DOCS_AUTH_DOMAIN` |
-| `agent` | `agent` (image tag `-agent`) | the agent with your subscription in its own container | `DOCS_LLM_PROTOCOL=agent` or Settings › AI |
+| `agent` | `agent` (image tag `-agent`) | the agent with your subscription in its own container | `DOCS_LLM_PROTOCOL=agent` or Administration › AI |
 
 ## Code layout
 
@@ -1255,7 +1255,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `auth.py` | people, spaces, memberships, groups, sessions, tokens, the rights checks |
 | `authelia.py` | Authelia's user file written from Docs, its messages read |
 | `tokens.py` | signed tokens in links (calendar, reminder buttons, confirmations) |
-| `apps.py` | service tokens of other apps (the ERP): Settings › Apps, `DOCS_APP_TOKENS`, the commands a token may run, the app's space |
+| `apps.py` | service tokens of other apps (the ERP): Administration › Apps, `DOCS_APP_TOKENS`, the commands a token may run, the app's space |
 | `erp.py` | the ERP link: asking the ERP whether a person may read a record (can-read, cache, fail closed), the clean-up of unbound documents |
 | `inspection.py`, `einvoice.py` | `file.inspect` (check and read without storing); the e-invoice adapter (UBL, CII, ZUGFeRD/Factur-X) |
 | `devices.py` | connected desktop apps and their device tokens |
@@ -1272,7 +1272,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `safexml.py` | XML from outside without a DTD in any encoding, elements capped (Office, e-invoices, bank files, WebDAV) |
 | `pdflock.py` | password-protected PDFs: `document.unlock`, the machine-made unlocked copy (kept, backed up), remembered passwords (encrypted, `pdf_password.*`, automatic opening) |
 | `dates.py` | dates in a text without AI: seven languages, the country's order, the letter date before other dates |
-| `tessdata.py` | Tesseract languages: `tessdata-fetch` and Settings › Administration |
+| `tessdata.py` | Tesseract languages: `tessdata-fetch` and Administration |
 | `suggest.py` | suggestions: rules, learned words, optional language model; found or check, and why |
 | `learned.py` | what Docs learned, visible and correctable (Settings › Learned) |
 | `masterdata.py` | tags, correspondents, document types and their matching |
@@ -1283,7 +1283,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `search.py` | full text: SQLite FTS5, PostgreSQL maintained tsvector with GIN index and unaccent; one query syntax, snippets |
 | `semantic.py` | semantic search with embeddings |
 | `questions.py` | questions with an answer and cited sources |
-| `ai.py` | the AI jobs and their services (Settings › AI over the environment) |
+| `ai.py` | the AI jobs and their services (Administration › AI over the environment) |
 | `agent.py` | the agent with a subscription (ACP): sessions, restrictions, warnings |
 | `agent_proc.py` | the fixed agent commands and how they start (shared by Docs and the relay) |
 | `agent_relay.py` | the relay in the agent container (relay socket, MCP pass-through) |

@@ -93,4 +93,4 @@ stehen in `decisions.md`.
 | Hilfe je Sprache mit Inhaltsverzeichnis, Bildern, Tabellen | gebaut | |
 | Seitenleiste einklappbar, Symbole | gebaut | |
 | Rückgängig statt Rückfrage | gebaut | |
-| Tesseract-Sprachen für Französisch, Spanisch, Italienisch, Chinesisch, Japanisch | gebaut | nicht im Image: `DOCS_OCR_LANGS` oder Einstellungen › Verwaltung lädt sie (tessdata_fast 4.1.0) |
+| Tesseract-Sprachen für Französisch, Spanisch, Italienisch, Chinesisch, Japanisch | gebaut | nicht im Image: `DOCS_OCR_LANGS` oder Administration › Sprachen der Texterkennung lädt sie (tessdata_fast 4.1.0) |

@@ -640,7 +640,7 @@ def test_admins_see_erp_files_in_the_quarantine_only_as_file_of_the_erp(client, 
 
 def test_without_sign_in_docs_never_asks_the_erp_for_a_person(client, erp, monkeypatch, caplog, tmp_path):
     """2: DOCS_AUTH=none with the ERP link – ERP documents are closed for persons (only the token reads them), the ERP is
-    never asked, Settings › Apps says so and the start logs one line."""
+    never asked, Administration › Apps says so and the start logs one line."""
     from app.config import settings
     a = app_upload(client, "a.txt", b"Lieferschein Kugelventil ohne Anmeldung", ref="PD-N").json()
     erp.allow = {("me", "purchase_doc:PD-N")}
@@ -751,7 +751,7 @@ def test_erp_documents_in_the_trash_are_gone_for_persons(client, erp):
 
 def test_backup_findings_name_erp_documents_only_by_id_and_kind(client, erp, tmp_path, monkeypatch):
     """Decision 3 also for backup sets: a damaged or missing file of an ERP document is named `ERP document <id>
-    (<kind>)` in verify (Settings › Backups, the integrity run) and in a new set's problems, never by its path."""
+    (<kind>)` in verify (Administration › Backups, the integrity run) and in a new set's problems, never by its path."""
     from app import db, integrity, models as m, storage
     monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))
     d = app_upload(client, "x.txt", b"Vertrauliche Bestellung", ref="PD-BV", title="Geheime Bestellung Firma Y").json()

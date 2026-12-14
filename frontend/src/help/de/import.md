@@ -1,6 +1,6 @@
 # Import aus Paperless-ngx und Papra
 
-Unter [Einstellungen › Import](/settings/import) (Administratoren) holst du Dokumente aus Paperless-ngx, Papra oder einer Docs-Sicherung – mit Schlagworten, Partnern, Arten, Text, ASN, Notizen und eigenen Feldern. Dateien bleiben bitgleich, der vorhandene Text wird übernommen (keine zweite Texterkennung). Was schon da ist, wird übersprungen: ein zweiter Lauf holt nur Neues. Importierte Dokumente gelten als abgelegt; Abläufe laufen für sie nicht an.
+Unter [Administration › Import](/admin/import) (Administratoren) holst du Dokumente aus Paperless-ngx, Papra oder einer Docs-Sicherung – mit Schlagworten, Partnern, Arten, Text, ASN, Notizen und eigenen Feldern. Dateien bleiben bitgleich, der vorhandene Text wird übernommen (keine zweite Texterkennung). Was schon da ist, wird übersprungen: ein zweiter Lauf holt nur Neues. Importierte Dokumente gelten als abgelegt; Abläufe laufen für sie nicht an.
 
 Erst **Prüfen** (zählt, was drin ist), dann **Import starten**. Der Import läuft im Hintergrund und lässt sich anhalten.
 

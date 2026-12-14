@@ -7,7 +7,7 @@
 
 Each job has a protocol (`anthropic` for Claude, `openai` for every OpenAI-compatible service: OpenAI, Mistral,
 Gemini, OpenRouter, Ollama, vLLM, LM Studio, llama.cpp), a base address, a model and a key. Compose sets them with
-DOCS_<JOB>_PROTOCOL / _URL / _MODEL / _API_KEY; Settings › AI overrides them (keys stored encrypted).
+DOCS_<JOB>_PROTOCOL / _URL / _MODEL / _API_KEY; Administration › AI overrides them (keys stored encrypted).
 
 Kristian's rule: contact data and conversation contents go to no external service. Documents carry both, so a job
 that points at a service outside the own network only runs after a person confirmed it (`external_ok`) in Settings, or
@@ -91,7 +91,7 @@ def _stored(session) -> dict:
 
 
 def config(job: str, session=None) -> dict:
-    """Effective settings of one job: Settings › AI over Compose (environment) over the defaults."""
+    """Effective settings of one job: Administration › AI over Compose (environment) over the defaults."""
     from .config import settings
     e = ENV[job]
     stored = _stored(session).get(job)
@@ -158,7 +158,7 @@ def _cfg(job: str) -> dict:
     if not c["url"]:
         raise AiError(f"No model is set up for {job}.")
     if c["external"] and not c["external_ok"]:
-        raise AiError(f"The {job} service is outside the own network and not confirmed in Settings › AI.")
+        raise AiError(f"The {job} service is outside the own network and not confirmed in Administration › AI.")
     return c
 
 
@@ -238,7 +238,7 @@ def embed(texts: list[str]) -> tuple[list[list[float]], str]:
     return [d["embedding"] for d in data], c["model"]
 
 
-# --- commands (Settings › AI) ---------------------------------------------------------------------------------
+# --- commands (Administration › AI) ---------------------------------------------------------------------------------
 
 class JobOut(s.BaseModel):
     job: str

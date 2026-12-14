@@ -3,7 +3,8 @@
 // - an object is made on the page "Objects", its tag bundles the documents, a cost is confirmed, table, chart and the
 //   CSV download work, and the page fits a phone (no sideways scrolling);
 // - a camt.053 statement kept as a document shows as a table on the document page and in the large view;
-// - an invoice's payment box shows the GiroCode (command document.payment_code); Settings › Learned and › Bank codes load.
+// - an invoice's payment box shows the GiroCode (command document.payment_code); Settings › Learned and
+//   Administration › Bank codes load (also from the old address /settings/bank-codes), the menu has Administration.
 //   Run: NODE_PATH=$(npm root -g) node e2e/objects.e2e.mjs     (DOCS_URL, LOGIN, PASSWORD to change; SHOTS: a folder)
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -107,12 +108,17 @@ await page.goto(`${DOCS}/documents/${inv.id}`)
 await page.getByAltText('GiroCode for the banking app').waitFor()
 step('the payment box shows the GiroCode')
 
-// --- Settings › Learned and › Bank codes ---------------------------------------------------------------------------
+// --- Settings › Learned and Administration › Bank codes ---------------------------------------------------------------
 await page.goto(`${DOCS}/settings/learned`)
 await page.getByText('Cost categories of objects').first().waitFor()
-await page.goto(`${DOCS}/settings/bank-codes`)
+await page.goto(`${DOCS}/settings/bank-codes`)  // the address before the administration had its own page
 await page.getByRole('heading', { name: 'Bank directory' }).waitFor()
-step('Settings › Learned shows the cost categories; Settings › Bank codes loads')
+assert.equal(new URL(page.url()).pathname, '/admin/bank-codes')
+await page.getByRole('heading', { name: 'Administration', level: 1 }).waitFor()
+assert.equal(await page.locator('nav.settings-tabs a.active').innerText(), 'Bank codes')
+await page.locator('nav.side').getByRole('link', { name: 'Administration' }).click()
+await page.getByRole('heading', { name: 'People', level: 2 }).waitFor()
+step('Settings › Learned shows the cost categories; Administration › Bank codes loads (also from /settings/bank-codes); the menu entry Administration opens People')
 await ctx.close()
 
 // --- the object page on a phone: no sideways scrolling ---------------------------------------------------------------

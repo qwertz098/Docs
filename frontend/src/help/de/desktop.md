@@ -47,8 +47,8 @@ Vorhandene PDFs werden nie verändert; ein Scan wird zu einem neuen PDF, ohne di
 Docs läuft unter `http://127.0.0.1:<Port>` und antwortet nur diesem Rechner. Andere Konten und Programme des Rechners bekommen nichts ohne den Schlüssel, den die App in deinem Schlüsselbund aufbewahrt.
 
 - **Lokaler Port:** standardmäßig 8765 (oder der nächste freie). Ändern in der App unter *Dieser Rechner*; ist der Port beim Start belegt, sagt die App das und bietet einen freien an.
-- **Texterkennung:** Deutsch und Englisch kommen unter Windows mit der App; weitere Sprachen unter [Einstellungen](/settings/ocr-languages) › Verwaltung › *Sprachen der Texterkennung*. Unter Linux und macOS Tesseract installieren (`tesseract-ocr`, `tesseract-ocr-deu`; macOS: `brew install tesseract tesseract-lang`).
-- **KI:** Die App bringt keine KI-Modelle mit. Vorschläge, Fragen, KI-Texterkennung schwieriger Scans und semantische Suche nutzen einen Anbieter, den du unter [Einstellungen › KI](/settings/ai) wählst – Claude, OpenAI, Mistral, Gemini, OpenRouter oder einen eigenen Dienst (etwa ein selbst betriebenes Ollama oder LM Studio) – oder die Agenten mit deinem Abo. Dokumentinhalte gehen erst an einen äußeren Dienst, wenn du das bestätigst. Ohne KI funktioniert alles mit Regeln und Lernen.
+- **Texterkennung:** Deutsch und Englisch kommen unter Windows mit der App; weitere Sprachen unter [Administration](/admin/ocr-languages) › *Sprachen der Texterkennung*. Unter Linux und macOS Tesseract installieren (`tesseract-ocr`, `tesseract-ocr-deu`; macOS: `brew install tesseract tesseract-lang`).
+- **KI:** Die App bringt keine KI-Modelle mit. Vorschläge, Fragen, KI-Texterkennung schwieriger Scans und semantische Suche nutzen einen Anbieter, den du unter [Administration › KI](/admin/ai) wählst – Claude, OpenAI, Mistral, Gemini, OpenRouter oder einen eigenen Dienst (etwa ein selbst betriebenes Ollama oder LM Studio) – oder die Agenten mit deinem Abo. Dokumentinhalte gehen erst an einen äußeren Dienst, wenn du das bestätigst. Ohne KI funktioniert alles mit Regeln und Lernen.
 - **KI-Werkzeuge** auf diesem Rechner (Claude Code, Claude Desktop, andere MCP-Clients): siehe [KI](/help/ai).
 - Protokolle: *Dieser Rechner › Protokolle öffnen*. Endet Docs unerwartet, startet die App es neu.
 
@@ -58,7 +58,7 @@ Docs läuft unter `http://127.0.0.1:<Port>` und antwortet nur diesem Rechner. An
 
 Zwischen beiden Betriebsarten wird nichts abgeglichen. So ziehst du um:
 
-1. Im Docs der App: [Einstellungen › Sicherung](/settings/backup) – einen Sicherungssatz erstellen.
+1. Im Docs der App: [Administration › Sicherung](/admin/backup) – einen Sicherungssatz erstellen.
 2. Docs auf dem Server einrichten und den Sicherungssatz dort wiederherstellen ([Sicherung](/help/backup)).
 3. In der App: ein Profil **Mit einem Docs-Server verbinden** hinzufügen, dann das Profil *Dieser Rechner* entfernen (seine Daten bleiben in deinem Benutzerordner, bis du sie löschst).
 

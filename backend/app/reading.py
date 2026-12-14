@@ -41,7 +41,7 @@ class OcrError(Exception):
 
 
 # In a reader child process (sandbox_server.run_isolated with `ask`): the engine Docs chose, and how to ask Docs for
-# text recognition and page orientation – the engines and their settings live there (Settings › AI, the agent).
+# text recognition and page orientation – the engines and their settings live there (Administration › AI, the agent).
 _parent_engine: str | None = None
 _ask: Callable[[dict], dict] | None = None
 

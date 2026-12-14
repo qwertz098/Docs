@@ -1,6 +1,6 @@
 # Importar desde Paperless-ngx y Papra
 
-En [Ajustes › Importar](/settings/import) (administradores) traes documentos desde Paperless-ngx, Papra o una copia de seguridad de Docs, con etiquetas, remitentes, tipos, texto, ASN, notas y campos propios. Los archivos se conservan bit a bit y se adopta el texto existente (sin un segundo reconocimiento de texto). Lo que ya está aquí se omite, así que una segunda ejecución solo añade lo nuevo. Los documentos importados cuentan como archivados; los flujos de trabajo no se ejecutan para ellos.
+En [Administración › Importar](/admin/import) (administradores) traes documentos desde Paperless-ngx, Papra o una copia de seguridad de Docs, con etiquetas, remitentes, tipos, texto, ASN, notas y campos propios. Los archivos se conservan bit a bit y se adopta el texto existente (sin un segundo reconocimiento de texto). Lo que ya está aquí se omite, así que una segunda ejecución solo añade lo nuevo. Los documentos importados cuentan como archivados; los flujos de trabajo no se ejecutan para ellos.
 
 Primero **Comprobar** (cuenta lo que hay) y luego **Iniciar importación**. La importación se ejecuta en segundo plano y se puede detener.
 

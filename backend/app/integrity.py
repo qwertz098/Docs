@@ -98,7 +98,7 @@ def _notify(session, problems: list[str]) -> None:
     admins = [u.id for u in session.scalars(select(auth.User).where(auth.User.is_admin.is_(True), auth.User.active.is_(True)))]
     try:
         notify.send(session, admins, lambda lang: notify.Note(subject=notify.text("integrity", lang), lines=problems[:10],
-                                                              url=notify.base_url() + "/settings", count=len(problems), lang=lang))
+                                                              url=notify.base_url() + "/admin/backup", count=len(problems), lang=lang))
     except Exception as exc:  # noqa: BLE001  a missing channel must not hide the finding
         log.warning("integrity notification: %s", exc)
     log.warning("integrity: %d problem(s), first: %s", len(problems), problems[0])

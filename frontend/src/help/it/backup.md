@@ -13,7 +13,7 @@ Un backup è una **cartella leggibile** che si apre senza Docs:
 └─ SPEC.md, README.txt
 ```
 
-Tutto si trova in [Impostazioni › Backup](/settings/backup) (amministratori).
+Tutto si trova in [Amministrazione › Backup](/admin/backup) (amministratori).
 
 ## Backup pianificati
 

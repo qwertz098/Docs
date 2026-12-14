@@ -1,4 +1,4 @@
-// Settings › Backup: back up now, the plan (rhythm, full or differential, retention, target), integrity runs, the
+// Administration › Backup: back up now, the plan (rhythm, full or differential, retention, target), integrity runs, the
 // sets with check and restore. Restoring brings back what is missing (same ids); nothing is overwritten or removed.
 import { useEffect, useState } from 'react'
 import { HelpLink } from '../components/HelpLink'

@@ -22,8 +22,8 @@ Sur un courrier, **Répondre** rédige un brouillon de réponse.
 
 Votre adresse pour les courriers se règle par espace dans [Paramètres › Général](/settings) : votre espace personnel, ou une entité où vous pouvez écrire. Elle n'est jamais envoyée à une IA.
 
-- **IA :** Docs utilise l'IA de la tâche *Réponses aux courriers* (Paramètres › IA ; sans réglage propre, celle des suggestions). Sans IA, le brouillon vient de modèles avec les valeurs trouvées.
-- Une IA **hors de votre réseau** n'est utilisée que si un administrateur l'a confirmée dans Paramètres › IA, et Docs redemande alors pour chaque courrier avant d'y envoyer son texte.
+- **IA :** Docs utilise l'IA de la tâche *Réponses aux courriers* (Administration › IA ; sans réglage propre, celle des suggestions). Sans IA, le brouillon vient de modèles avec les valeurs trouvées.
+- Une IA **hors de votre réseau** n'est utilisée que si un administrateur l'a confirmée dans Administration › IA, et Docs redemande alors pour chaque courrier avant d'y envoyer son texte.
 - Seules les personnes qui peuvent lire le courrier **et** écrire dans son espace peuvent répondre. Les agents peuvent préparer et rédiger des réponses ; le classement est une proposition qu'une personne confirme.
 
 ## Espaces

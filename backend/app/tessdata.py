@@ -6,7 +6,7 @@ Two ways in, one code path:
   its arguments or DOCS_OCR_LANGS (for example `fra spa ita chi_sim jpn`), downloads the missing `<lang>.traineddata`
   files into DOCS_TESSDATA_DIR (the volume `tessdata`, default /tessdata) and copies the built-in `deu`, `eng` and
   `osd` next to them, so Tesseract finds every language in one folder (reading.py picks the folder per call).
-- Settings › Administration › Text recognition languages (and the desktop app's settings) use the commands
+- Administration › Text recognition languages (and the desktop app's settings) use the commands
   `ocr.languages` (built-in, installed, available with size, the running download), `ocr.languages_install` and
   `ocr.languages_remove` – administrators, people only (never an agent). They install only the languages of the
   list below, always checked against its checksum, as a background job; the built-in languages are never removed.
@@ -196,7 +196,7 @@ def fetch(langs: list[str], dest: Path, base_url: str = DEFAULT_URL, client: htt
     return out
 
 
-# --- commands (Settings › Administration, desktop app) ----------------------------------------------------------------
+# --- commands (Administration, desktop app) ----------------------------------------------------------------
 
 _lock = threading.Lock()
 _job: dict = {"state": "idle"}

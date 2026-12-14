@@ -676,7 +676,7 @@ def who(session, request: Request | None) -> Who:
        administrator; apps such as the ERP use service tokens of their own (1b)
     1a. DOCS_AI_TOKEN as bearer: AI tools, only on /mcp, as the first administrator with agent semantics (propose
         commands become proposals, people-only commands are refused), refused everywhere else
-    1b. DOCS_APP_TOKENS / a token of Settings › Apps as bearer: another app (the ERP) acting as itself (apps.py)
+    1b. DOCS_APP_TOKENS / a token of Administration › Apps as bearer: another app (the ERP) acting as itself (apps.py)
     1c. a device token (dsk_…) of a connected desktop app: only the device routes (devices.py)
     2. a bearer session token (the agent's short-lived token, API clients)
     3. the forward-auth headers, when a service is in front (DOCS_AUTH_PROXY) and the request comes from one of

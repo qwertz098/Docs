@@ -22,8 +22,8 @@ An einem Schreiben schreibt **Antworten** einen Entwurf für dich.
 
 Die eigene Anschrift für Briefe steht je Bereich unter [Einstellungen › Allgemein](/settings): im persönlichen Bereich oder in einer Entität mit Schreibrecht. Sie geht nie an eine KI.
 
-- **KI:** Docs nutzt die KI der Aufgabe *Antworten auf Schreiben* (Einstellungen › KI; ohne eigene Einstellung die für Vorschläge). Ohne KI entsteht der Entwurf aus Vorlagen mit den gefundenen Angaben.
-- Eine KI **außerhalb des eigenen Netzes** wird nur genutzt, wenn ein Administrator sie unter Einstellungen › KI bestätigt hat, und dann fragt Docs bei jedem Schreiben noch einmal, bevor dessen Text dorthin geht.
+- **KI:** Docs nutzt die KI der Aufgabe *Antworten auf Schreiben* (Administration › KI; ohne eigene Einstellung die für Vorschläge). Ohne KI entsteht der Entwurf aus Vorlagen mit den gefundenen Angaben.
+- Eine KI **außerhalb des eigenen Netzes** wird nur genutzt, wenn ein Administrator sie unter Administration › KI bestätigt hat, und dann fragt Docs bei jedem Schreiben noch einmal, bevor dessen Text dorthin geht.
 - Antworten kann nur, wer das Schreiben lesen **und** in seinem Bereich schreiben darf. Agenten dürfen Antworten vorbereiten und entwerfen; das Ablegen ist ein Vorschlag, den eine Person bestätigt.
 
 ## Bereiche

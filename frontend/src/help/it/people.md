@@ -14,24 +14,24 @@ Ogni persona ha uno **spazio personale**; le **entità** (famiglia, azienda) han
 
 ## Password e sessioni
 
-- **Nuova persona:** un amministratore la crea in [Impostazioni › Persone](/settings/people) con nome, nome utente ed e-mail. Una password data lì è monouso: la persona sceglie la propria al primo accesso. Senza password, scegli **Reimposta password** per ottenerne una monouso.
+- **Nuova persona:** un amministratore la crea in [Amministrazione › Persone](/admin/people) con nome, nome utente ed e-mail. Una password data lì è monouso: la persona sceglie la propria al primo accesso. Senza password, scegli **Reimposta password** per ottenerne una monouso.
 - **Impostare una password** per un’altra persona richiede la tua password. Con Authelia ogni persona ha bisogno di un indirizzo e-mail.
 - **Cambiare la propria password:** [Impostazioni › Generale](/settings) › Cambia password. Gli altri tuoi dispositivi vengono disconnessi.
 - **Esci** chiude questa sessione; **Esci ovunque** chiude le sessioni su tutti i tuoi dispositivi (ad esempio dopo aver perso un telefono). Se hai effettuato l'accesso tramite Authelia, esci anche da lì.
 - **Uscire con scansioni in attesa:** Docs chiede prima: inviarle ora, tenerle per te (partono solo al tuo prossimo accesso, mai con un altro account) o eliminarle. Il dispositivo dimentica anche il tuo link di invio e la scansione iniziata.
-- **Dimenticata:** un amministratore sceglie **Reimposta password** presso la persona in [Impostazioni › Persone](/settings/people) e conferma con la propria password. Docs mostra una sola volta una **password monouso** – da consegnare di persona. Le sessioni della persona terminano; al prossimo accesso imposta prima una nuova password.
+- **Dimenticata:** un amministratore sceglie **Reimposta password** presso la persona in [Amministrazione › Persone](/admin/people) e conferma con la propria password. Docs mostra una sola volta una **password monouso** – da consegnare di persona. Le sessioni della persona terminano; al prossimo accesso imposta prima una nuova password.
 - **Nessun amministratore riesce più ad accedere:** sul server `docker compose exec docs python -m app.auth set-password <login>`.
 - Non esiste un reset via mail.
 
 ## Amministrazione
 
-Gli amministratori vedono il gruppo **Amministrazione** nelle Impostazioni: [Persone](/settings/people) (creare, amministratore, attivo, reimpostare la password), [IA](/settings/ai), [Backup](/settings/backup), [Importazione](/settings/import), [Quarantena](/settings/quarantine), [Codici bancari](/settings/bank-codes) e [Lingue del riconoscimento testo](/settings/ocr-languages). Ricevono i messaggi su backup e integrità. Resta sempre almeno un amministratore attivo.
+Gli amministratori hanno una propria voce di menu **Amministrazione** (accanto alle Impostazioni, sul telefono in *Altro*): [Persone](/admin/people) (creare, amministratore, attivo, reimpostare la password), [IA](/admin/ai), [Backup](/admin/backup), [Importazione](/admin/import), [Quarantena](/admin/quarantine), [App](/admin/apps), [Codici bancari](/admin/bank-codes) e [Lingue del riconoscimento testo](/admin/ocr-languages). Ricevono i messaggi su backup e integrità. Resta sempre almeno un amministratore attivo.
 
 Con più di una persona solo gli amministratori creano, modificano ed eliminano **tag, corrispondenti, tipi di documento e flussi di lavoro** comuni; tutti li usano. Il registro mostra a ciascuno solo le voci di documenti e spazi che può leggere.
 
 ## Gruppi
 
-I gruppi rendono più semplice organizzare gli accessi quando le persone sono tante: in [Impostazioni › Persone](/settings/people) › **Gruppi** un amministratore crea un gruppo (nome, descrizione), aggiunge o toglie persone e dà al gruppo il diritto di **lettura** o **scrittura** sulle entità. Ogni membro riceve quell'accesso; se qualcuno ha anche un diritto proprio, conta il più alto. Togliere una persona da un gruppo (o eliminare il gruppo) le toglie l'accesso subito: elenchi, ricerca, Chiedi, conteggi, esportazione e l'agente seguono immediatamente.
+I gruppi rendono più semplice organizzare gli accessi quando le persone sono tante: in [Amministrazione › Persone](/admin/people) › **Gruppi** un amministratore crea un gruppo (nome, descrizione), aggiunge o toglie persone e dà al gruppo il diritto di **lettura** o **scrittura** sulle entità. Ogni membro riceve quell'accesso; se qualcuno ha anche un diritto proprio, conta il più alto. Togliere una persona da un gruppo (o eliminare il gruppo) le toglie l'accesso subito: elenchi, ricerca, Chiedi, conteggi, esportazione e l'agente seguono immediatamente.
 
 - Uno **spazio personale** lo apre a un gruppo solo il suo proprietario: [Impostazioni › Generale](/settings) › lo spazio › *Condividi con un gruppo*.
 - **Servizio di accesso davanti:** con `DOCS_AUTH_PROXY=external` (per esempio Authentik) un gruppo può *prendere i membri dal servizio di accesso*: chi è lì nel gruppo con lo stesso nome è membro in Docs, verificato a ogni accesso. Con `authelia` fa fede Docs, che scrive i nomi dei gruppi nel file utenti di Authelia (utilizzabili nelle sue regole di accesso).
