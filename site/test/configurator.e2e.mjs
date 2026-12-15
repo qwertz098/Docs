@@ -7,7 +7,7 @@
 // - an exported .env imported again gives the same .env; an unknown line is kept under Advanced;
 // - compose.yaml: the link points to the build's ref, the copy button puts the unchanged file into the clipboard; the
 //   same for a helper file (caddy/Caddyfile);
-// - secrets are not kept in the browser unless asked; English; 360 px without sideways scrolling;
+// - secrets are not kept in the browser unless asked; English; 360 px without sideways scrolling; the folded guides open;
 // - not one request to any host but the local server.
 // Run (from the repository root):
 //   NODE_PATH=$(npm root -g) node site/test/configurator.e2e.mjs      (PORT, default 8995; SHOTS=<folder> for screenshots)
@@ -237,9 +237,16 @@ try {
   assert.ok((await phone.textContent('h1')).includes('configurator'))
   await phone.click('[data-preset="team-full"]')
   for (const d of await phone.$$('details')) await d.evaluate(e => { e.open = true })
+  assert.ok(await phone.isVisible('[data-prof="postgres"] details.why dd'), 'a profile says when to use it and when not')
+  assert.ok(await phone.isVisible('[data-key="DOCS_AUTH"] details.why dd'), 'so does an option that is a real choice')
+  assert.equal(await phone.evaluate(() => {
+    const w = document.createTreeWalker(document.getElementById('form'), NodeFilter.SHOW_TEXT); let n; let c = 0
+    while ((n = w.nextNode())) if (/^(null|undefined)$/.test(n.textContent.trim())) c++
+    return c
+  }), 0, 'an option without a guide shows nothing in its place')
   const widths = await phone.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
   assert.ok(widths[0] <= widths[1], `no sideways scroll at 360 px (${widths})`)
-  assert.equal(await phone.getAttribute('a[aria-current="page"]', 'href'), '../en/configurator.html')
+  assert.equal(await phone.getAttribute('a[aria-current="page"]', 'href'), '../en/install.html')  // the configurator is part of Install
   if (SHOTS) {  // the configurator on the site with a shortcut taken, at the top, without the message
     for (const [vp, file] of [[{ width: 1440, height: 900 }, 'site-configurator-desktop.png'], [{ width: 390, height: 844 }, 'site-configurator-phone.png']]) {
       const s = await newPage(vp)

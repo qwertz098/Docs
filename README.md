@@ -307,9 +307,7 @@ docker compose up -d          # builds the image the first time
 
 Open http://127.0.0.1:8090 – one person, SQLite, no sign-in, this machine only.
 
-On Windows without Docker: double-click `start.bat` (fetches the newest version, creates `backend\.venv`, builds the
-web app, starts Docs at http://127.0.0.1:8090/ with its data in `data\`; settings in an optional `start.env`). Or the
-[desktop app](#desktop-app) in the mode "only this computer".
+Without Docker (also on Windows): the [desktop app](#desktop-app) in the mode "only this computer".
 
 ### Folders
 
@@ -1856,7 +1854,7 @@ build, then the tag, *Publish image* with the version, and the desktop draft che
 
 ## Homepage and configurator
 
-`site/` holds the homepage (GitHub Pages) and the **configurator**: one HTML file that puts the `.env` together in
+`site/` holds the homepage (GitHub Pages) and the **configurator**, which the site reaches from its Install page: one HTML file that puts the `.env` together in
 the browser – every service and setting explained, secrets rolled there, nothing sent anywhere – and names the commands
 to run. It writes only the `.env`; `compose.yaml` stays the one file for every setup (linked and copied unchanged).
 
@@ -1869,7 +1867,9 @@ NODE_PATH=$(npm root -g) node site/test/configurator.e2e.mjs   # Playwright: sho
 - **The single file:** `site/dist/configurator.html` has everything inlined and works offline, opened from disk. Get it
   from the build above, from the artifact *configurator* of the *Homepage* workflow, or save it from the homepage.
 - **One source:** `site/options.json` lists every offered setting (type, default, when it applies, German and English
-  text) and every profile (services, ports, cost, conflicts, the files it mounts); variables that are not offered are
+  text) and every profile (services, ports, cost, conflicts, the files it mounts); a profile and the options that are a
+  real choice also carry a `guide` (when to use it, when not, what it costs, what it needs), shown folded under the help
+  text; variables that are not offered are
   listed there with the reason. `backend/tests/test_site_options.py` fails when a variable in `compose.yaml`,
   `.env.example`, `examples/`, the code or the configuration table is missing there, when a profile differs from
   `compose.yaml`, or when an option names a variable that does not exist. A new setting or profile needs only an entry

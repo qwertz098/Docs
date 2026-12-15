@@ -687,6 +687,14 @@ search) were worked through before the release; in short:
 - **Homepage** for GitHub Pages (`site/`, built by `scripts/build_site.py`, published by hand with *Actions › Homepage*):
   what Docs does with the screenshots, the demo, installation, the configurator, licence; German and English, no
   trackers, no fonts or scripts from other hosts.
+- **Install is the one way in** (owner, 2026-12-15): the homepage has one *Install* button and the navigation one
+  *Install* entry; the configurator is the first step on the Install page (and still downloadable as a single file).
+  The website no longer names `start.bat` as a way to install: Docker Compose and the desktop app remain, the desktop
+  app's mode "only this computer" being the way without Docker (the file `start.bat` itself is unchanged).
+- **Configurator explains the choices:** every profile and the options that are a real choice carry a folded *When,
+  when not?* with when to use it, when not, what it costs (memory, containers, upkeep) and what it needs (`guide` in
+  `site/options.json`, facts from README, `.env.example` and `compose.yaml`). Texts of the site and the configurator
+  reworded plainer, same content.
 
 ### Development
 
