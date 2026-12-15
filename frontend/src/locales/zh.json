@@ -1759,5 +1759,14 @@
   "exfRun": "立即导出",
   "exfDone": "导出文件夹已是最新",
   "exfCounts": "上次运行：写入 {0}，删除 {1}，未变 {2}",
-  "exfPending": "还有 {0} 个可搜索副本待生成（后续运行）"
+  "exfPending": "还有 {0} 个可搜索副本待生成（后续运行）",
+  "ffOpen": "填写表单",
+  "ffTitle": "填写表单",
+  "ffHint": "Docs 将你的输入写入 PDF 的副本并保存为下一个版本；空白表单作为上一个版本保持不变。",
+  "ffSave": "{0, plural, =0 {没有更改} other {保存 # 个字段}}",
+  "ffDone": "已作为版本 {0} 填写；版本 {1} 是原来的表单",
+  "ffReadonly": "只读",
+  "ffSignature": "签名字段：请在 PDF 程序中签名",
+  "ffNone": "无",
+  "ffXfa": "此 PDF 还包含 XFA 表单；Docs 填写其标准字段，某些程序可能不显示。"
 }

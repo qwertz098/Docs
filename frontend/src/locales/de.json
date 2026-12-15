@@ -1759,5 +1759,14 @@
   "exfRun": "Jetzt exportieren",
   "exfDone": "Export-Ordner ist aktuell",
   "exfCounts": "Letzter Lauf: {0} geschrieben, {1} entfernt, {2} unverändert",
-  "exfPending": "{0} durchsuchbare Kopien stehen noch aus (nächste Läufe)"
+  "exfPending": "{0} durchsuchbare Kopien stehen noch aus (nächste Läufe)",
+  "ffOpen": "Formular ausfüllen",
+  "ffTitle": "Formular ausfüllen",
+  "ffHint": "Docs schreibt deine Eingaben in eine Kopie des PDFs und behält sie als nächste Version; das leere Formular bleibt unverändert als Version davor.",
+  "ffSave": "{0, plural, =0 {Nichts geändert} one {# Feld speichern} other {# Felder speichern}}",
+  "ffDone": "Als Version {0} ausgefüllt; Version {1} ist das Formular, wie es war",
+  "ffReadonly": "schreibgeschützt",
+  "ffSignature": "Unterschriftsfeld: in einem PDF-Programm unterschreiben",
+  "ffNone": "Keine",
+  "ffXfa": "Dieses PDF hat zusätzlich ein XFA-Formular; Docs füllt die Standardfelder aus, die manche Programme nicht anzeigen."
 }

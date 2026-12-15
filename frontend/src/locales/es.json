@@ -1759,5 +1759,14 @@
   "exfRun": "Exportar ahora",
   "exfDone": "Carpeta de exportación al día",
   "exfCounts": "Última ejecución: {0} escritos, {1} eliminados, {2} sin cambios",
-  "exfPending": "Faltan {0} copias con búsqueda (próximas ejecuciones)"
+  "exfPending": "Faltan {0} copias con búsqueda (próximas ejecuciones)",
+  "ffOpen": "Rellenar formulario",
+  "ffTitle": "Rellenar el formulario",
+  "ffHint": "Docs escribe lo que introduces en una copia del PDF y la guarda como versión siguiente; el formulario vacío queda sin cambios como versión anterior.",
+  "ffSave": "{0, plural, =0 {Nada cambiado} one {Guardar # campo} other {Guardar # campos}}",
+  "ffDone": "Rellenado como versión {0}; la versión {1} es el formulario tal como era",
+  "ffReadonly": "solo lectura",
+  "ffSignature": "Campo de firma: fírmalo en un programa de PDF",
+  "ffNone": "Ninguno",
+  "ffXfa": "Este PDF también tiene un formulario XFA; Docs rellena sus campos estándar, que algunos programas no muestran."
 }

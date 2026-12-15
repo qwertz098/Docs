@@ -124,12 +124,16 @@ def _pdf_render(pdf: bytes, index: int, scale: float | None = None, width: int |
         try:
             if not 0 <= index < len(doc):
                 raise ValueError("No such page.")
+            try:
+                doc.init_forms()  # form fields are drawn with what is filled in (pdfforms.py), as a PDF viewer shows them
+            except Exception:  # noqa: BLE001  a broken form: the page without its fields
+                pass
             page = doc[index]
             if scale is None:
                 across = page.get_height() if angle in (90, 270) else page.get_width()
                 scale = min(4.0, (width or 1200) / max(across, 1))
             scale = fit_scale(page.get_width(), page.get_height(), scale)
-            img = page.render(scale=scale, rotation=angle if angle in (90, 180, 270) else 0).to_pil()
+            img = page.render(scale=scale, rotation=angle if angle in (90, 180, 270) else 0, may_draw_forms=True).to_pil()
             page.close()
             return img
         finally:
@@ -530,13 +534,15 @@ def form_values(reader) -> str:
 
 def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> dict:
     from pypdf import PdfReader
-    form = ""
+    form, fillable = "", 0
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(""):  # an owner password alone (print or copy limits) opens with ""
             return {"text": "", "source": "none", "pages": None, "notes": [LOCKED_NOTE], "locked": True}
         raw = [p.extract_text() or "" for p in reader.pages]
         form = form_values(reader)
+        from .pdfforms import count
+        fillable = count(reader) if reader.get_fields() else 0
     except Exception:  # noqa: BLE001  whatever pypdf runs into; PDFium errors (it cannot open the file either) end in read()
         raw = _pdfium_text(data)
     pages = [t.replace("\x00", "").strip() for t in raw]
@@ -565,7 +571,7 @@ def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> 
             notes.append(f"{len(empty)} page(s) without a text layer; text recognition is not set up.")
     # the form's values after the pages, so where each page's text starts (prints) stays as it was
     text = "\n\n".join([*(t for t in pages if t), *([form] if form else [])])
-    return {"text": text, "source": source, "pages": len(pages), "notes": notes, **turn.result(),
+    return {"text": text, "source": source, "pages": len(pages), "notes": notes, **turn.result(), **({"form_fields": fillable} if fillable else {}),
             "prints": {"starts": starts_of(pages), "img": _hashes(data, empty)}}
 
 

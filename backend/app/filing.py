@@ -207,6 +207,8 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
         doc.fields = {**(doc.fields or {}), "_locked": True}
     elif "_locked" in (doc.fields or {}) and unlocked_file(doc) is None:
         doc.fields = {k: v for k, v in (doc.fields or {}).items() if k != "_locked"}
+    if r.get("form_fields") or "_form" in (doc.fields or {}):  # a PDF form: the document page offers filling it in (pdfforms.py)
+        doc.fields = {**{k: v for k, v in (doc.fields or {}).items() if k != "_form"}, **({"_form": int(r["form_fields"])} if r.get("form_fields") else {})}
     pages.after_reading(doc, r)  # the angles pages were read at, rotations the orientation detection proposes
     from . import einvoice_docs, paper, receipts
     note = einvoice_docs.recognise(session, doc, data, filename)  # an e-invoice: its data (and a pure XML one its readable text)

@@ -14,6 +14,7 @@
 //   Run: NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs     (DOCS_URL, LOGIN, PASSWORD; SHOTS: a folder)
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 
@@ -337,6 +338,27 @@ assert.equal(await blankSw.isChecked(), false, 'off for a new source')
 await blankSw.check()
 await dp.getByText('the scan stays unchanged as its source').waitFor()
 step(`Settings › Filing: the separator sheet (${href}) and ASN sheets are PDFs; Settings › Sources: "Split at separator sheets" and "Leave out blank pages", off by default`)
+
+// --- a PDF form filled in: the copy is version 2, the empty form stays version 1 ------------------------------------------
+const FORM = fs.readFileSync(new URL('./fixtures/form.pdf', import.meta.url))  // backend tests/test_forms.py empty_form()
+const formDoc = await upload(`form-${run}.pdf`, FORM, 'application/pdf')
+await dp.goto(`${DOCS}/documents/${formDoc.id}`)
+await dp.getByTestId('fill-form').click()
+const fd = dp.locator('dialog.form-dlg')
+await fd.getByLabel('Name').fill('Erika Mustermann')
+await fd.getByLabel('Konto vorhanden').check()
+await fd.getByLabel('Art').fill('Zahn')
+await fd.getByText('Signature field: sign it in a PDF program').waitFor()
+await shot(dp, 'document-desktop-form')
+await fd.getByRole('button', { name: 'Save 3 fields' }).click()
+await dp.locator('.toast', { hasText: 'Filled in as version 2' }).waitFor()
+const filledDoc = await doc(formDoc.id)
+const mains = filledDoc.files.filter(f => f.role === 'main').sort((a, b) => a.version - b.version)
+assert.deepEqual(mains.map(f => f.version), [1, 2])
+assert.equal(mains[0].sha256, sha(FORM), 'the empty form stays as version 1, bit for bit')
+assert.equal(mains[1].derived?.how, 'form')
+assert.ok(filledDoc.text.includes('Erika Mustermann'), filledDoc.text)
+step('document page: "Fill in form" – three fields filled in, saved as version 2; version 1 is the empty form, unchanged')
 
 // --- Administration › Backup: the export folder -------------------------------------------------------------------------
 await dp.goto(`${DOCS}/admin/backup`)

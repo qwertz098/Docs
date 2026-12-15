@@ -1759,5 +1759,14 @@
   "exfRun": "Export now",
   "exfDone": "Export folder up to date",
   "exfCounts": "Last run: {0} written, {1} removed, {2} unchanged",
-  "exfPending": "{0} searchable copies still to make (next runs)"
+  "exfPending": "{0} searchable copies still to make (next runs)",
+  "ffOpen": "Fill in form",
+  "ffTitle": "Fill in the form",
+  "ffHint": "Docs writes what you enter into a copy of the PDF and keeps it as the next version; the empty form stays unchanged as the version before.",
+  "ffSave": "{0, plural, =0 {Nothing changed} one {Save # field} other {Save # fields}}",
+  "ffDone": "Filled in as version {0}; version {1} is the form as it was",
+  "ffReadonly": "read-only",
+  "ffSignature": "Signature field: sign it in a PDF program",
+  "ffNone": "None",
+  "ffXfa": "This PDF also has an XFA form; Docs fills in its standard fields, which some programs do not show."
 }

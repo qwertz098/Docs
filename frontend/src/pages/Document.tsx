@@ -20,6 +20,7 @@ import { MailView } from '../components/MailView'
 import { TextHits } from '../components/Marked'
 import { PdfPasswordNote, PdfUnlock } from '../components/PdfUnlock'
 import { DupHint, IncompleteHint, PagesDialog, RotateHint } from '../components/Pages'
+import { FormDialog } from '../components/Form'
 import { hasPages, turnedPages } from '../lib/pages'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
@@ -64,6 +65,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]>([])
   const [busy, run] = useBusy()
   const [pagesOpen, setPagesOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(false)
   const [mail, setMail] = useState(false)
   const me = useMe()
   const appOwned = !!d.owner_app && d.owner_app !== 'docs'  // ERP link: another app owns it; read only here, changed in the app
@@ -158,6 +160,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}>↩ {t('rpReply')}</Link>}
           <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}>{t('reread')}</button>
           {hasPages(d) && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button>}
+          {(d.form_fields ?? 0) > 0 && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setFormOpen(true)} title={t('ffHint')} data-testid="fill-form">✎ {t('ffOpen')}</button>}
           {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}>{t('grpWrongRecipient')}</button>}
           {d.deleted_at
             ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}>{t('restore')}</button>
@@ -277,6 +280,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
         </div>
       </div>
       {pagesOpen && <PagesDialog doc={d} onClose={() => setPagesOpen(false)} onChange={x => set(x)} />}
+      {formOpen && <FormDialog d={d} onClose={() => setFormOpen(false)} onDone={x => set(x)} />}
     </section>
   )
 }

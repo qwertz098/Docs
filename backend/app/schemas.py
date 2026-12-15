@@ -185,6 +185,8 @@ class DocumentDetail(DocumentSummary):
     check: CheckOut | None = Field(None, description="Only in the answer of document.upload: the file check")
     rotation_proposed: dict[str, dict] = Field({}, description="Rotations the orientation detection proposes, not taken yet: "
                                                                "{page: {angle, confidence}} (document.rotate with proposal accept/dismiss)")
+    form_fields: int = Field(0, description="Fields of the PDF's form a person can fill in (document.form, document.form_fill); 0: "
+                                            "no form, or not read since forms are known (read again)")
     blank_pages: list[int] = Field([], description="Pages reading found blank (no text, an empty picture); document.merge with "
                                                    "`pages` makes a copy without them, the original stays")
     duplicates: list[DuplicateOut] = Field([], description="Documents of the same space this one looks like (possible duplicates, "

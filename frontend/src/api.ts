@@ -23,6 +23,10 @@ export type FileInfo = { id: string; role: string; version: number; filename: st
 export type Duplicate = { id: string; title: string; reason: 'facts' | 'text' | 'facts+text' | string; score?: number | null; doc_date?: string | null; created_at?: string | null }
 /** An incomplete scan: every page of one document is also in the other one, which has more (role: what this document is). */
 export type Incomplete = { id: string; title: string; role: 'incomplete' | 'complete'; extra_pages: number[]; pages: number; doc_date?: string | null; created_at?: string | null }
+/** A PDF form (document.form): its fields to fill in; filling in stores a copy as the next version. */
+export type FormField = { name: string; label: string; type: 'text' | 'checkbox' | 'radio' | 'choice' | 'signature'; value: string; options: string[]
+  readonly: boolean; multiline: boolean; max_len?: number | null; combo: boolean; page?: number | null }
+export type PdfForm = { document_id: string; version: number; fields: FormField[]; xfa: boolean }
 /** document.merge: the new document (a preview with an empty id for dry_run), what it took from the sources, where they
  *  differ (a choice of one source's value, or none), and the sources moved to the trash. */
 export type MergeOut = DocDetail & { state: 'preview' | 'done' | 'undone' | 'undo_preview'; carry: { key: string; value?: string | null }[]
@@ -54,6 +58,8 @@ export type DocDetail = DocSummary & {
   rotation_proposed?: Record<string, { angle: number; confidence?: number | null }>
   /** Pages reading found blank (no text, an empty picture) */
   blank_pages?: number[]
+  /** Fields of the PDF's form a person can fill in (document.form); 0: no form. */
+  form_fields?: number
   duplicates?: Duplicate[]
   incomplete?: Incomplete[]
   /** Came with a mail: the mail itself and its other attachments, as far as I may open them (the rest only counted). */
@@ -327,6 +333,8 @@ export const api = {
   links: (id: string) => http.get<{ items: { kind: LinkKind; id: string; title: string; doc_date?: string | null }[] }>(`/documents/${id}/links`),
   /** Turn pages for display (absolute clockwise angles), or take / dismiss / restore the proposed rotation. */
   rotate: (id: string, b: { pages?: Record<string, number>; proposal?: 'accept' | 'dismiss' | 'restore' }) => http.post<DocDetail>(`/documents/${id}/rotate`, b),
+  form: (id: string) => http.get<PdfForm>(`/documents/${id}/form`),
+  formFill: (id: string, values: Record<string, string | boolean>) => http.post<DocDetail>(`/documents/${id}/form`, { values }),
   split: (id: string, b: { parts?: number[][]; separators?: boolean; titles?: string[]; file_source?: boolean }) => http.post<{ source_id: string; documents: DocSummary[]; separator_pages: number[] }>(`/documents/${id}/split`, b),
   merge: (b: { ids?: string[]; pages?: { id: string; page: number }[]; title?: string | null; file_sources?: boolean; dry_run?: boolean
     choose?: Record<string, string>; trash_sources?: boolean; take_originals?: boolean; undo?: string }) => http.post<MergeOut>('/documents/merge', b),

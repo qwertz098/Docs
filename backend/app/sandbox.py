@@ -362,6 +362,35 @@ def archive_pdf(data: bytes, content_type: str, rotation: dict | None, langs: li
     return base64.b64decode(out["pdf"])
 
 
+def form_fields(data: bytes) -> dict:
+    """The fields of a PDF form (pdfforms.fields_of). ValueError: not readable, protected."""
+    from . import pdfforms
+    if direct():
+        try:
+            return pdfforms.fields_of(data)
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError(str(exc)[:300]) from exc
+    try:
+        return _call("form", data, "", "application/pdf")
+    except SandboxUnavailable as exc:
+        raise ValueError(str(exc).split(": ", 1)[-1] if "FormError" in str(exc) else could_not("read the form of", "read", exc)) from exc
+
+
+def form_fill(data: bytes, values: dict) -> bytes:
+    """A filled-in copy of a PDF form (pdfforms.fill). ValueError: a value that does not fit, or not possible."""
+    from . import pdfforms
+    if direct():
+        try:
+            return pdfforms.fill(data, values)
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError(str(exc)[:300]) from exc
+    try:
+        out = _call("form_fill", data, "", "application/pdf", opt=json.dumps(values, ensure_ascii=False))
+    except SandboxUnavailable as exc:
+        raise ValueError(str(exc).split(": ", 1)[-1] if "FormError" in str(exc) else could_not("fill in", "filled in", exc)) from exc
+    return base64.b64decode(out["pdf"])
+
+
 def health() -> tuple[bool, str]:
     try:
         r = httpx.get(f"{url()}/health", timeout=10)

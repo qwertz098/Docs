@@ -1759,5 +1759,14 @@
   "exfRun": "Esporta ora",
   "exfDone": "Cartella di esportazione aggiornata",
   "exfCounts": "Ultima esecuzione: {0} scritti, {1} rimossi, {2} invariati",
-  "exfPending": "Mancano {0} copie ricercabili (prossime esecuzioni)"
+  "exfPending": "Mancano {0} copie ricercabili (prossime esecuzioni)",
+  "ffOpen": "Compila modulo",
+  "ffTitle": "Compila il modulo",
+  "ffHint": "Docs scrive quanto inserisci in una copia del PDF e la tiene come versione successiva; il modulo vuoto resta invariato come versione precedente.",
+  "ffSave": "{0, plural, =0 {Nessuna modifica} one {Salva # campo} other {Salva # campi}}",
+  "ffDone": "Compilato come versione {0}; la versione {1} è il modulo com’era",
+  "ffReadonly": "sola lettura",
+  "ffSignature": "Campo firma: firmalo in un programma PDF",
+  "ffNone": "Nessuno",
+  "ffXfa": "Questo PDF ha anche un modulo XFA; Docs compila i suoi campi standard, che alcuni programmi non mostrano."
 }

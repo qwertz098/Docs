@@ -1759,5 +1759,14 @@
   "exfRun": "Exporter maintenant",
   "exfDone": "Dossier d’export à jour",
   "exfCounts": "Dernière exécution : {0} écrits, {1} supprimés, {2} inchangés",
-  "exfPending": "{0} copies consultables restent à faire (prochaines exécutions)"
+  "exfPending": "{0} copies consultables restent à faire (prochaines exécutions)",
+  "ffOpen": "Remplir le formulaire",
+  "ffTitle": "Remplir le formulaire",
+  "ffHint": "Docs écrit vos saisies dans une copie du PDF et la garde comme version suivante ; le formulaire vide reste inchangé comme version précédente.",
+  "ffSave": "{0, plural, =0 {Rien de modifié} one {Enregistrer # champ} other {Enregistrer # champs}}",
+  "ffDone": "Rempli comme version {0} ; la version {1} est le formulaire tel qu’il était",
+  "ffReadonly": "lecture seule",
+  "ffSignature": "Champ de signature : signez dans un logiciel PDF",
+  "ffNone": "Aucun",
+  "ffXfa": "Ce PDF a aussi un formulaire XFA ; Docs remplit ses champs standard, que certains logiciels n’affichent pas."
 }
