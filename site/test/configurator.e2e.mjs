@@ -246,7 +246,7 @@ try {
   }), 0, 'an option without a guide shows nothing in its place')
   const widths = await phone.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
   assert.ok(widths[0] <= widths[1], `no sideways scroll at 360 px (${widths})`)
-  assert.equal(await phone.getAttribute('a[aria-current="page"]', 'href'), '../en/install.html')  // the configurator is part of Install
+  assert.equal(await phone.getAttribute('a[aria-current="page"]', 'href'), '../en/configurator.html')  // its own entry in the navigation (owner 2026-12-15)
   if (SHOTS) {  // the configurator on the site with a shortcut taken, at the top, without the message
     for (const [vp, file] of [[{ width: 1440, height: 900 }, 'site-configurator-desktop.png'], [{ width: 390, height: 844 }, 'site-configurator-phone.png']]) {
       const s = await newPage(vp)

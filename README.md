@@ -11,6 +11,8 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 
 ![On the phone: the stack as a fixed screen with its three buttons, the More menu with upload and a waiting scan, the intake app, and the scan page when Docs cannot be reached](docs/screenshots/phones.png)
 
+**Website:** <https://qwertz098.github.io/Docs/> – installation with the configurator, demo, functions, licence.
+
 **Version 0.1.0** – first release. English, German, French, Spanish, Italian, Chinese and Japanese.
 
 ## Contents
@@ -1854,7 +1856,7 @@ build, then the tag, *Publish image* with the version, and the desktop draft che
 
 ## Homepage and configurator
 
-`site/` holds the homepage (GitHub Pages) and the **configurator**, which the site reaches from its Install page: one HTML file that puts the `.env` together in
+`site/` holds the homepage ([qwertz098.github.io/Docs](https://qwertz098.github.io/Docs/), GitHub Pages) and the **configurator**, which the site reaches from its Install page: one HTML file that puts the `.env` together in
 the browser – every service and setting explained, secrets rolled there, nothing sent anywhere – and names the commands
 to run. It writes only the `.env`; `compose.yaml` stays the one file for every setup (linked and copied unchanged).
 
