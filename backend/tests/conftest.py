@@ -70,6 +70,8 @@ def client(tmp_path, monkeypatch):
     from app import auth, masterdata
     monkeypatch.setattr(auth, "SCRYPT_N", 2 ** 12)  # fast hashes in tests; test_security checks the real cost
     masterdata._pools.clear()
+    from app import sandbox
+    sandbox._costly.clear()  # files that took a reader to its limit (one test must not refuse another's)
     from fastapi.testclient import TestClient
     from app.main import create_app
     app = create_app(url, jobs=False)

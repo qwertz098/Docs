@@ -2,6 +2,8 @@
 import multiprocessing as mp
 import time
 
+import pytest
+
 
 def _within(seconds: float, fn, *args) -> float:
     """Run fn(*args) in a child process and return how long it took; a run that is not done after `seconds` is
@@ -484,7 +486,8 @@ def test_2d_html_mail_bodies_are_turned_into_text_in_linear_time():
 # --- 2: without a sandbox, files are read in a child process with limits ------------------------------------------------
 
 def _limited(monkeypatch, method: str = "forkserver", **env: str) -> None:
-    from app import sandbox_server
+    from app import sandbox, sandbox_server
+    monkeypatch.setattr(sandbox, "_costly", {})
     monkeypatch.delenv("DOCS_SANDBOX_URL", raising=False)
     monkeypatch.setenv("DOCS_READ_LIMITS", "1")
     monkeypatch.setattr(sandbox_server, "START_METHOD", method)
@@ -524,11 +527,11 @@ def test_2_a_reader_that_reaches_a_limit_ends_alone_and_the_file_gets_a_note(mon
     # 512 MB on top of the address space the forked child starts with (conftest._limits_on_top)
     _limited(monkeypatch, "fork", DOCS_SANDBOX_MEM_MB=str(512), DOCS_SANDBOX_TIMEOUT_S="2", DOCS_SANDBOX_CPU_S="1")
     monkeypatch.setattr(reading, "read", lambda *a, **k: bytearray(4 << 30))
-    r = sandbox.read(b"x", "big.txt", "text/plain")
+    r = sandbox.read(b"x1", "big.txt", "text/plain")
     assert r["text"] == "" and "memory limit" in r["notes"][0] and "within the reader's limits" in r["notes"][0]
     monkeypatch.setattr(reading, "read", lambda *a, **k: time.sleep(30))
     t = time.perf_counter()
-    r = sandbox.read(b"x", "slow.txt", "text/plain")
+    r = sandbox.read(b"x2", "slow.txt", "text/plain")
     assert time.perf_counter() - t < 10 and "time limit" in r["notes"][0]
 
     def spin(*a, **k):
@@ -536,8 +539,61 @@ def test_2_a_reader_that_reaches_a_limit_ends_alone_and_the_file_gets_a_note(mon
             pass
     monkeypatch.setattr(reading, "read", spin)
     monkeypatch.setenv("DOCS_SANDBOX_TIMEOUT_S", "20")
-    r = sandbox.read(b"x", "spin.txt", "text/plain")
+    r = sandbox.read(b"x3", "spin.txt", "text/plain")
     assert "signal" in r["notes"][0]  # SIGXCPU after one second of CPU time
+
+
+def _tiny_tiling_pdf() -> bytes:
+    """One page filled with a tiling pattern whose cells are a thousandth of a point apart: PDFium renders it until a
+    limit stops it (PDF corpus run 2026-12-15)."""
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Pattern << /T 4 0 R >> >> /Contents 5 0 R >>"]
+    cell, paint = b"0 0 4 4 re f", b"/Pattern cs /T scn 0 0 300 300 re f"
+    body = [b"%PDF-1.7\n"]
+    offsets = []
+    for i, o in enumerate(objs, 1):
+        offsets.append(sum(map(len, body)))
+        body.append(f"{i} 0 obj\n{o}\nendobj\n".encode())
+    offsets.append(sum(map(len, body)))
+    body.append(b"4 0 obj\n<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 4 4] /XStep 0.001 /YStep 0.001 /Resources << >> "
+                b"/Length %d >>\nstream\n%s\nendstream\nendobj\n" % (len(cell), cell))
+    offsets.append(sum(map(len, body)))
+    body.append(b"5 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\n" % (len(paint), paint))
+    xref = sum(map(len, body))
+    body.append(b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in offsets))
+    body.append(b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref)
+    return b"".join(body)
+
+
+def test_2_a_file_that_took_a_reader_to_its_limit_is_not_rendered_again(monkeypatch):
+    """A file of under 1 KB kept every page step busy until the CPU limit: on upload (preview, reading, QR codes) and on
+    every page view after. Once a step reached a limit, the further page steps of the same bytes are refused at once."""
+    from app import sandbox, sandbox_server
+    _limited(monkeypatch, "fork", DOCS_SANDBOX_TIMEOUT_S="20", DOCS_SANDBOX_CPU_S="1")
+    runs = []
+    real = sandbox_server.run_isolated
+    monkeypatch.setattr(sandbox_server, "run_isolated", lambda op, *a, **k: runs.append(op) or real(op, *a, **k))
+    pdf = _tiny_tiling_pdf()
+    t = time.perf_counter()
+    assert sandbox.thumbnail(pdf, "application/pdf") is None  # stopped by the CPU limit (SIGXCPU)
+    r = sandbox.read(pdf, "muster.pdf", "application/pdf")
+    assert r["text"] == "" and "not tried again" in r["notes"][0] and "signal" in r["notes"][0]
+    with pytest.raises(ValueError, match="not tried again"):
+        sandbox.page(pdf, "application/pdf", 1, 800)
+    with pytest.raises(ValueError, match="not tried again"):
+        sandbox.codes(pdf, "application/pdf", 1)
+    assert runs == ["thumbnail"] and time.perf_counter() - t < 15
+    assert sandbox.codes(pdf, "application/pdf", 0)["count"] == 1  # the page count alone renders nothing
+    # what does not render pages still runs: copying a page (pypdf)
+    assert sandbox.assemble([(pdf, "application/pdf")], [[(0, 0, 0)]])[0].startswith(b"%PDF")
+    # another file is read as before
+    from conftest import pdf_with_text
+    assert "Brief" in sandbox.read(pdf_with_text("Brief"), "brief.pdf", "application/pdf")["text"]
+    # forgotten after a day
+    for key, (since, reason) in list(sandbox._costly.items()):
+        sandbox._costly[key] = (since - sandbox._COSTLY_TTL_S - 1, reason)
+    runs.clear()
+    assert sandbox.thumbnail(pdf, "application/pdf") is None and runs == ["thumbnail"]
 
 
 def test_2_a_forked_reader_starts_with_a_free_pdfium_lock(monkeypatch):

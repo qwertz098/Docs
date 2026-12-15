@@ -154,7 +154,14 @@ _PDF_ACTIVE = {
     "JavaScript": "PDF contains JavaScript.", "JS": "PDF contains JavaScript.", "Launch": "PDF can start programs (Launch action).",
     "EmbeddedFile": "PDF contains embedded files.", "RichMedia": "PDF contains embedded media (RichMedia).",
     "XFA": "PDF contains an XFA form.", "SubmitForm": "PDF can send form data (SubmitForm).", "ImportData": "PDF can import data (ImportData).",
+    "OnInstantiate": "PDF contains a 3D model with a script.",
 }
+# An embedded file is marked by its file specification (/EF), the document's list of them (/EmbeddedFiles) or a portfolio
+# (/Collection); the /Type /EmbeddedFile of the file stream itself is optional. A portfolio of PDFs with JavaScript had
+# none and was stored as clean (PDF corpus run 2026-12-15, Cabinet of Horrors digitally_signed_3D_Portfolio.pdf). /EF
+# counts with a dictionary or a reference after it: the usage rights of a Reader-enabled form name /EF[/Create …] too.
+_PDF_EMBEDDED = {"EmbeddedFile", "EmbeddedFiles", "Collection"}
+_PDF_EF = re.compile(rb"/EF\s*(?:<<|\d+\s+\d+\s+R)")
 _PDF_NAME = re.compile(rb"/([A-Za-z0-9#]+)")
 
 
@@ -268,9 +275,15 @@ def _check_pdf(data: bytes, res: CheckResult) -> None:
     # Names outside stream bodies, plus every object pypdf finds; a file pypdf cannot read is checked byte by byte.
     names = _pdf_names(skeleton) | (structured if structured is not None else _pdf_names(data))
     seen = set()
-    if "EmbeddedFile" in names and _only_einvoice_xml(data):
-        names.discard("EmbeddedFile")
-        res.findings.append(tr("PDF contains an embedded XML file (electronic invoice)."))
+    found = names & _PDF_EMBEDDED
+    if _PDF_EF.search(skeleton) or (structured is None and _PDF_EF.search(data)) or (not objstm_read and "EF" in names):
+        found.add("EF")
+    names -= _PDF_EMBEDDED
+    if found:
+        if "Collection" not in found and _only_einvoice_xml(data):
+            res.findings.append(tr("PDF contains an embedded XML file (electronic invoice)."))
+        else:
+            names.add("EmbeddedFile")
     for name, msg in _PDF_ACTIVE.items():
         if name in names and msg not in seen:
             seen.add(msg)

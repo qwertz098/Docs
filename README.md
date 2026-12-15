@@ -22,7 +22,8 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [Setups](#setups)
 - [Architecture](#architecture)
 - [Sign-in](#sign-in)
-- [Security](#security) – files from outside, quarantine, [PDF renderer](#pdf-renderer), password-protected PDFs
+- [Security](#security) – files from outside, quarantine, [tested against PDF collections](#tested-against-pdf-collections),
+  [PDF renderer](#pdf-renderer), password-protected PDFs
 - [ERP link](#erp-link) – service tokens, the can-read contract, versions, inspect
 - [OpenTodo](#opentodo) – tasks and notes from documents in your own OpenTodo, states back by webhook, [in the Compose file](#in-the-compose-file)
 - [Backup, integrity, restore](#backup-integrity-restore)
@@ -761,6 +762,48 @@ The intake port is never behind the sign-in service: the personal code in the li
   client addresses only from Caddy and NPM.
 - **Secrets:** `.env` holds them once filled in (its header lists which); keep it out of Git and `chmod 600`;
   `opentodo.env` (more OpenTodo settings) likewise.
+
+### Tested against PDF collections
+
+On 2026-12-15 Docs took in **4,152 difficult and malicious PDFs** through its real intake (check, reading, text
+recognition, previews, pages, codes and payment QR, putting pages together, prints), without a sandbox container,
+readers in child processes with the default limits, no network:
+
+| Collection (fixed version) | Files |
+|---|---:|
+| [pentest-pdf-collection](https://github.com/klausnitzer/pentest-pdf-collection) (attack PDFs) | 7 |
+| CVE-2024-4367 proof of concept (PDF.js) | 2 |
+| Cabinet of Horrors (openpreserve format-corpus) | 24 |
+| PDF 2.0 examples (PDF Association) | 7 |
+| BFO PDF/A test suite | 35 |
+| "Worst PDFs" (NICAR 2025) | 8 |
+| pdf.js regression files | 1,130 |
+| veraPDF corpus | 2,906 |
+| sample-files.com | 33 |
+
+The Git collections are those named in [pdf-association/pdf-corpora](https://github.com/pdf-association/pdf-corpora)
+of a manageable size; the large web corpora (SafeDocs, GovDocs, Common Crawl) were not part of it.
+
+**Result:** no request to the network, no program started but Tesseract, every original bit for bit, no crash of the
+Docs process (a JPEG 2000 crash in PDFium stayed in its child process). Active content (JavaScript, Launch, XFA,
+SubmitForm, ImportData, RichMedia) went to the quarantine. Fixed after the run, each with a test:
+
+- Two tiny files (under 1 KB, tiling patterns with tiny steps) kept the renderer at its CPU limit in every page
+  step: once a file reached a reader limit, its pages are not rendered again for a day.
+- Embedded files without the optional `/Type /EmbeddedFile` (portfolios with PDFs full of JavaScript, PDF/A-3
+  attachments, file attachment annotations; 48 files) counted as clean; they go to the quarantine now, an e-invoice
+  XML stays clean. 3D models with a script (`/OnInstantiate`) too; 3D without a script stays clean.
+- Three damaged PDFs pypdf gives up on had no text: the text comes from PDFium then.
+- Values of filled-in form fields were not in the text; they are now ("Label: value", searchable).
+
+Not covered: the virus scanner, the run with the sandbox container (same code as the child processes), the large web
+corpora. The files are not in this repository (mixed or unclear licences); `scripts/pdf_corpus.py` fetches them in
+fixed versions and repeats the run outside the normal tests (details: `docs/plans/pdf-korpus-test.md`):
+
+```sh
+backend/.venv/bin/python scripts/pdf_corpus.py fetch
+backend/.venv/bin/python scripts/pdf_corpus.py run --extra ~/Downloads/sample-files.com
+```
 
 ### PDF renderer
 
