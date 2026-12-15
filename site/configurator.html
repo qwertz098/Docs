@@ -222,7 +222,7 @@ const T = {
     quickHint: 'Die Schnellwahl füllt das Formular wie die Beispiele in examples/. Danach lässt sich alles ändern. Ohne Schnellwahl gelten die Standardwerte (eine Person, nur dieser Rechner).',
     importLabel: 'Eine vorhandene .env hier einfügen (bleibt im Browser):', importGo: 'Laden', importFile: 'Datei wählen',
     privacy: 'Alles bleibt in diesem Browser: die Seite lädt nichts nach und sendet nichts. Geheimnisse würfelt der Browser selbst (crypto.getRandomValues).',
-    guide: 'Wann, wann nicht?', g_when: 'Wann', g_not: 'Wann nicht', g_cost: 'Kostet', g_needs: 'Braucht',
+    guide: 'Wann, wann nicht?', dep: 'Sobald hier etwas steht, erscheinen dazu: ', g_when: 'Wann', g_not: 'Wann nicht', g_cost: 'Kostet', g_needs: 'Braucht',
     sections: 'Abschnitte', more: 'Mehr Einstellungen', def: 'Standard', none: 'leer', outHint: 'Hinweise', noWarn: 'Keine Hinweise.',
     envTitle: 'Deine .env', copy: 'Kopieren', download: 'Herunterladen (.env)', showSecrets: 'Geheimnisse zeigen',
     remember: 'Geheimnisse in diesem Browser merken (sonst werden sie beim nächsten Öffnen neu gewürfelt)',
@@ -309,7 +309,7 @@ const T = {
     quickHint: 'A shortcut fills the form like the examples in examples/. Everything can be changed afterwards. Without one the defaults apply (one person, this machine only).',
     importLabel: 'Paste an existing .env here (it stays in the browser):', importGo: 'Load', importFile: 'Choose file',
     privacy: 'Everything stays in this browser: the page loads nothing and sends nothing. Secrets are rolled by the browser itself (crypto.getRandomValues).',
-    guide: 'When, when not?', g_when: 'When', g_not: 'When not', g_cost: 'Costs', g_needs: 'Needs',
+    guide: 'When, when not?', dep: 'Once this has a value, these appear as well: ', g_when: 'When', g_not: 'When not', g_cost: 'Costs', g_needs: 'Needs',
     sections: 'Sections', more: 'More settings', def: 'Default', none: 'empty', outHint: 'Notes', noWarn: 'No notes.',
     envTitle: 'Your .env', copy: 'Copy', download: 'Download (.env)', showSecrets: 'Show secrets',
     remember: 'Remember secrets in this browser (otherwise they are rolled again next time)',
@@ -713,6 +713,8 @@ function fieldFor(o) {
   const id = 'f-' + o.key; const hid = 'h-' + o.key; const eid = 'e-' + o.key;
   const keyCode = h('code', { class: 'k' }, o.key);
   const help = h('p', { class: 'help', id: hid }, tx(o.help) + ' ', h('span', { class: 'def' }, '(' + t('def') + ': ' + defText(o) + ')'));
+  const deps = O.options.filter(d => d.when && d.when.set === o.key && Object.keys(d.when).length === 1);  // shown once this is set
+  if (deps.length) help.append(' ', h('span', { class: 'dep' }, t('dep') + deps.map(d => tx(d.label)).join(', ') + '.'));
   const err = h('p', { class: 'err', id: eid, role: 'alert' });
   let input; const wrap = h('div', { class: 'field', 'data-key': o.key });
   const changed = () => { S.preset = null; refresh(); save(); };
