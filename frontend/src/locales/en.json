@@ -1725,10 +1725,8 @@
   "pbNone": "Drag pages into another order, leave pages out or mark where to split.",
   "pbDropBlank": "{0, plural, one {Leave out the blank page} other {Leave out # blank pages}}",
   "pbReset": "Reset",
-  "pbTrash": "Move the original to the trash (Undo brings it back)",
   "pbSave": "{0, plural, one {Save as a new document (# page)} other {Save as a new document (# pages)}}",
   "pbSaved": "{0, plural, one {New document with # page} other {New document with # pages}}; the original stays as its source",
-  "pbSavedTrash": "{0, plural, one {New document with # page} other {New document with # pages}}; the original is in the trash",
   "pbUndone": "Taken back: the new document is in the trash",
   "pbByPages": "Arrange page by page",
   "pbWhole": "Whole documents",
@@ -1741,5 +1739,7 @@
   "mgTake": "Take their originals into the new document – one document remains (Undo separates them again)",
   "mgKeep": "Keep them as documents of their own (linked to the new one)",
   "mgDoneTake": "„{0}“ made from the pages; it holds the originals",
-  "originalOf": "Original of „{0}“ (unchanged)"
+  "originalOf": "Original of „{0}“ (unchanged)",
+  "pbTake": "Keep the original in the new document – one document remains (otherwise both stay)",
+  "pbSavedTake": "{0, plural, one {New document with # page} other {New document with # pages}}; it holds the original"
 }

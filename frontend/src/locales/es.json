@@ -1725,10 +1725,8 @@
   "pbNone": "Arrastre las páginas a otro orden, omita páginas o marque dónde dividir.",
   "pbDropBlank": "{0, plural, one {Omitir la página vacía} other {Omitir # páginas vacías}}",
   "pbReset": "Restablecer",
-  "pbTrash": "Mover el original a la papelera (Deshacer lo recupera)",
   "pbSave": "{0, plural, one {Guardar como documento nuevo (# página)} other {Guardar como documento nuevo (# páginas)}}",
   "pbSaved": "{0, plural, one {Documento nuevo con # página} other {Documento nuevo con # páginas}}; el original queda como fuente",
-  "pbSavedTrash": "{0, plural, one {Documento nuevo con # página} other {Documento nuevo con # páginas}}; el original está en la papelera",
   "pbUndone": "Deshecho: el documento nuevo está en la papelera",
   "pbByPages": "Ordenar página por página",
   "pbWhole": "Documentos completos",
@@ -1741,5 +1739,7 @@
   "mgTake": "Incluir sus originales en el nuevo documento – queda un solo documento (Deshacer los separa de nuevo)",
   "mgKeep": "Conservarlos como documentos propios (vinculados al nuevo)",
   "mgDoneTake": "«{0}» creado a partir de las páginas; contiene los originales",
-  "originalOf": "Original de «{0}» (sin cambios)"
+  "originalOf": "Original de «{0}» (sin cambios)",
+  "pbTake": "Guardar el original en el nuevo documento – queda un solo documento (si no, quedan los dos)",
+  "pbSavedTake": "{0, plural, one {Nuevo documento con # página} other {Nuevo documento con # páginas}}; contiene el original"
 }

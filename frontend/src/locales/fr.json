@@ -1725,10 +1725,8 @@
   "pbNone": "Faites glisser les pages dans un autre ordre, retirez des pages ou marquez où diviser.",
   "pbDropBlank": "{0, plural, one {Retirer la page vide} other {Retirer # pages vides}}",
   "pbReset": "Réinitialiser",
-  "pbTrash": "Mettre l'original à la corbeille (Annuler le récupère)",
   "pbSave": "{0, plural, one {Enregistrer comme nouveau document (# page)} other {Enregistrer comme nouveau document (# pages)}}",
   "pbSaved": "{0, plural, one {Nouveau document de # page} other {Nouveau document de # pages}} ; l'original reste comme source",
-  "pbSavedTrash": "{0, plural, one {Nouveau document de # page} other {Nouveau document de # pages}} ; l'original est dans la corbeille",
   "pbUndone": "Annulé : le nouveau document est dans la corbeille",
   "pbByPages": "Arranger page par page",
   "pbWhole": "Documents entiers",
@@ -1741,5 +1739,7 @@
   "mgTake": "Reprendre leurs originaux dans le nouveau document – il reste un seul document (Annuler les sépare à nouveau)",
   "mgKeep": "Les garder comme documents séparés (liés au nouveau)",
   "mgDoneTake": "« {0} » créé à partir des pages ; il contient les originaux",
-  "originalOf": "Original de « {0} » (inchangé)"
+  "originalOf": "Original de « {0} » (inchangé)",
+  "pbTake": "Garder l’original dans le nouveau document – il reste un seul document (sinon les deux restent)",
+  "pbSavedTake": "{0, plural, one {Nouveau document de # page} other {Nouveau document de # pages}} ; il contient l’original"
 }

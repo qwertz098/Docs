@@ -224,11 +224,13 @@ await dp.locator('.toast', { hasText: 'New document with 2 pages' }).waitFor()
 const arranged = await doc(dp.url().split('/').pop())
 assert.equal(arranged.files.find(f => f.role === 'main').derived?.how, 'merge')
 assert.ok(arranged.text.indexOf('delta') < arranged.text.indexOf('alpha') && !arranged.text.includes('bravo'), arranged.text)
-assert.equal(sha(await original(await doc(four.id))), sha(fourBytes), 'the original is unchanged')
-step('Pages: page 4 dragged to the front, page 2 and the blank page left out, saved as a new document; the original unchanged')
+// by default the new document takes the original, unchanged: one document remains
+assert.deepEqual(arranged.files.filter(f => f.role === 'original').map(f => f.sha256), [sha(fourBytes)], 'the original is unchanged, in the new document')
+assert.notEqual((await doc(four.id)).deleted_at, null)
+step('Pages: page 4 dragged to the front, page 2 and the blank page left out, saved as a new document holding the unchanged original')
 
 // --- phone: drag by touch on the handle -------------------------------------------------------------------------------
-await small.page.goto(`${DOCS}/documents/${four.id}`)
+await small.page.goto(`${DOCS}/documents/${arranged.id}`)
 await small.page.getByRole('button', { name: /Pages/ }).tap()
 const sb = small.page.locator('dialog.pages-dlg')
 await sb.locator('[data-testid=page-tile]').nth(1).waitFor()

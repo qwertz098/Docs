@@ -1725,10 +1725,8 @@
   "pbNone": "Ziehe Seiten in eine andere Reihenfolge, lass Seiten weg oder markiere, wo geteilt wird.",
   "pbDropBlank": "{0, plural, one {Leere Seite weglassen} other {# leere Seiten weglassen}}",
   "pbReset": "Zurücksetzen",
-  "pbTrash": "Das Original in den Papierkorb legen (Rückgängig holt es zurück)",
   "pbSave": "{0, plural, one {Als neues Dokument speichern (# Seite)} other {Als neues Dokument speichern (# Seiten)}}",
   "pbSaved": "{0, plural, one {Neues Dokument mit # Seite} other {Neues Dokument mit # Seiten}}; das Original bleibt als Quelle",
-  "pbSavedTrash": "{0, plural, one {Neues Dokument mit # Seite} other {Neues Dokument mit # Seiten}}; das Original liegt im Papierkorb",
   "pbUndone": "Zurückgenommen: das neue Dokument liegt im Papierkorb",
   "pbByPages": "Seiten einzeln anordnen",
   "pbWhole": "Ganze Dokumente",
@@ -1741,5 +1739,7 @@
   "mgTake": "Ihre Originale ins neue Dokument übernehmen – es bleibt ein Dokument (Rückgängig trennt sie wieder)",
   "mgKeep": "Als eigene Dokumente behalten (mit dem neuen verknüpft)",
   "mgDoneTake": "„{0}“ aus den Seiten gemacht; es enthält die Originale",
-  "originalOf": "Original von „{0}“ (unverändert)"
+  "originalOf": "Original von „{0}“ (unverändert)",
+  "pbTake": "Das Original ins neue Dokument übernehmen – es bleibt ein Dokument (sonst bleiben beide)",
+  "pbSavedTake": "{0, plural, one {Neues Dokument mit # Seite} other {Neues Dokument mit # Seiten}}; es enthält das Original"
 }

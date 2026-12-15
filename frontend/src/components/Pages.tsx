@@ -27,7 +27,7 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
     blank: (x.blank_pages ?? []).includes(i + 1) }))
   const [tiles, setTiles] = useState<Tile[]>(() => fresh(doc))
   const [cuts, setCuts] = useState<string[]>([])  // a cut after the tile with this key
-  const [trash, setTrash] = useState(false)
+  const [take, setTake] = useState(true)  // the new document takes the original: one document remains
   const [busy, run] = useBusy()
   const nav = useNavigate()
   const set = (x: DocDetail) => { setD(x); onChange(x); setTiles(l => l.map(y => ({ ...y, turn: turnOf(x, y.page) }))) }
@@ -50,11 +50,11 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
     setD(x); onChange(x); setTiles(fresh(x))
   })
   const save = () => run(async () => {
-    const out = await api.merge({ ids: [d.id], pages: kept.map(x => ({ id: d.id, page: x.page })), title: d.title, trash_sources: trash })
+    const out = await api.merge({ ids: [d.id], pages: kept.map(x => ({ id: d.id, page: x.page })), title: d.title, take_originals: take })
     changed('docs', 'counts')
     onClose()
     if (openNew) nav(`/documents/${out.id}`)
-    toast(t(out.trashed.length ? 'pbSavedTrash' : 'pbSaved', kept.length), async () => {
+    toast(t(out.absorbed?.length ? 'pbSavedTake' : 'pbSaved', kept.length), async () => {
       try { await api.merge({ undo: out.id }); changed('docs', 'counts'); toast(t('pbUndone')); if (openNew) nav(`/documents/${d.id}`) } catch (e) { toastError(e) }
     })
   })
@@ -95,7 +95,7 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
         </div>
         {(changed_ || cuts.length > 0) && (
           <div className="row pages-actions">
-            {!cuts.length && <label className="row small grow"><input type="checkbox" checked={trash} onChange={e => setTrash(e.target.checked)} /> {t('pbTrash')}</label>}
+            {!cuts.length && <label className="row small grow"><input type="checkbox" checked={take} onChange={e => setTake(e.target.checked)} data-testid="take-original" /> {t('pbTake')}</label>}
             {cuts.length > 0 && <span className="grow" />}
             {cuts.length > 0
               ? <button type="button" className="btn primary" disabled={busy || !parts.length} onClick={split}>✂ {t('pgSplit', parts.length)}</button>
