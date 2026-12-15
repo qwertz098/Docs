@@ -115,6 +115,26 @@ def test_options_are_well_formed():
         assert s["label"]["de"] and s["label"]["en"] and s["intro"]["de"] and s["intro"]["en"], s["id"]
 
 
+def test_guides_are_complete_in_both_languages():
+    """A "guide" (when, when not, cost, needs) has known parts only, each in German and English; every profile has one."""
+    for p in OPTIONS["profiles"]:
+        assert p.get("guide", {}).get("when") and p["guide"].get("not"), f"profile {p['id']}: say when to use it and when not"
+    for x in OPTIONS["profiles"] + OPTIONS["options"]:
+        name = x.get("id") or x["key"]
+        if "guide" not in x:
+            continue
+        assert x["guide"] and set(x["guide"]) <= {"when", "not", "cost", "needs"}, name
+        for part, text in x["guide"].items():
+            assert set(text) == {"de", "en"} and text["de"].strip() and text["en"].strip(), (name, part)
+
+
+def test_site_does_not_offer_start_bat():
+    """Owner, 2026-12-15: start.bat is no installation method on the website (the file itself stays)."""
+    texts = [p.read_text(encoding="utf-8") for p in sorted((ROOT / "site").rglob("*")) if p.is_file() and "dist" not in p.parts
+             and p.suffix in (".html", ".json", ".css")]
+    assert not any("start.bat" in text for text in texts)
+
+
 def _conditions(c):
     if not c:
         return

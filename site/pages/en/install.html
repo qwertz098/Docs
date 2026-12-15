@@ -1,22 +1,30 @@
-<!-- title: Install Docs | description: Install Docs with Docker Compose, as a desktop app, or on Windows without Docker. -->
+<!-- title: Install Docs | description: Install Docs with Docker Compose or as a desktop app. The configurator puts the .env together. -->
 <div class="in">
   <section class="hero">
     <h1>Install</h1>
-    <p class="lead">Three ways: Docker Compose on a computer, server or NAS; the desktop app; or on Windows without Docker with
-      <code>start.bat</code>. The <a href="{{root}}en/configurator.html">configurator</a> puts every setting together for you,
-      explained and ready to download – also as a <a href="{{root}}configurator.html" download>single file</a> that runs in the browser without network.</p>
+    <p class="lead">Two ways: Docker Compose on a computer, server or NAS, or the desktop app for a single PC.</p>
   </section>
 
   <section class="block">
     <h2>Docker Compose</h2>
-    <p>One <code>compose.yaml</code> for every setup; the <code>.env</code> chooses the services (<code>COMPOSE_PROFILES</code>)
-      and how Docs is reached. For one person, this machine only:</p>
+    <p>There is one <code>compose.yaml</code> for every setup. The <code>.env</code> says which services run
+      (<code>COMPOSE_PROFILES</code>) and how Docs is reached.</p>
+    <h3>1. Put the .env together</h3>
+    <p>The configurator explains every service and setting. For the services and the settings that are a real choice it
+      also says when to use them, when not, and what they cost. It writes the <code>.env</code> and the commands to start
+      from that, runs in the browser only and sends nothing.</p>
+    <div class="actions">
+      <a class="button primary" href="{{root}}en/configurator.html">Open the configurator</a>
+      <a class="button" href="{{root}}configurator.html" download>Download as a single file (works offline)</a>
+    </div>
+    <h3>2. Start</h3>
+    <p>Without the configurator, for one person and this machine only:</p>
     <pre>git clone {{repo}}.git &amp;&amp; cd Docs
 cp examples/single.env .env
 mkdir -p consume backups &amp;&amp; sudo chown -R 10001 consume backups
 docker compose up -d          # builds the image the first time</pre>
-    <p>Then open <code>http://127.0.0.1:8090</code> – SQLite, no sign-in. The container runs as user 10001; the scanner and
-      backup folders must be writable for it.</p>
+    <p>Then open <code>http://127.0.0.1:8090</code>. This is the setup with SQLite and no sign-in. The container runs as
+      user 10001, and the scanner and backup folders must be writable for it.</p>
     <p>Ready-made setups are in <code>examples/</code> (shortcuts in the configurator):</p>
     <div class="table-wrap"><table>
       <thead><tr><th>Setup</th><th>Sign-in</th><th>Open to the internet</th><th>Profiles</th></tr></thead>
@@ -28,35 +36,28 @@ docker compose up -d          # builds the image the first time</pre>
         <tr><td>Team with internet, NPM (<code>exposed-npm.env</code>)</td><td>Authelia with a second factor behind Nginx Proxy Manager</td><td>443 app and portal</td><td><code>postgres, ocr-ai, sandbox, clamav, npm, authelia</code></td></tr>
       </tbody>
     </table></div>
-    <p>Instead of building locally, use the ready images: <code>REGISTRY=ghcr.io/qwertz098</code> and <code>TAG={{version}}</code>
-      in the <code>.env</code>. The profile <code>agent</code> can be added to any setup (an agent with your own subscription,
-      in its own container).</p>
+    <p>To skip the local build, use the ready images: <code>REGISTRY=ghcr.io/qwertz098</code> and <code>TAG={{version}}</code>
+      in the <code>.env</code>. The profile <code>agent</code> (an agent with your own subscription, in its own container)
+      can be added to any setup.</p>
   </section>
 
   <section class="block">
     <h2>Desktop app</h2>
-    <p>For Windows, Linux and macOS (<a href="{{repo}}/releases" rel="noopener">releases</a>). Two modes, chosen at the first start:</p>
+    <p>For Windows, Linux and macOS (<a href="{{repo}}/releases" rel="noopener">releases</a>). At the first start you choose one of two modes:</p>
     <ul class="plain">
       <li><strong>Connect to a Docs server:</strong> confirm the app in Docs under Settings › General › Desktop app. It gets a
-        revocable device token and uploads into your own space – watched folder, “Send to › Docs”, scanner.</li>
+        revocable device token and uploads into your own space (watched folder, “Send to › Docs”, scanner).</li>
       <li><strong>Only this computer:</strong> the app starts its own Docs on 127.0.0.1, data in your user folder, no Docker.
-        Moving to a server later: backup set and restore.</li>
+        This is also the way for Windows without Docker. Moving to a server later is a backup set and a restore.</li>
     </ul>
     <p class="muted">The installers are not signed yet: Windows SmartScreen asks once (“More info › Run anyway”); on macOS open the
       app the first time with right-click › Open. Linux: .deb and .rpm for Ubuntu 26.04 or newer (glibc 2.43, WebKitGTK 2.52).</p>
   </section>
 
   <section class="block">
-    <h2>Windows without Docker</h2>
-    <p>In the cloned repository double-click <code>start.bat</code>: it fetches the newest version, creates
-      <code>backend\.venv</code>, builds the web app and starts Docs at <code>http://127.0.0.1:8090/</code> with its data in
-      <code>data\</code>; settings in an optional <code>start.env</code>.</p>
-  </section>
-
-  <section class="block">
     <h2>More</h2>
     <p>Every setting: <a href="{{repo}}/blob/main/.env.example" rel="noopener">.env.example</a> and the
       <a href="{{repo}}#configuration" rel="noopener">configuration table in the README</a>. Updating: <code>git pull</code>
-      (or raise <code>TAG</code>), then <code>docker compose up -d</code>; Docs makes a backup set before every database update.</p>
+      (or raise <code>TAG</code>), then <code>docker compose up -d</code>. Docs makes a backup set before every database update.</p>
   </section>
 </div>
