@@ -475,12 +475,35 @@ class _Langs:
 LOCKED_NOTE = "The PDF is protected by a password; a person can enter it once to make a readable copy (the original stays as it is)."
 
 
+def _pdfium_text(data: bytes) -> list[str]:
+    """The text layer of every page as PDFium reads it: for a PDF pypdf cannot open (a damaged cross-reference table, no
+    startxref) but PDFium repairs; pdf.js test issue19800.pdf was stored without its text (PDF corpus run 2026-12-15)."""
+    import pypdfium2 as pdfium
+    with _PDFIUM:
+        doc = pdfium.PdfDocument(data)
+        try:
+            out = []
+            for i in range(len(doc)):
+                page = doc[i]
+                textpage = page.get_textpage()
+                out.append(textpage.get_text_range().replace("\r\n", "\n").replace("\r", "\n"))
+                textpage.close()
+                page.close()
+            return out
+        finally:
+            doc.close()
+
+
 def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> dict:
     from pypdf import PdfReader
-    reader = PdfReader(io.BytesIO(data))
-    if reader.is_encrypted and not reader.decrypt(""):  # an owner password alone (print or copy limits) opens with ""
-        return {"text": "", "source": "none", "pages": None, "notes": [LOCKED_NOTE], "locked": True}
-    pages = [(p.extract_text() or "").replace("\x00", "").strip() for p in reader.pages]
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted and not reader.decrypt(""):  # an owner password alone (print or copy limits) opens with ""
+            return {"text": "", "source": "none", "pages": None, "notes": [LOCKED_NOTE], "locked": True}
+        raw = [p.extract_text() or "" for p in reader.pages]
+    except Exception:  # noqa: BLE001  whatever pypdf runs into; PDFium errors (it cannot open the file either) end in read()
+        raw = _pdfium_text(data)
+    pages = [t.replace("\x00", "").strip() for t in raw]
     empty = [i for i, t in enumerate(pages) if len(t) < MIN_CHARS_PER_PAGE]
     notes, source = [], "textlayer"
     turn = _Turn(rotation)

@@ -13,8 +13,11 @@ loaded, so each costs some milliseconds. On Windows (no such limits) and with DO
 process.
 """
 import base64
+import hashlib
 import json
 import os
+import re
+import time
 
 import httpx
 
@@ -75,7 +78,53 @@ def _local(op: str, data: bytes, filename: str, content_type: str | None, secret
     raise SandboxUnavailable(out.get("error") or "unknown error")
 
 
-def _call(op: str, data: bytes, filename: str, content_type: str | None, secret: str | None = None, **params) -> dict:
+# Files whose pages took a reader to its limit (time, CPU time, memory, a crash): further steps that render or read the
+# pages of the same bytes are refused at once with the same reason, instead of each running into the limit again. A PDF
+# of under 1 KB with a tiling pattern of tiny steps (pdf.js test tiling-pattern-tiny-steps.pdf) kept PDFium busy until the
+# CPU limit in every step: preview, reading, QR codes on upload (about 6 minutes), then each page view and page step
+# again (PDF corpus run 2026-12-15, docs/plans/pdf-korpus-test.md). Kept for a day per process, at most _COSTLY_MAX files.
+PAGE_OPS = {"read", "thumbnail", "page", "page_png", "codes", "payment_qr", "prints"}
+_LIMIT = re.compile(r"time limit|memory limit|stopped by signal|ended without result")
+_COSTLY_TTL_S = 24 * 3600
+_COSTLY_MAX = 1000
+_costly: dict[str, tuple[float, str]] = {}
+
+
+def _costly_reason(data: bytes) -> str | None:
+    key = hashlib.sha256(data).hexdigest()
+    hit = _costly.get(key)
+    if hit is None:
+        return None
+    if time.monotonic() - hit[0] > _COSTLY_TTL_S:
+        _costly.pop(key, None)
+        return None
+    return hit[1]
+
+
+def _remember_costly(data: bytes, reason: str) -> None:
+    if len(_costly) >= _COSTLY_MAX:
+        for k in sorted(_costly, key=lambda k: _costly[k][0])[: _COSTLY_MAX // 10]:
+            _costly.pop(k, None)
+    _costly[hashlib.sha256(data).hexdigest()] = (time.monotonic(), reason)
+
+
+def _call(op: str, data: bytes, filename: str, content_type: str | None, secret: str | None = None, *, pages: bool = True,
+          **params) -> dict:
+    """`pages`: the step renders or reads the pages (PAGE_OPS); False for a page count alone."""
+    guard = op in PAGE_OPS and pages
+    if guard:
+        known = _costly_reason(data)
+        if known is not None:
+            raise SandboxUnavailable(f"{known}; not tried again")
+    try:
+        return _call_once(op, data, filename, content_type, secret, **params)
+    except SandboxUnavailable as exc:
+        if guard and _LIMIT.search(str(exc)):
+            _remember_costly(data, str(exc).split("; not tried again")[0])
+        raise
+
+
+def _call_once(op: str, data: bytes, filename: str, content_type: str | None, secret: str | None = None, **params) -> dict:
     if not enabled():
         return _local(op, data, filename, content_type, secret, **params)
     headers = {"Content-Type": "application/octet-stream"}
@@ -253,7 +302,8 @@ def codes(data: bytes, content_type: str, max_pages: int = 1, scale: float = 4.0
         except Exception as exc:  # noqa: BLE001  a broken file: no codes
             raise ValueError(str(exc)[:200]) from exc
     try:
-        return _call("codes", data, "", content_type, n=max(1, max_pages), opt=json.dumps({"max": max_pages, "scale": scale}))["codes"]
+        return _call("codes", data, "", content_type, pages=max_pages > 0, n=max(1, max_pages),
+                     opt=json.dumps({"max": max_pages, "scale": scale}))["codes"]
     except SandboxUnavailable as exc:
         if "ImportError" in str(exc) or "ModuleNotFoundError" in str(exc):
             raise ImportError(str(exc)) from exc
