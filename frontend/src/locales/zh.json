@@ -1745,5 +1745,19 @@
   "dlAsShown": "按显示下载",
   "dlAsShownHint": "页面按屏幕上的方向旋转，由 Docs 生成的 PDF；原件保持不变",
   "dlOriginal": "原件",
-  "dlOriginalHint": "原始文件，逐位一致，与收到时相同"
+  "dlOriginalHint": "原始文件，逐位一致，与收到时相同",
+  "exfTitle": "导出文件夹",
+  "exfHint": "由 Docs 自动保持最新的文件夹：按你的模式命名的原件、可在任何浏览器中离线搜索的 index.html、index.csv 和 docs.json。它不是备份（没有回收站、旧版本或恢复）；你自己放入的文件不会被改动。",
+  "exfFolder": "文件夹",
+  "exfPattern": "文件名",
+  "exfPlaces": "占位符：{0}；“/”表示文件夹",
+  "exfExample": "最新文档",
+  "exfCopies": "Docs 在 archive/ 中生成的副本",
+  "exfCopiesNone": "无：仅原件",
+  "exfCopiesTurned": "有旋转页面的文档，按显示方向",
+  "exfCopiesAll": "每个文档的可搜索 PDF：按显示方向旋转，扫描件带不可见文字层（扫描件多时需要一些时间）",
+  "exfRun": "立即导出",
+  "exfDone": "导出文件夹已是最新",
+  "exfCounts": "上次运行：写入 {0}，删除 {1}，未变 {2}",
+  "exfPending": "还有 {0} 个可搜索副本待生成（后续运行）"
 }

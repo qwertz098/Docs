@@ -1745,5 +1745,19 @@
   "dlAsShown": "Descargar como se muestra",
   "dlAsShownHint": "Las páginas giradas como en pantalla, en un PDF hecho por Docs; el original queda igual",
   "dlOriginal": "Original",
-  "dlOriginalHint": "El archivo original, bit a bit, tal como llegó"
+  "dlOriginalHint": "El archivo original, bit a bit, tal como llegó",
+  "exfTitle": "Carpeta de exportación",
+  "exfHint": "Una carpeta que Docs mantiene al día por sí mismo: los originales nombrados según tu patrón, un index.html para buscarlos sin conexión en cualquier navegador, index.csv y docs.json. No es una copia de seguridad (sin papelera, sin versiones anteriores, sin restauración); los archivos que pongas tú allí no se tocan.",
+  "exfFolder": "Carpeta",
+  "exfPattern": "Nombres de archivo",
+  "exfPlaces": "Marcadores: {0}; «/» crea carpetas",
+  "exfExample": "Documento más reciente",
+  "exfCopies": "Copias hechas por Docs en archive/",
+  "exfCopiesNone": "Ninguna: solo los originales",
+  "exfCopiesTurned": "Documentos con páginas giradas, como se muestran",
+  "exfCopiesAll": "PDF con búsqueda de cada documento: girado como se muestra, escaneos con capa de texto invisible (tarda con muchos escaneos)",
+  "exfRun": "Exportar ahora",
+  "exfDone": "Carpeta de exportación al día",
+  "exfCounts": "Última ejecución: {0} escritos, {1} eliminados, {2} sin cambios",
+  "exfPending": "Faltan {0} copias con búsqueda (próximas ejecuciones)"
 }

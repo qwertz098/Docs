@@ -110,6 +110,8 @@ function pagesDoc(like: Doc, title: string, text: string, how: string, from: Doc
   return nd
 }
 // OpenTodo: a connection to an invented server; two invented tasks linked to the first documents (after `docs`)
+const exportFolder: Doc = { enabled: true, pattern: '{space}/{year}/{date}_{title}', copies: 'turned', folder: '/export', places: ['space', 'year', 'month', 'date', 'title', 'correspondent', 'type', 'asn', 'id'],
+  last_run: null, last_ok: null, last_error: null, counts: null, pending: 0 }
 let todoConn: Doc = { connected: true, base_url: 'https://todo.example.com', base_url_fixed: false, account: 'Kristian', server_version: '1.20.0', encrypted: false, default_project_id: 'p-home',
   default_project_name: 'Haushalt', docs_url: 'https://docs.example.com', docs_url_fixed: false, hook: 'auto', hook_url: 'https://docs.example.com/api/v1/opentodo/hook/demo',
   hook_note: null, hook_seen_at: '2026-12-13T18:02:00+00:00', done_tag: true, checked_at: '2026-12-14T08:00:00+00:00', last_error: null }
@@ -1154,6 +1156,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/backups/plan') return json({ enabled: true, rhythm: 'daily', weekday: 0, day: 1, time: '02:30', mode: 'differential', full_every: 'weekly', keep_full: 4,
     target: 'rclone', webdav_url: '', webdav_user: '', has_webdav_password: false, rclone_remote: 'onedrive-crypt:Docs-Backup', keep_local: true, rclone_available: true,
     local_dir: '/backups', last_run: '2026-12-11T02:30:04', last_ok: '2026-12-11T02:30:04', last_error: null, last_set: '2026-12-11_023000_diff', next_run: '2026-12-12T02:30', retention_paused: false })
+  if (path === '/export-folder') {  // the live export folder (export_mirror.py)
+    if (method === 'PUT') Object.assign(exportFolder, { enabled: !!b.enabled, pattern: b.pattern, copies: b.copies })
+    return json({ ...exportFolder, example: `originals/${exportFolder.pattern.replace('{space}', 'Private').replace('{year}', '2026').replace('{date}', '2026-12-01').replace('{title}', 'Stadtwerke Stromrechnung').replace(/\{\w+\}/g, '-')}.pdf` })
+  }
+  if (path === '/export-folder/run') { exportFolder.last_run = exportFolder.last_ok = now(); exportFolder.counts = { written: 2, removed: 0, kept: docs.length, failed: 0, pending: 0 }; return json({ ...exportFolder, example: '' }) }
   if (path === '/backups/plan/test') return json({ ok: true, message: 'onedrive-crypt:Docs-Backup: reachable, 3 entries' })
   if (path === '/integrity') return json({ before_backup: true, own_rhythm: true, rhythm: 'weekly', weekday: 6, day: 1, time: '03:30', check_backups: true,
     last_run: '2026-12-11T02:29:51', last_ok: '2026-12-11T02:29:51', next_run: '2026-12-13T03:30', files: docs.length + 3, bytes: 3_950_000, seconds: 1.4, problems: [] })

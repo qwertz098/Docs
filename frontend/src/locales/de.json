@@ -1745,5 +1745,19 @@
   "dlAsShown": "Herunterladen wie angezeigt",
   "dlAsShownHint": "Die Seiten so gedreht wie auf dem Bildschirm, als PDF von Docs; das Original bleibt, wie es ist",
   "dlOriginal": "Original",
-  "dlOriginalHint": "Die Originaldatei, bitgleich, wie sie hereinkam"
+  "dlOriginalHint": "Die Originaldatei, bitgleich, wie sie hereinkam",
+  "exfTitle": "Export-Ordner",
+  "exfHint": "Ein Ordner, den Docs selbst aktuell hält: die Originale nach deinem Muster benannt, eine index.html zum Suchen ohne Docs in jedem Browser, index.csv und docs.json. Kein Backup (kein Papierkorb, keine alten Versionen, keine Wiederherstellung); Dateien, die du selbst dort ablegst, bleiben unberührt.",
+  "exfFolder": "Ordner",
+  "exfPattern": "Dateinamen",
+  "exfPlaces": "Platzhalter: {0}; \"/\" macht Ordner",
+  "exfExample": "Neuestes Dokument",
+  "exfCopies": "Kopien von Docs in archive/",
+  "exfCopiesNone": "Keine: nur die Originale",
+  "exfCopiesTurned": "Dokumente mit gedrehten Seiten wie angezeigt",
+  "exfCopiesAll": "Durchsuchbares PDF jedes Dokuments: gedreht wie angezeigt, Scans mit unsichtbarer Textebene (dauert bei vielen Scans eine Weile)",
+  "exfRun": "Jetzt exportieren",
+  "exfDone": "Export-Ordner ist aktuell",
+  "exfCounts": "Letzter Lauf: {0} geschrieben, {1} entfernt, {2} unverändert",
+  "exfPending": "{0} durchsuchbare Kopien stehen noch aus (nächste Läufe)"
 }

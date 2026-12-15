@@ -1745,5 +1745,19 @@
   "dlAsShown": "Download as shown",
   "dlAsShownHint": "The pages turned as on screen, as a PDF made by Docs; the original stays as it is",
   "dlOriginal": "Original",
-  "dlOriginalHint": "The original file, bit for bit, as it came in"
+  "dlOriginalHint": "The original file, bit for bit, as it came in",
+  "exfTitle": "Export folder",
+  "exfHint": "A folder Docs keeps up to date by itself: the originals named by your pattern, an index.html to search them offline in any browser, index.csv and docs.json. It is no backup (no trash, no past versions, no restore); files you put there yourself are left alone.",
+  "exfFolder": "Folder",
+  "exfPattern": "File names",
+  "exfPlaces": "Placeholders: {0}; \"/\" makes folders",
+  "exfExample": "Newest document",
+  "exfCopies": "Copies made by Docs in archive/",
+  "exfCopiesNone": "None: the originals only",
+  "exfCopiesTurned": "Documents with turned pages as shown",
+  "exfCopiesAll": "Searchable PDF of every document: turned as shown, scans with an invisible text layer (takes a while for many scans)",
+  "exfRun": "Export now",
+  "exfDone": "Export folder up to date",
+  "exfCounts": "Last run: {0} written, {1} removed, {2} unchanged",
+  "exfPending": "{0} searchable copies still to make (next runs)"
 }

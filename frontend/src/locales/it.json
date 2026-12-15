@@ -1745,5 +1745,19 @@
   "dlAsShown": "Scarica come mostrato",
   "dlAsShownHint": "Le pagine ruotate come sullo schermo, in un PDF creato da Docs; l’originale resta com’è",
   "dlOriginal": "Originale",
-  "dlOriginalHint": "Il file originale, bit per bit, come è arrivato"
+  "dlOriginalHint": "Il file originale, bit per bit, come è arrivato",
+  "exfTitle": "Cartella di esportazione",
+  "exfHint": "Una cartella che Docs tiene aggiornata da sé: gli originali nominati secondo il tuo schema, un index.html per cercarli offline in qualsiasi browser, index.csv e docs.json. Non è un backup (niente cestino, versioni precedenti né ripristino); i file che vi metti tu restano intatti.",
+  "exfFolder": "Cartella",
+  "exfPattern": "Nomi dei file",
+  "exfPlaces": "Segnaposto: {0}; «/» crea cartelle",
+  "exfExample": "Documento più recente",
+  "exfCopies": "Copie fatte da Docs in archive/",
+  "exfCopiesNone": "Nessuna: solo gli originali",
+  "exfCopiesTurned": "Documenti con pagine ruotate, come mostrati",
+  "exfCopiesAll": "PDF ricercabile di ogni documento: ruotato come mostrato, scansioni con livello di testo invisibile (richiede tempo con molte scansioni)",
+  "exfRun": "Esporta ora",
+  "exfDone": "Cartella di esportazione aggiornata",
+  "exfCounts": "Ultima esecuzione: {0} scritti, {1} rimossi, {2} invariati",
+  "exfPending": "Mancano {0} copie ricercabili (prossime esecuzioni)"
 }

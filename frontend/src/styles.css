@@ -661,3 +661,5 @@ dialog.pages-dlg { max-width: min(980px, calc(100vw - 16px)); max-height: calc(1
 /* merge: what becomes of the sources – long labels wrap beside their radio button */
 .merge-keep label { flex-wrap: nowrap; align-items: flex-start; }
 .merge-keep input { margin-top: 2px; flex: none; }
+.radio-row { flex-wrap: nowrap; align-items: flex-start; }
+.radio-row input { margin-top: 2px; flex: none; }

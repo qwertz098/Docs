@@ -46,6 +46,7 @@ services:
       DOCS_OPENTODO_DATA_DIR: /opentodo
       DOCS_BACKUP_OPENTODO: ${DOCS_BACKUP_OPENTODO:-}
       DOCS_BACKUP_DIR: /backups
+      DOCS_EXPORT_DIR: /export
       # Who may hand over client addresses and, with DOCS_AUTH_PROXY, the signed-in person: by default exactly the
       # two proxies of this stack (Caddy .2 and NPM .3 have fixed addresses in the network "proxy"). Set
       # DOCS_TRUSTED_PROXIES only for a proxy outside this stack (add these two if you use them as well).
@@ -64,11 +65,13 @@ services:
     volumes:
       - docs-data:/data
       # The container runs as uid 10001: the host folders below must be writable for it (README, "Folders"):
-      #   sudo chown -R 10001 ./consume ./backups
+      #   sudo chown -R 10001 ./consume ./backups ./export
       # A scanner share or other folder to take files from (Sources › Folder, path /consume):
       - ${DOCS_CONSUME_DIR:-./consume}:/consume
       # Backups: their own folder, best on another disk or a NAS share (Administration › Backup).
       - ${DOCS_BACKUP_PATH:-./backups}:/backups
+      # The export folder Docs keeps up to date (Administration › Backup › Export folder): originals, index.html, copies.
+      - ${DOCS_EXPORT_PATH:-./export}:/export
       # Import (Administration › Import), read-only: a Paperless-ngx export (document_exporter) and Papra's app-data folder.
       - ${PAPERLESS_IMPORT_DIR:-./import/paperless}:/import/paperless:ro
       - ${PAPRA_IMPORT_DIR:-./import/papra}:/import/papra:ro

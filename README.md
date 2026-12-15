@@ -315,11 +315,11 @@ Without Docker (also on Windows): the [desktop app](#desktop-app) in the mode "o
 ### Folders
 
 The container runs as uid 10001. Host folders it writes into – the scanner folder (`DOCS_CONSUME_DIR`, default
-`./consume`) and the backup folder (`DOCS_BACKUP_PATH`, default `./backups`) – must be writable for that user, or
+`./consume`), the backup folder (`DOCS_BACKUP_PATH`, default `./backups`) and the export folder (`DOCS_EXPORT_PATH`, default `./export`) – must be writable for that user, or
 backups and "move after taking" in a folder source fail. Once, before the first start:
 
 ```sh
-mkdir -p consume backups && sudo chown -R 10001 consume backups
+mkdir -p consume backups export && sudo chown -R 10001 consume backups export
 ```
 
 With **personal drop folders** switched on (Settings › Sources) Docs creates `consume/personal/<login>/` for every
@@ -1574,10 +1574,11 @@ value is set by `compose.yaml` or the image and normally not changed.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DOCS_BACKUP_PATH` | `./backups` | host folder for backup sets (writable for uid 10001) |
+| `DOCS_EXPORT_PATH` | `./export` | host folder of the export folder (Administration › Backup; writable for uid 10001) |
 | `PAPERLESS_IMPORT_DIR` / `PAPRA_IMPORT_DIR` | `./import/paperless` / `./import/papra` | folders to import from (read-only) |
 | `DOCS_EXPORT_MAX` | `5000` | documents per ZIP export |
 | `DOCS_SKIP_PRE_MIGRATION_BACKUP` | – | `1`: update the database without the backup set Docs makes before the schema steps (only with a backup of your own) |
-| `DOCS_BACKUP_DIR` / `DOCS_IMPORT_DIR` / `RCLONE_CONFIG` | Compose: `/backups` / `/import` / `/data/rclone.conf` | the same folders inside the container; rclone's configuration |
+| `DOCS_BACKUP_DIR` / `DOCS_EXPORT_DIR` / `DOCS_IMPORT_DIR` / `RCLONE_CONFIG` | Compose: `/backups` / `/export` / `/import` / `/data/rclone.conf` | the same folders inside the container; rclone's configuration |
 
 **Container limits**
 

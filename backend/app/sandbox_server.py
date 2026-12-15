@@ -19,6 +19,8 @@ Steps (POST /v1/<op>?filename=…&content_type=…, file raw in the body):
              size limit of one attachment)
 - codes:     QR codes on the first pages (separator sheets, ASN labels) and the page count
 - assemble:  new PDFs of copied pages (split, merge; pages.py): a ZIP of the sources in the body, the plan in `opt`
+- archive:   the searchable archive copy of a document (archivepdf.py): pages turned as shown (`rot`), an invisible text
+             layer on pages without text (`opt`: the languages, "deu+eng"); the PDF as base64
 - prints:    the text layer of each page and picture fingerprints of pages without one (incomplete scans, for documents
              read before these existed; no text recognition)
 Pages turned for display come as `rot` ("1:90,3:180").
@@ -38,7 +40,7 @@ from typing import Any, Callable
 from fastapi import FastAPI, Header, HTTPException, Request
 
 OPS = ("check", "read", "thumbnail", "page", "page_png", "bankfile", "payment_qr", "einvoice", "msg_parts", "unlock", "codes", "assemble",
-       "prints")  # every op `work` knows (test_review6b compares them)
+       "prints", "archive")  # every op `work` knows (test_review6b compares them)
 START_METHOD = "forkserver"  # a clean process per file; the tests switch to "fork"
 # Loaded once by the fork server, so a child costs milliseconds: the main module (else every child imports it again), the
 # readers and the libraries they render and parse with
@@ -100,6 +102,10 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
         from . import pages as pg
         sources, outputs = pg.unpack(data, opt)
         return {"pdfs": [base64.b64encode(x).decode() for x in pg.assemble(sources, outputs)]}
+    if op == "archive":
+        from . import archivepdf
+        out = archivepdf.archive_pdf(data, content_type, turns, [x for x in opt.split("+") if x])
+        return {**out, "pdf": base64.b64encode(out["pdf"]).decode()}
     if op == "prints":
         from . import reading
         return reading.page_prints(data, content_type)

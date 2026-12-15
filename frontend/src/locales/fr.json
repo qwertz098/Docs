@@ -1745,5 +1745,19 @@
   "dlAsShown": "Télécharger tel qu’affiché",
   "dlAsShownHint": "Les pages tournées comme à l’écran, en PDF créé par Docs ; l’original reste tel quel",
   "dlOriginal": "Original",
-  "dlOriginalHint": "Le fichier original, à l’identique, tel qu’il est arrivé"
+  "dlOriginalHint": "Le fichier original, à l’identique, tel qu’il est arrivé",
+  "exfTitle": "Dossier d’export",
+  "exfHint": "Un dossier que Docs tient à jour lui-même : les originaux nommés selon votre modèle, un index.html pour les chercher hors ligne dans tout navigateur, index.csv et docs.json. Ce n’est pas une sauvegarde (ni corbeille, ni anciennes versions, ni restauration) ; vos propres fichiers y restent intacts.",
+  "exfFolder": "Dossier",
+  "exfPattern": "Noms de fichiers",
+  "exfPlaces": "Variables : {0} ; « / » crée des dossiers",
+  "exfExample": "Document le plus récent",
+  "exfCopies": "Copies faites par Docs dans archive/",
+  "exfCopiesNone": "Aucune : les originaux seulement",
+  "exfCopiesTurned": "Documents aux pages tournées, tels qu’affichés",
+  "exfCopiesAll": "PDF consultable de chaque document : tourné comme affiché, scans avec couche de texte invisible (long pour beaucoup de scans)",
+  "exfRun": "Exporter maintenant",
+  "exfDone": "Dossier d’export à jour",
+  "exfCounts": "Dernière exécution : {0} écrits, {1} supprimés, {2} inchangés",
+  "exfPending": "{0} copies consultables restent à faire (prochaines exécutions)"
 }

@@ -58,6 +58,12 @@ def answer_child(req: dict) -> dict:
             return {"text": recognize_image(req["image"], req.get("langs"))}
         except OcrError as exc:
             return {"error": str(exc)}
+    if req.get("op") == "text_layer":  # the archive copy (archivepdf.py): Tesseract's invisible text as a PDF page
+        from .archivepdf import ArchiveError, tesseract_text_layer
+        try:
+            return {"pdf": tesseract_text_layer(req["image"], req.get("langs") or languages(), int(req.get("dpi") or 200))}
+        except ArchiveError as exc:
+            return {"error": str(exc)}
     if req.get("op") == "osd":
         return {"found": orientation(req["image"])}
     return {"error": "unknown request"}

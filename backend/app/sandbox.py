@@ -70,7 +70,7 @@ def _local(op: str, data: bytes, filename: str, content_type: str | None, secret
            opt: str = "", rot: str = "") -> dict:
     """`op` in a reader child process with limits (no sandbox); errors as from the sandbox (SandboxUnavailable)."""
     from . import reading, sandbox_server
-    ocr = op == "read"  # only reading recognises text: asked back from here, with the engine chosen here
+    ocr = op in ("read", "archive")  # only reading and the archive copy recognise text: asked back from here, with the engine chosen here
     out = sandbox_server.run_isolated(op, data, filename or "", content_type or "", int(n), int(w), str(opt), str(rot), secret or "",
                                       ask=reading.answer_child if ocr else None, engine=reading.engine() if ocr else None)
     if out.get("ok"):
@@ -83,7 +83,7 @@ def _local(op: str, data: bytes, filename: str, content_type: str | None, secret
 # of under 1 KB with a tiling pattern of tiny steps (pdf.js test tiling-pattern-tiny-steps.pdf) kept PDFium busy until the
 # CPU limit in every step: preview, reading, QR codes on upload (about 6 minutes), then each page view and page step
 # again (PDF corpus run 2026-12-15, docs/plans/pdf-korpus-test.md). Kept for a day per process, at most _COSTLY_MAX files.
-PAGE_OPS = {"read", "thumbnail", "page", "page_png", "codes", "payment_qr", "prints"}
+PAGE_OPS = {"read", "thumbnail", "page", "page_png", "codes", "payment_qr", "prints", "archive"}
 _LIMIT = re.compile(r"time limit|memory limit|stopped by signal|ended without result")
 _COSTLY_TTL_S = 24 * 3600
 _COSTLY_MAX = 1000
@@ -342,6 +342,24 @@ def page_prints(data: bytes, content_type: str) -> dict:
         return _call("prints", data, "", content_type)
     except SandboxUnavailable as exc:
         raise ValueError(f"{_tag()}: {exc}") from exc
+
+
+def archive_pdf(data: bytes, content_type: str, rotation: dict | None, langs: list[str]) -> bytes:
+    """The searchable archive copy (archivepdf.py) in a reader child process or the sandbox. ValueError: not made."""
+    import shutil
+    if not shutil.which("tesseract") and not enabled():
+        raise ValueError("Tesseract is not installed: no text layer can be made.")
+    if direct():
+        from . import archivepdf
+        try:
+            return archivepdf.archive_pdf(data, content_type, {str(k): int(v) for k, v in (rotation or {}).items()}, langs)["pdf"]
+        except Exception as exc:  # noqa: BLE001  a broken file: no archive copy
+            raise ValueError(str(exc)[:200]) from exc
+    try:
+        out = _call("archive", data, "", content_type, opt="+".join(langs), rot=_rot(rotation))
+    except SandboxUnavailable as exc:
+        raise ValueError(could_not("make the archive copy of", "made", exc)) from exc
+    return base64.b64decode(out["pdf"])
 
 
 def health() -> tuple[bool, str]:
