@@ -696,6 +696,12 @@ search) were worked through before the release; in short:
   when not?* with when to use it, when not, what it costs (memory, containers, upkeep) and what it needs (`guide` in
   `site/options.json`, facts from README, `.env.example` and `compose.yaml`). Texts of the site and the configurator
   reworded plainer, same content.
+- **Configurator, folders and follow-up fields** (owner, 2026-12-15: „ja, Konfigurator-Erklärung ergänzen“): the
+  Paperless import folder is the folder `document_exporter` writes (with `manifest.json`), neither *data* nor *media*,
+  with the command to make it; the Papra import folder is the app-data folder itself (`db/db.sqlite`, `documents/`),
+  or the API when Papra encrypts its files. Telegram and WhatsApp say that the chat id or phone number is set per
+  person in Docs (Settings › Reminders) and how to get it. A field that shows further fields once filled says which
+  (mail server: port, STARTTLS, user, password, sender).
 
 ### Development
 
