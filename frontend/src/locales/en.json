@@ -1340,7 +1340,7 @@
   "incLink": "Link (reply)",
   "mgMerge": "Merge",
   "mgTitle": "Merge into a new document",
-  "mgHint": "The pages are copied in this order into a new document; the originals stay as they are, linked as its sources.",
+  "mgHint": "The pages are copied in this order into a new document; the original files are never changed.",
   "mgDo": "Merge {0}",
   "mgDone": "„{0}“ made from the pages",
   "lnSplitFrom": "Pages of",
@@ -1509,7 +1509,7 @@
   "mgCarry": "The new document takes",
   "mgConflicts": "The documents differ here – which value does the new document take?",
   "mgNone": "None",
-  "mgTrash": "Move the originals to the trash (Undo brings them back)",
+  "mgTrash": "Move them to the trash (Undo brings them back)",
   "mgDoneTrash": "„{0}“ made from the pages; the originals are in the trash",
   "mgUndone": "Merge taken back: the originals are back, the merged document is in the trash",
   "eiInvoice": "E-invoice",
@@ -1736,5 +1736,10 @@
   "blankSourceHint": "Blank pages of a scan (no text, hardly anything printed), such as the backs in double-sided scanning, do not go into the document. Docs makes it of copies of the other pages; the scan stays unchanged as its source.",
   "asnSheetTitle": "ASN sheets",
   "asnSheetHint": "An A4 sheet per number, the code on both sides: put it in front of the document instead of a label and keep it with the paper. With “Split at separator sheets” on the source, the document after it gets this number and the sheet is left out of the scan, printed on one side also its blank back.",
-  "asnSheetPrint": "Print ASN sheets"
+  "asnSheetPrint": "Print ASN sheets",
+  "mgSources": "The documents you merge",
+  "mgTake": "Take their originals into the new document – one document remains (Undo separates them again)",
+  "mgKeep": "Keep them as documents of their own (linked to the new one)",
+  "mgDoneTake": "„{0}“ made from the pages; it holds the originals",
+  "originalOf": "Original of „{0}“ (unchanged)"
 }

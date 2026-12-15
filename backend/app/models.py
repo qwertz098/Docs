@@ -97,6 +97,10 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Merged with its originals taken along (pages.py, owner 2026-12-15: „ein Dokument kann mehrere Originale haben“):
+    # the document whose originals this one's files now are. Hidden everywhere (deleted_at is set too), not in the
+    # trash and never purged on its own; undoing the merge brings it back with its files.
+    absorbed_into: Mapped[str | None] = mapped_column(String(36))
     # Pages (pages.py): display rotation per page {"rotation": {"1": 180}}, rotations proposed by the orientation
     # detection {"proposed": {"1": {"angle": 180, "confidence": 12.2}}}, the angle each recognised page was read at
     # {"read": {"1": 180}}. The original file is never changed.
@@ -143,7 +147,8 @@ class AsnRange(Base):
 
 
 class StoredFile(Base):
-    """A file of a document. role: main (version chain), source (camera image behind a capture), derived (thumbnail).
+    """A file of a document. role: main (version chain), source (camera image behind a capture), derived (thumbnail),
+    original (the original file of a document merged into this one with its originals; check_detail["original_of"]).
     Content, hash and key never change after insert."""
     __tablename__ = "stored_file"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)

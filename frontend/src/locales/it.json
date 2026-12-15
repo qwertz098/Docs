@@ -1340,7 +1340,7 @@
   "incLink": "Collegamento (risposta)",
   "mgMerge": "Unire",
   "mgTitle": "Unire in un nuovo documento",
-  "mgHint": "Le pagine vengono copiate in quest'ordine in un nuovo documento; gli originali restano invariati, collegati come fonti.",
+  "mgHint": "Le pagine vengono copiate in quest'ordine in un nuovo documento; i file originali non vengono mai modificati.",
   "mgDo": "Unire {0}",
   "mgDone": "«{0}» creato dalle pagine",
   "lnSplitFrom": "Pagine di",
@@ -1509,7 +1509,7 @@
   "mgCarry": "Il nuovo documento riprende",
   "mgConflicts": "Qui i documenti differiscono – quale valore prende il nuovo?",
   "mgNone": "Nessuno",
-  "mgTrash": "Spostare gli originali nel cestino (Annulla li riporta)",
+  "mgTrash": "Spostarli nel cestino (Annulla li riporta)",
   "mgDoneTrash": "„{0}“ creato dalle pagine; gli originali sono nel cestino",
   "mgUndone": "Unione annullata: gli originali sono tornati, il documento unito è nel cestino",
   "eiInvoice": "Fattura elettronica",
@@ -1736,5 +1736,10 @@
   "blankSourceHint": "Le pagine vuote di una scansione (senza testo, quasi nulla di stampato), come i retri nella scansione fronte/retro, non entrano nel documento. Docs lo crea da copie delle altre pagine; la scansione resta invariata come fonte.",
   "asnSheetTitle": "Fogli ASN",
   "asnSheetHint": "Un foglio A4 per numero, il codice su entrambi i lati: metterlo davanti al documento al posto di un'etichetta e conservarlo con la carta. Con «Dividere ai fogli separatori» nella fonte, il documento che segue riceve questo numero e il foglio viene tolto dalla scansione, stampato su un solo lato anche il suo retro vuoto.",
-  "asnSheetPrint": "Stampa fogli ASN"
+  "asnSheetPrint": "Stampa fogli ASN",
+  "mgSources": "I documenti uniti",
+  "mgTake": "Portare i loro originali nel nuovo documento – resta un solo documento (Annulla li separa di nuovo)",
+  "mgKeep": "Tenerli come documenti a sé (collegati al nuovo)",
+  "mgDoneTake": "«{0}» creato dalle pagine; contiene gli originali",
+  "originalOf": "Originale di «{0}» (invariato)"
 }

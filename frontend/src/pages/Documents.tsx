@@ -342,7 +342,7 @@ export function DocumentsPage() {
         onDone={d => {
           setMerging(false); setSel(NONE); nav(`/documents/${d.id}`)
           // Undo: the state before the merge – the sources back (from the trash, onto the stack), the new document to the trash
-          toast(t(d.trashed.length ? 'mgDoneTrash' : 'mgDone', d.title), async () => {
+          toast(t(d.absorbed?.length ? 'mgDoneTake' : d.trashed.length ? 'mgDoneTrash' : 'mgDone', d.title), async () => {
             try { await api.merge({ undo: d.id }); changed('docs', 'counts'); toast(t('mgUndone')); nav('/documents') } catch (e) { toastError(e) }
           })
         }} />}

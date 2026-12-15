@@ -1340,7 +1340,7 @@
   "incLink": "Vínculo (respuesta)",
   "mgMerge": "Unir",
   "mgTitle": "Unir en un documento nuevo",
-  "mgHint": "Las páginas se copian en este orden en un documento nuevo; los originales no cambian y quedan enlazados como fuentes.",
+  "mgHint": "Las páginas se copian en este orden en un documento nuevo; los archivos originales nunca se modifican.",
   "mgDo": "Unir {0}",
   "mgDone": "«{0}» creado a partir de las páginas",
   "lnSplitFrom": "Páginas de",
@@ -1509,7 +1509,7 @@
   "mgCarry": "El nuevo documento toma",
   "mgConflicts": "Aquí los documentos difieren: ¿qué valor toma el nuevo?",
   "mgNone": "Ninguno",
-  "mgTrash": "Mover los originales a la papelera (Deshacer los recupera)",
+  "mgTrash": "Moverlos a la papelera (Deshacer los recupera)",
   "mgDoneTrash": "«{0}» creado a partir de las páginas; los originales están en la papelera",
   "mgUndone": "Unión deshecha: los originales han vuelto, el documento unido está en la papelera",
   "eiInvoice": "Factura electrónica",
@@ -1736,5 +1736,10 @@
   "blankSourceHint": "Las páginas vacías de un escaneo (sin texto, casi nada impreso), como los reversos al escanear a doble cara, no entran en el documento. Docs lo crea con copias de las demás páginas; el escaneo queda sin cambios como fuente.",
   "asnSheetTitle": "Hojas ASN",
   "asnSheetHint": "Una hoja A4 por número, con el código en ambas caras: colóquela delante del documento en lugar de una etiqueta y guárdela con el papel. Con «Dividir en hojas separadoras» en la fuente, el documento siguiente recibe este número y la hoja se omite del escaneo; impresa por una cara, también su reverso vacío.",
-  "asnSheetPrint": "Imprimir hojas ASN"
+  "asnSheetPrint": "Imprimir hojas ASN",
+  "mgSources": "Los documentos combinados",
+  "mgTake": "Incluir sus originales en el nuevo documento – queda un solo documento (Deshacer los separa de nuevo)",
+  "mgKeep": "Conservarlos como documentos propios (vinculados al nuevo)",
+  "mgDoneTake": "«{0}» creado a partir de las páginas; contiene los originales",
+  "originalOf": "Original de «{0}» (sin cambios)"
 }

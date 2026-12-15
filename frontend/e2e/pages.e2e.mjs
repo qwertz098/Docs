@@ -267,9 +267,13 @@ await dp.waitForURL(/\/documents\/[0-9a-f-]{36}$/)
 const merged = await doc(dp.url().split('/').pop())
 assert.equal(merged.title, `Merged ${run}`)
 assert.equal(merged.files.find(f => f.role === 'main').derived?.how, 'merge')
-await dp.locator('.card', { hasText: 'Merged from' }).waitFor()
+// by default the new document takes the originals: one document remains, holding both originals unchanged
+assert.equal(merged.files.filter(f => f.role === 'original').length, 2)
+await dp.getByText(`Original of „Statement ${run} first scan“`).waitFor()
 await shot(dp, 'document-desktop-merged')
-step('list: "Possible duplicates" shows both scans; two ticked documents merged from the bar into a new document')
+const all = (await (await api.get('/api/v1/documents?limit=500')).json()).items
+assert.ok(all.some(x => x.id === merged.id) && !all.some(x => x.title.startsWith(`Statement ${run}`)), 'the sources are gone from the list')
+step('list: "Possible duplicates" shows both scans; two ticked documents merged from the bar into one document holding both originals')
 
 // --- list: pages of two documents mixed ---------------------------------------------------------------------------------
 const mixA = await upload(`mix-a-${run}.pdf`, pdf([[`Mix ${run} anna one`], [`Mix ${run} anna two`]]), 'application/pdf')
@@ -278,6 +282,7 @@ await dp.goto(`${DOCS}/documents?all=1&q=${encodeURIComponent(`Mix ${run}`)}`)
 for (const d of [mixA, mixB]) await dp.locator('.tile-wrap', { hasText: d.title }).locator('.tile-check input').click()
 await dp.locator('.batch-bar').getByRole('button', { name: /Merge/ }).click()
 const mx = dp.locator('dialog.merge-dlg')
+await mx.getByTestId('merge-keep').getByLabel(/Keep them as documents of their own/).check()  // the sources stay
 await mx.getByTestId('merge-by-pages').click()
 await mx.locator('[data-testid=page-tile]').nth(2).waitFor()
 await mx.getByRole('button', { name: new RegExp(`Leave out Page 2 of`) }).click()
@@ -289,6 +294,7 @@ await mx.getByRole('button', { name: /Save as a new document \(2 pages\)/ }).cli
 await dp.waitForURL(/\/documents\/[0-9a-f-]{36}$/)
 const mixed = await doc(dp.url().split('/').pop())
 assert.ok(mixed.text.indexOf('bernd one') < mixed.text.indexOf('anna one') && !mixed.text.includes('anna two'), mixed.text)
+assert.equal((await doc(mixA.id)).deleted_at, null)
 step('list: pages of two documents mixed page by page, one left out, into a new document')
 
 

@@ -248,7 +248,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             <div className="small muted">{t('files')}</div>
             <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
               {d.files.filter(f => f.role !== 'main').map(f => (
-                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : f.derived?.how === 'rendered' ? `${t('renderedCopy')} – ${renderedLabel(f)}` : f.derived && f.derived.how !== 'unlocked' ? t('derivedFile') : t('unlockedCopy')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
+                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'original' ? t('originalOf', f.original_of?.title ?? '') : f.role === 'source' ? t('cameraImage') : f.derived?.how === 'rendered' ? `${t('renderedCopy')} – ${renderedLabel(f)}` : f.derived && f.derived.how !== 'unlocked' ? t('derivedFile') : t('unlockedCopy')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
               ))}
             </ul>
             {d.pdf_password && <PdfPasswordNote pw={d.pdf_password} readOnly={readOnly} onForgotten={() => { api.get(d.id).then(x => set(x)).catch(toastError) }} />}

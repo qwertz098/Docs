@@ -1340,7 +1340,7 @@
   "incLink": "Verknüpfung (Antwort)",
   "mgMerge": "Zusammenfügen",
   "mgTitle": "Zu einem neuen Dokument zusammenfügen",
-  "mgHint": "Die Seiten werden in dieser Reihenfolge in ein neues Dokument kopiert; die Originale bleiben, wie sie sind, als Quellen verknüpft.",
+  "mgHint": "Die Seiten werden in dieser Reihenfolge in ein neues Dokument kopiert; die Originaldateien werden nie verändert.",
   "mgDo": "{0} zusammenfügen",
   "mgDone": "„{0}“ aus den Seiten erstellt",
   "lnSplitFrom": "Seiten aus",
@@ -1509,7 +1509,7 @@
   "mgCarry": "Das neue Dokument übernimmt",
   "mgConflicts": "Hier unterscheiden sich die Dokumente – welchen Wert bekommt das neue?",
   "mgNone": "Keinen",
-  "mgTrash": "Die Originale in den Papierkorb legen (Rückgängig holt sie zurück)",
+  "mgTrash": "In den Papierkorb legen (Rückgängig holt sie zurück)",
   "mgDoneTrash": "„{0}“ aus den Seiten gemacht; die Originale liegen im Papierkorb",
   "mgUndone": "Zusammenfügen zurückgenommen: die Originale sind zurück, das zusammengefügte Dokument liegt im Papierkorb",
   "eiInvoice": "E-Rechnung",
@@ -1736,5 +1736,10 @@
   "blankSourceHint": "Leere Seiten eines Scans (kein Text, fast nichts gedruckt), etwa die Rückseiten beim beidseitigen Scannen, kommen nicht ins Dokument. Docs macht es aus Kopien der übrigen Seiten; der Scan bleibt unverändert als Quelle.",
   "asnSheetTitle": "ASN-Blätter",
   "asnSheetHint": "Ein A4-Blatt je Nummer, der Code auf beiden Seiten: statt eines Etiketts vor das Dokument legen und mit dem Papier aufheben. Steht an der Quelle „An Trennblättern teilen“, bekommt das folgende Dokument diese Nummer und das Blatt fällt im Scan weg, einseitig gedruckt auch seine leere Rückseite.",
-  "asnSheetPrint": "ASN-Blätter drucken"
+  "asnSheetPrint": "ASN-Blätter drucken",
+  "mgSources": "Die zusammengefügten Dokumente",
+  "mgTake": "Ihre Originale ins neue Dokument übernehmen – es bleibt ein Dokument (Rückgängig trennt sie wieder)",
+  "mgKeep": "Als eigene Dokumente behalten (mit dem neuen verknüpft)",
+  "mgDoneTake": "„{0}“ aus den Seiten gemacht; es enthält die Originale",
+  "originalOf": "Original von „{0}“ (unverändert)"
 }

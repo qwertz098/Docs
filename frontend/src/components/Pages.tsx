@@ -288,7 +288,9 @@ export function IncompleteChoice({ partId, fullId, partTitle, fullTitle, onClose
 export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onClose: () => void; onDone: (d: MergeOut) => void }) {
   const [order, setOrder] = useState(docs)
   const [title, setTitle] = useState('')
-  const [trash, setTrash] = useState(false)
+  // what becomes of the sources: their originals into the new document (one document remains), kept, or to the trash
+  const [keep, setKeep] = useState<'take' | 'keep' | 'trash'>('take')
+  const trash = keep === 'trash', take = keep === 'take'
   const [plan, setPlan] = useState<MergeOut | null>(null)
   const [choose, setChoose] = useState<Record<string, string>>({})
   const [busy, run] = useBusy()
@@ -303,12 +305,12 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
   const picked = (tiles ?? []).filter(x => !x.removed)
   // what the new document takes from the sources and where they differ (the same for any order)
   // (with the sources to the trash, their open reminders and links come along too)
-  useEffect(() => { api.merge({ ids: docs.map(x => x.id), dry_run: true, trash_sources: trash }).then(setPlan, () => setPlan(null)) }, [docs, trash])
+  useEffect(() => { api.merge({ ids: docs.map(x => x.id), dry_run: true, trash_sources: trash, take_originals: take }).then(setPlan, () => setPlan(null)) }, [docs, trash, take])
   const titleOf = (id: string) => docs.find(x => x.id === id)?.title ?? id
   const open = (plan?.conflicts ?? []).filter(c => !choose[c.key])
   return (
     <Dialog label={t('mgTitle')} onClose={onClose} className={`merge-dlg${tiles ? ' pages-dlg' : ''}`}>
-      <form className="col" onSubmit={e => { e.preventDefault(); run(async () => { const d = await api.merge({ ids: order.map(x => x.id), title: title.trim() || null, choose, trash_sources: trash,
+      <form className="col" onSubmit={e => { e.preventDefault(); run(async () => { const d = await api.merge({ ids: order.map(x => x.id), title: title.trim() || null, choose, trash_sources: trash, take_originals: take,
         ...(tiles ? { pages: picked.map(x => ({ id: x.doc, page: x.page })) } : {}) }); changed('docs', 'counts'); onDone(d) }) }}>
         <h2 style={{ margin: 0 }}>{t('mgTitle')}</h2>
         <p className="small muted" style={{ margin: 0 }}>{t('mgHint')}</p>
@@ -351,7 +353,12 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
             ))}
           </>}
         </div>}
-        <label className="row small"><input type="checkbox" checked={trash} onChange={e => setTrash(e.target.checked)} /> {t('mgTrash')}</label>
+        <fieldset className="col merge-keep" style={{ gap: 4 }} data-testid="merge-keep">
+          <legend className="small">{t('mgSources')}</legend>
+          {(['take', 'keep', 'trash'] as const).map(k => (
+            <label key={k} className="row small"><input type="radio" name="merge-keep" checked={keep === k} onChange={() => setKeep(k)} /> {t(k === 'take' ? 'mgTake' : k === 'keep' ? 'mgKeep' : 'mgTrash')}</label>
+          ))}
+        </fieldset>
         <div className="row dlg-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('cancel')}</button>
           <button className="btn primary" disabled={busy || order.length < 2 || open.length > 0 || (!!tiles && !picked.length)}>{tiles ? t('pbSave', picked.length) : t('mgDo', order.length)}</button>

@@ -767,6 +767,10 @@ class MergeIn(s.BaseModel):
                                                "be carried over (`carry`) and where the sources differ (`conflicts`)")
     choose: dict[str, str] = s.Field({}, description="Per conflicting key: the id of the source whose value the new document takes, or "
                                                     "\"none\" for no value; every conflict needs a choice (else 409 conflicts)")
+    take_originals: bool = s.Field(False, description="Take the sources' original files into the new document, bit for bit, as its "
+                                                      "originals (role original); the sources are then gone from lists and the trash – "
+                                                      "one document remains. Undo makes them separate documents again. Agents: a "
+                                                      "proposal a person confirms")
     trash_sources: bool = s.Field(False, description="Move the sources to the trash after merging (undo brings them back). Agents: "
                                                      "a proposal a person confirms")
     undo: str | None = s.Field(None, description="Take a merge back: the merged document's id. The sources come back from the trash "
@@ -798,6 +802,7 @@ class MergeOut(s.DocumentDetail):
     carry: list[MergeCarry] = s.Field([], description="What the new document takes from the sources (all agree, or only one has it)")
     conflicts: list[MergeConflict] = s.Field([], description="Where the sources differ: choose one (`choose`)")
     trashed: list[str] = s.Field([], description="Sources moved to the trash (trash_sources)")
+    absorbed: list[str] = s.Field([], description="Sources whose original files the new document took (take_originals)")
     restored: list[str] = s.Field([], description="undo: the sources that come back from the trash (with dry_run: that would)")
 
 
@@ -985,11 +990,22 @@ def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
     if not state or state.get("undone") or new.deleted_at is not None:
         raise CommandError("This merge cannot be taken back (not a merged document, or taken back already).", 409, code="not_undoable")
     sources = [_doc(ctx, i, deleted=None) for i in state.get("sources") or []]
-    back = [d.id for d in sources if d.id in (state.get("trashed") or []) and d.deleted_at is not None]
+    absorbed = {a["document"]: a for a in state.get("absorbed") or []}
+    back = [d.id for d in sources if (d.id in (state.get("trashed") or []) or d.id in absorbed) and d.deleted_at is not None]
     if dry:
         return MergeOut(**detail(new).model_dump(), state="undo_preview", restored=back)
     now = datetime.now(timezone.utc)
     for d in sources:
+        if d.id in absorbed and d.absorbed_into == new.id:  # its original files go back to it
+            for fid, role in absorbed[d.id]["files"]:
+                f = ctx.session.get(m.StoredFile, fid)
+                if f is not None and f.document_id == new.id and f.role == "original":
+                    f.document_id, f.role = d.id, role
+                    f.check_detail = {k: v for k, v in (f.check_detail or {}).items() if k != "original_of"} or None
+            d.absorbed_into, d.deleted_at = None, None
+            ctx.session.flush()
+            ctx.session.expire(d, ["files"])
+            audit(ctx.session, ctx.actor, "restore", d.id, {"reason": "merge_undo", "merged": new.id, "via": ctx.via})
         if d.id in (state.get("trashed") or []) and d.deleted_at is not None:
             d.deleted_at = None
             audit(ctx.session, ctx.actor, "restore", d.id, {"reason": "merge_undo", "merged": new.id, "via": ctx.via})
@@ -1043,7 +1059,7 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     docs = [_doc(ctx, i) for i in ids]  # an app's document: 409 app_owned (its pages stay with the app)
     if len({x.space_id for x in docs}) > 1:
         raise CommandError("The documents are in different spaces; move them into one space first.", 400, code="spaces_differ")
-    if ctx.via == "mcp" and p.trash_sources and not p.dry_run:  # it moves the sources to the trash: a person confirms
+    if ctx.via == "mcp" and (p.trash_sources or p.take_originals) and not p.dry_run:  # the sources go away: a person confirms
         from . import proposals
         return proposals.make_proposal(ctx, REGISTRY["document.merge"], p.model_copy(update={"ids": ids}))
     files = [_paged_file(x, copy=True) for x in docs]
@@ -1064,7 +1080,7 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
                 raise CommandError(f"The pages of „{docs[i].title}“ cannot be counted.", 422, code="not_copyable")
             plan += [(i, k) for k in range(1, n + 1)]
     used = [x for n, x in enumerate(docs) if any(i == n for i, _ in plan)]  # only sources whose pages go in
-    carry, conflicts = merge_plan(ctx.session, used, moving=p.trash_sources)
+    carry, conflicts = merge_plan(ctx.session, used, moving=p.trash_sources or p.take_originals)
     title = (p.title or "").strip()[:300] or " + ".join(x.title for x in docs)[:300]
     if p.dry_run:
         return MergeOut(id="", title=title, status="inbox", space_id=docs[0].space_id, created_at=datetime.now(timezone.utc), source="merge",
@@ -1083,6 +1099,7 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     origin = [_origin(x, f, [k for i, k in plan if i == n]) for n, (x, f) in enumerate(zip(docs, files))]
     undo_info = _merge_apply(ctx, used, new, carry, conflicts, p.choose)
     filed, trashed = [], []
+    absorbed: list[dict] = []
     now = datetime.now(timezone.utc)
     for n, x in enumerate(docs):
         if not origin[n]["pages"]:
@@ -1092,7 +1109,11 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
             x.status = "filed"
             filed.append(x.id)
         audit(ctx.session, ctx.actor, "merged_into", x.id, {"document": new.id, "pages": origin[n]["pages"], "via": ctx.via})
-        if p.trash_sources:
+        if p.take_originals:
+            absorbed.append({"document": x.id, "files": take_originals(x, new)})
+            x.deleted_at, x.absorbed_into = now, new.id
+            audit(ctx.session, ctx.actor, "absorbed", x.id, {"into": new.id, "files": [f for f, _ in absorbed[-1]["files"]], "via": ctx.via})
+        elif p.trash_sources:
             x.deleted_at = now
             trashed.append(x.id)
             audit(ctx.session, ctx.actor, "trash", x.id, {"reason": "merged", "into": new.id, "via": ctx.via})
@@ -1100,10 +1121,11 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     from .filing import main_file
     mf = main_file(new)  # what the undo needs, kept with the merged file
     mf.check_detail = {**(mf.check_detail or {}), "derived": {**(mf.check_detail or {}).get("derived", {}), "merge": {
-        "sources": [x.id for n, x in enumerate(docs) if origin[n]["pages"]], "filed": filed, "trashed": trashed, "asn": undo_info["asn"],
+        "sources": [x.id for n, x in enumerate(docs) if origin[n]["pages"]], "filed": filed, "trashed": trashed, "absorbed": absorbed, "asn": undo_info["asn"],
         "reminders": undo_info["reminders"], "links": undo_info["links"]}}}
     audit(ctx.session, ctx.actor, "merged_from", new.id, {"sources": [o["document_id"] for o in origin if o["pages"]],
-                                                          "carried": [c.key for c in carry], "choose": p.choose, "trashed": trashed, "via": ctx.via})
+                                                          "carried": [c.key for c in carry], "choose": p.choose, "trashed": trashed,
+                                                          "absorbed": [a["document"] for a in absorbed], "via": ctx.via})
     from . import duplicates, objects, search
     ctx.session.flush()
     ctx.session.refresh(new)
@@ -1112,7 +1134,21 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     duplicates.refresh(ctx.session, new, text_changed=False, recheck_text=False)  # made from the sources' pages: not their duplicate
     ctx.session.flush()
     ctx.session.refresh(new)
-    return MergeOut(**detail(new).model_dump(), carry=carry, conflicts=conflicts, trashed=trashed)
+    return MergeOut(**detail(new).model_dump(), carry=carry, conflicts=conflicts, trashed=trashed, absorbed=[a["document"] for a in absorbed])
+
+
+def take_originals(src: m.Document, new: m.Document) -> list[list[str]]:
+    """The original files of `src` (every version, camera images) become originals of `new`, bit for bit: the same
+    stored files, only their document changes. Returns [file id, role it had] for the undo."""
+    out = []
+    for f in list(src.files):
+        if f.role not in ("main", "source"):
+            continue
+        out.append([f.id, f.role])
+        f.check_detail = {**(f.check_detail or {}), "original_of": {"document_id": src.id, "title": src.title, "role": f.role,
+                                                                     "version": f.version}}
+        f.document_id, f.role = new.id, "original"
+    return out
 
 
 class SheetIn(s.BaseModel):

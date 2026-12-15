@@ -155,3 +155,76 @@ def test_pages_of_several_documents_mixed(client):
     new = client.post(f"{API}/documents/merge", json={"ids": [a["id"], b["id"]], "pages": pages}).json()
     text = _text(client, new)
     assert text.index("Bernd zwei") < text.index("Anna eins") < text.index("Bernd eins") and "Anna zwei" not in text
+
+
+# --- several originals in one document (owner 2026-12-15: „ja ein dikument kann mehrer originale haben“) -------------
+
+def test_merge_takes_the_originals_into_one_document_and_undo_separates_them(client):
+    import hashlib
+    datas = [pdf_with_text(f"Teil {w}") for w in ("eins", "zwei", "drei")]
+    docs = [upload(client, f"{n}.pdf", x) for n, x in enumerate(datas)]
+    ids = [d["id"] for d in docs]
+    m = client.post(f"{API}/documents/merge", json={"ids": ids, "take_originals": True}).json()
+    assert m["state"] == "done" and m["absorbed"] == ids and m["trashed"] == []
+    # one document remains: not in the list, not in the trash, not to be restored
+    listed = [x["id"] for x in client.get(f"{API}/documents").json()["items"]]
+    assert listed == [m["id"]]
+    assert client.get(f"{API}/documents", params={"trash": True}).json()["total"] == 0
+    r = client.post(f"{API}/documents/{ids[0]}/restore")
+    assert r.status_code == 409 and r.json()["code"] == "absorbed"
+    # the originals are in it, bit for bit
+    new = client.get(f"{API}/documents/{m['id']}").json()
+    orig = [f for f in new["files"] if f["role"] == "original"]
+    assert sorted(f["sha256"] for f in orig) == sorted(hashlib.sha256(x).hexdigest() for x in datas)
+    assert sorted(client.get(f"{API}/files/{f['id']}").content for f in orig) == sorted(datas)
+    # uploading one of them again is a duplicate of the document that holds it
+    again = client.post(f"{API}/documents/upload", files={"files": ("1.pdf", datas[1], PDF)}).json()
+    assert not again["added"]
+    # undo: three documents with their own originals again
+    back = client.post(f"{API}/documents/merge", json={"ids": [], "undo": m["id"]}).json()
+    assert back["state"] == "undone"
+    for d, x in zip(docs, datas):
+        got = client.get(f"{API}/documents/{d['id']}").json()
+        assert got["deleted_at"] is None and original(client, got) == x
+    assert not [f for f in client.get(f"{API}/documents/{m['id']}").json()["files"] if f["role"] == "original"]
+
+
+def test_originals_of_a_merged_document_survive_backup_and_restore(client, tmp_path, monkeypatch):
+    import shutil
+    monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))
+    datas = [pdf_with_text("Blatt A"), pdf_with_text("Blatt B")]
+    ids = [upload(client, f"{n}.pdf", x)["id"] for n, x in enumerate(datas)]
+    m = client.post(f"{API}/documents/merge", json={"ids": ids, "take_originals": True}).json()
+    root = tmp_path / "backups" / client.post(f"{API}/backups", json={"label": ""}).json()["name"]
+    shutil.rmtree(root / "database", ignore_errors=True)
+    sums = [x for x in (root / "checksums.sha256").read_text().splitlines() if "database/" not in x]
+    (root / "checksums.sha256").write_text("\n".join(sums) + "\n")
+    from app import auth, db, importer, masterdata
+    from app import models as mm
+    from app.config import settings
+    other = tmp_path / "other"
+    monkeypatch.setattr(settings, "data_dir", other)
+    monkeypatch.setattr(settings, "storage_dir", other / "files")
+    db.init(f"sqlite:///{other / 'docs.sqlite3'}")
+    with db.SessionLocal() as s:
+        masterdata.seed(s)
+        auth.seed(s)
+        res = importer.run(s, importer.DocsBackup(root), keep_ids=True)
+        assert (res.new, res.errors) == (1, [])
+        doc = s.get(mm.Document, m["id"])
+        orig = [f for f in doc.files if f.role == "original"]
+        assert len(orig) == 2 and {(f.check_detail or {})["original_of"]["document_id"] for f in orig} == set(ids)
+
+
+def test_an_agent_proposes_taking_the_originals(client):
+    from app import db
+    from app.commands import Context, run
+    a = upload(client, "a.pdf", pdf_with_text("Brief A"))
+    b = upload(client, "b.pdf", pdf_with_text("Brief B"))
+    with db.SessionLocal() as s:
+        out = run(Context(s, "agent", "mcp"), "document.merge", {"ids": [a["id"], b["id"]], "take_originals": True})
+        assert out.status == "open"
+    assert len(client.get(f"{API}/documents").json()["items"]) == 2
+    prop = client.get(f"{API}/proposals").json()["items"][0]
+    assert client.post(f"{API}/proposals/{prop['id']}/decide", json={"accept": True}).json()["status"] == "done"
+    assert len(client.get(f"{API}/documents").json()["items"]) == 1

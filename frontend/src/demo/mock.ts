@@ -856,10 +856,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (b.undo) {  // the state before the merge: the sources back, the merged document to the trash
       const nd = docs.find(x => x.id === b.undo)
       if (!nd || !nd._merge) return json({ detail: 'This merge cannot be taken back.', code: 'not_undoable' }, 409)
-      if (b.dry_run) return json({ ...full(nd), state: 'undo_preview', carry: [], conflicts: [], trashed: [], restored: nd._merge.trashed })  // a dry run changes nothing
+      if (b.dry_run) return json({ ...full(nd), state: 'undo_preview', carry: [], conflicts: [], trashed: [], restored: [...nd._merge.trashed, ...(nd._merge.absorbed ?? []).map((x: Doc) => x.id)] })  // a dry run changes nothing
+      for (const x of nd._merge.absorbed ?? []) { docs.push(x); nd.files = nd.files.filter((f: Doc) => !x.files.some((g: Doc) => g.id === f.id)) }  // separate documents again
       for (const x of docs) { if (nd._merge.trashed.includes(x.id)) x.deleted_at = null; if (nd._merge.filed.includes(x.id)) x.status = 'inbox' }
       for (const [rid, docId] of nd._merge.reminders) { const r = reminders.find(x => x.id === rid); if (r) r.document_id = docId }
-      nd.deleted_at = now(); const restored = nd._merge.trashed; nd._merge = null
+      nd.deleted_at = now(); const restored = [...nd._merge.trashed, ...(nd._merge.absorbed ?? []).map((x: Doc) => x.id)]; nd._merge = null
       return json({ ...full(nd), state: 'undone', carry: [], conflicts: [], trashed: [], restored })
     }
     const src = (b.ids ?? []).map((id: string) => docs.find(x => x.id === id)).filter(Boolean) as Doc[]
@@ -879,7 +880,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (dates.length) carry.push({ key: 'destroy_after', value: dates[dates.length - 1] })
     const notes = [...new Set(src.map(x => (x.note ?? '').trim()).filter(Boolean))]
     if (notes.length) carry.push({ key: 'note', value: notes.join('\n\n') })
-    const open = b.trash_sources ? reminders.filter(r => src.some(x => x.id === r.document_id) && !r.sent_at) : []
+    const open = b.trash_sources || b.take_originals ? reminders.filter(r => src.some(x => x.id === r.document_id) && !r.sent_at) : []
     for (const r of open) carry.push({ key: `reminder:${r.id}`, value: `${r.day} ${r.message ?? ''}`.trim() })
     if (b.dry_run) return json({ id: '', title: b.title || src.map(x => x.title).join(' + '), status: 'inbox', created_at: now(), source: 'merge', tags: [], files: [], fields: {}, suggestions: {}, state: 'preview', carry, conflicts, trashed: [] })
     const missing = conflicts.filter(c => !(b.choose ?? {})[c.key]).map(c => c.key)
@@ -894,14 +895,17 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     for (const c of carry) { if (c.key === 'destroy_after' || c.key === 'note') nd[c.key] = c.value }
     const moved: [string, string][] = open.map(r => [r.id, r.document_id])
     for (const r of open) { r.document_id = nd.id; r.document_title = nd.title }
-    const filed: string[] = [], trashed: string[] = []
+    const filed: string[] = [], trashed: string[] = [], absorbed: Doc[] = []
     for (const x of src) {
       pageLinks.push({ from: nd.id, to: x.id, kind: 'merged_from' })
       if ((b.file_sources !== false || b.trash_sources) && x.status === 'inbox') { x.status = 'filed'; filed.push(x.id) }
-      if (b.trash_sources) { x.deleted_at = now(); trashed.push(x.id) }
+      if (b.take_originals) {  // its original files go into the new document, bit for bit; the source is gone from lists and trash
+        nd.files.push(...x.files.filter((f: Doc) => f.role === 'main' || f.role === 'source').map((f: Doc) => ({ ...f, role: 'original', original_of: { document_id: x.id, title: x.title, role: f.role, version: f.version } })))
+        docs.splice(docs.indexOf(x), 1); absorbed.push(x)
+      } else if (b.trash_sources) { x.deleted_at = now(); trashed.push(x.id) }
     }
-    nd._merge = { filed, trashed, reminders: moved }
-    return json({ ...full(nd), state: 'done', carry, conflicts, trashed })
+    nd._merge = { filed, trashed, reminders: moved, absorbed }
+    return json({ ...full(nd), state: 'done', carry, conflicts, trashed, absorbed: absorbed.map(x => x.id) })
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/(rotate|split|not-duplicate)$/)) && method === 'POST') {
     const d = docs.find(x => x.id === m![1])

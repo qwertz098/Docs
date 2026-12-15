@@ -128,8 +128,9 @@ def detail(d: m.Document) -> s.DocumentDetail:
     files = [s.FileOut(id=f.id, role=f.role, version=f.version, filename=f.filename, content_type=f.content_type,
                        size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, check_result=f.check_result, created_at=f.created_at,
                        derived=_derived_out(f, object_session(d)),
+                       original_of=(f.check_detail or {}).get("original_of") if f.role == "original" else None,
                        created_by=f.created_by or (d.created_by if f.version == 1 and f.role != "derived" else None))
-             for f in d.files if f.role in ("main", "source") or kept_copy(f)]
+             for f in d.files if f.role in ("main", "source", "original") or kept_copy(f)]
     from . import duplicates, incomplete, pdflock
     from .pages import blank_pages, open_proposals
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
@@ -197,7 +198,7 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None, gate: 
         q = q.where(m.Document.ext_kind == p.external_ref_kind)
     if p.external_ref_id:
         q = q.where(m.Document.ext_id == p.external_ref_id)
-    q = q.where(m.Document.deleted_at.is_not(None)) if p.trash else q.where(m.Document.deleted_at.is_(None))
+    q = q.where(m.Document.deleted_at.is_not(None), m.Document.absorbed_into.is_(None)) if p.trash else q.where(m.Document.deleted_at.is_(None))
     if p.status:
         q = q.where(m.Document.status == p.status)
     # tag, correspondent and type filters as "id IN (…)": the database starts from the tag (index on
@@ -646,6 +647,9 @@ def delete_document(ctx: Context, p: s.IdIn) -> s.Ok:
          method="POST", path="/documents/{id}/restore", kind="write")
 def restore_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id, deleted=None)
+    if d.absorbed_into:
+        raise CommandError("This document was merged into another one with its original; undo that merge to get it back.", 409,
+                           code="absorbed", into=d.absorbed_into)
     d.deleted_at = None
     audit(ctx.session, ctx.actor, "restore", d.id)
     return detail(d)
@@ -892,7 +896,10 @@ def purge_trash(session) -> int:
     """Documents in the trash longer than the trash days are removed for good (only those, found by SQL)."""
     limit = datetime.now(timezone.utc) - timedelta(days=settings.trash_days)
     n = 0
-    for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_not(None), m.Document.deleted_at < limit)):
+    for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_not(None), m.Document.deleted_at < limit,
+                                                      m.Document.absorbed_into.is_(None))):
+        for gone in session.scalars(select(m.Document).where(m.Document.absorbed_into == d.id)):  # its originals' documents
+            session.delete(gone)
         for f in d.files:
             storage.remove(f.storage_key)
         if d.owner_app != "docs" and d.bound_at is not None and _cleanup_trashed(session, d):

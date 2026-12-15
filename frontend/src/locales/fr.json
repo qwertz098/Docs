@@ -1340,7 +1340,7 @@
   "incLink": "Lien (réponse)",
   "mgMerge": "Fusionner",
   "mgTitle": "Fusionner en un nouveau document",
-  "mgHint": "Les pages sont copiées dans cet ordre dans un nouveau document ; les originaux restent inchangés, liés comme sources.",
+  "mgHint": "Les pages sont copiées dans cet ordre dans un nouveau document ; les fichiers originaux ne sont jamais modifiés.",
   "mgDo": "Fusionner {0}",
   "mgDone": "« {0} » créé à partir des pages",
   "lnSplitFrom": "Pages de",
@@ -1509,7 +1509,7 @@
   "mgCarry": "Le nouveau document reprend",
   "mgConflicts": "Les documents diffèrent ici – quelle valeur le nouveau prend-il ?",
   "mgNone": "Aucune",
-  "mgTrash": "Mettre les originaux à la corbeille (Annuler les ramène)",
+  "mgTrash": "Les mettre à la corbeille (Annuler les ramène)",
   "mgDoneTrash": "« {0} » créé à partir des pages ; les originaux sont à la corbeille",
   "mgUndone": "Fusion annulée : les originaux sont revenus, le document fusionné est à la corbeille",
   "eiInvoice": "Facture électronique",
@@ -1736,5 +1736,10 @@
   "blankSourceHint": "Les pages vides d'une numérisation (sans texte, presque rien d'imprimé), comme les versos en recto verso, n'entrent pas dans le document. Docs le crée à partir de copies des autres pages ; la numérisation reste inchangée comme source.",
   "asnSheetTitle": "Feuilles ASN",
   "asnSheetHint": "Une feuille A4 par numéro, le code des deux côtés : à placer devant le document au lieu d'une étiquette et à garder avec le papier. Avec « Diviser aux feuilles de séparation » sur la source, le document suivant reçoit ce numéro et la feuille est retirée de la numérisation, imprimée d'un seul côté aussi son verso vide.",
-  "asnSheetPrint": "Imprimer des feuilles ASN"
+  "asnSheetPrint": "Imprimer des feuilles ASN",
+  "mgSources": "Les documents fusionnés",
+  "mgTake": "Reprendre leurs originaux dans le nouveau document – il reste un seul document (Annuler les sépare à nouveau)",
+  "mgKeep": "Les garder comme documents séparés (liés au nouveau)",
+  "mgDoneTake": "« {0} » créé à partir des pages ; il contient les originaux",
+  "originalOf": "Original de « {0} » (inchangé)"
 }

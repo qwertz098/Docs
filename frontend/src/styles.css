@@ -658,3 +658,6 @@ dialog.pages-dlg { max-width: min(980px, calc(100vw - 16px)); max-height: calc(1
 .cf-cur, .main .row > input.field.cf-cur { flex: 0 0 72px !important; width: 72px !important; min-width: 0; }
 .more-filters label.row { flex-wrap: nowrap; align-items: center; }
 .more-filters label.row input[type=checkbox] { flex: none; min-height: 0; }
+/* merge: what becomes of the sources – long labels wrap beside their radio button */
+.merge-keep label { flex-wrap: nowrap; align-items: flex-start; }
+.merge-keep input { margin-top: 2px; flex: none; }

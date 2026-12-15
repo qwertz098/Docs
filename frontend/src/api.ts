@@ -16,6 +16,8 @@ export type OcrLanguages = { builtin: string[]; installed: OcrLang[]; available:
 export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null; created_at?: string; created_by?: string | null
   /** A file Docs made, not an original: copied pages (split, merge, separator sheets), the unlocked copy of a locked PDF
    *  or the PDF the renderer made of a web page or an Office file ('rendered', `source`: html, word, excel, powerpoint, opendocument). */
+  /** role 'original': the original file of a document merged into this one (bit for bit), and which document it was. */
+  original_of?: { document_id: string; title: string; role: string; version: number } | null
   derived?: { how: 'split' | 'merge' | 'separator' | 'unlocked' | 'rendered' | string; source?: string | null; from?: { document_id: string; file_id: string; sha256: string; pages: number[]; unlocked?: boolean }[]; hidden?: number } | null }
 /** "Looks like …": a possible duplicate in the same space (never deleted automatically). */
 export type Duplicate = { id: string; title: string; reason: 'facts' | 'text' | 'facts+text' | string; score?: number | null; doc_date?: string | null; created_at?: string | null }
@@ -24,7 +26,7 @@ export type Incomplete = { id: string; title: string; role: 'incomplete' | 'comp
 /** document.merge: the new document (a preview with an empty id for dry_run), what it took from the sources, where they
  *  differ (a choice of one source's value, or none), and the sources moved to the trash. */
 export type MergeOut = DocDetail & { state: 'preview' | 'done' | 'undone' | 'undo_preview'; carry: { key: string; value?: string | null }[]
-  conflicts: { key: string; options: { document_id: string; value?: string | null }[] }[]; trashed: string[]; restored?: string[] }
+  conflicts: { key: string; options: { document_id: string; value?: string | null }[] }[]; trashed: string[]; absorbed?: string[]; restored?: string[] }
 /** What accepting an incomplete scan carries over to the complete document, and where both have different values. */
 export type IncompleteAccept = { id: string; other_id: string; status: 'preview' | 'done' | 'undone' | 'undo_preview'; carry: { key: string; value?: string | null }[]
   conflicts: { key: string; incomplete?: string | null; complete?: string | null }[]; document?: DocDetail | null }
@@ -327,7 +329,7 @@ export const api = {
   rotate: (id: string, b: { pages?: Record<string, number>; proposal?: 'accept' | 'dismiss' | 'restore' }) => http.post<DocDetail>(`/documents/${id}/rotate`, b),
   split: (id: string, b: { parts?: number[][]; separators?: boolean; titles?: string[]; file_source?: boolean }) => http.post<{ source_id: string; documents: DocSummary[]; separator_pages: number[] }>(`/documents/${id}/split`, b),
   merge: (b: { ids?: string[]; pages?: { id: string; page: number }[]; title?: string | null; file_sources?: boolean; dry_run?: boolean
-    choose?: Record<string, string>; trash_sources?: boolean; undo?: string }) => http.post<MergeOut>('/documents/merge', b),
+    choose?: Record<string, string>; trash_sources?: boolean; take_originals?: boolean; undo?: string }) => http.post<MergeOut>('/documents/merge', b),
   notDuplicate: (id: string, other_id: string, undo = false) => http.post<DocDetail>(`/documents/${id}/not-duplicate`, { other_id, undo }),
   /** An incomplete scan `id` of `other_id`: preview (dry_run), carry over and trash it (choose per conflict), or undo. */
   incompleteAccept: (id: string, b: { other_id: string; dry_run?: boolean; choose?: Record<string, 'incomplete' | 'complete'>; undo?: boolean }) =>

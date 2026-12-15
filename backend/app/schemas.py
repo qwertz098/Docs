@@ -54,7 +54,7 @@ class ViewOut(BaseModel):
 class FileOut(BaseModel):
     id: str
     role: str = Field(description="main (the document), source (camera image behind a capture), derived (the machine-made unlocked "
-                                  "copy of a password-protected PDF)")
+                                  "copy of a password-protected PDF), original (the original file of a document merged into this one)")
     version: int
     filename: str
     content_type: str
@@ -67,6 +67,7 @@ class FileOut(BaseModel):
                                                    "separator sheets: {how, from: [{document_id, file_id, sha256, pages}], hidden}) or the "
                                                    "unlocked copy of a password-protected PDF ({how: unlocked}). `from` names only sources "
                                                    "the reader may read; `hidden` counts the others")
+    original_of: dict | None = Field(None, description="role original: the document it was ({document_id, title, role, version})")
     created_by: str | None = Field(None, description="Who stored this file (a version's author); files from before 2026-12-13: the "
                                                     "document's creator for version 1, else empty")
 

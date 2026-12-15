@@ -357,7 +357,7 @@ def _serialise(session, *scope) -> None:
 def duplicate_of(session, sha: str, owner_app: str, ext: dict, space_id: str | None, doc_id: str | None = None) -> str | None:
     """The document that already holds this file (main file, any version): Docs' own documents within the space; an
     app's documents within the same reference (and always the document itself, `doc_id`)."""
-    q = select(m.StoredFile.document_id).join(m.Document).where(m.StoredFile.sha256 == sha, m.StoredFile.role == "main",
+    q = select(m.StoredFile.document_id).join(m.Document).where(m.StoredFile.sha256 == sha, m.StoredFile.role.in_(("main", "original")),
                                                                   m.Document.deleted_at.is_(None))
     if doc_id is not None:
         own = session.execute(q.where(m.Document.id == doc_id)).first()
