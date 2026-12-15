@@ -636,6 +636,15 @@ search) were worked through before the release; in short:
   duplicate facts and workflow money conditions; NUL characters, out-of-range ASNs and years and odd currency types
   answer 400/422 instead of 500; upper bounds for split parts, merge documents and list filters; the paper settings'
   prefix must not be another range's.
+- **PDF test collections** (2026-12-15, `scripts/pdf_corpus.py`; 4,152 files from pentest PDFs, sample-files.com, the
+  PDF Association's examples and corpora it lists: veraPDF, BFO, Cabinet of Horrors, pdf.js regression files, "worst
+  PDFs", a CVE proof of concept): no network request, no program started, every original bit for bit, no reader crash
+  outside its child process. Fixed: a file that took a reader to its limit is not rendered again for each page step
+  (a tiling pattern of 688 bytes kept Docs busy for about 6 minutes per upload and 2 minutes per page view); embedded
+  files are found by their file specification, the document's list of them or a portfolio, not only by the optional
+  `/Type /EmbeddedFile` (a portfolio of PDFs with JavaScript and PDF/A-3 attachments were stored as clean); a 3D model
+  with a script (`/OnInstantiate`) goes to the quarantine, 3D without one does not; a PDF that pypdf cannot open but
+  PDFium repairs keeps its text; what was entered in a form's fields is read with the text (search finds it).
 
 ### Operation
 
@@ -690,6 +699,8 @@ search) were worked through before the release; in short:
 
 ### Development
 
+- `scripts/pdf_corpus.py`: robustness run against public PDF test collections at pinned commits, in a cache outside
+  the repository (licences mixed, never committed); not part of the test suite.
 - Backend tests (pytest) on SQLite and PostgreSQL, ruff, mypy; web unit tests (vitest), oxlint; end-to-end checks
   (Playwright) of Android sharing, objects and bank files, the fourth review's fixes, batch editing, the phone by
   touch, mails, locked PDFs and letter dates, pages (turn with the orientation detection, split, merge, possible

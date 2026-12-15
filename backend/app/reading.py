@@ -494,13 +494,43 @@ def _pdfium_text(data: bytes) -> list[str]:
             doc.close()
 
 
+FORM_FIELDS_MAX = 2000
+FORM_TEXT_MAX = 50_000
+
+
+def form_values(reader) -> str:
+    """What was entered in the PDF's form fields, one "Name: value" per line (the field's description where it has one,
+    else its name): the page text has the empty form only, so a filled form was not found by what was written into it
+    (owner 2026-12-15: "Feldwerte mitlesen ja"). Empty fields and unticked boxes are left out; a ticked box gives its
+    name. Read only, the original stays as it is."""
+    try:
+        fields = reader.get_fields() or {}
+    except Exception:  # noqa: BLE001  a broken form: the page text still counts
+        return ""
+    lines: list[str] = []
+    for name, f in list(fields.items())[:FORM_FIELDS_MAX]:
+        value = f.get("/V")
+        if isinstance(value, list):
+            value = ", ".join(str(v) for v in value)
+        value = str(value if value is not None else "").replace("\x00", "").strip()
+        if not value or value == "/Off":
+            continue
+        label = str(f.get("/TU") or name or "").replace("\x00", "").strip()
+        if f.get("/FT") == "/Btn" and value.startswith("/"):
+            value = value[1:]  # the state of a box or radio button: "Yes", "Choice2"
+        lines.append(f"{label}: {value}" if label else value)
+    return "\n".join(lines)[:FORM_TEXT_MAX]
+
+
 def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> dict:
     from pypdf import PdfReader
+    form = ""
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(""):  # an owner password alone (print or copy limits) opens with ""
             return {"text": "", "source": "none", "pages": None, "notes": [LOCKED_NOTE], "locked": True}
         raw = [p.extract_text() or "" for p in reader.pages]
+        form = form_values(reader)
     except Exception:  # noqa: BLE001  whatever pypdf runs into; PDFium errors (it cannot open the file either) end in read()
         raw = _pdfium_text(data)
     pages = [t.replace("\x00", "").strip() for t in raw]
@@ -527,7 +557,9 @@ def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> 
             notes.append("The PDF is a scan without a text layer; text recognition is not set up.")
         else:
             notes.append(f"{len(empty)} page(s) without a text layer; text recognition is not set up.")
-    return {"text": "\n\n".join(t for t in pages if t), "source": source, "pages": len(pages), "notes": notes, **turn.result(),
+    # the form's values after the pages, so where each page's text starts (prints) stays as it was
+    text = "\n\n".join([*(t for t in pages if t), *([form] if form else [])])
+    return {"text": text, "source": source, "pages": len(pages), "notes": notes, **turn.result(),
             "prints": {"starts": starts_of(pages), "img": _hashes(data, empty)}}
 
 

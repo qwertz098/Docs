@@ -63,7 +63,8 @@ SOURCES = [
 ]
 
 # Names that mark active content in a PDF (filecheck._PDF_ACTIVE); found anywhere in the file, inflated streams included
-ACTIVE = ("JavaScript", "JS", "Launch", "EmbeddedFile", "RichMedia", "XFA", "SubmitForm", "ImportData")
+ACTIVE = ("JavaScript", "JS", "Launch", "EmbeddedFile", "EmbeddedFiles", "Collection", "RichMedia", "XFA", "SubmitForm", "ImportData",
+          "OnInstantiate")
 HARD_TIMEOUT_S = 900  # per file, around everything; Docs' own reader limits are far below
 WORKER_RSS_LIMIT_MB = 6000
 
@@ -170,7 +171,9 @@ def _independent(path: str) -> dict:
     resource.setrlimit(resource.RLIMIT_AS, (2048 * 1024 * 1024,) * 2)
     resource.setrlimit(resource.RLIMIT_CPU, (60, 61))
     data = Path(path).read_bytes()
-    names = set(m.decode("latin-1") for m in re.findall(rb"/(" + b"|".join(a.encode() for a in ACTIVE) + rb")(?![A-Za-z0-9])", data))
+    pattern = rb"/(" + b"|".join(a.encode() for a in ACTIVE) + rb")(?![A-Za-z0-9])"
+    outside = re.sub(rb"stream\r?\n.*?endstream", b"", data, flags=re.S)  # stream bodies hold such names by chance
+    names = set(m.decode("latin-1") for m in re.findall(pattern, outside))
     budget = 200 * 1024 * 1024
     for m in re.finditer(rb"stream\r?\n", data):
         if budget <= 0:
@@ -183,7 +186,7 @@ def _independent(path: str) -> dict:
         except zlib.error:
             continue
         budget -= len(body)
-        for n in re.findall(rb"/(" + b"|".join(a.encode() for a in ACTIVE) + rb")(?![A-Za-z0-9])", body):
+        for n in re.findall(pattern, body):
             names.add("~" + n.decode())  # inside a stream: may be content (an image, a font) by chance
     out = {"active": sorted(names), "pages": None, "text_chars": None}
     try:
