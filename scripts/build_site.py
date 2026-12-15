@@ -126,10 +126,11 @@ def inline_json(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
-NAV = [  # (key, German label, English label, German href, English href); the configurator is reached from "install"
+NAV = [  # (key, German label, English label, German href, English href)
     ("index", "Start", "Home", "index.html", "en/index.html"),
     ("demo", "Demo", "Demo", "demo/index.html", "demo/index.html"),
     ("install", "Installieren", "Install", "install.html", "en/install.html"),
+    ("configurator", "Konfigurator", "Configurator", "konfigurator.html", "en/configurator.html"),
     ("license", "Lizenz & Mitwirken", "Licence & contributing", "license.html", "en/license.html"),
 ]
 
@@ -173,7 +174,7 @@ def build_configurator(out: Path, data: dict) -> str:
         root = "../" if path.startswith("en/") else ""
         nav = (f'{SITE_NAV_CSS}\n<nav class="sitenav" aria-label="Website"><div class="in">\n      '
                f'<a class="brand" href="{root}{"index.html" if lang == "de" else "en/index.html"}">Docs</a>\n      '
-               f'{nav_html(lang, "install", root, bilingual=True)}\n    </div></nav>')
+               f'{nav_html(lang, "configurator", root, bilingual=True)}\n    </div></nav>')
         p = page.replace("<!--SITE-NAV-->", nav).replace('<html lang="de">', f'<html lang="{lang}" data-site-lang="{lang}">', 1)
         (out / path).parent.mkdir(parents=True, exist_ok=True)
         (out / path).write_text(p, encoding="utf-8")
