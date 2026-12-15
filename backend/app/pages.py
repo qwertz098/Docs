@@ -16,6 +16,11 @@ on 2026-12-13: „und alles Offene dann auch noch umsetzen.“). Paperless edits
   `DOCS:SEPARATOR`. A source (folder, scanner share, cloud folder) with "separator sheets" on splits a batch scan at
   these sheets: each run of pages between two sheets becomes its own document (copied pages, the sheets left out), the
   batch scan itself stays as the source document (filed, not read again). Off by default, also for existing sources.
+  An **ASN sheet** (`paper.asn_sheets`, owner 2026-12-15) is a separator sheet that carries an ASN in its code
+  (`DOCS:SEPARATOR:ASN00123`): the document after it gets that number, the sheet stays with the paper original.
+- **Blank pages:** a page without text whose picture is empty (reading.page_hash) right after a sheet is the back of
+  that sheet and never becomes a document; a source with "leave out blank pages" on leaves out every blank page of a
+  scan – in copied pages, the scan itself stays as the source document, unchanged.
 
 Splitting and merging create documents and so are `write` for people and agents alike; nothing here deletes anything.
 With the other kinds of files:
@@ -45,6 +50,7 @@ from .commands import REGISTRY, CommandError, Context, command
 
 ANGLES = (0, 90, 180, 270)
 SEPARATOR = "DOCS:SEPARATOR"
+ASN_SHEET = SEPARATOR + ":"  # + the label of an ASN ("DOCS:SEPARATOR:ASN00123"): a separator sheet that numbers the next document
 MAX_PAGES = 500  # pages read for separator sheets, and pages of one new document
 MAX_PARTS = 100  # new documents of one split
 MAX_MERGE = 100  # documents of one merge
@@ -276,23 +282,82 @@ def read_codes(data: bytes, content_type: str, max_pages: int = 1, scale: float 
     return {"count": count, "pages": pages}
 
 
+def sheet_mark(codes: list[str]) -> str | None:
+    """None: the page is no sheet of Docs; "": a separator sheet; else the ASN label an ASN sheet carries."""
+    for c in codes:
+        c = c.strip()
+        if c == SEPARATOR:
+            return ""
+        if c.startswith(ASN_SHEET) and 0 < len(c) - len(ASN_SHEET) <= 40:
+            return c[len(ASN_SHEET):]
+    return None
+
+
+class Batch(s.BaseModel):
+    parts: list[list[int]] = []
+    sheets: list[int] = []
+    asn: list[str | None] = []  # per part: the label of the ASN sheet before it
+    blank: list[int] = []  # blank pages left out
+
+
+def batch_parts(pages: list[list[str]], blanks: set[int] | frozenset[int] = frozenset(), drop_blank: bool = False,
+                count: int | None = None) -> Batch | None:
+    """The runs of pages (1-based) between Docs' sheets, the sheets, each run's ASN (from an ASN sheet before it) and the
+    blank pages left out: blank pages right after a sheet (its back, printed on one side only) always, every blank page
+    with `drop_blank`; a run of blank pages only is no document. `pages`: the QR codes of each page (empty lists when
+    only blank pages are looked for; `count` pages). None when there is nothing to split or leave out."""
+    n = max(len(pages), count or 0)
+    out = Batch()
+    run: list[int] = []
+    asn: str | None = None
+    pending: str | None = None
+    after_sheet = False
+
+    def close() -> None:
+        nonlocal run
+        if run:
+            out.parts.append(run)
+            out.asn.append(asn)
+        run = []
+    for i in range(1, n + 1):
+        mark = sheet_mark(pages[i - 1]) if i <= len(pages) else None
+        if mark is not None:
+            close()
+            out.sheets.append(i)
+            pending = mark or pending
+            after_sheet = True
+            continue
+        if i in blanks and (drop_blank or after_sheet):
+            out.blank.append(i)
+            continue
+        after_sheet = False
+        if not run:
+            asn, pending = pending, None
+        run.append(i)
+    close()
+    if out.sheets or drop_blank:  # a part of blank pages only (and nothing else) is no document
+        keep = [(p, a) for p, a in zip(out.parts, out.asn) if any(x not in blanks for x in p)]
+        out.blank += [x for p in out.parts if all(x in blanks for x in p) for x in p]
+        out.parts, out.asn = [p for p, _ in keep], [a for _, a in keep]
+    out.blank.sort()
+    if not out.sheets and not out.blank:
+        return None
+    return out
+
+
 def separator_parts(pages: list[list[str]]) -> tuple[list[list[int]], list[int]] | None:
     """The runs of pages (1-based) between separator sheets, and the sheets' pages; None when there is no sheet."""
-    sheets = [i + 1 for i, codes in enumerate(pages) if SEPARATOR in codes]
-    if not sheets:
-        return None
-    parts: list[list[int]] = []
-    run: list[int] = []
-    for i in range(1, len(pages) + 1):
-        if i in sheets:
-            if run:
-                parts.append(run)
-            run = []
-        else:
-            run.append(i)
-    if run:
-        parts.append(run)
-    return parts, sheets
+    b = batch_parts(pages)
+    return (b.parts, b.sheets) if b is not None and b.sheets else None
+
+
+def blank_pages(doc: m.Document) -> list[int]:
+    """The pages reading found blank (no text, also none recognised, and an empty picture), 1-based."""
+    prints = (doc.page_state or {}).get("prints") or {}
+    starts = [int(x) for x in prints.get("starts") or []]
+    img = prints.get("img") or {}
+    return sorted(int(k) for k, v in img.items() if v == "blank" and str(k).isdigit() and 0 < int(k) <= len(starts)
+                  and starts[int(k) - 1] == -1)
 
 
 # --- the separator sheet ---------------------------------------------------------------------------------------------
@@ -322,24 +387,50 @@ SHEET_TEXT: dict[str, tuple[str, str, str, str]] = {
 }
 
 
-def separator_pdf(lang: str) -> tuple[bytes, str]:
-    """The printable separator sheet (A4, two pages: front and back carry the same code) and the language it is in:
-    Chinese and Japanese need the Noto font (cjk.py); without it the sheet is in English."""
+ASN_SHEET_TEXT: dict[str, tuple[str, str, str, str]] = {
+    "de": ("ASN-BLATT", "Vor das Dokument legen und mit dem Papier aufbewahren.",
+           "Docs gibt dem folgenden Dokument diese Nummer; beim Teilen an Trennblättern fällt das Blatt im Scan weg.",
+           "Beide Seiten tragen den Code: beidseitig gedruckt reicht ein Blatt auch beim beidseitigen Scannen."),
+    "en": ("ASN SHEET", "Put this sheet in front of the document and keep it with the paper.",
+           "Docs gives the document after it this number; when the scan is split at separator sheets, the sheet is left out.",
+           "Both sides carry the code: printed double-sided, one sheet is enough for double-sided scanning too."),
+    "fr": ("FEUILLE ASN", "Placez cette feuille devant le document et conservez-la avec le papier.",
+           "Docs attribue ce numéro au document qui suit ; si la numérisation est divisée aux feuilles de séparation, la feuille est retirée.",
+           "Le code figure des deux côtés : imprimée en recto verso, une feuille suffit aussi en numérisation recto verso."),
+    "es": ("HOJA ASN", "Coloque esta hoja delante del documento y guárdela con el papel.",
+           "Docs asigna este número al documento siguiente; si el escaneo se divide en las hojas separadoras, la hoja se omite.",
+           "Ambas caras llevan el código: impresa a doble cara, una hoja basta también para escanear a doble cara."),
+    "it": ("FOGLIO ASN", "Mettere questo foglio davanti al documento e conservarlo con la carta.",
+           "Docs assegna questo numero al documento che segue; se la scansione viene divisa ai fogli separatori, il foglio viene tolto.",
+           "Il codice è su entrambi i lati: stampato fronte/retro, basta un foglio anche per la scansione fronte/retro."),
+    "zh": ("ASN 页", "将此页放在文件前面，并与纸质文件一起保存。", "Docs 会将此编号分配给其后的文件；在分隔页处拆分扫描时，此页会被去掉。",
+           "两面都印有此码：双面打印时，双面扫描也只需一页。"),
+    "ja": ("ASN シート", "このシートを書類の前に置き、紙の原本と一緒に保管してください。",
+           "Docs は後に続く書類にこの番号を付けます。区切りシートで分けるとき、このシートは除かれます。",
+           "両面にコードがあります。両面印刷すれば、両面スキャンでも1枚で足ります。"),
+}
+
+
+def _sheets_pdf(lang: str, texts: dict[str, tuple[str, str, str, str]], sheets: list[tuple[str, str, str]]) -> tuple[bytes, str]:
+    """Printable A4 sheets of Docs, two pages each (front and back carry the same code): per sheet its QR code, the big
+    line under it (the code itself, or the ASN) and a small one (the paper place); with the sheet's title and how to use
+    it. Chinese and Japanese need the Noto font (cjk.py); without it the sheets are in English."""
     from . import cjk
     from .paper import _esc, _pdf, _qr_ops
     from .reply import MM, PAGE_H, PAGE_W, text_width, wrap
-    lang = lang if lang in SHEET_TEXT else "en"
-    title, *lines = SHEET_TEXT[lang]
+    lang = lang if lang in texts else "en"
+    title, *lines = texts[lang]
     font = None
     if lang in ("zh", "ja"):
-        _, path = cjk.font_for(title + "".join(lines), lang, load=False)
+        every = title + "".join(lines) + "".join(b + c for _, b, c in sheets)
+        _, path = cjk.font_for(every, lang, load=False)
         if path is None:
-            lang, (title, *lines) = "en", SHEET_TEXT["en"]
+            lang, (title, *lines) = "en", texts["en"]
         else:
-            font = cjk.embed(path, title + "".join(lines) + " ")
+            font = cjk.embed(path, every + " ")
 
     def width(t: str, size: float, bold: bool = False) -> float:
-        return font.width(t, size) if font is not None else text_width(t, size, bold)
+        return font.width(t, size) if font is not None and not t.isascii() else text_width(t, size, bold)
 
     def put(ops: list[bytes], x: float, y: float, text: str, size: float, bold: bool = False) -> None:
         if font is not None and not text.isascii():
@@ -347,25 +438,48 @@ def separator_pdf(lang: str) -> tuple[bytes, str]:
         else:
             ops.append(f"BT /F{1 if bold else 2} {size:.1f} Tf {x:.2f} {y:.2f} Td ({_esc(text)}) Tj ET".encode("cp1252", "replace"))
 
-    ops: list[bytes] = [b"0 0 0 rg", f"0 {PAGE_H - 18 * MM:.2f} {PAGE_W:.2f} {18 * MM:.2f} re f".encode(),  # a band to find it in a pile
-                        f"0 0 {PAGE_W:.2f} {10 * MM:.2f} re f".encode()]
-    size = 34.0
-    while size > 18 and width(title, size, True) > PAGE_W - 40 * MM:
-        size -= 1
-    put(ops, (PAGE_W - width(title, size, True)) / 2, PAGE_H - 45 * MM, title, size, True)
-    q = 95 * MM
-    ops.append(" ".join(_qr_ops(SEPARATOR, (PAGE_W - q) / 2, PAGE_H - 60 * MM - q, q)).encode())
-    put(ops, (PAGE_W - text_width(SEPARATOR, 11)) / 2, PAGE_H - 67 * MM - q, SEPARATOR, 11)
-    y = PAGE_H - 85 * MM - q
-    for line in lines:
-        for part in wrap(line, 13, PAGE_W - 50 * MM, False, width):
-            put(ops, (PAGE_W - width(part, 13)) / 2, y, part, 13)
-            y -= 18
-        y -= 8
-    page = b"\n".join(ops)
+    def fit(text: str, size: float, bold: bool, room: float) -> float:
+        while size > 10 and width(text, size, bold) > room:
+            size -= 1
+        return size
+
+    pages: list[bytes] = []
+    for code, big, small in sheets:
+        ops: list[bytes] = [b"0 0 0 rg", f"0 {PAGE_H - 18 * MM:.2f} {PAGE_W:.2f} {18 * MM:.2f} re f".encode(),  # a band to find it in a pile
+                            f"0 0 {PAGE_W:.2f} {10 * MM:.2f} re f".encode()]
+        size = fit(title, 34.0, True, PAGE_W - 40 * MM)
+        put(ops, (PAGE_W - width(title, size, True)) / 2, PAGE_H - 45 * MM, title, size, True)
+        q = 95 * MM
+        ops.append(" ".join(_qr_ops(code, (PAGE_W - q) / 2, PAGE_H - 60 * MM - q, q)).encode())
+        bold = big != code
+        size = fit(big, 40.0 if bold else 11.0, bold, PAGE_W - 40 * MM)
+        y = PAGE_H - 67 * MM - q - (size - 11)
+        put(ops, (PAGE_W - width(big, size, bold)) / 2, y, big, size, bold)
+        if small:
+            y -= 22
+            put(ops, (PAGE_W - width(small, 14)) / 2, y, small, 14)
+        y = min(y - 18 * MM, PAGE_H - 85 * MM - q)
+        for line in lines:
+            for part in wrap(line, 13, PAGE_W - 50 * MM, False, width):
+                put(ops, (PAGE_W - width(part, 13)) / 2, y, part, 13)
+                y -= 18
+            y -= 8
+        page = b"\n".join(ops)
+        pages += [page, page]
     if font is not None:
-        return cjk.pdf([page, page], font), lang
-    return _pdf([page, page]), lang
+        return cjk.pdf(pages, font), lang
+    return _pdf(pages), lang
+
+
+def separator_pdf(lang: str) -> tuple[bytes, str]:
+    """The printable separator sheet (A4, two pages: front and back carry the same code) and the language it is in."""
+    return _sheets_pdf(lang, SHEET_TEXT, [(SEPARATOR, SEPARATOR, "")])
+
+
+def asn_sheets_pdf(lang: str, labels: list[tuple[str, str]]) -> tuple[bytes, str]:
+    """ASN sheets (owner 2026-12-15): per ASN an A4 sheet of two pages with the code DOCS:SEPARATOR:<label> (the label
+    without blanks, as on a label's QR code), the ASN big and the paper place under it. `labels`: (ASN, place)."""
+    return _sheets_pdf(lang, ASN_SHEET_TEXT, [(ASN_SHEET + a.replace(" ", ""), a, place) for a, place in labels])
 
 
 # --- making documents from pages ----------------------------------------------------------------------------------
@@ -565,7 +679,9 @@ class SplitIn(s.BaseModel):
                                                                         "5]]; pages left out are not copied (the original keeps them); "
                                                                         "at most 100 new documents per call")
     separators: bool = s.Field(False, description="Split at Docs' separator sheets (QR code DOCS:SEPARATOR) instead of `parts`; the "
-                                                  "sheets are left out")
+                                                  "sheets and their blank backs are left out; the part after an ASN sheet "
+                                                  "(DOCS:SEPARATOR:<ASN>) gets that number")
+    drop_blank: bool = s.Field(False, description="With separators: also leave out every other blank page reading found")
     titles: list[str] = s.Field([], max_length=MAX_PARTS, description="Titles of the new documents in the order of the parts; empty: from "
                                                                      "their text")
     file_source: bool = s.Field(True, description="Take the source document off the unsorted stack (it stays, linked as the source)")
@@ -575,6 +691,9 @@ class SplitOut(s.BaseModel):
     source_id: str
     documents: list[s.DocumentSummary]
     separator_pages: list[int] = s.Field([], description="Pages that were separator sheets (left out)")
+    blank_pages: list[int] = s.Field([], description="Blank pages left out")
+    notes: list[str] = s.Field([], description="An ASN of an ASN sheet that was not taken (in use, or not like the range's labels): "
+                                               "offered to check on that document")
 
 
 @command("document.split", "Split a document into new documents made of copied pages (not encoded again); the original stays "
@@ -585,16 +704,18 @@ def split(ctx: Context, p: SplitIn) -> SplitOut:
     f = _paged_file(d, copy=True)
     data = storage.get(f.storage_key)
     sheets: list[int] = []
+    blank: list[int] = []
+    asns: list[str | None] = []
     if p.separators:
         from . import sandbox
         try:
             codes = sandbox.codes(data, f.content_type, MAX_PAGES, scale=1.5)
         except ImportError as exc:
             raise CommandError("No QR code reader is installed.", 501, code="no_reader") from exc
-        found = separator_parts(codes["pages"])
-        if found is None:
+        found = batch_parts(codes["pages"], set(blank_pages(d)), p.drop_blank)
+        if found is None or not found.sheets:
             raise CommandError("No separator sheet was found in this document.", 400, code="no_separators")
-        parts, sheets = found
+        parts, sheets, blank, asns = found.parts, found.sheets, found.blank, found.asn
     else:
         parts = [list(x) for x in p.parts if x]
         if not parts:
@@ -608,10 +729,26 @@ def split(ctx: Context, p: SplitIn) -> SplitOut:
     if not parts:
         raise CommandError("There are no pages between the separator sheets.", 400, code="no_parts")
     made = split_into(ctx, d, parts, titles=p.titles, data=data, f=f)
+    notes = number_parts(ctx.session, made, asns)
     if p.file_source and d.status == "inbox":
         d.status = "filed"
-    audit(ctx.session, ctx.actor, "split", d.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets, "via": ctx.via})
-    return SplitOut(source_id=d.id, documents=[summary(x) for x in made], separator_pages=sheets)
+    audit(ctx.session, ctx.actor, "split", d.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets,
+                                                  "blank_pages": blank, "via": ctx.via})
+    return SplitOut(source_id=d.id, documents=[summary(x) for x in made], separator_pages=sheets, blank_pages=blank, notes=notes)
+
+
+def number_parts(session, made: list[m.Document], asns: list[str | None]) -> list[str]:
+    """The ASN of an ASN sheet to the document after it – as a label's QR code is taken: never over another number or
+    one in use (then a suggestion to check, and a note)."""
+    from .paper import take_asn_from_codes
+    notes = []
+    for doc, label in zip(made, asns):
+        if label:
+            note = take_asn_from_codes(session, doc, [label])
+            if note:
+                notes.append(note)
+    session.flush()
+    return notes
 
 
 class PageRef(s.BaseModel):
@@ -915,6 +1052,8 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
         if any(r.id not in index for r in p.pages):
             raise CommandError("A page belongs to a document that is not in `ids`.", 400, code="no_page")
         plan = [(index[r.id], r.page) for r in p.pages]
+        if len(docs) == 1 and [k for _, k in plan] == list(range(1, (_count(files[0]) or -1) + 1)):
+            raise CommandError("That would copy the whole document unchanged.", 400, code="nothing_to_split")
     else:
         if len(docs) < 2:
             raise CommandError("Merging needs at least two documents (or chosen pages).", 400, code="no_parts")
@@ -1000,26 +1139,50 @@ def separator_sheet(ctx: Context, p: SheetIn) -> SheetOut:
 
 # --- batch scans from a source -------------------------------------------------------------------------------------
 
-def add_separated(ctx: Context, data: bytes, filename: str, actor: str, source: str, space_id: str | None):
-    """A batch scan of a source with separator sheets on: when it holds a sheet, the scan is stored as the source
-    document (filed, not read) and each run of pages between sheets becomes its own document. Returns (documents or
-    None when there is no sheet, the check of the file to hand on to filing.add_document)."""
+def scan_blanks(data: bytes, ctype: str) -> tuple[set[int], int]:
+    """The blank pages of a scan (no text layer, an empty picture) and its page count; nothing when it cannot be read."""
+    from . import sandbox
+    try:
+        got = sandbox.page_prints(data, ctype)
+    except ValueError:
+        return set(), 0
+    texts = got.get("texts") or []
+    blank = {int(k) for k, v in (got.get("img") or {}).items() if v == "blank" and str(k).isdigit()
+             and 0 < int(k) <= len(texts) and not (texts[int(k) - 1] or "").strip()}
+    return blank, len(texts)
+
+
+def add_separated(ctx: Context, data: bytes, filename: str, actor: str, source: str, space_id: str | None,
+                  separators: bool = True, drop_blank: bool = False):
+    """A batch scan of a source with separator sheets (or "leave out blank pages") on: when it holds a sheet (or a blank
+    page to leave out), the scan is stored as the source document (filed, not read) and each run of pages between sheets
+    becomes its own document of copied pages – the sheets, their blank backs and (drop_blank) every blank page left out,
+    the part after an ASN sheet numbered. Returns (documents or None when there is nothing to split or leave out, the
+    check of the file to hand on to filing.add_document)."""
     from . import sandbox
     from .filing import add_document, check_file
     res, ctype = check_file(ctx.session, data, filename, "", actor, source, space_id)
     if ctype != "application/pdf":
         return None, (res, ctype)
-    try:
-        found = separator_parts(sandbox.codes(data, ctype, MAX_PAGES, scale=1.5)["pages"])
-    except (ValueError, ImportError):
-        found = None
-    if found is None or not found[0]:
+    codes: list[list[str]] = []
+    if separators:
+        try:
+            codes = sandbox.codes(data, ctype, MAX_PAGES, scale=1.5)["pages"]
+        except (ValueError, ImportError):
+            codes = []
+        if not drop_blank and not any(sheet_mark(c) is not None for c in codes):
+            return None, (res, ctype)  # no sheet: no need to look for blank pages
+    blanks, count = scan_blanks(data, ctype)
+    found = batch_parts(codes, blanks, drop_blank, count=min(count, MAX_PAGES))
+    if found is None or not found.parts:
         return None, (res, ctype)
-    parts, sheets = found
     batch = add_document(ctx.session, data, filename, ctype, actor, source=source, space_id=space_id, text="", text_source="none",
                          quiet=True, precheck=(res, ctype))
     batch.status = "filed"
-    made = split_into(ctx, batch, parts, how="separator", source=source, data=data)  # from the shared inbox: each part to its recipient
-    audit(ctx.session, actor, "split", batch.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets, "how": "separator"})
+    how = "separator" if found.sheets else "blank"
+    made = split_into(ctx, batch, found.parts, how=how, source=source, data=data)  # from the shared inbox: each part to its recipient
+    number_parts(ctx.session, made, found.asn)
+    audit(ctx.session, actor, "split", batch.id, {"documents": [x.id for x in made], "parts": found.parts, "separator_pages": found.sheets,
+                                                  "blank_pages": found.blank, "how": how})
     return made, (res, ctype)
 

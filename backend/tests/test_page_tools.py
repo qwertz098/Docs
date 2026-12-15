@@ -1,0 +1,157 @@
+"""Pages, part two (owner 2026-12-15: „Seiten per Ziehen umsortieren. Einzelne Seiten löschen. Seiten aus mehreren
+Dokumenten frei mischen.“ – „A4 QR CODE ASN blätter? Zweiseitig? Leerseitenerkennung und verwerfen?“): a new document
+of chosen pages in any order (the original unchanged), ASN sheets (a separator sheet that numbers the next document)
+and blank pages left out of copied pages."""
+import io
+
+from conftest import pdf_with_text
+from test_pages import API, original, upload
+
+PDF = "application/pdf"
+
+
+def _pages(data: bytes) -> int:
+    from pypdf import PdfReader
+    return len(PdfReader(io.BytesIO(data)).pages)
+
+
+def _join(*parts: bytes) -> bytes:
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter()
+    for part in parts:
+        for p in PdfReader(io.BytesIO(part)).pages:
+            w.add_page(p)
+    buf = io.BytesIO()
+    w.write(buf)
+    return buf.getvalue()
+
+
+def blank_page() -> bytes:
+    """An empty scanned page (the back of a sheet): a white picture, no text layer."""
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (620, 877), "white").save(buf, "PDF", resolution=75)
+    return buf.getvalue()
+
+
+def _text(client, d) -> str:
+    return client.get(f"{API}/documents/{d['id']}").json()["text"] or ""
+
+
+# --- the plan of a batch scan --------------------------------------------------------------------------------------
+
+def test_batch_parts_sheets_asn_and_blank_pages():
+    from app.pages import SEPARATOR, batch_parts
+    sep, asn = [SEPARATOR], [f"{SEPARATOR}:ASN00007"]
+    # letter, sheet (both sides), letter: as before
+    b = batch_parts([[], [], sep, sep, []])
+    assert b is not None and (b.parts, b.sheets, b.asn, b.blank) == ([[1, 2], [5]], [3, 4], [None, None], [])
+    # an ASN sheet printed on one side: its blank back is left out, the letter after it gets the number
+    b = batch_parts([[], asn, [], [], []], blanks={3})
+    assert b is not None and (b.parts, b.asn, b.blank) == ([[1], [4, 5]], [None, "ASN00007"], [3])
+    # a blank page inside a letter stays unless asked; a run of blank pages only is never a document
+    b = batch_parts([[], [], [], sep, [], []], blanks={2, 5, 6})
+    assert b is not None and (b.parts, b.blank) == ([[1, 2, 3]], [5, 6])
+    b = batch_parts([[], [], [], sep, [], []], blanks={2, 5, 6}, drop_blank=True)
+    assert b is not None and (b.parts, b.blank) == ([[1, 3]], [2, 5, 6])
+    # only blank pages to leave out, no sheet
+    b = batch_parts([], blanks={2, 4}, drop_blank=True, count=4)
+    assert b is not None and (b.parts, b.sheets, b.blank) == ([[1, 3]], [], [2, 4])
+    assert batch_parts([[], []]) is None and batch_parts([], blanks={1}, count=2) is None
+
+
+# --- ASN sheets ----------------------------------------------------------------------------------------------------
+
+def test_asn_sheets_carry_their_number_on_both_sides_and_count_as_printed(client):
+    from app import pages
+    r = client.get(f"{API}/paper/asn-sheets.pdf", params={"count": 2, "lang": "de"})
+    assert r.status_code == 200 and r.headers["content-type"] == PDF and "asn-sheets-00001-00002" in r.headers["content-disposition"]
+    assert pages.read_codes(r.content, PDF, 4, 1.5)["pages"] == [[f"{pages.ASN_SHEET}ASN00001"]] * 2 + [[f"{pages.ASN_SHEET}ASN00002"]] * 2
+    d = upload(client, "vertrag.pdf", pdf_with_text("Kaufvertrag"))
+    assert client.post(f"{API}/documents/{d['id']}/asn", json={"asn": 7}).json()["asn"] == 7
+    client.patch(f"{API}/documents/{d['id']}", json={"clear": ["asn"]})
+    rng = next(x for x in client.get(f"{API}/paper/ranges").json()["items"] if x["default"])
+    body = {k: rng[k] for k in ("id", "name", "prefix", "separator", "digits")}
+    r = client.post(f"{API}/paper/ranges", json={**body, "next_number": 1})
+    assert r.status_code == 409 and r.json()["next_number"] == 3  # like printed labels: 1 and 2 are on paper, never given again
+    for lang in pages.SHEET_LANGS:  # every language makes a sheet (zh, ja in English without the Noto font)
+        assert client.get(f"{API}/paper/asn-sheets.pdf", params={"count": 1, "lang": lang}).content.startswith(b"%PDF")
+
+
+def test_an_asn_sheet_in_front_of_a_document_gives_it_the_number(client):
+    from app import pages
+    sheet = pages.asn_sheets_pdf("de", [("ASN 00005", "")])[0]
+    d = upload(client, "vertrag.pdf", _join(sheet, pdf_with_text("Mietvertrag Wohnung")))
+    assert d["asn"] == 5  # read from the first page, as a label's QR code
+
+
+def test_a_source_splits_at_asn_sheets_and_leaves_out_their_blank_back(client, tmp_path):
+    from app import pages
+    share = tmp_path / "consume" / "scanner"
+    share.mkdir(parents=True)
+    sheet = pages.asn_sheets_pdf("de", [("ASN 00009", "")])[0]
+    front = _join(*[sheet][:1])
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter()
+    w.add_page(PdfReader(io.BytesIO(front)).pages[0])  # printed on one side: the front only, then its blank back
+    buf = io.BytesIO()
+    w.write(buf)
+    data = _join(pdf_with_text("Brief der Stadtwerke"), buf.getvalue(), blank_page(), pdf_with_text("Kaufvertrag Auto Seite 1"),
+                 pdf_with_text("Kaufvertrag Auto Seite 2"))
+    (share / "stapel.pdf").write_bytes(data)
+    src = client.post(f"{API}/sources", json={"name": "Zentral", "kind": "folder", "path": str(share), "separator_sheets": True,
+                                              "tags": ["Scanner"]}).json()
+    assert client.post(f"{API}/sources/{src['id']}/run").json()["failed"] == 0
+    docs = client.get(f"{API}/documents", params={"tag": "Scanner"}).json()["items"]
+    assert len(docs) == 2
+    car = next(x for x in docs if "Kaufvertrag" in _text(client, x))
+    other = next(x for x in docs if x["id"] != car["id"])
+    assert car["asn"] == 9 and other["asn"] is None
+    assert _pages(original(client, client.get(f"{API}/documents/{car['id']}").json())) == 2  # neither the sheet nor its back
+
+
+def test_a_source_leaves_out_blank_pages_only_when_asked(client, tmp_path):
+    share = tmp_path / "consume" / "scanner"
+    share.mkdir(parents=True)
+    data = _join(pdf_with_text("Rechnung Seite 1"), blank_page(), pdf_with_text("Rechnung Seite 2"), blank_page())
+    (share / "duplex.pdf").write_bytes(data)
+    src = client.post(f"{API}/sources", json={"name": "Duplex", "kind": "folder", "path": str(share), "after": "keep",
+                                              "drop_blank_pages": True, "tags": ["Duplex"]}).json()
+    assert src["drop_blank_pages"] is True and src["separator_sheets"] is False
+    assert client.post(f"{API}/sources/{src['id']}/run").json()["failed"] == 0
+    docs = client.get(f"{API}/documents", params={"tag": "Duplex"}).json()["items"]
+    assert len(docs) == 1
+    new = client.get(f"{API}/documents/{docs[0]['id']}").json()
+    assert _pages(original(client, new)) == 2 and next(f for f in new["files"] if f["role"] == "main")["derived"]["how"] == "blank"
+    scan = [x for x in client.get(f"{API}/documents", params={"status": "filed"}).json()["items"] if x["title"].startswith("duplex")]
+    assert len(scan) == 1 and original(client, client.get(f"{API}/documents/{scan[0]['id']}").json()) == data  # unchanged
+
+
+def test_the_document_says_which_pages_are_blank(client):
+    d = upload(client, "duplex.pdf", _join(pdf_with_text("Brief Seite 1"), blank_page(), pdf_with_text("Brief Seite 2")))
+    assert client.get(f"{API}/documents/{d['id']}").json()["blank_pages"] == [2]
+
+
+# --- a new document of chosen pages --------------------------------------------------------------------------------
+
+def test_pages_of_one_document_in_another_order_or_left_out(client):
+    data = _join(*(pdf_with_text(f"Seite {w}") for w in ("eins", "zwei", "drei")))
+    d = upload(client, "brief.pdf", data)
+    client.patch(f"{API}/documents/{d['id']}", json={"note": "wichtig"})
+    pick = lambda *ns: [{"id": d["id"], "page": n} for n in ns]  # noqa: E731
+    assert client.post(f"{API}/documents/merge", json={"ids": [d["id"]], "pages": pick(1, 2, 3)}).json()["code"] == "nothing_to_split"
+    new = client.post(f"{API}/documents/merge", json={"ids": [d["id"]], "pages": pick(3, 1)}).json()
+    assert new["id"] and new["note"] == "wichtig"  # a copy that keeps what the document had
+    text = _text(client, new)
+    assert text.index("Seite drei") < text.index("Seite eins") and "Seite zwei" not in text
+    assert _pages(original(client, new)) == 2
+    assert original(client, client.get(f"{API}/documents/{d['id']}").json()) == data  # the original is unchanged
+
+
+def test_pages_of_several_documents_mixed(client):
+    a = upload(client, "a.pdf", _join(pdf_with_text("Anna eins"), pdf_with_text("Anna zwei")))
+    b = upload(client, "b.pdf", _join(pdf_with_text("Bernd eins"), pdf_with_text("Bernd zwei")))
+    pages = [{"id": b["id"], "page": 2}, {"id": a["id"], "page": 1}, {"id": b["id"], "page": 1}]
+    new = client.post(f"{API}/documents/merge", json={"ids": [a["id"], b["id"]], "pages": pages}).json()
+    text = _text(client, new)
+    assert text.index("Bernd zwei") < text.index("Anna eins") < text.index("Bernd eins") and "Anna zwei" not in text

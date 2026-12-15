@@ -131,9 +131,9 @@ def detail(d: m.Document) -> s.DocumentDetail:
                        created_by=f.created_by or (d.created_by if f.version == 1 and f.role != "derived" else None))
              for f in d.files if f.role in ("main", "source") or kept_copy(f)]
     from . import duplicates, incomplete, pdflock
-    from .pages import open_proposals
+    from .pages import blank_pages, open_proposals
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
-                            suggestions=d.suggestions or {}, source=d.source, files=files, rotation_proposed=open_proposals(d),
+                            suggestions=d.suggestions or {}, source=d.source, files=files, rotation_proposed=open_proposals(d), blank_pages=blank_pages(d),
                             duplicates=duplicates.hints(d), incomplete=incomplete.hints(d),
                             mail_group=_mail_group(d, object_session(d)), pdf_password=pdflock.ref_of(object_session(d), d))
 

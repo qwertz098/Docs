@@ -557,6 +557,7 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/views/{id}/export` | ZIP download (stream) |
 | GET | `/api/v1/export` | ZIP download (stream) |
 | GET | `/api/v1/paper/labels.pdf` | PDF download (stream) |
+| GET | `/api/v1/paper/asn-sheets.pdf` | PDF download (stream); it records the numbers printed, like labels.pdf |
 | GET | `/api/v1/paper/separator.pdf` | PDF download (stream); the command paper.separator_sheet answers it as base64 |
 | GET | `/api/v1/agent/skill.zip` | ZIP download (stream) of the agent skill; the command agent.skill answers it as base64 |
 | GET | `/api/v1/intake/{code}` | intake port (internal socket): the intake container asks for the person of an intake link; keyed by the link and the internal token, not by a sign-in |

@@ -221,6 +221,29 @@ def paper_labels(request: Request, start: int | None = Query(None, ge=1, le=999_
 
 
 
+@router.get("/paper/asn-sheets.pdf", operation_id="paper.asn_sheets", tags=["paper"],
+            summary="ASN sheets as a PDF (A4, two pages each, the code on both sides): a separator sheet per number that gives the "
+                    "document after it that ASN; from the range's next number on (start), count sheets; range_id as for labels",
+            responses={200: {"content": {"application/pdf": {}}}})
+def paper_asn_sheets(request: Request, start: int | None = Query(None, ge=1, le=999_999_999), count: int = Query(10, ge=1, le=200),
+                     range_id: str | None = None, lang: str | None = None, session: Session = Depends(get_session)):
+    from . import pages, paper
+    ctx = _ctx(session, request)
+    cfg = paper.settings_of(session)
+    r = session.get(m.AsnRange, range_id) if range_id else paper.default_range(session)
+    if r is None:
+        raise CommandError("Number range not found.", 404, code="not_found")
+    first = start or paper.next_in(session, r)
+    place = cfg.get("mode", "single") == "single" and not r.box
+    labels = [(paper.fmt(r, n), (paper.location_for(cfg, n, r) or "") if place else "") for n in range(first, first + count)]
+    data, _ = pages.asn_sheets_pdf(pages.sheet_lang(ctx, lang), labels)
+    paper.printed(session, r, first + count - 1)  # these numbers are on paper now: never handed out again
+    session.commit()
+    stem = f"{r.prefix}{r.separator or ''}".strip().replace(" ", "-").replace("/", "-").lower() or "asn"
+    name = f"{stem}-sheets-{first:0{int(r.digits)}d}-{first + count - 1:0{int(r.digits)}d}.pdf".replace("--", "-")
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("inline", name)})
+
+
 @router.get("/paper/separator.pdf", operation_id="paper.separator_pdf", tags=["paper"],
             summary="The separator sheet for batch scans as a PDF to print (two pages, front and back); the command "
                     "paper.separator_sheet answers it as base64", responses={200: {"content": {"application/pdf": {}}}})

@@ -245,8 +245,11 @@ def take_asn_from_text(session, doc: m.Document) -> str | None:
 def label_of_codes(session, doc: m.Document, codes: list[str]) -> tuple[m.AsnRange, str] | None:
     """The range and the digits of an ASN label's QR code ("ASN00123", "F-00012": a range's prefix and number) among the
     codes of a page."""
+    from .pages import ASN_SHEET
     ranges = _ranges_for(session, doc)
     for c in codes:
+        c = c.strip()
+        c = c[len(ASN_SHEET):] if c.startswith(ASN_SHEET) else c  # an ASN sheet (pages.asn_sheets_pdf) carries the label after it
         for r in ranges:
             hit = re.fullmatch(rf"{re.escape(r.prefix)}[\s:#/.-]*(\d{{1,10}})", c.strip(), re.IGNORECASE)
             if hit and int(hit.group(1)) > 0:
