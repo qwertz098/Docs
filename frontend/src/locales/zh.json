@@ -1741,5 +1741,9 @@
   "mgDoneTake": "已由这些页面生成“{0}”，其中包含原件",
   "originalOf": "“{0}”的原件（未更改）",
   "pbTake": "将原件保留在新文档中——只保留一个文档（否则两者都保留）",
-  "pbSavedTake": "新文档共 {0} 页；其中包含原件"
+  "pbSavedTake": "新文档共 {0} 页；其中包含原件",
+  "dlAsShown": "按显示下载",
+  "dlAsShownHint": "页面按屏幕上的方向旋转，由 Docs 生成的 PDF；原件保持不变",
+  "dlOriginal": "原件",
+  "dlOriginalHint": "原始文件，逐位一致，与收到时相同"
 }

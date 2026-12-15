@@ -4,7 +4,7 @@
 // ZUGFeRD/Factur-X PDF in a card with its warnings) and offers to take over the values not set yet.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { api, fileUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
+import { api, asShownUrl, fileUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
 import { EInvoiceCard, EInvoiceTable } from '../components/EInvoice'
 import { ReceiptCard } from '../components/Receipt'
@@ -20,7 +20,7 @@ import { MailView } from '../components/MailView'
 import { TextHits } from '../components/Marked'
 import { PdfPasswordNote, PdfUnlock } from '../components/PdfUnlock'
 import { DupHint, IncompleteHint, PagesDialog, RotateHint } from '../components/Pages'
-import { hasPages } from '../lib/pages'
+import { hasPages, turnedPages } from '../lib/pages'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
 import { Versions } from '../components/Versions'
@@ -151,7 +151,10 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           {!readOnly && <>
           {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}>{t('fileIt')}</button> : <span className="chip">{t('filed')}</span>}
           <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
-          {main && <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>}
+          {main && (turnedPages(d) && !isLocked(d) ? <>
+            <a className="btn" href={asShownUrl(d.id)} title={t('dlAsShownHint')} data-testid="download-as-shown">{t('dlAsShown')}</a>
+            <a className="btn ghost" href={fileUrl(main.id, true)} title={t('dlOriginalHint')}>{t('dlOriginal')}</a>
+          </> : <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>)}
           {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}>↩ {t('rpReply')}</Link>}
           <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}>{t('reread')}</button>
           {hasPages(d) && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button>}

@@ -1741,5 +1741,9 @@
   "mgDoneTake": "„{0}“ aus den Seiten gemacht; es enthält die Originale",
   "originalOf": "Original von „{0}“ (unverändert)",
   "pbTake": "Das Original ins neue Dokument übernehmen – es bleibt ein Dokument (sonst bleiben beide)",
-  "pbSavedTake": "{0, plural, one {Neues Dokument mit # Seite} other {Neues Dokument mit # Seiten}}; es enthält das Original"
+  "pbSavedTake": "{0, plural, one {Neues Dokument mit # Seite} other {Neues Dokument mit # Seiten}}; es enthält das Original",
+  "dlAsShown": "Herunterladen wie angezeigt",
+  "dlAsShownHint": "Die Seiten so gedreht wie auf dem Bildschirm, als PDF von Docs; das Original bleibt, wie es ist",
+  "dlOriginal": "Original",
+  "dlOriginalHint": "Die Originaldatei, bitgleich, wie sie hereinkam"
 }

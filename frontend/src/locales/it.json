@@ -1741,5 +1741,9 @@
   "mgDoneTake": "«{0}» creato dalle pagine; contiene gli originali",
   "originalOf": "Originale di «{0}» (invariato)",
   "pbTake": "Tenere l’originale nel nuovo documento – resta un solo documento (altrimenti restano entrambi)",
-  "pbSavedTake": "{0, plural, one {Nuovo documento con # pagina} other {Nuovo documento con # pagine}}; contiene l’originale"
+  "pbSavedTake": "{0, plural, one {Nuovo documento con # pagina} other {Nuovo documento con # pagine}}; contiene l’originale",
+  "dlAsShown": "Scarica come mostrato",
+  "dlAsShownHint": "Le pagine ruotate come sullo schermo, in un PDF creato da Docs; l’originale resta com’è",
+  "dlOriginal": "Originale",
+  "dlOriginalHint": "Il file originale, bit per bit, come è arrivato"
 }

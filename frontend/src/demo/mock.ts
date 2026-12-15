@@ -408,7 +408,7 @@ function pagePicture(d: Doc, angle = 0): string {
 
 /** Image and file URLs the UI puts into <img>/<a>: answered here, since no server exists. */
 export function demoUrl(path: string): string {
-  const m = path.match(/documents\/([^/]+)\/(?:page\/(\d+)|thumbnail)/)
+  const m = path.match(/documents\/([^/]+)\/(?:page\/(\d+)|thumbnail|as-shown\.pdf)/)  // as shown: the demo's picture, turned
   if (m) { const d = docs.find(x => x.id === m[1]); if (d) return d._picture ?? pagePicture(d, Number(d.rotation?.[m[2] ?? '1'] ?? 0)) }
   const f = path.match(/files\/([^/?]+)/)
   if (f) {

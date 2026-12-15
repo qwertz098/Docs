@@ -598,6 +598,32 @@ def _paged_file(d: m.Document, copy: bool = False) -> m.StoredFile:
     return f
 
 
+def turned(d: m.Document) -> bool:
+    """Whether a person (or an accepted proposal) turned any page: then "as shown" differs from the original."""
+    return bool(rotation(d))
+
+
+def as_shown(d: m.Document) -> tuple[bytes, str]:
+    """The document as Docs shows it, as a PDF: its pages copied with their turn in /Rotate, nothing encoded again (a
+    machine-made copy; the original stays as it is). Returns (pdf, file name). CommandError: no pages, or pages that may
+    not be copied (a protected PDF whose owner does not allow it)."""
+    from . import sandbox
+    from .reading import page_count
+    f = _paged_file(d, copy=True)
+    data = storage.get(f.storage_key)
+    try:
+        n = page_count(as_pdf(data, f.content_type))
+        if not 0 < n <= MAX_PAGES * 4:
+            raise ValueError(f"{n} pages")
+        out = sandbox.assemble([(data, f.content_type)], [[(0, i, angle_of(d, i + 1)) for i in range(n)]])[0]
+    except NotCopyable as exc:
+        raise CommandError(f"The pages cannot be copied: {exc}", 422, code="not_copyable") from exc
+    except ValueError as exc:
+        raise CommandError(f"The document cannot be shown as a PDF: {exc}", 422, code="not_copyable") from exc
+    stem = (d.title or f.filename.rsplit(".", 1)[0] or "document").strip()[:120]
+    return out, f"{stem} (as shown).pdf"
+
+
 def _thumb(session, d: m.Document, data: bytes, f: m.StoredFile) -> None:
     """Make the preview picture again, turned like the first page (a derived file: replaced, never an original)."""
     from . import sandbox

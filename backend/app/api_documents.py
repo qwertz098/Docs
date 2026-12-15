@@ -134,6 +134,21 @@ def document_original(id: str, request: Request, session: Session = Depends(get_
     return file_content(filing.main_file(d).id, request, download=True, session=session)
 
 
+@router.get("/documents/{id}/as-shown.pdf", operation_id="document.as_shown_pdf", tags=["document"],
+            summary="The document as Docs shows it, as a PDF download: its pages turned as shown (/Rotate, nothing encoded "
+                    "again); a machine-made copy, the original stays as it is", responses={200: {"content": {"application/pdf": {}}}})
+def document_as_shown(id: str, request: Request, session: Session = Depends(get_session)):
+    from . import pages
+    ctx = _ctx(session, request)
+    d = session.get(m.Document, id)
+    if d is None or not erp.can_read(ctx, d):
+        raise CommandError("Document not found.", 404, code="not_found")
+    data, name = pages.as_shown(d)
+    auditlog.audit(session, ctx.actor, "download", d.id, {"as_shown": True})
+    session.commit()
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("attachment", name)})
+
+
 @router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"],
             summary="Preview image (derived, turned like the first page; `r` only keeps the browser's cache apart per rotation)",
             responses={200: {"content": {"image/webp": {}}}})

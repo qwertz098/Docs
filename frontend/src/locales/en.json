@@ -1741,5 +1741,9 @@
   "mgDoneTake": "„{0}“ made from the pages; it holds the originals",
   "originalOf": "Original of „{0}“ (unchanged)",
   "pbTake": "Keep the original in the new document – one document remains (otherwise both stay)",
-  "pbSavedTake": "{0, plural, one {New document with # page} other {New document with # pages}}; it holds the original"
+  "pbSavedTake": "{0, plural, one {New document with # page} other {New document with # pages}}; it holds the original",
+  "dlAsShown": "Download as shown",
+  "dlAsShownHint": "The pages turned as on screen, as a PDF made by Docs; the original stays as it is",
+  "dlOriginal": "Original",
+  "dlOriginalHint": "The original file, bit for bit, as it came in"
 }

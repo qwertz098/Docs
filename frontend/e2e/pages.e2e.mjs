@@ -178,7 +178,13 @@ await dp.locator('.card', { hasText: 'Split into' }).waitFor()
 await shot(dp, 'document-desktop-split-links')
 const part = await doc(links[0].id)
 assert.equal(part.files.find(f => f.role === 'main').derived?.how, 'split')
-step('document page: Pages turns page 2, ✂ after page 2, "Split into 2" made two documents linked to their source')
+// a turned page: "Download as shown" (the turn in /Rotate) beside the original
+const shown = dp.getByTestId('download-as-shown')
+await shown.waitFor()
+const asShown = await (await api.get(await shown.getAttribute('href'))).body()
+assert.ok(asShown.subarray(0, 5).toString() === '%PDF-' && /\/Rotate 90/.test(asShown.toString('latin1')), 'the turned page is turned in the PDF')
+await dp.getByRole('link', { name: 'Original', exact: true }).waitFor()
+step('document page: Pages turns page 2, ✂ after page 2, "Split into 2" made two documents linked to their source; "Download as shown" has the turn')
 
 // --- phone 390 px: the Pages dialog fits ------------------------------------------------------------------------------
 const small = await signedIn(PHONE390)

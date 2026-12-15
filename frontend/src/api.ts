@@ -391,6 +391,8 @@ export const api = {
 const media = (path: string) => (window as unknown as { __docsDemo?: { url: (p: string) => string } }).__docsDemo?.url(path) ?? path
 export const fileUrl = (id: string, download = false) => media(`/api/v1/files/${id}${download ? '?download=true' : ''}`)
 export const originalUrl = (docId: string) => media(`/api/v1/documents/${docId}/original`)
+/** The document as shown: its pages turned as on screen (a machine-made PDF; the original stays as it is). */
+export const asShownUrl = (docId: string) => media(`/api/v1/documents/${docId}/as-shown.pdf`)
 /** `r`: the page's display rotation; it keeps the browser's cached pictures apart per rotation (the server turns them). */
 export const thumbUrl = (id: string, r = 0) => media(`/api/v1/documents/${id}/thumbnail${r ? `?r=${r}` : ''}`)
 export const pageUrl = (id: string, n: number, w = 1200, r = 0) => media(`/api/v1/documents/${id}/page/${n}?w=${w}${r ? `&r=${r}` : ''}`)

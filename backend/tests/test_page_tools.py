@@ -228,3 +228,18 @@ def test_an_agent_proposes_taking_the_originals(client):
     prop = client.get(f"{API}/proposals").json()["items"][0]
     assert client.post(f"{API}/proposals/{prop['id']}/decide", json={"accept": True}).json()["status"] == "done"
     assert len(client.get(f"{API}/documents").json()["items"]) == 1
+
+
+# --- download as shown (owner 2026-12-15: „download gibt dann immer das … seiten gedrehte PDF, richtig?“ – „ok“) -----
+
+def test_download_as_shown_turns_the_pages_and_leaves_the_original(client):
+    from pypdf import PdfReader
+    data = _join(pdf_with_text("Seite eins"), pdf_with_text("Seite zwei"))
+    d = upload(client, "brief.pdf", data)
+    client.post(f"{API}/documents/{d['id']}/rotate", json={"pages": {"2": 180}})
+    r = client.get(f"{API}/documents/{d['id']}/as-shown.pdf")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and "as shown" in r.headers["content-disposition"]
+    got = PdfReader(io.BytesIO(r.content))
+    assert [p.rotation for p in got.pages] == [0, 180] and "Docs" in (got.metadata.creator or "")
+    assert original(client, client.get(f"{API}/documents/{d['id']}").json()) == data
+    assert client.get(f"{API}/documents/nope/as-shown.pdf").status_code == 404
