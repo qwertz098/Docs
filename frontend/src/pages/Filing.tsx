@@ -202,10 +202,38 @@ function PaperSettings({ edit }: { edit: boolean }) {
           <label className="f">{t('paperSkip')}<input className="field" type="number" style={{ width: 90 }} value={print.skip} onChange={e => setPrint({ ...print, skip: Number(e.target.value) })} /></label>
           <a className="btn primary" target="_blank" rel="noreferrer" href={`/api/v1/paper/labels.pdf?start=${print.start}&count=${print.count}&skip=${print.skip}&layout=${p.layout}${print.range ? `&range_id=${print.range}` : ''}`}>🏷 {t('paperPrint')}</a>
         </div>
+        <AsnSheetCard ranges={p.ranges ?? []} next={p.next_asn} />
         <SeparatorCard />
       </div>
     )
   })()}</Load>
+}
+
+/** ASN sheets (owner 2026-12-15): an A4 sheet per number, the code on both sides, put in front of a document instead of
+ * a label; a source that splits at separator sheets gives the document after it that number and leaves the sheet out. */
+function AsnSheetCard({ ranges, next }: { ranges: AsnRange[]; next: number }) {
+  const [lang, setLang] = useState(() => (SHEET_LANGS.includes(getLang()) ? getLang() : 'en'))
+  const [range, setRange] = useState('')
+  const [start, setStart] = useState(next)
+  const [count, setCount] = useState(10)
+  const url = `/api/v1/paper/asn-sheets.pdf?start=${start}&count=${count}&lang=${lang}${range ? `&range_id=${range}` : ''}`
+  return (
+    <div className="card col">
+      <b>📄 {t('asnSheetTitle')}</b>
+      <span className="small muted">{t('asnSheetHint')}</span>
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        {ranges.length > 1 && <label className="f">{t('asnRange')}<select className="field" value={range} onChange={e => {
+          const r = ranges.find(x => x.id === e.target.value); setRange(e.target.value); setStart(r?.next_number ?? next)
+        }}>{ranges.map(r => <option key={r.id} value={r.default ? '' : r.id}>{r.name} ({r.example})</option>)}</select></label>}
+        <label className="f">{t('paperFrom')}<input className="field" type="number" min={1} style={{ width: 100 }} value={start} onChange={e => setStart(Number(e.target.value))} /></label>
+        <label className="f">{t('paperCount')}<input className="field" type="number" min={1} max={200} style={{ width: 90 }} value={count} onChange={e => setCount(Number(e.target.value))} /></label>
+        <label className="f">{t('language')}<select className="field" style={{ width: 160 }} value={lang} onChange={e => setLang(e.target.value)}>
+          {SHEET_LANGS.map(l => <option key={l} value={l}>{languageName(l)}</option>)}
+        </select></label>
+        <a className="btn primary" target="_blank" rel="noreferrer" href={url} data-testid="asn-sheets">{t('asnSheetPrint')}</a>
+      </div>
+    </div>
+  )
 }
 
 /** The separator sheet for batch scans of the central scanner, in the seven languages of the app. */

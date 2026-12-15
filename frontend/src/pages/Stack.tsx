@@ -516,7 +516,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
         </Dialog>
       )}
     {big && <Viewer doc={d} onClose={() => setBig(false)} />}
-    {pagesOpen && <PagesDialog doc={d} onClose={() => setPagesOpen(false)} onChange={set} />}
+    {pagesOpen && <PagesDialog doc={d} onClose={() => setPagesOpen(false)} onChange={set} openNew={false} />}
   </>
 })
 
