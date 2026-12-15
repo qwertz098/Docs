@@ -696,6 +696,21 @@ search) were worked through before the release; in short:
 - **Homepage** for GitHub Pages (`site/`, built by `scripts/build_site.py`, published by hand with *Actions › Homepage*):
   what Docs does with the screenshots, the demo, installation, the configurator, licence; German and English, no
   trackers, no fonts or scripts from other hosts.
+- **Install is the one way in** (owner, 2026-12-15): the homepage has one *Install* button (no button of its own for
+  the configurator); the configurator is the first step on the Install page and keeps its own entry in the navigation
+  (and is still downloadable as a single file). The README names the website at the top.
+  The website no longer names `start.bat` as a way to install: Docker Compose and the desktop app remain, the desktop
+  app's mode "only this computer" being the way without Docker (the file `start.bat` itself is unchanged).
+- **Configurator explains the choices:** every profile and the options that are a real choice carry a folded *When,
+  when not?* with when to use it, when not, what it costs (memory, containers, upkeep) and what it needs (`guide` in
+  `site/options.json`, facts from README, `.env.example` and `compose.yaml`). Texts of the site and the configurator
+  reworded plainer, same content.
+- **Configurator, folders and follow-up fields** (owner, 2026-12-15: „ja, Konfigurator-Erklärung ergänzen“): the
+  Paperless import folder is the folder `document_exporter` writes (with `manifest.json`), neither *data* nor *media*,
+  with the command to make it; the Papra import folder is the app-data folder itself (`db/db.sqlite`, `documents/`),
+  or the API when Papra encrypts its files. Telegram and WhatsApp say that the chat id or phone number is set per
+  person in Docs (Settings › Reminders) and how to get it. A field that shows further fields once filled says which
+  (mail server: port, STARTTLS, user, password, sender).
 
 ### Development
 

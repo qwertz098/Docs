@@ -92,6 +92,12 @@ textarea { font-family: var(--mono); font-size: 13px; max-width: 100%; }
 .prof p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 .prof .cost, .prof .ports, .prof .pnote { font-size: 12px; }
 .prof .pnote { color: var(--warn); }
+details.why { margin: 4px 0 0; font-size: 13px; max-width: 80ch; }
+details.why > summary { cursor: pointer; color: var(--accent); display: inline-block; padding: 2px 0; }
+details.why dl { margin: 4px 0 2px; padding: 6px 10px; border-left: 3px solid var(--line); }
+details.why dt { font-weight: 600; color: var(--fg); }
+details.why dd { margin: 0 0 6px; color: var(--muted); }
+details.why dd:last-child { margin-bottom: 0; }
 .tag { display: inline-block; font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-left: 6px;
   color: var(--muted); font-weight: 400; vertical-align: 1px; }
 .tag.heavy { color: var(--warn); border-color: var(--warn); }
@@ -211,63 +217,64 @@ const STORE = 'docs-configurator-v1';
 const T = {
   de: {
     title: 'Docs – Konfigurator', skip: 'Zum Formular', jump: 'Zum Ergebnis',
-    lead: 'Stell zusammen, was Docs bei dir tun soll: Dienste, Adresse, Anmeldung, KI und mehr – jede Einstellung mit Erklärung. Heraus kommt die .env für die compose.yaml und die Befehle zum Start.',
+    lead: 'Hier wählst du Dienste, Adresse, Anmeldung, KI und die übrigen Einstellungen. Zu jeder steht, wozu sie da ist; bei den wichtigen auch, wann man sie nimmt, wann nicht und was sie kostet. Das Ergebnis ist die .env für die compose.yaml und die Befehle zum Start.',
     quick: 'Schnellwahl:', reset: 'Zurücksetzen auf Standard', import: 'Importieren',
-    quickHint: 'Die Schnellwahl füllt das Formular wie die Beispiele in examples/ – alles bleibt danach änderbar. Ohne Schnellwahl gelten die Standardwerte (eine Person, nur dieser Rechner).',
+    quickHint: 'Die Schnellwahl füllt das Formular wie die Beispiele in examples/. Danach lässt sich alles ändern. Ohne Schnellwahl gelten die Standardwerte (eine Person, nur dieser Rechner).',
     importLabel: 'Eine vorhandene .env hier einfügen (bleibt im Browser):', importGo: 'Laden', importFile: 'Datei wählen',
     privacy: 'Alles bleibt in diesem Browser: die Seite lädt nichts nach und sendet nichts. Geheimnisse würfelt der Browser selbst (crypto.getRandomValues).',
-    sections: 'Abschnitte', more: 'Mehr Einstellungen', def: 'Standard', none: 'leer', outHint: 'Hinweise', noWarn: 'Keine Hinweise – passt so.',
+    guide: 'Wann, wann nicht?', dep: 'Sobald hier etwas steht, erscheinen dazu: ', g_when: 'Wann', g_not: 'Wann nicht', g_cost: 'Kostet', g_needs: 'Braucht',
+    sections: 'Abschnitte', more: 'Mehr Einstellungen', def: 'Standard', none: 'leer', outHint: 'Hinweise', noWarn: 'Keine Hinweise.',
     envTitle: 'Deine .env', copy: 'Kopieren', download: 'Herunterladen (.env)', showSecrets: 'Geheimnisse zeigen',
     remember: 'Geheimnisse in diesem Browser merken (sonst werden sie beim nächsten Öffnen neu gewürfelt)',
     composeTitle: 'compose.yaml', clip: 'In die Zwischenablage kopieren',
     composeNote: 'Eine compose.yaml für jeden Aufbau: die .env schaltet mit COMPOSE_PROFILES die Dienste. Der Konfigurator ändert sie nicht, er schreibt nur die .env.',
     composeLink: 'compose.yaml im Repository ({v})', helpersTitle: 'Dazu aus dem Repository',
     helpersNote: 'compose.yaml bindet diese Dateien ein; sie liegen unverändert im Repository (mit git clone sind sie schon da).',
-    cmdTitle: 'So geht’s weiter', copied: 'Kopiert ✓', copyFail: 'Kopieren ging nicht – bitte von Hand markieren.',
+    cmdTitle: 'So geht’s weiter', copied: 'Kopiert ✓', copyFail: 'Kopieren ging nicht. Bitte von Hand markieren.',
     show: 'Zeigen', hide: 'Verbergen', regen: 'Neu würfeln', gen: 'Erzeugen', copyOne: 'Kopieren', auto: 'Automatisch',
     secretNote: 'Gewürfelt im Browser, verlässt ihn nicht.', undo: 'Rückgängig', applied: 'Schnellwahl „{p}“ übernommen.',
     resetDone: 'Auf Standard zurückgesetzt.', imported: '.env geladen ({n} Einstellungen{x}).', importedExtra: ', {n} weitere Zeile(n) unter Erweitert › Weitere Zeilen',
     importEmpty: 'Keine Zeile der Form NAME=Wert gefunden.', undone: 'Rückgängig gemacht.',
-    proxySwitched: '{a} ausgeschaltet – nur ein Reverse Proxy zur Zeit.',
+    proxySwitched: '{a} ausgeschaltet: es läuft nur ein Reverse Proxy zur Zeit.',
     extraLabel: 'Weitere Zeilen', extraHelp: 'Werden unverändert ans Ende der .env gestellt (z. B. Zeilen aus einem Import, die der Konfigurator nicht kennt).',
     ports: 'Öffnet', on: 'auf', heavy: 'schwer', services: 'Container', alwaysDocs: 'Immer dabei: docs (die App) und tessdata-fetch (lädt Sprachen der Texterkennung).',
     required: 'Bitte ausfüllen.', badInt: 'Eine ganze Zahl{r}.', badUrl: 'Eine Adresse mit http:// oder https://.', badHost: 'Ein Hostname wie docs.example.com.',
     badIp: 'Eine IP-Adresse wie 127.0.0.1 oder 192.168.178.20.', badSize: 'Eine Größe wie 512m oder 2g.', badDuration: 'Eine Dauer wie 1h, 12h, 3d (oder -1).',
-    badEmail: 'Eine Mail-Adresse.', badPattern: 'Diese Form passt nicht.', tooShort: 'Mindestens {n} Zeichen.', placeholder: 'Noch ein Platzhalter – bitte eintragen.',
+    badEmail: 'Eine Mail-Adresse.', badPattern: 'Diese Form passt nicht.', tooShort: 'Mindestens {n} Zeichen.', placeholder: 'Noch ein Platzhalter. Bitte eintragen.',
     envHeader: 'Docs – .env, zusammengestellt mit dem Konfigurator ({v}).', envHeader2: 'Nur was vom Standard abweicht; alle Einstellungen: .env.example und README › Configuration.',
     envHeader3: 'Enthält Geheimnisse: nicht in Git, nur für dich lesbar (chmod 600 .env).', envNoEffect: 'Ohne Wirkung bei dieser Auswahl (Dienst oder Schalter aus):',
     envExtra: 'Weitere Zeilen', footer: 'Docs ist Apache-2.0. Dieser Konfigurator läuft ohne Server und ohne Netz.',
     builtFrom: 'Stand: Docs {v}, {r}',
     w: {
-      bindOpen: 'Der App-Port ist auf {b} offen – Docker veröffentlicht an der Firewall vorbei. Fürs Heimnetz Caddy nehmen und DOCS_BIND=127.0.0.1 lassen.',
+      bindOpen: 'Der App-Port ist auf {b} offen. Docker veröffentlicht an der Firewall vorbei. Fürs Heimnetz Caddy nehmen und DOCS_BIND=127.0.0.1 lassen.',
       bindOpenNoAuth: 'Ohne Anmeldung und mit dem App-Port auf {b} kann jeder im Netz alles lesen und ändern.',
-      lanAny: 'DOCS_LAN_BIND=0.0.0.0 stellt die App auf jede Adresse – auf einem Rechner mit öffentlicher Adresse ins Internet. Die LAN-Adresse eintragen.',
+      lanAny: 'DOCS_LAN_BIND=0.0.0.0 stellt die App auf jede Adresse, auf einem Rechner mit öffentlicher Adresse also ins Internet. Die LAN-Adresse eintragen.',
       lanExample: 'DOCS_LAN_BIND ist noch die Beispieladresse {b}: der Start scheitert, bis deine LAN-Adresse drinsteht (hostname -I).',
-      lanLocal: 'Die Heimnetz-Seite von Caddy liegt auf 127.0.0.1 – andere Geräte erreichen sie so nicht. Die LAN-Adresse dieses Rechners eintragen.',
+      lanLocal: 'Die Heimnetz-Seite von Caddy liegt auf 127.0.0.1. Andere Geräte erreichen sie so nicht. Die LAN-Adresse dieses Rechners eintragen.',
       proxyBoth: 'Caddy und Nginx Proxy Manager zugleich geht nicht: beide wollen die Ports 80 und 443.',
       autheliaNoProxy: 'Authelia braucht Caddy oder Nginx Proxy Manager davor.',
       autheliaAuth: 'Mit Authelia muss die Anmeldung „Konten mit Passwort“ sein und der Anmeldedienst „Authelia“.',
       caddyNoAuth: 'Caddy ohne Anmeldung: wer die Heimnetz-Adresse erreicht, sieht alles. Für mehrere Personen „Konten mit Passwort“ wählen.',
       publicNoAuth: 'Die App im Internet lehnt jede Anfrage ab, solange kein Anmeldedienst gewählt ist.',
       publicAuthelia: 'Für die App im Internet mit Authelia auch das Profil Authelia einschalten.',
-      httpPublic: 'Die Adresse für Links nutzt http:// zu einem Namen im Internet – Passwörter gingen unverschlüsselt. https nehmen.',
+      httpPublic: 'Die Adresse für Links nutzt http:// zu einem Namen im Internet. Passwörter gingen unverschlüsselt. https nehmen.',
       insecure: 'Anmeldung über http ist an: Passwort und Sitzung sind auf dem Weg lesbar. Nur in einem Netz, dem du ganz vertraust.',
       intakeOpen: 'Der Eingangs-Port ist direkt auf {b} offen: die persönlichen Codes gehen unverschlüsselt. Besser Caddy oder NPM davor und 127.0.0.1.',
       intakeNoProxy: 'Der Eingangs-Port ist nur auf diesem Rechner erreichbar; fürs Internet Caddy (Eingangs-Port im Internet) oder NPM davor.',
       mx: 'Der Mail-Empfänger öffnet Port 25: im Router freigeben und einen MX-Eintrag für {d} auf diesen Rechner setzen. Er prüft nur die From-Adresse (ohne SPF/DKIM).',
-      exampleDomain: '{k} ist noch {v} – deine eigene Domain eintragen.',
-      external: '{k}: ein Dienst außerhalb deines Netzes ist erlaubt – Dokumente (mit Namen und Adressen) gehen dorthin.',
+      exampleDomain: '{k} ist noch {v}. Deine eigene Domain eintragen.',
+      external: '{k}: ein Dienst außerhalb deines Netzes ist erlaubt. Dokumente (mit Namen und Adressen) gehen dorthin.',
       erpNoAuth: 'Die ERP-Anbindung nie ohne Anmeldung: „Konten mit Passwort“ wählen.',
       erpNoPg: 'Die ERP-Anbindung braucht PostgreSQL.',
       teamSqlite: 'Mehrere Konten mit SQLite gehen für wenige Personen; Rollen, Gruppen und die ERP-Anbindung brauchen PostgreSQL.',
       agentProfile: 'Das Protokoll agent braucht das Profil „Agent (Abo)“.',
       ocrAiNoUrl: 'Texterkennung „ai“ ohne Adresse des KI-Lesers liest nichts.',
-      npm: 'Nginx Proxy Manager: die erste Anmeldung admin@example.com / changeme ist öffentlich bekannt – sofort ändern (http://127.0.0.1:81).',
+      npm: 'Nginx Proxy Manager: die erste Anmeldung admin@example.com / changeme ist öffentlich bekannt. Sofort ändern (http://127.0.0.1:81).',
       noAuthNotLocal: 'Ohne Anmeldung sollte Docs nur auf diesem Rechner laufen (DOCS_BIND=127.0.0.1, ohne Reverse Proxy).',
       ok: 'Keine Probleme gefunden.',
       localBuild: 'Image-Quelle local: der erste Start baut das Image aus dem Repository (git clone nötig, dauert einige Minuten).',
       heavy: 'Die Modelle werden beim ersten Start geladen ({p}); bis dahin antwortet die KI nicht.',
-      todoPrivate: 'OpenTodo darf Webhooks in private Netze senden (nötig für die Rückmeldung an Docs): jedes OpenTodo-Konto kann dann Adressen im Heimnetz erreichen. Nur Personen, denen du traust, ein Konto geben – oder abschalten.',
+      todoPrivate: 'OpenTodo darf Webhooks in private Netze senden (nötig für die Rückmeldung an Docs): jedes OpenTodo-Konto kann dann Adressen im Heimnetz erreichen. Nur Personen, denen du traust, ein Konto geben, oder abschalten.',
       todoHttp: 'OpenTodos eigener Port ist auf {b} offen: nur http, ohne Verschlüsselung, Passkeys gehen nicht.',
       todoUnreachable: 'OpenTodo ist so nur auf diesem Rechner erreichbar: die Caddy-Seite für OpenTodo einschalten, NPM nehmen oder DOCS_TODO_BIND auf die LAN-Adresse setzen.',
       todoNoCode: 'Ohne Einrichtungscode wird Eigentümer von OpenTodo, wer es zuerst öffnet.'
@@ -276,84 +283,85 @@ const T = {
       clone: 'Das Repository holen (der erste Start baut daraus das Image):',
       cloneTag: 'Auf die Version dieses Konfigurators wechseln:',
       ready: 'Einen Ordner anlegen; dort hinein compose.yaml (oben kopieren und als compose.yaml speichern) und die .env:',
-      readyHelpers: 'Dazu die Dateien aus dem Repository an ihren Pfad (Liste oben) – oder einfacher das ganze Repository holen:',
+      readyHelpers: 'Dazu die Dateien aus dem Repository an ihren Pfad (Liste oben). Einfacher ist es, das ganze Repository zu holen:',
       env: 'Die .env herunterladen (der Browser speichert sie als docs.env), in diesen Ordner legen, umbenennen und nur für dich lesbar machen:',
       folders: 'Die Ordner anlegen; der Container läuft als Benutzer 10001 und muss hineinschreiben dürfen:',
       start: 'Starten:',
-      startModels: 'Beim ersten Start lädt Docker die Modelle ({p}) – das dauert.',
+      startModels: 'Beim ersten Start lädt Docker die Modelle ({p}). Das dauert.',
       dnsLan: 'Heim-DNS oder hosts-Datei jedes Geräts: {h} → {b}.',
       rootCert: 'Caddys Stammzertifikat einmal holen und auf jedem Gerät als vertrauenswürdig installieren:',
       dnsPublic: 'DNS: {h} → deine öffentliche Adresse. Im Router die Ports 80 und 443 zu diesem Rechner weiterleiten.',
       mx: 'MX-Eintrag für {d} auf diesen Rechner, im Router Port 25 zu diesem Rechner.',
       npm: 'Nginx Proxy Manager einrichten unter http://127.0.0.1:81 (von einem anderen Rechner: ssh -L 81:127.0.0.1:81 <server>): zuerst die bekannte Anmeldung admin@example.com / changeme ändern, dann die Proxy-Hosts mit den Bausteinen aus npm/ (Hilfe › „Von außen erreichbar“).',
       open: 'Öffnen: {u}',
-      noSignIn: 'Ohne Anmeldung – du bist gleich drin.',
+      noSignIn: 'Ohne Anmeldung: du bist gleich drin.',
       signIn: 'Anmelden als „{l}“ mit dem Passwort aus der .env (DOCS_ADMIN_PASSWORD); danach in Docs ändern und die Zeile aus der .env löschen.',
-      authelia: 'Von außen: {u} – Authelia fragt Passwort und richtet den zweiten Faktor ein (Hilfe › „Von außen erreichbar“).',
+      authelia: 'Von außen: {u}. Authelia fragt das Passwort ab und richtet den zweiten Faktor ein (Hilfe › „Von außen erreichbar“).',
       agent: 'Agent: in Docs unter Einstellungen › Administration › KI › Agent installieren und anmelden.',
-      todo: 'OpenTodo: {u} öffnen und das erste Konto (Eigentümer) anlegen – mit dem Einrichtungscode aus dem Log; dann in OpenTodo einen API-Token erzeugen und in Docs unter Einstellungen › OpenTodo eintragen. Weitere OpenTodo-Einstellungen optional in opentodo.env neben compose.yaml.',
+      todo: 'OpenTodo: {u} öffnen und das erste Konto (Eigentümer) mit dem Einrichtungscode aus dem Log anlegen; dann in OpenTodo einen API-Token erzeugen und in Docs unter Einstellungen › OpenTodo eintragen. Weitere OpenTodo-Einstellungen optional in opentodo.env neben compose.yaml.',
       update: 'Später aktualisieren: git pull (oder TAG erhöhen), dann docker compose up -d.'
     }
   },
   en: {
     title: 'Docs – configurator', skip: 'Skip to the form', jump: 'To the result',
-    lead: 'Put together what Docs should do for you: services, address, sign-in, AI and more – every setting explained. Out comes the .env for compose.yaml and the commands to start.',
+    lead: 'Choose the services, address, sign-in, AI and the other settings here. Each one says what it is for; the important ones also say when to use it, when not, and what it costs. The result is the .env for compose.yaml and the commands to start.',
     quick: 'Shortcuts:', reset: 'Reset to defaults', import: 'Import',
-    quickHint: 'A shortcut fills the form like the examples in examples/ – everything stays editable afterwards. Without one the defaults apply (one person, this machine only).',
+    quickHint: 'A shortcut fills the form like the examples in examples/. Everything can be changed afterwards. Without one the defaults apply (one person, this machine only).',
     importLabel: 'Paste an existing .env here (it stays in the browser):', importGo: 'Load', importFile: 'Choose file',
     privacy: 'Everything stays in this browser: the page loads nothing and sends nothing. Secrets are rolled by the browser itself (crypto.getRandomValues).',
-    sections: 'Sections', more: 'More settings', def: 'Default', none: 'empty', outHint: 'Notes', noWarn: 'No notes – looks fine.',
+    guide: 'When, when not?', dep: 'Once this has a value, these appear as well: ', g_when: 'When', g_not: 'When not', g_cost: 'Costs', g_needs: 'Needs',
+    sections: 'Sections', more: 'More settings', def: 'Default', none: 'empty', outHint: 'Notes', noWarn: 'No notes.',
     envTitle: 'Your .env', copy: 'Copy', download: 'Download (.env)', showSecrets: 'Show secrets',
     remember: 'Remember secrets in this browser (otherwise they are rolled again next time)',
     composeTitle: 'compose.yaml', clip: 'Copy to clipboard',
     composeNote: 'One compose.yaml for every setup: the .env switches the services with COMPOSE_PROFILES. The configurator does not change it, it only writes the .env.',
     composeLink: 'compose.yaml in the repository ({v})', helpersTitle: 'Also from the repository',
     helpersNote: 'compose.yaml mounts these files; they are in the repository unchanged (with git clone they are there already).',
-    cmdTitle: 'Next steps', copied: 'Copied ✓', copyFail: 'Copying failed – please select it by hand.',
+    cmdTitle: 'Next steps', copied: 'Copied ✓', copyFail: 'Copying failed. Please select it by hand.',
     show: 'Show', hide: 'Hide', regen: 'Roll again', gen: 'Generate', copyOne: 'Copy', auto: 'Automatic',
     secretNote: 'Rolled in the browser, never leaves it.', undo: 'Undo', applied: 'Shortcut “{p}” applied.',
     resetDone: 'Reset to defaults.', imported: '.env loaded ({n} settings{x}).', importedExtra: ', {n} more line(s) under Advanced › More lines',
     importEmpty: 'No line of the form NAME=value found.', undone: 'Undone.',
-    proxySwitched: '{a} switched off – one reverse proxy at a time.',
+    proxySwitched: '{a} switched off: only one reverse proxy runs at a time.',
     extraLabel: 'More lines', extraHelp: 'Put unchanged at the end of the .env (e.g. lines from an import the configurator does not know).',
     ports: 'Opens', on: 'on', heavy: 'heavy', services: 'Containers', alwaysDocs: 'Always there: docs (the app) and tessdata-fetch (loads text recognition languages).',
     required: 'Please fill in.', badInt: 'A whole number{r}.', badUrl: 'An address with http:// or https://.', badHost: 'A host name like docs.example.com.',
     badIp: 'An IP address like 127.0.0.1 or 192.168.178.20.', badSize: 'A size like 512m or 2g.', badDuration: 'A duration like 1h, 12h, 3d (or -1).',
-    badEmail: 'A mail address.', badPattern: 'This form does not fit.', tooShort: 'At least {n} characters.', placeholder: 'Still a placeholder – please fill in.',
+    badEmail: 'A mail address.', badPattern: 'This form does not fit.', tooShort: 'At least {n} characters.', placeholder: 'Still a placeholder. Please fill in.',
     envHeader: 'Docs – .env, put together with the configurator ({v}).', envHeader2: 'Only what differs from the defaults; every setting: .env.example and README › Configuration.',
     envHeader3: 'Holds secrets: keep it out of Git and readable only by you (chmod 600 .env).', envNoEffect: 'Without effect in this choice (service or switch off):',
     envExtra: 'More lines', footer: 'Docs is Apache-2.0. This configurator runs without a server and without network.',
     builtFrom: 'Built from Docs {v}, {r}',
     w: {
-      bindOpen: 'The app port is open on {b} – Docker publishes past the firewall. For the home network use Caddy and keep DOCS_BIND=127.0.0.1.',
+      bindOpen: 'The app port is open on {b}. Docker publishes past the firewall. For the home network use Caddy and keep DOCS_BIND=127.0.0.1.',
       bindOpenNoAuth: 'Without sign-in and with the app port on {b}, anyone in the network can read and change everything.',
-      lanAny: 'DOCS_LAN_BIND=0.0.0.0 puts the app on every address – on a machine with a public address onto the internet. Enter the LAN address.',
+      lanAny: 'DOCS_LAN_BIND=0.0.0.0 puts the app on every address, which on a machine with a public address means the internet. Enter the LAN address.',
       lanExample: 'DOCS_LAN_BIND is still the example address {b}: the start fails until your LAN address is there (hostname -I).',
-      lanLocal: 'Caddy\'s home-network site is on 127.0.0.1 – other devices cannot reach it. Enter this machine\'s LAN address.',
+      lanLocal: 'Caddy\'s home-network site is on 127.0.0.1. Other devices cannot reach it. Enter this machine\'s LAN address.',
       proxyBoth: 'Caddy and Nginx Proxy Manager at the same time do not work: both want ports 80 and 443.',
       autheliaNoProxy: 'Authelia needs Caddy or Nginx Proxy Manager in front.',
       autheliaAuth: 'With Authelia the sign-in must be “Accounts with password” and the sign-in service “Authelia”.',
       caddyNoAuth: 'Caddy without sign-in: whoever reaches the home-network address sees everything. For several people choose “Accounts with password”.',
       publicNoAuth: 'The app on the internet refuses every request as long as no sign-in service is chosen.',
       publicAuthelia: 'For the app on the internet with Authelia also switch on the profile Authelia.',
-      httpPublic: 'The address for links uses http:// to a name on the internet – passwords would travel unencrypted. Use https.',
+      httpPublic: 'The address for links uses http:// to a name on the internet. Passwords would travel unencrypted. Use https.',
       insecure: 'Sign-in over http is on: password and session can be read on the way. Only in a network you trust completely.',
       intakeOpen: 'The intake port is open directly on {b}: the personal codes travel unencrypted. Better Caddy or NPM in front and 127.0.0.1.',
       intakeNoProxy: 'The intake port is reachable on this machine only; for the internet put Caddy (intake port on the internet) or NPM in front.',
       mx: 'The mail receiver opens port 25: forward it in the router and set an MX record for {d} to this machine. It checks the From address only (no SPF/DKIM).',
-      exampleDomain: '{k} is still {v} – enter your own domain.',
-      external: '{k}: a service outside your network is allowed – documents (with names and addresses) go there.',
+      exampleDomain: '{k} is still {v}. Enter your own domain.',
+      external: '{k}: a service outside your network is allowed. Documents (with names and addresses) go there.',
       erpNoAuth: 'Never the ERP link without sign-in: choose “Accounts with password”.',
       erpNoPg: 'The ERP link needs PostgreSQL.',
       teamSqlite: 'Several accounts on SQLite are fine for a few people; roles, groups and the ERP link need PostgreSQL.',
       agentProfile: 'The protocol agent needs the profile “Agent (subscription)”.',
       ocrAiNoUrl: 'Text recognition “ai” without the AI reader\'s address reads nothing.',
-      npm: 'Nginx Proxy Manager: the first sign-in admin@example.com / changeme is publicly known – change it at once (http://127.0.0.1:81).',
+      npm: 'Nginx Proxy Manager: the first sign-in admin@example.com / changeme is publicly known. Change it at once (http://127.0.0.1:81).',
       noAuthNotLocal: 'Without sign-in Docs should run on this machine only (DOCS_BIND=127.0.0.1, no reverse proxy).',
       ok: 'No problems found.',
       localBuild: 'Image source local: the first start builds the image from the repository (git clone needed, takes a few minutes).',
       heavy: 'The models are downloaded on the first start ({p}); the AI does not answer until then.',
-      todoPrivate: 'OpenTodo may send webhooks into private networks (needed to report back to Docs): every OpenTodo account can then reach addresses in the home network. Give accounts only to people you trust – or switch it off.',
+      todoPrivate: 'OpenTodo may send webhooks into private networks (needed to report back to Docs): every OpenTodo account can then reach addresses in the home network. Give accounts only to people you trust, or switch it off.',
       todoHttp: 'OpenTodo\'s own port is open on {b}: plain http, unencrypted, no passkeys.',
       todoUnreachable: 'OpenTodo can be reached on this machine only: switch on its Caddy site, use NPM or set DOCS_TODO_BIND to the LAN address.',
       todoNoCode: 'Without the setup code whoever opens OpenTodo first becomes its owner.'
@@ -362,22 +370,22 @@ const T = {
       clone: 'Get the repository (the first start builds the image from it):',
       cloneTag: 'Switch to the version of this configurator:',
       ready: 'Make a folder; put compose.yaml there (copy it above and save it as compose.yaml) and the .env:',
-      readyHelpers: 'Plus the files from the repository at their path (list above) – or simply get the whole repository:',
+      readyHelpers: 'Plus the files from the repository at their path (list above). It is simpler to get the whole repository:',
       env: 'Download the .env (the browser saves it as docs.env), put it into this folder, rename it and make it readable only by you:',
       folders: 'Create the folders; the container runs as user 10001 and must be able to write into them:',
       start: 'Start:',
-      startModels: 'On the first start Docker downloads the models ({p}) – that takes a while.',
+      startModels: 'On the first start Docker downloads the models ({p}). That takes a while.',
       dnsLan: 'Home DNS or every device\'s hosts file: {h} → {b}.',
       rootCert: 'Fetch Caddy\'s root certificate once and install it as trusted on every device:',
       dnsPublic: 'DNS: {h} → your public address. In the router forward ports 80 and 443 to this machine.',
       mx: 'MX record for {d} to this machine, in the router port 25 to this machine.',
       npm: 'Set up Nginx Proxy Manager at http://127.0.0.1:81 (from another machine: ssh -L 81:127.0.0.1:81 <server>): first change the known sign-in admin@example.com / changeme, then the proxy hosts with the snippets from npm/ (Help › “Reachable from outside”).',
       open: 'Open: {u}',
-      noSignIn: 'No sign-in – you are in at once.',
+      noSignIn: 'No sign-in: you are in at once.',
       signIn: 'Sign in as “{l}” with the password from the .env (DOCS_ADMIN_PASSWORD); change it in Docs afterwards and remove the line from the .env.',
-      authelia: 'From outside: {u} – Authelia asks for the password and sets up the second factor (Help › “Reachable from outside”).',
+      authelia: 'From outside: {u}. Authelia asks for the password and sets up the second factor (Help › “Reachable from outside”).',
       agent: 'Agent: install and sign in under Settings › Administration › AI › Agent in Docs.',
-      todo: 'OpenTodo: open {u} and create the first account (owner) – with the setup code from the log; then make an API token in OpenTodo and enter it in Docs under Settings › OpenTodo. More OpenTodo settings optionally in opentodo.env next to compose.yaml.',
+      todo: 'OpenTodo: open {u} and create the first account (owner) with the setup code from the log; then make an API token in OpenTodo and enter it in Docs under Settings › OpenTodo. More OpenTodo settings optionally in opentodo.env next to compose.yaml.',
       update: 'Update later: git pull (or raise TAG), then docker compose up -d.'
     }
   }
@@ -695,10 +703,18 @@ function defText(o) {
   if (o.type === 'enum') { const x = (o.values || []).find(v => v.v === o.default); return x ? (x.v || tx(x)) : o.default; }
   return o.default === '' ? t('none') : o.default;
 }
+function guideBox(x) {  // "guide" in options.json: when, when not, what it costs, what it needs; folded
+  if (!x.guide) return null;
+  const rows = [];
+  for (const k of ['when', 'not', 'cost', 'needs']) if (x.guide[k]) rows.push(h('dt', {}, t('g_' + k)), h('dd', {}, tx(x.guide[k])));
+  return rows.length ? h('details', { class: 'why' }, h('summary', {}, t('guide')), h('dl', {}, rows)) : null;
+}
 function fieldFor(o) {
   const id = 'f-' + o.key; const hid = 'h-' + o.key; const eid = 'e-' + o.key;
   const keyCode = h('code', { class: 'k' }, o.key);
   const help = h('p', { class: 'help', id: hid }, tx(o.help) + ' ', h('span', { class: 'def' }, '(' + t('def') + ': ' + defText(o) + ')'));
+  const deps = O.options.filter(d => d.when && d.when.set === o.key && Object.keys(d.when).length === 1);  // shown once this is set
+  if (deps.length) help.append(' ', h('span', { class: 'dep' }, t('dep') + deps.map(d => tx(d.label)).join(', ') + '.'));
   const err = h('p', { class: 'err', id: eid, role: 'alert' });
   let input; const wrap = h('div', { class: 'field', 'data-key': o.key });
   const changed = () => { S.preset = null; refresh(); save(); };
@@ -733,6 +749,7 @@ function fieldFor(o) {
     if (o.examples) wrap.append(h('div', { class: 'chips' }, o.examples.map(x => { const val = x.replace('{version}', DATA.version); return h('button', { type: 'button', class: 'btn small', onclick: () => { setVal(o.key, val); changed(); } }, val); })));
     wrap.append(help, err);
   }
+  const guide = guideBox(o); if (guide) help.after(guide);
   fields.set(o.key, { wrap, input, err, o });
   return wrap;
 }
@@ -745,6 +762,7 @@ function profileCard(p) {
     h('p', { id: hid }, tx(p.help)),
     p.cost ? h('p', { class: 'cost' }, tx(p.cost)) : null,
     p.note ? h('p', { class: 'pnote' }, tx(p.note)) : null,
+    guideBox(p),
     h('p', { class: 'ports', 'data-ports': p.id }),
     h('p', { class: 'small' }, t('services') + ': ' + p.services.join(', ')));
   return card;

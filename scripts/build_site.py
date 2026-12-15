@@ -129,7 +129,7 @@ def inline_json(data: dict) -> str:
 NAV = [  # (key, German label, English label, German href, English href)
     ("index", "Start", "Home", "index.html", "en/index.html"),
     ("demo", "Demo", "Demo", "demo/index.html", "demo/index.html"),
-    ("install", "Installation", "Install", "install.html", "en/install.html"),
+    ("install", "Installieren", "Install", "install.html", "en/install.html"),
     ("configurator", "Konfigurator", "Configurator", "konfigurator.html", "en/configurator.html"),
     ("license", "Lizenz & Mitwirken", "Licence & contributing", "license.html", "en/license.html"),
 ]

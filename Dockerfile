@@ -67,7 +67,11 @@ CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port
 FROM python:3-slim AS agent
 COPY --from=node:lts-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:lts-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+# Node.js needs libatomic, which python:3-slim does not have (the image build failed on 2026-12-14)
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && node --version && npm --version \
  && groupadd --system --gid 10001 docs && useradd --system --uid 10001 --gid 10001 --home /nonexistent --no-create-home docs \
