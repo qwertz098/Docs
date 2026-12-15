@@ -78,6 +78,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   sheets, from copied pages, the sheets left out; in the shared inbox each finds its own recipient. The batch scan
   stays as the source document (filed, not read) and is linked to them. `document.split` with `separators` does the
   same for a document already stored.
+- **ASN sheets and blank pages** (owner, 2026-12-15: „A4 QR CODE ASN blätter? Zweiseitig? Leerseitenerkennung und
+  verwerfen?“): ASN sheets (Settings › Filing › Paper, `/paper/asn-sheets.pdf`, a range and count, QR code
+  `DOCS:SEPARATOR:<ASN>` on both sides) split a batch scan like a separator sheet and give the next document that ASN;
+  printing counts the numbers as printed. The blank back of a one-sided sheet is left out. "Leave out blank pages" on a
+  source drops pages without text and with an empty picture (`drop_blank_pages`, off by default); the scan stays
+  unchanged as the source document; `blank_pages` on the document.
 - **ASN from the label's QR code:** the QR code of Docs' ASN label on the first page sets the ASN (the page text is the
   fallback); a number another document has, or a different ASN on the document, is never overwritten but suggested to
   check (`asn`, `conflict`), shown on the document's paper part with "Apply".
@@ -184,6 +190,24 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   have no pages to copy; a new version resets turns and the duplicate signature; `derived` names a source only to whoever
   may read it. Tesseract runs with one OpenMP thread (`DOCS_OCR_THREADS`, default 1): on a busy small server the
   default threading took minutes per page.
+- **Arranging pages** (owner, 2026-12-15: „Seiten per Ziehen umsortieren. Einzelne Seiten löschen. Seiten aus mehreren
+  Dokumenten frei mischen.“): in the Pages dialog pages are dragged (mouse on the picture, touch and pen on the ⠿
+  handle) or moved with ← →, left out with ✕ (↩ back), blank pages offered to leave out; "Save as a new document" makes
+  a document of the pages in that order (`document.merge` with `pages`, one or several documents). "Merge" can arrange
+  page by page and mix the pages of all its documents (badges A, B …).
+- **Several originals in one document** (owner, 2026-12-15: „ja ein dikument kann mehrer originale haben“): a merge
+  takes the sources' original files into the new document by default (`take_originals`; role `original`,
+  `original_of` names the document it was), bit for bit; the sources leave lists, trash and backup sets
+  (`absorbed_into`) and cannot be restored on their own (409 `absorbed`); Undo separates them again; an agent's request
+  is a proposal. Backups and restores keep them (`_original-N`). Arranging the pages of one document does the same, or
+  keeps both when unticked. Uploading one of the originals again is a duplicate of the document that holds it.
+- **Download as shown** (owner, 2026-12-15: „ok“): with a turned page the document page offers "Download as shown"
+  (`/documents/{id}/as-shown.pdf`: pages copied with their turn in `/Rotate`, nothing encoded again, made by Docs)
+  beside "Original".
+- **PDF forms** (owner, 2026-12-15: „dann pdf formular“): "Fill in form" on a PDF with AcroForm fields (text, box,
+  radio, choice; read-only and signature fields shown only); `document.form`, `document.form_fill` write the values
+  into a copy in the reader process or sandbox, stored as the next version (`derived` `form`); the empty form stays as
+  the version before, bit for bit. Reading counts fillable fields (`form_fields`); page pictures draw form fields.
 - **Possible duplicates:** "looks like …" on the stack and the document page for documents of one space with the same
   correspondent, date and amount, or almost the same text (MinHash signature of word pairs, LSH bands, threshold
   0.85, dates and amounts not contradicting); filter "Possible duplicates" (`duplicates` in `document.list`); "Not a
@@ -648,6 +672,13 @@ search) were worked through before the release; in short:
 
 ### Operation
 
+- **Export folder** (owner, 2026-12-15: „export wie bei paperless?“ – „ich möchte alles“ – „export ist quasi ein
+  lebendes backup das ich als html archiv nutzen kann?“): Administration › Backup › Export folder keeps
+  `DOCS_EXPORT_DIR` (Compose `./export`) up to date: originals bit for bit named by a pattern (`{space}/{year}/{date}_{title}`
+  and more), `index.html` to search offline, `index.csv`, `docs.json`; optional machine-made copies in `archive/`, as
+  shown where pages are turned or a searchable PDF of every document (`archivepdf.py`: pages copied unchanged,
+  Tesseract's `textonly_pdf` layer on pages without text; no OCRmyPDF). Incremental (`.docs-export.json`), only its own
+  files are removed; commands `export.settings`, `export.settings_save`, `export.run`.
 - One `compose.yaml`, everything controlled by the env file: profiles `postgres`, `ai`, `ocr-ai`, `sandbox`,
   `clamav`, `intake`, `mx`, `caddy`, `npm`, `authelia`, `agent`. Caddy chooses its sites from env (home network on
   its own port with an internal CA, public intake, public app behind forward auth); Nginx Proxy Manager with ready

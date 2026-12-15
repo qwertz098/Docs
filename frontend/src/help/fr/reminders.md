@@ -7,6 +7,16 @@ Sous [Paramètres › Rappels](/settings/reminders), vous choisissez où les rap
 - Une sauvegarde planifiée qui échoue est aussi signalée aux administrateurs par ce biais.
 - L’adresse du calendrier est la clé de ces dates : gardez-la pour vous. Elle vaut un an (la page indique jusqu’à quand) ; **Nouvelle adresse du calendrier** en crée une nouvelle à tout moment, et l’ancienne cesse aussitôt de fonctionner.
 
+## Telegram : votre identifiant de chat
+
+Telegram est proposé dès que l’administration a créé un bot (dans Telegram avec [@BotFather](https://t.me/BotFather)) et défini son jeton comme `DOCS_TELEGRAM_TOKEN`. L’**identifiant de chat** indique au bot à qui écrire :
+
+1. Ouvrez le bot dans Telegram (l’administration vous donne son nom) et envoyez-lui **/start**. Un bot ne peut écrire qu’aux personnes qui lui ont écrit d’abord.
+2. Trouvez votre identifiant de chat, un nombre comme `123456789`. L’administration le voit après votre /start dans `https://api.telegram.org/bot<token>/getUpdates` (`"chat":{"id":…}`). Sinon, un bot comme @userinfobot vous le donne – c’est un autre service, qui apprend donc votre compte Telegram.
+3. Saisissez ce nombre dans [Paramètres › Rappels](/settings/reminders) › Telegram et appuyez sur **Tester**.
+
+Pour un groupe : ajoutez le bot au groupe, écrivez-y quelque chose et utilisez l’identifiant du groupe (il commence par un moins, p. ex. `-100123456789`).
+
 ## Rappels sur un document
 
 Sur chaque document, **Rappeler** programme un rappel pour un jour : avec un court message et le champ **À**. Docs l'envoie ce jour-là à partir de 8 heures. Une réponse à un courrier peut apporter son propre rappel pour le délai.

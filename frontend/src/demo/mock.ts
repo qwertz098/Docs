@@ -160,9 +160,25 @@ todoLink(docs[0].id, 'task', 't-beleg', 'Beleg an die Buchhaltung', '2026-12-10'
   part.asn = 214
   full.incomplete = [{ id: part.id, title: part.title, role: 'complete', extra_pages: [3], pages: 5, doc_date: part.doc_date, created_at: part.created_at }]
   part.incomplete = [{ id: full.id, title: full.title, role: 'incomplete', extra_pages: [3], pages: 5, doc_date: full.doc_date, created_at: full.created_at }]
+  full.blank_pages = [5]  // the empty back of the last sheet
   docs.unshift(full)
   docs.push(part)
 }
+
+// A PDF form to fill in (pdfforms.py): the health insurer's refund form
+const formDoc = sample('Antrag auf Kostenerstattung', 'Techniker Krankenkasse', 'Antrag auf Kostenerstattung\nName, Versichertennummer\nArt der Leistung\nBankverbindung',
+  { status: 'inbox', type: 'letter', space: 's-home', date: '2026-12-09', created: '2026-12-14T19:10:00' })
+formDoc.form_fields = 5
+docs.push(formDoc)
+const demoForm = [
+  { name: 'name', label: 'Name, Vorname', type: 'text', value: '', options: [], readonly: false, multiline: false, max_len: 60, combo: false, page: 1 },
+  { name: 'versnr', label: 'Versichertennummer', type: 'text', value: '', options: [], readonly: false, multiline: false, max_len: 10, combo: false, page: 1 },
+  { name: 'art', label: 'Art der Leistung', type: 'choice', value: '', options: ['Brille', 'Zahnersatz', 'Heilpraktiker', 'Kur'], readonly: false, multiline: false, max_len: null, combo: false, page: 1 },
+  { name: 'iban', label: 'IBAN für die Erstattung', type: 'text', value: '', options: [], readonly: false, multiline: false, max_len: 34, combo: false, page: 1 },
+  { name: 'privat', label: 'Zusatzversicherung vorhanden', type: 'checkbox', value: '', options: ['Ja'], readonly: false, multiline: false, max_len: null, combo: false, page: 1 },
+  { name: 'aktenzeichen', label: 'Aktenzeichen', type: 'text', value: 'KE-2026-4471', options: [], readonly: true, multiline: false, max_len: null, combo: false, page: 1 },
+  { name: 'unterschrift', label: 'Unterschrift', type: 'signature', value: '', options: [], readonly: true, multiline: false, max_len: null, combo: false, page: 1 },
+]
 
 // Custom fields, an ASN number range, a mail with its attachment, file versions (the branches merged on 2026-12-13)
 const fieldDefs: Doc[] = [
@@ -1002,6 +1018,15 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (!d) return json({ detail: 'Not found', code: 'not_found' }, 404)
     const r = ranges.find(x => x.id === b.range_id) ?? ranges.find(x => x.space_id === d.space_id) ?? ranges[0]
     d.asn = b.asn ?? r.next_number; d.asn_range_id = r.id; r.next_number = Math.max(r.next_number, d.asn + 1); r.papers += 1
+    return json(full(d))
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/form$/))) {  // document.form, document.form_fill (pdfforms.py)
+    const d = docs.find(x => x.id === m![1])
+    if (!d || !d.form_fields) return json({ detail: 'Only a PDF can have a form.', code: 'no_form' }, 400)
+    const version = Math.max(...d.files.filter((f: Doc) => f.role === 'main').map((f: Doc) => f.version))
+    if (method === 'GET') return json({ document_id: d.id, version, fields: demoForm, xfa: false })
+    for (const [k, v] of Object.entries(b.values ?? {})) { const f = demoForm.find(x => x.name === k); if (f) f.value = v === true ? 'Ja' : v === false ? '' : String(v) }
+    d.files.push({ ...d.files[0], id: uid(), version: version + 1, filename: `${d.title} (filled in).pdf`, derived: { how: 'form', from: [] }, created_at: now() })
     return json(full(d))
   }
   if ((m = path.match(/^\/documents\/([^/]+)$/))) {

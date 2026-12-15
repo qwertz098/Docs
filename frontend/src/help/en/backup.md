@@ -35,6 +35,12 @@ Before every backup Docs reads every original again and compares it with the che
 - If the check finds something, the backup still runs (everything intact is saved, damaged files are listed in `docs.json`), but **older backups are not removed** until everything is fine again.
 - Findings and failed backups reach the administrators over their [reminder channels](/settings/reminders).
 
+## Export folder
+
+![The export folder in Administration › Backup](/help/export-folder.png)
+
+Besides the backups, Docs can keep an **export folder** up to date by itself (Administration › Backup › Export folder): the originals bit for bit, named by a pattern such as `{space}/{year}/{date}_{title}`, an `index.html` to search them offline in any browser, `index.csv` and `docs.json`. Optional copies in `archive/`: documents with turned pages as shown, or a **searchable PDF** of every document – turned as shown, with an invisible text layer on scanned pages (the page pictures stay as they are). It runs every few minutes when something changed and writes only what changed; documents moved to the trash or merged into another one leave it, files you put there yourself stay. It is no backup: no trash, no past versions, no restore. The folder is set by whoever runs Docs (`DOCS_EXPORT_DIR`, in Compose `./export`).
+
 ## Restoring
 
 - **In the app:** "Restore" next to a set brings back every document that is missing here – same ids, tags, text and trash state. Nothing is overwritten or removed. What a newly started installation already has (built-in tags, document types and object kinds, the first administrator) is matched by name instead of doubled; rows that cannot be restored are listed after the restore.

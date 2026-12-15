@@ -85,6 +85,7 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
             </button>
           )} />
         {n > MAX_TILES && <p className="small muted">{t('pgMore', n - MAX_TILES)}</p>}
+        <div className="pages-foot">
         <div className="row pages-actions">
           <span className="small grow">{cuts.length ? t('pgParts', parts.length, parts.map(pagesLabel).join(' | '))
             : changed_ ? t('pbPlan', kept.length, n) : t('pbNone')}</span>
@@ -95,13 +96,14 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
         </div>
         {(changed_ || cuts.length > 0) && (
           <div className="row pages-actions">
-            {!cuts.length && <label className="row small grow"><input type="checkbox" checked={take} onChange={e => setTake(e.target.checked)} data-testid="take-original" /> {t('pbTake')}</label>}
+            {!cuts.length && <label className="row radio-row small grow"><input type="checkbox" checked={take} onChange={e => setTake(e.target.checked)} data-testid="take-original" /> {t('pbTake')}</label>}
             {cuts.length > 0 && <span className="grow" />}
             {cuts.length > 0
               ? <button type="button" className="btn primary" disabled={busy || !parts.length} onClick={split}>✂ {t('pgSplit', parts.length)}</button>
               : <button type="button" className="btn primary" disabled={busy || !kept.length} onClick={save} data-testid="save-pages">{t('pbSave', kept.length)}</button>}
           </div>
         )}
+        </div>
         <p className="small muted" style={{ margin: 0 }}>{t('pgOriginalStays')}</p>
       </div>
     </Dialog>
