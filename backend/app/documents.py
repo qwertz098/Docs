@@ -899,8 +899,16 @@ def purge_trash(session) -> int:
     n = 0
     for d in session.scalars(select(m.Document).where(m.Document.deleted_at.is_not(None), m.Document.deleted_at < limit,
                                                       m.Document.absorbed_into.is_(None))):
-        for gone in session.scalars(select(m.Document).where(m.Document.absorbed_into == d.id)):  # its originals' documents
-            session.delete(gone)
+        todo, gone = [d.id], []
+        while todo:  # the documents whose originals it took, and theirs (arranged twice): their own remaining files too
+            more = list(session.scalars(select(m.Document).where(m.Document.absorbed_into.in_(todo))))
+            gone += more
+            todo = [x.id for x in more]
+        for x in gone:
+            for f in x.files:
+                storage.remove(f.storage_key)
+            search.forget(session, [x.id])
+            session.delete(x)
         for f in d.files:
             storage.remove(f.storage_key)
         if d.owner_app != "docs" and d.bound_at is not None and _cleanup_trashed(session, d):

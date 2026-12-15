@@ -13,7 +13,7 @@ import { CustomFields } from '../components/CustomFields'
 import { DocLinks, DocReminders } from '../components/DocReminders'
 import { DocTodos } from '../components/Todos'
 import { MailGroup } from '../components/MailGroup'
-import { promptDialog } from '../components/Dialog'
+import { confirmDialog, promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { MailView } from '../components/MailView'
@@ -117,6 +117,18 @@ function DocumentView({ initial }: { initial: DocDetail }) {
     toast(t('trashToast', d.title), () => { api.restore(d.id).then(() => changed('docs', 'counts')).catch(toastError) })
     leave()
   })
+  // Merged or arranged with the originals taken: it can be separated into those documents again, at any time (not only
+  // while the toast's Undo shows; Fable review 2026-12-15)
+  const separable = !d.deleted_at && !readOnly && d.files.some(f => f.role === 'original' && f.original_of)
+    && d.files.some(f => f.role === 'main' && f.derived?.how === 'merge')
+  const separate = async () => {
+    if (!(await confirmDialog(t('sepAgainQ'), { text: t('sepAgainHint'), ok: t('sepAgain') }))) return
+    run(async () => {
+      const out = await api.merge({ undo: d.id }); changed('docs', 'counts')
+      toast(t('pbUndone'))
+      if (out.restored?.length) nav(`/documents/${out.restored[0]}`); else leave()
+    })
+  }
   // the ASN of a label's QR code or of the page text that was not taken (another document has it, this one has another, or it
   // does not look like a label of the range): to check
   const qrAsn = d.suggestions?.asn as (Suggestion & { label?: string }) | undefined
@@ -161,6 +173,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}>{t('reread')}</button>
           {hasPages(d) && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button>}
           {(d.form_fields ?? 0) > 0 && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setFormOpen(true)} title={t('ffHint')} data-testid="fill-form">✎ {t('ffOpen')}</button>}
+          {separable && <button className="btn" disabled={busy} onClick={separate} title={t('sepAgainHint')} data-testid="separate-again">{t('sepAgain')}</button>}
           {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}>{t('grpWrongRecipient')}</button>}
           {d.deleted_at
             ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}>{t('restore')}</button>

@@ -243,3 +243,49 @@ def test_download_as_shown_turns_the_pages_and_leaves_the_original(client):
     assert [p.rotation for p in got.pages] == [0, 180] and "Docs" in (got.metadata.creator or "")
     assert original(client, client.get(f"{API}/documents/{d['id']}").json()) == data
     assert client.get(f"{API}/documents/nope/as-shown.pdf").status_code == 404
+
+
+def _arrange(client, doc_id: str, pages: list[int]) -> dict:
+    out = client.post(f"{API}/documents/merge", json={"ids": [doc_id], "pages": [{"id": doc_id, "page": k} for k in pages],
+                                                      "take_originals": True})
+    assert out.status_code == 200, out.text
+    return out.json()
+
+
+def test_arranged_twice_the_true_original_moves_on_and_undo_takes_both_steps_back(client):
+    """Fable review 2026-12-15 (1, 2): the second document takes the first original, not the first copy; undo marks
+    nothing wrongly as made by Docs and each step can be taken back."""
+    import hashlib
+    data = _join(pdf_with_text("Seite eins"), pdf_with_text("Seite zwei"))
+    d0 = upload(client, "brief.pdf", data)
+    n1 = _arrange(client, d0["id"], [2, 1])
+    n2 = _arrange(client, n1["id"], [1])
+    got = client.get(f"{API}/documents/{n2['id']}").json()
+    orig = [f for f in got["files"] if f["role"] == "original"]
+    assert [f["sha256"] for f in orig] == [hashlib.sha256(data).hexdigest()]
+    assert orig[0]["original_of"]["document_id"] == d0["id"]
+    # the backup set holds it (its document is the one that remains)
+    listed = [x["id"] for x in client.get(f"{API}/documents").json()["items"]]
+    assert listed == [n2["id"]]
+    # undo the second step: the first arranged document is back, with the original still in it
+    assert client.post(f"{API}/documents/merge", json={"ids": [], "undo": n2["id"]}).json()["state"] == "undone"
+    back1 = client.get(f"{API}/documents/{n1['id']}").json()
+    assert back1["deleted_at"] is None
+    assert [f["sha256"] for f in back1["files"] if f["role"] == "original"] == [hashlib.sha256(data).hexdigest()]
+    # and the first step too: the letter as it came, its file not marked as made by Docs
+    assert client.post(f"{API}/documents/merge", json={"ids": [], "undo": n1["id"]}).json()["state"] == "undone"
+    back0 = client.get(f"{API}/documents/{d0['id']}").json()
+    assert back0["deleted_at"] is None and original(client, back0) == data
+    assert all(not f.get("derived") for f in back0["files"] if f["role"] == "main")
+
+
+def test_a_merge_can_be_taken_back_after_a_new_version(client):
+    """Fable review 2026-12-15 (3): the merge's record is found on its first version."""
+    import base64
+    ids = [upload(client, f"{n}.pdf", pdf_with_text(f"Blatt {n}"))["id"] for n in range(2)]
+    m = client.post(f"{API}/documents/merge", json={"ids": ids, "take_originals": True}).json()
+    r = client.post(f"{API}/documents/{m['id']}/versions-base64",
+                    json={"id": m["id"], "filename": "neu.pdf", "content_base64": base64.b64encode(pdf_with_text("Neue Fassung")).decode()})
+    assert r.status_code == 200, r.text
+    assert client.post(f"{API}/documents/merge", json={"ids": [], "undo": m["id"]}).json()["state"] == "undone"
+    assert all(client.get(f"{API}/documents/{i}").json()["deleted_at"] is None for i in ids)

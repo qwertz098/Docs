@@ -14,12 +14,14 @@ class FormField(s.BaseModel):
     label: str = s.Field(description="What the form calls it (its tooltip /TU), else the last part of its name")
     type: str = s.Field(description="text | checkbox | radio | choice | signature")
     value: str = s.Field("", description="What is in it now; a box or radio group: its state ('' = off)")
-    options: list[str] = s.Field([], description="choice: its entries; checkbox/radio: its on-states")
+    options: list[str] = s.Field([], description="choice: its entries (the values written); checkbox/radio: its on-states")
+    option_labels: list[str] = s.Field([], description="choice: what each entry shows, when that differs from its value (same order)")
     readonly: bool = False
     multiline: bool = False
     max_len: int | None = None
     combo: bool = s.Field(False, description="choice: a drop-down that also takes own text")
     page: int | None = None
+    signed: bool = s.Field(False, description="signature: it holds a signature (the filled copy no longer carries it validly)")
 
 
 class FormOut(s.BaseModel):

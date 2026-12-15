@@ -81,3 +81,13 @@ def _png() -> bytes:
     buf = io.BytesIO()
     Image.new("RGB", (40, 40), "white").save(buf, "PNG")
     return buf.getvalue()
+
+
+def test_a_drop_down_writes_its_export_value_and_shows_its_label(client):
+    """Fable review 2026-12-15 (9): /Opt [[(AT) (Oesterreich)]] offers Oesterreich and writes AT."""
+    from app import pdfforms
+    pdf = empty_form().replace(b"/Opt [(Brille) (Zahn) (Kur)]", b"/Opt [[(AT) (Oesterreich)] [(DE) (Deutschland)]] /V (DE)")
+    f = next(x for x in pdfforms.fields_of(pdf)["fields"] if x["name"] == "art")
+    assert f["options"] == ["AT", "DE"] and f["option_labels"] == ["Oesterreich", "Deutschland"] and f["value"] == "DE"
+    out = pdfforms.fields_of(pdfforms.fill(pdf, {"art": "AT"}))
+    assert next(x for x in out["fields"] if x["name"] == "art")["value"] == "AT"

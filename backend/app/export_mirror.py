@@ -27,6 +27,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 from datetime import datetime, timezone
@@ -253,7 +254,8 @@ def _run(session) -> dict:
     _write(root, MANIFEST, json.dumps({"format": FORMAT, "files": done}, ensure_ascii=False).encode())
     counts = {"written": written, "removed": removed, "kept": kept, "failed": failed, "pending": pending}
     cfg = settings_of(session)
-    cfg.update(last_run=now, counts=counts, pending=pending, stamp=None if pending or failed else stamp,
+    # a file that fails is tried again with the hourly run, not every two minutes (a damaged file would rewrite all for good)
+    cfg.update(last_run=now, counts=counts, pending=pending, stamp=None if pending else stamp,
                last_error="; ".join(problems[:5]) or None, **({"last_ok": now} if not failed else {}))
     _store(session, cfg)
     session.commit()
@@ -318,6 +320,7 @@ class ExportOut(s.BaseModel):
     last_error: str | None = None
     counts: dict | None = None
     pending: int = 0
+    text_layer: bool = s.Field(True, description="Text recognition (Tesseract) is installed: copies 'all' can add a text layer")
 
 
 def _out(session) -> ExportOut:
@@ -331,7 +334,7 @@ def _out(session) -> ExportOut:
         except (CommandError, IndexError):
             ex = ""
     return ExportOut(**{k: c[k] for k in ("enabled", "pattern", "copies", "last_run", "last_ok", "last_error", "counts", "pending")},
-                     folder=str(export_dir()), places=list(PLACES), example=ex)
+                     folder=str(export_dir()), places=list(PLACES), example=ex, text_layer=shutil.which("tesseract") is not None)
 
 
 @command("export.settings", "The live export folder: on or off, file name pattern, machine-made copies, last result", input=s.Empty,
@@ -345,6 +348,8 @@ def settings_cmd(ctx: Context, p: s.Empty) -> ExportOut:
 def settings_save(ctx: Context, p: ExportIn) -> ExportOut:
     if p.copies not in COPIES:
         raise CommandError(f"copies: {' | '.join(COPIES)}.")
+    if p.copies == "all" and shutil.which("tesseract") is None:
+        raise CommandError("Searchable copies need text recognition (Tesseract), which is not installed here.", 400, code="no_ocr")
     c = settings_of(ctx.session)
     c.update(enabled=p.enabled, pattern=check_pattern(p.pattern), copies=p.copies, stamp=None)  # the next run checks everything
     _store(ctx.session, c)

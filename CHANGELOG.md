@@ -198,9 +198,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - **Several originals in one document** (owner, 2026-12-15: „ja ein dikument kann mehrer originale haben“): a merge
   takes the sources' original files into the new document by default (`take_originals`; role `original`,
   `original_of` names the document it was), bit for bit; the sources leave lists, trash and backup sets
-  (`absorbed_into`) and cannot be restored on their own (409 `absorbed`); Undo separates them again; an agent's request
-  is a proposal. Backups and restores keep them (`_original-N`). Arranging the pages of one document does the same, or
-  keeps both when unticked. Uploading one of the originals again is a duplicate of the document that holds it.
+  (`absorbed_into`) and cannot be restored on their own (409 `absorbed`); Undo in the message, or "Separate again" on the
+  merged document at any time (also after a new version), separates them again; an agent's request is a proposal.
+  Backups and restores keep them (`_original-N`). Arranging the pages of one document does the same ("One document"),
+  or keeps both ("Two documents"). Arranged or merged twice, the first original moves on to the newest document (Docs'
+  copy in between stays with the hidden one), and each step can be separated again. Uploading one of the originals
+  again is a duplicate of the document that holds it. Dialogs with unsaved arranging or form values ask before closing.
 - **Download as shown** (owner, 2026-12-15: „ok“): with a turned page the document page offers "Download as shown"
   (`/documents/{id}/as-shown.pdf`: pages copied with their turn in `/Rotate`, nothing encoded again, made by Docs)
   beside "Original".
@@ -678,7 +681,9 @@ search) were worked through before the release; in short:
   and more), `index.html` to search offline, `index.csv`, `docs.json`; optional machine-made copies in `archive/`, as
   shown where pages are turned or a searchable PDF of every document (`archivepdf.py`: pages copied unchanged,
   Tesseract's `textonly_pdf` layer on pages without text; no OCRmyPDF). Incremental (`.docs-export.json`), only its own
-  files are removed; commands `export.settings`, `export.settings_save`, `export.run`.
+  files are removed; a file that fails is tried again hourly, not on every run; searchable copies are offered only with
+  Tesseract installed (400 `no_ocr`); commands `export.settings`, `export.settings_save`, `export.run`; in the
+  configurator as `DOCS_EXPORT_PATH`.
 - One `compose.yaml`, everything controlled by the env file: profiles `postgres`, `ai`, `ocr-ai`, `sandbox`,
   `clamav`, `intake`, `mx`, `caddy`, `npm`, `authelia`, `agent`. Caddy chooses its sites from env (home network on
   its own port with an internal CA, public intake, public app behind forward auth); Nginx Proxy Manager with ready

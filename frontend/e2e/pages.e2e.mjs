@@ -278,11 +278,18 @@ assert.equal(merged.title, `Merged ${run}`)
 assert.equal(merged.files.find(f => f.role === 'main').derived?.how, 'merge')
 // by default the new document takes the originals: one document remains, holding both originals unchanged
 assert.equal(merged.files.filter(f => f.role === 'original').length, 2)
-await dp.getByText(`Original of „Statement ${run} first scan“`).waitFor()
+await dp.getByText(`Original of “Statement ${run} first scan”`).waitFor()
 await shot(dp, 'document-desktop-merged')
 const all = (await (await api.get('/api/v1/documents?limit=500')).json()).items
 assert.ok(all.some(x => x.id === merged.id) && !all.some(x => x.title.startsWith(`Statement ${run}`)), 'the sources are gone from the list')
 step('list: "Possible duplicates" shows both scans; two ticked documents merged from the bar into one document holding both originals')
+// "Separate again" on the merged document, at any time (not only while the message's Undo shows)
+await dp.getByTestId('separate-again').click()
+await dp.locator('dialog.ask').getByRole('button', { name: 'Separate again' }).click()
+await dp.waitForURL(u => !u.toString().endsWith(merged.id))
+const after = (await (await api.get('/api/v1/documents?limit=500')).json()).items
+assert.ok(!after.some(x => x.id === merged.id) && after.filter(x => x.title.startsWith(`Statement ${run}`)).length === 2, 'both scans are back')
+step('document: "Separate again" brings back both scans and puts the merged document in the trash')
 
 // --- list: pages of two documents mixed ---------------------------------------------------------------------------------
 const mixA = await upload(`mix-a-${run}.pdf`, pdf([[`Mix ${run} anna one`], [`Mix ${run} anna two`]]), 'application/pdf')
@@ -295,6 +302,9 @@ await mx.getByTestId('merge-keep').getByLabel(/Keep them as documents of their o
 await mx.getByTestId('merge-by-pages').click()
 await mx.locator('[data-testid=page-tile]').nth(2).waitFor()
 await mx.getByRole('button', { name: new RegExp(`Leave out Page 2 of`) }).click()
+await dp.keyboard.press('Escape')  // arranged pages are not thrown away by a stray Esc: it asks first
+await dp.locator('dialog.ask').getByRole('button', { name: 'Cancel' }).click()
+assert.ok(await mx.isVisible(), 'the merge dialog stays open after "Cancel"')
 await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” forward`) }).click()
 await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” forward`) }).click()
 assert.match(await mx.locator('[data-testid=page-tile] .page-no').first().getAttribute('title'), new RegExp(mixB.title))

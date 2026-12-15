@@ -230,7 +230,8 @@ function AsnSheetCard({ ranges, next }: { ranges: AsnRange[]; next: number }) {
         <label className="f">{t('language')}<select className="field" style={{ width: 160 }} value={lang} onChange={e => setLang(e.target.value)}>
           {SHEET_LANGS.map(l => <option key={l} value={l}>{languageName(l)}</option>)}
         </select></label>
-        <a className="btn primary" target="_blank" rel="noreferrer" href={url} data-testid="asn-sheets">{t('asnSheetPrint')}</a>
+        <a className="btn primary" target="_blank" rel="noreferrer" href={url} data-testid="asn-sheets"
+          onClick={() => setTimeout(() => setStart(s => s + count), 0)}>{t('asnSheetPrint')}</a>
       </div>
     </div>
   )

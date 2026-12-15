@@ -755,7 +755,13 @@ def split(ctx: Context, p: SplitIn) -> SplitOut:
     if not parts:
         raise CommandError("There are no pages between the separator sheets.", 400, code="no_parts")
     made = split_into(ctx, d, parts, titles=p.titles, data=data, f=f)
+    held = (d.asn, d.asn_range_id) if d.asn is not None and any(asns) else None
+    if held:  # the batch took a sheet's number when it came in: that number belongs to the part after the sheet
+        d.asn, d.asn_range_id = None, None
+        ctx.session.flush()
     notes = number_parts(ctx.session, made, asns)
+    if held and not any(x.asn == held[0] and x.asn_range_id == held[1] for x in made):
+        d.asn, d.asn_range_id = held  # no part took it: it stays where it was
     if p.file_source and d.status == "inbox":
         d.status = "filed"
     audit(ctx.session, ctx.actor, "split", d.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets,
@@ -1009,11 +1015,11 @@ def _merge_apply(ctx: Context, docs: list[m.Document], new: m.Document, carry: l
 def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
     """Take a merge back; `dry`: only say what would happen (nothing changes, for agents too)."""
     from .documents import _doc, detail
-    from .filing import main_file
     new = _doc(ctx, new_id, deleted=None)
-    info = ((main_file(new).check_detail or {}).get("derived") or {})
+    mf = merge_file(new)  # taken now: the files moved back below must not be mistaken for it
+    info = ((mf.check_detail or {}).get("derived") or {}) if mf is not None else {}
     state = info.get("merge") if info.get("how") == "merge" else None
-    if not state or state.get("undone") or new.deleted_at is not None:
+    if mf is None or not state or state.get("undone") or new.deleted_at is not None:
         raise CommandError("This merge cannot be taken back (not a merged document, or taken back already).", 409, code="not_undoable")
     sources = [_doc(ctx, i, deleted=None) for i in state.get("sources") or []]
     absorbed = {a["document"]: a for a in state.get("absorbed") or []}
@@ -1027,7 +1033,8 @@ def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
                 f = ctx.session.get(m.StoredFile, fid)
                 if f is not None and f.document_id == new.id and f.role == "original":
                     f.document_id, f.role = d.id, role
-                    f.check_detail = {k: v for k, v in (f.check_detail or {}).items() if k != "original_of"} or None
+                    if role != "original":  # an earlier document's original keeps its name
+                        f.check_detail = {k: v for k, v in (f.check_detail or {}).items() if k != "original_of"} or None
             d.absorbed_into, d.deleted_at = None, None
             ctx.session.flush()
             ctx.session.expire(d, ["files"])
@@ -1055,8 +1062,7 @@ def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
         if src is not None and src.asn is None:
             src.asn, src.asn_range_id = asn["asn"], asn["range"]
     new.deleted_at = now
-    f = main_file(new)
-    f.check_detail = {**(f.check_detail or {}), "derived": {**info, "merge": {**state, "undone": now.isoformat(timespec="seconds")}}}
+    mf.check_detail = {**(mf.check_detail or {}), "derived": {**info, "merge": {**state, "undone": now.isoformat(timespec="seconds")}}}
     audit(ctx.session, ctx.actor, "trash", new.id, {"reason": "merge_undo", "sources": [d.id for d in sources], "via": ctx.via})
     for d in sources:
         audit(ctx.session, ctx.actor, "merge_undone", d.id, {"merged": new.id, "via": ctx.via})
@@ -1167,14 +1173,27 @@ def take_originals(src: m.Document, new: m.Document) -> list[list[str]]:
     """The original files of `src` (every version, camera images) become originals of `new`, bit for bit: the same
     stored files, only their document changes. Returns [file id, role it had] for the undo."""
     out = []
+    chained = any(f.role == "original" for f in src.files)  # src took originals itself (arranged or merged before)
     for f in list(src.files):
+        if f.role == "original":  # an earlier document's original moves on, still named after where it came from
+            out.append([f.id, f.role])
+            f.document_id = new.id
+            continue
         if f.role not in ("main", "source"):
             continue
+        if chained and f.role == "main" and (f.check_detail or {}).get("derived"):
+            continue  # src's own pages were made by Docs from those originals: they stay with src (Undo gives them back)
         out.append([f.id, f.role])
         f.check_detail = {**(f.check_detail or {}), "original_of": {"document_id": src.id, "title": src.title, "role": f.role,
                                                                      "version": f.version}}
         f.document_id, f.role = new.id, "original"
     return out
+
+
+def merge_file(doc: m.Document) -> m.StoredFile | None:
+    """The file that holds a merge's record (its first version: a filled form or a new version comes after it)."""
+    mains = sorted((f for f in doc.files if f.role == "main"), key=lambda f: f.version)
+    return next((f for f in mains if ((f.check_detail or {}).get("derived") or {}).get("how") == "merge"), None)
 
 
 class SheetIn(s.BaseModel):

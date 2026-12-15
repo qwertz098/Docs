@@ -139,7 +139,8 @@ the stack, reminders back, the merged document in the trash; with `dry_run` it o
 out with ✕, blank pages left out in one click; *Save as a new document* makes a document of them, and *Merge* can mix
 the pages of several documents page by page. **Several originals in one document:** by default the new document
 *takes* the sources' original files, bit for bit (role `original`, named in its file list) – one document remains;
-the sources leave lists, trash and backups, and Undo separates them again (`take_originals`; agents: a proposal).
+the sources leave lists, trash and backups, and Undo – or *Separate again* on the new document, at any time – separates
+them again (`take_originals`; agents: a proposal); arranged or merged twice, the first original moves on with it.
 **Download as shown** gives a turned document's pages turned, as a PDF made by Docs, beside the original.
 **PDF forms:** *Fill in form* on a PDF with form fields writes the values into a copy that becomes the next version;
 the empty form stays as the version before (`document.form`, `document.form_fill`).

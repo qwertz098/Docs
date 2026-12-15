@@ -4,12 +4,20 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { t } from '../i18n'
 
-export function Dialog({ label, onClose, className = '', children, closable = true, labelledBy }: {
+/** Close a dialog holding unsaved work only after asking (Esc, the dimmed background, its own Close or Cancel). */
+export async function closeAsking(dirty: boolean, onClose: () => void) {
+  if (!dirty || await confirmDialog(t('dlgDiscardQ'), { ok: t('discard'), danger: true })) onClose()
+}
+
+export function Dialog({ label, onClose, className = '', children, closable = true, labelledBy, dirty = false }: {
   label?: string; labelledBy?: string; onClose: () => void; className?: string; children: ReactNode; closable?: boolean
+  /** It holds work not saved yet: closing asks first. */
+  dirty?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const close = useRef(onClose)
-  useEffect(() => { close.current = onClose })
+  const dirtyRef = useRef(dirty)
+  useEffect(() => { close.current = () => void closeAsking(dirtyRef.current, onClose); dirtyRef.current = dirty })
   useEffect(() => {
     const d = ref.current
     if (!d) return

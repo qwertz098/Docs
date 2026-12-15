@@ -8,7 +8,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api, type DocDetail, type DocSummary, type Incomplete, type IncompleteAccept, type MergeOut } from '../api'
 import { pageCount, pagesLabel, turnOf, turnPage } from '../lib/pages'
 import { PageBoard, arranged, type Tile } from './PageBoard'
-import { Dialog } from './Dialog'
+import { Dialog, closeAsking } from './Dialog'
 import { changed } from '../lib/events'
 import { fmtDate } from '../lib/docs'
 import { useBusy } from '../lib/hooks'
@@ -44,7 +44,7 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
   const split = () => run(async () => {
     const out = await api.split(d.id, { parts })
     changed('docs', 'counts')
-    toast(t('pgSplitDone', out.documents.length))
+    toast([t('pgSplitDone', out.documents.length), ...(out.notes ?? [])].join(' · '))
     setCuts([])
     const x = await api.get(d.id)
     setD(x); onChange(x); setTiles(fresh(x))
@@ -61,15 +61,15 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
   const atSheets = () => run(async () => {
     const out = await api.split(d.id, { separators: true })
     changed('docs', 'counts')
-    toast(t('pgSplitDone', out.documents.length))
+    toast([t('pgSplitDone', out.documents.length), ...(out.notes ?? [])].join(' · '))
     set(await api.get(d.id))
   })
   return (
-    <Dialog label={t('pgPages')} onClose={onClose} className="pages-dlg">
+    <Dialog label={t('pgPages')} onClose={onClose} className="pages-dlg" dirty={changed_ || cuts.length > 0}>
       <div className="col pages-box">
         <div className="row sheet-head">
           <h2 className="grow ellipsis" style={{ margin: 0 }}>{t('pgPages')} · {d.title}</h2>
-          <button type="button" className="btn" data-autofocus onClick={onClose}>{t('close')}</button>
+          <button type="button" className="btn" data-autofocus onClick={() => void closeAsking(changed_ || cuts.length > 0, onClose)}>{t('close')}</button>
         </div>
         <p className="small muted" style={{ margin: 0 }}>{t('pbHint')}</p>
         <PageBoard tiles={tiles} setTiles={setTiles} busy={busy} max={MAX_TILES} title={x => t('pbPage', x.page)}
@@ -81,7 +81,7 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
           after={(x, i) => i < tiles.length - 1 && (
             <button type="button" className={`btn sm cut ${cuts.includes(x.key) ? 'on' : ''}`} aria-pressed={cuts.includes(x.key)} disabled={busy}
               onClick={() => setCuts(c => c.includes(x.key) ? c.filter(k => k !== x.key) : [...c, x.key])}>
-              ✂ {cuts.includes(x.key) ? t('pgCutOn', i + 1) : t('pgCut', i + 1)}
+              ✂ {cuts.includes(x.key) ? t('pgCutOn', x.page) : t('pgCut', x.page)}
             </button>
           )} />
         {n > MAX_TILES && <p className="small muted">{t('pgMore', n - MAX_TILES)}</p>}
@@ -96,7 +96,11 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
         </div>
         {(changed_ || cuts.length > 0) && (
           <div className="row pages-actions">
-            {!cuts.length && <label className="row radio-row small grow"><input type="checkbox" checked={take} onChange={e => setTake(e.target.checked)} data-testid="take-original" /> {t('pbTake')}</label>}
+            {!cuts.length && <fieldset className="merge-keep grow small">
+              <legend>{t('pbAfter')}</legend>
+              <label className="row radio-row"><input type="radio" name="pages-take" checked={take} onChange={() => setTake(true)} data-testid="take-original" /> {t('pbTake')}</label>
+              <label className="row radio-row"><input type="radio" name="pages-take" checked={!take} onChange={() => setTake(false)} data-testid="keep-both" /> {t('pbBoth')}</label>
+            </fieldset>}
             {cuts.length > 0 && <span className="grow" />}
             {cuts.length > 0
               ? <button type="button" className="btn primary" disabled={busy || !parts.length} onClick={split}>✂ {t('pgSplit', parts.length)}</button>
@@ -298,11 +302,14 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
   const [busy, run] = useBusy()
   const move = (i: number, by: number) => setOrder(o => { const x = [...o]; const [it] = x.splice(i, 1); x.splice(i + by, 0, it); return x })
   const [tiles, setTiles] = useState<Tile[] | null>(null)  // page by page
+  const [wholeKeys, setWholeKeys] = useState<string[]>([])  // the page order as it came, to know whether it was arranged
   const letter = (id: string) => String.fromCharCode(65 + docs.findIndex(x => x.id === id))
   const byPages = () => run(async () => {
     const full = await Promise.all(order.map(x => api.get(x.id)))
-    setTiles(full.flatMap(x => Array.from({ length: pageCount(x) }, (_, i) => ({ key: `${x.id}:${i + 1}`, doc: x.id, page: i + 1, turn: turnOf(x, i + 1),
-      removed: false, badge: letter(x.id), blank: (x.blank_pages ?? []).includes(i + 1) }))))
+    const list = full.flatMap(x => Array.from({ length: pageCount(x) }, (_, i) => ({ key: `${x.id}:${i + 1}`, doc: x.id, page: i + 1, turn: turnOf(x, i + 1),
+      removed: false, badge: letter(x.id), blank: (x.blank_pages ?? []).includes(i + 1) })))
+    setTiles(list)
+    setWholeKeys(list.map(x => x.key))
   })
   const picked = (tiles ?? []).filter(x => !x.removed)
   // what the new document takes from the sources and where they differ (the same for any order)
@@ -311,7 +318,7 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
   const titleOf = (id: string) => docs.find(x => x.id === id)?.title ?? id
   const open = (plan?.conflicts ?? []).filter(c => !choose[c.key])
   return (
-    <Dialog label={t('mgTitle')} onClose={onClose} className={`merge-dlg${tiles ? ' pages-dlg' : ''}`}>
+    <Dialog label={t('mgTitle')} onClose={onClose} className={`merge-dlg${tiles ? ' pages-dlg' : ''}`} dirty={(tiles !== null || title.trim() !== '' || Object.keys(choose).length > 0)}>
       <form className="col" onSubmit={e => { e.preventDefault(); run(async () => { const d = await api.merge({ ids: order.map(x => x.id), title: title.trim() || null, choose, trash_sources: trash, take_originals: take,
         ...(tiles ? { pages: picked.map(x => ({ id: x.doc, page: x.page })) } : {}) }); changed('docs', 'counts'); onDone(d) }) }}>
         <h2 style={{ margin: 0 }}>{t('mgTitle')}</h2>
@@ -321,7 +328,7 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
           <div className="row small">
             <span className="grow">{t('pbPlan', picked.length, tiles.length)}</span>
             {tiles.some(x => x.blank && !x.removed) && <button type="button" className="btn sm" onClick={() => setTiles(l => (l ?? []).map(y => y.blank ? { ...y, removed: true } : y))}>{t('pbDropBlank', tiles.filter(x => x.blank && !x.removed).length)}</button>}
-            <button type="button" className="btn sm ghost" onClick={() => setTiles(null)}>{t('pbWhole')}</button>
+            <button type="button" className="btn sm ghost" onClick={() => void closeAsking(tiles.some((x, i) => x.removed || x.key !== wholeKeys[i]), () => setTiles(null))}>{t('pbWhole')}</button>
           </div>
         </> : <>
         <ol className="plain-list merge-list">
@@ -362,7 +369,7 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
           ))}
         </fieldset>
         <div className="row dlg-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>{t('cancel')}</button>
+          <button type="button" className="btn ghost" onClick={() => void closeAsking(tiles !== null || title.trim() !== '' || Object.keys(choose).length > 0, onClose)}>{t('cancel')}</button>
           <button className="btn primary" disabled={busy || order.length < 2 || open.length > 0 || (!!tiles && !picked.length)}>{tiles ? t('pbSave', picked.length) : t('mgDo', order.length)}</button>
         </div>
       </form>

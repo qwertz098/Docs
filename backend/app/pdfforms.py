@@ -113,10 +113,13 @@ def describe(reader) -> list[dict]:
             continue
         kind = {"/Tx": "text", "/Ch": "choice", "/Sig": "signature"}.get(ft) or ("radio" if flags & FF_RADIO else "checkbox")
         options: list[str] = []
+        labels: list[str] = []  # what a choice shows; options hold what is written (an [export, shown] pair: the export value)
         if kind == "choice":
             for o in f.get("/Opt") or []:
                 o = o.get_object() if hasattr(o, "get_object") else o
-                options.append(_text(o[1] if isinstance(o, list) and len(o) > 1 else o))
+                pair = isinstance(o, list) and len(o) > 1
+                options.append(_text(o[0] if pair else o))
+                labels.append(_text(o[1] if pair else o))
         elif kind in ("checkbox", "radio"):
             options = _states(f)
         value = f.get("/V")
@@ -127,9 +130,10 @@ def describe(reader) -> list[dict]:
             v = "" if v in ("", "/Off") else v.lstrip("/")
         pages = [page_of[id(w)] for w in _widgets(f) if id(w) in page_of]
         out.append({"name": name, "label": _text(f.get("/TU")) or name.rsplit(".", 1)[-1], "type": kind, "value": v[:MAX_VALUE],
-                    "options": options[:200], "readonly": bool(flags & FF_READONLY) or kind == "signature",
+                    "options": options[:200], "option_labels": labels[:200] if labels != options else [], "readonly": bool(flags & FF_READONLY) or kind == "signature",
                     "multiline": bool(flags & FF_MULTILINE), "max_len": int(f["/MaxLen"]) if f.get("/MaxLen") is not None else None,
-                    "combo": bool(flags & FF_COMBO), "page": min(pages) if pages else None})
+                    "combo": bool(flags & FF_COMBO), "page": min(pages) if pages else None,
+                    "signed": kind == "signature" and f.get("/V") is not None})
     return out
 
 

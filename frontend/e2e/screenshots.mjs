@@ -60,6 +60,7 @@ await board.getByRole('button', { name: 'Move Page 3 forward' }).click()
 await board.getByRole('button', { name: 'Leave out Page 4' }).click()
 await shot(page, 'pages-arrange')
 await board.getByRole('button', { name: 'Close' }).click()
+await page.locator('dialog.ask').getByRole('button', { name: 'Discard' }).click()  // closing with changes asks first
 
 // 2. Merge, page by page, with what becomes of the documents
 await go(page, '/documents?all=1')
@@ -74,6 +75,7 @@ await mg.getByRole('button', { name: 'Leave out Page 5' }).click()
 await mg.locator('.merge-keep').scrollIntoViewIfNeeded()
 await shot(page, 'merge-pages')
 await mg.getByRole('button', { name: 'Cancel' }).click()
+await page.locator('dialog.ask').getByRole('button', { name: 'Discard' }).click()
 
 // 3. A form filled in
 const form = await docId(page, 'Antrag auf Kostenerstattung')
@@ -87,12 +89,15 @@ await fd.getByLabel('IBAN für die Erstattung').fill('DE02 1203 0000 0000 2020 5
 await fd.getByLabel('Zusatzversicherung vorhanden').check()
 await shot(page, 'form-fill')
 await fd.getByRole('button', { name: 'Cancel' }).click()
+await page.locator('dialog.ask').getByRole('button', { name: 'Discard' }).click()
 
 // 4. Administration › Backup: the export folder (and the page as a whole)
 await go(page, '/admin/backup')
 const exf = page.getByTestId('export-folder')
 await exf.waitFor()
 await exf.getByLabel(/Searchable PDF of every document/).check()
+await exf.getByRole('button', { name: 'Save' }).click()  // "Export now" uses the saved settings
+await page.locator('.toast', { hasText: 'Saved' }).waitFor()
 await exf.getByRole('button', { name: 'Export now' }).click()
 await page.locator('.toast', { hasText: 'Export folder up to date' }).waitFor()
 await page.locator('.toast button[aria-label]').first().click().catch(() => undefined)

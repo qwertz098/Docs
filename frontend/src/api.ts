@@ -25,7 +25,9 @@ export type Duplicate = { id: string; title: string; reason: 'facts' | 'text' | 
 export type Incomplete = { id: string; title: string; role: 'incomplete' | 'complete'; extra_pages: number[]; pages: number; doc_date?: string | null; created_at?: string | null }
 /** A PDF form (document.form): its fields to fill in; filling in stores a copy as the next version. */
 export type FormField = { name: string; label: string; type: 'text' | 'checkbox' | 'radio' | 'choice' | 'signature'; value: string; options: string[]
-  readonly: boolean; multiline: boolean; max_len?: number | null; combo: boolean; page?: number | null }
+  readonly: boolean; multiline: boolean; max_len?: number | null; combo: boolean; page?: number | null
+  /** choice: what each entry shows, when it differs from the value written */
+  option_labels?: string[]; signed?: boolean }
 export type PdfForm = { document_id: string; version: number; fields: FormField[]; xfa: boolean }
 /** document.merge: the new document (a preview with an empty id for dry_run), what it took from the sources, where they
  *  differ (a choice of one source's value, or none), and the sources moved to the trash. */
@@ -335,7 +337,7 @@ export const api = {
   rotate: (id: string, b: { pages?: Record<string, number>; proposal?: 'accept' | 'dismiss' | 'restore' }) => http.post<DocDetail>(`/documents/${id}/rotate`, b),
   form: (id: string) => http.get<PdfForm>(`/documents/${id}/form`),
   formFill: (id: string, values: Record<string, string | boolean>) => http.post<DocDetail>(`/documents/${id}/form`, { values }),
-  split: (id: string, b: { parts?: number[][]; separators?: boolean; titles?: string[]; file_source?: boolean }) => http.post<{ source_id: string; documents: DocSummary[]; separator_pages: number[] }>(`/documents/${id}/split`, b),
+  split: (id: string, b: { parts?: number[][]; separators?: boolean; titles?: string[]; file_source?: boolean }) => http.post<{ source_id: string; documents: DocSummary[]; separator_pages: number[]; blank_pages?: number[]; notes?: string[] }>(`/documents/${id}/split`, b),
   merge: (b: { ids?: string[]; pages?: { id: string; page: number }[]; title?: string | null; file_sources?: boolean; dry_run?: boolean
     choose?: Record<string, string>; trash_sources?: boolean; take_originals?: boolean; undo?: string }) => http.post<MergeOut>('/documents/merge', b),
   notDuplicate: (id: string, other_id: string, undo = false) => http.post<DocDetail>(`/documents/${id}/not-duplicate`, { other_id, undo }),

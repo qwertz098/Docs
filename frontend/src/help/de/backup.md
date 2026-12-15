@@ -37,9 +37,9 @@ Vor jeder Sicherung liest Docs jedes Original neu und vergleicht es mit der Prü
 
 ## Export-Ordner
 
-![Der Export-Ordner unter Verwaltung › Sicherung](/help/export-folder.png)
+![Der Export-Ordner unter Administration › Sicherung](/help/export-folder.png)
 
-Neben den Sicherungen kann Docs einen **Export-Ordner** selbst aktuell halten (Administration › Sicherung › Export-Ordner): die Originale bitgleich, benannt nach einem Muster wie `{space}/{year}/{date}_{title}`, eine `index.html` zum Suchen ohne Docs in jedem Browser, `index.csv` und `docs.json`. Auf Wunsch Kopien in `archive/`: Dokumente mit gedrehten Seiten wie angezeigt, oder ein **durchsuchbares PDF** jedes Dokuments – gedreht wie angezeigt, mit unsichtbarer Textebene auf gescannten Seiten (die Seitenbilder bleiben, wie sie sind). Er läuft alle paar Minuten, wenn sich etwas geändert hat, und schreibt nur, was sich geändert hat; Dokumente im Papierkorb oder in ein anderes übernommene verlassen ihn, selbst abgelegte Dateien bleiben. Er ist kein Backup: kein Papierkorb, keine alten Versionen, keine Wiederherstellung. Den Ordner legt fest, wer Docs betreibt (`DOCS_EXPORT_DIR`, in Compose `./export`).
+Neben den Sicherungen kann Docs einen **Export-Ordner** selbst aktuell halten (Administration › Sicherung › Export-Ordner): die Originale bitgleich (je Dokument seine neueste Version: ein ausgefülltes Formular ausgefüllt), benannt nach einem Muster wie `{space}/{year}/{date}_{title}`, eine `index.html` zum Suchen ohne Docs in jedem Browser, `index.csv` und `docs.json`. Auf Wunsch Kopien in `archive/`: Dokumente mit gedrehten Seiten wie angezeigt, oder ein **durchsuchbares PDF** jedes Dokuments – gedreht wie angezeigt, mit unsichtbarer Textebene auf gescannten Seiten (die Seitenbilder bleiben, wie sie sind). Er läuft alle paar Minuten, wenn sich etwas geändert hat, und schreibt nur, was sich geändert hat; Dokumente im Papierkorb oder in ein anderes übernommene verlassen ihn, selbst abgelegte Dateien bleiben (außer `index.html`, `index.csv` und `docs.json`, die Docs schreibt). Er enthält die Dokumente aller Bereiche: nur für Leute freigeben, die alles sehen dürfen. Er ist kein Backup: kein Papierkorb, keine alten Versionen, keine Wiederherstellung. Den Ordner legt fest, wer Docs betreibt (`DOCS_EXPORT_DIR`, in Compose `./export`).
 
 ## Wiederherstellen
 
