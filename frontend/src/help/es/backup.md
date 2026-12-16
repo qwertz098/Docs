@@ -35,6 +35,12 @@ Antes de cada copia de seguridad, Docs vuelve a leer cada original y lo compara 
 - Si la comprobación encuentra algo, la copia se hace igualmente (se guarda todo lo que está intacto y los archivos dañados se listan en `docs.json`), pero **las copias anteriores no se eliminan** hasta que todo vuelva a estar bien.
 - Los hallazgos y las copias fallidas llegan a los administradores por sus [canales de recordatorio](/settings/reminders).
 
+## Carpeta de exportación
+
+![La carpeta de exportación en Administración › Copia de seguridad](/help/export-folder.png)
+
+Además de las copias de seguridad, Docs puede mantener al día por sí mismo una **carpeta de exportación** (Administración › Copias de seguridad › Carpeta de exportación): los originales bit a bit (de cada documento su versión más reciente: un formulario rellenado, tal como se rellenó), nombrados según un patrón como `{space}/{year}/{date}_{title}`, un `index.html` para buscarlos sin conexión en cualquier navegador, `index.csv` y `docs.json`. Si quieres, copias en `archive/`: los documentos con páginas giradas tal como se muestran, o un **PDF con búsqueda** de cada documento, girado como se muestra y con una capa de texto invisible en las páginas escaneadas (las imágenes de las páginas quedan como están). Se ejecuta cada pocos minutos cuando algo ha cambiado y solo escribe lo que ha cambiado; los documentos movidos a la papelera o unidos a otro salen de ella, y los archivos que pongas tú allí se quedan (salvo `index.html`, `index.csv` y `docs.json`, que escribe Docs). Contiene los documentos de todos los espacios: compártela solo con personas que puedan verlo todo. No es una copia de seguridad: sin papelera, sin versiones anteriores, sin restauración. La carpeta la fija quien gestiona Docs (`DOCS_EXPORT_DIR`, en Compose `./export`).
+
 ## Restaurar
 
 - **En la app:** «Restaurar» junto a un conjunto recupera todos los documentos que faltan aquí, con los mismos ids, etiquetas, texto y estado de papelera. No se sobrescribe ni se elimina nada. Lo que una instalación recién iniciada ya tiene (etiquetas, tipos de documento y tipos de objeto integrados, el primer administrador) se asocia por su nombre en lugar de duplicarse; las filas que no se pueden restaurar se enumeran después de la restauración.

@@ -3,12 +3,17 @@
 // Browsers show JPEG, PNG, GIF and WebP directly; other pictures (TIFF, HEIF, SVG …) come as server-rendered pages,
 // and if even that fails the view offers the original to open or download instead of an empty frame. A bank file
 // (statement, payment file) is shown as a table of its entries instead of XML or CSV. Pages turned for display
-// (document.rotate) come turned from the server.
+// (document.rotate) come turned from the server. A pure XML e-invoice (XRechnung) has no page: it is shown as its
+// readable table at full width (owner, on the small preview card: „warum nicht größer?“).
 import { useEffect, useRef, useState } from 'react'
-import { fileUrl, pageUrl, thumbUrl, type DocDetail } from '../api'
-import { dragOut, isBankFile, viewFile } from '../lib/docs'
+import { fileUrl, pageUrl, thumbUrl, workingUrl, type DocDetail } from '../api'
+import { dragOut, einvoiceOf, isBankFile, viewFile } from '../lib/docs'
+import { pagePx } from '../lib/stack'
+import { downloadsWorking, useBrowserViewer } from '../lib/working'
 import { BankFileTable } from './BankFile'
+import { EInvoiceTable } from './EInvoice'
 import { Dialog } from './Dialog'
+import { PdfFrame } from './PdfFrame'
 import { t } from '../i18n'
 
 const STEPS = [50, 75, 100, 125, 150, 200, 300]
@@ -21,11 +26,17 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
   const shown = viewFile(doc) ?? main
   const [zoom, setZoom] = useState(100)
   const [broken, setBroken] = useState(false)
+  const [ratio, setRatio] = useState(210 / 297)  // of the first page, once it is loaded: 100 % fits the page into the window
   const box = useRef<HTMLDivElement>(null)
+  const browser = useBrowserViewer(doc) && !isBankFile(doc)  // the working version in the browser's PDF viewer (desktop, chosen)
   const pdf = shown?.content_type === 'application/pdf'
   const image = !!shown?.content_type.startsWith('image/')
   const pages = pdf ? Math.min(shown?.pages ?? 1, 200) : 1
-  const width = Math.round(Math.min(2400, 1000 * zoom / 100 * (window.devicePixelRatio > 1 ? 1.6 : 1)))
+  const table = isBankFile(doc) || (!!einvoiceOf(doc) && !pdf && !image) || browser
+  // 100 % is the whole page in the window: (almost) the full height, narrower windows the full width (owner: „detailansicht
+  // sollte (fast) volle fensterhöhe nutzen“); the picture is fetched at the size it is shown
+  const fitPx = Math.min(window.innerWidth - 16, (window.innerHeight - 90) * ratio)
+  const width = pagePx(Math.max(300, fitPx * zoom / 100))
   const zoomOut = () => setZoom(z => [...STEPS].reverse().find(s => s < z) ?? z)
   const zoomIn = () => setZoom(z => STEPS.find(s => s > z) ?? z)
   useEffect(() => { box.current?.focus() }, [])
@@ -42,23 +53,28 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
         <div className="viewer-bar">
           <b className="grow viewer-title">{doc.title}</b>
           {pdf && <span className="small muted">{t('pagesCount', pages)}</span>}
-          <div className="row viewer-zoom">
+          {!table && <div className="row viewer-zoom">
             <button className="btn sm" onClick={zoomOut} aria-label={t('zoomOut')} title={t('zoomOut')}>−</button>
             <button className="btn sm" onClick={() => setZoom(100)} title={t('zoomFit')}>{zoom} %</button>
             <button className="btn sm" onClick={zoomIn} aria-label={t('zoomIn')} title={t('zoomIn')}>+</button>
-          </div>
-          <a className="btn sm" href={fileUrl(shown.id)} target="_blank" rel="noreferrer" draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>↗ <span className="label">{t('openNewTab')}</span></a>
-          <a className="btn sm" href={fileUrl(main.id, true)} aria-label={t('download')} title={t('download')}>⤓</a>
+          </div>}
+          <a className="btn sm" href={doc.working?.viewable ? workingUrl(doc.id) : fileUrl(shown.id)} target="_blank" rel="noreferrer" draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>↗ <span className="label">{t('openNewTab')}</span></a>
+          <a className="btn sm" href={downloadsWorking(doc) ? workingUrl(doc.id, true) : fileUrl(main.id, true)} aria-label={t('download')} title={t('download')}>⤓</a>
           <button className="btn sm" onClick={onClose} aria-label={t('close')} title={t('close')}>✕</button>
         </div>
         <div className="viewer-pages" ref={box} tabIndex={-1} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-          {isBankFile(doc)
+          {browser
+            ? <PdfFrame doc={doc} />
+            : isBankFile(doc)
             ? <div className="viewer-table"><BankFileTable id={doc.id} /></div>
+            : einvoiceOf(doc) && !pdf && !image
+            ? <div className="viewer-table"><EInvoiceTable id={doc.id} /></div>
             : (pdf || image) && !broken
             ? Array.from({ length: pages }, (_, i) => (
               // a turned page comes from the server (the original stays as it is, pages.py); else a picture as it is
               <img key={`${i}-${width}`} src={INLINE.includes(shown.content_type) && !doc.rotation?.['1'] ? fileUrl(shown.id) : pageUrl(doc.id, i + 1, width, doc.rotation?.[String(i + 1)] ?? 0)}
-                alt={t('pageOf', i + 1, doc.title)} loading={i < 2 ? 'eager' : 'lazy'} style={{ width: `min(${zoom}%, ${10 * zoom}px)` }}
+                alt={t('pageOf', i + 1, doc.title)} loading={i < 2 ? 'eager' : 'lazy'} style={{ width: `min(${zoom}%, calc((100dvh - 90px) * ${ratio * zoom / 100}))` }}
+                onLoad={i === 0 ? e => { const m = e.currentTarget; if (m.naturalWidth && m.naturalHeight) setRatio(m.naturalWidth / m.naturalHeight) } : undefined}
                 onError={() => setBroken(true)} />
             ))
             : <div className="viewer-other card col">

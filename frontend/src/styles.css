@@ -16,7 +16,14 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--font); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--font); overflow-wrap: break-word; }
+/* A word longer than its box ("Kommunikationspartner", "Rechnungsempfängeradresse", a long file name) breaks inside the
+   box instead of running out of it, everywhere (owner 2026-12-16: „löse es allgemein“); labels, buttons and chips
+   hyphenate by the page language. Text that must stay on one line uses nowrap with an ellipsis. */
+label, button, .btn, .chip, .card, .tile, .fact, .small, th, td, dt, dd, legend, summary { hyphens: auto; }
+/* Headings: a long title (a word longer than the line) breaks inside its row instead of pushing out of it. */
+h1, h2, h3 { hyphens: auto; overflow-wrap: anywhere; }
+.page-head > h1, .page-head > h2 { min-width: 0; }
 a { color: var(--accent); }
 button, input, select, textarea { font: inherit; color: inherit; }
 h1 { font-size: 22px; font-weight: 600; margin: 0; }
@@ -136,7 +143,7 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .viewer-bar .btn.sm { height: 32px; }
 .viewer-zoom { gap: 4px; }
 .viewer-pages { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px; outline: none; touch-action: pan-x pan-y pinch-zoom; }
-.viewer-pages img { max-width: none; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .35); border-radius: 2px; }
+.viewer-pages img { flex: none; max-width: none; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .35); border-radius: 2px; }
 .viewer-other { align-items: center; gap: 12px; margin-top: 10vh; }
 .viewer-table { width: min(1100px, 100%); margin: 0 auto; text-align: left; }
 @media (max-width: 760px) { .viewer-bar .label, .viewer-zoom { display: none; } .viewer-pages { padding: 8px; } }
@@ -144,14 +151,19 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .preview iframe { width: 100%; height: 100%; }
 .stack-body { flex: 1; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; overflow: auto; min-width: 0; }
 button.stack-page { position: relative; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-button.stack-page img { max-width: 100%; max-height: 100%; object-fit: contain; }
+/* The picture fills the column, also when it is smaller, and its box is exactly the sheet, so the edge and shadow sit
+   on the page and not around white space (owner: „das weiß um das blatt finde ich irritierend. hätte am liebsten einen
+   sichtbaren rand“). --ratio comes from the picture (Stack.tsx). */
+button.stack-page { container-type: size; width: 100%; }
+button.stack-page img { width: min(100cqw, 100cqh * var(--ratio, .707)); height: auto; aspect-ratio: var(--ratio, .707); max-width: none; max-height: none;
+  border: 1px solid var(--line); border-radius: 2px; box-shadow: 0 1px 3px rgba(27, 35, 48, .18), 0 4px 14px rgba(27, 35, 48, .10); }
 button.stack-page img.loading { position: absolute; opacity: 0; }
 .stack-hint { display: flex; align-items: center; gap: 4px; background: var(--accent-soft); border-radius: 8px; padding: 4px 0 4px 10px; flex: none; }
 .stack-hint .x { border: 0; background: none; color: var(--muted); cursor: pointer; min-width: 40px; min-height: 40px; font-size: 18px; flex: none; }
 .stack-actions { display: flex; gap: 10px; align-items: center; flex: none; }
 .stack-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .stack-card.wide .stack-body { overflow: hidden; }
-.stack-card.wide .stack-main { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-right: 4px; }  /* the buttons stay put */
+.stack-card.wide .stack-main { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 6px 4px 5px; margin: -4px -6px -4px -5px; }  /* the buttons stay put */
 .stack-card.narrow .stack-main { gap: 8px; }
 .stack-main > *, .stack-sheet > *, .stack-body > * { flex: none; }  /* scrolling columns: nothing squeezed over its neighbour */
 .stack-card.wide .stack-main { flex: 1; }
@@ -206,6 +218,7 @@ html.fixed-screen .toasts { top: 70px; bottom: auto; }  /* messages never cover 
 .fact:hover { border-color: var(--accent); }
 .fact-main { display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; min-width: 0; }
 .fact-main .v { max-width: 100%; }
+.fact-label { max-width: 100%; }  /* a long label breaks inside the tile (see body) */
 .fact .v { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fact .ok { font-size: 11px; color: var(--ok); }
 .fact .chk { font-size: 11px; color: var(--warn); }
@@ -450,6 +463,10 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 .skip { position: absolute; left: 8px; top: -60px; z-index: 100; background: var(--accent); color: var(--on-accent); padding: 10px 14px; border-radius: 8px; font-weight: 600; text-decoration: none; }
 .skip:focus { top: 8px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* moving the focus scrolls a field just into view: keep room for its ring (2px + 2px offset) at the edge */
+:where(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin: 8px; }
+/* boxes that must clip (one-line title, the chip row that measures what fits): the ring goes inside */
+.stack-card.narrow h2 :focus-visible, .stack-tags :focus-visible { outline-offset: -2px; }
 .btn.primary:focus-visible, .bottom a.scan:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
 .main:focus, .main h1:focus, .viewer-pages:focus, dialog:focus { outline: none; }
 .btn.danger-fill, .btn.primary.danger-fill { background: var(--bad); border-color: var(--bad); color: #fff; }
@@ -553,7 +570,7 @@ input.field, select.field { min-width: 0; }
 .tag-input input { min-width: 0; }
 
 /* tables of data: a bank file's entries, an object's costs (scroll sideways inside the card on a phone) */
-.table-wrap { overflow-x: auto; max-width: 100%; }
+.table-wrap { overflow-x: auto; max-width: calc(100% + 10px); padding: 4px 5px; margin: -4px -5px; }
 .data-table { border-collapse: collapse; width: 100%; }
 .data-table th, .data-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .data-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
@@ -611,10 +628,28 @@ dialog.pages-dlg { max-width: min(980px, calc(100vw - 16px)); max-height: calc(1
 .page-bar { flex-wrap: nowrap; gap: 6px; }
 .page-bar .btn { min-width: 44px; min-height: 40px; font-size: 18px; }
 .page-no { text-align: center; }
+.page-cap { position: absolute; left: 4px; right: 4px; bottom: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; font-size: 13px; text-align: center; padding: 1px 4px; }
+.page-tile .page-flag + .page-cap { bottom: 28px; }
+.page-sheet { padding: 16px; gap: 12px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.page-sheet .page-bar .btn { flex: 1 1 0; }
 .page-tile .cut { width: 100%; min-height: 40px; }
+.page-pic { position: relative; }
+.board .page-pic { position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.board .page-pic img { -webkit-user-drag: none; user-select: none; }
+@media (pointer: fine) { .board .page-pic { cursor: grab; } }
+.board .grab { touch-action: none; cursor: grab; user-select: none; display: inline-flex; align-items: center; justify-content: center; }
+.board.dragging, .board.dragging * { cursor: grabbing; user-select: none; }
+.page-tile.lifted { opacity: .45; }
+.page-tile.drop-here { outline: 3px solid var(--accent); outline-offset: 2px; }
+.page-tile.removed { border-style: dashed; }
+.page-tile.removed .page-pic img { opacity: .25; }
+.page-badge { position: absolute; top: 6px; left: 6px; background: var(--accent); color: #fff; border-radius: 6px; padding: 0 7px; font-weight: 600; font-size: 13px; line-height: 22px; }
+.page-badge.inline { position: static; flex: none; }
+.page-flag { position: absolute; left: 6px; right: 6px; bottom: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; font-size: 12px; text-align: center; }
 .page-tile .cut.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-.pages-actions { position: sticky; bottom: -14px; background: var(--panel); padding: 8px 0; border-top: 1px solid var(--line); }
-@media (max-width: 520px) { .page-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } dialog.pages-dlg { padding: 10px; } .pages-actions > .grow { flex-basis: 100%; } .pages-actions .btn { flex: 1 1 auto; } }
+.pages-foot { position: sticky; bottom: -14px; background: var(--panel); z-index: 1; }
+.pages-actions { padding: 8px 0; border-top: 1px solid var(--line); }
+@media (max-width: 520px) { .page-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } dialog.pages-dlg { padding: 10px; } .pages-foot { bottom: -10px; } .pages-actions > fieldset.grow { flex-basis: 100%; } .pages-actions .btn { flex: 1 1 auto; } }
 .hint-row { display: flex; align-items: center; gap: 8px; min-width: 0; flex: none; }
 .hint-row.card { border-left: 4px solid var(--accent); }
 .hint-row.compact { background: var(--accent-soft); border-radius: 8px; padding: 4px 4px 4px 10px; min-height: 44px; }
@@ -646,3 +681,100 @@ dialog.pages-dlg { max-width: min(980px, calc(100vw - 16px)); max-height: calc(1
 .cf-cur, .main .row > input.field.cf-cur { flex: 0 0 72px !important; width: 72px !important; min-width: 0; }
 .more-filters label.row { flex-wrap: nowrap; align-items: center; }
 .more-filters label.row input[type=checkbox] { flex: none; min-height: 0; }
+/* merge: what becomes of the sources – long labels wrap beside their radio button */
+.merge-keep label { flex-wrap: nowrap; align-items: flex-start; }
+.merge-keep input { margin-top: 2px; flex: none; }
+.radio-row { flex-wrap: nowrap; align-items: flex-start; }
+.radio-row input { margin-top: 2px; flex: none; }
+/* the form dialog: fields in one column, scrolling within the dialog */
+.form-dlg .form-fields { gap: 12px; max-height: min(60vh, 560px); overflow-y: auto; padding: 4px 6px 4px 5px; margin: -4px -6px -4px -5px; }
+dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
+.form-layout.with-page { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.form-layout.with-page .form-fields { max-height: min(70vh, 760px); }
+.form-page { gap: 6px; }
+.form-canvas { position: relative; }
+.form-sheet { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; max-height: min(70vh, 760px); overflow-y: auto; }
+.form-sheet img { display: block; width: 100%; height: auto; user-select: none; }
+.form-box { position: absolute; border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 3px; padding: 0; cursor: pointer; min-width: 8px; min-height: 8px; }
+.form-box.set { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.form-box.ro { border-style: dashed; cursor: default; }
+.form-box.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+@media (max-width: 760px) { .form-layout.with-page { grid-template-columns: 1fr; } .form-sheet { max-height: 38vh; } .form-layout.with-page .form-fields { max-height: none; } }
+
+/* paging through a result list above a document ("‹ 3 of 17 ›", swipe, arrow keys) */
+.browse-bar { display: flex; align-items: center; gap: 8px; margin: -8px 0 10px; }
+.browse-bar .btn.sm:not(.ghost) { min-width: 40px; justify-content: center; }
+.browse-bar [data-testid=browse-place] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* phone: the document page shows the document – the actions sit behind a floating, see-through button (owner
+   2026-12-16), the pages go edge to edge without the frame around them („der rahmen ums pdf ist ja auch irgendwie
+   platz verschwendung“) */
+.fab { position: fixed; right: 14px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 15; width: 54px; height: 54px; border-radius: 27px;
+  display: flex; align-items: center; justify-content: center; font-size: 26px; line-height: 1; color: #fff; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .35); background: color-mix(in srgb, var(--accent) 58%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
+.fab:active { background: color-mix(in srgb, var(--accent) 85%, transparent); }
+.doc-sheet { grid-template-columns: 1fr 1fr; max-height: 80dvh; overflow: auto; }
+.doc-sheet > .btn, .doc-sheet > a.btn { justify-content: center; min-height: 44px; }
+.doc-sheet > :not(.btn):not(a) { grid-column: 1 / -1; }
+.doc-sheet > .btn.primary, .doc-sheet > .btn.danger { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .doc .viewer.preview { border: 0; border-radius: 0; background: none; height: auto; min-height: 0; margin: 0 -12px; padding: 0; display: block; }
+  .doc .viewer.preview .pages-col { max-height: none; overflow: visible; gap: 8px; }
+  .doc .viewer.preview img { border-radius: 0; box-shadow: 0 1px 4px rgba(27, 35, 48, .14); width: 100%; height: auto; max-height: none; }
+  .doc .viewer.preview iframe { height: 75vh; }
+  .doc .viewer.preview .pages-col:focus-visible { outline-offset: -3px; }  /* edge to edge: the ring goes inside */
+  section:has(> .fab) { padding-bottom: 72px; }
+  .doc-head { flex-wrap: nowrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .page-head.doc-head h1 { font-size: 19px; line-height: 1.25; flex: 1; min-width: 0; overflow-wrap: anywhere; margin: 0; }
+  .browse-bar { margin: -8px 0 4px; gap: 6px; }
+  .browse-bar .btn.sm { min-height: 40px; min-width: 40px; padding: 0 10px; }
+  .browse-bar .br-label { display: none; }
+  .page-head.doc-head { margin-bottom: 8px; min-height: 0; }
+}
+
+/* a document's status right of its title: stack, folder, trash can, in muted colours */
+.doc-status { display: inline-flex; vertical-align: -3px; margin-left: 10px; opacity: .85; }
+.doc-status.stack { color: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
+.doc-status.folder { color: color-mix(in srgb, #3f8a5a 55%, var(--muted)); }
+.doc-status.trash { color: color-mix(in srgb, #c0392b 55%, var(--muted)); }
+.btn svg { flex: none; }
+
+/* wide stack card and document page: the page column is as wide as the page at full height (no empty space beside
+   it); the fields get the rest (owner 2026-12-16: „warum soviel whitespace um das PDF?“) */
+.stack-card.wide .preview { flex: none; height: 100%; width: auto; aspect-ratio: var(--ratio, .707); min-width: 260px; max-width: calc(100% - 420px); padding: 6px; }
+/* the page as large as the card allows; the fields keep at least 420 px (owner: „finde zuviel rand, das können wir lieber
+   mehr für anzeige nutzen“) */
+.stack-einvoice { display: block !important; overflow: auto; align-items: stretch; }
+.stack-card.wide .stack-einvoice { aspect-ratio: auto; width: 55%; max-width: calc(100% - 420px); }
+/* the line between page and fields, draggable (Stack.tsx Splitter); a chosen width replaces the automatic one, the page
+   stays whole inside it and the fields keep at least 360 px */
+.stack-card.wide.split .preview { aspect-ratio: auto; width: var(--split); max-width: calc(100% - 360px); }
+/* the value tiles follow the width the fields get: three columns where they fit, two when the page takes more */
+.stack-card.wide .facts { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.stack-card.wide .preview { border-right: 0; }
+.stack-split { flex: none; width: 11px; margin: 0 -5px; position: relative; z-index: 1; cursor: col-resize; touch-action: none;
+  background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; outline-offset: -2px; }
+.stack-split::after { content: ''; position: absolute; top: 50%; left: 3px; width: 5px; height: 36px; margin-top: -18px; border-radius: 3px;
+  background: var(--line); opacity: 0; transition: opacity .15s; }
+.stack-split:hover, .stack-split:focus-visible { background-image: linear-gradient(var(--accent), var(--accent)); }
+.stack-split:hover::after, .stack-split:focus-visible::after { opacity: 1; background: var(--accent); }
+.stack-einvoice .ei-view { border: 0; box-shadow: none; }
+@media (min-width: 761px) {
+  .doc { grid-template-columns: auto minmax(380px, 1fr); }
+  .doc .viewer.preview { width: auto; aspect-ratio: .707; max-width: 58vw; padding: 10px; }
+}
+/* The working version in the browser's PDF viewer (desktop, chosen in the settings; lib/working.ts): the viewer gets
+   the whole height and more width than a page picture – it has its own toolbar, zoom and scrolling. */
+.pdf-frame { display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; min-height: 0; }
+.pdf-frame iframe { flex: 1; width: 100%; min-height: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2); }
+@media (min-width: 761px) {
+  .doc:has(.viewer.preview.pdf) { grid-template-columns: minmax(0, 1.4fr) minmax(380px, 1fr); }
+  .doc .viewer.preview.pdf { aspect-ratio: auto; max-width: none; width: 100% !important; padding: 0; align-items: stretch; border: 0; background: none; }
+}
+.viewer-pages:has(> .pdf-frame) { padding: 0; align-items: stretch; }
+
+/* Space card: address and PDF passwords side by side; an opened form takes the whole row. */
+.space-tools { align-items: flex-start; }
+.space-tools > .space-open { flex: 1 1 100%; }
+.share-find { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }

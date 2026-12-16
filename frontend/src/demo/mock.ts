@@ -110,6 +110,8 @@ function pagesDoc(like: Doc, title: string, text: string, how: string, from: Doc
   return nd
 }
 // OpenTodo: a connection to an invented server; two invented tasks linked to the first documents (after `docs`)
+const exportFolder: Doc = { enabled: true, pattern: '{space}/{year}/{date}_{title}', copies: 'turned', folder: '/export', places: ['space', 'year', 'month', 'date', 'title', 'correspondent', 'type', 'asn', 'id'],
+  last_run: null, last_ok: null, last_error: null, counts: null, pending: 0 }
 let todoConn: Doc = { connected: true, base_url: 'https://todo.example.com', base_url_fixed: false, account: 'Kristian', server_version: '1.20.0', encrypted: false, default_project_id: 'p-home',
   default_project_name: 'Haushalt', docs_url: 'https://docs.example.com', docs_url_fixed: false, hook: 'auto', hook_url: 'https://docs.example.com/api/v1/opentodo/hook/demo',
   hook_note: null, hook_seen_at: '2026-12-13T18:02:00+00:00', done_tag: true, checked_at: '2026-12-14T08:00:00+00:00', last_error: null }
@@ -158,8 +160,55 @@ todoLink(docs[0].id, 'task', 't-beleg', 'Beleg an die Buchhaltung', '2026-12-10'
   part.asn = 214
   full.incomplete = [{ id: part.id, title: part.title, role: 'complete', extra_pages: [3], pages: 5, doc_date: part.doc_date, created_at: part.created_at }]
   part.incomplete = [{ id: full.id, title: full.title, role: 'incomplete', extra_pages: [3], pages: 5, doc_date: full.doc_date, created_at: full.created_at }]
+  full.blank_pages = [5]  // the empty back of the last sheet
   docs.unshift(full)
   docs.push(part)
+}
+
+// A PDF form to fill in (pdfforms.py): the health insurer's refund form
+const formDoc = sample('Antrag auf Kostenerstattung', 'Techniker Krankenkasse', 'Antrag auf Kostenerstattung\nName, Versichertennummer\nArt der Leistung\nBankverbindung',
+  { status: 'inbox', type: 'letter', space: 's-home', date: '2026-12-09', created: '2026-12-14T19:10:00' })
+formDoc.form_fields = 5
+docs.push(formDoc)
+const demoForm = [
+  { name: 'name', label: 'Name, Vorname', type: 'text', value: '', options: [], readonly: false, multiline: false, max_len: 60, combo: false, page: 1 },
+  { name: 'versnr', label: 'Versichertennummer', type: 'text', value: '', options: [], readonly: false, multiline: false, max_len: 10, combo: false, page: 1 },
+  { name: 'art', label: 'Art der Leistung', type: 'choice', value: '', options: ['Brille', 'Zahnersatz', 'Heilpraktiker', 'Kur'], readonly: false, multiline: false, max_len: null, combo: false, page: 1 },
+  { name: 'iban', label: 'IBAN für die Erstattung', type: 'text', value: '', options: [], readonly: false, multiline: false, max_len: 34, combo: false, page: 1 },
+  { name: 'privat', label: 'Zusatzversicherung vorhanden', type: 'checkbox', value: '', options: ['Ja'], readonly: false, multiline: false, max_len: null, combo: false, page: 1 },
+  { name: 'aktenzeichen', label: 'Aktenzeichen', type: 'text', value: 'KE-2026-4471', options: [], readonly: true, multiline: false, max_len: null, combo: false, page: 1 },
+  { name: 'unterschrift', label: 'Unterschrift', type: 'signature', value: '', options: [], readonly: true, multiline: false, max_len: null, combo: false, page: 1 },
+]
+
+// Where each field sits on the demo form's page (shares of the page, from the top left), and the page drawn to match
+const W = 620, H = 877, SHARP = 2
+const formRect = (i: number, f: Doc) => {
+  const y = 190 + i * 82
+  return f.type === 'checkbox' ? [50, y + 28, 22, 22] : [50, y + 26, 520, f.type === 'signature' ? 56 : 34]
+}
+demoForm.forEach((f: Doc, i) => { const [x, y, w, h] = formRect(i, f); f.boxes = [{ page: 1, rect: [x / W, y / H, w / W, h / H], state: f.type === 'checkbox' ? 'Ja' : null }] })
+
+function formPicture(d: Doc): string {
+  const key = `${d.id}:form:${demoForm.map(f => f.value).join('|')}`
+  if (pictures.has(key)) return pictures.get(key)!
+  const c = document.createElement('canvas'); c.width = W * SHARP; c.height = H * SHARP
+  const g = c.getContext('2d')!
+  g.scale(SHARP, SHARP)  // drawn at twice the size: sharp when enlarged and on high-density screens
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H)
+  g.fillStyle = '#0b3d91'; g.font = 'bold 24px system-ui'; g.fillText(d.correspondent || 'Krankenkasse', 50, 70)
+  g.fillStyle = '#1B2330'; g.font = '600 20px system-ui'; g.fillText(d.title, 50, 120)
+  g.font = '13px system-ui'; g.fillStyle = '#555'; g.fillText('Bitte vollständig ausfüllen und unterschrieben zurücksenden.', 50, 150)
+  demoForm.forEach((f: Doc, i) => {
+    const [x, y, w, h] = formRect(i, f)
+    g.fillStyle = '#1B2330'; g.font = '14px system-ui'
+    if (f.type === 'checkbox') g.fillText(f.label, x + w + 12, y + 16); else g.fillText(f.label, x, y - 8)
+    g.strokeStyle = '#8A94A6'; g.lineWidth = 1.5; g.strokeRect(x, y, w, h)
+    if (f.type === 'checkbox' && f.value) { g.font = 'bold 18px system-ui'; g.fillText('✓', x + 4, y + 18) }
+    else if (f.value && f.type !== 'signature') { g.font = '15px system-ui'; g.fillStyle = '#0b3d91'; g.fillText(String(f.value), x + 8, y + 23) }
+  })
+  const url = c.toDataURL('image/jpeg', 0.85)
+  pictures.set(key, url)
+  return url
 }
 
 // Custom fields, an ASN number range, a mail with its attachment, file versions (the branches merged on 2026-12-13)
@@ -391,9 +440,10 @@ function pagePicture(d: Doc, angle = 0): string {
   if (pictures.has(key)) return pictures.get(key)!
   const c = document.createElement('canvas')
   const side = angle === 90 || angle === 270
-  c.width = side ? 877 : 620; c.height = side ? 620 : 877
+  c.width = (side ? 877 : 620) * SHARP; c.height = (side ? 620 : 877) * SHARP
   const g = c.getContext('2d')!
-  g.translate(c.width / 2, c.height / 2); g.rotate(angle * Math.PI / 180); g.translate(-310, -438.5)  // turned as shown (document.rotate)
+  g.scale(SHARP, SHARP)  // twice the size, as formPicture
+  g.translate(c.width / SHARP / 2, c.height / SHARP / 2); g.rotate(angle * Math.PI / 180); g.translate(-310, -438.5)  // turned as shown (document.rotate)
   g.fillStyle = '#fff'; g.fillRect(0, 0, 620, 877)
   g.fillStyle = '#0b3d91'; g.font = 'bold 26px system-ui'; g.fillText(d.correspondent || String(d.text ?? '').split('\n')[0] || d.title, 50, 80)
   g.fillStyle = '#1B2330'; g.font = '600 20px system-ui'; g.fillText(d.title, 50, 140)
@@ -401,15 +451,15 @@ function pagePicture(d: Doc, angle = 0): string {
   String(d.text ?? '').split('\n').slice(1).forEach((line, i) => g.fillText(line, 50, 190 + i * 30))
   g.fillStyle = '#EEF1F5'
   for (let i = 0; i < 12; i++) g.fillRect(50, 340 + i * 30, 420 + ((i * 37) % 100), 10)
-  const url = c.toDataURL('image/jpeg', 0.8)
+  const url = c.toDataURL('image/jpeg', 0.9)
   pictures.set(key, url)
   return url
 }
 
 /** Image and file URLs the UI puts into <img>/<a>: answered here, since no server exists. */
 export function demoUrl(path: string): string {
-  const m = path.match(/documents\/([^/]+)\/(?:page\/(\d+)|thumbnail)/)
-  if (m) { const d = docs.find(x => x.id === m[1]); if (d) return d._picture ?? pagePicture(d, Number(d.rotation?.[m[2] ?? '1'] ?? 0)) }
+  const m = path.match(/documents\/([^/]+)\/(?:page\/(\d+)|thumbnail|as-shown\.pdf)/)  // as shown: the demo's picture, turned
+  if (m) { const d = docs.find(x => x.id === m[1]); if (d) return d._picture ?? (d.form_fields ? formPicture(d) : pagePicture(d, Number(d.rotation?.[m[2] ?? '1'] ?? 0))) }
   const f = path.match(/files\/([^/?]+)/)
   if (f) {
     if (blobs.has(f[1])) return URL.createObjectURL(blobs.get(f[1])!)
@@ -611,7 +661,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/spaces\/([^/]+)\/members$/))) {
     const sp = SPACES.find(x => x.id === m![1])
     if (sp && b.access === 'none') sp.members = sp.members.filter(x => x.user_id !== b.user_id)
-    else if (sp) sp.members.push({ user_id: b.user_id, name: USERS.find(u => u.id === b.user_id)?.name ?? b.user_id, access: b.access })
+    else if (sp) {  // like the server: a member's access changes, a new one is added
+      const had = sp.members.find(x => x.user_id === b.user_id)
+      if (had) had.access = b.access
+      else sp.members.push({ user_id: b.user_id, name: USERS.find(u => u.id === b.user_id)?.name ?? b.user_id, access: b.access })
+    }
     return json({ ok: true })
   }
   if (path === '/quarantine') return json({ items: held })
@@ -856,10 +910,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (b.undo) {  // the state before the merge: the sources back, the merged document to the trash
       const nd = docs.find(x => x.id === b.undo)
       if (!nd || !nd._merge) return json({ detail: 'This merge cannot be taken back.', code: 'not_undoable' }, 409)
-      if (b.dry_run) return json({ ...full(nd), state: 'undo_preview', carry: [], conflicts: [], trashed: [], restored: nd._merge.trashed })  // a dry run changes nothing
+      if (b.dry_run) return json({ ...full(nd), state: 'undo_preview', carry: [], conflicts: [], trashed: [], restored: [...nd._merge.trashed, ...(nd._merge.absorbed ?? []).map((x: Doc) => x.id)] })  // a dry run changes nothing
+      for (const x of nd._merge.absorbed ?? []) { docs.push(x); nd.files = nd.files.filter((f: Doc) => !x.files.some((g: Doc) => g.id === f.id)) }  // separate documents again
       for (const x of docs) { if (nd._merge.trashed.includes(x.id)) x.deleted_at = null; if (nd._merge.filed.includes(x.id)) x.status = 'inbox' }
       for (const [rid, docId] of nd._merge.reminders) { const r = reminders.find(x => x.id === rid); if (r) r.document_id = docId }
-      nd.deleted_at = now(); const restored = nd._merge.trashed; nd._merge = null
+      nd.deleted_at = now(); const restored = [...nd._merge.trashed, ...(nd._merge.absorbed ?? []).map((x: Doc) => x.id)]; nd._merge = null
       return json({ ...full(nd), state: 'undone', carry: [], conflicts: [], trashed: [], restored })
     }
     const src = (b.ids ?? []).map((id: string) => docs.find(x => x.id === id)).filter(Boolean) as Doc[]
@@ -879,7 +934,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (dates.length) carry.push({ key: 'destroy_after', value: dates[dates.length - 1] })
     const notes = [...new Set(src.map(x => (x.note ?? '').trim()).filter(Boolean))]
     if (notes.length) carry.push({ key: 'note', value: notes.join('\n\n') })
-    const open = b.trash_sources ? reminders.filter(r => src.some(x => x.id === r.document_id) && !r.sent_at) : []
+    const open = b.trash_sources || b.take_originals ? reminders.filter(r => src.some(x => x.id === r.document_id) && !r.sent_at) : []
     for (const r of open) carry.push({ key: `reminder:${r.id}`, value: `${r.day} ${r.message ?? ''}`.trim() })
     if (b.dry_run) return json({ id: '', title: b.title || src.map(x => x.title).join(' + '), status: 'inbox', created_at: now(), source: 'merge', tags: [], files: [], fields: {}, suggestions: {}, state: 'preview', carry, conflicts, trashed: [] })
     const missing = conflicts.filter(c => !(b.choose ?? {})[c.key]).map(c => c.key)
@@ -894,14 +949,17 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     for (const c of carry) { if (c.key === 'destroy_after' || c.key === 'note') nd[c.key] = c.value }
     const moved: [string, string][] = open.map(r => [r.id, r.document_id])
     for (const r of open) { r.document_id = nd.id; r.document_title = nd.title }
-    const filed: string[] = [], trashed: string[] = []
+    const filed: string[] = [], trashed: string[] = [], absorbed: Doc[] = []
     for (const x of src) {
       pageLinks.push({ from: nd.id, to: x.id, kind: 'merged_from' })
       if ((b.file_sources !== false || b.trash_sources) && x.status === 'inbox') { x.status = 'filed'; filed.push(x.id) }
-      if (b.trash_sources) { x.deleted_at = now(); trashed.push(x.id) }
+      if (b.take_originals) {  // its original files go into the new document, bit for bit; the source is gone from lists and trash
+        nd.files.push(...x.files.filter((f: Doc) => f.role === 'main' || f.role === 'source').map((f: Doc) => ({ ...f, role: 'original', original_of: { document_id: x.id, title: x.title, role: f.role, version: f.version } })))
+        docs.splice(docs.indexOf(x), 1); absorbed.push(x)
+      } else if (b.trash_sources) { x.deleted_at = now(); trashed.push(x.id) }
     }
-    nd._merge = { filed, trashed, reminders: moved }
-    return json({ ...full(nd), state: 'done', carry, conflicts, trashed })
+    nd._merge = { filed, trashed, reminders: moved, absorbed }
+    return json({ ...full(nd), state: 'done', carry, conflicts, trashed, absorbed: absorbed.map(x => x.id) })
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/(rotate|split|not-duplicate)$/)) && method === 'POST') {
     const d = docs.find(x => x.id === m![1])
@@ -996,6 +1054,15 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (!d) return json({ detail: 'Not found', code: 'not_found' }, 404)
     const r = ranges.find(x => x.id === b.range_id) ?? ranges.find(x => x.space_id === d.space_id) ?? ranges[0]
     d.asn = b.asn ?? r.next_number; d.asn_range_id = r.id; r.next_number = Math.max(r.next_number, d.asn + 1); r.papers += 1
+    return json(full(d))
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/form$/))) {  // document.form, document.form_fill (pdfforms.py)
+    const d = docs.find(x => x.id === m![1])
+    if (!d || !d.form_fields) return json({ detail: 'Only a PDF can have a form.', code: 'no_form' }, 400)
+    const version = Math.max(...d.files.filter((f: Doc) => f.role === 'main').map((f: Doc) => f.version))
+    if (method === 'GET') return json({ document_id: d.id, version, fields: demoForm, xfa: false })
+    for (const [k, v] of Object.entries(b.values ?? {})) { const f = demoForm.find(x => x.name === k); if (f) f.value = v === true ? 'Ja' : v === false ? '' : String(v) }
+    d.files.push({ ...d.files[0], id: uid(), version: version + 1, filename: `${d.title} (filled in).pdf`, derived: { how: 'form', from: [] }, created_at: now() })
     return json(full(d))
   }
   if ((m = path.match(/^\/documents\/([^/]+)$/))) {
@@ -1105,7 +1172,8 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     const answer = hits.length ? `Demo without a language model. Matching: ${hits.map((d, i) => `${d.title}${d.due_date ? `, due ${d.due_date}` : ''}${d.amount ? `, ${d.amount} EUR` : ''} [${i + 1}]`).join('; ')}.` : 'Nothing matching found.'
     return json({ answer, model: true, sources: hits.map((d, i) => ({ n: i + 1, id: d.id, title: d.title, snippet: String(d.text).split('\n')[1] })) })
   }
-  if (path === '/mailboxes') return json(method === 'GET' ? { items: [{ id: 'mb1', name: 'Belege', host: 'imap.example.org', port: 143, security: 'starttls', username: 'kristian', has_password: true, folder: 'INBOX/Belege', only_keyword: null, interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false, last_run_at: null, last_error: null }, outlookBox],
+  if (path === '/mailboxes') return json(method === 'GET' ? { items: [{ id: 'mb1', name: 'Belege', host: 'imap.example.org', port: 143, security: 'starttls', username: 'kristian', has_password: true, folder: 'INBOX/Belege', only_keyword: null, interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false, last_run_at: null, last_error: null, tags: ['eingehend'] },
+    { id: 'mb2', name: 'Gesendet', host: 'imap.example.org', port: 143, security: 'starttls', username: 'kristian', has_password: true, folder: 'Sent', only_keyword: null, interval_min: 15, read_only: true, sync_tags: true, store_mail: true, mark_filed: false, filed_keyword: 'DocsFiled', enabled: false, last_run_at: null, last_error: null, tags: ['ausgehend'] }, outlookBox],
     m365_defaults: { client_id: '11111111-2222-3333-4444-555555555555', tenant: 'common', cloud: 'global' } } : { detail: 'The demo connects no mailboxes.' }, method === 'GET' ? 200 : 400)
   if ((m = path.match(/^\/mailboxes\/mb-outlook\/m365\/(signin|poll|signout|folders|folder)$/))) {
     const op = m[1]
@@ -1150,6 +1218,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/backups/plan') return json({ enabled: true, rhythm: 'daily', weekday: 0, day: 1, time: '02:30', mode: 'differential', full_every: 'weekly', keep_full: 4,
     target: 'rclone', webdav_url: '', webdav_user: '', has_webdav_password: false, rclone_remote: 'onedrive-crypt:Docs-Backup', keep_local: true, rclone_available: true,
     local_dir: '/backups', last_run: '2026-12-11T02:30:04', last_ok: '2026-12-11T02:30:04', last_error: null, last_set: '2026-12-11_023000_diff', next_run: '2026-12-12T02:30', retention_paused: false })
+  if (path === '/export-folder') {  // the live export folder (export_mirror.py)
+    if (method === 'PUT') Object.assign(exportFolder, { enabled: !!b.enabled, pattern: b.pattern, copies: b.copies })
+    return json({ ...exportFolder, example: `originals/${exportFolder.pattern.replace('{space}', 'Private').replace('{year}', '2026').replace('{date}', '2026-12-01').replace('{title}', 'Stadtwerke Stromrechnung').replace(/\{\w+\}/g, '-')}.pdf` })
+  }
+  if (path === '/export-folder/run') { exportFolder.last_run = exportFolder.last_ok = now(); exportFolder.counts = { written: 2, removed: 0, kept: docs.length, failed: 0, pending: 0 }; return json({ ...exportFolder, example: '' }) }
   if (path === '/backups/plan/test') return json({ ok: true, message: 'onedrive-crypt:Docs-Backup: reachable, 3 entries' })
   if (path === '/integrity') return json({ before_backup: true, own_rhythm: true, rhythm: 'weekly', weekday: 6, day: 1, time: '03:30', check_backups: true,
     last_run: '2026-12-11T02:29:51', last_ok: '2026-12-11T02:29:51', next_run: '2026-12-13T03:30', files: docs.length + 3, bytes: 3_950_000, seconds: 1.4, problems: [] })

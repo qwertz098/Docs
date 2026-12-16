@@ -97,10 +97,15 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Merged with its originals taken along (pages.py, owner 2026-12-15: „ein Dokument kann mehrere Originale haben“):
+    # the document whose originals this one's files now are. Hidden everywhere (deleted_at is set too), not in the
+    # trash and never purged on its own; undoing the merge brings it back with its files.
+    absorbed_into: Mapped[str | None] = mapped_column(String(36))
     # Pages (pages.py): display rotation per page {"rotation": {"1": 180}}, rotations proposed by the orientation
     # detection {"proposed": {"1": {"angle": 180, "confidence": 12.2}}}, the angle each recognised page was read at
     # {"read": {"1": 180}}. The original file is never changed.
     page_state: Mapped[dict | None] = mapped_column(JSON)
+    working_key: Mapped[str | None] = mapped_column(String(64))  # working.py: what the working version was made from; None: (re)make it
     # The ERP link (decision of 2026-12-13): a document another app owns (owner_app, set only with that app's service
     # token) carries at most one reference to the app's business record. Docs stores no rights on it: a person reads
     # it only when the app says yes (erp.py). bound_at: the app confirmed it after its own commit (document.bind);
@@ -143,7 +148,8 @@ class AsnRange(Base):
 
 
 class StoredFile(Base):
-    """A file of a document. role: main (version chain), source (camera image behind a capture), derived (thumbnail).
+    """A file of a document. role: main (version chain), source (camera image behind a capture), derived (thumbnail),
+    original (the original file of a document merged into this one with its originals; check_detail["original_of"]).
     Content, hash and key never change after insert."""
     __tablename__ = "stored_file"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
@@ -266,6 +272,7 @@ class Mailbox(Base):
     last_error: Mapped[str | None] = mapped_column(String(300))
     kind: Mapped[str | None] = mapped_column(String(10))  # None/imap | m365-mail (Outlook over Microsoft Graph, m365_mail.py)
     m365: Mapped[dict | None] = mapped_column(JSON)  # m365-mail: client id, tenant, folder, after-action, categories, delta state
+    tags: Mapped[list | None] = mapped_column(JSON)  # tags for every document from this mailbox, e.g. Sent -> "outgoing"
 
 
 class MailRef(Base):

@@ -26,6 +26,16 @@ SECURITY = ("ssl", "starttls", "none")
 SYSTEM_FLAGS = {"\\seen", "\\answered", "\\flagged", "\\deleted", "\\draft", "\\recent", "$mdnsent", "$forwarded", "$junk", "$notjunk", "$phishing"}
 
 
+def clean_tags(tags: list[str] | None) -> list[str]:
+    """The fixed tags of a mailbox: trimmed, without empty entries and repeats (case kept, compared without case)."""
+    out: list[str] = []
+    for x in tags or []:
+        x = str(x).strip()[:80]
+        if x and x.lower() not in {y.lower() for y in out}:
+            out.append(x)
+    return out[:20]
+
+
 # --- secret for stored passwords ---------------------------------------------------------------------
 
 def _fernet() -> Fernet:
@@ -77,6 +87,7 @@ class MailboxIn(s.BaseModel):
                                                           "mail text as their note, the mail itself only with the marker #mail. Empty: off "
                                                           "for a new mailbox, unchanged for an existing one")
     mark_filed: bool = s.Field(True, description="Tag the mail on the server once stored (needs read_only false)")
+    tags: list[str] = s.Field([], description="Tags for every document from this mailbox (e.g. Sent: outgoing)")
     filed_keyword: str = "DocsFiled"
     enabled: bool = False
 
@@ -97,6 +108,7 @@ class MailboxOut(s.BaseModel):
     store_mail: bool
     mark_filed: bool
     filed_keyword: str
+    tags: list[str] = []
     enabled: bool
     last_uid: int
     last_run_at: datetime | None
@@ -140,7 +152,7 @@ def _out(b: m.Mailbox) -> MailboxOut:
 def _imap_out(b: m.Mailbox) -> MailboxOut:
     return MailboxOut(id=b.id, name=b.name, host=b.host, port=b.port, security=b.security, username=b.username, has_password=bool(b.password_enc),
                       folder=b.folder, only_keyword=b.only_keyword, interval_min=b.interval_min, read_only=b.read_only, sync_tags=b.sync_tags,
-                      store_mail=b.store_mail, mark_filed=b.mark_filed, filed_keyword=b.filed_keyword, enabled=b.enabled,
+                      store_mail=b.store_mail, mark_filed=b.mark_filed, filed_keyword=b.filed_keyword, enabled=b.enabled, tags=list(b.tags or []),
                       last_uid=b.last_uid, last_run_at=b.last_run_at, last_error=b.last_error)
 
 
@@ -261,6 +273,7 @@ def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
     b.username, b.folder = (p.username or "").strip() or None, p.folder.strip()
     b.only_keyword = keyword_atom(p.only_keyword or "") if (p.only_keyword or "").strip() else None
     b.interval_min, b.read_only, b.sync_tags = p.interval_min, p.read_only, p.sync_tags
+    b.tags = clean_tags(p.tags)
     b.store_mail = bool(p.store_mail) if p.store_mail is not None or not p.id else b.store_mail  # default off (2026-12-13)
     b.mark_filed, b.filed_keyword, b.enabled = p.mark_filed, keyword_atom(p.filed_keyword), p.enabled
     if p.password:
@@ -453,7 +466,8 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
 
     def add(f: mailparts.File, title: str | None):
         try:
-            return add_document(ctx.session, f.data, f.name, f.content_type, ctx.actor, source="mail", title=title, space_id=b.space_id)
+            return add_document(ctx.session, f.data, f.name, f.content_type, ctx.actor, source="mail", title=title, space_id=b.space_id,
+                                quiet=True)  # workflows run below, once mailbox, tags and route are set
         except CommandError as exc:
             if exc.status != 409:  # already stored: nothing lost
                 dropped.append(f"{f.name}: {exc}")
@@ -495,6 +509,24 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
     if route:
         inbox.apply_given(ctx, [d for d, _, _ in docs], route)  # #Name=Wert: correspondent, type, custom fields
     mailparts.link(ctx.session, delivery)
+    if b.tags:  # the mailbox's own tags (owner 2026-12-16: "gesendet vs. posteingang"); set directly: they are not
+        # written back to the mail on the server (no IMAP keyword, no flag for "todo"), unlike a person's tagging
+        from . import objects, search
+        from .masterdata import _tag_by_name
+        for d, _, _ in docs:
+            have = {t.id for t in d.tags}
+            for name in b.tags:
+                t = _tag_by_name(ctx.session, name)
+                if t is not None and t.id not in have:
+                    ctx.session.add(m.DocumentTag(document_id=d.id, tag_id=t.id, source="rule"))
+                    have.add(t.id)
+            ctx.session.flush()
+            ctx.session.expire(d, ["tags"])
+            objects.sync_document(ctx.session, d)
+            search.index(ctx.session, d)
+    from . import workflows
+    for d, _, _ in docs:  # "added" sees the mailbox (condition "mailbox"), its tags and the routed space
+        workflows.fire(Context(ctx.session, ctx.actor, "ui"), "added", d)
     stats.documents += len(docs)
     stats.new += 1
     return [(d, part) for d, part, _ in docs]

@@ -252,7 +252,8 @@ def info(ctx: Context, p: s.Empty) -> s.InfoOut:
     counts = {"documents": ctx.session.scalar(live),
               "stack": ctx.session.scalar(live.where(m.Document.status == "inbox", m.Document.space_id.not_in(shared))),
               "tasks": list_documents(ctx, s.ListIn(todo=True, limit=1)).total,
-              "trash": ctx.session.scalar(select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_not(None), mine)),
+              "trash": ctx.session.scalar(select(func.count()).select_from(m.Document).where(m.Document.deleted_at.is_not(None),
+                                                                                         m.Document.absorbed_into.is_(None), mine)),
               "proposals": len(list_proposals(ctx, s.Empty()).items),
               # the quarantine is the administrators' business (W5)
               "quarantine": ctx.session.scalar(select(func.count()).select_from(m.Quarantine).where(m.Quarantine.status == "held"))

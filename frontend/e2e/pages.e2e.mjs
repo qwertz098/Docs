@@ -6,11 +6,15 @@
 //   their source; the dialog fits 390 px without sideways scrolling;
 // - two scans of the same letter: "Looks like …" on the phone's Stack (one line, the screen stays fixed), "Not a
 //   duplicate" in the sheet; the list filter "Possible duplicates"; two ticked documents merged from the list's bar;
-// - Settings › Filing has the separator sheet (a PDF), Settings › Sources the switch "Split at separator sheets".
+// - Pages (owner 2026-12-15): a page dragged to the front (mouse; on the phone by touch on ⠿), one moved with →, one and
+//   the blank page left out, saved as a new document (the original unchanged); pages of two documents mixed;
+// - Settings › Filing has the separator sheet and ASN sheets (PDFs), Settings › Sources the switches "Split at separator
+//   sheets" and "Leave out blank pages".
 // Needs Docs with Tesseract and its OSD data (DOCS_OCR=tesseract), same setup as share.e2e.mjs otherwise.
 //   Run: NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs     (DOCS_URL, LOGIN, PASSWORD; SHOTS: a folder)
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 
@@ -164,7 +168,7 @@ assert.equal(await dlg.locator('.page-tile').count(), 3)
 await dlg.getByRole('button', { name: 'Turn page 2 to the right' }).click()
 await dp.waitForFunction(() => { const i = document.querySelectorAll('dialog.pages-dlg .page-tile')[1]?.querySelector('img'); return !!i && i.complete && i.currentSrc.includes('r=90') })
 await dlg.getByRole('button', { name: 'Split after page 2' }).click()
-assert.match(await dlg.locator('.pages-actions').textContent(), /2 new documents: pages 1–2 \| 3/)
+assert.match(await dlg.locator('.pages-actions').first().textContent(), /2 new documents: pages 1–2 \| 3/)
 await shot(dp, 'document-desktop-pages-dialog')
 await dlg.getByRole('button', { name: /Split into 2/ }).click()
 await dp.locator('.toast', { hasText: '2 new documents made' }).waitFor()
@@ -175,12 +179,19 @@ await dp.locator('.card', { hasText: 'Split into' }).waitFor()
 await shot(dp, 'document-desktop-split-links')
 const part = await doc(links[0].id)
 assert.equal(part.files.find(f => f.role === 'main').derived?.how, 'split')
-step('document page: Pages turns page 2, ✂ after page 2, "Split into 2" made two documents linked to their source')
+// a turned page: "Download" gives the working version (until it is made: the pages as shown, the turn in /Rotate)
+// beside the original
+const shown = dp.getByTestId('download-working')
+await shown.waitFor()
+const asShown = await (await api.get(await shown.getAttribute('href'))).body()
+assert.ok(asShown.subarray(0, 5).toString() === '%PDF-' && /\/Rotate 90/.test(asShown.toString('latin1')), 'the turned page is turned in the PDF')
+await dp.getByRole('link', { name: 'Original', exact: true }).waitFor()
+step('document page: Pages turns page 2, ✂ after page 2, "Split into 2" made two documents linked to their source; "Download" (working version) has the turn')
 
 // --- phone 390 px: the Pages dialog fits ------------------------------------------------------------------------------
 const small = await signedIn(PHONE390)
 await small.page.goto(`${DOCS}/documents/${part.id}`)
-await small.page.getByRole('button', { name: /Pages/ }).tap()
+await small.page.getByTestId('doc-actions').tap(); await small.page.getByTestId('doc-sheet').getByRole('button', { name: /Pages/ }).tap()
 await small.page.locator('dialog.pages-dlg .page-tile').first().waitFor()
 assert.ok(await noSideways(small.page), 'no sideways scrolling at 390 px')
 const dlgBox = await small.page.locator('dialog.pages-dlg').boundingBox()
@@ -189,6 +200,71 @@ for (const b of await small.page.locator('dialog.pages-dlg .page-bar button').al
 await shot(small.page, 'document-390-pages-dialog')
 await small.page.locator('dialog.pages-dlg').getByRole('button', { name: 'Close' }).tap()
 step('390 px: the Pages dialog fits, turn buttons at least 44 × 40 px')
+
+// --- Pages: drag into another order, leave a page out (also all blank ones), save as a new document --------------------
+const four = await upload(`arrange-${run}.pdf`, pdf([[`Arrange ${run} alpha`], [`Arrange ${run} bravo`], [], [`Arrange ${run} delta`]]), 'application/pdf')
+const fourBytes = await original(await doc(four.id))
+await dp.goto(`${DOCS}/documents/${four.id}`)
+await dp.getByRole('button', { name: /Pages/ }).click()
+const board = dp.locator('dialog.pages-dlg')
+await board.locator('[data-testid=page-tile]').nth(3).waitFor()
+const order = async () => board.locator('[data-testid=page-tile] .page-no').allTextContents()
+// drag page 4 by its picture onto page 1 (mouse)
+const from = await board.locator('[data-testid=page-tile] .page-pic').nth(3).boundingBox()
+const to = await board.locator('[data-testid=page-tile] .page-pic').nth(0).boundingBox()
+await dp.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+await dp.mouse.down()
+await dp.mouse.move(from.x + from.width / 2 - 10, from.y + from.height / 2, { steps: 3 })
+await dp.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
+assert.equal(await board.locator('.page-tile.drop-here').count(), 1, 'the place it goes is marked while dragging')
+await dp.mouse.up()
+assert.deepEqual((await order()).map(x => x.replace(/^\d+\. /, '')), ['Page 4', 'Page 1', 'Page 2', 'Page 3'])
+// → moves page 1 behind page 2; ✕ leaves page 2 out; the blank page 3 is offered and left out
+await board.getByRole('button', { name: 'Move Page 1 one place later' }).click()
+await board.getByRole('button', { name: 'Leave out Page 2' }).click()
+await board.getByRole('button', { name: 'Leave out the blank page' }).click()
+assert.equal(await board.locator('.page-tile.removed').count(), 2)
+assert.match(await board.locator('.pages-actions').first().textContent(), /New document: 2 of 4 pages/)
+await shot(dp, 'document-desktop-pages-arranged')
+await board.getByTestId('save-pages').click()
+await dp.waitForURL(url => !url.pathname.endsWith(four.id))
+await dp.locator('.toast', { hasText: 'New document with 2 pages' }).waitFor()
+const arranged = await doc(dp.url().split('/').pop())
+assert.equal(arranged.files.find(f => f.role === 'main').derived?.how, 'merge')
+assert.ok(arranged.text.indexOf('delta') < arranged.text.indexOf('alpha') && !arranged.text.includes('bravo'), arranged.text)
+// by default the new document takes the original, unchanged: one document remains
+assert.deepEqual(arranged.files.filter(f => f.role === 'original').map(f => f.sha256), [sha(fourBytes)], 'the original is unchanged, in the new document')
+assert.notEqual((await doc(four.id)).deleted_at, null)
+step('Pages: page 4 dragged to the front, page 2 and the blank page left out, saved as a new document holding the unchanged original')
+
+// --- phone: drag by touch on the handle -------------------------------------------------------------------------------
+await small.page.goto(`${DOCS}/documents/${arranged.id}`)
+await small.page.getByTestId('doc-actions').tap(); await small.page.getByTestId('doc-sheet').getByRole('button', { name: /Pages/ }).tap()
+const sb = small.page.locator('dialog.pages-dlg')
+await sb.locator('[data-testid=page-tile]').nth(1).waitFor()
+await small.page.evaluate(() => {
+  const tiles = document.querySelectorAll('dialog.pages-dlg [data-testid=page-tile]')
+  const grab = tiles[1].querySelector('.grab'), target = tiles[0].querySelector('.page-pic').getBoundingClientRect()
+  const g = grab.getBoundingClientRect()
+  const ev = (type, x, y) => grab.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y }))
+  ev('pointerdown', g.x + 5, g.y + 5)
+  ev('pointermove', g.x + 20, g.y + 20)
+  ev('pointermove', target.x + target.width / 2, target.y + target.height / 2)
+  ev('pointerup', target.x + target.width / 2, target.y + target.height / 2)
+})
+assert.match((await sb.locator('[data-testid=page-tile] .page-cap').first().textContent()), /Page 2/)
+assert.ok(await noSideways(small.page), 'no sideways scrolling at 390 px')
+await shot(small.page, 'document-390-pages-drag')
+// compact tiles: ⠿, ✕ and ⋯ in one row; ⋯ holds moving, turning and splitting
+const tileH = (await sb.locator('[data-testid=page-tile]').first().boundingBox()).height
+assert.ok(tileH < 320, `a tile at 390 px is compact: ${tileH}px`)
+await sb.locator('[data-testid=page-tile]').nth(1).getByTestId('page-menu').tap()
+const psheet = small.page.getByTestId('page-sheet')
+await psheet.getByRole('spinbutton').fill('1')
+await psheet.getByRole('button', { name: 'Move', exact: true }).tap()
+assert.match((await sb.locator('[data-testid=page-tile] .page-cap').first().textContent()), /Page 1/)
+await sb.getByRole('button', { name: 'Close' }).tap()  // the pages are in their order again: nothing to ask
+step('390 px: a page dragged by touch on ⠿ changes places; tiles are compact, ⋯ moves a page to a place')
 
 // --- list: possible duplicates, merge -----------------------------------------------------------------------------------
 await dp.goto(`${DOCS}/documents?dups=1`)
@@ -209,9 +285,46 @@ await dp.waitForURL(/\/documents\/[0-9a-f-]{36}$/)
 const merged = await doc(dp.url().split('/').pop())
 assert.equal(merged.title, `Merged ${run}`)
 assert.equal(merged.files.find(f => f.role === 'main').derived?.how, 'merge')
-await dp.locator('.card', { hasText: 'Merged from' }).waitFor()
+// by default the new document takes the originals: one document remains, holding both originals unchanged
+assert.equal(merged.files.filter(f => f.role === 'original').length, 2)
+await dp.getByText(`Original of “Statement ${run} first scan”`).waitFor()
 await shot(dp, 'document-desktop-merged')
-step('list: "Possible duplicates" shows both scans; two ticked documents merged from the bar into a new document')
+const all = (await (await api.get('/api/v1/documents?limit=500')).json()).items
+assert.ok(all.some(x => x.id === merged.id) && !all.some(x => x.title.startsWith(`Statement ${run}`)), 'the sources are gone from the list')
+step('list: "Possible duplicates" shows both scans; two ticked documents merged from the bar into one document holding both originals')
+// "Separate again" on the merged document, at any time (not only while the message's Undo shows)
+await dp.getByTestId('separate-again').click()
+await dp.locator('dialog.ask').getByRole('button', { name: 'Separate again' }).click()
+await dp.waitForURL(u => !u.toString().endsWith(merged.id))
+const after = (await (await api.get('/api/v1/documents?limit=500')).json()).items
+assert.ok(!after.some(x => x.id === merged.id) && after.filter(x => x.title.startsWith(`Statement ${run}`)).length === 2, 'both scans are back')
+step('document: "Separate again" brings back both scans and puts the merged document in the trash')
+
+// --- list: pages of two documents mixed ---------------------------------------------------------------------------------
+const mixA = await upload(`mix-a-${run}.pdf`, pdf([[`Mix ${run} anna one`], [`Mix ${run} anna two`]]), 'application/pdf')
+const mixB = await upload(`mix-b-${run}.pdf`, pdf([[`Mix ${run} bernd one`]]), 'application/pdf')
+await dp.goto(`${DOCS}/documents?all=1&q=${encodeURIComponent(`Mix ${run}`)}`)
+for (const d of [mixA, mixB]) await dp.locator('.tile-wrap', { hasText: d.title }).locator('.tile-check input').click()
+await dp.locator('.batch-bar').getByRole('button', { name: /Merge/ }).click()
+const mx = dp.locator('dialog.merge-dlg')
+await mx.getByTestId('merge-keep').getByLabel(/Keep them as documents of their own/).check()  // the sources stay
+await mx.getByTestId('merge-by-pages').click()
+await mx.locator('[data-testid=page-tile]').nth(2).waitFor()
+await mx.getByRole('button', { name: new RegExp(`Leave out Page 2 of`) }).click()
+await dp.keyboard.press('Escape')  // arranged pages are not thrown away by a stray Esc: it asks first
+await dp.locator('dialog.ask').getByRole('button', { name: 'Cancel' }).click()
+assert.ok(await mx.isVisible(), 'the merge dialog stays open after "Cancel"')
+await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” one place earlier`) }).click()
+await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” one place earlier`) }).click()
+assert.match(await mx.locator('[data-testid=page-tile] .page-no').first().getAttribute('title'), new RegExp(mixB.title))
+await shot(dp, 'documents-desktop-merge-pages')
+await mx.getByRole('button', { name: /Save as a new document \(2 pages\)/ }).click()
+await dp.waitForURL(/\/documents\/[0-9a-f-]{36}$/)
+const mixed = await doc(dp.url().split('/').pop())
+assert.ok(mixed.text.indexOf('bernd one') < mixed.text.indexOf('anna one') && !mixed.text.includes('anna two'), mixed.text)
+assert.equal((await doc(mixA.id)).deleted_at, null)
+step('list: pages of two documents mixed page by page, one left out, into a new document')
+
 
 // --- settings: separator sheet and the source switch ---------------------------------------------------------------------
 await dp.goto(`${DOCS}/settings/filing`)
@@ -224,6 +337,13 @@ assert.equal(sheetPdf.status(), 200)
 assert.ok((await sheetPdf.body()).subarray(0, 4).toString() === '%PDF')
 await sep.scrollIntoViewIfNeeded()
 await shot(dp, 'settings-desktop-separator-sheet')
+const asnCard = dp.locator('.card', { hasText: 'ASN sheets' })
+const asnHref = await asnCard.getByTestId('asn-sheets').getAttribute('href')
+const asnPdf = await api.get(asnHref)
+assert.equal(asnPdf.status(), 200)
+assert.equal(asnPdf.headers()['content-type'], 'application/pdf')
+await asnCard.scrollIntoViewIfNeeded()
+await shot(dp, 'settings-desktop-asn-sheets')
 await dp.goto(`${DOCS}/settings/sources`)
 await dp.getByRole('button', { name: 'New folder source' }).click()
 const sw = dp.getByLabel('Split at separator sheets')
@@ -232,7 +352,50 @@ await sw.check()
 await dp.locator('.card', { hasText: 'batch scan stays as their source' }).locator('a', { hasText: 'Print separator sheet' }).waitFor()
 await sw.scrollIntoViewIfNeeded()
 await shot(dp, 'settings-desktop-source-separator')
-step(`Settings › Filing: the separator sheet (${href}) is a PDF; Settings › Sources: "Split at separator sheets", off by default`)
+const blankSw = dp.getByLabel('Leave out blank pages')
+assert.equal(await blankSw.isChecked(), false, 'off for a new source')
+await blankSw.check()
+await dp.getByText('the scan stays unchanged as its source').waitFor()
+step(`Settings › Filing: the separator sheet (${href}) and ASN sheets are PDFs; Settings › Sources: "Split at separator sheets" and "Leave out blank pages", off by default`)
+
+// --- a PDF form filled in: the copy is version 2, the empty form stays version 1 ------------------------------------------
+const FORM = fs.readFileSync(new URL('./fixtures/form.pdf', import.meta.url))  // backend tests/test_forms.py empty_form()
+const formDoc = await upload(`form-${run}.pdf`, FORM, 'application/pdf')
+await dp.goto(`${DOCS}/documents/${formDoc.id}`)
+await dp.getByTestId('fill-form').click()
+const fd = dp.locator('dialog.form-dlg')
+await fd.getByLabel('Name').fill('Erika Mustermann')
+await fd.getByLabel('Konto vorhanden').check()
+await fd.getByLabel('Art').fill('Zahn')
+await fd.getByText('Signature field: sign it in a PDF program').waitFor()
+await shot(dp, 'document-desktop-form')
+await fd.getByRole('button', { name: 'Save 3 fields' }).click()
+await dp.locator('.toast', { hasText: 'Filled in as version 2' }).waitFor()
+const filledDoc = await doc(formDoc.id)
+const mains = filledDoc.files.filter(f => f.role === 'main').sort((a, b) => a.version - b.version)
+assert.deepEqual(mains.map(f => f.version), [1, 2])
+assert.equal(mains[0].sha256, sha(FORM), 'the empty form stays as version 1, bit for bit')
+assert.equal(mains[1].derived?.how, 'form')
+assert.ok(filledDoc.text.includes('Erika Mustermann'), filledDoc.text)
+step('document page: "Fill in form" – three fields filled in, saved as version 2; version 1 is the empty form, unchanged')
+
+// --- Administration › Backup: the export folder -------------------------------------------------------------------------
+await dp.goto(`${DOCS}/admin/backup`)
+const exf = dp.getByTestId('export-folder')
+await exf.waitFor()
+await exf.getByRole('checkbox', { name: /^on$/i }).check()
+await exf.locator('input.mono').fill('{year}/{date}_{title}')
+await exf.getByLabel(/Searchable PDF of every document/).check()
+await exf.getByRole('button', { name: 'Save' }).click()
+await dp.locator('.toast', { hasText: 'Saved' }).waitFor()
+await exf.getByRole('button', { name: 'Export now' }).click()
+await dp.locator('.toast', { hasText: 'Export folder up to date' }).waitFor({ timeout: 300_000 })
+const exfState = await (await api.get('/api/v1/export-folder')).json()
+assert.equal(exfState.last_error, null, exfState.last_error)
+assert.ok(exfState.counts.written > 3, JSON.stringify(exfState.counts))
+await exf.scrollIntoViewIfNeeded()
+await shot(dp, 'admin-desktop-export-folder')
+step(`Administration › Backup: export folder on, pattern {year}/{date}_{title}, searchable copies; "Export now" wrote ${exfState.counts.written} files`)
 
 await browser.close()
 console.log('pages e2e: ok')

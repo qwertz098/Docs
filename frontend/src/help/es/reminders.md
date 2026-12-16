@@ -7,6 +7,16 @@ En [Ajustes › Recordatorios](/settings/reminders) eliges dónde te llegan los 
 - Una copia de seguridad programada que falla también llega así a los administradores.
 - La dirección del calendario es la llave de estas fechas: guárdala para ti. Vale un año (la página muestra hasta cuándo); **Nueva dirección del calendario** crea otra en cualquier momento y la anterior deja de funcionar al instante.
 
+## Telegram: tu ID de chat
+
+Telegram se ofrece en cuanto la administración ha creado un bot (en Telegram con [@BotFather](https://t.me/BotFather)) y ha puesto su token como `DOCS_TELEGRAM_TOKEN`. El **ID de chat** le dice al bot a quién escribir:
+
+1. Abre el bot en Telegram (la administración te dice su nombre) y envíale **/start**. Un bot solo puede escribir a quien le escribió primero.
+2. Busca tu ID de chat, un número como `123456789`. La administración lo ve tras tu /start en `https://api.telegram.org/bot<token>/getUpdates` (`"chat":{"id":…}`). Si no, un bot como @userinfobot te lo responde – es otro servicio, que conoce así tu cuenta de Telegram.
+3. Escribe el número en [Ajustes › Recordatorios](/settings/reminders) › Telegram y pulsa **Probar**.
+
+Para un grupo: añade el bot al grupo, escribe algo allí y usa el ID del grupo (empieza con un menos, p. ej. `-100123456789`).
+
 ## Recordatorios en un documento
 
 En cada documento, **Recordar** programa un recordatorio para un día: con un mensaje breve y el campo **Para**. Docs lo envía ese día a partir de las 8. Una respuesta a una carta puede traer su propio recordatorio del plazo.

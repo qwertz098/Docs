@@ -270,6 +270,7 @@ class DocsBackup(Source):
             main = mains[0]  # the version chain from its start; the later versions follow (store, `versions`)
             path = file_path(self.root, main)
             sources = [f for f in d["files"] if f["role"] == "source" and f.get("backup_path")]
+            originals = [f for f in d["files"] if f["role"] == "original" and f.get("backup_path")]  # of documents merged into it
             copy = next((f for f in d["files"] if f["role"] == "derived" and (f.get("derived") or {}).get("how") == "unlocked"
                          and f.get("backup_path")), None)  # the unlocked copy of a password-protected PDF (pdflock.py)
             made = next((f for f in d["files"] if f["role"] == "derived" and (f.get("derived") or {}).get("how") == "rendered"
@@ -285,6 +286,8 @@ class DocsBackup(Source):
                       extra={"amount": d.get("amount"), "currency": d.get("currency"), "due_date": d.get("due_date"),
                              "space_name": spaces.get(d["space_id"]),
                              "sources": [(f["filename"], f["content_type"], file_path(self.root, f)) for f in sources],
+                             "originals": [(f["filename"], f["content_type"], file_path(self.root, f), f.get("original_of"), f.get("sha256"))
+                                           for f in originals],
                              "first_by": main.get("created_by"),
                              "versions": [(f.get("version") or n, f["filename"], f["content_type"], file_path(self.root, f), f.get("created_by"))
                                           for n, f in enumerate(mains[1:], 2)],
@@ -768,6 +771,13 @@ def store(session, rec: Rec, actor: str, space_id: str | None = None, keep_ids: 
             return "skipped"
         raise
     _later_versions(session, doc, rec, actor)
+    for name, ctype, path, of, sha in rec.extra.get("originals") or []:  # the originals of documents merged into it, bit for bit
+        if path is not None and Path(path).is_file():
+            raw = Path(path).read_bytes()
+            if sha and hashlib.sha256(raw).hexdigest() != sha:
+                continue
+            f = filing._store_file(session, doc, raw, name, ctype, "original", 1, None, actor)
+            f.check_detail = {"original_of": of or {}}
     doc.doc_date = rec.doc_date or doc.doc_date
     if rec.correspondent:
         doc.correspondent_id = masterdata._correspondent(session, rec.correspondent).id

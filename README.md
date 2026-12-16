@@ -135,7 +135,20 @@ asks which one (`choose`; 409 `conflicts` otherwise, `dry_run` shows it); object
 of their own. On request the sources go to the trash (`trash_sources`; for agents then a proposal), and then their open
 reminders move to the new document and it gets their links; **Undo** brings back the state before (sources back on
 the stack, reminders back, the merged document in the trash; with `dry_run` it only previews).
-Buttons only, on the stack too. With the other kinds of files: a PDF with a password is shown, turned and read from
+**Arrange:** pages are dragged into another order (mouse on the picture; on phones the ⠿ handle), moved with ← →, left
+out with ✕, blank pages left out in one click; *Save as a new document* makes a document of them, and *Merge* can mix
+the pages of several documents page by page. **Several originals in one document:** by default the new document
+*takes* the sources' original files, bit for bit (role `original`, named in its file list) – one document remains;
+the sources leave lists, trash and backups, and Undo – or *Separate again* on the new document, at any time – separates
+them again (`take_originals`; agents: a proposal); arranged or merged twice, the first original moves on with it.
+**Download as shown** gives a turned document's pages turned, as a PDF made by Docs, beside the original.
+**PDF forms:** *Fill in form* on a PDF with form fields writes the values into a copy that becomes the next version;
+the empty form stays as the version before (`document.form`, `document.form_fill`). The page is shown beside the
+fields with every field marked. **Arranging a filed document** keeps it filed with its date, costs, tasks, reminders
+and history. **Through the results:** a document opened from a list or search shows *‹ 3 of 17 ›*; arrows, ← → and a
+swipe on the phone open the next result, Back returns to the list where you were. On the phone the document fills the screen; its actions are behind
+a floating ⋯ button, and its status is a symbol right of the title (stack, folder, trash can).
+Buttons, and dragging in the Pages dialog; on the stack too. With the other kinds of files: a PDF with a password is shown, turned and read from
 its unlocked copy once a person opened it, and split or merged only when the PDF's own permissions allow taking pages
 out (owner password, or changing/assembling allowed; noted when it is opened; else 422 `not_copyable`, before it is
 opened 422 `pdf_locked`); mails and Office files have no pages to copy (422 `not_copyable`); an app's document (ERP
@@ -143,6 +156,13 @@ link) is read only for people (409 `app_owned`), and an app's service token does
 `app_scope`): it sends a new version. A new version starts the page state (turns, proposals) and the duplicate
 signature afresh. The file of copied pages names its sources (`derived.from`) only to a reader who may read them;
 the others are just counted (`hidden`).
+
+| | |
+|---|---|
+| ![The Pages dialog: one page moved, one left out, the blank page marked](docs/screenshots/pages-arrange.png) | ![Merge page by page, A and B, and what becomes of the sources](docs/screenshots/merge-pages.png) |
+| **Arrange** a document's pages: drag, ← →, ✕, turn, leave out the blank page, split. | **Merge** page by page; by default one document remains with the sources' originals in it. |
+| ![Fill in a PDF form](docs/screenshots/form-fill.png) | ![The Pages dialog on a phone](docs/screenshots/pages-phone.png) |
+| **Fill in form**: the page beside the fields, each field marked; the filled copy becomes the next version. | On the **phone** compact tiles, ⋯ moves a page by one or to a place, rare buttons under *More*. |
 
 **Possible duplicates** – a bit-identical file is refused (409); a second scan of the same letter is not identical. Such
 a document says "looks like …" on the stack and its page when another one of the same space has the same
@@ -282,11 +302,16 @@ click assigns, and Docs learns how that recipient is written. **Personal drop fo
 for scanner profiles such as "Scan to Anna". Mail to `eingang@your-domain` works the same way. **Separator sheets**
 (Settings › Filing › Paper, seven languages, QR code `DOCS:SEPARATOR` on both sides): a source with "Split at separator
 sheets" (off by default, also for existing sources) makes one document of each run of pages between two sheets – in
-the shared inbox each finds its own recipient; the sheets are left out, the batch scan stays as their source. An
+the shared inbox each finds its own recipient; the sheets are left out, the batch scan stays as their source.
+**ASN sheets** (QR code `DOCS:SEPARATOR:<ASN>` on both sides, printed one- or two-sided) split the same way and give
+the next document that number – no label to stick on; their blank back is left out. "Leave out blank pages" on a source
+drops empty pages (no text, empty picture) from what it makes; the scan itself stays unchanged. An
 **ASN label** is read from its QR code (the text is the fallback; the labels of every number range); a number in use,
 or a different ASN on the document, is offered to check, never overwritten. A number is filed by itself only when it
 is written as its range prints labels and lies at most `DOCS_ASN_READ_WINDOW` beyond the range's next number – the
 "ASN 202512345" of a delivery notice is only offered to check and never moves the number range.
+
+![ASN sheets to print, the code on both sides](docs/screenshots/asn-sheets.png)
 
 **OpenTodo** – with a connection to your own [OpenTodo](#opentodo) a document becomes a task or a note there (prefilled:
 "Pay: <partner> <amount>" with the due date for an invoice, a link back to the document), or is linked to an existing
@@ -315,11 +340,11 @@ Without Docker (also on Windows): the [desktop app](#desktop-app) in the mode "o
 ### Folders
 
 The container runs as uid 10001. Host folders it writes into – the scanner folder (`DOCS_CONSUME_DIR`, default
-`./consume`) and the backup folder (`DOCS_BACKUP_PATH`, default `./backups`) – must be writable for that user, or
+`./consume`), the backup folder (`DOCS_BACKUP_PATH`, default `./backups`) and the export folder (`DOCS_EXPORT_PATH`, default `./export`) – must be writable for that user, or
 backups and "move after taking" in a folder source fail. Once, before the first start:
 
 ```sh
-mkdir -p consume backups && sudo chown -R 10001 consume backups
+mkdir -p consume backups export && sudo chown -R 10001 consume backups export
 ```
 
 With **personal drop folders** switched on (Settings › Sources) Docs creates `consume/personal/<login>/` for every
@@ -557,6 +582,9 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/views/{id}/export` | ZIP download (stream) |
 | GET | `/api/v1/export` | ZIP download (stream) |
 | GET | `/api/v1/paper/labels.pdf` | PDF download (stream) |
+| GET | `/api/v1/documents/{id}/as-shown.pdf` | PDF download (stream): the pages turned as shown, a machine-made copy |
+| GET | `/api/v1/documents/{id}/working.pdf` | PDF (stream): the working version – pages turned as shown, text layer, active content left out; `?download=1` as an attachment |
+| GET | `/api/v1/paper/asn-sheets.pdf` | PDF download (stream); it records the numbers printed, like labels.pdf |
 | GET | `/api/v1/paper/separator.pdf` | PDF download (stream); the command paper.separator_sheet answers it as base64 |
 | GET | `/api/v1/agent/skill.zip` | ZIP download (stream) of the agent skill; the command agent.skill answers it as base64 |
 | GET | `/api/v1/intake/{code}` | intake port (internal socket): the intake container asks for the person of an intake link; keyed by the link and the internal token, not by a sign-in |
@@ -1082,11 +1110,19 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
 |---|---|
 | ![Backup settings](docs/screenshots/settings-backup.png) | ![The offline index of a backup set](docs/screenshots/backup-index.png) |
 
+![The export folder in Administration › Backup](docs/screenshots/export-folder.png)
+
 - **Scheduled:** daily, weekly or monthly; full every time, or differential with a weekly or monthly full backup;
   rolling (the newest N full backups stay); backups made by hand are never removed.
 - **Targets:** the backup folder (its own Compose volume, `DOCS_BACKUP_PATH`), WebDAV (Nextcloud, NAS) or any rclone
   remote (OneDrive/SharePoint, S3, SFTP – use a `crypt` remote for other providers' clouds;
   `docker compose exec docs rclone config`).
+- **Export folder** (Administration › Backup): a folder Docs keeps up to date by itself (`DOCS_EXPORT_DIR`, Compose
+  `./export`) – the originals named by a pattern (`{space}/{year}/{date}_{title}`, also `{correspondent}`, `{type}`,
+  `{asn}`, `{month}`, `{id}`), `index.html` to search offline, `index.csv`, `docs.json`, and optionally copies in
+  `archive/`: as shown where pages are turned, or a **searchable PDF** of every document (pages copied unchanged,
+  Tesseract's invisible text layer on pages without text – no OCRmyPDF). Incremental; removes only its own files.
+  It is a living archive to read and search, not a backup (no trash, no versions, no restore).
 - **Integrity:** before every backup (and on its own rhythm if wanted) every original (and the unlocked copy of a PDF
   with a password, the PDF of a web page or an Office file) is read again and compared with its checksum, plus the log's hash chain and the newest backups. On findings the backup still runs, but no older set
   is removed; administrators get a message (an ERP document only as `ERP document <id> (purchase_doc)`, not its
@@ -1471,6 +1507,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_OCR_MAX_PAGES` | `20` | pages without text per document that go to text recognition |
 | `DOCS_OCR_ORIENTATION` | `1` | before a page is recognised, Tesseract's orientation detection (OSD, about a second per page) reads a turned page upright and proposes the turn; `0` switches it off |
 | `DOCS_OCR_THREADS` | `1` | OpenMP threads per Tesseract run (`OMP_THREAD_LIMIT`). One is right for small servers: with Tesseract's default threading, a page on a busy 4-core machine took more than 300 s instead of 5–6 s (measured 2026-12-13). Pages are read one after another, documents in parallel; `0` (or `auto`) leaves Tesseract's own default for a large idle machine |
+| `DOCS_WORKING_SECONDS` | `20` | seconds per minute the background job may spend on working versions (text layer on scans: a few seconds per page on a NAS, once per document; newest documents first) |
 | `DOCS_OCR_AGENT_MODE` | `weak` | an agent as reader: `weak` (only pages Tesseract reads badly) or `always` |
 | `DOCS_OCR_LANGS` | – | more Tesseract languages, loaded at the start (`fra spa ita chi_sim jpn` …; German and English are built in) |
 | `DOCS_OCR_LANGUAGES` | automatic | a fixed Tesseract language list for every page (`deu+fra`) |
@@ -1572,10 +1609,11 @@ value is set by `compose.yaml` or the image and normally not changed.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DOCS_BACKUP_PATH` | `./backups` | host folder for backup sets (writable for uid 10001) |
+| `DOCS_EXPORT_PATH` | `./export` | host folder of the export folder (Administration › Backup; writable for uid 10001) |
 | `PAPERLESS_IMPORT_DIR` / `PAPRA_IMPORT_DIR` | `./import/paperless` / `./import/papra` | folders to import from (read-only) |
 | `DOCS_EXPORT_MAX` | `5000` | documents per ZIP export |
 | `DOCS_SKIP_PRE_MIGRATION_BACKUP` | – | `1`: update the database without the backup set Docs makes before the schema steps (only with a backup of your own) |
-| `DOCS_BACKUP_DIR` / `DOCS_IMPORT_DIR` / `RCLONE_CONFIG` | Compose: `/backups` / `/import` / `/data/rclone.conf` | the same folders inside the container; rclone's configuration |
+| `DOCS_BACKUP_DIR` / `DOCS_EXPORT_DIR` / `DOCS_IMPORT_DIR` / `RCLONE_CONFIG` | Compose: `/backups` / `/export` / `/import` / `/data/rclone.conf` | the same folders inside the container; rclone's configuration |
 
 **Container limits**
 
@@ -1728,6 +1766,8 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `paper.py` | paper originals: ASN number ranges (per space or box; also from a label's QR code), boxes, labels, destroy dates |
 | `given.py` | what is given with a file (folder names of the folder script and the desktop app, `#Name=Value` mail markers): tags, correspondent, type, custom field values, one place for intake, device upload and mail |
 | `fields.py` | typed custom fields per space: definitions, values (own table with typed columns), filters and sorting of `document.list` |
+| `pdfforms.py`, `forms.py` | PDF forms: reading the AcroForm fields and writing a filled-in copy (reader process or sandbox); the commands that store it as the next version |
+| `archivepdf.py`, `export_mirror.py` | the searchable archive copy (pages unchanged, Tesseract's invisible text layer); the export folder kept up to date |
 | `pages.py` | pages without changing the original: rotation for display (and the orientation detection's proposal), split and merge into new documents of copied pages, separator sheets for batch scans |
 | `duplicates.py` | possible duplicates: same correspondent, date and amount, or very similar text (MinHash signatures with LSH bands); "not a duplicate" |
 | `incomplete.py` | incomplete scans: page fingerprints (text MinHash with its numbers, picture of pages without text), LSH bands, the pair, carrying over, undo, "not incomplete" |
@@ -1757,7 +1797,7 @@ NODE_PATH=$(npm root -g) node e2e/review4.e2e.mjs  # upload target, Sources at 3
 NODE_PATH=$(npm root -g) node e2e/batch.e2e.mjs    # batch editing: tick, preview, run, undo, phone, workflow, agent proposal (AI_TOKEN)
 NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fixed screen, buttons, speed (CPU 4×, slow 4G), tags, 44 px
 NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened, its password remembered for the space (next one opens by itself), a letter's date
-NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs    # pages: turn (OSD proposal), split, merge, possible duplicates, separator sheet; desktop, Pixel 7, 390 px (needs DOCS_OCR=tesseract)
+NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs    # pages: turn (OSD proposal), split, drag and arrange, merge (page by page, originals taken), download as shown, form filling, possible duplicates, separator and ASN sheets, export folder; desktop, Pixel 7, 390 px (needs DOCS_OCR=tesseract)
 NODE_PATH=$(npm root -g) node e2e/incomplete.e2e.mjs  # incomplete scans: hint on the document page and the Stack, carry over and trash, Undo, filter; desktop, Pixel 7
 NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, send by mail, "changed" trigger, no history swipe on the Stack (touch)
 NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
@@ -1929,7 +1969,8 @@ All in [`docs/screenshots/`](docs/screenshots), taken from the demo build (`dist
 scale 2 with the same German example content and the English UI: `stack` (with *Why these suggestions?*),
 `documents`, `question`, `document` (space, payment, reply), `viewer`, `objects`, `object`, `bank-file`,
 `workflows`, `scan`, `help`, `phones`, `settings-signin`, `settings-learned`, `settings-sources` (shared inbox,
-OneDrive, Outlook), `settings-desktop`, `settings-backup`, `settings-import`, `backup-index`. Retake the ones whose UI
+OneDrive, Outlook), `settings-desktop`, `settings-backup`, `settings-import`, `backup-index`, and from `frontend/e2e/screenshots.mjs`
+`pages-arrange`, `merge-pages`, `form-fill`, `pages-phone`, `export-folder`, `asn-sheets`. Retake the ones whose UI
 changed, under the same names.
 
 ## Part of 2K Werkbank

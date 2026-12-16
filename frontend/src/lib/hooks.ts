@@ -81,3 +81,17 @@ export function usePoll(active: boolean, fn: () => Promise<boolean | void>, ms =
 export function usePageTitle(title: string | undefined | null) {
   useEffect(() => { document.title = title ? `${title} · Docs` : 'Docs' }, [title])
 }
+
+/** Whether a media query matches, following changes (window size, turning the phone). */
+export function useMedia(query: string): boolean {
+  const q = () => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
+  const [on, setOn] = useState(q)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const m = window.matchMedia(query)
+    const change = () => setOn(m.matches)
+    m.addEventListener('change', change)
+    return () => m.removeEventListener('change', change)
+  }, [query])
+  return on
+}

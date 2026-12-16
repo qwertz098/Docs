@@ -111,12 +111,20 @@ def dump(session, folder: Path) -> dict[str, int]:
     """Write data/<table>.json for every table; returns the row count per table."""
     folder.mkdir(parents=True, exist_ok=True)
     counts = {}
+    from . import models as m
+    # documents merged into another one (their files are its originals) are no documents of their own in a set
+    absorbed = set(session.scalars(select(m.Document.id).where(m.Document.absorbed_into.is_not(None))))
     for t in tables():
         cols = list(t.columns)
         pk = [c for c in t.primary_key.columns]
+        on_doc = [c.name for c in cols if any(fk.column.table.name == "document" and fk.column.name == "id" for fk in c.foreign_keys)]
+        if t.name == "document":
+            on_doc = ["id"]
         rows = []
         for r in session.execute(select(t).order_by(*pk)).all():
             values = dict(zip([c.name for c in cols], r))
+            if absorbed and any(values[c] in absorbed for c in on_doc):
+                continue
             if t.name == "setting":
                 if not _keep_setting(values["key"]):
                     continue

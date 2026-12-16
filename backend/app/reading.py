@@ -58,6 +58,12 @@ def answer_child(req: dict) -> dict:
             return {"text": recognize_image(req["image"], req.get("langs"))}
         except OcrError as exc:
             return {"error": str(exc)}
+    if req.get("op") == "text_layer":  # the archive copy (archivepdf.py): Tesseract's invisible text as a PDF page
+        from .archivepdf import ArchiveError, tesseract_text_layer
+        try:
+            return {"pdf": tesseract_text_layer(req["image"], req.get("langs") or languages(), int(req.get("dpi") or 200))}
+        except ArchiveError as exc:
+            return {"error": str(exc)}
     if req.get("op") == "osd":
         return {"found": orientation(req["image"])}
     return {"error": "unknown request"}
@@ -101,6 +107,9 @@ _PDFIUM = threading.Lock()
 # Pixels of one rendered page at most (an A4 page at scale 4 has 16 million). The scale asked for is lowered to fit: a
 # 595-byte PDF whose page is 5 m by 5 m asked for a 43,200 x 43,200 bitmap and took 5.4 GB (fable review 6b, 2a).
 MAX_PIXELS = 25_000_000
+# Widest page picture for display: an A4 page at full height on an 8K screen (owner 2026-12-16: „auch am 8K bildschirm?“);
+# 4000 × 5657 stays under MAX_PIXELS. The UI asks only for what it shows (frontend lib/pages.ts).
+PAGE_MAX_WIDTH = 4000
 
 
 def fit_scale(width: float, height: float, scale: float) -> float:
@@ -110,7 +119,7 @@ def fit_scale(width: float, height: float, scale: float) -> float:
 
 
 def _pdf_render(pdf: bytes, index: int, scale: float | None = None, width: int | None = None, angle: int = 0):
-    """One page as a PIL image, at `scale` or at `width` pixels (at most 4× the page size), turned clockwise by `angle`
+    """One page as a PIL image, at `scale` or at `width` pixels (at most 7× the page size), turned clockwise by `angle`
     (the page's display rotation, pages.py), never more than MAX_PIXELS; ValueError: no such page."""
     import pypdfium2 as pdfium
     with _PDFIUM:
@@ -118,12 +127,16 @@ def _pdf_render(pdf: bytes, index: int, scale: float | None = None, width: int |
         try:
             if not 0 <= index < len(doc):
                 raise ValueError("No such page.")
+            try:
+                doc.init_forms()  # form fields are drawn with what is filled in (pdfforms.py), as a PDF viewer shows them
+            except Exception:  # noqa: BLE001  a broken form: the page without its fields
+                pass
             page = doc[index]
             if scale is None:
                 across = page.get_height() if angle in (90, 270) else page.get_width()
-                scale = min(4.0, (width or 1200) / max(across, 1))
+                scale = min(7.0, (width or 1200) / max(across, 1))  # up to PAGE_MAX_WIDTH for A4; MAX_PIXELS still holds
             scale = fit_scale(page.get_width(), page.get_height(), scale)
-            img = page.render(scale=scale, rotation=angle if angle in (90, 180, 270) else 0).to_pil()
+            img = page.render(scale=scale, rotation=angle if angle in (90, 180, 270) else 0, may_draw_forms=True).to_pil()
             page.close()
             return img
         finally:
@@ -187,10 +200,10 @@ def page_webp(data: bytes, content_type: str, n: int, w: int = 1200, angle: int 
     such page."""
     from PIL import Image, ImageOps
     if content_type == "application/pdf":
-        img = _pdf_render(data, n - 1, width=max(200, min(w, 2400)), angle=angle)
+        img = _pdf_render(data, n - 1, width=max(200, min(w, PAGE_MAX_WIDTH)), angle=angle)
     elif content_type in IMAGE_TYPES and n == 1:
         img = turned(ImageOps.exif_transpose(Image.open(io.BytesIO(data))), angle)
-        img.thumbnail((min(w, 2400), min(w, 2400) * 2))
+        img.thumbnail((min(w, PAGE_MAX_WIDTH), min(w, PAGE_MAX_WIDTH) * 2))
     else:
         raise ValueError("No picture for this file type.")
     buf = io.BytesIO()
@@ -524,13 +537,15 @@ def form_values(reader) -> str:
 
 def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> dict:
     from pypdf import PdfReader
-    form = ""
+    form, fillable = "", 0
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(""):  # an owner password alone (print or copy limits) opens with ""
             return {"text": "", "source": "none", "pages": None, "notes": [LOCKED_NOTE], "locked": True}
         raw = [p.extract_text() or "" for p in reader.pages]
         form = form_values(reader)
+        from .pdfforms import count
+        fillable = count(reader) if reader.get_fields() else 0
     except Exception:  # noqa: BLE001  whatever pypdf runs into; PDFium errors (it cannot open the file either) end in read()
         raw = _pdfium_text(data)
     pages = [t.replace("\x00", "").strip() for t in raw]
@@ -559,7 +574,7 @@ def _pdf(data: bytes, lang: str | None = None, rotation: dict | None = None) -> 
             notes.append(f"{len(empty)} page(s) without a text layer; text recognition is not set up.")
     # the form's values after the pages, so where each page's text starts (prints) stays as it was
     text = "\n\n".join([*(t for t in pages if t), *([form] if form else [])])
-    return {"text": text, "source": source, "pages": len(pages), "notes": notes, **turn.result(),
+    return {"text": text, "source": source, "pages": len(pages), "notes": notes, **turn.result(), **({"form_fields": fillable} if fillable else {}),
             "prints": {"starts": starts_of(pages), "img": _hashes(data, empty)}}
 
 

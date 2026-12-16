@@ -7,6 +7,16 @@ Unter [Einstellungen › Erinnerungen](/settings/reminders) legst du fest, wo di
 - Eine fehlgeschlagene geplante Sicherung erreicht auf diesem Weg auch die Administratoren.
 - Die Kalender-Adresse ist der Schlüssel zu diesen Terminen: für dich behalten. Sie gilt ein Jahr (die Seite zeigt, bis wann); **Neue Kalender-Adresse** erzeugt jederzeit eine neue, die alte gilt dann sofort nicht mehr.
 
+## Telegram: deine Chat-ID
+
+Telegram steht zur Wahl, sobald die Administration einen Bot angelegt (in Telegram mit [@BotFather](https://t.me/BotFather)) und sein Token als `DOCS_TELEGRAM_TOKEN` gesetzt hat. Die **Chat-ID** sagt dem Bot, wem er schreibt:
+
+1. Öffne den Bot in Telegram (seinen Namen nennt dir die Administration) und schick ihm **/start**. Ein Bot darf nur Menschen schreiben, die ihm zuerst geschrieben haben.
+2. Finde deine Chat-ID, eine Zahl wie `123456789`. Die Administration sieht sie nach deinem /start unter `https://api.telegram.org/bot<token>/getUpdates` (`"chat":{"id":…}`). Alternativ antwortet ein Bot wie @userinfobot damit – das ist ein fremder Dienst, er erfährt also dein Telegram-Konto.
+3. Trag die Zahl unter [Einstellungen › Erinnerungen](/settings/reminders) › Telegram ein und drück **Testen**.
+
+Für eine Gruppe: Füge den Bot der Gruppe hinzu, schreib dort etwas und nimm die ID der Gruppe (sie beginnt mit einem Minus, z. B. `-100123456789`).
+
 ## Erinnerungen an einem Dokument
 
 An jedem Dokument setzt **Erinnern** eine Erinnerung für einen Tag: mit einer kurzen Nachricht und dem Feld **An**. Docs schickt sie an diesem Tag ab 8 Uhr. Eine Antwort auf ein Schreiben kann ihre eigene Erinnerung an die Frist mitbringen.

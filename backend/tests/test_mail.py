@@ -168,3 +168,34 @@ def test_imap_connects_to_the_checked_address(client, monkeypatch):
             mail.connect(b)
         assert e.value.code == code
     assert connected == [("93.184.216.34", 993)]
+
+
+def test_mailbox_tags_and_mailbox_condition(client, imap):
+    """A mailbox's own tags on every document from it, and workflows on "added" see the mailbox by name (owner
+    2026-12-16: „z.b. gesendet vs. posteingang“): they run once mailbox, tags and route are set."""
+    wf = client.post(f"{API}/workflows", json={"name": "Ausgehend", "trigger": {"type": "added"},
+                                               "conditions": [{"field": "mailbox", "op": "is", "value": "Gesendet"},
+                                                              {"field": "tag", "op": "has", "value": "ausgehend"}],
+                                               "actions": [{"type": "add_tags", "tags": ["Ausgang"]}]})
+    assert wf.status_code == 200, wf.text
+    bid = box(client, name="Gesendet", tags=[" ausgehend ", "", "Ausgehend"], store_mail=True)
+    assert client.get(f"{API}/mailboxes").json()["items"][0]["tags"] == ["ausgehend"]
+    r = client.post(f"{API}/mailboxes/{bid}/fetch").json()
+    assert r["documents"] >= 1
+    docs = client.get(f"{API}/documents").json()["items"]
+    assert docs and all({"ausgehend", "Ausgang"} <= {t["name"] for t in d["tags"]} for d in docs)
+    # the mailbox's own tags are set in Docs only: they go to no mail on the server as keywords
+    assert not any("ausgehend" in f.lower() for i in imap.instances for _, _, flags in i.stored for f in flags)
+
+
+def test_mailbox_condition_does_not_match_other_mailboxes_or_uploads(client, imap):
+    client.post(f"{API}/workflows", json={"name": "Nur Gesendet", "trigger": {"type": "added"},
+                                         "conditions": [{"field": "mailbox", "op": "is", "value": "Gesendet"}],
+                                         "actions": [{"type": "add_tags", "tags": ["Ausgang"]}]})
+    bid = box(client, name="Posteingang", tags=["eingehend"])
+    client.post(f"{API}/mailboxes/{bid}/fetch")
+    assert client.post(f"{API}/documents/upload", files={"files": ("x.txt", b"hello upload", "text/plain")}).status_code == 200
+    docs = client.get(f"{API}/documents").json()["items"]
+    assert len(docs) >= 2
+    assert not any("Ausgang" in {t["name"] for t in d["tags"]} for d in docs)
+    assert any("eingehend" in {t["name"] for t in d["tags"]} for d in docs)

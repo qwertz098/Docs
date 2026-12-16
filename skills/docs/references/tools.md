@@ -94,7 +94,11 @@ says yes).
 | `document_move` | propose | – | Move a document to another space (needs write access to both; agents: proposal only); an unfiled document's suggestions are made anew for the new space |
 | `document_rotate` | write | – | Turn pages for display (the original stays unchanged); take or dismiss the rotation the orientation detection proposes |
 | `document_split` | write | – | Split into new documents of copied pages (not encoded again; at most 100 per call), also at separator sheets; the original stays, linked |
-| `document_merge` | write | – | Merge pages of several documents of one space (at most 100 documents, 500 pages) into a new document; the originals stay, linked; it takes their tags, agreed values and paper place, the latest destroy date and their notes (`dry_run`, `choose`); with `trash_sources` (also their reminders and links) or `undo` a proposal; `undo` with `dry_run` changes nothing |
+| `document_merge` | write | – | Merge pages of several documents of one space (at most 100 documents, 500 pages) into a new document; the originals stay, linked; it takes their tags, agreed values and paper place, the latest destroy date and their notes (`dry_run`, `choose`); with `take_originals` (one document remains: the sources' original files move into it, bit for bit; undo separates them), `trash_sources` (also their reminders and links) or `undo` a proposal; `undo` with `dry_run` changes nothing |
+| `document_form` | read | – | The fields of a document's PDF form (name, label, type, value, choices, read-only) |
+| `document_form_fill` | write | – | Fill in a document's PDF form: a copy with the values becomes the next version (marked as made by Docs); the empty form stays as the version before; 422 `form_value` for a value that does not fit |
+| `document_working` | read | – | The working version: the PDF people view, download and send (pages turned as shown, text layer on scans, active content left out; the original stays unchanged); state ready, original, pending or none; the file at GET /api/v1/documents/{id}/working.pdf |
+| `document_working_make` | write | – | Make the working version now instead of waiting for the background (text recognition: seconds per scanned page) |
 | `document_not_duplicate` | write | – | Mark two documents that look alike as not a duplicate (the hint stays away); `undo` takes it back |
 | `document_incomplete_accept` | write | – | An incomplete scan (`incomplete` in `document_get`): `dry_run` shows what is carried over to the complete document and where both differ; running it is a proposal for agents (one per pair) – carry over, then the incomplete one to the trash; `undo` takes it back |
 | `document_not_incomplete` | write | – | Mark a pair as no incomplete scan (the hint stays away); `undo` takes it back |
@@ -324,6 +328,9 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `backup_plan_save` | write | people only, admins | Set the scheduled backups |
 | `backup_plan_test` | read | admins | Check that the backup target is reachable and writable |
 | `backup_plan_run` | write | admins | Run the scheduled backup now (integrity check, set, upload, retention) |
+| `export_settings` | read | admins | The live export folder: on or off, file name pattern, machine-made copies, last result |
+| `export_settings_save` | write | people only, admins | Set the export folder (pattern, copies: none, turned, all) |
+| `export_run` | write | admins | Bring the export folder up to date now (originals by the pattern, copies, index.html, docs.json) |
 | `mailbox_list` | read | – | Mailboxes (standalone Docs) |
 | `mailbox_save` | propose | – | Create or change a mailbox (password write only) |
 | `mailbox_delete` | propose | – | Delete a mailbox (stored documents stay) |

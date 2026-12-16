@@ -54,7 +54,7 @@ class ViewOut(BaseModel):
 class FileOut(BaseModel):
     id: str
     role: str = Field(description="main (the document), source (camera image behind a capture), derived (the machine-made unlocked "
-                                  "copy of a password-protected PDF)")
+                                  "copy of a password-protected PDF), original (the original file of a document merged into this one)")
     version: int
     filename: str
     content_type: str
@@ -67,6 +67,7 @@ class FileOut(BaseModel):
                                                    "separator sheets: {how, from: [{document_id, file_id, sha256, pages}], hidden}) or the "
                                                    "unlocked copy of a password-protected PDF ({how: unlocked}). `from` names only sources "
                                                    "the reader may read; `hidden` counts the others")
+    original_of: dict | None = Field(None, description="role original: the document it was ({document_id, title, role, version})")
     created_by: str | None = Field(None, description="Who stored this file (a version's author); files from before 2026-12-13: the "
                                                     "document's creator for version 1, else empty")
 
@@ -184,6 +185,10 @@ class DocumentDetail(DocumentSummary):
     check: CheckOut | None = Field(None, description="Only in the answer of document.upload: the file check")
     rotation_proposed: dict[str, dict] = Field({}, description="Rotations the orientation detection proposes, not taken yet: "
                                                                "{page: {angle, confidence}} (document.rotate with proposal accept/dismiss)")
+    form_fields: int = Field(0, description="Fields of the PDF's form a person can fill in (document.form, document.form_fill); 0: "
+                                            "no form, or not read since forms are known (read again)")
+    blank_pages: list[int] = Field([], description="Pages reading found blank (no text, an empty picture); document.merge with "
+                                                   "`pages` makes a copy without them, the original stays")
     duplicates: list[DuplicateOut] = Field([], description="Documents of the same space this one looks like (possible duplicates, "
                                                           "never deleted automatically; document.not_duplicate marks a pair as none)")
     incomplete: list[IncompleteOut] = Field([], description="Incomplete scans: this document's pages are all in another one that has more "
@@ -192,6 +197,8 @@ class DocumentDetail(DocumentSummary):
                                                            "document.not_incomplete dismisses the hint")
     mail_group: MailGroupOut | None = Field(None, description="Came with a mail: the mail and its other attachments (forwarded as an "
                                                                "attachment: the original mail), as far as I may read them")
+    working: dict | None = Field(None, description="The working version (document.working): the PDF to view, download and send; "
+                                                   "state ready | original | pending | none")
     pdf_password: PdfPasswordRef | None = Field(None, description="A password-protected PDF: the remembered password that belongs to it "
                                                                   "or opened it (name and scope only, never the password; pdf_password.forget)")
 

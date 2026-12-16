@@ -8,8 +8,8 @@
 // Views: "+ New view" opens the list with the filters open (phone: the filter sheet); "Change filters" on an own view
 // puts its filters into the URL (lib/viewquery.ts) with a banner to update the view or save a new one; a view that comes
 // with Docs is copied as a template first (view.copy). Own views are renamed in "Edit views".
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
 import { BatchBar, BatchDialog, MAIL_MAX, TODO_MAX } from '../components/Batch'
 import { TodoCreateDialog } from '../components/Todos'
@@ -33,6 +33,7 @@ import { groupTree, pathOfName, tagPath, tagTree } from '../lib/tagtree'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
 import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
 import { t, tMaybe } from '../i18n'
+import { readBrowse, saveBrowse } from '../lib/browse'
 
 const PAGE = 60
 const isPhone = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches
@@ -184,8 +185,13 @@ export function DocumentsPage() {
     try { await api.updateView(editId, { query: query() }); toast(t('viewUpdated')); changed('views'); setParams({ view: editId }) } catch (e) { toastError(e) }
   }
   const key = [home, params.toString(), view?.id].join('¦')
+  const here = useLocation()
+  const listAt = here.pathname + here.search
   const load = async (offset = 0) => {
-    const r = await api.list({ ...query(), limit: PAGE, offset })
+    // back from a document of this list: as many results as were shown (or paged through) again, so its place stays
+    const kept = offset ? null : readBrowse()
+    const limit = kept && kept.list === listAt ? Math.min(Math.max(PAGE, kept.ids.length), 500) : PAGE
+    const r = await api.list({ ...query(), limit, offset })
     setRes(prev => (offset && prev ? { total: r.total, items: [...prev.items, ...r.items.filter(x => !prev.items.some(y => y.id === x.id))] } : r))
     setError(null)
   }
@@ -195,6 +201,20 @@ export function DocumentsPage() {
     setRes(null)
     load().catch(setError)
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const returned = useRef(false)
+  // the order shown, for paging through it from a document ("‹ 3 of 17 ›", swipe); on return the list scrolls to the
+  // document last looked at
+  useEffect(() => {
+    if (!res || home || trash) return
+    const kept = readBrowse()
+    const same = kept?.list === listAt
+    saveBrowse({ list: listAt, query: query(), q: view ? String(view.query.q ?? '') : q, ids: res.items.map(d => d.id), total: res.total, at: same ? kept?.at : undefined })
+    if (same && kept?.at && !returned.current) {
+      returned.current = true
+      const at = kept.at
+      requestAnimationFrame(() => document.querySelector(`[data-doc="${CSS.escape(at)}"]`)?.scrollIntoView({ block: 'center' }))
+    }
+  }, [res]) // eslint-disable-line react-hooks/exhaustive-deps
   const sel = useMemo(() => (picks.key === key && res ? keepShown(picks.sel, res.items) : NONE), [picks, key, res])
   const setSel = (next: Selection | ((x: Selection) => Selection)) => setPicks(p => ({ key, sel: typeof next === 'function' ? next(p.key === key ? p.sel : NONE) : next }))
   const order = useMemo(() => res?.items.map(d => d.id) ?? [], [res])
@@ -342,7 +362,7 @@ export function DocumentsPage() {
         onDone={d => {
           setMerging(false); setSel(NONE); nav(`/documents/${d.id}`)
           // Undo: the state before the merge – the sources back (from the trash, onto the stack), the new document to the trash
-          toast(t(d.trashed.length ? 'mgDoneTrash' : 'mgDone', d.title), async () => {
+          toast(t(d.absorbed?.length ? 'mgDoneTake' : d.trashed.length ? 'mgDoneTrash' : 'mgDone', d.title), async () => {
             try { await api.merge({ undo: d.id }); changed('docs', 'counts'); toast(t('mgUndone')); nav('/documents') } catch (e) { toastError(e) }
           })
         }} />}

@@ -7,6 +7,16 @@ Under [Settings › Reminders](/settings/reminders) you choose where reminders r
 - A failed scheduled backup also reaches the administrators this way.
 - The calendar address is the key to these dates: keep it to yourself. It works for a year (the page shows until when); **New calendar address** makes a new one at any time, and the old one stops working at once.
 
+## Telegram: your chat ID
+
+Telegram is offered once the administrator has created a bot (with [@BotFather](https://t.me/BotFather) in Telegram) and set its token as `DOCS_TELEGRAM_TOKEN`. The **chat ID** tells the bot whom to write to:
+
+1. Open the bot in Telegram (the administrator tells you its name) and send it **/start**. A bot may only write to people who wrote to it first.
+2. Find your chat ID, a number such as `123456789`. The administrator sees it in `https://api.telegram.org/bot<token>/getUpdates` after your /start (`"chat":{"id":…}`). Alternatively a bot such as @userinfobot answers with it – that is another service, so it learns your Telegram account.
+3. Enter the number under [Settings › Reminders](/settings/reminders) › Telegram and press **Test**.
+
+For a group: add the bot to the group, write something there, and use the group's ID (it starts with a minus, e.g. `-100123456789`).
+
 ## Reminders on a document
 
 On every document, **Remind** sets a reminder for a day: with a short message and the **To** field. Docs sends it from 8 o'clock that day. A reply to a letter can bring its own reminder for the deadline.

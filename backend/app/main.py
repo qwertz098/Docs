@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
-from . import __version__, agent, ai, api, apps, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, erp, filing, inbox, inspection, auth, backup, backup_plan, db, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, pdflock, proposals, quarantine, questions, region, routing, sendmail, skill, sources, tessdata, updates, views, workflows  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, apps, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, erp, filing, inbox, inspection, auth, backup, backup_plan, db, export_mirror, forms, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, pdflock, proposals, quarantine, questions, region, routing, sendmail, skill, sources, tessdata, updates, views, workflows, working  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from . import fields, reminders, reply, search  # noqa: F401  (custom fields; replies to letters; reminders with "to"; full text)
 from . import duplicates, incomplete, pages  # noqa: F401  (possible duplicates, incomplete scans; rotate, split, merge pages, separator sheets)
@@ -70,11 +70,11 @@ def _sources(session) -> None:
 
 
 JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", routing.run_personal), ("trash", documents.purge_trash), ("sessions", auth.purge_sessions),
-        ("workflows", workflows.daily), ("backup", backup_plan.scheduled),
+        ("workflows", workflows.daily), ("backup", backup_plan.scheduled), ("export folder", export_mirror.scheduled),
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
 JOBS += [("reminders", reminders.due), ("unbound app documents", erp.trash_unbound), ("duplicates", duplicates.backfill),
          ("incomplete scans", incomplete.backfill), ("full text", lambda session: search.backfill_for(30.0)),
-         ("stored locked PDFs", pdflock.stored_job)]
+         ("stored locked PDFs", pdflock.stored_job), ("working versions", lambda session: working.backfill(session))]
 
 
 async def _jobs():

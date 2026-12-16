@@ -1,6 +1,7 @@
 """Send documents by mail, by hand (Paperless comparison: "Per Mail senden" adapted; owner 2026-12-13: „und alles
 Offene dann auch noch umsetzen."): a person picks documents (one on its page, or a selection of the list) and an
-address they type; Docs sends the originals – optionally the unlocked copy of a password-protected PDF and the read text –
+address they type; Docs sends the working versions (working.py, owner 2026-12-16; the original where there is none yet,
+where it is the working version itself – e-invoices, signed PDFs – or when the person asks for it) – optionally the unlocked copy of a password-protected PDF and the read text –
 over the SMTP server of the installation (DOCS_SMTP_*, the same as reminders).
 
 Never automatic: no workflow action and no schedule sends documents (decision 2026-12-13; nothing of a document leaves
@@ -56,6 +57,8 @@ class SendMailIn(BaseModel):
     subject: str = Field("", max_length=200, description="Empty: the document's title (several: the first and how many more)")
     message: str = Field("", max_length=5000, description="Text of the mail above the list of documents")
     unlocked: bool = Field(False, description="Also the unlocked copy of a password-protected PDF, where Docs has one")
+    original: bool = Field(False, description="The original instead of the working version (document.working; owner 2026-12-16: the "
+                                              "working version is what is sent). E-invoices and signed PDFs always go as the original")
     text: bool = Field(False, description="Also the read text of each document as a .txt file")
 
 
@@ -103,12 +106,22 @@ def header_text(value: str, limit: int = 200) -> str:
     return " ".join(out.split())[:limit]
 
 
+def _file(d: m.Document, p: SendMailIn) -> m.StoredFile:
+    """The working version when there is one ready (or the original is it), else the original; the original also where the
+    working version holds the unlocked pages of a password-protected PDF, unless the person sends the unlocked copy."""
+    from . import working
+    from .filing import main_file
+    if p.original or (working.status(d).protected and not p.unlocked):
+        return main_file(d)
+    return working.file_for(d) or main_file(d)
+
+
 def _planned_size(docs: list[m.Document], p: SendMailIn) -> int:
     """The attachments' size from the stored file sizes, before any file is read."""
-    from .filing import main_file, unlocked_file
+    from .filing import unlocked_file
     size = 0
     for d in docs:
-        size += int(main_file(d).size_bytes or 0)
+        size += int(_file(d, p).size_bytes or 0)
         if p.unlocked and (u := unlocked_file(d)) is not None:
             size += int(u.size_bytes or 0)
         if p.text and d.text:
@@ -130,8 +143,9 @@ def _attachments(docs: list[m.Document], p: SendMailIn) -> list[tuple[str, str, 
         used.add(cand.lower())
         return cand
     for d in docs:
-        f = main_file(d)
-        out.append((name(f.filename), f.content_type, storage.get(f.storage_key), d, f))
+        f = _file(d, p)
+        out.append((name(f.filename if f.role == "main" else f"{PurePath(main_file(d).filename).stem}.pdf"), f.content_type,
+                    storage.get(f.storage_key), d, f))
         if p.unlocked and (u := unlocked_file(d)) is not None:
             out.append((name(u.filename), u.content_type, storage.get(u.storage_key), d, u))
         if p.text and d.text:

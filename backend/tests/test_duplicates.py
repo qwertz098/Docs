@@ -87,7 +87,8 @@ def test_same_correspondent_date_and_amount(client):
 
 
 def test_documents_made_from_each_others_pages_are_not_duplicates(client):
-    a = upload(client, "a.pdf", pdf_with_text(LETTER[:400] + "\n" + LETTER[400:]), "application/pdf")
+    from test_page_tools import _join
+    a = upload(client, "a.pdf", _join(pdf_with_text(LETTER[:400] + "\n" + LETTER[400:]), pdf_with_text("Anlage")), "application/pdf")
     m = client.post(f"{API}/documents/merge", json={"ids": [a["id"]], "pages": [{"id": a["id"], "page": 1}]}).json()
     assert m["text"] and hints(client, m["id"]) == [] and hints(client, a["id"]) == []
 

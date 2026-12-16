@@ -12,6 +12,7 @@
 ## Boîtes mail et dossiers
 
 - **Boîtes mail** (IMAP) : chaque personne ajoute les siennes sous [Paramètres › Sources](/settings/sources). Chiffrement SSL/TLS (port 993) ou STARTTLS (143) ; *Aucun* uniquement dans le réseau local, car le mot de passe circule alors en clair. Docs n’ouvre que le dossier indiqué et, si vous le souhaitez, marque d’une étiquette les e-mails relevés.
+- **Une boîte mail par dossier, avec ses propres étiquettes :** pour le courrier envoyé, ajoutez une deuxième boîte avec le dossier `Sent` (`Envoyés`, `Sent Items` – selon le fournisseur). *Étiquettes* donne à chaque document d’une boîte des étiquettes fixes, par exemple `sortant` pour Envoyés et `entrant` pour la réception ; les automatisations peuvent aussi tester la boîte (*Boîte mail est Envoyés*).
 - **Dossiers** (administrateurs) : un partage de scanner monté dans le conteneur (par exemple `/consume`) ou un dossier cloud via WebDAV. Les nouveaux fichiers arrivent sur la pile ; ensuite Docs les garde, les déplace ou les supprime, selon le réglage.
 - Si l’adresse ou l’utilisateur d’une boîte mail ou d’un dossier change, saisissez à nouveau le mot de passe – il ne part jamais vers un autre serveur sans qu’on le demande.
 

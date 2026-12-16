@@ -1,5 +1,6 @@
-// "Send by mail" by hand (document.send_mail): to addresses the person types, the originals – optionally the unlocked
-// copy of a password-protected PDF and the read text – over the installation's mail server. Never automatic; the
+// "Send by mail" by hand (document.send_mail): to addresses the person types, the working versions (or the originals,
+// when asked; e-invoices and signed PDFs always go as they came) – optionally the unlocked copy of a password-protected
+// PDF and the read text – over the installation's mail server. Never automatic; the
 // server limits the size of a mail and the mails per hour and notes the recipients in each document's history.
 import { useState } from 'react'
 import { api } from '../api'
@@ -14,10 +15,11 @@ export function SendMailDialog({ ids, title, onClose, onDone }: { ids: string[];
   const [message, setMessage] = useState('')
   const [unlocked, setUnlocked] = useState(false)
   const [text, setText] = useState(false)
+  const [original, setOriginal] = useState(false)
   const [busy, run] = useBusy()
   const addresses = to.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean)
   const send = () => run(async () => {
-    const out = await api.sendMail({ ids, to: addresses, subject, message, unlocked, text })
+    const out = await api.sendMail({ ids, to: addresses, subject, message, unlocked, text, original })
     toast(t('smSent', out.sent, out.to.join(', ')))
     onClose()
     onDone?.()
@@ -31,6 +33,7 @@ export function SendMailDialog({ ids, title, onClose, onDone }: { ids: string[];
         <label className="f">{t('smTo')}<input className="field" type="text" inputMode="email" autoComplete="email" value={to} onChange={e => setTo(e.target.value)} placeholder="name@example.net" required data-autofocus /></label>
         <label className="f">{t('smSubject')}<input className="field" value={subject} maxLength={200} onChange={e => setSubject(e.target.value)} placeholder={ids.length === 1 && title ? title : ''} /></label>
         <label className="f">{t('smMessage')}<textarea className="field" value={message} maxLength={5000} onChange={e => setMessage(e.target.value)} rows={4} /></label>
+        <label className="row small" style={{ gap: 6 }} title={t('smOriginalHint')}><input type="checkbox" checked={original} onChange={e => setOriginal(e.target.checked)} />{t('smOriginal')}</label>
         <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={unlocked} onChange={e => setUnlocked(e.target.checked)} />{t('smUnlocked')}</label>
         <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={text} onChange={e => setText(e.target.checked)} />{t('smText')}</label>
         <div className="row dlg-actions">

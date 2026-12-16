@@ -48,6 +48,8 @@ def _store_file(session, doc: m.Document, data: bytes, filename: str, ctype: str
                      created_by=actor[:120] if actor else None)
     f.storage_key = f"v/{f.id}" if role != "derived" else f"r/{f.id}"
     storage.put(f.storage_key, data)
+    if not (role == "derived" and ctype == "image/webp"):  # a new version or copy: the working version is made again (working.py)
+        doc.working_key = None
     session.add(f)
     return f
 
@@ -207,6 +209,8 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
         doc.fields = {**(doc.fields or {}), "_locked": True}
     elif "_locked" in (doc.fields or {}) and unlocked_file(doc) is None:
         doc.fields = {k: v for k, v in (doc.fields or {}).items() if k != "_locked"}
+    if r.get("form_fields") or "_form" in (doc.fields or {}):  # a PDF form: the document page offers filling it in (pdfforms.py)
+        doc.fields = {**{k: v for k, v in (doc.fields or {}).items() if k != "_form"}, **({"_form": int(r["form_fields"])} if r.get("form_fields") else {})}
     pages.after_reading(doc, r)  # the angles pages were read at, rotations the orientation detection proposes
     from . import einvoice_docs, paper, receipts
     note = einvoice_docs.recognise(session, doc, data, filename)  # an e-invoice: its data (and a pure XML one its readable text)
@@ -357,7 +361,7 @@ def _serialise(session, *scope) -> None:
 def duplicate_of(session, sha: str, owner_app: str, ext: dict, space_id: str | None, doc_id: str | None = None) -> str | None:
     """The document that already holds this file (main file, any version): Docs' own documents within the space; an
     app's documents within the same reference (and always the document itself, `doc_id`)."""
-    q = select(m.StoredFile.document_id).join(m.Document).where(m.StoredFile.sha256 == sha, m.StoredFile.role == "main",
+    q = select(m.StoredFile.document_id).join(m.Document).where(m.StoredFile.sha256 == sha, m.StoredFile.role.in_(("main", "original")),
                                                                   m.Document.deleted_at.is_(None))
     if doc_id is not None:
         own = session.execute(q.where(m.Document.id == doc_id)).first()
@@ -474,6 +478,11 @@ def rendered_file(doc: m.Document) -> m.StoredFile | None:
 KEPT_COPIES = ("unlocked", "rendered")
 
 
+def preview(f: m.StoredFile) -> bool:
+    """A preview picture (made again whenever needed); not a kept copy and not the working version (working.py)."""
+    return f.role == "derived" and not kept_copy(f) and (f.check_detail or {}).get("derived") != "working"
+
+
 def kept_copy(f: m.StoredFile) -> bool:
     """A machine-made file kept for good next to its original (listed, backed up, checked by the integrity run): the
     unlocked copy of a password-protected PDF or the PDF of a web page or an Office file. Previews are made again."""
@@ -511,7 +520,7 @@ def restore_rendered(session, doc: m.Document, pdf: bytes, info: dict, actor: st
         detail = copy.check_detail or {}
         copy.check_detail = {**detail, "at": info.get("at") or detail.get("at"),
                              "by": info.get("by") or actor, "restored": True}
-        for old in [x for x in doc.files if x.role == "derived" and not kept_copy(x)]:
+        for old in [x for x in doc.files if preview(x)]:
             storage.remove(old.storage_key)
             session.delete(old)
         from . import sandbox

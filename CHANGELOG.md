@@ -9,6 +9,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Bringing documents in
 
+- **Tags per mailbox, condition "mailbox"** (owner, 2026-12-16: „z.b. gesendet vs. posteingang“): every IMAP and
+  Outlook mailbox can give its documents fixed tags (Sent → outgoing); workflows can ask "mailbox is …". Workflows on
+  "document comes in" run for mail once mailbox, tags and route are set.
 - **Upload and scan:** upload and drag & drop, "Open with › Docs" on the PC; phone scan with corner detection,
   straightening, filters and several pages to one PDF, the pixel work in a Web Worker (browsers without
   OffscreenCanvas run the same code on the main thread). Scans that cannot be sent wait on the device (retry, save as
@@ -78,6 +81,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   sheets, from copied pages, the sheets left out; in the shared inbox each finds its own recipient. The batch scan
   stays as the source document (filed, not read) and is linked to them. `document.split` with `separators` does the
   same for a document already stored.
+- **ASN sheets and blank pages** (owner, 2026-12-15: „A4 QR CODE ASN blätter? Zweiseitig? Leerseitenerkennung und
+  verwerfen?“): ASN sheets (Settings › Filing › Paper, `/paper/asn-sheets.pdf`, a range and count, QR code
+  `DOCS:SEPARATOR:<ASN>` on both sides) split a batch scan like a separator sheet and give the next document that ASN;
+  printing counts the numbers as printed. The blank back of a one-sided sheet is left out. "Leave out blank pages" on a
+  source drops pages without text and with an empty picture (`drop_blank_pages`, off by default); the scan stays
+  unchanged as the source document; `blank_pages` on the document.
 - **ASN from the label's QR code:** the QR code of Docs' ASN label on the first page sets the ASN (the page text is the
   fallback); a number another document has, or a different ASN on the document, is never overwritten but suggested to
   check (`asn`, `conflict`), shown on the document's paper part with "Apply".
@@ -86,6 +95,14 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Filing and finding
 
+- **Large view at window height** (owner, 2026-12-16: „detailansicht sollte (fast) volle fensterhöhe nutzen“): 100 %
+  is the whole page in the window; a pure XML e-invoice shows its readable table there (owner: „warum nicht größer?“).
+- **No white space around the page** (owner, 2026-12-16: „warum soviel whitespace um das PDF?“): on the stack and the
+  document page the picture fills its column, which is as wide as the page. The sheet has a visible edge on a grey ground (owner:
+  „das weiß um das blatt finde ich irritierend. hätte amliebsten einen sichtbaren rand“).
+- **Stack: larger, sharp page; e-invoice as a table** (owner, 2026-12-16: „irgendwie rendert das nicht scharf“, „finde
+  zuviel rand“): the page column grows to the page at full height (the fields keep 420 px); a pure XML e-invoice shows
+  its readable table instead of an enlarged preview.
 - **Stack:** suggestions for title, date, amount, due date, correspondent, type and tags, each "found in the text" or
   "please check"; filing takes only sure values; editable on the card. "Why these suggestions?" names the rule, the
   name or the learned words, with a link to the entry. Operated with three large buttons – File, Later, Trash – and
@@ -184,6 +201,77 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   have no pages to copy; a new version resets turns and the duplicate signature; `derived` names a source only to whoever
   may read it. Tesseract runs with one OpenMP thread (`DOCS_OCR_THREADS`, default 1): on a busy small server the
   default threading took minutes per page.
+- **Arranging pages** (owner, 2026-12-15: „Seiten per Ziehen umsortieren. Einzelne Seiten löschen. Seiten aus mehreren
+  Dokumenten frei mischen.“): in the Pages dialog pages are dragged (mouse on the picture, touch and pen on the ⠿
+  handle) or moved with ← →, left out with ✕ (↩ back), blank pages offered to leave out; "Save as a new document" makes
+  a document of the pages in that order (`document.merge` with `pages`, one or several documents). "Merge" can arrange
+  page by page and mix the pages of all its documents (badges A, B …). On phones the tiles are compact (caption on the
+  picture) and ⋯ on a page opens a sheet: one place earlier or later, to a place by number, turn, split; the rarely
+  needed buttons are under "⋯ More" (owner, 2026-12-16: „alle drei bauen“). Arranging a filed document keeps it
+  filed with its date, and its object costs, task links, reminders, mail links and history move to the new document
+  (`take_references`; "Separate again" gives them back).
+- **Several originals in one document** (owner, 2026-12-15: „ja ein dikument kann mehrer originale haben“): a merge
+  takes the sources' original files into the new document by default (`take_originals`; role `original`,
+  `original_of` names the document it was), bit for bit; the sources leave lists, trash and backup sets
+  (`absorbed_into`) and cannot be restored on their own (409 `absorbed`); Undo in the message, or "Separate again" on the
+  merged document at any time (also after a new version), separates them again; an agent's request is a proposal.
+  Backups and restores keep them (`_original-N`). Arranging the pages of one document does the same ("One document"),
+  or keeps both ("Two documents"). Arranged or merged twice, the first original moves on to the newest document (Docs'
+  copy in between stays with the hidden one), and each step can be separated again. Uploading one of the originals
+  again is a duplicate of the document that holds it. Dialogs with unsaved arranging or form values ask before closing.
+- **Download as shown** (owner, 2026-12-15: „ok“): with a turned page the document page offers "Download as shown"
+  (`/documents/{id}/as-shown.pdf`: pages copied with their turn in `/Rotate`, nothing encoded again, made by Docs)
+  beside "Original". Since 2026-12-16 the working version (below) took its place; the address stays.
+- **Stack: drag the line between page and fields** (owner, 2026-12-16: „das flexibel … kann der user selber
+  bestimmen“): on the wide card the page column's width is set by dragging (← → by keyboard), a double-click gives back
+  the automatic width; remembered per browser. The fields keep at least 360 px; the value tiles take as many columns as fit.
+- **Sharp pages on any screen** (owner, 2026-12-16: „auch am 8K bildschirm?“): every page picture is fetched at the
+  width it is shown times the pixel ratio (up to 4), in steps up to 4000 px (`reading.PAGE_MAX_WIDTH`, PDFium up to
+  7×); `pagePx()` in `lib/stack.ts`. Long words break everywhere, headings too; `e2e/overflow.e2e.mjs` checks that no
+  text runs out of its box (German and English; desktop, narrow window, phone).
+- **Working version** (owner, 2026-12-16: „eine abschliessende Arbeitsversion wo (offline?) alle dinge eingearbeitet
+  werden und dann nur noch mit dieser hantiert wird (ansicht, download, sharing) und das original voll im hintergrund
+  bleibt“): one PDF per document, made in the background (`working.py`, job "working versions", at most
+  `DOCS_WORKING_SECONDS` = 20 s a minute): the newest original (a filled-in form is its version, an unlocked or rendered
+  copy where there is one), pages turned as shown, an invisible Tesseract text layer on pages without text, the whole
+  PDF taken over (attachments, form, bookmarks), active content left out (JavaScript, open and field actions, launch,
+  submit). Stored as a derived file marked machine-made; made again when a version, a turn or a copy changes. Where
+  nothing is to be added the original is the working version (no copy stored); e-invoices and signed PDFs always stay
+  the original. "Download" and "Send by mail" take it ("Original" beside it; "Send the originals instead"); the export
+  folder's searchable copies reuse it instead of a second text recognition. `document.working`,
+  `document.working_make`, `/documents/{id}/working.pdf`. After the review: a result made while a version, a turn or a
+  field changed is dropped and made again; the key carries how it is made (`VERSION`) and whether text recognition is
+  there, so an improved way makes every one again; JavaScript is also looked for in bookmarks, widget parents, XFA
+  forms and `javascript:` links; "signed" means a signature field that holds a signature (or `/Perms`); only a working
+  version with active content left out is shown in the app's frame (`viewable`; otherwise 409 `not_viewable`, page
+  pictures); a password-protected PDF is downloaded and sent as the original unless the unlocked copy is asked for
+  (`protected`); the document page asks every 15 s while it is being made; mailbox tags no longer go back to the mail
+  server as keywords; spaces: Enter on an empty search grants nothing, access switches read ↔ write with one click.
+- **Browser's PDF viewer at the desktop** (owner, 2026-12-16: „Dann umschaltbar am desktop“, „in einstelung viewer
+  wählbar“): Settings › General › "Show documents at the desktop": page pictures (default) or the browser's PDF viewer
+  with the working version – zoom, move, search and select text in the document; the document page gives it most of
+  the width and the full height, the large view the whole window. Phones keep the page pictures. Per browser.
+- **PDF forms** (owner, 2026-12-15: „dann pdf formular“): "Fill in form" on a PDF with AcroForm fields (text, box,
+  radio, choice; read-only and signature fields shown only); `document.form`, `document.form_fill` write the values
+  into a copy in the reader process or sandbox, stored as the next version (`derived` `form`); the empty form stays as
+  the version before, bit for bit. Reading counts fillable fields (`form_fields`); page pictures draw form fields.
+  The dialog shows the page beside the fields with every field marked (`boxes`: page and place as shares of the page
+  as shown, `/Rotate` applied); a click on a mark goes to its field, the focused field lights up.
+- **Through the results** (owner, 2026-12-16: „suchergebnisse auf telefon: durch-swipen?“ – „add the swiping before the
+  push“): a document opened from the list shows "‹ 3 of 17 ›"; the arrows, the ← → keys and a sideways swipe on phones
+  (not from the screen edge, not on what scrolls sideways itself) open the next or previous result, loading more of the
+  list when needed; a changed form asks first. The steps replace the history entry: Back returns to the list, which
+  shows as many results as before and scrolls to the document last looked at. Kept per tab (sessionStorage).
+- **Document page on phones** (owner, 2026-12-16: „ganz schön viele knöppe: lieber hinter ein menü? schwebender
+  halbtransparenter button, dass viel dokument sichtbar ist“, „der rahmen ums pdf ist ja auch irgendwie platz
+  verschwendung“, „viel whitespace im kopf“): the actions sit in a sheet behind a floating, see-through ⋯ button, the
+  pages go edge to edge without a frame, the head is one row of paging and the title. The status is a symbol right of
+  the title in muted colours – stack, folder, trash can („stapel / ordner / mülleimer?“, „würde ich rechts neben den
+  titel machen, mit gedeckten farben“); the actions carry line icons from the menu's set (`components/Icon.tsx`).
+- **No highlight frame is cut off** (owner, 2026-12-16: „check mal alle highlight rahmen, dass sie nicht
+  verschwinden“): scrolling boxes leave room for focus rings, boxes that must clip draw them inside, and a focused
+  element keeps a margin when scrolled into view. `e2e/focus-rings.e2e.mjs` tabs through every screen and dialog at
+  desktop and phone size and fails on any cut frame or mark.
 - **Possible duplicates:** "looks like …" on the stack and the document page for documents of one space with the same
   correspondent, date and amount, or almost the same text (MinHash signature of word pairs, LSH bands, threshold
   0.85, dates and amounts not contradicting); filter "Possible duplicates" (`duplicates` in `document.list`); "Not a
@@ -375,6 +463,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### People, spaces and groups
 
+- **Sharing a space by search** (owner, 2026-12-16: „was wenn viele user?“): people and groups as one row of chips
+  (folded after 8), *+ Share* opens one search field for people and groups with reads/writes next to it; replaces
+  the selects that listed every person twice.
 - Personal spaces and entities (household, company) shared to read or write.
 - **Administration** as its own menu entry and page next to Settings, for administrators only (owner, 2026-12-14:
   „mach mal administration einen eigenen punkt hier und damit eine eigene seite“): people, AI, backup, import,
@@ -648,6 +739,15 @@ search) were worked through before the release; in short:
 
 ### Operation
 
+- **Export folder** (owner, 2026-12-15: „export wie bei paperless?“ – „ich möchte alles“ – „export ist quasi ein
+  lebendes backup das ich als html archiv nutzen kann?“): Administration › Backup › Export folder keeps
+  `DOCS_EXPORT_DIR` (Compose `./export`) up to date: originals bit for bit named by a pattern (`{space}/{year}/{date}_{title}`
+  and more), `index.html` to search offline, `index.csv`, `docs.json`; optional machine-made copies in `archive/`, as
+  shown where pages are turned or a searchable PDF of every document (`archivepdf.py`: pages copied unchanged,
+  Tesseract's `textonly_pdf` layer on pages without text; no OCRmyPDF). Incremental (`.docs-export.json`), only its own
+  files are removed; a file that fails is tried again hourly, not on every run; searchable copies are offered only with
+  Tesseract installed (400 `no_ocr`); commands `export.settings`, `export.settings_save`, `export.run`; in the
+  configurator as `DOCS_EXPORT_PATH`.
 - One `compose.yaml`, everything controlled by the env file: profiles `postgres`, `ai`, `ocr-ai`, `sandbox`,
   `clamav`, `intake`, `mx`, `caddy`, `npm`, `authelia`, `agent`. Caddy chooses its sites from env (home network on
   its own port with an internal CA, public intake, public app behind forward auth); Nginx Proxy Manager with ready
@@ -683,6 +783,9 @@ search) were worked through before the release; in short:
 
 ### Homepage and configurator
 
+- **Nginx Proxy Manager in the configurator** (owner, 2026-12-16: „der konfigurator soll mir im falle von nginx proxy
+  manager auch dessen konfiguration ausgeben“): every proxy host with its name, target, switches and the text for
+  *Advanced* to copy; the intake and OpenTodo hosts are asked for with NPM too.
 - **Configurator** (owner, 2026-12-14: „eine all in one html die mir die compose bzw. Env zusammenstellt“): one
   self-contained HTML file, German and English, that puts together the `.env` for `compose.yaml` – every service
   (Compose profile) and setting with a short explanation, shown only where its service or switch is on, checked as you

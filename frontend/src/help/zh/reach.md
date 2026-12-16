@@ -95,6 +95,8 @@ VPN 由你自己设置，Docs 不需要为此做任何事：
 | Authelia | `authelia`，9091 | `auth-advanced.conf` |
 | 投递 | `intake`，8091 | `intake-advanced.conf` |
 
+主页上的配置器会按你的主机名列出这些代理主机，*Advanced* 的文本可直接复制。
+
 `docs-advanced.conf` 也会发送 `DOCS_PROXY_SECRET`（`authelia-init` 会根据 `.env` 为 NPM 写入它）。在每个经由 Authelia 转发到 `docs` 的代理主机上使用它；没有它的主机无法指明任何人员。
 
 NPM 在其公开的 443 端口上提供所有主机，因此在那里为家庭网络设置的主机也能从互联网访问。在家里请使用 Authelia 地址，或者使用 Caddy，它在独立端口上为家庭网络提供服务。

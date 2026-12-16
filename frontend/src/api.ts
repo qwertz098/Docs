@@ -7,7 +7,7 @@ export { ApiError, NetworkError } from './lib/http'
  *  count_tree: with the tags below it (each document once); path: "Parent › Child" (tag.list). */
 export type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group?: string | null; match?: string | null; matching?: string; source?: string | null; count?: number | null
   parent_id?: string | null; count_tree?: number | null; path?: string | null }
-export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean; m365?: M365 | null; separator_sheets?: boolean }
+export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean; m365?: M365 | null; separator_sheets?: boolean; drop_blank_pages?: boolean }
 export type M365 = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; drive_id?: string | null; item_id?: string | null; signin_pending: boolean; writes: boolean }
 export type M365Browse = { drives: { id: string; name: string; kind: string; owner?: string | null }[]; drive_id?: string | null; item_id?: string | null; path?: string | null; parent_id?: string | null; folders: { id: string; name: string; children?: number | null }[] }
 export type OcrLang = { lang: string; size: number; builtin: boolean; installed: boolean }
@@ -16,15 +16,25 @@ export type OcrLanguages = { builtin: string[]; installed: OcrLang[]; available:
 export type FileInfo = { id: string; role: string; version: number; filename: string; content_type: string; size_bytes: number; sha256: string; pages?: number | null; check_result?: string | null; created_at?: string; created_by?: string | null
   /** A file Docs made, not an original: copied pages (split, merge, separator sheets), the unlocked copy of a locked PDF
    *  or the PDF the renderer made of a web page or an Office file ('rendered', `source`: html, word, excel, powerpoint, opendocument). */
+  /** role 'original': the original file of a document merged into this one (bit for bit), and which document it was. */
+  original_of?: { document_id: string; title: string; role: string; version: number } | null
   derived?: { how: 'split' | 'merge' | 'separator' | 'unlocked' | 'rendered' | string; source?: string | null; from?: { document_id: string; file_id: string; sha256: string; pages: number[]; unlocked?: boolean }[]; hidden?: number } | null }
 /** "Looks like …": a possible duplicate in the same space (never deleted automatically). */
 export type Duplicate = { id: string; title: string; reason: 'facts' | 'text' | 'facts+text' | string; score?: number | null; doc_date?: string | null; created_at?: string | null }
 /** An incomplete scan: every page of one document is also in the other one, which has more (role: what this document is). */
 export type Incomplete = { id: string; title: string; role: 'incomplete' | 'complete'; extra_pages: number[]; pages: number; doc_date?: string | null; created_at?: string | null }
+/** A PDF form (document.form): its fields to fill in; filling in stores a copy as the next version. */
+export type FormField = { name: string; label: string; type: 'text' | 'checkbox' | 'radio' | 'choice' | 'signature'; value: string; options: string[]
+  readonly: boolean; multiline: boolean; max_len?: number | null; combo: boolean; page?: number | null
+  /** choice: what each entry shows, when it differs from the value written */
+  option_labels?: string[]; signed?: boolean
+  /** where it is on its page(s): [left, top, width, height] as shares of the page as shown */
+  boxes?: { page: number; rect: [number, number, number, number]; state?: string | null }[] }
+export type PdfForm = { document_id: string; version: number; fields: FormField[]; xfa: boolean }
 /** document.merge: the new document (a preview with an empty id for dry_run), what it took from the sources, where they
  *  differ (a choice of one source's value, or none), and the sources moved to the trash. */
 export type MergeOut = DocDetail & { state: 'preview' | 'done' | 'undone' | 'undo_preview'; carry: { key: string; value?: string | null }[]
-  conflicts: { key: string; options: { document_id: string; value?: string | null }[] }[]; trashed: string[]; restored?: string[] }
+  conflicts: { key: string; options: { document_id: string; value?: string | null }[] }[]; trashed: string[]; absorbed?: string[]; restored?: string[] }
 /** What accepting an incomplete scan carries over to the complete document, and where both have different values. */
 export type IncompleteAccept = { id: string; other_id: string; status: 'preview' | 'done' | 'undone' | 'undo_preview'; carry: { key: string; value?: string | null }[]
   conflicts: { key: string; incomplete?: string | null; complete?: string | null }[]; document?: DocDetail | null }
@@ -50,12 +60,28 @@ export type DocDetail = DocSummary & {
   suggestions: Record<string, Suggestion | TagSug[] | string[]>; source: string; files: FileInfo[]
   /** Rotations the orientation detection proposes, not taken yet. */
   rotation_proposed?: Record<string, { angle: number; confidence?: number | null }>
+  /** Pages reading found blank (no text, an empty picture) */
+  blank_pages?: number[]
+  /** Fields of the PDF's form a person can fill in (document.form); 0: no form. */
+  form_fields?: number
   duplicates?: Duplicate[]
   incomplete?: Incomplete[]
   /** Came with a mail: the mail itself and its other attachments, as far as I may open them (the rest only counted). */
   mail_group?: MailGroup | null
   /** A locked PDF: the remembered password that belongs to it or opened it (name and scope only, never the value). */
   pdf_password?: { id: string; scope: 'document' | 'space'; label: string } | null
+  /** The working version (document.working): the PDF to view, download and send; the original stays as it is. */
+  working?: Working | null
+}
+export type Working = {
+  /** ready: stored · original: the original is it · pending: being made in the background · none: no pages */
+  state: 'ready' | 'original' | 'pending' | 'none'
+  pages_with_text_layer: number[]; turned: number[]; left_out: string[]
+  kept_as_is?: 'e-invoice' | 'signed' | null; reason?: string | null; made_at?: string | null
+  /** Made from the unlocked copy of a password-protected PDF: downloads take the original. */
+  protected?: boolean
+  /** Active content was looked for and left out: it may be shown in the browser's PDF viewer. */
+  viewable?: boolean
 }
 export type MailGroup = {
   subject: string; part: 'mail' | 'attachment'; mail?: { id: string; title: string } | null; mail_kept: boolean
@@ -109,6 +135,7 @@ export type Mailbox = {
   only_keyword?: string | null; interval_min: number; read_only: boolean; sync_tags: boolean; store_mail: boolean; mark_filed: boolean
   filed_keyword: string; enabled: boolean; last_run_at?: string | null; last_error?: string | null
   kind?: string; m365?: M365Mail | null
+  tags?: string[]  // every document from this mailbox gets them, e.g. Sent: outgoing
 }
 export type M365Mail = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; signin_pending: boolean; writes: boolean
   folder_id?: string | null; after: string; move_to: string; category: string; only_category?: string | null; categories: Record<string, string>; seen_categories: string[] }
@@ -244,6 +271,7 @@ export const api = {
   trash: (id: string) => http.del(`/documents/${id}`),
   restore: (id: string) => http.post<DocDetail>(`/documents/${id}/restore`),
   reread: (id: string) => http.post<DocDetail>(`/documents/${id}/reread`),
+  working: (id: string) => http.get<Working>(`/documents/${id}/working`),
   tags: () => http.get<{ items: Tag[] }>('/tags'),
   views: () => http.get<{ items: View[] }>('/views'),
   createView: (name: string, query: Record<string, unknown>) => http.post<View>('/views', { name, query }),
@@ -323,9 +351,11 @@ export const api = {
   links: (id: string) => http.get<{ items: { kind: LinkKind; id: string; title: string; doc_date?: string | null }[] }>(`/documents/${id}/links`),
   /** Turn pages for display (absolute clockwise angles), or take / dismiss / restore the proposed rotation. */
   rotate: (id: string, b: { pages?: Record<string, number>; proposal?: 'accept' | 'dismiss' | 'restore' }) => http.post<DocDetail>(`/documents/${id}/rotate`, b),
-  split: (id: string, b: { parts?: number[][]; separators?: boolean; titles?: string[]; file_source?: boolean }) => http.post<{ source_id: string; documents: DocSummary[]; separator_pages: number[] }>(`/documents/${id}/split`, b),
+  form: (id: string) => http.get<PdfForm>(`/documents/${id}/form`),
+  formFill: (id: string, values: Record<string, string | boolean>) => http.post<DocDetail>(`/documents/${id}/form`, { values }),
+  split: (id: string, b: { parts?: number[][]; separators?: boolean; titles?: string[]; file_source?: boolean }) => http.post<{ source_id: string; documents: DocSummary[]; separator_pages: number[]; blank_pages?: number[]; notes?: string[] }>(`/documents/${id}/split`, b),
   merge: (b: { ids?: string[]; pages?: { id: string; page: number }[]; title?: string | null; file_sources?: boolean; dry_run?: boolean
-    choose?: Record<string, string>; trash_sources?: boolean; undo?: string }) => http.post<MergeOut>('/documents/merge', b),
+    choose?: Record<string, string>; trash_sources?: boolean; take_originals?: boolean; undo?: string }) => http.post<MergeOut>('/documents/merge', b),
   notDuplicate: (id: string, other_id: string, undo = false) => http.post<DocDetail>(`/documents/${id}/not-duplicate`, { other_id, undo }),
   /** An incomplete scan `id` of `other_id`: preview (dry_run), carry over and trash it (choose per conflict), or undo. */
   incompleteAccept: (id: string, b: { other_id: string; dry_run?: boolean; choose?: Record<string, 'incomplete' | 'complete'>; undo?: boolean }) =>
@@ -362,7 +392,7 @@ export const api = {
   bankDirectory: () => http.get<BankDirectory>('/banking/directory'),
   uploadBankCodes: (content_base64: string) => http.post<{ banks: number }>('/banking/blz', { content_base64 }),
   /** Send documents by mail by hand (people; an agent's call becomes a proposal). */
-  sendMail: (body: { ids: string[]; to: string[]; subject?: string; message?: string; unlocked?: boolean; text?: boolean }) =>
+  sendMail: (body: { ids: string[]; to: string[]; subject?: string; message?: string; unlocked?: boolean; text?: boolean; original?: boolean }) =>
     http.post<{ sent: number; to: string[]; attachments: number; size_bytes: number; left_this_hour: number }>('/documents/send-mail', body),
   /** A new version of a document's file (multipart; the older versions stay). */
   addVersion(id: string, file: File) {
@@ -387,6 +417,11 @@ export const api = {
 const media = (path: string) => (window as unknown as { __docsDemo?: { url: (p: string) => string } }).__docsDemo?.url(path) ?? path
 export const fileUrl = (id: string, download = false) => media(`/api/v1/files/${id}${download ? '?download=true' : ''}`)
 export const originalUrl = (docId: string) => media(`/api/v1/documents/${docId}/original`)
+/** The document as shown: its pages turned as on screen (a machine-made PDF; the original stays as it is). */
+export const asShownUrl = (docId: string) => media(`/api/v1/documents/${docId}/as-shown.pdf`)
+/** The working version (pages turned as shown, text layer on scans, active content left out); not made yet: the pages
+ * as shown. `download`: as an attachment, else shown inline (the browser's PDF viewer). */
+export const workingUrl = (docId: string, download = false) => media(`/api/v1/documents/${docId}/working.pdf${download ? '?download=1' : ''}`)
 /** `r`: the page's display rotation; it keeps the browser's cached pictures apart per rotation (the server turns them). */
 export const thumbUrl = (id: string, r = 0) => media(`/api/v1/documents/${id}/thumbnail${r ? `?r=${r}` : ''}`)
 export const pageUrl = (id: string, n: number, w = 1200, r = 0) => media(`/api/v1/documents/${id}/page/${n}?w=${w}${r ? `&r=${r}` : ''}`)

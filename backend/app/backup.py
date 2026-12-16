@@ -86,7 +86,7 @@ def collect(session) -> dict:
             for t in session.scalars(select(m.Tag))]
     views = [{"id": v.id, "name": v.name, "query": v.query, "owner_id": v.owner_id} for v in session.scalars(select(m.View))]
     docs = []
-    for d in session.scalars(select(m.Document).order_by(m.Document.created_at)):
+    for d in session.scalars(select(m.Document).where(m.Document.absorbed_into.is_(None)).order_by(m.Document.created_at)):  # absorbed: their files are in the document that took them
         src = dict(session.execute(select(m.DocumentTag.tag_id, m.DocumentTag.source).where(m.DocumentTag.document_id == d.id)).all())
         docs.append({
             "id": d.id, "space_id": d.space_id, "title": d.title, "status": d.status, "doc_type": d.doc_type.code if d.doc_type else None,
@@ -100,8 +100,9 @@ def collect(session) -> dict:
             "files": [{"id": f.id, "role": f.role, "version": f.version, "filename": f.filename, "content_type": f.content_type,
                        "size_bytes": f.size_bytes, "sha256": f.sha256, "storage_key": f.storage_key, "created_at": f.created_at.isoformat(),
                        "created_by": f.created_by,
-                       **({"derived": filing.copy_info(f)} if f.role == "derived" else {})}
-                      for f in d.files if f.role in ("main", "source") or _kept_copy(f)]})
+                       **({"derived": filing.copy_info(f)} if f.role == "derived" else {}),
+                       **({"original_of": (f.check_detail or {}).get("original_of")} if f.role == "original" else {})}
+                      for f in d.files if f.role in ("main", "source", "original") or _kept_copy(f)]})
     return {"format": FORMAT, "docs_version": __version__, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "users": users, "spaces": spaces, "memberships": members, "groups": groups, "tags": tags, "views": views, "documents": docs,
             "learned": learned_data(session)}
@@ -173,6 +174,7 @@ def create(session, target: Path | None = None, label: str = "", base_set: dict 
                 continue
             ext = PurePath(f["filename"]).suffix.lower() or ".bin"
             rel = base + (f"_camera-{len([x for x in used if x.startswith(base + '_camera')]) + 1}" if f["role"] == "source"
+                          else f"_original-{len([x for x in used if x.startswith(base + '_original')]) + 1}" if f["role"] == "original"
                           else f"_{(f.get('derived') or {}).get('how') or 'unlocked'}" if f["role"] == "derived" else "")
             n = 2
             candidate = rel + ext
@@ -502,7 +504,7 @@ set; a restore takes the full set plus the newest differential set. Scheduled se
     "text": "extracted or recognised text|null", "text_source": "textlayer|ocr|ai_ocr|mixed|docx|office|mail|text|external|none",
     "source": "upload|capture|mail|import|api", "created_by": "login", "created_at": "ISO 8601", "deleted_at": "ISO 8601|null",
     "tags": [{"name": "Auto", "group": "Bereich", "kind": "label", "source": "user|ai|rule|erp|mail"}],
-    "files": [{"id": "uuid", "role": "main|source|derived (several main files: the versions, the highest version is the current one)", "version": 1, "filename": "original name", "content_type": "application/pdf",
+    "files": [{"id": "uuid", "role": "main|source|derived|original (several main files: the versions, the highest version is the current one; original: the original file of a document merged into this one, `original_of` names it)", "version": 1, "filename": "original name", "content_type": "application/pdf",
                "size_bytes": 12345, "sha256": "hex", "storage_key": "v/<file id>|r/<file id>", "created_at": "ISO 8601",
                "created_by": "login|null (who stored this version)",
                "backup_path": "files/P1/2026/2026-12-03_HDI Beitragsrechnung Kfz.pdf",

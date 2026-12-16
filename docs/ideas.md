@@ -68,7 +68,7 @@ stehen in `decisions.md`.
 | Sandbox für Dateien von außen, Virenprüfung | gebaut | |
 | Robustheitslauf gegen PDF-Testsammlungen (Pentest-PDFs, sample-files.com, PDF Association) | gebaut | [Plan](plans/pdf-korpus-test.md); `scripts/pdf_corpus.py`, erster Lauf 2026-12-15 (4.152 Dateien), Befunde behoben |
 | Ausgefüllte Formularfelder von PDFs mitlesen (Suche findet, was eingetragen wurde) | gebaut | 2026-12-15; Original bleibt bitgleich |
-| PDF-Formulare in Docs ausfüllen (Felder in der Dokumentansicht, Ergebnis als neue Version, nie über dem Original) | später | 2026-12-15, Kristian: „Ausfüllen als Idee notieren“ |
+| PDF-Formulare in Docs ausfüllen (Felder in der Dokumentansicht, Ergebnis als neue Version, nie über dem Original) | gebaut | 2026-12-15, Kristian: „Ausfüllen als Idee notieren“, dann „dann pdf formular“; XFA-Formulare und Unterschreiben bleiben offen |
 | HTML- und Office-Dateien als PDF (Gotenberg, Profil `render`; Desktop-App „Nur dieser Rechner“ über die WebView) | gebaut | 2026-12-14; Original bleibt bitgleich, PDF maschinell erzeugt; ohne Renderer HTML weiter in die Quarantäne. HTML-Mails (Text) später |
 | Caddy und Nginx Proxy Manager als Profile | gebaut | |
 | VPN (WireGuard, Tailscale, Headscale) | Anleitung | richtet jeder selbst ein |

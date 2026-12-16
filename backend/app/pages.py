@@ -16,6 +16,11 @@ on 2026-12-13: „und alles Offene dann auch noch umsetzen.“). Paperless edits
   `DOCS:SEPARATOR`. A source (folder, scanner share, cloud folder) with "separator sheets" on splits a batch scan at
   these sheets: each run of pages between two sheets becomes its own document (copied pages, the sheets left out), the
   batch scan itself stays as the source document (filed, not read again). Off by default, also for existing sources.
+  An **ASN sheet** (`paper.asn_sheets`, owner 2026-12-15) is a separator sheet that carries an ASN in its code
+  (`DOCS:SEPARATOR:ASN00123`): the document after it gets that number, the sheet stays with the paper original.
+- **Blank pages:** a page without text whose picture is empty (reading.page_hash) right after a sheet is the back of
+  that sheet and never becomes a document; a source with "leave out blank pages" on leaves out every blank page of a
+  scan – in copied pages, the scan itself stays as the source document, unchanged.
 
 Splitting and merging create documents and so are `write` for people and agents alike; nothing here deletes anything.
 With the other kinds of files:
@@ -45,6 +50,7 @@ from .commands import REGISTRY, CommandError, Context, command
 
 ANGLES = (0, 90, 180, 270)
 SEPARATOR = "DOCS:SEPARATOR"
+ASN_SHEET = SEPARATOR + ":"  # + the label of an ASN ("DOCS:SEPARATOR:ASN00123"): a separator sheet that numbers the next document
 MAX_PAGES = 500  # pages read for separator sheets, and pages of one new document
 MAX_PARTS = 100  # new documents of one split
 MAX_MERGE = 100  # documents of one merge
@@ -276,23 +282,82 @@ def read_codes(data: bytes, content_type: str, max_pages: int = 1, scale: float 
     return {"count": count, "pages": pages}
 
 
+def sheet_mark(codes: list[str]) -> str | None:
+    """None: the page is no sheet of Docs; "": a separator sheet; else the ASN label an ASN sheet carries."""
+    for c in codes:
+        c = c.strip()
+        if c == SEPARATOR:
+            return ""
+        if c.startswith(ASN_SHEET) and 0 < len(c) - len(ASN_SHEET) <= 40:
+            return c[len(ASN_SHEET):]
+    return None
+
+
+class Batch(s.BaseModel):
+    parts: list[list[int]] = []
+    sheets: list[int] = []
+    asn: list[str | None] = []  # per part: the label of the ASN sheet before it
+    blank: list[int] = []  # blank pages left out
+
+
+def batch_parts(pages: list[list[str]], blanks: set[int] | frozenset[int] = frozenset(), drop_blank: bool = False,
+                count: int | None = None) -> Batch | None:
+    """The runs of pages (1-based) between Docs' sheets, the sheets, each run's ASN (from an ASN sheet before it) and the
+    blank pages left out: blank pages right after a sheet (its back, printed on one side only) always, every blank page
+    with `drop_blank`; a run of blank pages only is no document. `pages`: the QR codes of each page (empty lists when
+    only blank pages are looked for; `count` pages). None when there is nothing to split or leave out."""
+    n = max(len(pages), count or 0)
+    out = Batch()
+    run: list[int] = []
+    asn: str | None = None
+    pending: str | None = None
+    after_sheet = False
+
+    def close() -> None:
+        nonlocal run
+        if run:
+            out.parts.append(run)
+            out.asn.append(asn)
+        run = []
+    for i in range(1, n + 1):
+        mark = sheet_mark(pages[i - 1]) if i <= len(pages) else None
+        if mark is not None:
+            close()
+            out.sheets.append(i)
+            pending = mark or pending
+            after_sheet = True
+            continue
+        if i in blanks and (drop_blank or after_sheet):
+            out.blank.append(i)
+            continue
+        after_sheet = False
+        if not run:
+            asn, pending = pending, None
+        run.append(i)
+    close()
+    if out.sheets or drop_blank:  # a part of blank pages only (and nothing else) is no document
+        keep = [(p, a) for p, a in zip(out.parts, out.asn) if any(x not in blanks for x in p)]
+        out.blank += [x for p in out.parts if all(x in blanks for x in p) for x in p]
+        out.parts, out.asn = [p for p, _ in keep], [a for _, a in keep]
+    out.blank.sort()
+    if not out.sheets and not out.blank:
+        return None
+    return out
+
+
 def separator_parts(pages: list[list[str]]) -> tuple[list[list[int]], list[int]] | None:
     """The runs of pages (1-based) between separator sheets, and the sheets' pages; None when there is no sheet."""
-    sheets = [i + 1 for i, codes in enumerate(pages) if SEPARATOR in codes]
-    if not sheets:
-        return None
-    parts: list[list[int]] = []
-    run: list[int] = []
-    for i in range(1, len(pages) + 1):
-        if i in sheets:
-            if run:
-                parts.append(run)
-            run = []
-        else:
-            run.append(i)
-    if run:
-        parts.append(run)
-    return parts, sheets
+    b = batch_parts(pages)
+    return (b.parts, b.sheets) if b is not None and b.sheets else None
+
+
+def blank_pages(doc: m.Document) -> list[int]:
+    """The pages reading found blank (no text, also none recognised, and an empty picture), 1-based."""
+    prints = (doc.page_state or {}).get("prints") or {}
+    starts = [int(x) for x in prints.get("starts") or []]
+    img = prints.get("img") or {}
+    return sorted(int(k) for k, v in img.items() if v == "blank" and str(k).isdigit() and 0 < int(k) <= len(starts)
+                  and starts[int(k) - 1] == -1)
 
 
 # --- the separator sheet ---------------------------------------------------------------------------------------------
@@ -322,24 +387,50 @@ SHEET_TEXT: dict[str, tuple[str, str, str, str]] = {
 }
 
 
-def separator_pdf(lang: str) -> tuple[bytes, str]:
-    """The printable separator sheet (A4, two pages: front and back carry the same code) and the language it is in:
-    Chinese and Japanese need the Noto font (cjk.py); without it the sheet is in English."""
+ASN_SHEET_TEXT: dict[str, tuple[str, str, str, str]] = {
+    "de": ("ASN-BLATT", "Vor das Dokument legen und mit dem Papier aufbewahren.",
+           "Docs gibt dem folgenden Dokument diese Nummer; beim Teilen an Trennblättern fällt das Blatt im Scan weg.",
+           "Beide Seiten tragen den Code: beidseitig gedruckt reicht ein Blatt auch beim beidseitigen Scannen."),
+    "en": ("ASN SHEET", "Put this sheet in front of the document and keep it with the paper.",
+           "Docs gives the document after it this number; when the scan is split at separator sheets, the sheet is left out.",
+           "Both sides carry the code: printed double-sided, one sheet is enough for double-sided scanning too."),
+    "fr": ("FEUILLE ASN", "Placez cette feuille devant le document et conservez-la avec le papier.",
+           "Docs attribue ce numéro au document qui suit ; si la numérisation est divisée aux feuilles de séparation, la feuille est retirée.",
+           "Le code figure des deux côtés : imprimée en recto verso, une feuille suffit aussi en numérisation recto verso."),
+    "es": ("HOJA ASN", "Coloque esta hoja delante del documento y guárdela con el papel.",
+           "Docs asigna este número al documento siguiente; si el escaneo se divide en las hojas separadoras, la hoja se omite.",
+           "Ambas caras llevan el código: impresa a doble cara, una hoja basta también para escanear a doble cara."),
+    "it": ("FOGLIO ASN", "Mettere questo foglio davanti al documento e conservarlo con la carta.",
+           "Docs assegna questo numero al documento che segue; se la scansione viene divisa ai fogli separatori, il foglio viene tolto.",
+           "Il codice è su entrambi i lati: stampato fronte/retro, basta un foglio anche per la scansione fronte/retro."),
+    "zh": ("ASN 页", "将此页放在文件前面，并与纸质文件一起保存。", "Docs 会将此编号分配给其后的文件；在分隔页处拆分扫描时，此页会被去掉。",
+           "两面都印有此码：双面打印时，双面扫描也只需一页。"),
+    "ja": ("ASN シート", "このシートを書類の前に置き、紙の原本と一緒に保管してください。",
+           "Docs は後に続く書類にこの番号を付けます。区切りシートで分けるとき、このシートは除かれます。",
+           "両面にコードがあります。両面印刷すれば、両面スキャンでも1枚で足ります。"),
+}
+
+
+def _sheets_pdf(lang: str, texts: dict[str, tuple[str, str, str, str]], sheets: list[tuple[str, str, str]]) -> tuple[bytes, str]:
+    """Printable A4 sheets of Docs, two pages each (front and back carry the same code): per sheet its QR code, the big
+    line under it (the code itself, or the ASN) and a small one (the paper place); with the sheet's title and how to use
+    it. Chinese and Japanese need the Noto font (cjk.py); without it the sheets are in English."""
     from . import cjk
     from .paper import _esc, _pdf, _qr_ops
     from .reply import MM, PAGE_H, PAGE_W, text_width, wrap
-    lang = lang if lang in SHEET_TEXT else "en"
-    title, *lines = SHEET_TEXT[lang]
+    lang = lang if lang in texts else "en"
+    title, *lines = texts[lang]
     font = None
     if lang in ("zh", "ja"):
-        _, path = cjk.font_for(title + "".join(lines), lang, load=False)
+        every = title + "".join(lines) + "".join(b + c for _, b, c in sheets)
+        _, path = cjk.font_for(every, lang, load=False)
         if path is None:
-            lang, (title, *lines) = "en", SHEET_TEXT["en"]
+            lang, (title, *lines) = "en", texts["en"]
         else:
-            font = cjk.embed(path, title + "".join(lines) + " ")
+            font = cjk.embed(path, every + " ")
 
     def width(t: str, size: float, bold: bool = False) -> float:
-        return font.width(t, size) if font is not None else text_width(t, size, bold)
+        return font.width(t, size) if font is not None and not t.isascii() else text_width(t, size, bold)
 
     def put(ops: list[bytes], x: float, y: float, text: str, size: float, bold: bool = False) -> None:
         if font is not None and not text.isascii():
@@ -347,25 +438,48 @@ def separator_pdf(lang: str) -> tuple[bytes, str]:
         else:
             ops.append(f"BT /F{1 if bold else 2} {size:.1f} Tf {x:.2f} {y:.2f} Td ({_esc(text)}) Tj ET".encode("cp1252", "replace"))
 
-    ops: list[bytes] = [b"0 0 0 rg", f"0 {PAGE_H - 18 * MM:.2f} {PAGE_W:.2f} {18 * MM:.2f} re f".encode(),  # a band to find it in a pile
-                        f"0 0 {PAGE_W:.2f} {10 * MM:.2f} re f".encode()]
-    size = 34.0
-    while size > 18 and width(title, size, True) > PAGE_W - 40 * MM:
-        size -= 1
-    put(ops, (PAGE_W - width(title, size, True)) / 2, PAGE_H - 45 * MM, title, size, True)
-    q = 95 * MM
-    ops.append(" ".join(_qr_ops(SEPARATOR, (PAGE_W - q) / 2, PAGE_H - 60 * MM - q, q)).encode())
-    put(ops, (PAGE_W - text_width(SEPARATOR, 11)) / 2, PAGE_H - 67 * MM - q, SEPARATOR, 11)
-    y = PAGE_H - 85 * MM - q
-    for line in lines:
-        for part in wrap(line, 13, PAGE_W - 50 * MM, False, width):
-            put(ops, (PAGE_W - width(part, 13)) / 2, y, part, 13)
-            y -= 18
-        y -= 8
-    page = b"\n".join(ops)
+    def fit(text: str, size: float, bold: bool, room: float) -> float:
+        while size > 10 and width(text, size, bold) > room:
+            size -= 1
+        return size
+
+    pages: list[bytes] = []
+    for code, big, small in sheets:
+        ops: list[bytes] = [b"0 0 0 rg", f"0 {PAGE_H - 18 * MM:.2f} {PAGE_W:.2f} {18 * MM:.2f} re f".encode(),  # a band to find it in a pile
+                            f"0 0 {PAGE_W:.2f} {10 * MM:.2f} re f".encode()]
+        size = fit(title, 34.0, True, PAGE_W - 40 * MM)
+        put(ops, (PAGE_W - width(title, size, True)) / 2, PAGE_H - 45 * MM, title, size, True)
+        q = 95 * MM
+        ops.append(" ".join(_qr_ops(code, (PAGE_W - q) / 2, PAGE_H - 60 * MM - q, q)).encode())
+        bold = big != code
+        size = fit(big, 40.0 if bold else 11.0, bold, PAGE_W - 40 * MM)
+        y = PAGE_H - 67 * MM - q - (size - 11)
+        put(ops, (PAGE_W - width(big, size, bold)) / 2, y, big, size, bold)
+        if small:
+            y -= 22
+            put(ops, (PAGE_W - width(small, 14)) / 2, y, small, 14)
+        y = min(y - 18 * MM, PAGE_H - 85 * MM - q)
+        for line in lines:
+            for part in wrap(line, 13, PAGE_W - 50 * MM, False, width):
+                put(ops, (PAGE_W - width(part, 13)) / 2, y, part, 13)
+                y -= 18
+            y -= 8
+        page = b"\n".join(ops)
+        pages += [page, page]
     if font is not None:
-        return cjk.pdf([page, page], font), lang
-    return _pdf([page, page]), lang
+        return cjk.pdf(pages, font), lang
+    return _pdf(pages), lang
+
+
+def separator_pdf(lang: str) -> tuple[bytes, str]:
+    """The printable separator sheet (A4, two pages: front and back carry the same code) and the language it is in."""
+    return _sheets_pdf(lang, SHEET_TEXT, [(SEPARATOR, SEPARATOR, "")])
+
+
+def asn_sheets_pdf(lang: str, labels: list[tuple[str, str]]) -> tuple[bytes, str]:
+    """ASN sheets (owner 2026-12-15): per ASN an A4 sheet of two pages with the code DOCS:SEPARATOR:<label> (the label
+    without blanks, as on a label's QR code), the ASN big and the paper place under it. `labels`: (ASN, place)."""
+    return _sheets_pdf(lang, ASN_SHEET_TEXT, [(ASN_SHEET + a.replace(" ", ""), a, place) for a, place in labels])
 
 
 # --- making documents from pages ----------------------------------------------------------------------------------
@@ -484,13 +598,39 @@ def _paged_file(d: m.Document, copy: bool = False) -> m.StoredFile:
     return f
 
 
+def turned(d: m.Document) -> bool:
+    """Whether a person (or an accepted proposal) turned any page: then "as shown" differs from the original."""
+    return bool(rotation(d))
+
+
+def as_shown(d: m.Document) -> tuple[bytes, str]:
+    """The document as Docs shows it, as a PDF: its pages copied with their turn in /Rotate, nothing encoded again (a
+    machine-made copy; the original stays as it is). Returns (pdf, file name). CommandError: no pages, or pages that may
+    not be copied (a protected PDF whose owner does not allow it)."""
+    from . import sandbox
+    from .reading import page_count
+    f = _paged_file(d, copy=True)
+    data = storage.get(f.storage_key)
+    try:
+        n = page_count(as_pdf(data, f.content_type))
+        if not 0 < n <= MAX_PAGES * 4:
+            raise ValueError(f"{n} pages")
+        out = sandbox.assemble([(data, f.content_type)], [[(0, i, angle_of(d, i + 1)) for i in range(n)]])[0]
+    except NotCopyable as exc:
+        raise CommandError(f"The pages cannot be copied: {exc}", 422, code="not_copyable") from exc
+    except ValueError as exc:
+        raise CommandError(f"The document cannot be shown as a PDF: {exc}", 422, code="not_copyable") from exc
+    stem = (d.title or f.filename.rsplit(".", 1)[0] or "document").strip()[:120]
+    return out, f"{stem} (as shown).pdf"
+
+
 def _thumb(session, d: m.Document, data: bytes, f: m.StoredFile) -> None:
     """Make the preview picture again, turned like the first page (a derived file: replaced, never an original)."""
     from . import sandbox
     from .filing import _store_file
     thumb = sandbox.thumbnail(data, f.content_type, angle_of(d, 1))
-    from .filing import kept_copy
-    for old in [x for x in d.files if x.role == "derived" and not kept_copy(x)]:  # the preview only
+    from .filing import preview
+    for old in [x for x in d.files if preview(x)]:  # the preview only
         storage.remove(old.storage_key)
         d.files.remove(old)
         session.delete(old)
@@ -540,6 +680,8 @@ def rotate(ctx: Context, p: RotateIn) -> s.DocumentDetail:
         else:
             st["rotation"].pop(k, None)
     d.page_state = st if any(st.values()) else None
+    from . import working
+    working.stale(d)
     data = storage.get(f.storage_key)
     again = [k for k in changes if k in st["read"] and st["read"][k] != st["rotation"].get(k, 0)]
     notes: list[str] = []
@@ -565,7 +707,9 @@ class SplitIn(s.BaseModel):
                                                                         "5]]; pages left out are not copied (the original keeps them); "
                                                                         "at most 100 new documents per call")
     separators: bool = s.Field(False, description="Split at Docs' separator sheets (QR code DOCS:SEPARATOR) instead of `parts`; the "
-                                                  "sheets are left out")
+                                                  "sheets and their blank backs are left out; the part after an ASN sheet "
+                                                  "(DOCS:SEPARATOR:<ASN>) gets that number")
+    drop_blank: bool = s.Field(False, description="With separators: also leave out every other blank page reading found")
     titles: list[str] = s.Field([], max_length=MAX_PARTS, description="Titles of the new documents in the order of the parts; empty: from "
                                                                      "their text")
     file_source: bool = s.Field(True, description="Take the source document off the unsorted stack (it stays, linked as the source)")
@@ -575,6 +719,9 @@ class SplitOut(s.BaseModel):
     source_id: str
     documents: list[s.DocumentSummary]
     separator_pages: list[int] = s.Field([], description="Pages that were separator sheets (left out)")
+    blank_pages: list[int] = s.Field([], description="Blank pages left out")
+    notes: list[str] = s.Field([], description="An ASN of an ASN sheet that was not taken (in use, or not like the range's labels): "
+                                               "offered to check on that document")
 
 
 @command("document.split", "Split a document into new documents made of copied pages (not encoded again); the original stays "
@@ -585,16 +732,18 @@ def split(ctx: Context, p: SplitIn) -> SplitOut:
     f = _paged_file(d, copy=True)
     data = storage.get(f.storage_key)
     sheets: list[int] = []
+    blank: list[int] = []
+    asns: list[str | None] = []
     if p.separators:
         from . import sandbox
         try:
             codes = sandbox.codes(data, f.content_type, MAX_PAGES, scale=1.5)
         except ImportError as exc:
             raise CommandError("No QR code reader is installed.", 501, code="no_reader") from exc
-        found = separator_parts(codes["pages"])
-        if found is None:
+        found = batch_parts(codes["pages"], set(blank_pages(d)), p.drop_blank)
+        if found is None or not found.sheets:
             raise CommandError("No separator sheet was found in this document.", 400, code="no_separators")
-        parts, sheets = found
+        parts, sheets, blank, asns = found.parts, found.sheets, found.blank, found.asn
     else:
         parts = [list(x) for x in p.parts if x]
         if not parts:
@@ -608,10 +757,32 @@ def split(ctx: Context, p: SplitIn) -> SplitOut:
     if not parts:
         raise CommandError("There are no pages between the separator sheets.", 400, code="no_parts")
     made = split_into(ctx, d, parts, titles=p.titles, data=data, f=f)
+    held = (d.asn, d.asn_range_id) if d.asn is not None and any(asns) else None
+    if held:  # the batch took a sheet's number when it came in: that number belongs to the part after the sheet
+        d.asn, d.asn_range_id = None, None
+        ctx.session.flush()
+    notes = number_parts(ctx.session, made, asns)
+    if held and not any(x.asn == held[0] and x.asn_range_id == held[1] for x in made):
+        d.asn, d.asn_range_id = held  # no part took it: it stays where it was
     if p.file_source and d.status == "inbox":
         d.status = "filed"
-    audit(ctx.session, ctx.actor, "split", d.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets, "via": ctx.via})
-    return SplitOut(source_id=d.id, documents=[summary(x) for x in made], separator_pages=sheets)
+    audit(ctx.session, ctx.actor, "split", d.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets,
+                                                  "blank_pages": blank, "via": ctx.via})
+    return SplitOut(source_id=d.id, documents=[summary(x) for x in made], separator_pages=sheets, blank_pages=blank, notes=notes)
+
+
+def number_parts(session, made: list[m.Document], asns: list[str | None]) -> list[str]:
+    """The ASN of an ASN sheet to the document after it – as a label's QR code is taken: never over another number or
+    one in use (then a suggestion to check, and a note)."""
+    from .paper import take_asn_from_codes
+    notes = []
+    for doc, label in zip(made, asns):
+        if label:
+            note = take_asn_from_codes(session, doc, [label])
+            if note:
+                notes.append(note)
+    session.flush()
+    return notes
 
 
 class PageRef(s.BaseModel):
@@ -630,6 +801,10 @@ class MergeIn(s.BaseModel):
                                                "be carried over (`carry`) and where the sources differ (`conflicts`)")
     choose: dict[str, str] = s.Field({}, description="Per conflicting key: the id of the source whose value the new document takes, or "
                                                     "\"none\" for no value; every conflict needs a choice (else 409 conflicts)")
+    take_originals: bool = s.Field(False, description="Take the sources' original files into the new document, bit for bit, as its "
+                                                      "originals (role original); the sources are then gone from lists and the trash – "
+                                                      "one document remains. Undo makes them separate documents again. Agents: a "
+                                                      "proposal a person confirms")
     trash_sources: bool = s.Field(False, description="Move the sources to the trash after merging (undo brings them back). Agents: "
                                                      "a proposal a person confirms")
     undo: str | None = s.Field(None, description="Take a merge back: the merged document's id. The sources come back from the trash "
@@ -661,6 +836,7 @@ class MergeOut(s.DocumentDetail):
     carry: list[MergeCarry] = s.Field([], description="What the new document takes from the sources (all agree, or only one has it)")
     conflicts: list[MergeConflict] = s.Field([], description="Where the sources differ: choose one (`choose`)")
     trashed: list[str] = s.Field([], description="Sources moved to the trash (trash_sources)")
+    absorbed: list[str] = s.Field([], description="Sources whose original files the new document took (take_originals)")
     restored: list[str] = s.Field([], description="undo: the sources that come back from the trash (with dry_run: that would)")
 
 
@@ -841,18 +1017,31 @@ def _merge_apply(ctx: Context, docs: list[m.Document], new: m.Document, carry: l
 def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
     """Take a merge back; `dry`: only say what would happen (nothing changes, for agents too)."""
     from .documents import _doc, detail
-    from .filing import main_file
     new = _doc(ctx, new_id, deleted=None)
-    info = ((main_file(new).check_detail or {}).get("derived") or {})
+    mf = merge_file(new)  # taken now: the files moved back below must not be mistaken for it
+    info = ((mf.check_detail or {}).get("derived") or {}) if mf is not None else {}
     state = info.get("merge") if info.get("how") == "merge" else None
-    if not state or state.get("undone") or new.deleted_at is not None:
+    if mf is None or not state or state.get("undone") or new.deleted_at is not None:
         raise CommandError("This merge cannot be taken back (not a merged document, or taken back already).", 409, code="not_undoable")
     sources = [_doc(ctx, i, deleted=None) for i in state.get("sources") or []]
-    back = [d.id for d in sources if d.id in (state.get("trashed") or []) and d.deleted_at is not None]
+    absorbed = {a["document"]: a for a in state.get("absorbed") or []}
+    back = [d.id for d in sources if (d.id in (state.get("trashed") or []) or d.id in absorbed) and d.deleted_at is not None]
     if dry:
         return MergeOut(**detail(new).model_dump(), state="undo_preview", restored=back)
     now = datetime.now(timezone.utc)
     for d in sources:
+        if d.id in absorbed and d.absorbed_into == new.id:  # its original files go back to it
+            for fid, role in absorbed[d.id]["files"]:
+                f = ctx.session.get(m.StoredFile, fid)
+                if f is not None and f.document_id == new.id and f.role == "original":
+                    f.document_id, f.role = d.id, role
+                    if role != "original":  # an earlier document's original keeps its name
+                        f.check_detail = {k: v for k, v in (f.check_detail or {}).items() if k != "original_of"} or None
+            give_references_back(ctx.session, absorbed[d.id].get("refs") or {}, d, new)
+            d.absorbed_into, d.deleted_at = None, None
+            ctx.session.flush()
+            ctx.session.expire(d, ["files"])
+            audit(ctx.session, ctx.actor, "restore", d.id, {"reason": "merge_undo", "merged": new.id, "via": ctx.via})
         if d.id in (state.get("trashed") or []) and d.deleted_at is not None:
             d.deleted_at = None
             audit(ctx.session, ctx.actor, "restore", d.id, {"reason": "merge_undo", "merged": new.id, "via": ctx.via})
@@ -876,8 +1065,7 @@ def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
         if src is not None and src.asn is None:
             src.asn, src.asn_range_id = asn["asn"], asn["range"]
     new.deleted_at = now
-    f = main_file(new)
-    f.check_detail = {**(f.check_detail or {}), "derived": {**info, "merge": {**state, "undone": now.isoformat(timespec="seconds")}}}
+    mf.check_detail = {**(mf.check_detail or {}), "derived": {**info, "merge": {**state, "undone": now.isoformat(timespec="seconds")}}}
     audit(ctx.session, ctx.actor, "trash", new.id, {"reason": "merge_undo", "sources": [d.id for d in sources], "via": ctx.via})
     for d in sources:
         audit(ctx.session, ctx.actor, "merge_undone", d.id, {"merged": new.id, "via": ctx.via})
@@ -906,7 +1094,7 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     docs = [_doc(ctx, i) for i in ids]  # an app's document: 409 app_owned (its pages stay with the app)
     if len({x.space_id for x in docs}) > 1:
         raise CommandError("The documents are in different spaces; move them into one space first.", 400, code="spaces_differ")
-    if ctx.via == "mcp" and p.trash_sources and not p.dry_run:  # it moves the sources to the trash: a person confirms
+    if ctx.via == "mcp" and (p.trash_sources or p.take_originals) and not p.dry_run:  # the sources go away: a person confirms
         from . import proposals
         return proposals.make_proposal(ctx, REGISTRY["document.merge"], p.model_copy(update={"ids": ids}))
     files = [_paged_file(x, copy=True) for x in docs]
@@ -915,6 +1103,8 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
         if any(r.id not in index for r in p.pages):
             raise CommandError("A page belongs to a document that is not in `ids`.", 400, code="no_page")
         plan = [(index[r.id], r.page) for r in p.pages]
+        if len(docs) == 1 and [k for _, k in plan] == list(range(1, (_count(files[0]) or -1) + 1)):
+            raise CommandError("That would copy the whole document unchanged.", 400, code="nothing_to_split")
     else:
         if len(docs) < 2:
             raise CommandError("Merging needs at least two documents (or chosen pages).", 400, code="no_parts")
@@ -925,7 +1115,7 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
                 raise CommandError(f"The pages of „{docs[i].title}“ cannot be counted.", 422, code="not_copyable")
             plan += [(i, k) for k in range(1, n + 1)]
     used = [x for n, x in enumerate(docs) if any(i == n for i, _ in plan)]  # only sources whose pages go in
-    carry, conflicts = merge_plan(ctx.session, used, moving=p.trash_sources)
+    carry, conflicts = merge_plan(ctx.session, used, moving=p.trash_sources or p.take_originals)
     title = (p.title or "").strip()[:300] or " + ".join(x.title for x in docs)[:300]
     if p.dry_run:
         return MergeOut(id="", title=title, status="inbox", space_id=docs[0].space_id, created_at=datetime.now(timezone.utc), source="merge",
@@ -944,7 +1134,9 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     origin = [_origin(x, f, [k for i, k in plan if i == n]) for n, (x, f) in enumerate(zip(docs, files))]
     undo_info = _merge_apply(ctx, used, new, carry, conflicts, p.choose)
     filed, trashed = [], []
+    absorbed: list[dict] = []
     now = datetime.now(timezone.utc)
+    was_filed = all(x.status == "filed" for n, x in enumerate(docs) if origin[n]["pages"])
     for n, x in enumerate(docs):
         if not origin[n]["pages"]:
             continue
@@ -953,18 +1145,27 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
             x.status = "filed"
             filed.append(x.id)
         audit(ctx.session, ctx.actor, "merged_into", x.id, {"document": new.id, "pages": origin[n]["pages"], "via": ctx.via})
-        if p.trash_sources:
+        if p.take_originals:
+            absorbed.append({"document": x.id, "files": take_originals(x, new), "refs": take_references(ctx.session, x, new)})
+            x.deleted_at, x.absorbed_into = now, new.id
+            audit(ctx.session, ctx.actor, "absorbed", x.id, {"into": new.id, "files": [f for f, _ in absorbed[-1]["files"]], "via": ctx.via})
+        elif p.trash_sources:
             x.deleted_at = now
             trashed.append(x.id)
             audit(ctx.session, ctx.actor, "trash", x.id, {"reason": "merged", "into": new.id, "via": ctx.via})
+    if absorbed:  # one document remains in their place: filed ones stay filed, and it keeps the date they came in
+        if was_filed:
+            new.status = "filed"
+        new.created_at = min(x.created_at for x in docs if any(a["document"] == x.id for a in absorbed))
     _derived(ctx.session, new, "merge", [o for o in origin if o["pages"]])
     from .filing import main_file
     mf = main_file(new)  # what the undo needs, kept with the merged file
     mf.check_detail = {**(mf.check_detail or {}), "derived": {**(mf.check_detail or {}).get("derived", {}), "merge": {
-        "sources": [x.id for n, x in enumerate(docs) if origin[n]["pages"]], "filed": filed, "trashed": trashed, "asn": undo_info["asn"],
+        "sources": [x.id for n, x in enumerate(docs) if origin[n]["pages"]], "filed": filed, "trashed": trashed, "absorbed": absorbed, "asn": undo_info["asn"],
         "reminders": undo_info["reminders"], "links": undo_info["links"]}}}
     audit(ctx.session, ctx.actor, "merged_from", new.id, {"sources": [o["document_id"] for o in origin if o["pages"]],
-                                                          "carried": [c.key for c in carry], "choose": p.choose, "trashed": trashed, "via": ctx.via})
+                                                          "carried": [c.key for c in carry], "choose": p.choose, "trashed": trashed,
+                                                          "absorbed": [a["document"] for a in absorbed], "via": ctx.via})
     from . import duplicates, objects, search
     ctx.session.flush()
     ctx.session.refresh(new)
@@ -973,7 +1174,83 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     duplicates.refresh(ctx.session, new, text_changed=False, recheck_text=False)  # made from the sources' pages: not their duplicate
     ctx.session.flush()
     ctx.session.refresh(new)
-    return MergeOut(**detail(new).model_dump(), carry=carry, conflicts=conflicts, trashed=trashed)
+    return MergeOut(**detail(new).model_dump(), carry=carry, conflicts=conflicts, trashed=trashed, absorbed=[a["document"] for a in absorbed])
+
+
+def take_originals(src: m.Document, new: m.Document) -> list[list[str]]:
+    """The original files of `src` (every version, camera images) become originals of `new`, bit for bit: the same
+    stored files, only their document changes. Returns [file id, role it had] for the undo."""
+    out = []
+    chained = any(f.role == "original" for f in src.files)  # src took originals itself (arranged or merged before)
+    for f in list(src.files):
+        if f.role == "original":  # an earlier document's original moves on, still named after where it came from
+            out.append([f.id, f.role])
+            f.document_id = new.id
+            continue
+        if f.role not in ("main", "source"):
+            continue
+        if chained and f.role == "main" and (f.check_detail or {}).get("derived"):
+            continue  # src's own pages were made by Docs from those originals: they stay with src (Undo gives them back)
+        out.append([f.id, f.role])
+        f.check_detail = {**(f.check_detail or {}), "original_of": {"document_id": src.id, "title": src.title, "role": f.role,
+                                                                     "version": f.version}}
+        f.document_id, f.role = new.id, "original"
+    return out
+
+
+def take_references(session, src: m.Document, new: m.Document) -> dict:
+    """What points at `src` follows it into `new` (it goes out of sight): decided object costs, OpenTodo tasks, the mail
+    it came from, its sent reminders (open ones move with the merge's carry). Returns what moved, for the undo."""
+    from .objects import ObjectCost
+    from .reminders import Reminder
+    from .todos import TodoLink
+    out: dict[str, list] = {"costs": [], "todos": [], "reminders": [], "mail": []}
+    have = set(session.scalars(select(ObjectCost.object_id).where(ObjectCost.document_id == new.id)))
+    for c in session.scalars(select(ObjectCost).where(ObjectCost.document_id == src.id)):
+        if c.object_id not in have:  # one cost per object and document: a second source's one for the same object stays
+            c.document_id = new.id
+            have.add(c.object_id)
+            out["costs"].append(c.id)
+    for t in session.scalars(select(TodoLink).where(TodoLink.document_id == src.id)):
+        t.document_id = new.id
+        out["todos"].append(t.id)
+    for r in session.scalars(select(Reminder).where(Reminder.document_id == src.id)):
+        r.document_id = new.id
+        out["reminders"].append(r.id)
+    ref = session.get(m.MailRef, src.id)
+    if ref is not None and session.get(m.MailRef, new.id) is None:  # tags are still written back to the mail
+        data = {k: getattr(ref, k) for k in ("mailbox_id", "uid", "uid_validity", "message_id", "part")}
+        session.delete(ref)
+        session.flush()
+        session.add(m.MailRef(document_id=new.id, **data))
+        out["mail"].append(src.id)
+    session.flush()
+    return out
+
+
+def give_references_back(session, refs: dict, src: m.Document, new: m.Document) -> None:
+    from .objects import ObjectCost
+    from .reminders import Reminder
+    from .todos import TodoLink
+    for model, key in ((ObjectCost, "costs"), (TodoLink, "todos"), (Reminder, "reminders")):
+        for rid in refs.get(key) or []:
+            x = session.get(model, rid)
+            if x is not None and x.document_id == new.id:
+                x.document_id = src.id
+    if refs.get("mail"):
+        ref = session.get(m.MailRef, new.id)
+        if ref is not None and session.get(m.MailRef, src.id) is None:
+            data = {k: getattr(ref, k) for k in ("mailbox_id", "uid", "uid_validity", "message_id", "part")}
+            session.delete(ref)
+            session.flush()
+            session.add(m.MailRef(document_id=src.id, **data))
+    session.flush()
+
+
+def merge_file(doc: m.Document) -> m.StoredFile | None:
+    """The file that holds a merge's record (its first version: a filled form or a new version comes after it)."""
+    mains = sorted((f for f in doc.files if f.role == "main"), key=lambda f: f.version)
+    return next((f for f in mains if ((f.check_detail or {}).get("derived") or {}).get("how") == "merge"), None)
 
 
 class SheetIn(s.BaseModel):
@@ -1000,26 +1277,50 @@ def separator_sheet(ctx: Context, p: SheetIn) -> SheetOut:
 
 # --- batch scans from a source -------------------------------------------------------------------------------------
 
-def add_separated(ctx: Context, data: bytes, filename: str, actor: str, source: str, space_id: str | None):
-    """A batch scan of a source with separator sheets on: when it holds a sheet, the scan is stored as the source
-    document (filed, not read) and each run of pages between sheets becomes its own document. Returns (documents or
-    None when there is no sheet, the check of the file to hand on to filing.add_document)."""
+def scan_blanks(data: bytes, ctype: str) -> tuple[set[int], int]:
+    """The blank pages of a scan (no text layer, an empty picture) and its page count; nothing when it cannot be read."""
+    from . import sandbox
+    try:
+        got = sandbox.page_prints(data, ctype)
+    except ValueError:
+        return set(), 0
+    texts = got.get("texts") or []
+    blank = {int(k) for k, v in (got.get("img") or {}).items() if v == "blank" and str(k).isdigit()
+             and 0 < int(k) <= len(texts) and not (texts[int(k) - 1] or "").strip()}
+    return blank, len(texts)
+
+
+def add_separated(ctx: Context, data: bytes, filename: str, actor: str, source: str, space_id: str | None,
+                  separators: bool = True, drop_blank: bool = False):
+    """A batch scan of a source with separator sheets (or "leave out blank pages") on: when it holds a sheet (or a blank
+    page to leave out), the scan is stored as the source document (filed, not read) and each run of pages between sheets
+    becomes its own document of copied pages – the sheets, their blank backs and (drop_blank) every blank page left out,
+    the part after an ASN sheet numbered. Returns (documents or None when there is nothing to split or leave out, the
+    check of the file to hand on to filing.add_document)."""
     from . import sandbox
     from .filing import add_document, check_file
     res, ctype = check_file(ctx.session, data, filename, "", actor, source, space_id)
     if ctype != "application/pdf":
         return None, (res, ctype)
-    try:
-        found = separator_parts(sandbox.codes(data, ctype, MAX_PAGES, scale=1.5)["pages"])
-    except (ValueError, ImportError):
-        found = None
-    if found is None or not found[0]:
+    codes: list[list[str]] = []
+    if separators:
+        try:
+            codes = sandbox.codes(data, ctype, MAX_PAGES, scale=1.5)["pages"]
+        except (ValueError, ImportError):
+            codes = []
+        if not drop_blank and not any(sheet_mark(c) is not None for c in codes):
+            return None, (res, ctype)  # no sheet: no need to look for blank pages
+    blanks, count = scan_blanks(data, ctype)
+    found = batch_parts(codes, blanks, drop_blank, count=min(count, MAX_PAGES))
+    if found is None or not found.parts:
         return None, (res, ctype)
-    parts, sheets = found
     batch = add_document(ctx.session, data, filename, ctype, actor, source=source, space_id=space_id, text="", text_source="none",
                          quiet=True, precheck=(res, ctype))
     batch.status = "filed"
-    made = split_into(ctx, batch, parts, how="separator", source=source, data=data)  # from the shared inbox: each part to its recipient
-    audit(ctx.session, actor, "split", batch.id, {"documents": [x.id for x in made], "parts": parts, "separator_pages": sheets, "how": "separator"})
+    how = "separator" if found.sheets else "blank"
+    made = split_into(ctx, batch, found.parts, how=how, source=source, data=data)  # from the shared inbox: each part to its recipient
+    number_parts(ctx.session, made, found.asn)
+    audit(ctx.session, actor, "split", batch.id, {"documents": [x.id for x in made], "parts": found.parts, "separator_pages": found.sheets,
+                                                  "blank_pages": found.blank, "how": how})
     return made, (res, ctype)
 

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, Up
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from . import auditlog, documents, erp, filecheck, filing, storage, views
+from . import auditlog, documents, erp, filecheck, filing, reading, storage, views
 from . import models as m
 from . import schemas as s
 from .api import _ctx, capture_sources, content_disposition, query_model, read_upload, store_files
@@ -134,6 +134,54 @@ def document_original(id: str, request: Request, session: Session = Depends(get_
     return file_content(filing.main_file(d).id, request, download=True, session=session)
 
 
+@router.get("/documents/{id}/as-shown.pdf", operation_id="document.as_shown_pdf", tags=["document"],
+            summary="The document as Docs shows it, as a PDF download: its pages turned as shown (/Rotate, nothing encoded "
+                    "again); a machine-made copy, the original stays as it is", responses={200: {"content": {"application/pdf": {}}}})
+def document_as_shown(id: str, request: Request, session: Session = Depends(get_session)):
+    from . import pages
+    ctx = _ctx(session, request)
+    d = session.get(m.Document, id)
+    if d is None or not erp.can_read(ctx, d):
+        raise CommandError("Document not found.", 404, code="not_found")
+    data, name = pages.as_shown(d)
+    auditlog.audit(session, ctx.actor, "download", d.id, {"as_shown": True})
+    session.commit()
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("attachment", name)})
+
+
+@router.get("/documents/{id}/working.pdf", operation_id="document.working_pdf", tags=["document"],
+            summary="The working version as a PDF (document.working): pages turned as shown, a text layer on scanned pages, active "
+                    "content left out; a machine-made copy, the original stays unchanged. Not made yet: the pages as shown "
+                    "(header X-Docs-Working: pending). `download`: as an attachment", responses={200: {"content": {"application/pdf": {}}}})
+def document_working(id: str, request: Request, download: bool = False, session: Session = Depends(get_session)):
+    from . import pages, working
+    ctx = _ctx(session, request)
+    d = session.get(m.Document, id)
+    if d is None or not erp.can_read(ctx, d):
+        raise CommandError("Document not found.", 404, code="not_found")
+    st = working.status(d)
+    if st.state == "none":
+        raise CommandError("This document has no working version (its file has no pages): use the original.", 404, code="no_working")
+    if not download and not st.viewable:
+        # Shown in the browser's PDF viewer only where active content was looked for and left out: not while it is being
+        # made, not an e-invoice or a signed PDF kept as it is (they are downloaded instead).
+        raise CommandError("This working version cannot be shown in the browser's PDF viewer: download it.", 409, code="not_viewable")
+    f = working.file_for(d)
+    stem = (d.title or "document").strip()[:120] or "document"
+    if f is not None:
+        data = storage.get(f.storage_key)
+    else:
+        data = pages.as_shown(d)[0]
+    auditlog.audit(session, ctx.actor, "download" if download else "view", d.id,
+                   {"working": True, **({"file": f.id} if f is not None else {"pending": True})})
+    session.commit()
+    # Shown in the app's own frame (the browser's PDF viewer), never in another site's.
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": content_disposition("attachment" if download else "inline", f"{stem}.pdf"),
+        "X-Docs-Working": st.state, "X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors 'self'",
+        "Cache-Control": "private, no-cache"})
+
+
 @router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"],
             summary="Preview image (derived, turned like the first page; `r` only keeps the browser's cache apart per rotation)",
             responses={200: {"content": {"image/webp": {}}}})
@@ -157,7 +205,7 @@ def page_preview(id: str, n: int, request: Request, w: int = 1200, r: int = 0, s
     f = filing.view_file(d)  # a password-protected PDF: its unlocked copy, if a person made one
     from . import pages, sandbox
     try:
-        webp = sandbox.page(storage.get(f.storage_key), f.content_type, n, max(200, min(w, 2400)), pages.angle_of(d, n))
+        webp = sandbox.page(storage.get(f.storage_key), f.content_type, n, max(200, min(w, reading.PAGE_MAX_WIDTH)), pages.angle_of(d, n))
     except ValueError as exc:
         raise CommandError("The page cannot be shown.", 404 if "page" in str(exc) or "type" in str(exc) else 422, code="no_page")
     except Exception:
@@ -219,6 +267,29 @@ def paper_labels(request: Request, start: int | None = Query(None, ge=1, le=999_
     name = f"{stem}-{first:0{int(r.digits)}d}-{first + count - 1:0{int(r.digits)}d}.pdf".replace("--", "-")
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("inline", name)})
 
+
+
+@router.get("/paper/asn-sheets.pdf", operation_id="paper.asn_sheets", tags=["paper"],
+            summary="ASN sheets as a PDF (A4, two pages each, the code on both sides): a separator sheet per number that gives the "
+                    "document after it that ASN; from the range's next number on (start), count sheets; range_id as for labels",
+            responses={200: {"content": {"application/pdf": {}}}})
+def paper_asn_sheets(request: Request, start: int | None = Query(None, ge=1, le=999_999_999), count: int = Query(10, ge=1, le=200),
+                     range_id: str | None = None, lang: str | None = None, session: Session = Depends(get_session)):
+    from . import pages, paper
+    ctx = _ctx(session, request)
+    cfg = paper.settings_of(session)
+    r = session.get(m.AsnRange, range_id) if range_id else paper.default_range(session)
+    if r is None:
+        raise CommandError("Number range not found.", 404, code="not_found")
+    first = start or paper.next_in(session, r)
+    place = cfg.get("mode", "single") == "single" and not r.box
+    labels = [(paper.fmt(r, n), (paper.location_for(cfg, n, r) or "") if place else "") for n in range(first, first + count)]
+    data, _ = pages.asn_sheets_pdf(pages.sheet_lang(ctx, lang), labels)
+    paper.printed(session, r, first + count - 1)  # these numbers are on paper now: never handed out again
+    session.commit()
+    stem = f"{r.prefix}{r.separator or ''}".strip().replace(" ", "-").replace("/", "-").lower() or "asn"
+    name = f"{stem}-sheets-{first:0{int(r.digits)}d}-{first + count - 1:0{int(r.digits)}d}.pdf".replace("--", "-")
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("inline", name)})
 
 
 @router.get("/paper/separator.pdf", operation_id="paper.separator_pdf", tags=["paper"],

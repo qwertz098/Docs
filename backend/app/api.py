@@ -51,6 +51,9 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("GET", "/api/v1/views/{id}/export", "ZIP download (stream)"),
     ("GET", "/api/v1/export", "ZIP download (stream)"),
     ("GET", "/api/v1/paper/labels.pdf", "PDF download (stream)"),
+    ("GET", "/api/v1/documents/{id}/as-shown.pdf", "PDF download (stream): the pages turned as shown, a machine-made copy"),
+    ("GET", "/api/v1/documents/{id}/working.pdf", "PDF (stream): the working version – pages turned as shown, text layer, active content left out; ?download=1 as an attachment"),
+    ("GET", "/api/v1/paper/asn-sheets.pdf", "PDF download (stream); it records the numbers printed, like labels.pdf"),
     ("GET", "/api/v1/paper/separator.pdf", "PDF download (stream); the command paper.separator_sheet answers it as base64"),
     ("GET", "/api/v1/agent/skill.zip", "ZIP download (stream) of the agent skill; the command agent.skill answers it as base64"),
     ("GET", "/api/v1/intake/{code}", "intake port (internal socket): the intake container asks for the person of an intake link; "

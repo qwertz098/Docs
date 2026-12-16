@@ -6,6 +6,7 @@ import { ErrorBox } from '../components/Load'
 import { api, type Info } from '../api'
 import { http } from '../lib/http'
 import { usePoll } from '../lib/hooks'
+import { useUnsaved } from '../lib/unsaved'
 import { toast, toastError } from '../lib/toast'
 import { fmtBytes, fmtDate, jobText, t, type Key } from '../i18n'
 
@@ -49,6 +50,56 @@ function Status({ ok, error, last, next }: { ok?: string | null; error?: string 
       {last && <span className={error ? 'warn' : 'ok-text'}>{error ? `✗ ${fmtDate(last, true)}: ${error}` : `✓ ${t('lastOk')}: ${fmtDate(ok ?? last, true)}`}</span>}
       {error && ok && <span className="muted">{t('lastOk')}: {fmtDate(ok, true)}</span>}
       {next && <span className="muted">{t('nextRun')}: {fmtDate(next, true)}</span>}
+    </div>
+  )
+}
+
+type ExportFolder = { enabled: boolean; pattern: string; copies: string; folder: string; places: string[]; example: string
+  last_run?: string | null; last_ok?: string | null; last_error?: string | null; counts?: Record<string, number> | null; pending: number
+  /** Tesseract is installed: searchable copies can be made */
+  text_layer?: boolean }
+
+/** The live export folder: originals by a file name pattern, copies as shown or searchable, index.html to search offline. */
+function ExportFolderCard() {
+  const [x, setX] = useState<ExportFolder | null>(null)
+  const [saved, setSaved] = useState<ExportFolder | null>(null)
+  const [busy, setBusy] = useState('')
+  const load = (v: ExportFolder) => { setX(v); setSaved(v) }
+  useEffect(() => { call<ExportFolder>('GET', '/export-folder').then(load).catch(fail) }, [])
+  const unsaved = !!x && !!saved && (x.enabled !== saved.enabled || x.pattern !== saved.pattern || x.copies !== saved.copies)
+  useUnsaved(unsaved)
+  if (!x) return null
+  const go = async (name: string, fn: () => Promise<ExportFolder>, done: string) => {
+    setBusy(name)
+    try { load(await fn()); toast(done) } catch (e) { fail(e) } finally { setBusy('') }
+  }
+  const save = () => go('save', () => call<ExportFolder>('PUT', '/export-folder', { enabled: x.enabled, pattern: x.pattern, copies: x.copies }), t('saved'))
+  const c = x.counts
+  return (
+    <div className="card col" style={{ gap: 12 }} data-testid="export-folder">
+      <div className="row"><b className="grow">{t('exfTitle')}</b>
+        <label className="check"><input type="checkbox" checked={x.enabled} onChange={e => setX({ ...x, enabled: e.target.checked })} />{t('on')}</label></div>
+      <div className="small muted">{t('exfHint')}</div>
+      <div className="small">{t('exfFolder')}: <span className="mono">{x.folder}</span></div>
+      <label className="f">{t('exfPattern')}
+        <input className="field mono" value={x.pattern} onChange={e => setX({ ...x, pattern: e.target.value })} spellCheck={false} />
+        <span className="small muted">{t('exfPlaces', x.places.map(p => `{${p}}`).join(' '))}</span>
+        {x.example && <span className="small muted">{t('exfExample')}: <span className="mono">{x.example}</span></span>}
+      </label>
+      <fieldset className="col" style={{ gap: 4 }}>
+        <legend className="small">{t('exfCopies')}</legend>
+        {(['none', 'turned', 'all'] as const).map(k => (
+          <label key={k} className="row small radio-row"><input type="radio" name="exf-copies" checked={x.copies === k} disabled={k === 'all' && x.text_layer === false && x.copies !== 'all'} onChange={() => setX({ ...x, copies: k })} /> {t(k === 'none' ? 'exfCopiesNone' : k === 'turned' ? 'exfCopiesTurned' : 'exfCopiesAll')}{k === 'all' && x.text_layer === false ? ` – ${t('exfNoOcr')}` : ''}</label>
+        ))}
+      </fieldset>
+      <div className="row wrap">
+        <button className="btn primary" disabled={!!busy} onClick={save}>{t('save')}</button>
+        <button className="btn" disabled={!!busy || unsaved} title={unsaved ? t('exfUnsaved') : undefined} onClick={() => go('run', () => call<ExportFolder>('POST', '/export-folder/run'), t('exfDone'))}>{busy === 'run' ? '…' : t('exfRun')}</button>
+        <div className="grow" />
+        <Status ok={x.last_ok} error={x.last_error} last={x.last_run} />
+      </div>
+      {unsaved && <div className="small warn-text">{t('exfUnsaved')}</div>}
+      {c && <div className="small muted">{t('exfCounts', c.written ?? 0, c.removed ?? 0, c.kept ?? 0)}{x.pending > 0 ? ` · ${t('exfPending', x.pending)}` : ''}</div>}
     </div>
   )
 }
@@ -152,6 +203,8 @@ export function BackupSettings() {
         {integ.last_run && <div className="small muted">{t('integrityResult', integ.files, fmtBytes(integ.bytes), integ.seconds)}</div>}
         {integ.problems.length > 0 && <ul className="small warn-text problems">{integ.problems.slice(0, 20).map(p => <li key={p}>{p}</li>)}</ul>}
       </div>
+
+      <ExportFolderCard />
 
       {job && job.state === 'running' && <div className="card small">{t('restoring', job.total, job.new, job.skipped)}</div>}
       {job && job.state !== 'running' && (job.message || job.errors.length > 0) && (

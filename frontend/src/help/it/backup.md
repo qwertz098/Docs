@@ -35,6 +35,12 @@ Prima di ogni backup Docs rilegge ogni originale e lo confronta con il checksum 
 - Se la verifica trova qualcosa, il backup viene eseguito comunque (tutto ciò che è integro viene salvato, i file danneggiati sono elencati in `docs.json`), ma **i backup più vecchi non vengono rimossi** finché tutto non torna a posto.
 - I problemi trovati e i backup non riusciti arrivano agli amministratori tramite i loro [canali dei promemoria](/settings/reminders).
 
+## Cartella di esportazione
+
+![La cartella di esportazione in Amministrazione › Backup](/help/export-folder.png)
+
+Oltre ai backup, Docs può tenere aggiornata da sé una **cartella di esportazione** (Amministrazione › Backup › Cartella di esportazione): gli originali bit per bit (di ogni documento la versione più recente: un modulo compilato così come compilato), nominati secondo uno schema come `{space}/{year}/{date}_{title}`, un `index.html` per cercarli offline in qualsiasi browser, `index.csv` e `docs.json`. A scelta, copie in `archive/`: i documenti con pagine ruotate come mostrati, oppure un **PDF ricercabile** di ogni documento – ruotato come mostrato, con un livello di testo invisibile sulle pagine scansionate (le immagini delle pagine restano come sono). Si aggiorna ogni pochi minuti, se qualcosa è cambiato, e scrive solo ciò che è cambiato; i documenti spostati nel cestino o uniti a un altro ne escono, i file che vi metti tu restano (tranne `index.html`, `index.csv` e `docs.json`, che scrive Docs). Contiene i documenti di tutti gli spazi: condividila solo con persone che possono vedere tutto. Non è un backup: niente cestino, niente versioni precedenti, niente ripristino. La cartella la stabilisce chi gestisce Docs (`DOCS_EXPORT_DIR`, in Compose `./export`).
+
 ## Ripristino
 
 - **Nell'app:** "Ripristina" accanto a un set riporta ogni documento che qui manca – con gli stessi id, tag, testo e stato del cestino. Nulla viene sovrascritto o rimosso. Ciò che un’installazione appena avviata ha già (tag, tipi di documento e tipi di oggetto integrati, il primo amministratore) viene abbinato per nome invece di essere duplicato; le righe che non si possono ripristinare vengono elencate dopo il ripristino.

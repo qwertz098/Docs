@@ -7,6 +7,16 @@ In [Impostazioni › Promemoria](/settings/reminders) scegli dove ti raggiungono
 - Anche un backup pianificato non riuscito raggiunge così gli amministratori.
 - L'indirizzo del calendario è la chiave di queste date: tienilo per te. Vale un anno (la pagina mostra fino a quando); **Nuovo indirizzo del calendario** ne crea uno nuovo in qualsiasi momento e il vecchio smette subito di funzionare.
 
+## Telegram: il tuo ID chat
+
+Telegram è disponibile quando l’amministrazione ha creato un bot (in Telegram con [@BotFather](https://t.me/BotFather)) e impostato il suo token come `DOCS_TELEGRAM_TOKEN`. L’**ID chat** dice al bot a chi scrivere:
+
+1. Apri il bot in Telegram (il nome te lo dice l’amministrazione) e mandagli **/start**. Un bot può scrivere solo a chi gli ha scritto per primo.
+2. Trova il tuo ID chat, un numero come `123456789`. L’amministrazione lo vede dopo il tuo /start in `https://api.telegram.org/bot<token>/getUpdates` (`"chat":{"id":…}`). In alternativa un bot come @userinfobot te lo risponde – è un altro servizio, che quindi conosce il tuo account Telegram.
+3. Inserisci il numero in [Impostazioni › Promemoria](/settings/reminders) › Telegram e premi **Prova**.
+
+Per un gruppo: aggiungi il bot al gruppo, scrivi qualcosa e usa l’ID del gruppo (inizia con un meno, ad es. `-100123456789`).
+
 ## Promemoria su un documento
 
 Su ogni documento, **Ricorda** imposta un promemoria per un giorno: con un breve messaggio e il campo **A**. Docs lo invia quel giorno a partire dalle 8. Una risposta a una lettera può portare il proprio promemoria per la scadenza.

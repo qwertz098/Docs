@@ -14,6 +14,8 @@ export const mainFile = (d: DocDetail) => viewFile(d)
 export const hasPages = (d: DocDetail) => { const f = mainFile(d); return !!f && PAGED.includes(f.content_type) }
 export const pageCount = (d: DocDetail) => { const f = mainFile(d); return f?.content_type === 'application/pdf' ? Math.max(1, f.pages ?? 1) : 1 }
 export const turnOf = (d: { rotation?: Record<string, number> }, page: number) => d.rotation?.[String(page)] ?? 0
+/** A page is turned for display: then "as shown" differs from the original (download, export). */
+export const turnedPages = (d: DocDetail) => hasPages(d) && Object.values(d.rotation ?? {}).some(v => v % 360 !== 0)
 
 /** "1–3, 5" */
 export function pagesLabel(pages: number[]): string {

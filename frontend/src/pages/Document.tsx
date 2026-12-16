@@ -2,9 +2,9 @@
 // pages for display and splits the document into new ones (the original stays); hints for a proposed rotation and for
 // a possible duplicate stand at the top. An e-invoice shows its data (an XRechnung as a table in place of the pages, a
 // ZUGFeRD/Factur-X PDF in a card with its warnings) and offers to take over the values not set yet.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { api, fileUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
+import { api, asShownUrl, fileUrl, workingUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
 import { EInvoiceCard, EInvoiceTable } from '../components/EInvoice'
 import { ReceiptCard } from '../components/Receipt'
@@ -13,14 +13,18 @@ import { CustomFields } from '../components/CustomFields'
 import { DocLinks, DocReminders } from '../components/DocReminders'
 import { DocTodos } from '../components/Todos'
 import { MailGroup } from '../components/MailGroup'
-import { promptDialog } from '../components/Dialog'
+import { confirmDialog, Dialog, promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { MailView } from '../components/MailView'
 import { TextHits } from '../components/Marked'
 import { PdfPasswordNote, PdfUnlock } from '../components/PdfUnlock'
 import { DupHint, IncompleteHint, PagesDialog, RotateHint } from '../components/Pages'
-import { hasPages } from '../lib/pages'
+import { FormDialog } from '../components/Form'
+import { BrowseBar } from '../components/Browse'
+import { Icon, ICON } from '../components/Icon'
+import { hasPages, turnedPages } from '../lib/pages'
+import { useBrowserViewer, workingDiffers } from '../lib/working'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
 import { Versions } from '../components/Versions'
@@ -30,7 +34,7 @@ import { readOnlyIn } from '../lib/space'
 import { changed } from '../lib/events'
 import { einvoiceOf, einvoicePending, fmtDate, isBankFile, isLocked, isMail, receiptOf, renderedFile, renderedLabel, typeName } from '../lib/docs'
 import { editAmount, parseAmount } from '../lib/format'
-import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
+import { useBusy, useLoad, useMedia, usePageTitle } from '../lib/hooks'
 import { useMe } from '../lib/session'
 import { afterUndo, toast, toastError } from '../lib/toast'
 import { fmtBytes, t } from '../i18n'
@@ -64,7 +68,12 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [history, setHistory] = useState<{ id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]>([])
   const [busy, run] = useBusy()
   const [pagesOpen, setPagesOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(false)
   const [mail, setMail] = useState(false)
+  const swipeArea = useRef<HTMLElement>(null)
+  const phone = useMedia('(max-width: 760px)')
+  const browserViewer = useBrowserViewer(d)  // the working version in the browser's PDF viewer (desktop, chosen in the settings)
+  const [acts, setActs] = useState(false)
   const me = useMe()
   const appOwned = !!d.owner_app && d.owner_app !== 'docs'  // ERP link: another app owns it; read only here, changed in the app
   const readOnly = appOwned || readOnlyIn(me?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
@@ -76,6 +85,16 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const amountBad = Number.isNaN(parseAmount(form.amount ?? ''))
   useUnsaved(differs(form, formOf(d)))
   const set = (x: DocDetail, refill = false) => { setD(x); if (refill) setForm(formOf(x)) }
+  // While the working version is made in the background, ask now and then: the viewer and the downloads take it when ready.
+  const workingPending = d.working?.state === 'pending'
+  useEffect(() => {
+    if (!workingPending) return
+    const timer = window.setInterval(() => {
+      if (document.hidden) return
+      api.working(d.id).then(w => { if (w.state !== 'pending') setD(x => x.id === d.id ? { ...x, working: w } : x) }, () => {})
+    }, 15000)
+    return () => window.clearInterval(timer)
+  }, [d.id, workingPending])
   const save = async () => {
     // Retention is only extended by saving; an earlier destroy date or none is a correction with a reason (kept in the
     // history), asked first – cancelling it saves nothing.
@@ -115,6 +134,18 @@ function DocumentView({ initial }: { initial: DocDetail }) {
     toast(t('trashToast', d.title), () => { api.restore(d.id).then(() => changed('docs', 'counts')).catch(toastError) })
     leave()
   })
+  // Merged or arranged with the originals taken: it can be separated into those documents again, at any time (not only
+  // while the toast's Undo shows; Fable review 2026-12-15)
+  const separable = !d.deleted_at && !readOnly && d.files.some(f => f.role === 'original' && f.original_of)
+    && d.files.some(f => f.role === 'main' && f.derived?.how === 'merge')
+  const separate = async () => {
+    if (!(await confirmDialog(t('sepAgainQ'), { text: t('sepAgainHint'), ok: t('sepAgain') }))) return
+    run(async () => {
+      const out = await api.merge({ undo: d.id }); changed('docs', 'counts')
+      toast(t('pbUndone'))
+      if (out.restored?.length) nav(`/documents/${out.restored[0]}`); else leave()
+    })
+  }
   // the ASN of a label's QR code or of the page text that was not taken (another document has it, this one has another, or it
   // does not look like a label of the range): to check
   const qrAsn = d.suggestions?.asn as (Suggestion & { label?: string }) | undefined
@@ -140,27 +171,49 @@ function DocumentView({ initial }: { initial: DocDetail }) {
         onClick={() => run(async () => { set(await api.apply(d.id, recPending), true); changed('docs') }, t('saved'))}>{t('eiTake')}</button>
     </div>
   )
-  return (
-    <section>
-      <div className="page-head">
-        <h1>{d.title}</h1>
-        {appOwned && <span className="chip" title={t('docAppOwnedHint')}>{t('docAppOwned', d.owner_app!.toUpperCase(), d.external_ref ? `${d.external_ref.kind} ${d.external_ref.id}` : '–')}</span>}
-        <div className="row">
-          {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}>✉ {t('smButton')}</button>}
+  // The actions; on a phone behind a floating, see-through button, so the page shows the document (owner 2026-12-16:
+  // „ganz schön viele knöppe: lieber hinter ein menü? schwebender halbtransparenter button, dass viel dokument sichtbar ist“)
+  const actions = (
+    <>
+          {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}><Icon d={ICON.mail} size={18} />{t('smButton')}</button>}
           <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
           {!readOnly && <>
-          {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}>{t('fileIt')}</button> : <span className="chip">{t('filed')}</span>}
+          {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}><Icon d={ICON.file} size={18} />{t('fileIt')}</button> : null}
           <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
-          {main && <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>}
-          {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}>↩ {t('rpReply')}</Link>}
-          <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}>{t('reread')}</button>
-          {hasPages(d) && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button>}
-          {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}>{t('grpWrongRecipient')}</button>}
+          {/* the working version is what is downloaded; the original beside it, bit for bit (owner 2026-12-16) */}
+          {main && (workingDiffers(d) ? <>
+            <a className="btn" href={workingUrl(d.id, true)} title={t('dlWorkingHint')} data-testid="download-working"><Icon d={ICON.download} size={18} />{t('download')}</a>
+            <a className="btn ghost" href={fileUrl(main.id, true)} title={t('dlOriginalHint')}>{t('dlOriginal')}</a>
+          </> : !d.working && turnedPages(d) && !isLocked(d) ? <>
+            <a className="btn" href={asShownUrl(d.id)} title={t('dlAsShownHint')} data-testid="download-as-shown"><Icon d={ICON.download} size={18} />{t('dlAsShown')}</a>
+            <a className="btn ghost" href={fileUrl(main.id, true)} title={t('dlOriginalHint')}>{t('dlOriginal')}</a>
+          </> : <a className="btn" href={fileUrl(main.id, true)}><Icon d={ICON.download} size={18} />{t('download')}</a>)}
+          {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}><Icon d={ICON.reply} size={18} />{t('rpReply')}</Link>}
+          <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}><Icon d={ICON.reread} size={18} />{t('reread')}</button>
+          {hasPages(d) && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}><Icon d={ICON.pages} size={18} />{t('pgPages')}</button>}
+          {(d.form_fields ?? 0) > 0 && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setFormOpen(true)} title={t('ffHint')} data-testid="fill-form"><Icon d={ICON.form} size={18} />{t('ffOpen')}</button>}
+          {separable && <button className="btn" disabled={busy} onClick={separate} title={t('sepAgainHint')} data-testid="separate-again"><Icon d={ICON.split} size={18} />{t('sepAgain')}</button>}
+          {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}><Icon d={ICON.shared} size={18} />{t('grpWrongRecipient')}</button>}
           {d.deleted_at
-            ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}>{t('restore')}</button>
-            : <button className="btn danger" disabled={busy} onClick={toTrash}>{t('toTrash')}</button>}
+            ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}><Icon d={ICON.restore} size={18} />{t('restore')}</button>
+            : <button className="btn danger" disabled={busy} onClick={toTrash}><Icon d={ICON.trash} size={18} />{t('toTrash')}</button>}
           </>}
-        </div>
+    </>
+  )
+  // the status as a symbol right of the title, in muted colours (owner 2026-12-16: „stapel / ordner / mülleimer?“ –
+  // „würde ich rechts neben den titel machen, mit gedeckten farben“)
+  const status = d.deleted_at ? 'trash' : d.status === 'inbox' ? 'stack' : 'folder'
+  const statusName = d.deleted_at ? t('trash') : d.status === 'inbox' ? t('inbox') : t('filed')
+  const statusIcon = <span className={`doc-status ${status}`} role="img" aria-label={statusName} title={statusName} data-testid="doc-status"><Icon d={ICON[status]} size={20} /></span>
+  // a click on an action closes the sheet (the choice of space stays open: it is a list)
+  const closeOnAction = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('button, a')) setActs(false) }
+  return (
+    <section ref={swipeArea}>
+      <BrowseBar id={d.id} swipeArea={swipeArea} />
+      <div className="page-head doc-head">
+        <h1>{d.title}{statusIcon}</h1>
+        {appOwned && <span className="chip" title={t('docAppOwnedHint')}>{t('docAppOwned', d.owner_app!.toUpperCase(), d.external_ref ? `${d.external_ref.kind} ${d.external_ref.id}` : '–')}</span>}
+        {!phone && <div className="row">{actions}</div>}
       </div>
       <div className="doc">
         {inv && !inv.embedded
@@ -171,7 +224,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             ? <div className="col" style={{ minWidth: 0 }}><MailView id={d.id} version={String(d.fields.mail_subject ?? '') + (d.text?.length ?? 0)} /></div>
             : isLocked(d)
               ? <div className="col" style={{ minWidth: 0 }}><PdfUnlock id={d.id} readOnly={readOnly} appOwned={appOwned} onDone={x => { set(x, true); changed('docs') }} /></div>
-              : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
+              : <div className={`viewer preview${browserViewer ? ' pdf' : ''}`} style={{ width: 'auto' }}><Preview doc={d} all /></div>}
         <div className="col">
           {rendered && main && (
             <div className="row small hint-row compact" role="note" data-testid="rendered-hint">
@@ -244,11 +297,12 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             </div>
           )}
           <Versions doc={d} readOnly={readOnly} onDone={x => { set(x, true); changed('docs') }} />
-          {(d.files.some(f => f.role !== 'main') || d.pdf_password) && <div className="card col">
+          {(d.files.some(f => f.role !== 'main') || d.pdf_password || workingDiffers(d)) && <div className="card col">
             <div className="small muted">{t('files')}</div>
             <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
+              {workingDiffers(d) && <li data-testid="working-file"><a href={workingUrl(d.id, !d.working?.viewable)} target="_blank" rel="noreferrer">{t('wkName')}</a> <span className="small muted">· {workingLabel(d)}</span></li>}
               {d.files.filter(f => f.role !== 'main').map(f => (
-                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'source' ? t('cameraImage') : f.derived?.how === 'rendered' ? `${t('renderedCopy')} – ${renderedLabel(f)}` : f.derived && f.derived.how !== 'unlocked' ? t('derivedFile') : t('unlockedCopy')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
+                <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'original' ? t('originalOf', f.original_of?.title ?? '') : f.role === 'source' ? t('cameraImage') : f.derived?.how === 'rendered' ? `${t('renderedCopy')} – ${renderedLabel(f)}` : f.derived && f.derived.how !== 'unlocked' ? t('derivedFile') : t('unlockedCopy')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
               ))}
             </ul>
             {d.pdf_password && <PdfPasswordNote pw={d.pdf_password} readOnly={readOnly} onForgotten={() => { api.get(d.id).then(x => set(x)).catch(toastError) }} />}
@@ -274,6 +328,36 @@ function DocumentView({ initial }: { initial: DocDetail }) {
         </div>
       </div>
       {pagesOpen && <PagesDialog doc={d} onClose={() => setPagesOpen(false)} onChange={x => set(x)} />}
+      {formOpen && <FormDialog d={d} onClose={() => setFormOpen(false)} onDone={x => set(x)} />}
+      {phone && <button type="button" className="fab" onClick={() => setActs(true)} aria-label={t('docActions')} aria-haspopup="dialog" data-testid="doc-actions">⋯</button>}
+      {phone && acts && (
+        <Dialog label={t('docActions')} onClose={() => setActs(false)} className="sheet-dlg">
+          <div className="sheet doc-sheet" onClick={closeOnAction} data-testid="doc-sheet">{actions}</div>
+        </Dialog>
+      )}
     </section>
   )
+}
+
+/** What the working version holds, in one line: text layer, turned pages, active content left out – or that it is made. */
+function workingLabel(d: DocDetail): string {
+  const w = d.working
+  if (!w || w.state === 'pending') return t('wkPending')
+  const parts = [t('wkMachineMade')]
+  if (w.pages_with_text_layer.length) parts.push(t('wkTextLayer', pagesList(w.pages_with_text_layer)))
+  if (w.turned.length) parts.push(t('wkTurned', pagesList(w.turned)))
+  if (w.left_out.length) parts.push(t('wkLeftOut'))
+  return parts.join(' · ')
+}
+
+/** 1, 2, 3, 5 → "1–3, 5" */
+function pagesList(pages: number[]): string {
+  const out: string[] = []
+  for (let i = 0; i < pages.length; i++) {
+    let j = i
+    while (j + 1 < pages.length && pages[j + 1] === pages[j] + 1) j++
+    out.push(j > i ? `${pages[i]}–${pages[j]}` : String(pages[i]))
+    i = j
+  }
+  return out.join(', ')
 }
