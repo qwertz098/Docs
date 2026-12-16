@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fileUrl, pageUrl, thumbUrl, workingUrl, type DocDetail } from '../api'
 import { dragOut, einvoiceOf, isBankFile, viewFile } from '../lib/docs'
+import { pagePx } from '../lib/stack'
 import { hasWorking, useBrowserViewer } from '../lib/working'
 import { BankFileTable } from './BankFile'
 import { EInvoiceTable } from './EInvoice'
@@ -35,7 +36,7 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
   // 100 % is the whole page in the window: (almost) the full height, narrower windows the full width (owner: „detailansicht
   // sollte (fast) volle fensterhöhe nutzen“); the picture is fetched at the size it is shown
   const fitPx = Math.min(window.innerWidth - 16, (window.innerHeight - 90) * ratio)
-  const width = Math.round(Math.min(2400, Math.max(600, fitPx * zoom / 100 * Math.min(window.devicePixelRatio || 1, 2))))
+  const width = pagePx(Math.max(300, fitPx * zoom / 100))
   const zoomOut = () => setZoom(z => [...STEPS].reverse().find(s => s < z) ?? z)
   const zoomIn = () => setZoom(z => STEPS.find(s => s > z) ?? z)
   useEffect(() => { box.current?.focus() }, [])

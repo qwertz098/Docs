@@ -222,6 +222,10 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - **Download as shown** (owner, 2026-12-15: „ok“): with a turned page the document page offers "Download as shown"
   (`/documents/{id}/as-shown.pdf`: pages copied with their turn in `/Rotate`, nothing encoded again, made by Docs)
   beside "Original". Since 2026-12-16 the working version (below) took its place; the address stays.
+- **Sharp pages on any screen** (owner, 2026-12-16: „auch am 8K bildschirm?“): every page picture is fetched at the
+  width it is shown times the pixel ratio (up to 4), in steps up to 4000 px (`reading.PAGE_MAX_WIDTH`, PDFium up to
+  7×); `pagePx()` in `lib/stack.ts`. Long words break everywhere, headings too; `e2e/overflow.e2e.mjs` checks that no
+  text runs out of its box (German and English; desktop, narrow window, phone).
 - **Working version** (owner, 2026-12-16: „eine abschliessende Arbeitsversion wo (offline?) alle dinge eingearbeitet
   werden und dann nur noch mit dieser hantiert wird (ansicht, download, sharing) und das original voll im hintergrund
   bleibt“): one PDF per document, made in the background (`working.py`, job "working versions", at most

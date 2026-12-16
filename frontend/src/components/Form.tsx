@@ -2,6 +2,7 @@
 // becomes the document's next version – the empty form stays as the version before.
 import { useEffect, useRef, useState } from 'react'
 import { api, pageUrl, type DocDetail, type FormField, type PdfForm } from '../api'
+import { pagePx } from '../lib/stack'
 import { t } from '../i18n'
 import { changed } from '../lib/events'
 import { useBusy } from '../lib/hooks'
@@ -47,7 +48,7 @@ function PageView({ docId, page, pages, setPage, fields, focus, vals, pick }: {
         <button type="button" className="btn sm" disabled={at >= pages.length - 1} onClick={() => setPage(pages[at + 1])} aria-label={t('ffNextPage')}>›</button>
       </div>}
       <div className="form-sheet" ref={sheet}><div className="form-canvas">
-        <img src={pageUrl(docId, page, 900)} alt={t('pbPage', page)} draggable={false} />
+        <img src={pageUrl(docId, page, pagePx(560))} alt={t('pbPage', page)} draggable={false} />
         {fields.flatMap(f => (f.boxes ?? []).filter(b => b.page === page).map((b, i) => {
           const on = f.type === 'checkbox' ? vals[f.name] === true : f.type === 'radio' ? !!b.state && vals[f.name] === b.state : false
           return <button key={`${f.name}:${i}`} type="button" tabIndex={-1} aria-hidden="true" title={f.label}

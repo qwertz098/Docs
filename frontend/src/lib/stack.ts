@@ -9,15 +9,25 @@ export function stackOrder(ids: string[], gone: string[], skipped: string[], fro
 }
 
 /** Widths the server renders a page at; a few fixed steps, so the browser cache and the prefetch hit the same picture. */
-export const PREVIEW_STEPS = [480, 720, 960, 1200, 1600]
+// Up to 4000 px (the server's limit, reading.PAGE_MAX_WIDTH): a page at full height on an 8K screen (owner 2026-12-16:
+// „scharfe Seite allgemein gelöst? auch am 8K bildschirm?“).
+export const PREVIEW_STEPS = [480, 720, 960, 1200, 1600, 2000, 2400, 3200, 4000]
+/** Device pixels per CSS pixel taken into account: more is not visible at a normal viewing distance. */
+const MAX_DPR = 4
+
+/** The picture width for a page shown `css` CSS pixels wide on this screen: the width in device pixels, rounded up to a
+ * step. Every page picture of the app asks this way (stack, document page, large view, form, page board). */
+export function pagePx(css: number, dpr: number = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1): number {
+  const shown = Math.max(1, css) * Math.min(Math.max(dpr, 1), MAX_DPR)
+  return PREVIEW_STEPS.find(s => s >= shown) ?? PREVIEW_STEPS[PREVIEW_STEPS.length - 1]
+}
 
 /**
  * The picture width for a page shown in a box of `w` × `h` CSS pixels on a screen with `dpr` device pixels per CSS
  * pixel: a page is about 1:1.41 (A4), so a tall box shows it at its width, a wide box at the height's page width.
  */
 export function previewWidth(w: number, h: number, dpr = 1): number {
-  const shown = Math.max(1, Math.min(w, h > 0 ? h / 1.41 : w)) * Math.min(Math.max(dpr, 1), 3)
-  return PREVIEW_STEPS.find(s => s >= shown) ?? PREVIEW_STEPS[PREVIEW_STEPS.length - 1]
+  return pagePx(Math.min(w, h > 0 ? h / 1.41 : w), dpr)
 }
 
 /**

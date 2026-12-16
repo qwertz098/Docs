@@ -21,6 +21,9 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
    box instead of running out of it, everywhere (owner 2026-12-16: „löse es allgemein“); labels, buttons and chips
    hyphenate by the page language. Text that must stay on one line uses nowrap with an ellipsis. */
 label, button, .btn, .chip, .card, .tile, .fact, .small, th, td, dt, dd, legend, summary { hyphens: auto; }
+/* Headings: a long title (a word longer than the line) breaks inside its row instead of pushing out of it. */
+h1, h2, h3 { hyphens: auto; overflow-wrap: anywhere; }
+.page-head > h1, .page-head > h2 { min-width: 0; }
 a { color: var(--accent); }
 button, input, select, textarea { font: inherit; color: inherit; }
 h1 { font-size: 22px; font-weight: 600; margin: 0; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chipsFit, PREVIEW_STEPS, previewWidth, stackOrder } from './stack'
+import { chipsFit, pagePx, PREVIEW_STEPS, previewWidth, stackOrder } from './stack'
 
 describe('stackOrder', () => {
   const ids = ['a', 'b', 'c', 'd']
@@ -34,7 +34,21 @@ describe('previewWidth', () => {
   })
   it('treats odd pixel ratios sanely', () => {
     expect(previewWidth(400, 800, 0)).toBe(480)
-    expect(previewWidth(400, 800, 8)).toBe(1200)
+    expect(previewWidth(400, 800, 8)).toBe(1600)  // at most 4 device pixels per CSS pixel
+  })
+})
+
+describe('pagePx', () => {
+  it('asks for the shown width in device pixels, rounded up to a step', () => {
+    expect(pagePx(600, 1)).toBe(720)
+    expect(pagePx(600, 2)).toBe(1200)
+    expect(pagePx(170, 2)).toBe(480)
+  })
+  it('a page at full height on an 8K screen gets up to the server limit', () => {
+    expect(PREVIEW_STEPS[PREVIEW_STEPS.length - 1]).toBe(4000)  // reading.PAGE_MAX_WIDTH
+    expect(pagePx(1500, 2)).toBe(3200)   // 8K at 200 %: 1500 CSS px wide page
+    expect(pagePx(1500, 3)).toBe(4000)
+    expect(pagePx(5000, 4)).toBe(4000)
   })
 })
 

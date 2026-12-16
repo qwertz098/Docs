@@ -4,6 +4,7 @@
 // the original files never change, the caller makes a new document of copied pages.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { pageUrl } from '../api'
+import { pagePx } from '../lib/stack'
 import { t } from '../i18n'
 import { Dialog } from './Dialog'
 
@@ -87,7 +88,7 @@ export function PageBoard({ tiles, setTiles, title, short, busy, max, extra, aft
           <li key={x.key} data-tile={i} data-testid="page-tile"
             className={`page-tile${x.removed ? ' removed' : ''}${drag?.from === i ? ' lifted' : ''}${drag && drag.over === i && drag.from !== i ? ' drop-here' : ''}`}>
             <div className="page-pic" onPointerDown={e => e.pointerType === 'mouse' && down(e, i)} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
-              <img src={pageUrl(x.doc, x.page, 360, x.turn)} alt={name} loading={i < 9 ? 'eager' : 'lazy'} draggable={false} />
+              <img src={pageUrl(x.doc, x.page, pagePx(180), x.turn)} alt={name} loading={i < 9 ? 'eager' : 'lazy'} draggable={false} />
               {x.badge && <span className="page-badge">{x.badge}</span>}
               {x.blank && !x.removed && <span className="page-flag">{t('pbBlank')}</span>}
               {narrow && <span className="page-cap ellipsis" title={name}>{i + 1}. {short ? short(x) : name}{x.turn ? ` · ${x.turn}°` : ''}</span>}
