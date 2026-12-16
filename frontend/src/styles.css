@@ -144,7 +144,7 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .preview iframe { width: 100%; height: 100%; }
 .stack-body { flex: 1; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; overflow: auto; min-width: 0; }
 button.stack-page { position: relative; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-button.stack-page img { max-width: 100%; max-height: 100%; object-fit: contain; }
+button.stack-page img { width: 100%; height: 100%; object-fit: contain; }  /* fills the column, also when the picture is smaller */
 button.stack-page img.loading { position: absolute; opacity: 0; }
 .stack-hint { display: flex; align-items: center; gap: 4px; background: var(--accent-soft); border-radius: 8px; padding: 4px 0 4px 10px; flex: none; }
 .stack-hint .x { border: 0; background: none; color: var(--muted); cursor: pointer; min-width: 40px; min-height: 40px; font-size: 18px; flex: none; }
@@ -726,3 +726,11 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
 .doc-status.folder { color: color-mix(in srgb, #3f8a5a 55%, var(--muted)); }
 .doc-status.trash { color: color-mix(in srgb, #c0392b 55%, var(--muted)); }
 .btn svg { flex: none; }
+
+/* wide stack card and document page: the page column is as wide as the page at full height (no empty space beside
+   it); the fields get the rest (owner 2026-12-16: „warum soviel whitespace um das PDF?“) */
+.stack-card.wide .preview { flex: none; height: 100%; width: auto; aspect-ratio: var(--ratio, .707); min-width: 260px; max-width: 58%; padding: 10px; }
+@media (min-width: 761px) {
+  .doc { grid-template-columns: auto minmax(380px, 1fr); }
+  .doc .viewer.preview { width: auto; aspect-ratio: .707; max-width: 58vw; padding: 10px; }
+}

@@ -264,13 +264,13 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
 }
 
 /** The first page: the small stored preview at once, the page picture at the card's size over it once it is there. */
-function Page({ d, w, onOpen }: { d: DocDetail; w: number; onOpen: () => void }) {
+function Page({ d, w, onOpen, onRatio }: { d: DocDetail; w: number; onOpen: () => void; onRatio?: (r: number) => void }) {
   const src = pictureOf(d, w)
   const [ready, setReady] = useState(() => !!src && !!pictures.get(src)?.complete)
   return (
     <button type="button" className="pages-col stack-page" onClick={onOpen} title={t('enlarge')} aria-label={`${t('enlarge')}: ${d.title}`}>
       {!ready && <img className="thumb-under" src={thumbUrl(d.id, d.rotation?.['1'] ?? 0)} alt="" draggable={false} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />}
-      {src && <img className={ready ? 'page' : 'page loading'} src={src} alt="" draggable={false} decoding="async" onLoad={() => setReady(true)} />}
+      {src && <img className={ready ? 'page' : 'page loading'} src={src} alt="" draggable={false} decoding="async" onLoad={e => { setReady(true); const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) onRatio?.(i.naturalWidth / i.naturalHeight) }} />}
     </button>
   )
 }
@@ -397,6 +397,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
   const wide = layout === 'wide'
   const [d, setD] = useState(doc)
   const [big, setBig] = useState(false)
+  const [ratio, setRatio] = useState(210 / 297)  // the page's width to height, from its picture (A4 until it is there)
   const [sheet, setSheet] = useState<'' | 'details' | 'tags' | 'dup' | 'inc'>('')
   const [pagesOpen, setPagesOpen] = useState(false)
   const [hintDone, setHintDone] = useStored('docs.stackHintDone')
@@ -474,7 +475,9 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
   })
   return <>
     <article ref={card} className={`stack-card ${layout}`} tabIndex={0} aria-label={t('stackCard', d.title)} aria-describedby={wide ? 'keys-hint' : undefined}>
-      <div className="preview"><Page key={d.id} d={d} w={w} onOpen={() => setBig(true)} /></div>
+      {/* wide: the column as wide as the page at full height, no empty space beside it (owner 2026-12-16: „warum soviel
+          whitespace um das PDF?“ – „ok“); the fields get the rest */}
+      <div className="preview" style={{ '--ratio': ratio } as React.CSSProperties}><Page key={d.id} d={d} w={w} onOpen={() => setBig(true)} onRatio={setRatio} /></div>
       <div className="stack-body">
         <div className="stack-main">
         <div className="stack-head">
