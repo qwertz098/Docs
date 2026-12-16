@@ -219,7 +219,7 @@ assert.equal(await board.locator('.page-tile.drop-here').count(), 1, 'the place 
 await dp.mouse.up()
 assert.deepEqual((await order()).map(x => x.replace(/^\d+\. /, '')), ['Page 4', 'Page 1', 'Page 2', 'Page 3'])
 // → moves page 1 behind page 2; ✕ leaves page 2 out; the blank page 3 is offered and left out
-await board.getByRole('button', { name: 'Move Page 1 back' }).click()
+await board.getByRole('button', { name: 'Move Page 1 one place later' }).click()
 await board.getByRole('button', { name: 'Leave out Page 2' }).click()
 await board.getByRole('button', { name: 'Leave out the blank page' }).click()
 assert.equal(await board.locator('.page-tile.removed').count(), 2)
@@ -251,11 +251,19 @@ await small.page.evaluate(() => {
   ev('pointermove', target.x + target.width / 2, target.y + target.height / 2)
   ev('pointerup', target.x + target.width / 2, target.y + target.height / 2)
 })
-assert.match((await sb.locator('[data-testid=page-tile] .page-no').first().textContent()), /Page 2/)
+assert.match((await sb.locator('[data-testid=page-tile] .page-cap').first().textContent()), /Page 2/)
 assert.ok(await noSideways(small.page), 'no sideways scrolling at 390 px')
 await shot(small.page, 'document-390-pages-drag')
-await sb.getByRole('button', { name: 'Close' }).tap()
-step('390 px: a page dragged by touch on ⠿ changes places')
+// compact tiles: ⠿, ✕ and ⋯ in one row; ⋯ holds moving, turning and splitting
+const tileH = (await sb.locator('[data-testid=page-tile]').first().boundingBox()).height
+assert.ok(tileH < 320, `a tile at 390 px is compact: ${tileH}px`)
+await sb.locator('[data-testid=page-tile]').nth(1).getByTestId('page-menu').tap()
+const psheet = small.page.getByTestId('page-sheet')
+await psheet.getByRole('spinbutton').fill('1')
+await psheet.getByRole('button', { name: 'Move', exact: true }).tap()
+assert.match((await sb.locator('[data-testid=page-tile] .page-cap').first().textContent()), /Page 1/)
+await sb.getByRole('button', { name: 'Close' }).tap()  // the pages are in their order again: nothing to ask
+step('390 px: a page dragged by touch on ⠿ changes places; tiles are compact, ⋯ moves a page to a place')
 
 // --- list: possible duplicates, merge -----------------------------------------------------------------------------------
 await dp.goto(`${DOCS}/documents?dups=1`)
@@ -305,8 +313,8 @@ await mx.getByRole('button', { name: new RegExp(`Leave out Page 2 of`) }).click(
 await dp.keyboard.press('Escape')  // arranged pages are not thrown away by a stray Esc: it asks first
 await dp.locator('dialog.ask').getByRole('button', { name: 'Cancel' }).click()
 assert.ok(await mx.isVisible(), 'the merge dialog stays open after "Cancel"')
-await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” forward`) }).click()
-await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” forward`) }).click()
+await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” one place earlier`) }).click()
+await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” one place earlier`) }).click()
 assert.match(await mx.locator('[data-testid=page-tile] .page-no').first().getAttribute('title'), new RegExp(mixB.title))
 await shot(dp, 'documents-desktop-merge-pages')
 await mx.getByRole('button', { name: /Save as a new document \(2 pages\)/ }).click()

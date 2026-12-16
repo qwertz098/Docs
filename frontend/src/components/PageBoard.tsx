@@ -2,9 +2,25 @@
 // mehreren Dokumenten frei mischen.“): drag a tile by its handle (mouse, pen or finger; no animation, the tiles change
 // places as the pointer passes them), or move it with ← →; ✕ leaves a page out, ↩ takes it back. The board only plans:
 // the original files never change, the caller makes a new document of copied pages.
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { pageUrl } from '../api'
 import { t } from '../i18n'
+import { Dialog } from './Dialog'
+
+const NARROW = '(max-width: 520px)'
+/** A phone-wide screen: each tile shows only ⠿, its number, ✕ and ⋯; the rest is in the ⋯ sheet (owner 2026-12-16). */
+export function useNarrow(): boolean {
+  const q = () => typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches
+  const [narrow, setNarrow] = useState(q)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const m = window.matchMedia(NARROW)
+    const on = () => setNarrow(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return narrow
+}
 
 export type Tile = { key: string; doc: string; page: number; turn: number; removed: boolean; badge?: string; blank?: boolean }
 
@@ -28,6 +44,9 @@ export function PageBoard({ tiles, setTiles, title, short, busy, max, extra, aft
   const start = useRef<{ i: number; x: number; y: number; id: number; live: boolean; over: number } | null>(null)
   const list = useRef<HTMLOListElement>(null)
   const shown = tiles.slice(0, max)
+  const narrow = useNarrow()
+  const [menu, setMenu] = useState<string | null>(null)  // the key of the tile whose ⋯ sheet is open
+  const [place, setPlace] = useState('')
 
   const down = (e: ReactPointerEvent<HTMLElement>, i: number) => {
     if (busy || (e.pointerType === 'mouse' && e.button !== 0)) return
@@ -60,7 +79,7 @@ export function PageBoard({ tiles, setTiles, title, short, busy, max, extra, aft
   }
   const cancel = () => { start.current = null; setDrag(null) }
 
-  return (
+  return (<>
     <ol ref={list} className={`page-tiles board${drag ? ' dragging' : ''}`} aria-label={t('pbBoard', tiles.filter(x => !x.removed).length)}>
       {shown.map((x, i) => {
         const name = title(x)
@@ -71,15 +90,19 @@ export function PageBoard({ tiles, setTiles, title, short, busy, max, extra, aft
               <img src={pageUrl(x.doc, x.page, 360, x.turn)} alt={name} loading={i < 9 ? 'eager' : 'lazy'} draggable={false} />
               {x.badge && <span className="page-badge">{x.badge}</span>}
               {x.blank && !x.removed && <span className="page-flag">{t('pbBlank')}</span>}
+              {narrow && <span className="page-cap ellipsis" title={name}>{i + 1}. {short ? short(x) : name}{x.turn ? ` · ${x.turn}°` : ''}</span>}
             </div>
             <div className="row page-bar">
               <span className="btn sm grab" role="button" tabIndex={-1} aria-hidden="true" title={t('pbDrag')}
                 onPointerDown={e => down(e, i)} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>⠿</span>
-              <span className="small grow page-no ellipsis" title={name}>{i + 1}. {short ? short(x) : name}{x.turn ? ` · ${x.turn}°` : ''}</span>
+              {narrow ? <span className="grow" /> : <span className="small grow page-no ellipsis" title={name}>{i + 1}. {short ? short(x) : name}{x.turn ? ` · ${x.turn}°` : ''}</span>}
               <button type="button" className="btn sm" disabled={busy} aria-pressed={x.removed} data-testid="page-remove"
                 onClick={() => setTiles(l => l.map(y => y.key === x.key ? { ...y, removed: !y.removed } : y))}
                 aria-label={x.removed ? t('pbBack', name) : t('pbRemove', name)} title={x.removed ? t('pbBack', name) : t('pbRemove', name)}>{x.removed ? '↩' : '✕'}</button>
+              {narrow && <button type="button" className="btn sm" disabled={busy} data-testid="page-menu" aria-haspopup="dialog"
+                onClick={() => { setPlace(String(i + 1)); setMenu(x.key) }} aria-label={t('pbActions', name)} title={t('pbActions', name)}>⋯</button>}
             </div>
+            {!narrow && <>
             <div className="row page-bar">
               <button type="button" className="btn sm" disabled={busy || i === 0} onClick={() => setTiles(l => moved(l, i, i - 1))} aria-label={t('pbLeft', name)} title={t('pbLeft', name)}>←</button>
               <span className="grow" />
@@ -87,9 +110,35 @@ export function PageBoard({ tiles, setTiles, title, short, busy, max, extra, aft
             </div>
             {extra && <div className="row page-bar">{extra(x, i)}</div>}
             {after?.(x, i)}
+            </>}
           </li>
         )
       })}
     </ol>
-  )
+      {(() => {
+        const i = tiles.findIndex(y => y.key === menu)
+        if (i < 0) return null
+        const x = tiles[i], name = title(x)
+        const go = (to: number) => { setTiles(l => moved(l, i, Math.max(0, Math.min(l.length - 1, to)))); setMenu(null) }
+        return (
+          <Dialog label={t('pbActions', name)} onClose={() => setMenu(null)} className="sheet-dlg">
+            <div className="sheet col page-sheet" data-testid="page-sheet">
+              <b>{i + 1}. {name}</b>
+              <div className="row page-bar">
+                <button type="button" className="btn grow" disabled={busy || i === 0} onClick={() => go(i - 1)}>← {t('pbEarlier')}</button>
+                <button type="button" className="btn grow" disabled={busy || i === tiles.length - 1} onClick={() => go(i + 1)}>{t('pbLater')} →</button>
+              </div>
+              <form className="row page-bar" onSubmit={e => { e.preventDefault(); const n = Number(place); if (n >= 1 && n <= tiles.length) go(n - 1) }}>
+                <label className="row grow small" style={{ flexWrap: 'nowrap' }}>{t('pbMoveTo', tiles.length)}
+                  <input className="field" type="number" inputMode="numeric" min={1} max={tiles.length} value={place} onChange={e => setPlace(e.target.value)} style={{ width: 80 }} /></label>
+                <button className="btn" disabled={busy}>{t('pbMoveGo')}</button>
+              </form>
+              {extra && <div className="row page-bar">{extra(x, i)}</div>}
+              {after?.(x, i)}
+              <button type="button" className="btn ghost" onClick={() => setMenu(null)}>{t('close')}</button>
+            </div>
+          </Dialog>
+        )
+      })()}
+  </>)
 }

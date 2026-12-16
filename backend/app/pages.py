@@ -1035,6 +1035,7 @@ def _merge_undo(ctx: Context, new_id: str, dry: bool = False) -> MergeOut:
                     f.document_id, f.role = d.id, role
                     if role != "original":  # an earlier document's original keeps its name
                         f.check_detail = {k: v for k, v in (f.check_detail or {}).items() if k != "original_of"} or None
+            give_references_back(ctx.session, absorbed[d.id].get("refs") or {}, d, new)
             d.absorbed_into, d.deleted_at = None, None
             ctx.session.flush()
             ctx.session.expire(d, ["files"])
@@ -1133,6 +1134,7 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
     filed, trashed = [], []
     absorbed: list[dict] = []
     now = datetime.now(timezone.utc)
+    was_filed = all(x.status == "filed" for n, x in enumerate(docs) if origin[n]["pages"])
     for n, x in enumerate(docs):
         if not origin[n]["pages"]:
             continue
@@ -1142,13 +1144,17 @@ def merge(ctx: Context, p: MergeIn) -> MergeOut | s.ProposalOut:
             filed.append(x.id)
         audit(ctx.session, ctx.actor, "merged_into", x.id, {"document": new.id, "pages": origin[n]["pages"], "via": ctx.via})
         if p.take_originals:
-            absorbed.append({"document": x.id, "files": take_originals(x, new)})
+            absorbed.append({"document": x.id, "files": take_originals(x, new), "refs": take_references(ctx.session, x, new)})
             x.deleted_at, x.absorbed_into = now, new.id
             audit(ctx.session, ctx.actor, "absorbed", x.id, {"into": new.id, "files": [f for f, _ in absorbed[-1]["files"]], "via": ctx.via})
         elif p.trash_sources:
             x.deleted_at = now
             trashed.append(x.id)
             audit(ctx.session, ctx.actor, "trash", x.id, {"reason": "merged", "into": new.id, "via": ctx.via})
+    if absorbed:  # one document remains in their place: filed ones stay filed, and it keeps the date they came in
+        if was_filed:
+            new.status = "filed"
+        new.created_at = min(x.created_at for x in docs if any(a["document"] == x.id for a in absorbed))
     _derived(ctx.session, new, "merge", [o for o in origin if o["pages"]])
     from .filing import main_file
     mf = main_file(new)  # what the undo needs, kept with the merged file
@@ -1188,6 +1194,55 @@ def take_originals(src: m.Document, new: m.Document) -> list[list[str]]:
                                                                      "version": f.version}}
         f.document_id, f.role = new.id, "original"
     return out
+
+
+def take_references(session, src: m.Document, new: m.Document) -> dict:
+    """What points at `src` follows it into `new` (it goes out of sight): decided object costs, OpenTodo tasks, the mail
+    it came from, its sent reminders (open ones move with the merge's carry). Returns what moved, for the undo."""
+    from .objects import ObjectCost
+    from .reminders import Reminder
+    from .todos import TodoLink
+    out: dict[str, list] = {"costs": [], "todos": [], "reminders": [], "mail": []}
+    have = set(session.scalars(select(ObjectCost.object_id).where(ObjectCost.document_id == new.id)))
+    for c in session.scalars(select(ObjectCost).where(ObjectCost.document_id == src.id)):
+        if c.object_id not in have:  # one cost per object and document: a second source's one for the same object stays
+            c.document_id = new.id
+            have.add(c.object_id)
+            out["costs"].append(c.id)
+    for t in session.scalars(select(TodoLink).where(TodoLink.document_id == src.id)):
+        t.document_id = new.id
+        out["todos"].append(t.id)
+    for r in session.scalars(select(Reminder).where(Reminder.document_id == src.id)):
+        r.document_id = new.id
+        out["reminders"].append(r.id)
+    ref = session.get(m.MailRef, src.id)
+    if ref is not None and session.get(m.MailRef, new.id) is None:  # tags are still written back to the mail
+        data = {k: getattr(ref, k) for k in ("mailbox_id", "uid", "uid_validity", "message_id", "part")}
+        session.delete(ref)
+        session.flush()
+        session.add(m.MailRef(document_id=new.id, **data))
+        out["mail"].append(src.id)
+    session.flush()
+    return out
+
+
+def give_references_back(session, refs: dict, src: m.Document, new: m.Document) -> None:
+    from .objects import ObjectCost
+    from .reminders import Reminder
+    from .todos import TodoLink
+    for model, key in ((ObjectCost, "costs"), (TodoLink, "todos"), (Reminder, "reminders")):
+        for rid in refs.get(key) or []:
+            x = session.get(model, rid)
+            if x is not None and x.document_id == new.id:
+                x.document_id = src.id
+    if refs.get("mail"):
+        ref = session.get(m.MailRef, new.id)
+        if ref is not None and session.get(m.MailRef, src.id) is None:
+            data = {k: getattr(ref, k) for k in ("mailbox_id", "uid", "uid_validity", "message_id", "part")}
+            session.delete(ref)
+            session.flush()
+            session.add(m.MailRef(document_id=src.id, **data))
+    session.flush()
 
 
 def merge_file(doc: m.Document) -> m.StoredFile | None:

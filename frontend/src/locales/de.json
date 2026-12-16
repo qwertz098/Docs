@@ -1777,5 +1777,10 @@
   "dlgDiscardQ": "Änderungen verwerfen?",
   "ffSigned": "Dieses PDF ist signiert. Die ausgefüllte Kopie trägt keine gültige Signatur mehr; die signierte Fassung bleibt als Version davor.",
   "exfNoOcr": "braucht Texterkennung (Tesseract), hier nicht installiert",
-  "exfUnsaved": "Noch nicht gespeichert: erst speichern, dann nutzt „Jetzt exportieren“ diese Einstellungen."
+  "exfUnsaved": "Noch nicht gespeichert: erst speichern, dann nutzt „Jetzt exportieren“ diese Einstellungen.",
+  "pbActions": "Mehr zu {0}",
+  "pbEarlier": "Eine Stelle früher",
+  "pbLater": "Eine Stelle später",
+  "pbMoveTo": "An Stelle (1–{0})",
+  "pbMoveGo": "Verschieben"
 }

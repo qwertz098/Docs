@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type DocDetail, type DocSummary, type Incomplete, type IncompleteAccept, type MergeOut } from '../api'
 import { pageCount, pagesLabel, turnOf, turnPage } from '../lib/pages'
-import { PageBoard, arranged, type Tile } from './PageBoard'
+import { PageBoard, arranged, type Tile, useNarrow } from './PageBoard'
 import { Dialog, closeAsking } from './Dialog'
 import { changed } from '../lib/events'
 import { fmtDate } from '../lib/docs'
@@ -28,6 +28,8 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
   const [tiles, setTiles] = useState<Tile[]>(() => fresh(doc))
   const [cuts, setCuts] = useState<string[]>([])  // a cut after the tile with this key
   const [take, setTake] = useState(true)  // the new document takes the original: one document remains
+  const narrow = useNarrow()
+  const [more, setMore] = useState(false)  // on a phone the footer's other buttons are behind "More"
   const [busy, run] = useBusy()
   const nav = useNavigate()
   const set = (x: DocDetail) => { setD(x); onChange(x); setTiles(l => l.map(y => ({ ...y, turn: turnOf(x, y.page) }))) }
@@ -91,8 +93,11 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
             : changed_ ? t('pbPlan', kept.length, n) : t('pbNone')}</span>
           {blanks.length > 0 && <button type="button" className="btn" disabled={busy} data-testid="drop-blank"
             onClick={() => setTiles(l => l.map(y => y.blank ? { ...y, removed: true } : y))}>{t('pbDropBlank', blanks.length)}</button>}
+          {narrow && <button type="button" className="btn" aria-expanded={more} onClick={() => setMore(v => !v)} data-testid="pages-more">⋯ {t('more')}</button>}
+          {(!narrow || more) && <>
           {(changed_ || cuts.length > 0) && <button type="button" className="btn ghost" disabled={busy} onClick={reset}>{t('pbReset')}</button>}
           {n > 1 && <button type="button" className="btn" disabled={busy} onClick={atSheets} title={t('pgAtSheetsHint')}>{t('pgAtSheets')}</button>}
+          </>}
         </div>
         {(changed_ || cuts.length > 0) && (
           <div className="row pages-actions">

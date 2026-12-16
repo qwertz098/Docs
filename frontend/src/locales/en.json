@@ -1716,8 +1716,8 @@
   "pbDrag": "Drag to move the page",
   "pbBack": "Take {0} back in",
   "pbRemove": "Leave out {0}",
-  "pbLeft": "Move {0} forward",
-  "pbRight": "Move {0} back",
+  "pbLeft": "Move {0} one place earlier",
+  "pbRight": "Move {0} one place later",
   "pbPage": "Page {0}",
   "pbPageOf": "Page {0} of “{1}”",
   "pbHint": "Drag a page by ⠿ (on a computer also by its picture) or move it with ← →; ✕ leaves it out. Turning changes only how a page is shown. Saving makes a new document of copied pages; the original file is never changed.",
@@ -1777,5 +1777,10 @@
   "dlgDiscardQ": "Discard your changes?",
   "ffSigned": "This PDF is signed. The filled-in copy no longer carries a valid signature; the signed version stays as the version before.",
   "exfNoOcr": "needs text recognition (Tesseract), not installed here",
-  "exfUnsaved": "Not saved yet: save first, then “Export now” uses these settings."
+  "exfUnsaved": "Not saved yet: save first, then “Export now” uses these settings.",
+  "pbActions": "More for {0}",
+  "pbEarlier": "One place earlier",
+  "pbLater": "One place later",
+  "pbMoveTo": "To place (1–{0})",
+  "pbMoveGo": "Move"
 }

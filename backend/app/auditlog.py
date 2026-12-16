@@ -138,7 +138,11 @@ def list_audit(ctx: Context, p: s.AuditIn) -> s.AuditList:
     q = select(m.AuditLog).order_by(m.AuditLog.id.desc()).limit(p.limit)
     if p.document_id:
         _doc(ctx, p.document_id, deleted=None, write=False)
-        q = q.where(m.AuditLog.document_id == p.document_id)
+        ids, todo = [p.document_id], [p.document_id]
+        while todo and len(ids) < 200:  # with the history of the documents whose originals it took (arranged, merged)
+            todo = list(ctx.session.scalars(select(m.Document.id).where(m.Document.absorbed_into.in_(todo))))
+            ids += todo
+        q = q.where(m.AuditLog.document_id.in_(ids))
     if ctx.user_id is not None:
         # per entry, by the document's key (as "IN (all readable documents)" it listed every document first: 100 ms
         # for a document's history in 50,000 – load test)

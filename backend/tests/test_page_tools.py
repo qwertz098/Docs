@@ -289,3 +289,42 @@ def test_a_merge_can_be_taken_back_after_a_new_version(client):
     assert r.status_code == 200, r.text
     assert client.post(f"{API}/documents/merge", json={"ids": [], "undo": m["id"]}).json()["state"] == "undone"
     assert all(client.get(f"{API}/documents/{i}").json()["deleted_at"] is None for i in ids)
+
+
+def test_arranging_a_filed_document_keeps_its_place_and_what_points_at_it(client):
+    """Owner 2026-12-16 („alle drei bauen“): arranged into one document, a filed document stays filed with its date,
+    its confirmed cost, its OpenTodo task and its history; Undo gives them back."""
+    from datetime import datetime, timezone
+    from app import auth, db
+    from app import models as mm
+    from app.todos import TodoLink
+    kinds = {k["code"]: k for k in client.get(f"{API}/object-kinds").json()["items"]}
+    d0 = upload(client, "versicherung.pdf", _join(pdf_with_text("Wohngebaeudeversicherung\nBeitrag 2026\nBetrag 350,00 EUR"),
+                                                    pdf_with_text("Anlage")))
+    client.post(f"{API}/documents/{d0['id']}/tags", json={"add": ["Ferienhaus"]})
+    house = client.post(f"{API}/objects", json={"name": "Ahorn", "kind_id": kinds["property"]["id"], "tag": "ferienhaus"}).json()
+    cost = next(c for c in house["costs"] if c["document_id"] == d0["id"])
+    assert client.post(f"{API}/object-costs/{cost['id']}", json={"state": "confirmed"}).json()["state"] == "confirmed"
+    assert client.post(f"{API}/documents/{d0['id']}/file").status_code == 200
+    with db.SessionLocal() as s:
+        uid = s.scalars(auth.select(auth.User.id)).first()
+        s.add(TodoLink(id="todo-1", document_id=d0["id"], user_id=uid, kind="task", remote_id="7", remote_url="https://todo.example/7"))
+        old = s.get(mm.Document, d0["id"])
+        old.created_at = datetime(2025, 3, 1, tzinfo=timezone.utc)
+        s.commit()
+    n1 = _arrange(client, d0["id"], [2, 1])
+    got = client.get(f"{API}/documents/{n1['id']}").json()
+    assert got["status"] == "filed" and got["created_at"].startswith("2025-03-01")
+    obj = client.get(f"{API}/objects/{house['id']}").json()
+    assert [(c["document_id"], c["state"]) for c in obj["costs"]] == [(n1["id"], "confirmed")]
+    with db.SessionLocal() as s:
+        assert s.get(TodoLink, "todo-1").document_id == n1["id"]
+    history = {(x["document_id"], x["action"]) for x in client.get(f"{API}/audit", params={"document_id": n1["id"]}).json()["items"]}
+    assert (d0["id"], "upload") in history or any(doc == d0["id"] for doc, _ in history)
+    # Separate again: all of it back where it was
+    assert client.post(f"{API}/documents/merge", json={"ids": [], "undo": n1["id"]}).json()["state"] == "undone"
+    obj = client.get(f"{API}/objects/{house['id']}").json()
+    assert [(c["document_id"], c["state"]) for c in obj["costs"]] == [(d0["id"], "confirmed")]
+    with db.SessionLocal() as s:
+        assert s.get(TodoLink, "todo-1").document_id == d0["id"]
+    assert client.get(f"{API}/documents/{d0['id']}").json()["status"] == "filed"

@@ -1777,5 +1777,10 @@
   "dlgDiscardQ": "¿Descartar los cambios?",
   "ffSigned": "Este PDF está firmado. La copia rellenada ya no lleva una firma válida; la versión firmada queda como la versión anterior.",
   "exfNoOcr": "necesita reconocimiento de texto (Tesseract), no instalado aquí",
-  "exfUnsaved": "Aún no guardado: guarda primero; luego «Exportar ahora» usa estos ajustes."
+  "exfUnsaved": "Aún no guardado: guarda primero; luego «Exportar ahora» usa estos ajustes.",
+  "pbActions": "Más para {0}",
+  "pbEarlier": "Un puesto antes",
+  "pbLater": "Un puesto después",
+  "pbMoveTo": "Al puesto (1–{0})",
+  "pbMoveGo": "Mover"
 }

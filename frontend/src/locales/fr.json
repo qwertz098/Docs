@@ -1777,5 +1777,10 @@
   "dlgDiscardQ": "Abandonner vos modifications ?",
   "ffSigned": "Ce PDF est signé. La copie remplie ne porte plus de signature valide ; la version signée reste la version précédente.",
   "exfNoOcr": "nécessite la reconnaissance de texte (Tesseract), non installée ici",
-  "exfUnsaved": "Pas encore enregistré : enregistrez d’abord, puis « Exporter maintenant » utilise ces réglages."
+  "exfUnsaved": "Pas encore enregistré : enregistrez d’abord, puis « Exporter maintenant » utilise ces réglages.",
+  "pbActions": "Plus pour {0}",
+  "pbEarlier": "Une place plus tôt",
+  "pbLater": "Une place plus tard",
+  "pbMoveTo": "À la place (1–{0})",
+  "pbMoveGo": "Déplacer"
 }
