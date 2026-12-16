@@ -2,7 +2,7 @@
 // pages for display and splits the document into new ones (the original stays); hints for a proposed rotation and for
 // a possible duplicate stand at the top. An e-invoice shows its data (an XRechnung as a table in place of the pages, a
 // ZUGFeRD/Factur-X PDF in a card with its warnings) and offers to take over the values not set yet.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, asShownUrl, fileUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
@@ -13,7 +13,7 @@ import { CustomFields } from '../components/CustomFields'
 import { DocLinks, DocReminders } from '../components/DocReminders'
 import { DocTodos } from '../components/Todos'
 import { MailGroup } from '../components/MailGroup'
-import { confirmDialog, promptDialog } from '../components/Dialog'
+import { confirmDialog, Dialog, promptDialog } from '../components/Dialog'
 import { ErrorBox } from '../components/Load'
 import { Preview } from '../components/Preview'
 import { MailView } from '../components/MailView'
@@ -21,6 +21,8 @@ import { TextHits } from '../components/Marked'
 import { PdfPasswordNote, PdfUnlock } from '../components/PdfUnlock'
 import { DupHint, IncompleteHint, PagesDialog, RotateHint } from '../components/Pages'
 import { FormDialog } from '../components/Form'
+import { BrowseBar } from '../components/Browse'
+import { placeOf, readBrowse } from '../lib/browse'
 import { hasPages, turnedPages } from '../lib/pages'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
@@ -31,7 +33,7 @@ import { readOnlyIn } from '../lib/space'
 import { changed } from '../lib/events'
 import { einvoiceOf, einvoicePending, fmtDate, isBankFile, isLocked, isMail, receiptOf, renderedFile, renderedLabel, typeName } from '../lib/docs'
 import { editAmount, parseAmount } from '../lib/format'
-import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
+import { useBusy, useLoad, useMedia, usePageTitle } from '../lib/hooks'
 import { useMe } from '../lib/session'
 import { afterUndo, toast, toastError } from '../lib/toast'
 import { fmtBytes, t } from '../i18n'
@@ -67,6 +69,10 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [pagesOpen, setPagesOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
   const [mail, setMail] = useState(false)
+  const swipeArea = useRef<HTMLElement>(null)
+  const phone = useMedia('(max-width: 760px)')
+  const [acts, setActs] = useState(false)
+  const [inList] = useState(() => !!placeOf(readBrowse(), initial.id))
   const me = useMe()
   const appOwned = !!d.owner_app && d.owner_app !== 'docs'  // ERP link: another app owns it; read only here, changed in the app
   const readOnly = appOwned || readOnlyIn(me?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
@@ -154,12 +160,10 @@ function DocumentView({ initial }: { initial: DocDetail }) {
         onClick={() => run(async () => { set(await api.apply(d.id, recPending), true); changed('docs') }, t('saved'))}>{t('eiTake')}</button>
     </div>
   )
-  return (
-    <section>
-      <div className="page-head">
-        <h1>{d.title}</h1>
-        {appOwned && <span className="chip" title={t('docAppOwnedHint')}>{t('docAppOwned', d.owner_app!.toUpperCase(), d.external_ref ? `${d.external_ref.kind} ${d.external_ref.id}` : '–')}</span>}
-        <div className="row">
+  // The actions; on a phone behind a floating, see-through button, so the page shows the document (owner 2026-12-16:
+  // „ganz schön viele knöppe: lieber hinter ein menü? schwebender halbtransparenter button, dass viel dokument sichtbar ist“)
+  const actions = (
+    <>
           {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}>✉ {t('smButton')}</button>}
           <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
           {!readOnly && <>
@@ -179,7 +183,19 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}>{t('restore')}</button>
             : <button className="btn danger" disabled={busy} onClick={toTrash}>{t('toTrash')}</button>}
           </>}
-        </div>
+    </>
+  )
+  // on a phone the status stands in the bar of the result list (one row for the head), else beside the title
+  const statusChip = <span className="chip sm">{d.deleted_at ? t('trash') : d.status === 'inbox' ? t('inbox') : t('filed')}</span>
+  // a click on an action closes the sheet (the choice of space stays open: it is a list)
+  const closeOnAction = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('button, a')) setActs(false) }
+  return (
+    <section ref={swipeArea}>
+      <BrowseBar id={d.id} swipeArea={swipeArea}>{phone && statusChip}</BrowseBar>
+      <div className="page-head doc-head">
+        <h1>{d.title}</h1>
+        {appOwned && <span className="chip" title={t('docAppOwnedHint')}>{t('docAppOwned', d.owner_app!.toUpperCase(), d.external_ref ? `${d.external_ref.kind} ${d.external_ref.id}` : '–')}</span>}
+        {phone ? (inList ? null : statusChip) : <div className="row">{actions}</div>}
       </div>
       <div className="doc">
         {inv && !inv.embedded
@@ -294,6 +310,12 @@ function DocumentView({ initial }: { initial: DocDetail }) {
       </div>
       {pagesOpen && <PagesDialog doc={d} onClose={() => setPagesOpen(false)} onChange={x => set(x)} />}
       {formOpen && <FormDialog d={d} onClose={() => setFormOpen(false)} onDone={x => set(x)} />}
+      {phone && <button type="button" className="fab" onClick={() => setActs(true)} aria-label={t('docActions')} aria-haspopup="dialog" data-testid="doc-actions">⋯</button>}
+      {phone && acts && (
+        <Dialog label={t('docActions')} onClose={() => setActs(false)} className="sheet-dlg">
+          <div className="sheet doc-sheet" onClick={closeOnAction} data-testid="doc-sheet">{actions}</div>
+        </Dialog>
+      )}
     </section>
   )
 }

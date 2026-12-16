@@ -11,7 +11,7 @@ import { Marked } from './Marked'
  * are marked in title and snippet, and the document opens with them marked in its text. */
 export function DocTile({ d, selected, onSelect, q }: { d: DocSummary; selected?: boolean; onSelect?: (range: boolean) => void; q?: string }) {
   const tile = (
-    <Link to={`/documents/${d.id}${q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`} className={`tile ${selected ? 'selected' : ''}`} onDragStart={e => dragOut(e, originalUrl(d.id), `${d.title}.pdf`)}>
+    <Link to={`/documents/${d.id}${q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`} className={`tile ${selected ? 'selected' : ''}`} data-doc={d.id} onDragStart={e => dragOut(e, originalUrl(d.id), `${d.title}.pdf`)}>
       <div className="thumb"><img src={thumbUrl(d.id, d.rotation?.['1'] ?? 0)} alt="" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} /></div>
       <div className="meta">
         <div className="t" title={d.title}><Marked text={d.title} q={q} /></div>

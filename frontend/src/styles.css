@@ -687,3 +687,36 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
 .form-box.ro { border-style: dashed; cursor: default; }
 .form-box.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 @media (max-width: 760px) { .form-layout.with-page { grid-template-columns: 1fr; } .form-sheet { max-height: 38vh; } .form-layout.with-page .form-fields { max-height: none; } }
+
+/* paging through a result list above a document ("‹ 3 of 17 ›", swipe, arrow keys) */
+.browse-bar { display: flex; align-items: center; gap: 8px; margin: -8px 0 10px; }
+.browse-bar .btn.sm:not(.ghost) { min-width: 40px; justify-content: center; }
+.browse-bar [data-testid=browse-place] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* phone: the document page shows the document – the actions sit behind a floating, see-through button (owner
+   2026-12-16), the pages go edge to edge without the frame around them („der rahmen ums pdf ist ja auch irgendwie
+   platz verschwendung“) */
+.fab { position: fixed; right: 14px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 15; width: 54px; height: 54px; border-radius: 27px;
+  display: flex; align-items: center; justify-content: center; font-size: 26px; line-height: 1; color: #fff; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .35); background: color-mix(in srgb, var(--accent) 58%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
+.fab:active { background: color-mix(in srgb, var(--accent) 85%, transparent); }
+.doc-sheet { grid-template-columns: 1fr 1fr; max-height: 80dvh; overflow: auto; }
+.doc-sheet > .btn, .doc-sheet > a.btn { justify-content: center; min-height: 44px; }
+.doc-sheet > :not(.btn):not(a) { grid-column: 1 / -1; }
+.doc-sheet > .btn.primary, .doc-sheet > .btn.danger { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .doc .viewer.preview { border: 0; border-radius: 0; background: none; height: auto; min-height: 0; margin: 0 -12px; padding: 0; display: block; }
+  .doc .viewer.preview .pages-col { max-height: none; overflow: visible; gap: 8px; }
+  .doc .viewer.preview img { border-radius: 0; box-shadow: 0 1px 4px rgba(27, 35, 48, .14); width: 100%; height: auto; max-height: none; }
+  .doc .viewer.preview iframe { height: 75vh; }
+  section:has(> .fab) { padding-bottom: 72px; }
+  .doc-head { flex-wrap: nowrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .page-head.doc-head h1 { font-size: 19px; line-height: 1.25; flex: 1; min-width: 0; overflow-wrap: anywhere; margin: 0; }
+  .page-head.doc-head .chip.sm { flex: none; font-size: 12px; padding: 3px 8px; }
+  .browse-bar { margin: -8px 0 4px; gap: 6px; }
+  .browse-bar .btn.sm { min-height: 40px; min-width: 40px; padding: 0 10px; }
+  .browse-bar .br-label { display: none; }
+  .browse-bar .chip.sm { font-size: 12px; padding: 2px 8px; }
+  .page-head.doc-head { margin-bottom: 8px; min-height: 0; }
+}

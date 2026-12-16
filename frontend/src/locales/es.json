@@ -1784,5 +1784,11 @@
   "pbMoveTo": "Al puesto (1–{0})",
   "pbMoveGo": "Mover",
   "ffPrevPage": "Página anterior",
-  "ffNextPage": "Página siguiente"
+  "ffNextPage": "Página siguiente",
+  "brNav": "Resultados",
+  "brBack": "Resultados",
+  "brPrev": "Resultado anterior",
+  "brNext": "Resultado siguiente",
+  "brOf": "{0} de {1}",
+  "docActions": "Acciones para este documento"
 }

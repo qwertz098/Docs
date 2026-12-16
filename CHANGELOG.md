@@ -194,7 +194,11 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   Dokumenten frei mischen.“): in the Pages dialog pages are dragged (mouse on the picture, touch and pen on the ⠿
   handle) or moved with ← →, left out with ✕ (↩ back), blank pages offered to leave out; "Save as a new document" makes
   a document of the pages in that order (`document.merge` with `pages`, one or several documents). "Merge" can arrange
-  page by page and mix the pages of all its documents (badges A, B …).
+  page by page and mix the pages of all its documents (badges A, B …). On phones the tiles are compact (caption on the
+  picture) and ⋯ on a page opens a sheet: one place earlier or later, to a place by number, turn, split; the rarely
+  needed buttons are under "⋯ More" (owner, 2026-12-16: „alle drei bauen“). Arranging a filed document keeps it
+  filed with its date, and its object costs, task links, reminders, mail links and history move to the new document
+  (`take_references`; "Separate again" gives them back).
 - **Several originals in one document** (owner, 2026-12-15: „ja ein dikument kann mehrer originale haben“): a merge
   takes the sources' original files into the new document by default (`take_originals`; role `original`,
   `original_of` names the document it was), bit for bit; the sources leave lists, trash and backup sets
@@ -211,6 +215,17 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   radio, choice; read-only and signature fields shown only); `document.form`, `document.form_fill` write the values
   into a copy in the reader process or sandbox, stored as the next version (`derived` `form`); the empty form stays as
   the version before, bit for bit. Reading counts fillable fields (`form_fields`); page pictures draw form fields.
+  The dialog shows the page beside the fields with every field marked (`boxes`: page and place as shares of the page
+  as shown, `/Rotate` applied); a click on a mark goes to its field, the focused field lights up.
+- **Through the results** (owner, 2026-12-16: „suchergebnisse auf telefon: durch-swipen?“ – „add the swiping before the
+  push“): a document opened from the list shows "‹ 3 of 17 ›"; the arrows, the ← → keys and a sideways swipe on phones
+  (not from the screen edge, not on what scrolls sideways itself) open the next or previous result, loading more of the
+  list when needed; a changed form asks first. The steps replace the history entry: Back returns to the list, which
+  shows as many results as before and scrolls to the document last looked at. Kept per tab (sessionStorage).
+- **No highlight frame is cut off** (owner, 2026-12-16: „check mal alle highlight rahmen, dass sie nicht
+  verschwinden“): scrolling boxes leave room for focus rings, boxes that must clip draw them inside, and a focused
+  element keeps a margin when scrolled into view. `e2e/focus-rings.e2e.mjs` tabs through every screen and dialog at
+  desktop and phone size and fails on any cut frame or mark.
 - **Possible duplicates:** "looks like …" on the stack and the document page for documents of one space with the same
   correspondent, date and amount, or almost the same text (MinHash signature of word pairs, LSH bands, threshold
   0.85, dates and amounts not contradicting); filter "Possible duplicates" (`duplicates` in `document.list`); "Not a

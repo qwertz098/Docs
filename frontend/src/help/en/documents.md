@@ -10,6 +10,7 @@
 - **Change filters** on an own view puts its filters into the normal filter choice; a banner says which view you are editing. **Update view** saves the filters into the view, **Save as new view** makes a copy, **Cancel** leaves everything as it was. Views that come with Docs (such as *Tax 2026 – collecting*) stay unchanged: **Copy as template** makes an own copy to adapt. In "Edit views" tiles can be ordered and hidden, own ones **renamed** and deleted with ×.
 - **Export ZIP** downloads the originals of every hit of the current search, filters or view as a ZIP with a list (CSV). Above 5,000 documents (`DOCS_EXPORT_MAX`) the file holds the first ones and Docs says so.
 - Long lists load piece by piece: **Load more** at the end.
+- **Through the results:** a document opened from the list shows **‹ 3 of 17 ›** above it: the arrows, the ← → keys (not while typing) and, on the phone, a swipe to the left or right (not from the screen edge) open the next or previous result, with the search marks. A changed form asks first. **← Results** or the back button returns to the list, at the document you looked at last.
 
 ## Reply to a letter
 
@@ -56,6 +57,7 @@ Tick documents in the list (the box in a tile's corner; **Shift** ticks everythi
 
 - **Pages** on a document shows every page: ↺ ↻ turn a page for display (pictures, preview, large view; a page read by text recognition is read again), ✂ between two pages marks a split, **Split into N** makes new documents from copies of the pages. **At separator sheets** splits a batch scan at Docs' separator sheets.
 - **Arrange:** drag a page to another place (with the mouse on its picture; on the phone by the ⠿ handle), or move it with ← →; ✕ leaves a page out (↩ takes it back), **Leave out N blank pages** removes the pages reading found empty. **Save as a new document** makes a document of the pages in this order; below it you choose what remains: **One document** (the default: the new one, with the original file kept inside it) or **Two documents** (the old one stays as it is). **Separate again** on the new document brings the old one back, at any time. Closing the dialog with changes asks first.
+- **On the phone** the tiles are compact: ⋯ on a page opens **One place earlier / later**, **To place (1–N)**, turn and split; the rarely needed buttons are under **⋯ More**. **Arranging a filed document** keeps it filed with its date, and moves its costs, tasks, reminders, mail links and history to the new document (**Separate again** gives them back).
 - **Merge:** tick two or more documents in the list and choose **Merge** in the bar; put them in order with ↑ ↓, or **Arrange page by page** to mix their pages freely (each page marked A, B … by its document) – a new document is made from copies of their pages (all from one space). The new document takes every tag and what the originals have in common (type, correspondent, dates, amount with its currency, custom fields, the ASN when only one has one, the paper place), the latest destroy date and all their notes; where they differ, you choose. What becomes of the documents you merge: by default the new document **takes their originals**, bit for bit – one document remains, its file list shows each one as *Original of …*; or keep them as documents of their own, or move them to the trash. **Undo** in the message brings back the state before; **Separate again** on the merged document does the same at any time.
 - **Download:** when a page is turned, **Download as shown** gives a PDF with the pages turned as on screen (made by Docs), **Original** the file as it came.
 - The originals are never changed: they stay as they are, leave the stack and are linked to the new documents (*Split into*, *Pages of*, *Merged from*). Copied pages are not encoded again; pages of PDFs, JPEG and PNG pictures can be copied.
@@ -67,9 +69,9 @@ Tick documents in the list (the box in a tile's corner; **Shift** ticks everythi
 
 ## Forms
 
-![Fill in the form: one input per field](/help/form-fill.png)
+![Fill in the form: the page beside the fields, the IBAN field marked](/help/form-fill.png)
 
-A PDF with form fields shows **Fill in form** on the document page: one input per field (text, box, choice, radio buttons; read-only and signature fields are shown but not filled). **Save** writes the values into a copy of the PDF that becomes the document's next version; the empty form stays unchanged as the version before, and what you entered is found by the search. Forms that come in filled are read with their values. Older documents show the button after **Read again**.
+A PDF with form fields shows **Fill in form** on the document page: one input per field (text, box, choice, radio buttons; read-only and signature fields are shown but not filled). **Save** writes the values into a copy of the PDF that becomes the document's next version; the empty form stays unchanged as the version before, and what you entered is found by the search. Forms that come in filled are read with their values. Older documents show the button after **Read again**. The page is shown beside the fields with every field marked: a click on a mark goes to its field, and the field you are in lights up on the page (a form with several pages: ‹ › above the picture).
 
 ## File versions and sending by mail
 

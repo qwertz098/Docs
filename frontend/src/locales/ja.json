@@ -1784,5 +1784,11 @@
   "pbMoveTo": "位置へ（1–{0}）",
   "pbMoveGo": "移動",
   "ffPrevPage": "前のページ",
-  "ffNextPage": "次のページ"
+  "ffNextPage": "次のページ",
+  "brNav": "結果",
+  "brBack": "結果",
+  "brPrev": "前の結果",
+  "brNext": "次の結果",
+  "brOf": "{1} 件中 {0} 件目",
+  "docActions": "この文書の操作"
 }

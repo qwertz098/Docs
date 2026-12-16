@@ -143,7 +143,10 @@ the sources leave lists, trash and backups, and Undo – or *Separate again* on 
 them again (`take_originals`; agents: a proposal); arranged or merged twice, the first original moves on with it.
 **Download as shown** gives a turned document's pages turned, as a PDF made by Docs, beside the original.
 **PDF forms:** *Fill in form* on a PDF with form fields writes the values into a copy that becomes the next version;
-the empty form stays as the version before (`document.form`, `document.form_fill`).
+the empty form stays as the version before (`document.form`, `document.form_fill`). The page is shown beside the
+fields with every field marked. **Arranging a filed document** keeps it filed with its date, costs, tasks, reminders
+and history. **Through the results:** a document opened from a list or search shows *‹ 3 of 17 ›*; arrows, ← → and a
+swipe on the phone open the next result, Back returns to the list where you were.
 Buttons, and dragging in the Pages dialog; on the stack too. With the other kinds of files: a PDF with a password is shown, turned and read from
 its unlocked copy once a person opened it, and split or merged only when the PDF's own permissions allow taking pages
 out (owner password, or changing/assembling allowed; noted when it is opened; else 422 `not_copyable`, before it is
@@ -158,7 +161,7 @@ the others are just counted (`hidden`).
 | ![The Pages dialog: one page moved, one left out, the blank page marked](docs/screenshots/pages-arrange.png) | ![Merge page by page, A and B, and what becomes of the sources](docs/screenshots/merge-pages.png) |
 | **Arrange** a document's pages: drag, ← →, ✕, turn, leave out the blank page, split. | **Merge** page by page; by default one document remains with the sources' originals in it. |
 | ![Fill in a PDF form](docs/screenshots/form-fill.png) | ![The Pages dialog on a phone](docs/screenshots/pages-phone.png) |
-| **Fill in form**: the filled copy becomes the next version. | On the **phone** the same dialog, two pages a row, save at the bottom. |
+| **Fill in form**: the page beside the fields, each field marked; the filled copy becomes the next version. | On the **phone** compact tiles, ⋯ moves a page by one or to a place, rare buttons under *More*. |
 
 **Possible duplicates** – a bit-identical file is refused (409); a second scan of the same letter is not identical. Such
 a document says "looks like …" on the stack and its page when another one of the same space has the same

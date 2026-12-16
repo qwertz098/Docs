@@ -182,7 +182,7 @@ const demoForm = [
 
 // Where each field sits on the demo form's page (shares of the page, from the top left), and the page drawn to match
 const W = 620, H = 877
-const formRect = (i: number, f: { type: string }) => {
+const formRect = (i: number, f: Doc) => {
   const y = 190 + i * 82
   return f.type === 'checkbox' ? [50, y + 28, 22, 22] : [50, y + 26, 520, f.type === 'signature' ? 56 : 34]
 }
