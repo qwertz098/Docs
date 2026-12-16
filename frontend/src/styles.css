@@ -747,6 +747,18 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
    mehr für anzeige nutzen“) */
 .stack-einvoice { display: block !important; overflow: auto; align-items: stretch; }
 .stack-card.wide .stack-einvoice { aspect-ratio: auto; width: 55%; max-width: calc(100% - 420px); }
+/* the line between page and fields, draggable (Stack.tsx Splitter); a chosen width replaces the automatic one, the page
+   stays whole inside it and the fields keep at least 360 px */
+.stack-card.wide.split .preview { aspect-ratio: auto; width: var(--split); max-width: calc(100% - 360px); }
+/* the value tiles follow the width the fields get: three columns where they fit, two when the page takes more */
+.stack-card.wide .facts { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.stack-card.wide .preview { border-right: 0; }
+.stack-split { flex: none; width: 11px; margin: 0 -5px; position: relative; z-index: 1; cursor: col-resize; touch-action: none;
+  background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; outline-offset: -2px; }
+.stack-split::after { content: ''; position: absolute; top: 50%; left: 3px; width: 5px; height: 36px; margin-top: -18px; border-radius: 3px;
+  background: var(--line); opacity: 0; transition: opacity .15s; }
+.stack-split:hover, .stack-split:focus-visible { background-image: linear-gradient(var(--accent), var(--accent)); }
+.stack-split:hover::after, .stack-split:focus-visible::after { opacity: 1; background: var(--accent); }
 .stack-einvoice .ei-view { border: 0; box-shadow: none; }
 @media (min-width: 761px) {
   .doc { grid-template-columns: auto minmax(380px, 1fr); }

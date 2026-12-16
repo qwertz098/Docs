@@ -1811,5 +1811,7 @@
   "wkViewerPdf": "nel visualizzatore PDF del browser (versione di lavoro)",
   "dlWorkingHint": "La versione di lavoro: pagine ruotate come mostrate, scansioni con livello di testo, come PDF di Docs; l'originale resta com'è",
   "smOriginal": "Inviare gli originali invece delle versioni di lavoro",
-  "smOriginalHint": "Bit per bit, come sono arrivati. Le fatture elettroniche e i PDF firmati digitalmente partono sempre come originale"
+  "smOriginalHint": "Bit per bit, come sono arrivati. Le fatture elettroniche e i PDF firmati digitalmente partono sempre come originale",
+  "stackSplit": "Linea tra pagina e campi",
+  "stackSplitHint": "Trascina per impostare la larghezza della pagina; ← → con la tastiera; doppio clic: di nuovo automatico"
 }

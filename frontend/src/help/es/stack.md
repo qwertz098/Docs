@@ -36,3 +36,5 @@ Un toque en la página muestra el documento en grande dentro de la app, con toda
 La página ocupa la parte superior de la tarjeta; debajo están el título, una línea con los valores que caben (remitente, fecha, importe, tipo …), las etiquetas y las etiquetas sugeridas como fichas, y los tres botones. Las fichas llenan el ancho – una fila en el teléfono, hasta dos en una ventana más ancha; **×** quita una etiqueta, un toque en una sugerencia (**+ Nombre**, discontinua) la toma, ambas cosas con Deshacer; lo que no cabe queda tras **+N**. Un toque en los valores (**Detalles**), en **+N** o en **+ Etiqueta** lo abre todo en una hoja: todos los valores, todas las etiquetas, las sugerencias de etiquetas y su motivo. Los títulos y nombres de etiqueta largos terminan en «…».
 
 Las palabras desconocidas nunca se crean sin avisar; las etiquetas nuevas solo aparecen cuando las aceptas.
+
+**Ancho de la página en la tarjeta ancha:** arrastra la línea entre la página y los campos para ensanchar o estrechar la página (← → con la línea enfocada); un doble clic vuelve al ancho automático. El navegador lo recuerda.

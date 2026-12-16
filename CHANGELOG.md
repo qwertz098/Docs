@@ -222,6 +222,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - **Download as shown** (owner, 2026-12-15: „ok“): with a turned page the document page offers "Download as shown"
   (`/documents/{id}/as-shown.pdf`: pages copied with their turn in `/Rotate`, nothing encoded again, made by Docs)
   beside "Original". Since 2026-12-16 the working version (below) took its place; the address stays.
+- **Stack: drag the line between page and fields** (owner, 2026-12-16: „das flexibel … kann der user selber
+  bestimmen“): on the wide card the page column's width is set by dragging (← → by keyboard), a double-click gives back
+  the automatic width; remembered per browser. The fields keep at least 360 px; the value tiles take as many columns as fit.
 - **Sharp pages on any screen** (owner, 2026-12-16: „auch am 8K bildschirm?“): every page picture is fetched at the
   width it is shown times the pixel ratio (up to 4), in steps up to 4000 px (`reading.PAGE_MAX_WIDTH`, PDFium up to
   7×); `pagePx()` in `lib/stack.ts`. Long words break everywhere, headings too; `e2e/overflow.e2e.mjs` checks that no

@@ -1811,5 +1811,7 @@
   "wkViewerPdf": "在浏览器的 PDF 查看器中（工作版本）",
   "dlWorkingHint": "工作版本：页面按显示方向旋转，扫描件带文字层，由 Docs 生成的 PDF；原件保持不变",
   "smOriginal": "发送原件而不是工作版本",
-  "smOriginalHint": "按收到时逐位不变。电子发票和数字签名的 PDF 始终以原件发送"
+  "smOriginalHint": "按收到时逐位不变。电子发票和数字签名的 PDF 始终以原件发送",
+  "stackSplit": "页面与字段之间的分隔线",
+  "stackSplitHint": "拖动以设置页面宽度；键盘用 ← →；双击：恢复自动"
 }

@@ -1811,5 +1811,7 @@
   "wkViewerPdf": "im PDF-Viewer des Browsers (Arbeitsversion)",
   "dlWorkingHint": "Die Arbeitsversion: Seiten gedreht wie angezeigt, Scans mit Textschicht, als PDF von Docs; das Original bleibt, wie es ist",
   "smOriginal": "Originale statt der Arbeitsversionen senden",
-  "smOriginalHint": "Bitgleich, wie sie hereinkamen. E-Rechnungen und digital signierte PDFs gehen immer als Original"
+  "smOriginalHint": "Bitgleich, wie sie hereinkamen. E-Rechnungen und digital signierte PDFs gehen immer als Original",
+  "stackSplit": "Trennlinie zwischen Seite und Feldern",
+  "stackSplitHint": "Ziehen, um die Breite der Seite festzulegen; ← → per Tastatur; Doppelklick: wieder automatisch"
 }

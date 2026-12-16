@@ -1811,5 +1811,7 @@
   "wkViewerPdf": "in the browser's PDF viewer (working version)",
   "dlWorkingHint": "The working version: pages turned as shown, scans with a text layer, as a PDF made by Docs; the original stays as it is",
   "smOriginal": "Send the originals instead of the working versions",
-  "smOriginalHint": "Bit for bit as they came in. E-invoices and digitally signed PDFs always go as the original"
+  "smOriginalHint": "Bit for bit as they came in. E-invoices and digitally signed PDFs always go as the original",
+  "stackSplit": "Line between page and fields",
+  "stackSplitHint": "Drag to set how wide the page is; ← → by keyboard; double-click: automatic again"
 }

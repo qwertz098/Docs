@@ -36,3 +36,5 @@ A tap on the page shows the document large inside the app, with every page and z
 The page fills the top of the card; below it the title, one line with the values that fit (correspondent, date, amount, type …), the tags and the suggested tags as chips and the three buttons. The chips fill the width – one row on a phone, up to two in a wider window; **×** removes a tag, a tap on a suggestion (**+ Name**, dashed) takes it, both with Undo; what does not fit is behind **+N**. A tap on the values (**Details**), on **+N** or on **+ Tag** opens everything in a sheet: all values, all tags, the tag suggestions and why they were made. Long titles and tag names end in "…".
 
 Unknown words are never created silently; new tags only appear when you take them.
+
+**Page width on a wide card:** drag the line between the page and the fields to make the page wider or narrower (← → with the line focused); a double-click gives back the automatic width. The browser remembers it.

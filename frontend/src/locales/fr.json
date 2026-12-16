@@ -1811,5 +1811,7 @@
   "wkViewerPdf": "dans la visionneuse PDF du navigateur (version de travail)",
   "dlWorkingHint": "La version de travail : pages pivotées comme affichées, scans avec couche de texte, en PDF créé par Docs ; l'original reste tel quel",
   "smOriginal": "Envoyer les originaux au lieu des versions de travail",
-  "smOriginalHint": "Bit pour bit, tels qu'ils sont arrivés. Les factures électroniques et les PDF signés numériquement partent toujours en original"
+  "smOriginalHint": "Bit pour bit, tels qu'ils sont arrivés. Les factures électroniques et les PDF signés numériquement partent toujours en original",
+  "stackSplit": "Séparation entre la page et les champs",
+  "stackSplitHint": "Faites glisser pour régler la largeur de la page ; ← → au clavier ; double-clic : de nouveau automatique"
 }

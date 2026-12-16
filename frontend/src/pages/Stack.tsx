@@ -217,7 +217,7 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
           if (!sg) return own ? (
             <div key={k} className={cls}>
               <button type="button" className="fact-main" onClick={() => setEditing(k)} aria-label={`${title}: ${factValue(k, current(k), currency)} – ${t('edit')}`}>
-                <span className="small muted">{title}</span>
+                <span className="small muted fact-label">{title}</span>
                 <span className="v">{factValue(k, current(k), currency)}</span>
               </button>
               <button type="button" className="fact-edit" aria-label={`${title}: ${t('edit')}`} title={t('edit')} onClick={() => setEditing(k)}>✎</button>
@@ -391,8 +391,9 @@ function ChipRow({ d, tagSugs, rows, edit, onSheet }: { d: DocDetail; tagSugs: T
   )
 }
 
-const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, tagRows, onDecide, onChange, onGone, onBack }: {
+const StackCard = memo(function StackCard({ doc, pool, layout, w, split, onSplit, roomForHint, tagRows, onDecide, onChange, onGone, onBack }: {
   doc: DocDetail; pool: Tag[]; layout: 'wide' | 'narrow' | 'narrow land'; w: number; roomForHint: boolean; tagRows: number
+  split: number | null; onSplit: (v: number | null) => void
   onDecide: (how: How, d: DocDetail) => void; onChange: (d: DocDetail) => void; onGone: (id: string) => void; onBack: (id: string) => void
 }) {
   const wide = layout === 'wide'
@@ -475,7 +476,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
     return () => window.removeEventListener('keydown', on)
   })
   return <>
-    <article ref={card} className={`stack-card ${layout}`} tabIndex={0} aria-label={t('stackCard', d.title)} aria-describedby={wide ? 'keys-hint' : undefined}>
+    <article ref={card} className={`stack-card ${layout}${wide && split ? ' split' : ''}`} style={wide && split ? { '--split': `${split * 100}%` } as React.CSSProperties : undefined} tabIndex={0} aria-label={t('stackCard', d.title)} aria-describedby={wide ? 'keys-hint' : undefined}>
       {/* wide: the column as wide as the page at full height, no empty space beside it (owner 2026-12-16: „warum soviel
           whitespace um das PDF?“ – „ok“); the fields get the rest */}
       {/* a pure XML e-invoice has no page: its readable table instead of a blurred preview (owner: „irgendwie rendert das
@@ -483,6 +484,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
       {einvoiceOf(d) && !pictureOf(d, w)
         ? <div className="preview stack-einvoice" style={{ '--ratio': ratio } as React.CSSProperties}><EInvoiceTable key={d.id} id={d.id} /></div>
         : <div className="preview" style={{ '--ratio': ratio } as React.CSSProperties}><Page key={d.id} d={d} w={w} onOpen={() => setBig(true)} onRatio={setRatio} /></div>}
+      {wide && <Splitter card={card} split={split} onSplit={onSplit} />}
       <div className="stack-body">
         <div className="stack-main">
         <div className="stack-head">
@@ -567,7 +569,8 @@ export function StackPage() {
   const layout = wide ? 'wide' : area.w > area.h * 1.3 ? 'narrow land' : 'narrow'
   // the chips of a compact card: one row on a phone (the screen never scrolls), two on a wider window when there is height
   const tagRows = !wide && window.innerWidth > 699 && area.h >= 520 ? 2 : 1
-  const w = previewWidth(wide ? area.w * 0.58 - 20 : area.w - 20, wide ? area.h - 36 : area.h * 0.6, window.devicePixelRatio || 1)
+  const [split, setSplit] = useSplit()
+  const w = previewWidth(wide ? area.w * (split ?? 0.58) - 20 : area.w - 20, wide ? area.h - 36 : area.h * 0.6, window.devicePixelRatio || 1)
   const order = stackOrder(list.data ?? [], gone, skipped, front)
   const current = order[0]
   useEffect(() => { listeners.add(redraw); return () => { listeners.delete(redraw) } }, [])
@@ -646,10 +649,60 @@ export function StackPage() {
       {current && (
         <div className={`stack-wrap ${wide ? 'wide' : ''}`} ref={wrapRef}>
           {doc && area.w > 0
-            ? <StackCard key={doc.id} doc={doc} pool={pool} layout={layout} w={w} roomForHint={wide || area.h >= 380} tagRows={tagRows} onDecide={decide} onChange={keep} onGone={toTrash} onBack={back} />
+            ? <StackCard key={doc.id} doc={doc} pool={pool} layout={layout} w={w} split={split} onSplit={setSplit} roomForHint={wide || area.h >= 380} tagRows={tagRows} onDecide={decide} onChange={keep} onGone={toTrash} onBack={back} />
             : failed?.id !== current && <StackSkeleton layout={layout} />}
         </div>
       )}
     </section>
   )
 }
+
+// --- the line between page and fields: draggable (owner 2026-12-16: „das flexibel (hier viel whitespace rechts, kann
+// der user selber bestimmen)“) --------------------------------------------------------------------------------------
+
+const SPLIT_KEY = 'docs.stack-split'
+const SPLIT_MIN = 0.2, SPLIT_MAX = 0.8
+const clampSplit = (v: number) => Math.round(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, v)) * 1000) / 1000
+
+/** The share of the card's width the page column takes, kept in this browser; null: as wide as the page at full height. */
+function useSplit(): [number | null, (v: number | null) => void] {
+  const [v, setV] = useState<number | null>(() => {
+    try { const s = Number(localStorage.getItem(SPLIT_KEY)); return s > 0 ? clampSplit(s) : null } catch { return null }
+  })
+  const set = useCallback((x: number | null) => {
+    setV(x)
+    try { if (x == null) localStorage.removeItem(SPLIT_KEY); else localStorage.setItem(SPLIT_KEY, String(x)) } catch { /* private mode */ }
+  }, [])
+  return [v, set]
+}
+
+/** Drag with the mouse (or pen), ← → by keyboard; a double click or Enter goes back to the automatic width. */
+function Splitter({ card, split, onSplit }: { card: React.RefObject<HTMLElement | null>; split: number | null; onSplit: (v: number | null) => void }) {
+  const now = () => {
+    const c = card.current, p = c?.querySelector('.preview')
+    return c && p ? p.getBoundingClientRect().width / c.getBoundingClientRect().width : 0.5
+  }
+  const at = (x: number) => { const r = card.current?.getBoundingClientRect(); return r ? clampSplit((x - r.left) / r.width) : null }
+  return (
+    <div className="stack-split" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('stackSplit')} title={t('stackSplitHint')}
+      aria-valuemin={SPLIT_MIN * 100} aria-valuemax={SPLIT_MAX * 100} aria-valuenow={Math.round((split ?? now()) * 100)} data-testid="stack-split"
+      onPointerDown={e => {
+        if (e.button !== 0) return
+        e.preventDefault(); e.stopPropagation()
+        const el = e.currentTarget
+        el.setPointerCapture(e.pointerId)
+        const move = (ev: PointerEvent) => { const v = at(ev.clientX); if (v != null) onSplit(v) }
+        const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up) }
+        el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
+      }}
+      onDoubleClick={() => onSplit(null)}
+      onKeyDown={e => {
+        const step = e.key === 'ArrowLeft' ? -0.02 : e.key === 'ArrowRight' ? 0.02 : 0
+        if (step) onSplit(clampSplit((split ?? now()) + step))
+        else if (e.key === 'Enter' || e.key === 'Home') onSplit(null)
+        else return
+        e.preventDefault(); e.stopPropagation()  // not the card's keys (→ file, ← later)
+      }} />
+  )
+}
+
