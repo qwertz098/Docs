@@ -1798,5 +1798,18 @@
   "showLess": "收起",
   "f_mailbox": "邮箱",
   "mailboxTagsExample": "例如 发出",
-  "mailboxTagsHint": "为来自此邮箱的每个文档添加的标签，用逗号分隔——例如“已发送”用“发出”，收件箱用“收到”。每个邮件文件夹一个邮箱；工作流也可以用“邮箱是 …”作条件。"
+  "mailboxTagsHint": "为来自此邮箱的每个文档添加的标签，用逗号分隔——例如“已发送”用“发出”，收件箱用“收到”。每个邮件文件夹一个邮箱；工作流也可以用“邮箱是 …”作条件。",
+  "wkPending": "正在后台生成工作版本（文字识别）；在此之前显示所示页面",
+  "wkFrame": "{0} – 工作版本",
+  "wkName": "工作版本（PDF）",
+  "wkMachineMade": "由 Docs 生成，原件保持不变",
+  "wkTextLayer": "文字层：第 {0} 页",
+  "wkTurned": "已旋转：第 {0} 页",
+  "wkLeftOut": "已移除活动内容（JavaScript）",
+  "wkViewer": "在桌面上显示文档",
+  "wkViewerPictures": "以页面图片",
+  "wkViewerPdf": "在浏览器的 PDF 查看器中（工作版本）",
+  "dlWorkingHint": "工作版本：页面按显示方向旋转，扫描件带文字层，由 Docs 生成的 PDF；原件保持不变",
+  "smOriginal": "发送原件而不是工作版本",
+  "smOriginalHint": "按收到时逐位不变。电子发票和数字签名的 PDF 始终以原件发送"
 }

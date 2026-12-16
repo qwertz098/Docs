@@ -149,6 +149,35 @@ def document_as_shown(id: str, request: Request, session: Session = Depends(get_
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": content_disposition("attachment", name)})
 
 
+@router.get("/documents/{id}/working.pdf", operation_id="document.working_pdf", tags=["document"],
+            summary="The working version as a PDF (document.working): pages turned as shown, a text layer on scanned pages, active "
+                    "content left out; a machine-made copy, the original stays unchanged. Not made yet: the pages as shown "
+                    "(header X-Docs-Working: pending). `download`: as an attachment", responses={200: {"content": {"application/pdf": {}}}})
+def document_working(id: str, request: Request, download: bool = False, session: Session = Depends(get_session)):
+    from . import pages, working
+    ctx = _ctx(session, request)
+    d = session.get(m.Document, id)
+    if d is None or not erp.can_read(ctx, d):
+        raise CommandError("Document not found.", 404, code="not_found")
+    st = working.status(d)
+    f = working.file_for(d)
+    stem = (d.title or "document").strip()[:120] or "document"
+    if f is not None:
+        data = storage.get(f.storage_key)
+    elif st.state == "none":
+        raise CommandError("This document has no working version (its file has no pages): use the original.", 404, code="no_working")
+    else:
+        data = pages.as_shown(d)[0]
+    if download:
+        auditlog.audit(session, ctx.actor, "download", d.id, {"working": True, **({"file": f.id} if f is not None else {"pending": True})})
+        session.commit()
+    # Shown in the app's own frame (the browser's PDF viewer), never in another site's.
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": content_disposition("attachment" if download else "inline", f"{stem}.pdf"),
+        "X-Docs-Working": st.state, "X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors 'self'",
+        "Cache-Control": "private, no-cache"})
+
+
 @router.get("/documents/{id}/thumbnail", operation_id="document.thumbnail", tags=["document"],
             summary="Preview image (derived, turned like the first page; `r` only keeps the browser's cache apart per rotation)",
             responses={200: {"content": {"image/webp": {}}}})

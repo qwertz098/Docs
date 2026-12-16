@@ -177,7 +177,9 @@ def _content(session, item: dict, cfg: dict, langs: list[str]) -> bytes:
     d = session.get(m.Document, item["doc"])
     if item["kind"] == "as_shown":
         return as_shown(d)[0]
-    from . import sandbox
+    from . import sandbox, working
+    if (w := working.file_for(d)) is not None:  # the working version is made already: no second text recognition
+        return storage.get(w.storage_key)
     from .pages import _paged_file
     src = _paged_file(d)
     return sandbox.archive_pdf(storage.get(src.storage_key), src.content_type, rotation(d), langs)

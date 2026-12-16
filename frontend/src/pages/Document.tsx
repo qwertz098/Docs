@@ -4,7 +4,7 @@
 // ZUGFeRD/Factur-X PDF in a card with its warnings) and offers to take over the values not set yet.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { api, asShownUrl, fileUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
+import { api, asShownUrl, fileUrl, workingUrl, type DocDetail, type Recipient, type Suggestion, type Tag, type TagSug } from '../api'
 import { BankFileTable } from '../components/BankFile'
 import { EInvoiceCard, EInvoiceTable } from '../components/EInvoice'
 import { ReceiptCard } from '../components/Receipt'
@@ -24,6 +24,7 @@ import { FormDialog } from '../components/Form'
 import { BrowseBar } from '../components/Browse'
 import { Icon, ICON } from '../components/Icon'
 import { hasPages, turnedPages } from '../lib/pages'
+import { useBrowserViewer, workingDiffers } from '../lib/working'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
 import { Versions } from '../components/Versions'
@@ -71,6 +72,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const [mail, setMail] = useState(false)
   const swipeArea = useRef<HTMLElement>(null)
   const phone = useMedia('(max-width: 760px)')
+  const browserViewer = useBrowserViewer(d)  // the working version in the browser's PDF viewer (desktop, chosen in the settings)
   const [acts, setActs] = useState(false)
   const me = useMe()
   const appOwned = !!d.owner_app && d.owner_app !== 'docs'  // ERP link: another app owns it; read only here, changed in the app
@@ -168,7 +170,11 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           {!readOnly && <>
           {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}><Icon d={ICON.file} size={18} />{t('fileIt')}</button> : null}
           <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
-          {main && (turnedPages(d) && !isLocked(d) ? <>
+          {/* the working version is what is downloaded; the original beside it, bit for bit (owner 2026-12-16) */}
+          {main && (workingDiffers(d) ? <>
+            <a className="btn" href={workingUrl(d.id, true)} title={t('dlWorkingHint')} data-testid="download-working"><Icon d={ICON.download} size={18} />{t('download')}</a>
+            <a className="btn ghost" href={fileUrl(main.id, true)} title={t('dlOriginalHint')}>{t('dlOriginal')}</a>
+          </> : !d.working && turnedPages(d) && !isLocked(d) ? <>
             <a className="btn" href={asShownUrl(d.id)} title={t('dlAsShownHint')} data-testid="download-as-shown"><Icon d={ICON.download} size={18} />{t('dlAsShown')}</a>
             <a className="btn ghost" href={fileUrl(main.id, true)} title={t('dlOriginalHint')}>{t('dlOriginal')}</a>
           </> : <a className="btn" href={fileUrl(main.id, true)}><Icon d={ICON.download} size={18} />{t('download')}</a>)}
@@ -208,7 +214,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             ? <div className="col" style={{ minWidth: 0 }}><MailView id={d.id} version={String(d.fields.mail_subject ?? '') + (d.text?.length ?? 0)} /></div>
             : isLocked(d)
               ? <div className="col" style={{ minWidth: 0 }}><PdfUnlock id={d.id} readOnly={readOnly} appOwned={appOwned} onDone={x => { set(x, true); changed('docs') }} /></div>
-              : <div className="viewer preview" style={{ width: 'auto' }}><Preview doc={d} all /></div>}
+              : <div className={`viewer preview${browserViewer ? ' pdf' : ''}`} style={{ width: 'auto' }}><Preview doc={d} all /></div>}
         <div className="col">
           {rendered && main && (
             <div className="row small hint-row compact" role="note" data-testid="rendered-hint">
@@ -281,9 +287,10 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             </div>
           )}
           <Versions doc={d} readOnly={readOnly} onDone={x => { set(x, true); changed('docs') }} />
-          {(d.files.some(f => f.role !== 'main') || d.pdf_password) && <div className="card col">
+          {(d.files.some(f => f.role !== 'main') || d.pdf_password || workingDiffers(d)) && <div className="card col">
             <div className="small muted">{t('files')}</div>
             <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
+              {workingDiffers(d) && <li data-testid="working-file"><a href={workingUrl(d.id)} target="_blank" rel="noreferrer">{t('wkName')}</a> <span className="small muted">· {workingLabel(d)}</span></li>}
               {d.files.filter(f => f.role !== 'main').map(f => (
                 <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'original' ? t('originalOf', f.original_of?.title ?? '') : f.role === 'source' ? t('cameraImage') : f.derived?.how === 'rendered' ? `${t('renderedCopy')} – ${renderedLabel(f)}` : f.derived && f.derived.how !== 'unlocked' ? t('derivedFile') : t('unlockedCopy')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
               ))}
@@ -320,4 +327,27 @@ function DocumentView({ initial }: { initial: DocDetail }) {
       )}
     </section>
   )
+}
+
+/** What the working version holds, in one line: text layer, turned pages, active content left out – or that it is made. */
+function workingLabel(d: DocDetail): string {
+  const w = d.working
+  if (!w || w.state === 'pending') return t('wkPending')
+  const parts = [t('wkMachineMade')]
+  if (w.pages_with_text_layer.length) parts.push(t('wkTextLayer', pagesList(w.pages_with_text_layer)))
+  if (w.turned.length) parts.push(t('wkTurned', pagesList(w.turned)))
+  if (w.left_out.length) parts.push(t('wkLeftOut'))
+  return parts.join(' · ')
+}
+
+/** 1, 2, 3, 5 → "1–3, 5" */
+function pagesList(pages: number[]): string {
+  const out: string[] = []
+  for (let i = 0; i < pages.length; i++) {
+    let j = i
+    while (j + 1 < pages.length && pages[j + 1] === pages[j] + 1) j++
+    out.push(j > i ? `${pages[i]}–${pages[j]}` : String(pages[i]))
+    i = j
+  }
+  return out.join(', ')
 }

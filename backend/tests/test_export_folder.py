@@ -83,5 +83,5 @@ def test_searchable_copies_get_an_invisible_text_layer_over_unchanged_pages(clie
     assert "Stadtwerke" in copy.pages[0].extract_text()
     src = PdfReader(io.BytesIO(data))
     assert [x.data for x in copy.pages[0].images] == [x.data for x in src.pages[0].images]  # the picture is not encoded again
-    assert "archive copy" in (copy.metadata.creator or "")
+    assert "machine-made" in (copy.metadata.creator or "")
     assert (folder / f"originals/{d['id']}.pdf").read_bytes() == data

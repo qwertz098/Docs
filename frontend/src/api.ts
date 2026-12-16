@@ -70,6 +70,14 @@ export type DocDetail = DocSummary & {
   mail_group?: MailGroup | null
   /** A locked PDF: the remembered password that belongs to it or opened it (name and scope only, never the value). */
   pdf_password?: { id: string; scope: 'document' | 'space'; label: string } | null
+  /** The working version (document.working): the PDF to view, download and send; the original stays as it is. */
+  working?: Working | null
+}
+export type Working = {
+  /** ready: stored · original: the original is it · pending: being made in the background · none: no pages */
+  state: 'ready' | 'original' | 'pending' | 'none'
+  pages_with_text_layer: number[]; turned: number[]; left_out: string[]
+  kept_as_is?: 'e-invoice' | 'signed' | null; reason?: string | null; made_at?: string | null
 }
 export type MailGroup = {
   subject: string; part: 'mail' | 'attachment'; mail?: { id: string; title: string } | null; mail_kept: boolean
@@ -379,7 +387,7 @@ export const api = {
   bankDirectory: () => http.get<BankDirectory>('/banking/directory'),
   uploadBankCodes: (content_base64: string) => http.post<{ banks: number }>('/banking/blz', { content_base64 }),
   /** Send documents by mail by hand (people; an agent's call becomes a proposal). */
-  sendMail: (body: { ids: string[]; to: string[]; subject?: string; message?: string; unlocked?: boolean; text?: boolean }) =>
+  sendMail: (body: { ids: string[]; to: string[]; subject?: string; message?: string; unlocked?: boolean; text?: boolean; original?: boolean }) =>
     http.post<{ sent: number; to: string[]; attachments: number; size_bytes: number; left_this_hour: number }>('/documents/send-mail', body),
   /** A new version of a document's file (multipart; the older versions stay). */
   addVersion(id: string, file: File) {
@@ -406,6 +414,9 @@ export const fileUrl = (id: string, download = false) => media(`/api/v1/files/${
 export const originalUrl = (docId: string) => media(`/api/v1/documents/${docId}/original`)
 /** The document as shown: its pages turned as on screen (a machine-made PDF; the original stays as it is). */
 export const asShownUrl = (docId: string) => media(`/api/v1/documents/${docId}/as-shown.pdf`)
+/** The working version (pages turned as shown, text layer on scans, active content left out); not made yet: the pages
+ * as shown. `download`: as an attachment, else shown inline (the browser's PDF viewer). */
+export const workingUrl = (docId: string, download = false) => media(`/api/v1/documents/${docId}/working.pdf${download ? '?download=1' : ''}`)
 /** `r`: the page's display rotation; it keeps the browser's cached pictures apart per rotation (the server turns them). */
 export const thumbUrl = (id: string, r = 0) => media(`/api/v1/documents/${id}/thumbnail${r ? `?r=${r}` : ''}`)
 export const pageUrl = (id: string, n: number, w = 1200, r = 0) => media(`/api/v1/documents/${id}/page/${n}?w=${w}${r ? `&r=${r}` : ''}`)

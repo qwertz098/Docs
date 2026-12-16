@@ -1,17 +1,22 @@
 // Pages as pictures rendered by the server (PDF viewers in frames fail on phones); a click shows the document large
-// inside the app (with "open in new tab" there).
+// inside the app (with "open in new tab" there). At the desktop, when chosen in the settings: the working version in
+// the browser's PDF viewer instead (lib/working.ts).
 import { useState } from 'react'
 import { fileUrl, pageUrl, thumbUrl, type DocDetail } from '../api'
 import { dragOut, viewFile } from '../lib/docs'
+import { useBrowserViewer } from '../lib/working'
+import { PdfFrame } from './PdfFrame'
 import { Viewer } from './Viewer'
 import { t } from '../i18n'
 
 export function Preview({ doc, all = false }: { doc: DocDetail; all?: boolean }) {
   const [big, setBig] = useState(false)
+  const browser = useBrowserViewer(doc)
   const main = doc.files.find(f => f.role === 'main')
   // a web page or an Office file: the pages of the PDF the renderer made; dragging out still gives the original
   const shown = viewFile(doc)
   if (!main || !shown) return null
+  if (browser) return <PdfFrame doc={doc} />
   const pdf = shown.content_type === 'application/pdf'
   const n = all && pdf ? Math.min(shown.pages ?? 1, 30) : 1
   return (

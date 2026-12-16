@@ -6,6 +6,7 @@ import { api, type Letterhead, type PdfPassword } from '../api'
 import { PasswordForm } from '../components/Auth'
 import { confirmDialog } from '../components/Dialog'
 import { HelpLink } from '../components/HelpLink'
+import { usePdfViewerChoice } from '../lib/working'
 import { ErrorBox, Load, NotFound } from '../components/Load'
 import { http } from '../lib/http'
 import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
@@ -114,6 +115,7 @@ function GeneralSettings() {
         <HelpLink topic="languages" />
       </div>
       <CountrySetting />
+      <ViewerSetting />
       {canSignOut(me) && (
         <div className="col">
           <div className="row"><h2 className="grow">{t('signInSection')}</h2><HelpLink topic="security" /></div>
@@ -281,6 +283,23 @@ function SpaceAccess({ space, meId, users, groups, mayShare, onChange }: {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** How documents are shown at the desktop, in this browser: page pictures or the browser's PDF viewer with the working
+ * version (owner 2026-12-16: „in einstelung viewer wählbar“). Phones always get the page pictures. */
+function ViewerSetting() {
+  const [pdf, setPdf] = usePdfViewerChoice()
+  return (
+    <div className="row">
+      <label className="row small grow">{t('wkViewer')}
+        <select className="field" style={{ width: 'auto' }} value={pdf ? 'pdf' : 'pictures'} onChange={e => setPdf(e.target.value === 'pdf')} data-testid="viewer-setting">
+          <option value="pictures">{t('wkViewerPictures')}</option>
+          <option value="pdf">{t('wkViewerPdf')}</option>
+        </select>
+      </label>
+      <HelpLink topic="documents" />
     </div>
   )
 }

@@ -6,11 +6,13 @@
 // (document.rotate) come turned from the server. A pure XML e-invoice (XRechnung) has no page: it is shown as its
 // readable table at full width (owner, on the small preview card: „warum nicht größer?“).
 import { useEffect, useRef, useState } from 'react'
-import { fileUrl, pageUrl, thumbUrl, type DocDetail } from '../api'
+import { fileUrl, pageUrl, thumbUrl, workingUrl, type DocDetail } from '../api'
 import { dragOut, einvoiceOf, isBankFile, viewFile } from '../lib/docs'
+import { hasWorking, useBrowserViewer } from '../lib/working'
 import { BankFileTable } from './BankFile'
 import { EInvoiceTable } from './EInvoice'
 import { Dialog } from './Dialog'
+import { PdfFrame } from './PdfFrame'
 import { t } from '../i18n'
 
 const STEPS = [50, 75, 100, 125, 150, 200, 300]
@@ -25,10 +27,11 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
   const [broken, setBroken] = useState(false)
   const [ratio, setRatio] = useState(210 / 297)  // of the first page, once it is loaded: 100 % fits the page into the window
   const box = useRef<HTMLDivElement>(null)
+  const browser = useBrowserViewer(doc) && !isBankFile(doc)  // the working version in the browser's PDF viewer (desktop, chosen)
   const pdf = shown?.content_type === 'application/pdf'
   const image = !!shown?.content_type.startsWith('image/')
   const pages = pdf ? Math.min(shown?.pages ?? 1, 200) : 1
-  const table = isBankFile(doc) || (!!einvoiceOf(doc) && !pdf && !image)
+  const table = isBankFile(doc) || (!!einvoiceOf(doc) && !pdf && !image) || browser
   // 100 % is the whole page in the window: (almost) the full height, narrower windows the full width (owner: „detailansicht
   // sollte (fast) volle fensterhöhe nutzen“); the picture is fetched at the size it is shown
   const fitPx = Math.min(window.innerWidth - 16, (window.innerHeight - 90) * ratio)
@@ -55,11 +58,13 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
             <button className="btn sm" onClick={zoomIn} aria-label={t('zoomIn')} title={t('zoomIn')}>+</button>
           </div>}
           <a className="btn sm" href={fileUrl(shown.id)} target="_blank" rel="noreferrer" draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>↗ <span className="label">{t('openNewTab')}</span></a>
-          <a className="btn sm" href={fileUrl(main.id, true)} aria-label={t('download')} title={t('download')}>⤓</a>
+          <a className="btn sm" href={hasWorking(doc) ? workingUrl(doc.id, true) : fileUrl(main.id, true)} aria-label={t('download')} title={t('download')}>⤓</a>
           <button className="btn sm" onClick={onClose} aria-label={t('close')} title={t('close')}>✕</button>
         </div>
         <div className="viewer-pages" ref={box} tabIndex={-1} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-          {isBankFile(doc)
+          {browser
+            ? <PdfFrame doc={doc} />
+            : isBankFile(doc)
             ? <div className="viewer-table"><BankFileTable id={doc.id} /></div>
             : einvoiceOf(doc) && !pdf && !image
             ? <div className="viewer-table"><EInvoiceTable id={doc.id} /></div>

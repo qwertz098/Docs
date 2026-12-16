@@ -221,7 +221,22 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   again is a duplicate of the document that holds it. Dialogs with unsaved arranging or form values ask before closing.
 - **Download as shown** (owner, 2026-12-15: „ok“): with a turned page the document page offers "Download as shown"
   (`/documents/{id}/as-shown.pdf`: pages copied with their turn in `/Rotate`, nothing encoded again, made by Docs)
-  beside "Original".
+  beside "Original". Since 2026-12-16 the working version (below) took its place; the address stays.
+- **Working version** (owner, 2026-12-16: „eine abschliessende Arbeitsversion wo (offline?) alle dinge eingearbeitet
+  werden und dann nur noch mit dieser hantiert wird (ansicht, download, sharing) und das original voll im hintergrund
+  bleibt“): one PDF per document, made in the background (`working.py`, job "working versions", at most
+  `DOCS_WORKING_SECONDS` = 20 s a minute): the newest original (a filled-in form is its version, an unlocked or rendered
+  copy where there is one), pages turned as shown, an invisible Tesseract text layer on pages without text, the whole
+  PDF taken over (attachments, form, bookmarks), active content left out (JavaScript, open and field actions, launch,
+  submit). Stored as a derived file marked machine-made; made again when a version, a turn or a copy changes. Where
+  nothing is to be added the original is the working version (no copy stored); e-invoices and signed PDFs always stay
+  the original. "Download" and "Send by mail" take it ("Original" beside it; "Send the originals instead"); the export
+  folder's searchable copies reuse it instead of a second text recognition. `document.working`,
+  `document.working_make`, `/documents/{id}/working.pdf`.
+- **Browser's PDF viewer at the desktop** (owner, 2026-12-16: „Dann umschaltbar am desktop“, „in einstelung viewer
+  wählbar“): Settings › General › "Show documents at the desktop": page pictures (default) or the browser's PDF viewer
+  with the working version – zoom, move, search and select text in the document; the document page gives it most of
+  the width and the full height, the large view the whole window. Phones keep the page pictures. Per browser.
 - **PDF forms** (owner, 2026-12-15: „dann pdf formular“): "Fill in form" on a PDF with AcroForm fields (text, box,
   radio, choice; read-only and signature fields shown only); `document.form`, `document.form_fill` write the values
   into a copy in the reader process or sandbox, stored as the next version (`derived` `form`); the empty form stays as

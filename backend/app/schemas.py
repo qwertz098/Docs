@@ -197,6 +197,8 @@ class DocumentDetail(DocumentSummary):
                                                            "document.not_incomplete dismisses the hint")
     mail_group: MailGroupOut | None = Field(None, description="Came with a mail: the mail and its other attachments (forwarded as an "
                                                                "attachment: the original mail), as far as I may read them")
+    working: dict | None = Field(None, description="The working version (document.working): the PDF to view, download and send; "
+                                                   "state ready | original | pending | none")
     pdf_password: PdfPasswordRef | None = Field(None, description="A password-protected PDF: the remembered password that belongs to it "
                                                                   "or opened it (name and scope only, never the password; pdf_password.forget)")
 

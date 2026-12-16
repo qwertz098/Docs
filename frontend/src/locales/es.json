@@ -1798,5 +1798,18 @@
   "showLess": "Mostrar menos",
   "f_mailbox": "Buzón",
   "mailboxTagsExample": "p. ej. saliente",
-  "mailboxTagsHint": "Etiquetas para cada documento de este buzón, separadas por comas – p. ej. «saliente» para Enviados y «entrante» para la bandeja de entrada. Un buzón por carpeta de correo; los flujos también pueden preguntar «Buzón es …»."
+  "mailboxTagsHint": "Etiquetas para cada documento de este buzón, separadas por comas – p. ej. «saliente» para Enviados y «entrante» para la bandeja de entrada. Un buzón por carpeta de correo; los flujos también pueden preguntar «Buzón es …».",
+  "wkPending": "La versión de trabajo se está creando en segundo plano (reconocimiento de texto); mientras tanto, las páginas tal como se muestran",
+  "wkFrame": "{0} – versión de trabajo",
+  "wkName": "Versión de trabajo (PDF)",
+  "wkMachineMade": "creada por Docs, el original queda como está",
+  "wkTextLayer": "capa de texto en las páginas {0}",
+  "wkTurned": "giradas: páginas {0}",
+  "wkLeftOut": "contenido activo (JavaScript) eliminado",
+  "wkViewer": "Mostrar documentos en el escritorio",
+  "wkViewerPictures": "como imágenes de página",
+  "wkViewerPdf": "en el visor de PDF del navegador (versión de trabajo)",
+  "dlWorkingHint": "La versión de trabajo: páginas giradas como se muestran, escaneos con capa de texto, como PDF de Docs; el original queda como está",
+  "smOriginal": "Enviar los originales en lugar de las versiones de trabajo",
+  "smOriginalHint": "Bit a bit, tal como llegaron. Las facturas electrónicas y los PDF firmados digitalmente siempre van como original"
 }

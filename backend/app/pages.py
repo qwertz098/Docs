@@ -629,8 +629,8 @@ def _thumb(session, d: m.Document, data: bytes, f: m.StoredFile) -> None:
     from . import sandbox
     from .filing import _store_file
     thumb = sandbox.thumbnail(data, f.content_type, angle_of(d, 1))
-    from .filing import kept_copy
-    for old in [x for x in d.files if x.role == "derived" and not kept_copy(x)]:  # the preview only
+    from .filing import preview
+    for old in [x for x in d.files if preview(x)]:  # the preview only
         storage.remove(old.storage_key)
         d.files.remove(old)
         session.delete(old)
@@ -680,6 +680,8 @@ def rotate(ctx: Context, p: RotateIn) -> s.DocumentDetail:
         else:
             st["rotation"].pop(k, None)
     d.page_state = st if any(st.values()) else None
+    from . import working
+    working.stale(d)
     data = storage.get(f.storage_key)
     again = [k for k in changes if k in st["read"] and st["read"][k] != st["rotation"].get(k, 0)]
     notes: list[str] = []

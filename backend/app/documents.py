@@ -131,13 +131,14 @@ def detail(d: m.Document) -> s.DocumentDetail:
                        original_of=(f.check_detail or {}).get("original_of") if f.role == "original" else None,
                        created_by=f.created_by or (d.created_by if f.version == 1 and f.role != "derived" else None))
              for f in d.files if f.role in ("main", "source", "original") or kept_copy(f)]
-    from . import duplicates, incomplete, pdflock
+    from . import duplicates, incomplete, pdflock, working
     from .pages import blank_pages, open_proposals
     return s.DocumentDetail(**base, text=d.text, text_source=d.text_source, note=d.note, fields=d.fields or {},
                             suggestions=d.suggestions or {}, source=d.source, files=files, rotation_proposed=open_proposals(d), blank_pages=blank_pages(d),
                             form_fields=int((d.fields or {}).get("_form") or 0),
                             duplicates=duplicates.hints(d), incomplete=incomplete.hints(d),
-                            mail_group=_mail_group(d, object_session(d)), pdf_password=pdflock.ref_of(object_session(d), d))
+                            mail_group=_mail_group(d, object_session(d)), pdf_password=pdflock.ref_of(object_session(d), d),
+                            working=working.status(d).model_dump())
 
 
 def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:

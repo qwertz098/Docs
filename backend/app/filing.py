@@ -48,6 +48,8 @@ def _store_file(session, doc: m.Document, data: bytes, filename: str, ctype: str
                      created_by=actor[:120] if actor else None)
     f.storage_key = f"v/{f.id}" if role != "derived" else f"r/{f.id}"
     storage.put(f.storage_key, data)
+    if not (role == "derived" and ctype == "image/webp"):  # a new version or copy: the working version is made again (working.py)
+        doc.working_key = None
     session.add(f)
     return f
 
@@ -476,6 +478,11 @@ def rendered_file(doc: m.Document) -> m.StoredFile | None:
 KEPT_COPIES = ("unlocked", "rendered")
 
 
+def preview(f: m.StoredFile) -> bool:
+    """A preview picture (made again whenever needed); not a kept copy and not the working version (working.py)."""
+    return f.role == "derived" and not kept_copy(f) and (f.check_detail or {}).get("derived") != "working"
+
+
 def kept_copy(f: m.StoredFile) -> bool:
     """A machine-made file kept for good next to its original (listed, backed up, checked by the integrity run): the
     unlocked copy of a password-protected PDF or the PDF of a web page or an Office file. Previews are made again."""
@@ -513,7 +520,7 @@ def restore_rendered(session, doc: m.Document, pdf: bytes, info: dict, actor: st
         detail = copy.check_detail or {}
         copy.check_detail = {**detail, "at": info.get("at") or detail.get("at"),
                              "by": info.get("by") or actor, "restored": True}
-        for old in [x for x in doc.files if x.role == "derived" and not kept_copy(x)]:
+        for old in [x for x in doc.files if preview(x)]:
             storage.remove(old.storage_key)
             session.delete(old)
         from . import sandbox

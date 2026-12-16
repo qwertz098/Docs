@@ -1506,6 +1506,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_OCR_MAX_PAGES` | `20` | pages without text per document that go to text recognition |
 | `DOCS_OCR_ORIENTATION` | `1` | before a page is recognised, Tesseract's orientation detection (OSD, about a second per page) reads a turned page upright and proposes the turn; `0` switches it off |
 | `DOCS_OCR_THREADS` | `1` | OpenMP threads per Tesseract run (`OMP_THREAD_LIMIT`). One is right for small servers: with Tesseract's default threading, a page on a busy 4-core machine took more than 300 s instead of 5–6 s (measured 2026-12-13). Pages are read one after another, documents in parallel; `0` (or `auto`) leaves Tesseract's own default for a large idle machine |
+| `DOCS_WORKING_SECONDS` | `20` | seconds per minute the background job may spend on working versions (text layer on scans: a few seconds per page on a NAS, once per document; newest documents first) |
 | `DOCS_OCR_AGENT_MODE` | `weak` | an agent as reader: `weak` (only pages Tesseract reads badly) or `always` |
 | `DOCS_OCR_LANGS` | – | more Tesseract languages, loaded at the start (`fra spa ita chi_sim jpn` …; German and English are built in) |
 | `DOCS_OCR_LANGUAGES` | automatic | a fixed Tesseract language list for every page (`deu+fra`) |

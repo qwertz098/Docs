@@ -8,6 +8,10 @@ for finding things outside Docs (an export folder, a PDF viewer's search); the o
 
 Runs in the reader child process (sandbox_server `archive`): the file came from outside. Text recognition is asked back
 from Docs there (reading.ask_parent), as for reading; in the sandbox container it runs Tesseract itself.
+
+Also the working version (working.py, owner 2026-12-16): the whole PDF is taken over (attachments such as the invoice
+XML of a ZUGFeRD PDF, the form, bookmarks, links), only active content is left out (JavaScript, actions that run on
+opening or on a field, launching programs, sending forms), so that the browser's PDF viewer can show it safely.
 """
 import io
 import subprocess
@@ -44,8 +48,9 @@ def tesseract_text_layer(png: bytes, langs: list[str], dpi: int = DPI) -> bytes:
     return out.stdout
 
 
-def archive_pdf(data: bytes, content_type: str, turns: dict[str, int], langs: list[str]) -> dict:
-    """{"pdf": bytes, "pages": n, "layered": [pages that got a text layer]}. ArchiveError/ValueError: not possible."""
+def archive_pdf(data: bytes, content_type: str, turns: dict[str, int], langs: list[str] | None) -> dict:
+    """{"pdf": bytes, "pages": n, "layered": [pages that got a text layer], "turned": [pages turned], "stripped": [active
+    content left out]}. ArchiveError/ValueError: not possible."""
     from pypdf import PdfReader, PdfWriter, Transformation
 
     from . import pages as pg
@@ -58,14 +63,16 @@ def archive_pdf(data: bytes, content_type: str, turns: dict[str, int], langs: li
     if not 0 < n <= MAX_PAGES:
         raise ArchiveError(f"{n} pages")
     texts = reading._pdfium_text(pdf)  # the page's own text: such a page needs no layer
-    w = PdfWriter()
-    layered = []
+    w = PdfWriter(clone_from=r)  # everything of the PDF; streams are copied as they are
+    stripped = strip_active(w)
+    layered, turned = [], []
     for i in range(n):
-        page = w.add_page(r.pages[i])
+        page = w.pages[i]
         turn = int(turns.get(str(i + 1), 0)) % 360
         if turn:
             page.rotate(turn)
-        if i < len(texts) and texts[i].strip():
+            turned.append(i + 1)
+        if langs is None or (i < len(texts) and texts[i].strip()):  # None: no text recognition here
             continue
         img = reading._pdf_render(pdf, i, scale=DPI / 72, angle=0)  # as PDFium shows it: its own /Rotate applied
         if turn:
@@ -85,10 +92,76 @@ def archive_pdf(data: bytes, content_type: str, turns: dict[str, int], langs: li
         sy = float(box.height) / float(lp.mediabox.height)
         page.merge_transformed_page(lp, Transformation().scale(sx, sy).translate(float(box.left), float(box.bottom)), over=True)
         layered.append(i + 1)
-    w.add_metadata({"/Producer": "Docs", "/Creator": "Docs – archive copy: the original pages with an invisible text layer, machine-made"})
+    w.add_metadata({"/Producer": "Docs", "/Creator": "Docs – working version: the original pages, turned as shown, with an invisible text layer where "
+                                                    "they had no text; machine-made, the original is kept unchanged"})
     out = io.BytesIO()
     w.write(out)
-    return {"pdf": out.getvalue(), "pages": n, "layered": layered}
+    return {"pdf": out.getvalue(), "pages": n, "layered": layered, "turned": turned, "stripped": stripped}
+
+
+# Actions that do something beyond showing the document: they are left out of the copy (links, GoTo and named
+# actions stay).
+ACTIVE = {"/JavaScript", "/Launch", "/SubmitForm", "/ImportData", "/ResetForm", "/Rendition", "/Movie", "/Sound", "/RichMediaExecute",
+          "/GoToE", "/Hide", "/SetOCGState", "/Trans", "/GoTo3DView"}
+
+
+def strip_active(w) -> list[str]:
+    """Leave out what runs code or acts on its own: document JavaScript, open and close actions (/OpenAction, /AA), the
+    additional actions of pages, annotations and form fields, and active link actions. Returns what was found."""
+    found: set[str] = set()
+    root = w.root_object
+    if "/OpenAction" in root:
+        act = root["/OpenAction"].get_object()
+        if not isinstance(act, list) and getattr(act, "get", None) is not None and _active(act):  # a view to open at stays
+            del root["/OpenAction"]
+            found.add("open action")
+    if "/AA" in root:
+        del root["/AA"]
+        found.add("document actions")
+    names = root.get("/Names")
+    if names is not None and "/JavaScript" in names.get_object():
+        del names.get_object()["/JavaScript"]
+        found.add("JavaScript")
+    seen: set[int] = set()
+
+    def clean(obj) -> None:
+        obj = obj.get_object()
+        if id(obj) in seen or getattr(obj, "get", None) is None:
+            return
+        seen.add(id(obj))
+        if "/AA" in obj:
+            del obj["/AA"]
+            found.add("field or page actions")
+        act = obj.get("/A")
+        if act is not None and getattr(act.get_object(), "get", None) is not None and _active(act.get_object()):
+            del obj["/A"]
+            found.add("active links")
+        for kid in obj.get("/Kids") or []:
+            clean(kid)
+
+    for page in w.pages:
+        clean(page)
+        for a in page.get("/Annots") or []:
+            clean(a)
+    form = root.get("/AcroForm")
+    if form is not None:
+        for f in form.get_object().get("/Fields") or []:
+            clean(f)
+    return sorted(found)
+
+
+def _active(act, depth: int = 0) -> bool:
+    """Whether an action (or one chained after it in /Next) is active."""
+    if depth > 20:
+        return True
+    if act.get("/S") in ACTIVE:
+        return True
+    nxt = act.get("/Next")
+    if nxt is None:
+        return False
+    nxt = nxt.get_object()
+    items = nxt if isinstance(nxt, list) else [nxt]
+    return any(_active(x.get_object(), depth + 1) for x in items if getattr(x.get_object(), "get", None) is not None)
 
 
 def _visual_width(page) -> float:

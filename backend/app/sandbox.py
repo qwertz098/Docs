@@ -349,17 +349,23 @@ def archive_pdf(data: bytes, content_type: str, rotation: dict | None, langs: li
     import shutil
     if not shutil.which("tesseract") and not enabled():
         raise ValueError("Tesseract is not installed: no text layer can be made.")
+    return archive(data, content_type, rotation, langs)["pdf"]
+
+
+def archive(data: bytes, content_type: str, rotation: dict | None, langs: list[str] | None) -> dict:
+    """archivepdf.archive_pdf with what it did ({"pdf": bytes, "pages", "layered", "turned", "stripped"}); `langs` None:
+    no text layer (Tesseract is not there). ValueError: not made."""
     if direct():
         from . import archivepdf
         try:
-            return archivepdf.archive_pdf(data, content_type, {str(k): int(v) for k, v in (rotation or {}).items()}, langs)["pdf"]
+            return archivepdf.archive_pdf(data, content_type, {str(k): int(v) for k, v in (rotation or {}).items()}, langs)
         except Exception as exc:  # noqa: BLE001  a broken file: no archive copy
             raise ValueError(str(exc)[:200]) from exc
     try:
-        out = _call("archive", data, "", content_type, opt="+".join(langs), rot=_rot(rotation))
+        out = _call("archive", data, "", content_type, opt="-" if langs is None else "+".join(langs), rot=_rot(rotation))
     except SandboxUnavailable as exc:
         raise ValueError(could_not("make the archive copy of", "made", exc)) from exc
-    return base64.b64decode(out["pdf"])
+    return {**out, "pdf": base64.b64decode(out["pdf"])}
 
 
 def form_fields(data: bytes) -> dict:

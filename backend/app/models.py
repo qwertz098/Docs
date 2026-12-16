@@ -105,6 +105,7 @@ class Document(Base):
     # detection {"proposed": {"1": {"angle": 180, "confidence": 12.2}}}, the angle each recognised page was read at
     # {"read": {"1": 180}}. The original file is never changed.
     page_state: Mapped[dict | None] = mapped_column(JSON)
+    working_key: Mapped[str | None] = mapped_column(String(64))  # working.py: what the working version was made from; None: (re)make it
     # The ERP link (decision of 2026-12-13): a document another app owns (owner_app, set only with that app's service
     # token) carries at most one reference to the app's business record. Docs stores no rights on it: a person reads
     # it only when the app says yes (erp.py). bound_at: the app confirmed it after its own commit (document.bind);

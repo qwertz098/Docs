@@ -113,7 +113,7 @@ def work(op: str, data: bytes, filename: str, content_type: str, n: int = 1, w: 
         return {"pdf": base64.b64encode(pdfforms.fill(data, json.loads(opt or "{}"))).decode()}
     if op == "archive":
         from . import archivepdf
-        out = archivepdf.archive_pdf(data, content_type, turns, [x for x in opt.split("+") if x])
+        out = archivepdf.archive_pdf(data, content_type, turns, None if opt == "-" else [x for x in opt.split("+") if x])
         return {**out, "pdf": base64.b64encode(out["pdf"]).decode()}
     if op == "prints":
         from . import reading
