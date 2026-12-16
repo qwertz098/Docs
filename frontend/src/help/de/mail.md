@@ -12,6 +12,7 @@
 ## Postfächer und Ordner
 
 - **Postfächer** (IMAP): jede Person trägt ihre eigenen unter [Einstellungen › Quellen](/settings/sources) ein. Verschlüsselung SSL/TLS (Port 993) oder STARTTLS (143); *Keine* nur im Heimnetz, weil das Passwort dann lesbar übertragen wird. Docs öffnet nur den genannten Ordner und markiert abgeholte Mails auf Wunsch mit einem Schlagwort.
+- **Ein Postfach je Mailordner, mit eigenen Schlagworten:** für gesendete Mail ein zweites Postfach mit dem Ordner `Sent` (`Gesendet`, `Sent Items` – je nach Anbieter). *Schlagworte* gibt jedem Dokument aus einem Postfach feste Schlagworte, zum Beispiel `ausgehend` für Gesendet und `eingehend` für den Posteingang; Abläufe können auch nach dem Postfach fragen (*Postfach ist Gesendet*).
 - **Ordner** (Administratoren): eine in den Container eingehängte Scanner-Freigabe (z. B. `/consume`) oder ein Cloud-Ordner per WebDAV. Neue Dateien landen auf dem Stapel; danach behält, verschiebt oder löscht Docs sie, wie eingestellt.
 - Ändern sich Adresse oder Benutzer eines Postfachs oder Ordners, das Passwort erneut eingeben – es geht nie ungefragt an einen anderen Server.
 

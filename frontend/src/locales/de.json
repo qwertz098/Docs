@@ -1795,5 +1795,8 @@
   "shareNoMatch": "Niemand gefunden",
   "shareTypeMore": "Weiter tippen zum Eingrenzen",
   "moreCount": "+{0} weitere",
-  "showLess": "Weniger zeigen"
+  "showLess": "Weniger zeigen",
+  "f_mailbox": "Postfach",
+  "mailboxTagsExample": "z. B. ausgehend",
+  "mailboxTagsHint": "Schlagworte für jedes Dokument aus diesem Postfach, durch Komma getrennt – z. B. „ausgehend“ für Gesendet und „eingehend“ für den Posteingang. Ein Postfach je Mailordner; Abläufe können auch „Postfach ist …“ fragen."
 }

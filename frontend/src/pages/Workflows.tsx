@@ -20,10 +20,21 @@ const WATCH: [string, Key][] = [['tag', 'tags'], ['doc_type', 'type'], ['corresp
   ['doc_date', 'date'], ['title', 'title'], ['status', 'f_status'], ['note', 'note']]
 const OPS = ['is', 'is_not', 'has', 'has_not', 'contains', 'gt', 'lt', 'set', 'unset']
 const FIELDS: [string, Key][] = [['doc_type', 'type'], ['tag', 'tags'], ['correspondent', 'correspondent'], ['amount', 'amount'], ['due_date', 'due'],
-  ['status', 'f_status'], ['source', 'f_source'], ['text', 'f_text']]
+  ['status', 'f_status'], ['source', 'f_source'], ['mailbox', 'f_mailbox'], ['text', 'f_text']]
 const ACTIONS = ['add_tags', 'remove_tags', 'set_field', 'notify', 'log', 'todo']
 const CHANNELS = ['mail', 'push', 'telegram', 'whatsapp', 'ntfy', 'webhook']
 const SET_FIELDS = ['due_date', 'doc_date', 'amount', 'title', 'note', 'fields.paid_on']
+/** Names of the mailboxes, offered for the condition "mailbox" (owner 2026-12-16: „gesendet vs. posteingang“);
+ * empty for who may not list them – the name can still be typed. */
+let mailboxNames: Promise<string[]> | null = null
+function useMailboxNames(): string[] {
+  const [names, setNames] = useState<string[]>([])
+  useEffect(() => {
+    mailboxNames ??= api.mailboxes().then(r => r.items.map(b => b.name)).catch(() => [])
+    void mailboxNames.then(setNames)
+  }, [])
+  return names
+}
 /** Names of the custom fields (fields.py): workflows read and set them as `custom.<name>`. */
 let customNames: Promise<string[]> | null = null
 function useCustomNames(): string[] {
@@ -141,6 +152,7 @@ function WorkflowCard({ wf, onSaved, edit, onDiscard, targets }: { wf: Workflow;
   const [busy, run] = useBusy()
   const [applying, setApplying] = useState(false)
   const customs = useCustomNames()
+  const boxes = useMailboxNames()
   const condFields: [string, string][] = [...FIELDS.map(([v, k]) => [v, t(k)] as [string, string]), ...customs.map(n => [`custom.${n}`, `✎ ${n}`] as [string, string]),
     ...w.conditions.filter(c => !FIELDS.some(([v]) => v === c.field) && !customs.some(n => `custom.${n}` === c.field)).map(c => [c.field, c.field] as [string, string])]
   const dirty = JSON.stringify(w) !== JSON.stringify(wf) || !wf.id
@@ -162,13 +174,15 @@ function WorkflowCard({ wf, onSaved, edit, onDiscard, targets }: { wf: Workflow;
       {w.conditions.map((c, i) => (
         <div key={i} className="row" style={{ paddingLeft: 68 }}>
           <span className="small muted" style={{ width: 30 }}>{t('andIf')}</span>
-          {sel(c.field, condFields, v => setCond(i, { ...c, field: v }), t('field'), 150)}
+          {sel(c.field, condFields, v => setCond(i, { ...c, field: v, op: v !== 'tag' && (c.op === 'has' || c.op === 'has_not') ? (c.op === 'has' ? 'is' : 'is_not') : c.op }), t('field'), 150)}
           {sel(c.op, OPS.map(o => [o, t(`op_${o}` as Key)]), v => setCond(i, { ...c, op: v }), t('operator'), 140)}
           {c.op !== 'set' && c.op !== 'unset' && <input className="field grow" style={{ minWidth: 120 }} value={String(c.value ?? '')} onChange={e => setCond(i, { ...c, value: e.target.value })} aria-label={t('value')}
-            placeholder={c.field === 'doc_type' ? 'invoice' : c.field === 'status' ? 'inbox' : ''} />}
+            list={c.field === 'mailbox' ? 'wf-mailboxes' : undefined}
+            placeholder={c.field === 'doc_type' ? 'invoice' : c.field === 'status' ? 'inbox' : c.field === 'mailbox' ? (boxes[0] ?? '') : ''} />}
           <button type="button" className="btn ghost" aria-label={`${t('remove')}: ${t('andIf')} ${i + 1}`} onClick={() => setCond(i, null)}>×</button>
         </div>
       ))}
+      {w.conditions.some(c => c.field === 'mailbox') && <datalist id="wf-mailboxes">{boxes.map(n => <option key={n} value={n} />)}</datalist>}
       {w.actions.map((a, i) => <ActionEditor key={i} a={a} set={x => setAct(i, x)} remove={() => setAct(i, null)} targets={targets} made={!w.id || !!w.created_by} />)}
       {edit && <div className="row" style={{ paddingLeft: 68 }}>
         <button type="button" className="btn ghost" onClick={() => setW({ ...w, conditions: [...w.conditions, { field: 'tag', op: 'has', value: '' }] })}>{t('addCondition')}</button>

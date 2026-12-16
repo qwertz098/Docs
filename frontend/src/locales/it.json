@@ -1795,5 +1795,8 @@
   "shareNoMatch": "Nessuno trovato",
   "shareTypeMore": "Continua a scrivere per restringere",
   "moreCount": "+{0} altri",
-  "showLess": "Mostra meno"
+  "showLess": "Mostra meno",
+  "f_mailbox": "Casella",
+  "mailboxTagsExample": "es. in uscita",
+  "mailboxTagsHint": "Etichette per ogni documento di questa casella, separate da virgole – es. «in uscita» per Inviati e «in entrata» per la posta in arrivo. Una casella per cartella di posta; i flussi possono anche chiedere «Casella è …»."
 }

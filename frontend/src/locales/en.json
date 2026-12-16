@@ -1795,5 +1795,8 @@
   "shareNoMatch": "Nobody found",
   "shareTypeMore": "Type more to narrow down",
   "moreCount": "+{0} more",
-  "showLess": "Show less"
+  "showLess": "Show less",
+  "f_mailbox": "Mailbox",
+  "mailboxTagsExample": "e.g. outgoing",
+  "mailboxTagsHint": "Tags for every document from this mailbox, comma-separated – e.g. “outgoing” for Sent and “incoming” for the inbox. One mailbox per mail folder; workflows can also ask “Mailbox is …”."
 }

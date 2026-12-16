@@ -9,6 +9,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Bringing documents in
 
+- **Tags per mailbox, condition "mailbox"** (owner, 2026-12-16: „z.b. gesendet vs. posteingang“): every IMAP and
+  Outlook mailbox can give its documents fixed tags (Sent → outgoing); workflows can ask "mailbox is …". Workflows on
+  "document comes in" run for mail once mailbox, tags and route are set.
 - **Upload and scan:** upload and drag & drop, "Open with › Docs" on the PC; phone scan with corner detection,
   straightening, filters and several pages to one PDF, the pixel work in a Web Worker (browsers without
   OffscreenCanvas run the same code on the main thread). Scans that cannot be sent wait on the device (retry, save as

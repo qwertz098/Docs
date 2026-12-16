@@ -112,6 +112,7 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
               <b>{b.name}</b>{b.kind === 'm365-mail'
                 ? <span className="muted small grow break">{t('m365MailKind')} · {b.folder || t('m365NoFolder')}{b.only_keyword ? ` · ${b.only_keyword}` : ''} · {b.enabled ? t('on') : t('off')}</span>
                 : <span className="muted small grow break">{b.host}:{b.port ?? DEFAULT_PORT[b.security || 'ssl']} · {t(b.security === 'starttls' ? 'secStarttls' : b.security === 'none' ? 'secNone' : 'secSsl')} · {b.folder}{b.only_keyword ? ` · ${b.only_keyword}` : ''} · {b.read_only ? t('readOnly') : ''} {b.enabled ? t('on') : t('off')}</span>}
+              {(b.tags ?? []).map(x => <span key={x} className="chip small">{x}</span>)}
               {b.last_error && <span className="small warn-text break" role="note">{b.last_error}</span>}
               <button className="btn" disabled={busy} onClick={() => go(async () => { const r = await api.testMailbox(b.id); return t('mailboxTestResult', r.messages, r.matching) })}>{t('test')}</button>
               <button className="btn" disabled={busy} onClick={() => go(async () => runResult(await api.fetchMailbox(b.id)))}>{t('fetch')}</button>

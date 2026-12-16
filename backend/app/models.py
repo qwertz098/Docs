@@ -271,6 +271,7 @@ class Mailbox(Base):
     last_error: Mapped[str | None] = mapped_column(String(300))
     kind: Mapped[str | None] = mapped_column(String(10))  # None/imap | m365-mail (Outlook over Microsoft Graph, m365_mail.py)
     m365: Mapped[dict | None] = mapped_column(JSON)  # m365-mail: client id, tenant, folder, after-action, categories, delta state
+    tags: Mapped[list | None] = mapped_column(JSON)  # tags for every document from this mailbox, e.g. Sent -> "outgoing"
 
 
 class MailRef(Base):

@@ -12,6 +12,7 @@
 ## Mailboxes and folders
 
 - **Mailboxes** (IMAP): every person adds their own under [Settings › Sources](/settings/sources). Encryption SSL/TLS (port 993) or STARTTLS (143); *None* only in the home network, since the password then travels readable. Docs opens only the folder you name and, if you wish, tags fetched mails.
+- **One mailbox per mail folder, with its own tags:** for sent mail add a second mailbox with the folder `Sent` (`Gesendet`, `Sent Items` – it depends on the provider). *Tags* gives every document from a mailbox fixed tags, for example `outgoing` for Sent and `incoming` for the inbox; workflows can ask for the mailbox too (*Mailbox is Sent*).
 - **Folders** (administrators): a scanner share mounted into the container (for example `/consume`) or a cloud folder over WebDAV. New files land on the stack; afterwards Docs keeps, moves or deletes them, as set.
 - If the address or the user of a mailbox or folder changes, enter the password again – it never goes to another server unasked.
 

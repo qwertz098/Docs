@@ -1795,5 +1795,8 @@
   "shareNoMatch": "Personne trouvé",
   "shareTypeMore": "Tapez davantage pour affiner",
   "moreCount": "+{0} de plus",
-  "showLess": "Afficher moins"
+  "showLess": "Afficher moins",
+  "f_mailbox": "Boîte mail",
+  "mailboxTagsExample": "p. ex. sortant",
+  "mailboxTagsHint": "Étiquettes pour chaque document de cette boîte, séparées par des virgules – p. ex. « sortant » pour Envoyés et « entrant » pour la boîte de réception. Une boîte par dossier de courrier ; les flux peuvent aussi demander « Boîte mail est … »."
 }

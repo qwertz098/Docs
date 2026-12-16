@@ -8,6 +8,9 @@ import { toast } from '../../lib/toast'
 import { t } from '../../i18n'
 import { differs, useUnsaved } from '../../lib/unsaved'
 
+/** "a, b, c" → ["a", "b", "c"] (the mailbox's own tags) */
+const splitTags = (v: unknown) => String(v ?? '').split(',').map(x => x.trim()).filter(Boolean)
+
 /** Microsoft 365: sign in with a device code (Docs polls until Microsoft confirms), then pick a drive and folder. */
 export function M365Panel({ src, onChange }: { src: Source; onChange: () => void }) {
   const [mode, setMode] = useState<'signin' | 'pick' | null>(null)
@@ -114,7 +117,8 @@ export function M365BoxForm({ init, defaults, onSaved, onCancel }: { init?: Mail
   const m = init?.m365
   const [b, setB] = useState<Record<string, unknown>>({ name: init?.name ?? 'Outlook', client_id: m?.client_id ?? defaults?.client_id ?? '', tenant: m?.tenant ?? defaults?.tenant ?? 'common',
     after: m?.after ?? 'keep', move_to: m?.move_to ?? 'Docs-abgelegt', category: m?.category ?? 'Docs', only_category: m?.only_category ?? '', categories: mapText(m?.categories ?? {}),
-    sync_tags: init?.sync_tags ?? true, store_mail: init?.store_mail ?? false, interval_min: init?.interval_min ?? 15, enabled: init?.enabled ?? false })
+    sync_tags: init?.sync_tags ?? true, store_mail: init?.store_mail ?? false, interval_min: init?.interval_min ?? 15, enabled: init?.enabled ?? false,
+    tags: (init?.tags ?? []).join(', ') })
   const [start] = useState(b)
   useUnsaved(differs(b, start))
   const [busy, run] = useBusy()
@@ -125,7 +129,7 @@ export function M365BoxForm({ init, defaults, onSaved, onCancel }: { init?: Mail
   return (
     <form className="card col" onSubmit={e => {
       e.preventDefault()
-      run(async () => { await api.saveM365Mailbox({ ...b, id: init?.id ?? null, only_category: String(b.only_category || '') || null, categories: parseMap(String(b.categories ?? '')) }); onSaved() }, t('saved'))
+      run(async () => { await api.saveM365Mailbox({ ...b, id: init?.id ?? null, only_category: String(b.only_category || '') || null, categories: parseMap(String(b.categories ?? '')), tags: splitTags(b.tags) }); onSaved() }, t('saved'))
     }}>
       <div className="kv">
         {f('name', t('name'))}
@@ -138,6 +142,7 @@ export function M365BoxForm({ init, defaults, onSaved, onCancel }: { init?: Mail
         {b.after === 'move' && f('move_to', t('m365MailMoveTo'))}
         {b.after === 'category' && f('category', t('m365MailCategory'))}
         {f('only_category', t('m365MailOnlyCategory'), 'text', 'Docs')}
+        {f('tags', t('tags'), 'text', t('mailboxTagsExample'))}
         {f('interval_min', t('interval'), 'number')}
       </div>
       <label className="f">{t('m365MailCategories')}
@@ -145,6 +150,7 @@ export function M365BoxForm({ init, defaults, onSaved, onCancel }: { init?: Mail
       </label>
       {!!m?.seen_categories?.length && <div className="small muted">{t('m365MailSeen', m.seen_categories.join(', '))}</div>}
       <div className="small muted">{t('m365MailFormHint')}</div>
+      <div className="small muted">{t('mailboxTagsHint')}</div>
       <div className="row">{c('sync_tags', t('m365MailSyncTags'))}{c('store_mail', t('storeMail'))}{c('enabled', t('enabled'))}</div>
       <div className="row"><button className="btn primary" disabled={busy}>{t('save')}</button><button type="button" className="btn ghost" onClick={onCancel}>{t('cancel')}</button></div>
     </form>

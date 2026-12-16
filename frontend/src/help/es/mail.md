@@ -12,6 +12,7 @@
 ## Buzones y carpetas
 
 - **Buzones** (IMAP): cada persona añade los suyos en [Ajustes › Fuentes](/settings/sources). Cifrado SSL/TLS (puerto 993) o STARTTLS (143); *Ninguno* solo en la red de casa, porque la contraseña viaja entonces legible. Docs abre solo la carpeta indicada y, si quieres, marca con una etiqueta los correos recogidos.
+- **Un buzón por carpeta de correo, con sus propias etiquetas:** para el correo enviado añade un segundo buzón con la carpeta `Sent` (`Enviados`, `Sent Items` – según el proveedor). *Etiquetas* da a cada documento de un buzón etiquetas fijas, por ejemplo `saliente` para Enviados y `entrante` para la bandeja de entrada; los flujos de trabajo también pueden preguntar por el buzón (*Buzón es Enviados*).
 - **Carpetas** (administradores): una carpeta compartida del escáner montada en el contenedor (por ejemplo `/consume`) o una carpeta en la nube por WebDAV. Los archivos nuevos llegan a la bandeja; después Docs los conserva, los mueve o los borra, según lo configurado.
 - Si cambian la dirección o el usuario de un buzón o una carpeta, vuelve a introducir la contraseña: nunca va a otro servidor sin preguntar.
 

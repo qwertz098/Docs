@@ -123,6 +123,7 @@ export type Mailbox = {
   only_keyword?: string | null; interval_min: number; read_only: boolean; sync_tags: boolean; store_mail: boolean; mark_filed: boolean
   filed_keyword: string; enabled: boolean; last_run_at?: string | null; last_error?: string | null
   kind?: string; m365?: M365Mail | null
+  tags?: string[]  // every document from this mailbox gets them, e.g. Sent: outgoing
 }
 export type M365Mail = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; signin_pending: boolean; writes: boolean
   folder_id?: string | null; after: string; move_to: string; category: string; only_category?: string | null; categories: Record<string, string>; seen_categories: string[] }

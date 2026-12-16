@@ -12,6 +12,7 @@
 ## Caselle di posta e cartelle
 
 - **Caselle di posta** (IMAP): ogni persona aggiunge le proprie in [Impostazioni › Fonti](/settings/sources). Cifratura SSL/TLS (porta 993) o STARTTLS (143); *Nessuna* solo nella rete di casa, perché la password viaggia allora leggibile. Docs apre solo la cartella indicata e, se vuoi, contrassegna con un tag le mail prelevate.
+- **Una casella per cartella di posta, con le proprie etichette:** per la posta inviata aggiungi una seconda casella con la cartella `Sent` (`Inviati`, `Sent Items` – dipende dal provider). *Etichette* dà a ogni documento di una casella etichette fisse, ad esempio `in uscita` per Inviati e `in entrata` per la posta in arrivo; i flussi di lavoro possono anche chiedere la casella (*Casella è Inviati*).
 - **Cartelle** (amministratori): una condivisione dello scanner montata nel container (ad esempio `/consume`) o una cartella cloud via WebDAV. I nuovi file finiscono nella pila; poi Docs li tiene, li sposta o li elimina, come impostato.
 - Se cambiano l'indirizzo o l'utente di una casella o di una cartella, inserisci di nuovo la password – non va mai a un altro server senza chiedere.
 

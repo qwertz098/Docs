@@ -10,13 +10,16 @@ import { differs, useUnsaved } from '../../lib/unsaved'
 /** Changing the address or the user of a source needs the password again (so it never goes to a new server unasked). */
 const pwRequired = (e: unknown) => e instanceof ApiError && e.code === 'password_required'
 
-const emptyBox = { name: '', host: '', port: '', security: 'ssl', username: '', password: '', folder: 'INBOX', only_keyword: '', interval_min: 15, read_only: true, sync_tags: true, store_mail: false, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false }
+const emptyBox = { name: '', host: '', port: '', security: 'ssl', username: '', password: '', folder: 'INBOX', only_keyword: '', interval_min: 15, read_only: true, sync_tags: true, store_mail: false, mark_filed: true, filed_keyword: 'DocsFiled', enabled: false, tags: '' }
 const emptySrc = { name: '', kind: 'folder', path: '/consume', username: '', password: '', recursive: true, subfolder_tags: true, tags: '', after: 'move', interval_min: 5, enabled: false, shared_inbox: false, separator_sheets: false, drop_blank_pages: false, client_id: '', tenant: '' }
 export type M365Defaults = { client_id: string; tenant: string; cloud: string }
 export const PATH_OF: Record<string, string> = { folder: '/consume', webdav: 'https://cloud.example.org/remote.php/dav/files/me/Scans/', m365: '' }
 
+/** "a, b, c" → ["a", "b", "c"] (the mailbox's own tags) */
+const splitTags = (v: unknown) => String(v ?? '').split(',').map(s => s.trim()).filter(Boolean)
+
 export function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: () => void; onCancel: () => void }) {
-  const [b, setB] = useState<Record<string, unknown>>(init ? { ...init, password: '', only_keyword: init.only_keyword ?? '', port: init.port ?? '', security: init.security || 'ssl' } : { ...emptyBox })
+  const [b, setB] = useState<Record<string, unknown>>(init ? { ...init, password: '', only_keyword: init.only_keyword ?? '', port: init.port ?? '', security: init.security || 'ssl', tags: (init.tags ?? []).join(', ') } : { ...emptyBox })
   const [start] = useState(b)
   useUnsaved(differs(b, start))
   const [busy, run] = useBusy()
@@ -30,7 +33,7 @@ export function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: 
     <form className="card col" onSubmit={e => {
       e.preventDefault()
       run(async () => {
-        try { await api.saveMailbox({ ...b, port: b.port ? Number(b.port) : null, security, password: b.password || null, only_keyword: b.only_keyword || null }) } catch (x) { if (pwRequired(x)) { setNeedPw(true); throw new Error(t('passwordRequired')) } throw x }
+        try { await api.saveMailbox({ ...b, port: b.port ? Number(b.port) : null, security, password: b.password || null, only_keyword: b.only_keyword || null, tags: splitTags(b.tags) }) } catch (x) { if (pwRequired(x)) { setNeedPw(true); throw new Error(t('passwordRequired')) } throw x }
         onSaved()
       }, t('saved'))
     }}>
@@ -43,7 +46,9 @@ export function BoxForm({ init, onSaved, onCancel }: { init?: Mailbox; onSaved: 
         {f('username', t('user'))}{f('password', t('password'), 'password', init ? t('passwordKeep') : '')}
         {f('folder', t('folder'), 'text', t('folderExample'))}{f('only_keyword', t('onlyKeyword'), 'text', 'Docs')}
         {f('interval_min', t('interval'), 'number')}{f('filed_keyword', t('filedKeyword'))}
+        {f('tags', t('tags'), 'text', t('mailboxTagsExample'))}
       </div>
+      <div className="small muted">{t('mailboxTagsHint')}</div>
       <div className="small muted">{t('folderHint')}</div>
       {security === 'none' && <div className="small warnbox">{t('secNoneHint')}</div>}
       {needPw && !b.password && <div className="small warn" role="alert">{t('passwordRequired')}</div>}

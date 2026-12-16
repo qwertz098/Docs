@@ -1795,5 +1795,8 @@
   "shareNoMatch": "No se encontró a nadie",
   "shareTypeMore": "Siga escribiendo para acotar",
   "moreCount": "+{0} más",
-  "showLess": "Mostrar menos"
+  "showLess": "Mostrar menos",
+  "f_mailbox": "Buzón",
+  "mailboxTagsExample": "p. ej. saliente",
+  "mailboxTagsHint": "Etiquetas para cada documento de este buzón, separadas por comas – p. ej. «saliente» para Enviados y «entrante» para la bandeja de entrada. Un buzón por carpeta de correo; los flujos también pueden preguntar «Buzón es …»."
 }

@@ -9,7 +9,7 @@ A workflow = trigger + conditions + actions, stored as data and edited by people
   actions see all matching documents at once, e.g. one reminder "5 documents unprocessed"), `button` (a person presses it
   on a matching document, in the UI, by MCP or by a link in a reminder)
 - conditions (all must hold): field + operator + value; fields: doc_type, tag, correspondent, amount, text, space_id,
-  source, status, due_date, any own field `fields.<name>`, a typed custom field `custom.<name>` (fields.py; money compares
+  source, mailbox (the name of the mailbox it came from), status, due_date, any own field `fields.<name>`, a typed custom field `custom.<name>` (fields.py; money compares
   its amount); operators: is, is_not, has, has_not, contains, gt, lt, set, unset
 - actions: add_tags, remove_tags, set_field (value: a literal, `today`, `today+N`, `suggestion`; `custom.<name>` sets a
   typed custom field, checked against its type), notify (a task tag plus a
@@ -80,6 +80,11 @@ def _value(d: m.Document, field: str):
         return [t.name for t in d.tags]
     if field == "text":
         return f"{d.title}\n{d.text or ''}"
+    if field == "mailbox":  # the name of the mailbox it came from (mail.py, m365_mail.py); None for other ways in
+        from sqlalchemy.orm import object_session
+        session = object_session(d)
+        return session.scalar(select(m.Mailbox.name).join(m.MailRef, m.MailRef.mailbox_id == m.Mailbox.id)
+                              .where(m.MailRef.document_id == d.id)) if session is not None else None
     if field.startswith("fields."):
         return (d.fields or {}).get(field[7:])
     if field.startswith("custom."):  # a typed custom field of the document's space (fields.py), by name or id
