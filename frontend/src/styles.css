@@ -144,7 +144,12 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .preview iframe { width: 100%; height: 100%; }
 .stack-body { flex: 1; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; overflow: auto; min-width: 0; }
 button.stack-page { position: relative; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-button.stack-page img { width: 100%; height: 100%; object-fit: contain; }  /* fills the column, also when the picture is smaller */
+/* The picture fills the column, also when it is smaller, and its box is exactly the sheet, so the edge and shadow sit
+   on the page and not around white space (owner: „das weiß um das blatt finde ich irritierend. hätte am liebsten einen
+   sichtbaren rand“). --ratio comes from the picture (Stack.tsx). */
+button.stack-page { container-type: size; width: 100%; }
+button.stack-page img { width: min(100cqw, 100cqh * var(--ratio, .707)); height: auto; aspect-ratio: var(--ratio, .707); max-width: none; max-height: none;
+  border: 1px solid var(--line); border-radius: 2px; box-shadow: 0 1px 3px rgba(27, 35, 48, .18), 0 4px 14px rgba(27, 35, 48, .10); }
 button.stack-page img.loading { position: absolute; opacity: 0; }
 .stack-hint { display: flex; align-items: center; gap: 4px; background: var(--accent-soft); border-radius: 8px; padding: 4px 0 4px 10px; flex: none; }
 .stack-hint .x { border: 0; background: none; color: var(--muted); cursor: pointer; min-width: 40px; min-height: 40px; font-size: 18px; flex: none; }

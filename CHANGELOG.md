@@ -93,7 +93,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 ### Filing and finding
 
 - **No white space around the page** (owner, 2026-12-16: „warum soviel whitespace um das PDF?“): on the stack and the
-  document page the picture fills its column, which is as wide as the page.
+  document page the picture fills its column, which is as wide as the page. The sheet has a visible edge on a grey ground (owner:
+  „das weiß um das blatt finde ich irritierend. hätte amliebsten einen sichtbaren rand“).
 - **Stack:** suggestions for title, date, amount, due date, correspondent, type and tags, each "found in the text" or
   "please check"; filing takes only sure values; editable on the card. "Why these suggestions?" names the rule, the
   name or the learned words, with a link to the entry. Operated with three large buttons – File, Later, Trash – and
