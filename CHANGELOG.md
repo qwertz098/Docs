@@ -100,6 +100,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - **No white space around the page** (owner, 2026-12-16: „warum soviel whitespace um das PDF?“): on the stack and the
   document page the picture fills its column, which is as wide as the page. The sheet has a visible edge on a grey ground (owner:
   „das weiß um das blatt finde ich irritierend. hätte amliebsten einen sichtbaren rand“).
+- **Stack: larger, sharp page; e-invoice as a table** (owner, 2026-12-16: „irgendwie rendert das nicht scharf“, „finde
+  zuviel rand“): the page column grows to the page at full height (the fields keep 420 px); a pure XML e-invoice shows
+  its readable table instead of an enlarged preview.
 - **Stack:** suggestions for title, date, amount, due date, correspondent, type and tags, each "found in the text" or
   "please check"; filing takes only sure values; editable on the card. "Why these suggestions?" names the rule, the
   name or the learned words, with a link to the entry. Operated with three large buttons – File, Later, Trash – and

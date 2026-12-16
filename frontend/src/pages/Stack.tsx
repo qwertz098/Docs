@@ -27,7 +27,8 @@ import { SuggestChip, TagChip, TagEditor } from '../components/Tags'
 import { WhyList } from '../components/Why'
 import { ErrorBox } from '../components/Load'
 import { changed, useChanged } from '../lib/events'
-import { fmtDate, isLocked, removeTag, shortcutAllowed, typeName, viewFile } from '../lib/docs'
+import { einvoiceOf, fmtDate, isLocked, removeTag, shortcutAllowed, typeName, viewFile } from '../lib/docs'
+import { EInvoiceTable } from '../components/EInvoice'
 import { editAmount, fmtAmount, parseAmount, splitCurrency } from '../lib/format'
 import { useLoad, usePageTitle, useStored } from '../lib/hooks'
 import { chipsFit, previewWidth, stackOrder } from '../lib/stack'
@@ -231,7 +232,7 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
             <div key={k} className={cls}>
               <button type="button" className="fact-main" onClick={() => (own ? setEditing(k) : edit.apply([k]))}
                 aria-label={`${title}: ${shown} – ${own ? t('edit') : t('apply')}`}>
-                <span className="small muted">{title}</span>
+                <span className="small muted fact-label">{title}</span>
                 <span className="v">{shown}</span>
                 {own && !applied(k)
                   ? <span className="ok">✎ {t('src_user')}</span>
@@ -477,7 +478,11 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, roomForHint, t
     <article ref={card} className={`stack-card ${layout}`} tabIndex={0} aria-label={t('stackCard', d.title)} aria-describedby={wide ? 'keys-hint' : undefined}>
       {/* wide: the column as wide as the page at full height, no empty space beside it (owner 2026-12-16: „warum soviel
           whitespace um das PDF?“ – „ok“); the fields get the rest */}
-      <div className="preview" style={{ '--ratio': ratio } as React.CSSProperties}><Page key={d.id} d={d} w={w} onOpen={() => setBig(true)} onRatio={setRatio} /></div>
+      {/* a pure XML e-invoice has no page: its readable table instead of a blurred preview (owner: „irgendwie rendert das
+          nicht scharf“) */}
+      {einvoiceOf(d) && !pictureOf(d, w)
+        ? <div className="preview stack-einvoice" style={{ '--ratio': ratio } as React.CSSProperties}><EInvoiceTable key={d.id} id={d.id} /></div>
+        : <div className="preview" style={{ '--ratio': ratio } as React.CSSProperties}><Page key={d.id} d={d} w={w} onOpen={() => setBig(true)} onRatio={setRatio} /></div>}
       <div className="stack-body">
         <div className="stack-main">
         <div className="stack-head">
@@ -562,7 +567,7 @@ export function StackPage() {
   const layout = wide ? 'wide' : area.w > area.h * 1.3 ? 'narrow land' : 'narrow'
   // the chips of a compact card: one row on a phone (the screen never scrolls), two on a wider window when there is height
   const tagRows = !wide && window.innerWidth > 699 && area.h >= 520 ? 2 : 1
-  const w = previewWidth(wide ? area.w * 0.46 - 36 : area.w - 20, wide ? area.h - 36 : area.h * 0.6, window.devicePixelRatio || 1)
+  const w = previewWidth(wide ? area.w * 0.58 - 20 : area.w - 20, wide ? area.h - 36 : area.h * 0.6, window.devicePixelRatio || 1)
   const order = stackOrder(list.data ?? [], gone, skipped, front)
   const current = order[0]
   useEffect(() => { listeners.add(redraw); return () => { listeners.delete(redraw) } }, [])

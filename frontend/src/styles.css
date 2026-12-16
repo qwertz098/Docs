@@ -16,7 +16,11 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--font); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--font); overflow-wrap: break-word; }
+/* A word longer than its box ("Kommunikationspartner", "Rechnungsempfängeradresse", a long file name) breaks inside the
+   box instead of running out of it, everywhere (owner 2026-12-16: „löse es allgemein“); labels, buttons and chips
+   hyphenate by the page language. Text that must stay on one line uses nowrap with an ellipsis. */
+label, button, .btn, .chip, .card, .tile, .fact, .small, th, td, dt, dd, legend, summary { hyphens: auto; }
 a { color: var(--accent); }
 button, input, select, textarea { font: inherit; color: inherit; }
 h1 { font-size: 22px; font-weight: 600; margin: 0; }
@@ -211,6 +215,7 @@ html.fixed-screen .toasts { top: 70px; bottom: auto; }  /* messages never cover 
 .fact:hover { border-color: var(--accent); }
 .fact-main { display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; min-width: 0; }
 .fact-main .v { max-width: 100%; }
+.fact-label { max-width: 100%; }  /* a long label breaks inside the tile (see body) */
 .fact .v { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fact .ok { font-size: 11px; color: var(--ok); }
 .fact .chk { font-size: 11px; color: var(--warn); }
@@ -734,7 +739,12 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
 
 /* wide stack card and document page: the page column is as wide as the page at full height (no empty space beside
    it); the fields get the rest (owner 2026-12-16: „warum soviel whitespace um das PDF?“) */
-.stack-card.wide .preview { flex: none; height: 100%; width: auto; aspect-ratio: var(--ratio, .707); min-width: 260px; max-width: 58%; padding: 10px; }
+.stack-card.wide .preview { flex: none; height: 100%; width: auto; aspect-ratio: var(--ratio, .707); min-width: 260px; max-width: calc(100% - 420px); padding: 6px; }
+/* the page as large as the card allows; the fields keep at least 420 px (owner: „finde zuviel rand, das können wir lieber
+   mehr für anzeige nutzen“) */
+.stack-einvoice { display: block !important; overflow: auto; align-items: stretch; }
+.stack-card.wide .stack-einvoice { aspect-ratio: auto; width: 55%; max-width: calc(100% - 420px); }
+.stack-einvoice .ei-view { border: 0; box-shadow: none; }
 @media (min-width: 761px) {
   .doc { grid-template-columns: auto minmax(380px, 1fr); }
   .doc .viewer.preview { width: auto; aspect-ratio: .707; max-width: 58vw; padding: 10px; }

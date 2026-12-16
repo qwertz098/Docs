@@ -181,7 +181,7 @@ const demoForm = [
 ]
 
 // Where each field sits on the demo form's page (shares of the page, from the top left), and the page drawn to match
-const W = 620, H = 877
+const W = 620, H = 877, SHARP = 2
 const formRect = (i: number, f: Doc) => {
   const y = 190 + i * 82
   return f.type === 'checkbox' ? [50, y + 28, 22, 22] : [50, y + 26, 520, f.type === 'signature' ? 56 : 34]
@@ -191,8 +191,9 @@ demoForm.forEach((f: Doc, i) => { const [x, y, w, h] = formRect(i, f); f.boxes =
 function formPicture(d: Doc): string {
   const key = `${d.id}:form:${demoForm.map(f => f.value).join('|')}`
   if (pictures.has(key)) return pictures.get(key)!
-  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const c = document.createElement('canvas'); c.width = W * SHARP; c.height = H * SHARP
   const g = c.getContext('2d')!
+  g.scale(SHARP, SHARP)  // drawn at twice the size: sharp when enlarged and on high-density screens
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H)
   g.fillStyle = '#0b3d91'; g.font = 'bold 24px system-ui'; g.fillText(d.correspondent || 'Krankenkasse', 50, 70)
   g.fillStyle = '#1B2330'; g.font = '600 20px system-ui'; g.fillText(d.title, 50, 120)
@@ -439,9 +440,10 @@ function pagePicture(d: Doc, angle = 0): string {
   if (pictures.has(key)) return pictures.get(key)!
   const c = document.createElement('canvas')
   const side = angle === 90 || angle === 270
-  c.width = side ? 877 : 620; c.height = side ? 620 : 877
+  c.width = (side ? 877 : 620) * SHARP; c.height = (side ? 620 : 877) * SHARP
   const g = c.getContext('2d')!
-  g.translate(c.width / 2, c.height / 2); g.rotate(angle * Math.PI / 180); g.translate(-310, -438.5)  // turned as shown (document.rotate)
+  g.scale(SHARP, SHARP)  // twice the size, as formPicture
+  g.translate(c.width / SHARP / 2, c.height / SHARP / 2); g.rotate(angle * Math.PI / 180); g.translate(-310, -438.5)  // turned as shown (document.rotate)
   g.fillStyle = '#fff'; g.fillRect(0, 0, 620, 877)
   g.fillStyle = '#0b3d91'; g.font = 'bold 26px system-ui'; g.fillText(d.correspondent || String(d.text ?? '').split('\n')[0] || d.title, 50, 80)
   g.fillStyle = '#1B2330'; g.font = '600 20px system-ui'; g.fillText(d.title, 50, 140)
@@ -449,7 +451,7 @@ function pagePicture(d: Doc, angle = 0): string {
   String(d.text ?? '').split('\n').slice(1).forEach((line, i) => g.fillText(line, 50, 190 + i * 30))
   g.fillStyle = '#EEF1F5'
   for (let i = 0; i < 12; i++) g.fillRect(50, 340 + i * 30, 420 + ((i * 37) % 100), 10)
-  const url = c.toDataURL('image/jpeg', 0.8)
+  const url = c.toDataURL('image/jpeg', 0.9)
   pictures.set(key, url)
   return url
 }
