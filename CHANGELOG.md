@@ -92,6 +92,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Filing and finding
 
+- **Large view at window height** (owner, 2026-12-16: „detailansicht sollte (fast) volle fensterhöhe nutzen“): 100 %
+  is the whole page in the window; a pure XML e-invoice shows its readable table there (owner: „warum nicht größer?“).
 - **No white space around the page** (owner, 2026-12-16: „warum soviel whitespace um das PDF?“): on the stack and the
   document page the picture fills its column, which is as wide as the page. The sheet has a visible edge on a grey ground (owner:
   „das weiß um das blatt finde ich irritierend. hätte amliebsten einen sichtbaren rand“).

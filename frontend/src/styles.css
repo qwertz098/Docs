@@ -136,7 +136,7 @@ button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; wid
 .viewer-bar .btn.sm { height: 32px; }
 .viewer-zoom { gap: 4px; }
 .viewer-pages { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px; outline: none; touch-action: pan-x pan-y pinch-zoom; }
-.viewer-pages img { max-width: none; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .35); border-radius: 2px; }
+.viewer-pages img { flex: none; max-width: none; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .35); border-radius: 2px; }
 .viewer-other { align-items: center; gap: 12px; margin-top: 10vh; }
 .viewer-table { width: min(1100px, 100%); margin: 0 auto; text-align: left; }
 @media (max-width: 760px) { .viewer-bar .label, .viewer-zoom { display: none; } .viewer-pages { padding: 8px; } }
