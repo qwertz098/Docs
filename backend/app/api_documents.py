@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, Up
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from . import auditlog, documents, erp, filecheck, filing, storage, views
+from . import auditlog, documents, erp, filecheck, filing, reading, storage, views
 from . import models as m
 from . import schemas as s
 from .api import _ctx, capture_sources, content_disposition, query_model, read_upload, store_files
@@ -172,7 +172,7 @@ def page_preview(id: str, n: int, request: Request, w: int = 1200, r: int = 0, s
     f = filing.view_file(d)  # a password-protected PDF: its unlocked copy, if a person made one
     from . import pages, sandbox
     try:
-        webp = sandbox.page(storage.get(f.storage_key), f.content_type, n, max(200, min(w, 2400)), pages.angle_of(d, n))
+        webp = sandbox.page(storage.get(f.storage_key), f.content_type, n, max(200, min(w, reading.PAGE_MAX_WIDTH)), pages.angle_of(d, n))
     except ValueError as exc:
         raise CommandError("The page cannot be shown.", 404 if "page" in str(exc) or "type" in str(exc) else 422, code="no_page")
     except Exception:

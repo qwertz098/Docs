@@ -500,3 +500,14 @@ def test_merge_follows_the_objects_by_tag_and_leaves_confirmed_costs_alone(clien
     assert house["tag"] in {t["name"] for t in m["tags"]} and m["amount"] == 1200
     got = client.get(f"{API}/objects/{house['id']}").json()
     assert _cost(got, m["id"])["state"] == "proposed" and _cost(got, a["id"])["state"] == "confirmed"
+
+
+def test_page_picture_as_wide_as_an_8k_screen_needs():
+    """A page at full height on an 8K screen needs about 4000 px across (owner 2026-12-16: „auch am 8K bildschirm?“);
+    the server renders up to PAGE_MAX_WIDTH and never more."""
+    from PIL import Image
+    from app import reading
+    pdf = pdf_with_text("Scharf auf jedem Bildschirm")
+    for asked, want in ((1200, 1200), (4000, reading.PAGE_MAX_WIDTH), (9000, reading.PAGE_MAX_WIDTH)):
+        w = Image.open(io.BytesIO(reading.page_webp(pdf, "application/pdf", 1, asked))).width
+        assert abs(w - want) <= 2, (asked, w)

@@ -107,6 +107,9 @@ _PDFIUM = threading.Lock()
 # Pixels of one rendered page at most (an A4 page at scale 4 has 16 million). The scale asked for is lowered to fit: a
 # 595-byte PDF whose page is 5 m by 5 m asked for a 43,200 x 43,200 bitmap and took 5.4 GB (fable review 6b, 2a).
 MAX_PIXELS = 25_000_000
+# Widest page picture for display: an A4 page at full height on an 8K screen (owner 2026-12-16: „auch am 8K bildschirm?“);
+# 4000 × 5657 stays under MAX_PIXELS. The UI asks only for what it shows (frontend lib/pages.ts).
+PAGE_MAX_WIDTH = 4000
 
 
 def fit_scale(width: float, height: float, scale: float) -> float:
@@ -116,7 +119,7 @@ def fit_scale(width: float, height: float, scale: float) -> float:
 
 
 def _pdf_render(pdf: bytes, index: int, scale: float | None = None, width: int | None = None, angle: int = 0):
-    """One page as a PIL image, at `scale` or at `width` pixels (at most 4× the page size), turned clockwise by `angle`
+    """One page as a PIL image, at `scale` or at `width` pixels (at most 7× the page size), turned clockwise by `angle`
     (the page's display rotation, pages.py), never more than MAX_PIXELS; ValueError: no such page."""
     import pypdfium2 as pdfium
     with _PDFIUM:
@@ -131,7 +134,7 @@ def _pdf_render(pdf: bytes, index: int, scale: float | None = None, width: int |
             page = doc[index]
             if scale is None:
                 across = page.get_height() if angle in (90, 270) else page.get_width()
-                scale = min(4.0, (width or 1200) / max(across, 1))
+                scale = min(7.0, (width or 1200) / max(across, 1))  # up to PAGE_MAX_WIDTH for A4; MAX_PIXELS still holds
             scale = fit_scale(page.get_width(), page.get_height(), scale)
             img = page.render(scale=scale, rotation=angle if angle in (90, 180, 270) else 0, may_draw_forms=True).to_pil()
             page.close()
@@ -197,10 +200,10 @@ def page_webp(data: bytes, content_type: str, n: int, w: int = 1200, angle: int 
     such page."""
     from PIL import Image, ImageOps
     if content_type == "application/pdf":
-        img = _pdf_render(data, n - 1, width=max(200, min(w, 2400)), angle=angle)
+        img = _pdf_render(data, n - 1, width=max(200, min(w, PAGE_MAX_WIDTH)), angle=angle)
     elif content_type in IMAGE_TYPES and n == 1:
         img = turned(ImageOps.exif_transpose(Image.open(io.BytesIO(data))), angle)
-        img.thumbnail((min(w, 2400), min(w, 2400) * 2))
+        img.thumbnail((min(w, PAGE_MAX_WIDTH), min(w, PAGE_MAX_WIDTH) * 2))
     else:
         raise ValueError("No picture for this file type.")
     buf = io.BytesIO()

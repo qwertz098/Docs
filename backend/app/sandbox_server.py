@@ -261,7 +261,8 @@ async def process(op: str, request: Request, filename: str = "", content_type: s
         except ValueError:  # binascii.Error and UnicodeDecodeError are ValueErrors; the text names nothing of the secret
             raise HTTPException(400, "secret") from None
     import asyncio
-    return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, 2400)),
+    from .reading import PAGE_MAX_WIDTH
+    return await asyncio.to_thread(run_isolated, op, data, filename[:255], content_type[:120], max(1, n), max(200, min(w, PAGE_MAX_WIDTH)),
                                    opt[:200000] if op in ("assemble", "form_fill") else opt[:20000], rot[:20000], secret)
 
 
