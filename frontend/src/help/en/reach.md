@@ -95,6 +95,8 @@ Profile `npm` (example `exposed-npm.env`), managed in the browser at `http://127
 | Authelia | `authelia`, 9091 | `auth-advanced.conf` |
 | intake | `intake`, 8091 | `intake-advanced.conf` |
 
+The configurator on the homepage lists these proxy hosts filled in with your names, the text for *Advanced* ready to copy.
+
 `docs-advanced.conf` also sends `DOCS_PROXY_SECRET` (`authelia-init` writes it from `.env` for NPM). Use it on every proxy host to `docs` that goes through Authelia; a host without it cannot name a person.
 
 NPM serves every host on its public port 443, so a home-network host there could be reached from the internet as well. At home use the Authelia address, or take Caddy, which serves the home network on its own port.

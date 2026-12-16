@@ -292,7 +292,10 @@ const T = {
       rootCert: 'Caddys Stammzertifikat einmal holen und auf jedem Gerät als vertrauenswürdig installieren:',
       dnsPublic: 'DNS: {h} → deine öffentliche Adresse. Im Router die Ports 80 und 443 zu diesem Rechner weiterleiten.',
       mx: 'MX-Eintrag für {d} auf diesen Rechner, im Router Port 25 zu diesem Rechner.',
-      npm: 'Nginx Proxy Manager einrichten unter http://127.0.0.1:81 (von einem anderen Rechner: ssh -L 81:127.0.0.1:81 <server>): zuerst die bekannte Anmeldung admin@example.com / changeme ändern, dann die Proxy-Hosts mit den Bausteinen aus npm/ (Hilfe › „Von außen erreichbar“).',
+      npm: 'Nginx Proxy Manager einrichten unter http://127.0.0.1:81 (von einem anderen Rechner: ssh -L 81:127.0.0.1:81 <server>): zuerst die bekannte Anmeldung admin@example.com / changeme ändern, dann die Proxy-Hosts so anlegen, wie sie hier folgen (Hilfe › „Von außen erreichbar“).',
+      npmHost: 'Proxy-Host „{d}“ ({r}): unter Details Scheme http, Forward Hostname / IP {f}, Forward Port {p}, „Block Common Exploits“{w} an. Unter SSL „Request a new SSL Certificate“, „Force SSL“, „HTTP/2 Support“ und „HSTS Enabled“. Unter Advanced diesen Text einfügen:',
+      npmWs: ' und „Websockets Support“',
+      npmApp: 'die App, mit Authelia davor', npmAppLocal: 'die App, nur mit dem Passwort von Docs', npmAuth: 'Anmeldeseite von Authelia', npmIntake: 'Eingangs-Port, ohne Anmeldedienst', npmTodo: 'OpenTodo, eigene Konten',
       open: 'Öffnen: {u}',
       noSignIn: 'Ohne Anmeldung: du bist gleich drin.',
       signIn: 'Anmelden als „{l}“ mit dem Passwort aus der .env (DOCS_ADMIN_PASSWORD); danach in Docs ändern und die Zeile aus der .env löschen.',
@@ -379,7 +382,10 @@ const T = {
       rootCert: 'Fetch Caddy\'s root certificate once and install it as trusted on every device:',
       dnsPublic: 'DNS: {h} → your public address. In the router forward ports 80 and 443 to this machine.',
       mx: 'MX record for {d} to this machine, in the router port 25 to this machine.',
-      npm: 'Set up Nginx Proxy Manager at http://127.0.0.1:81 (from another machine: ssh -L 81:127.0.0.1:81 <server>): first change the known sign-in admin@example.com / changeme, then the proxy hosts with the snippets from npm/ (Help › “Reachable from outside”).',
+      npm: 'Set up Nginx Proxy Manager at http://127.0.0.1:81 (from another machine: ssh -L 81:127.0.0.1:81 <server>): first change the known sign-in admin@example.com / changeme, then create the proxy hosts as listed below (Help › “Reachable from outside”).',
+      npmHost: 'Proxy host “{d}” ({r}): under Details scheme http, Forward Hostname / IP {f}, Forward Port {p}, “Block Common Exploits”{w} on. Under SSL “Request a new SSL Certificate”, “Force SSL”, “HTTP/2 Support” and “HSTS Enabled”. Under Advanced paste this text:',
+      npmWs: ' and “Websockets Support”',
+      npmApp: 'the app, with Authelia in front', npmAppLocal: 'the app, with the Docs password only', npmAuth: 'Authelia\'s sign-in page', npmIntake: 'intake port, no sign-in service', npmTodo: 'OpenTodo, its own accounts',
       open: 'Open: {u}',
       noSignIn: 'No sign-in: you are in at once.',
       signIn: 'Sign in as “{l}” with the password from the .env (DOCS_ADMIN_PASSWORD); change it in Docs afterwards and remove the line from the .env.',
@@ -633,11 +639,13 @@ function commands() {
   const pub = [];
   if ((on('caddy') && eff('DOCS_PUBLIC_SITE') === 'on') || on('npm')) pub.push(eff('DOCS_APP_HOST'));
   if (on('authelia')) pub.push(eff('DOCS_AUTH_HOST'));
+  if (on('npm') && on('intake')) pub.push(eff('DOCS_INTAKE_HOST'));
+  if (on('npm') && on('opentodo')) pub.push(eff('DOCS_TODO_HOST'));
   if (on('caddy') && on('intake') && eff('DOCS_INTAKE_SITE') === 'on') pub.push(eff('DOCS_INTAKE_HOST'));
   if (on('caddy') && on('opentodo') && eff('DOCS_TODO_SITE') === 'on') pub.push(eff('DOCS_TODO_HOST'));
   if (pub.length) out.push({ text: fmt(C.dnsPublic, { h: [...new Set(pub)].join(', ') }) });
   if (on('mx')) out.push({ text: fmt(C.mx, { d: eff('DOCS_INBOX_DOMAIN') || '…' }) });
-  if (on('npm')) out.push({ text: C.npm });
+  if (on('npm')) out.push({ text: C.npm }, ...npmHosts(C));
   let url = eff('DOCS_PUBLIC_URL');
   if (!url) {
     if (on('caddy') && eff('DOCS_LAN_SITE') === 'on') url = 'https://' + eff('DOCS_LAN_HOST') + ':' + eff('DOCS_LAN_PORT');
@@ -649,6 +657,22 @@ function commands() {
   if (on('agent') || eff('DOCS_LLM_PROTOCOL') === 'agent') out.push({ text: C.agent });
   if (on('opentodo')) out.push({ text: fmt(C.todo, { u: eff('DOCS_OPENTODO_PUBLIC_URL') || ('http://' + eff('DOCS_TODO_BIND') + ':' + eff('DOCS_TODO_PORT')) }), code: eff('DOCS_TODO_SETUP_CODE') === 'off' ? null : 'docker compose logs opentodo' });
   out.push({ text: C.update });
+  return out;
+}
+// The proxy hosts for Nginx Proxy Manager, filled in: what to enter in its form and the text for the tab "Advanced"
+// (the snippets from npm/ without their comments; npm/ is mounted at /snippets).
+function snippet(path) { return (DATA.files[path] || '').split('\n').filter(l => !/^\s*#/.test(l)).join('\n').trim(); }
+function npmHosts(C) {
+  const on = id => S.p.has(id); const out = [];
+  const host = (d, r, f, p, text, ws) => out.push({ text: fmt(C.npmHost, { d, r, f, p, w: ws ? C.npmWs : '' }), code: text });
+  if (on('authelia')) {
+    host(eff('DOCS_APP_HOST'), C.npmApp, 'docs', '8080', snippet('npm/docs-advanced.conf'));
+    host(eff('DOCS_AUTH_HOST'), C.npmAuth, 'authelia', '9091', snippet('npm/auth-advanced.conf'));
+  } else {
+    host(eff('DOCS_APP_HOST'), C.npmAppLocal, 'docs', '8080', snippet('npm/intake-advanced.conf').replace('client_max_body_size 120m;', 'client_max_body_size 200m;'));
+  }
+  if (on('intake')) host(eff('DOCS_INTAKE_HOST'), C.npmIntake, 'intake', '8091', snippet('npm/intake-advanced.conf'));
+  if (on('opentodo')) host(eff('DOCS_TODO_HOST'), C.npmTodo, 'opentodo', '8080', snippet('npm/todo-advanced.conf'), true);
   return out;
 }
 function helperFiles() {

@@ -95,6 +95,8 @@ Docs にアクセスできない場合（VPN オフ、ネットワークなし�
 | Authelia | `authelia`、9091 | `auth-advanced.conf` |
 | 受付 | `intake`、8091 | `intake-advanced.conf` |
 
+ホームページの構成ツールは、これらのプロキシホストをあなたのホスト名で出力し、*Advanced* 用のテキストもそのままコピーできます。
+
 `docs-advanced.conf` は `DOCS_PROXY_SECRET` も送ります（`authelia-init` が `.env` から NPM 用に書き出します）。Authelia を経由して `docs` へ転送するすべてのプロキシホストで使ってください。これがないホストはユーザーを名乗らせることができません。
 
 NPM はすべてのホストを公開ポート 443 で提供するため、そこに自宅ネットワーク用のホストを作るとインターネットからも届いてしまいます。自宅でも Authelia のアドレスを使うか、自宅ネットワークを専用ポートで提供する Caddy を使ってください。

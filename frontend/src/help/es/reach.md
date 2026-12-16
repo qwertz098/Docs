@@ -95,6 +95,8 @@ Perfil `npm` (plantilla `exposed-npm.env`), se gestiona en el navegador en `http
 | Authelia | `authelia`, 9091 | `auth-advanced.conf` |
 | entrada | `intake`, 8091 | `intake-advanced.conf` |
 
+El configurador de la página de inicio muestra estos proxy hosts con tus nombres y el texto de *Advanced* listo para copiar.
+
 `docs-advanced.conf` también envía `DOCS_PROXY_SECRET` (`authelia-init` lo escribe para NPM a partir del `.env`). Úsalo en cada host de proxy hacia `docs` que pase por Authelia; un host sin él no puede nombrar a ninguna persona.
 
 NPM sirve todos los hosts en su puerto público 443; un host para la red doméstica también sería accesible desde internet. En casa usa la dirección de Authelia, o elige Caddy, que sirve la red doméstica en un puerto propio.
