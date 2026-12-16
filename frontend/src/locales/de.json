@@ -800,7 +800,6 @@
   "grpSpaceRemovedToast": "{1} hat keinen Zugriff mehr auf {0}",
   "grpAddSpace": "{0} Zugriff geben",
   "grpChip": "Gruppe {0}",
-  "grpShareSpace": "{0} für eine Gruppe freigeben",
   "grpSharedInbox": "Gemeinsamer Eingang",
   "grpSharedInboxSpaceHint": "Dokumente vom zentralen Scanner, deren Empfänger noch nicht sicher ist. Wer sie sieht, steht unter Einstellungen › Quellen.",
   "grpSharedInboxHint": "Einen Quellordner als gemeinsamen Eingang markieren (zentraler Scanner): Docs liest den Empfänger aus der Anschrift. Sicher: direkt in den Bereich dieser Person oder Entität. Unsicher: es wartet hier, bis jemand es zuordnet.",
@@ -1790,5 +1789,11 @@
   "brPrev": "Vorheriges Ergebnis",
   "brNext": "Nächstes Ergebnis",
   "brOf": "{0} von {1}",
-  "docActions": "Aktionen zu diesem Dokument"
+  "docActions": "Aktionen zu diesem Dokument",
+  "shareFind": "Person oder Gruppe…",
+  "shareAccess": "Zugriff",
+  "shareNoMatch": "Niemand gefunden",
+  "shareTypeMore": "Weiter tippen zum Eingrenzen",
+  "moreCount": "+{0} weitere",
+  "showLess": "Weniger zeigen"
 }

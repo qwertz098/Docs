@@ -800,7 +800,6 @@
   "grpSpaceRemovedToast": "{1} ya no tiene acceso a {0}",
   "grpAddSpace": "Dar acceso a {0}",
   "grpChip": "Grupo {0}",
-  "grpShareSpace": "Compartir {0} con un grupo",
   "grpSharedInbox": "Bandeja común",
   "grpSharedInboxSpaceHint": "Documentos del escáner central cuyo destinatario aún no es seguro. Quién los ve se ajusta en Ajustes › Fuentes.",
   "grpSharedInboxHint": "Marque una carpeta de origen como bandeja común (escáner central): Docs lee el destinatario del bloque de dirección. Seguro: directamente al espacio de esa persona o entidad. Dudoso: espera aquí hasta que alguien lo asigne.",
@@ -1790,5 +1789,11 @@
   "brPrev": "Resultado anterior",
   "brNext": "Resultado siguiente",
   "brOf": "{0} de {1}",
-  "docActions": "Acciones para este documento"
+  "docActions": "Acciones para este documento",
+  "shareFind": "Persona o grupo…",
+  "shareAccess": "Acceso",
+  "shareNoMatch": "No se encontró a nadie",
+  "shareTypeMore": "Siga escribiendo para acotar",
+  "moreCount": "+{0} más",
+  "showLess": "Mostrar menos"
 }

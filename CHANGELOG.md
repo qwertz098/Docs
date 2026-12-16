@@ -92,6 +92,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Filing and finding
 
+- **No white space around the page** (owner, 2026-12-16: „warum soviel whitespace um das PDF?“): on the stack and the
+  document page the picture fills its column, which is as wide as the page.
 - **Stack:** suggestions for title, date, amount, due date, correspondent, type and tags, each "found in the text" or
   "please check"; filing takes only sure values; editable on the card. "Why these suggestions?" names the rule, the
   name or the learned words, with a link to the entry. Operated with three large buttons – File, Later, Trash – and
@@ -423,6 +425,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### People, spaces and groups
 
+- **Sharing a space by search** (owner, 2026-12-16: „was wenn viele user?“): people and groups as one row of chips
+  (folded after 8), *+ Share* opens one search field for people and groups with reads/writes next to it; replaces
+  the selects that listed every person twice.
 - Personal spaces and entities (household, company) shared to read or write.
 - **Administration** as its own menu entry and page next to Settings, for administrators only (owner, 2026-12-14:
   „mach mal administration einen eigenen punkt hier und damit eine eigene seite“): people, AI, backup, import,
@@ -740,6 +745,9 @@ search) were worked through before the release; in short:
 
 ### Homepage and configurator
 
+- **Nginx Proxy Manager in the configurator** (owner, 2026-12-16: „der konfigurator soll mir im falle von nginx proxy
+  manager auch dessen konfiguration ausgeben“): every proxy host with its name, target, switches and the text for
+  *Advanced* to copy; the intake and OpenTodo hosts are asked for with NPM too.
 - **Configurator** (owner, 2026-12-14: „eine all in one html die mir die compose bzw. Env zusammenstellt“): one
   self-contained HTML file, German and English, that puts together the `.env` for `compose.yaml` – every service
   (Compose profile) and setting with a short explanation, shown only where its service or switch is on, checked as you

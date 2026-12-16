@@ -100,7 +100,6 @@ function GeneralSettings() {
   const [entity, setEntity] = useState('')
   const [pwOpen, setPwOpen] = useState(false)
   const [busy, run] = useBusy()
-  const hidden = useHidden()
   if (!me) return <p className="muted loading" role="status">{t('loading')}</p>
   const reloadMe = () => { loadMe().catch(toastError) }
   return (
@@ -147,29 +146,13 @@ function GeneralSettings() {
           <div key={s.id} className="card col">
             <div className="row"><b className="grow">{s.kind === 'inbox' ? t('grpSharedInbox') : s.name}</b><span className="chip">{s.kind === 'personal' ? t('personal') : s.kind === 'inbox' ? t('grpSharedInbox') : t('entity')}</span><span className="chip">{tMaybe(`acc_${s.access}`) ?? s.access}</span></div>
             {s.kind === 'inbox' ? <div className="small muted">{t('grpSharedInboxSpaceHint')}</div> : <>
-            <div className="row small">
-              {s.members.filter(mm => !hidden.has(`${s.id}:${mm.user_id}`)).map(mm => (
-                <span key={mm.user_id} className="chip">{mm.name}: {tMaybe(`acc_${mm.access}`) ?? mm.access}
-                  {(s.kind === 'personal' ? s.access === 'owner' : s.access === 'write' || me.is_admin) && <button className="x" aria-label={t('removeMember', mm.name, s.name)} title={t('remove')}
-                    onClick={() => run(async () => {  // the right ends at once; undo gives it back
-                      await http.post(`/spaces/${s.id}/members`, { user_id: mm.user_id, access: 'none' }); reloadMe()
-                      toast(t('memberRemovedToast', mm.name, s.name), () => { http.post(`/spaces/${s.id}/members`, { user_id: mm.user_id, access: mm.access }).then(reloadMe).catch(toastError) })
-                    })}>×</button>}
-                </span>
-              ))}
-              {(s.access === 'owner' || s.access === 'write' || me.is_admin) && s.kind !== 'inbox' && (users.data ?? []).length > 0 && (
-                <select className="field" style={{ width: 220 }} value="" disabled={busy} aria-label={t('shareSpace', s.name)} onChange={e => { const [uid, acc] = e.target.value.split('|'); if (uid) run(async () => { await http.post(`/spaces/${s.id}/members`, { user_id: uid, access: acc }); reloadMe() }, t('saved')) }}>
-                  <option value="">{t('share')}…</option>
-                  {(users.data ?? []).filter(u => u.id !== me.id && !s.members.some(mm => mm.user_id === u.id)).flatMap(u => [
-                    <option key={u.id + 'r'} value={`${u.id}|read`}>{u.name}: {t('acc_read')}</option>,
-                    <option key={u.id + 'w'} value={`${u.id}|write`}>{u.name}: {t('acc_write')}</option>])}
-                </select>
-              )}
-            </div>
-            <SpaceGroups space={s} groups={groups.data ?? []} mayShare={s.kind === 'personal' ? s.access === 'owner' : s.access === 'write' || me.is_admin} onChange={reloadMe} />
-            {(s.kind === 'personal' ? s.access === 'owner' : s.access === 'write') && <SpaceLetterhead space={s} />}
+            <SpaceAccess space={s} meId={me.id} users={users.data ?? []} groups={groups.data ?? []} onChange={reloadMe}
+              mayShare={s.kind === 'personal' ? s.access === 'owner' : s.access === 'write' || me.is_admin} />
             </>}
-            {(s.access === 'owner' || s.access === 'write' || me.is_admin) && <SpacePdfPasswords space={s} />}
+            <div className="row small space-tools">
+              {s.kind !== 'inbox' && (s.kind === 'personal' ? s.access === 'owner' : s.access === 'write') && <SpaceLetterhead space={s} />}
+              {(s.access === 'owner' || s.access === 'write' || me.is_admin) && <SpacePdfPasswords space={s} />}
+            </div>
           </div>
         ))}
         <form className="row" onSubmit={e => { e.preventDefault(); if (entity.trim()) run(async () => { await http.post('/entities', { name: entity.trim() }); setEntity(''); reloadMe() }, t('saved')) }}>
@@ -190,9 +173,9 @@ function SpaceLetterhead({ space }: { space: Space }) {
   const [start, setStart] = useState<Letterhead | null>(null)
   const [busy, run] = useBusy()
   useUnsaved(!!x && !!start && JSON.stringify(x) !== JSON.stringify(start))
-  if (!x) return <div className="row small"><button className="btn sm ghost" onClick={() => run(async () => { const h = await api.letterhead(space.id); setX(h); setStart(h) })}>✉ {t('rpAddress')}</button></div>
+  if (!x) return <button className="btn sm ghost" onClick={() => run(async () => { const h = await api.letterhead(space.id); setX(h); setStart(h) })}>✉ {t('rpAddress')}</button>
   return (
-    <form className="col" style={{ gap: 6 }} onSubmit={e => { e.preventDefault(); run(async () => { const { stored: _s, may_edit: _m, ...b } = x; void _s; void _m; const h = await api.saveLetterhead(b); setX(null); setStart(h) }, t('saved')) }}>
+    <form className="col space-open" style={{ gap: 6 }} onSubmit={e => { e.preventDefault(); run(async () => { const { stored: _s, may_edit: _m, ...b } = x; void _s; void _m; const h = await api.saveLetterhead(b); setX(null); setStart(h) }, t('saved')) }}>
       <b className="small">✉ {t('rpAddress')}</b>
       <div className="small muted">{t('rpAddressHint')}</div>
       <div className="kv">{HEAD_FIELDS.map(([k, label, auto]) => (
@@ -210,9 +193,9 @@ function SpacePdfPasswords({ space }: { space: Space }) {
   const [items, setItems] = useState<PdfPassword[] | null>(null)
   const [busy, run] = useBusy()
   const load = () => run(async () => setItems(await api.pdfPasswords(space.id)))
-  if (!items) return <div className="row small"><button className="btn sm ghost" disabled={busy} onClick={() => void load()}>🔑 {t('pdfPwList')}</button></div>
+  if (!items) return <button className="btn sm ghost" disabled={busy} onClick={() => void load()}>🔑 {t('pdfPwList')}</button>
   return (
-    <div className="col pdf-passwords" style={{ gap: 6 }}>
+    <div className="col pdf-passwords space-open" style={{ gap: 6 }}>
       <b className="small">🔑 {t('pdfPwList')}</b>
       <div className="small muted">{t('pdfPwListHint')}</div>
       {items.length === 0 && <div className="small muted">{t('pdfPwNone')}</div>}
@@ -233,29 +216,70 @@ function SpacePdfPasswords({ space }: { space: Space }) {
   )
 }
 
-/** The groups with access to a space; who may share it adds or removes them (personal spaces: only the owner). */
-function SpaceGroups({ space, groups, mayShare, onChange }: { space: Space; groups: { id: string; name: string }[]; mayShare: boolean; onChange: () => void }) {
+/** Who has access to a space – people and groups as one row of chips – and, for who may share it, one search field
+ * for people and groups with "reads" / "writes" next to it. A select with every person twice did not scale
+ * (owner: „was wenn viele user?“); long rows fold after FOLD chips. */
+const FOLD = 8
+function SpaceAccess({ space, meId, users, groups, mayShare, onChange }: {
+  space: Space; meId: string; users: { id: string; name: string }[]; groups: { id: string; name: string }[]; mayShare: boolean; onChange: () => void
+}) {
   const hidden = useHidden()
   const [busy, run] = useBusy()
+  const [all, setAll] = useState(false)
+  const [q, setQ] = useState<string | null>(null)
+  const [acc, setAcc] = useState<'read' | 'write'>('read')
+  const members = space.members.filter(m => !hidden.has(`${space.id}:${m.user_id}`))
   const have = (space.groups ?? []).filter(g => !hidden.has(`sg:${space.id}:${g.group_id}`))
-  if (!have.length && (!mayShare || !groups.length)) return null
+  const setUser = (uid: string, a: string) => http.post(`/spaces/${space.id}/members`, { user_id: uid, access: a })
+  const chips = [
+    ...members.map(m => (
+      <span key={'u' + m.user_id} className="chip">{m.name}: {tMaybe(`acc_${m.access}`) ?? m.access}
+        {mayShare && <button className="x" aria-label={t('removeMember', m.name, space.name)} title={t('remove')}
+          onClick={() => run(async () => {  // the right ends at once; undo gives it back
+            await setUser(m.user_id, 'none'); onChange()
+            toast(t('memberRemovedToast', m.name, space.name), () => { setUser(m.user_id, m.access).then(onChange).catch(toastError) })
+          })}>×</button>}
+      </span>)),
+    ...have.map(g => (
+      <span key={'g' + g.group_id} className="chip">{t('grpChip', g.name)}: {tMaybe(`acc_${g.access}`) ?? g.access}
+        {mayShare && <button className="x" aria-label={t('grpRemoveSpace', space.name, g.name)} title={t('remove')}
+          onClick={() => run(async () => {
+            await api.spaceGroup(space.id, g.group_id, 'none'); onChange()
+            toast(t('grpSpaceRemovedToast', space.name, g.name), () => { api.spaceGroup(space.id, g.group_id, g.access as 'read' | 'write').then(onChange).catch(toastError) })
+          })}>×</button>}
+      </span>)),
+  ]
+  const candidates = [
+    ...users.filter(u => u.id !== meId && !space.members.some(m => m.user_id === u.id)).map(u => ({ key: 'u' + u.id, label: u.name, add: () => setUser(u.id, acc) })),
+    ...groups.filter(g => !(space.groups ?? []).some(x => x.group_id === g.id)).map(g => ({ key: 'g' + g.id, label: t('grpChip', g.name), add: () => api.spaceGroup(space.id, g.id, acc) })),
+  ]
+  const needle = (q ?? '').trim().toLowerCase()
+  const hits = candidates.filter(c => c.label.toLowerCase().includes(needle)).slice(0, 8)
+  const pick = (c: typeof candidates[number]) => run(async () => { await c.add(); setQ(null); onChange() }, t('saved'))
+  if (!chips.length && (!mayShare || !candidates.length)) return null
   return (
-    <div className="row small">
-      {have.map(g => (
-        <span key={g.group_id} className="chip">{t('grpChip', g.name)}: {tMaybe(`acc_${g.access}`) ?? g.access}
-          {mayShare && <button className="x" aria-label={t('grpRemoveSpace', space.name, g.name)} title={t('remove')}
-            onClick={() => run(async () => {
-              await api.spaceGroup(space.id, g.group_id, 'none'); onChange()
-              toast(t('grpSpaceRemovedToast', space.name, g.name), () => { api.spaceGroup(space.id, g.group_id, g.access as 'read' | 'write').then(onChange).catch(toastError) })
-            })}>×</button>}
-        </span>
-      ))}
-      {mayShare && groups.length > 0 && (
-        <select className="field" style={{ width: 220 }} value="" disabled={busy} aria-label={t('grpShareSpace', space.name)} onChange={e => { const [gid, acc] = e.target.value.split('|'); if (gid) run(async () => { await api.spaceGroup(space.id, gid, acc as 'read' | 'write'); onChange() }, t('saved')) }}>
-          <option value="">{t('grpShareSpace', space.name)}…</option>
-          {groups.flatMap(g => (['read', 'write'] as const).filter(a => (space.groups ?? []).find(x => x.group_id === g.id)?.access !== a).map(a =>
-            <option key={g.id + a} value={`${g.id}|${a}`}>{t('grpChip', g.name)}: {t(a === 'read' ? 'acc_read' : 'acc_write')}</option>))}
-        </select>
+    <div className="col" style={{ gap: 6 }}>
+      <div className="row small">
+        {all ? chips : chips.slice(0, FOLD)}
+        {chips.length > FOLD && <button className="btn ghost sm" onClick={() => setAll(!all)}>{all ? t('showLess') : t('moreCount', chips.length - FOLD)}</button>}
+        {mayShare && candidates.length > 0 && q === null && <button className="btn ghost sm" onClick={() => setQ('')} aria-label={t('shareSpace', space.name)}>+ {t('share')}</button>}
+      </div>
+      {mayShare && q !== null && (
+        <div className="col share-find" style={{ gap: 6 }}>
+          <div className="row small">
+            <input className="field grow" autoFocus value={q} placeholder={t('shareFind')} aria-label={t('shareSpace', space.name)} disabled={busy}
+              onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && hits[0]) { e.preventDefault(); void pick(hits[0]) } if (e.key === 'Escape') setQ(null) }} />
+            <select className="field" style={{ width: 'auto' }} value={acc} onChange={e => setAcc(e.target.value as 'read' | 'write')} aria-label={t('shareAccess')}>
+              <option value="read">{t('acc_read')}</option><option value="write">{t('acc_write')}</option>
+            </select>
+            <button className="btn ghost sm" onClick={() => setQ(null)}>{t('cancel')}</button>
+          </div>
+          <div className="row small">
+            {hits.map(c => <button key={c.key} className="btn sm" disabled={busy} onClick={() => void pick(c)}>{c.label}</button>)}
+            {!hits.length && <span className="muted">{t('shareNoMatch')}</span>}
+            {candidates.filter(c => c.label.toLowerCase().includes(needle)).length > hits.length && <span className="muted">{t('shareTypeMore')}</span>}
+          </div>
+        </div>
       )}
     </div>
   )

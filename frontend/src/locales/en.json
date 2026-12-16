@@ -800,7 +800,6 @@
   "grpSpaceRemovedToast": "{1} no longer has access to {0}",
   "grpAddSpace": "Give {0} access",
   "grpChip": "Group {0}",
-  "grpShareSpace": "Share {0} with a group",
   "grpSharedInbox": "Shared inbox",
   "grpSharedInboxSpaceHint": "Documents from the central scanner whose recipient is not sure yet. Who sees them is set in Settings › Sources.",
   "grpSharedInboxHint": "Mark a folder source as shared inbox (central scanner): Docs reads the recipient from the address block. Sure: straight into that person's or entity's space. Unsure: it waits here until someone assigns it.",
@@ -1790,5 +1789,11 @@
   "brPrev": "Previous result",
   "brNext": "Next result",
   "brOf": "{0} of {1}",
-  "docActions": "Actions for this document"
+  "docActions": "Actions for this document",
+  "shareFind": "Person or group…",
+  "shareAccess": "Access",
+  "shareNoMatch": "Nobody found",
+  "shareTypeMore": "Type more to narrow down",
+  "moreCount": "+{0} more",
+  "showLess": "Show less"
 }

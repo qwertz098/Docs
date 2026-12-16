@@ -734,3 +734,8 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
   .doc { grid-template-columns: auto minmax(380px, 1fr); }
   .doc .viewer.preview { width: auto; aspect-ratio: .707; max-width: 58vw; padding: 10px; }
 }
+
+/* Space card: address and PDF passwords side by side; an opened form takes the whole row. */
+.space-tools { align-items: flex-start; }
+.space-tools > .space-open { flex: 1 1 100%; }
+.share-find { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }

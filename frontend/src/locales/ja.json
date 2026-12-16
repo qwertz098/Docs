@@ -800,7 +800,6 @@
   "grpSpaceRemovedToast": "{1} は {0} にアクセスできなくなりました",
   "grpAddSpace": "{0} にアクセス権を付与",
   "grpChip": "グループ {0}",
-  "grpShareSpace": "{0} をグループと共有",
   "grpSharedInbox": "共有受信箱",
   "grpSharedInboxSpaceHint": "中央スキャナーからの、宛先がまだ確定していない文書です。誰が見られるかは 設定 › 取り込み元 で設定します。",
   "grpSharedInboxHint": "取り込み元フォルダーを共有受信箱（中央スキャナー）としてマークすると、Docs は宛名欄から宛先を読み取ります。確実なら、その人または組織のスペースへ直接。不確かなら、誰かが割り当てるまでここで待ちます。",
@@ -1790,5 +1789,11 @@
   "brPrev": "前の結果",
   "brNext": "次の結果",
   "brOf": "{1} 件中 {0} 件目",
-  "docActions": "この文書の操作"
+  "docActions": "この文書の操作",
+  "shareFind": "ユーザーまたはグループ…",
+  "shareAccess": "アクセス",
+  "shareNoMatch": "見つかりません",
+  "shareTypeMore": "さらに入力して絞り込み",
+  "moreCount": "他 {0} 件",
+  "showLess": "折りたたむ"
 }

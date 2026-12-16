@@ -800,7 +800,6 @@
   "grpSpaceRemovedToast": "{1} 不再能访问 {0}",
   "grpAddSpace": "给 {0} 访问权限",
   "grpChip": "群组 {0}",
-  "grpShareSpace": "与群组共享 {0}",
   "grpSharedInbox": "共享收件箱",
   "grpSharedInboxSpaceHint": "来自中央扫描仪、收件人尚不确定的文档。谁能看到它们在 设置 › 来源 中设置。",
   "grpSharedInboxHint": "将一个来源文件夹标记为共享收件箱（中央扫描仪）：Docs 从地址栏读取收件人。确定：直接进入该人员或团体的空间。不确定：在这里等待有人分配。",
@@ -1790,5 +1789,11 @@
   "brPrev": "上一个结果",
   "brNext": "下一个结果",
   "brOf": "第 {0} 个，共 {1} 个",
-  "docActions": "此文档的操作"
+  "docActions": "此文档的操作",
+  "shareFind": "人员或群组…",
+  "shareAccess": "权限",
+  "shareNoMatch": "未找到",
+  "shareTypeMore": "继续输入以缩小范围",
+  "moreCount": "另外 {0} 个",
+  "showLess": "收起"
 }
