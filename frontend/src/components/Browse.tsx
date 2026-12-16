@@ -9,8 +9,7 @@ import { forgetUnsaved, hasUnsaved } from '../lib/unsaved'
 import { toastError } from '../lib/toast'
 import { t } from '../i18n'
 
-/** `children`: shown in the bar's middle (on a phone the document's status, so the head takes one row). */
-export function BrowseBar({ id, swipeArea, children }: { id: string; swipeArea: React.RefObject<HTMLElement | null>; children?: React.ReactNode }) {
+export function BrowseBar({ id, swipeArea }: { id: string; swipeArea: React.RefObject<HTMLElement | null> }) {
   const nav = useNavigate()
   const [b] = useState(readBrowse)
   const [busy, setBusy] = useState(false)
@@ -89,7 +88,7 @@ export function BrowseBar({ id, swipeArea, children }: { id: string; swipeArea: 
   return (
     <nav className="browse-bar" aria-label={t('brNav')} data-testid="browse-bar">
       <Link className="btn sm ghost" to={b.list} aria-label={t('brBack')}>←<span className="br-label"> {t('brBack')}</span></Link>
-      <span className="grow row" style={{ justifyContent: 'center' }}>{children}</span>
+      <span className="grow" />
       <button type="button" className="btn sm" disabled={busy || !place.prev} onClick={() => void go(-1)} aria-label={t('brPrev')} title={`${t('brPrev')} (←)`}>‹</button>
       <span className="small" aria-live="polite" data-testid="browse-place">{t('brOf', place.index + 1, place.total)}</span>
       <button type="button" className="btn sm" disabled={busy || (!place.next && !more)} onClick={() => void go(1)} aria-label={t('brNext')} title={`${t('brNext')} (→)`}>›</button>

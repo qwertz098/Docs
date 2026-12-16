@@ -11,6 +11,7 @@
 - **Exporter en ZIP** télécharge les originaux de tous les résultats de la recherche, des filtres ou de la vue en cours dans un ZIP avec une liste (CSV). Au-delà de 5 000 documents (`DOCS_EXPORT_MAX`), le fichier contient les premiers et Docs le signale.
 - Les longues listes se chargent par morceaux : **Charger plus** à la fin.
 - **Parcourir les résultats :** un document ouvert depuis la liste affiche **‹ 3 sur 17 ›** au-dessus : les flèches, les touches ← → (pas pendant la saisie) et, sur le téléphone, un glissement vers la gauche ou la droite (pas depuis le bord de l'écran) ouvrent le résultat suivant ou précédent, avec les marques de recherche. Un formulaire modifié demande d'abord. **← Résultats** ou le bouton retour ramène à la liste, au document vu en dernier.
+- **La page du document** montre le statut par un symbole à droite du titre : une pile (pas encore classé), un dossier (classé), une corbeille (dans la corbeille). **Sur le téléphone**, le document remplit l'écran jusqu'au bord ; ses actions (classer, télécharger, répondre, pages, formulaire, corbeille …) sont derrière le bouton flottant **⋯** en bas à droite.
 
 ## Répondre à un courrier
 

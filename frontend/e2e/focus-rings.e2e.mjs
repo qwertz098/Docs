@@ -115,9 +115,18 @@ for (const [size, opts] of [['desktop', { viewport: { width: 1280, height: 800 }
   for (const [id, title] of pick) {
     await go(`/documents/${id}`)
     await tabThrough(page, `${size} document ${title}`)
+    // on a phone the actions are in a sheet behind the floating button
+    if (size === 'phone') {
+      await page.getByTestId('doc-actions').click()
+      await page.getByTestId('doc-sheet').waitFor()
+      await tabThrough(page, `${size} document ${title} actions`, 'dialog[open]')
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(150)
+    }
     for (const name of [/^Pages/, /Fill in form/, /Merge|Combine/, /Share/, /Reply/, /Download/]) {
+      if (size === 'phone') { await page.getByTestId('doc-actions').click(); await page.getByTestId('doc-sheet').waitFor() }
       const b = page.getByRole('button', { name }).first()
-      if (!(await b.isVisible().catch(() => false))) continue
+      if (!(await b.isVisible().catch(() => false))) { if (size === 'phone') await page.keyboard.press('Escape'); continue }
       await b.click()
       const dlg = page.locator('dialog[open]').last()
       if (!(await dlg.isVisible().catch(() => false))) continue

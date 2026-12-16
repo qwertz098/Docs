@@ -11,6 +11,7 @@
 - **Exportar ZIP** descarga los originales de todos los resultados de la búsqueda, los filtros o la vista actual como ZIP con una lista (CSV). Por encima de 5000 documentos (`DOCS_EXPORT_MAX`) el archivo contiene los primeros y Docs lo indica.
 - Las listas largas se cargan por partes: **Cargar más** al final.
 - **Recorrer los resultados:** un documento abierto desde la lista muestra **‹ 3 de 17 ›** encima: las flechas, las teclas ← → (no mientras se escribe) y, en el teléfono, deslizar a la izquierda o a la derecha (no desde el borde de la pantalla) abren el resultado siguiente o anterior, con las marcas de búsqueda. Un formulario cambiado pregunta antes. **← Resultados** o el botón atrás vuelve a la lista, en el último documento visto.
+- **La página del documento** muestra el estado con un símbolo a la derecha del título: una pila (sin archivar), una carpeta (archivado), una papelera (en la papelera). **En el teléfono** el documento llena la pantalla hasta el borde; sus acciones (archivar, descargar, responder, páginas, formulario, papelera …) están tras el botón flotante **⋯** abajo a la derecha.
 
 ## Responder a una carta
 

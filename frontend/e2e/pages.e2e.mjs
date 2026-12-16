@@ -190,7 +190,7 @@ step('document page: Pages turns page 2, ✂ after page 2, "Split into 2" made t
 // --- phone 390 px: the Pages dialog fits ------------------------------------------------------------------------------
 const small = await signedIn(PHONE390)
 await small.page.goto(`${DOCS}/documents/${part.id}`)
-await small.page.getByRole('button', { name: /Pages/ }).tap()
+await small.page.getByTestId('doc-actions').tap(); await small.page.getByTestId('doc-sheet').getByRole('button', { name: /Pages/ }).tap()
 await small.page.locator('dialog.pages-dlg .page-tile').first().waitFor()
 assert.ok(await noSideways(small.page), 'no sideways scrolling at 390 px')
 const dlgBox = await small.page.locator('dialog.pages-dlg').boundingBox()
@@ -238,7 +238,7 @@ step('Pages: page 4 dragged to the front, page 2 and the blank page left out, sa
 
 // --- phone: drag by touch on the handle -------------------------------------------------------------------------------
 await small.page.goto(`${DOCS}/documents/${arranged.id}`)
-await small.page.getByRole('button', { name: /Pages/ }).tap()
+await small.page.getByTestId('doc-actions').tap(); await small.page.getByTestId('doc-sheet').getByRole('button', { name: /Pages/ }).tap()
 const sb = small.page.locator('dialog.pages-dlg')
 await sb.locator('[data-testid=page-tile]').nth(1).waitFor()
 await small.page.evaluate(() => {

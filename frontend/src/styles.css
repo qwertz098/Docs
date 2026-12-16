@@ -710,13 +710,19 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
   .doc .viewer.preview .pages-col { max-height: none; overflow: visible; gap: 8px; }
   .doc .viewer.preview img { border-radius: 0; box-shadow: 0 1px 4px rgba(27, 35, 48, .14); width: 100%; height: auto; max-height: none; }
   .doc .viewer.preview iframe { height: 75vh; }
+  .doc .viewer.preview .pages-col:focus-visible { outline-offset: -3px; }  /* edge to edge: the ring goes inside */
   section:has(> .fab) { padding-bottom: 72px; }
   .doc-head { flex-wrap: nowrap; align-items: center; gap: 8px; margin-bottom: 10px; }
   .page-head.doc-head h1 { font-size: 19px; line-height: 1.25; flex: 1; min-width: 0; overflow-wrap: anywhere; margin: 0; }
-  .page-head.doc-head .chip.sm { flex: none; font-size: 12px; padding: 3px 8px; }
   .browse-bar { margin: -8px 0 4px; gap: 6px; }
   .browse-bar .btn.sm { min-height: 40px; min-width: 40px; padding: 0 10px; }
   .browse-bar .br-label { display: none; }
-  .browse-bar .chip.sm { font-size: 12px; padding: 2px 8px; }
   .page-head.doc-head { margin-bottom: 8px; min-height: 0; }
 }
+
+/* a document's status right of its title: stack, folder, trash can, in muted colours */
+.doc-status { display: inline-flex; vertical-align: -3px; margin-left: 10px; opacity: .85; }
+.doc-status.stack { color: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
+.doc-status.folder { color: color-mix(in srgb, #3f8a5a 55%, var(--muted)); }
+.doc-status.trash { color: color-mix(in srgb, #c0392b 55%, var(--muted)); }
+.btn svg { flex: none; }

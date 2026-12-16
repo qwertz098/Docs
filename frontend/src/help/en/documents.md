@@ -11,6 +11,7 @@
 - **Export ZIP** downloads the originals of every hit of the current search, filters or view as a ZIP with a list (CSV). Above 5,000 documents (`DOCS_EXPORT_MAX`) the file holds the first ones and Docs says so.
 - Long lists load piece by piece: **Load more** at the end.
 - **Through the results:** a document opened from the list shows **‹ 3 of 17 ›** above it: the arrows, the ← → keys (not while typing) and, on the phone, a swipe to the left or right (not from the screen edge) open the next or previous result, with the search marks. A changed form asks first. **← Results** or the back button returns to the list, at the document you looked at last.
+- **The document page** shows the status as a symbol right of the title: a stack (not filed yet), a folder (filed), a trash can (in the trash). **On the phone** the document fills the screen, edge to edge; its actions (file, download, reply, pages, form, trash …) are behind the floating **⋯** button at the bottom right.
 
 ## Reply to a letter
 

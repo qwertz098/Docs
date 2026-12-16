@@ -24,6 +24,7 @@ import { StackPage } from './pages/Stack'
 import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
 import { TasksPage } from './pages/Tasks'
+import { Icon, ICON } from './components/Icon'
 
 // Loaded when first opened: the scanner (with the PDF library), settings, objects, help.
 const CapturePage = lazy(() => import('./pages/Capture').then(m => ({ default: m.CapturePage })))
@@ -113,17 +114,6 @@ function SearchBox() {
   )
 }
 
-const Icon = ({ d, size = 22 }: { d: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
-
-// Symbols of the main menu (sidebar and phone bar share them).
-const ICON = {
-  stack: 'M4 7h16v13H4zM7 3h10', documents: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4', tasks: 'M4 7h16M4 12h16M4 17h10',
-  objects: 'M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-5h4v5', scan: 'M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0',
-  settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z',
-  help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01',
-  info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01', admin: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4', collapse: 'M15 6l-6 6 6 6', expand: 'M9 6l6 6-6 6',
-  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', shared: 'M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z', waiting: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
-}
 const MORE: [string, Key, string][] = [['/objects', 'obNav', ICON.objects], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
 const ADMIN: [string, Key, string] = ['/admin', 'administration', ICON.admin]  // administrators only
 

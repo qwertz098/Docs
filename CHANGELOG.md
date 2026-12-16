@@ -222,6 +222,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   (not from the screen edge, not on what scrolls sideways itself) open the next or previous result, loading more of the
   list when needed; a changed form asks first. The steps replace the history entry: Back returns to the list, which
   shows as many results as before and scrolls to the document last looked at. Kept per tab (sessionStorage).
+- **Document page on phones** (owner, 2026-12-16: „ganz schön viele knöppe: lieber hinter ein menü? schwebender
+  halbtransparenter button, dass viel dokument sichtbar ist“, „der rahmen ums pdf ist ja auch irgendwie platz
+  verschwendung“, „viel whitespace im kopf“): the actions sit in a sheet behind a floating, see-through ⋯ button, the
+  pages go edge to edge without a frame, the head is one row of paging and the title. The status is a symbol right of
+  the title in muted colours – stack, folder, trash can („stapel / ordner / mülleimer?“, „würde ich rechts neben den
+  titel machen, mit gedeckten farben“); the actions carry line icons from the menu's set (`components/Icon.tsx`).
 - **No highlight frame is cut off** (owner, 2026-12-16: „check mal alle highlight rahmen, dass sie nicht
   verschwinden“): scrolling boxes leave room for focus rings, boxes that must clip draw them inside, and a focused
   element keeps a margin when scrolled into view. `e2e/focus-rings.e2e.mjs` tabs through every screen and dialog at

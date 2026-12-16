@@ -22,7 +22,7 @@ import { PdfPasswordNote, PdfUnlock } from '../components/PdfUnlock'
 import { DupHint, IncompleteHint, PagesDialog, RotateHint } from '../components/Pages'
 import { FormDialog } from '../components/Form'
 import { BrowseBar } from '../components/Browse'
-import { placeOf, readBrowse } from '../lib/browse'
+import { Icon, ICON } from '../components/Icon'
 import { hasPages, turnedPages } from '../lib/pages'
 import { SuggestChip, TagEditor } from '../components/Tags'
 import { WorkflowButtons } from '../components/WorkflowButtons'
@@ -72,7 +72,6 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const swipeArea = useRef<HTMLElement>(null)
   const phone = useMedia('(max-width: 760px)')
   const [acts, setActs] = useState(false)
-  const [inList] = useState(() => !!placeOf(readBrowse(), initial.id))
   const me = useMe()
   const appOwned = !!d.owner_app && d.owner_app !== 'docs'  // ERP link: another app owns it; read only here, changed in the app
   const readOnly = appOwned || readOnlyIn(me?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
@@ -164,38 +163,41 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   // „ganz schön viele knöppe: lieber hinter ein menü? schwebender halbtransparenter button, dass viel dokument sichtbar ist“)
   const actions = (
     <>
-          {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}>✉ {t('smButton')}</button>}
+          {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}><Icon d={ICON.mail} size={18} />{t('smButton')}</button>}
           <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
           {!readOnly && <>
-          {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}>{t('fileIt')}</button> : <span className="chip">{t('filed')}</span>}
+          {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}><Icon d={ICON.file} size={18} />{t('fileIt')}</button> : null}
           <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
           {main && (turnedPages(d) && !isLocked(d) ? <>
-            <a className="btn" href={asShownUrl(d.id)} title={t('dlAsShownHint')} data-testid="download-as-shown">{t('dlAsShown')}</a>
+            <a className="btn" href={asShownUrl(d.id)} title={t('dlAsShownHint')} data-testid="download-as-shown"><Icon d={ICON.download} size={18} />{t('dlAsShown')}</a>
             <a className="btn ghost" href={fileUrl(main.id, true)} title={t('dlOriginalHint')}>{t('dlOriginal')}</a>
-          </> : <a className="btn" href={fileUrl(main.id, true)}>{t('download')}</a>)}
-          {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}>↩ {t('rpReply')}</Link>}
-          <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}>{t('reread')}</button>
-          {hasPages(d) && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button>}
-          {(d.form_fields ?? 0) > 0 && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setFormOpen(true)} title={t('ffHint')} data-testid="fill-form">✎ {t('ffOpen')}</button>}
-          {separable && <button className="btn" disabled={busy} onClick={separate} title={t('sepAgainHint')} data-testid="separate-again">{t('sepAgain')}</button>}
-          {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}>{t('grpWrongRecipient')}</button>}
+          </> : <a className="btn" href={fileUrl(main.id, true)}><Icon d={ICON.download} size={18} />{t('download')}</a>)}
+          {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}><Icon d={ICON.reply} size={18} />{t('rpReply')}</Link>}
+          <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}><Icon d={ICON.reread} size={18} />{t('reread')}</button>
+          {hasPages(d) && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}><Icon d={ICON.pages} size={18} />{t('pgPages')}</button>}
+          {(d.form_fields ?? 0) > 0 && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setFormOpen(true)} title={t('ffHint')} data-testid="fill-form"><Icon d={ICON.form} size={18} />{t('ffOpen')}</button>}
+          {separable && <button className="btn" disabled={busy} onClick={separate} title={t('sepAgainHint')} data-testid="separate-again"><Icon d={ICON.split} size={18} />{t('sepAgain')}</button>}
+          {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}><Icon d={ICON.shared} size={18} />{t('grpWrongRecipient')}</button>}
           {d.deleted_at
-            ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}>{t('restore')}</button>
-            : <button className="btn danger" disabled={busy} onClick={toTrash}>{t('toTrash')}</button>}
+            ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}><Icon d={ICON.restore} size={18} />{t('restore')}</button>
+            : <button className="btn danger" disabled={busy} onClick={toTrash}><Icon d={ICON.trash} size={18} />{t('toTrash')}</button>}
           </>}
     </>
   )
-  // on a phone the status stands in the bar of the result list (one row for the head), else beside the title
-  const statusChip = <span className="chip sm">{d.deleted_at ? t('trash') : d.status === 'inbox' ? t('inbox') : t('filed')}</span>
+  // the status as a symbol right of the title, in muted colours (owner 2026-12-16: „stapel / ordner / mülleimer?“ –
+  // „würde ich rechts neben den titel machen, mit gedeckten farben“)
+  const status = d.deleted_at ? 'trash' : d.status === 'inbox' ? 'stack' : 'folder'
+  const statusName = d.deleted_at ? t('trash') : d.status === 'inbox' ? t('inbox') : t('filed')
+  const statusIcon = <span className={`doc-status ${status}`} role="img" aria-label={statusName} title={statusName} data-testid="doc-status"><Icon d={ICON[status]} size={20} /></span>
   // a click on an action closes the sheet (the choice of space stays open: it is a list)
   const closeOnAction = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('button, a')) setActs(false) }
   return (
     <section ref={swipeArea}>
-      <BrowseBar id={d.id} swipeArea={swipeArea}>{phone && statusChip}</BrowseBar>
+      <BrowseBar id={d.id} swipeArea={swipeArea} />
       <div className="page-head doc-head">
-        <h1>{d.title}</h1>
+        <h1>{d.title}{statusIcon}</h1>
         {appOwned && <span className="chip" title={t('docAppOwnedHint')}>{t('docAppOwned', d.owner_app!.toUpperCase(), d.external_ref ? `${d.external_ref.kind} ${d.external_ref.id}` : '–')}</span>}
-        {phone ? (inList ? null : statusChip) : <div className="row">{actions}</div>}
+        {!phone && <div className="row">{actions}</div>}
       </div>
       <div className="doc">
         {inv && !inv.embedded

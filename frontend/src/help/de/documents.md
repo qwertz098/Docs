@@ -11,6 +11,7 @@
 - **Als ZIP ausgeben** lädt die Originale aller Treffer der aktuellen Suche, Filter oder Ansicht als ZIP mit einer Liste (CSV). Über 5.000 Dokumenten (`DOCS_EXPORT_MAX`) enthält die Datei die ersten, und Docs sagt es.
 - Lange Listen laden stückweise: **Mehr laden** am Ende.
 - **Durch die Ergebnisse:** Ein aus der Liste geöffnetes Dokument zeigt darüber **‹ 3 von 17 ›**: die Pfeile, die Tasten ← → (nicht beim Tippen) und auf dem Telefon ein Wischen nach links oder rechts (nicht vom Bildschirmrand) öffnen das nächste oder vorige Ergebnis, mit den Suchmarkierungen. Ein geändertes Formular fragt vorher. **← Ergebnisse** oder Zurück führt zur Liste, beim zuletzt angesehenen Dokument.
+- **Die Dokumentseite** zeigt den Status als Symbol rechts neben dem Titel: ein Stapel (noch nicht abgelegt), ein Ordner (abgelegt), ein Mülleimer (im Papierkorb). **Auf dem Telefon** füllt das Dokument den Bildschirm bis zum Rand; seine Aktionen (ablegen, herunterladen, antworten, Seiten, Formular, Papierkorb …) liegen hinter dem schwebenden Knopf **⋯** unten rechts.
 
 ## Auf ein Schreiben antworten
 

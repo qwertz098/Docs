@@ -146,7 +146,8 @@ them again (`take_originals`; agents: a proposal); arranged or merged twice, the
 the empty form stays as the version before (`document.form`, `document.form_fill`). The page is shown beside the
 fields with every field marked. **Arranging a filed document** keeps it filed with its date, costs, tasks, reminders
 and history. **Through the results:** a document opened from a list or search shows *‹ 3 of 17 ›*; arrows, ← → and a
-swipe on the phone open the next result, Back returns to the list where you were.
+swipe on the phone open the next result, Back returns to the list where you were. On the phone the document fills the screen; its actions are behind
+a floating ⋯ button, and its status is a symbol right of the title (stack, folder, trash can).
 Buttons, and dragging in the Pages dialog; on the stack too. With the other kinds of files: a PDF with a password is shown, turned and read from
 its unlocked copy once a person opened it, and split or merged only when the PDF's own permissions allow taking pages
 out (owner password, or changing/assembling allowed; noted when it is opened; else 422 `not_copyable`, before it is
