@@ -92,6 +92,44 @@ def _states(obj) -> list[str]:
     return out
 
 
+def _box(widget, page) -> list[float] | None:
+    """Where a widget sits on its page as it is shown (its /Rotate applied): [left, top, width, height], each a share of
+    the page (0..1, from the top left), for marking the field on the page picture."""
+    try:
+        x1, y1, x2, y2 = (float(v) for v in widget["/Rect"])
+        box = page.cropbox
+        left, bottom, w, h = float(box.left), float(box.bottom), float(box.width), float(box.height)
+        rot = int(page.get("/Rotate") or 0) % 360
+    except Exception:  # noqa: BLE001  no usable rectangle: the field is listed without a mark
+        return None
+    if w <= 0 or h <= 0:
+        return None
+    pts = []
+    for x, y in ((x1, y1), (x2, y2)):
+        u, v = (x - left) / w, 1 - (y - bottom) / h  # from the top left, unturned
+        pts.append({0: (u, v), 90: (1 - v, u), 180: (1 - u, 1 - v), 270: (v, 1 - u)}.get(rot, (u, v)))
+    a, b = min(p[0] for p in pts), min(p[1] for p in pts)
+    c, d = max(p[0] for p in pts), max(p[1] for p in pts)
+    a, b, c, d = (max(0.0, min(1.0, z)) for z in (a, b, c, d))
+    return [round(a, 4), round(b, 4), round(c - a, 4), round(d - b, 4)] if c > a and d > b else None
+
+
+def _state_labels(f, states: list[str]) -> list[str]:
+    """What a box's or radio group's choices are called: the field's /Opt (one name per widget) or a widget's tooltip;
+    else the state names stay as they are (empty list)."""
+    names: dict[str, str] = {}
+    opt = f.get("/Opt") or []
+    for i, w in enumerate(_widgets(f)):
+        on = [str(k)[1:] for k in getattr((w.get("/AP") or {}).get("/N") or {}, "keys", lambda: [])() if k != "/Off"]
+        if not on or on[0] in names:
+            continue
+        label = _text(opt[i]) if i < len(opt) else _text(w.get("/TU")) if w is not f else ""
+        if label:
+            names[on[0]] = label
+    out = [names.get(x, x) for x in states]
+    return out if out != states else []
+
+
 def describe(reader) -> list[dict]:
     """The fields of a form: [{name, label, type, value, options, readonly, multiline, max_len, combo, page}]."""
     try:
@@ -99,6 +137,7 @@ def describe(reader) -> list[dict]:
     except Exception:  # noqa: BLE001  a broken form has no fields Docs can fill
         return []
     page_of: dict[int, int] = {}
+    pages_list = list(reader.pages)
     for n, p in enumerate(reader.pages):
         for a in p.get("/Annots") or []:
             try:
@@ -122,6 +161,7 @@ def describe(reader) -> list[dict]:
                 labels.append(_text(o[1] if pair else o))
         elif kind in ("checkbox", "radio"):
             options = _states(f)
+            labels = _state_labels(f, options)
         value = f.get("/V")
         if isinstance(value, list):
             value = ", ".join(_text(v) for v in value)
@@ -129,11 +169,18 @@ def describe(reader) -> list[dict]:
         if kind in ("checkbox", "radio"):
             v = "" if v in ("", "/Off") else v.lstrip("/")
         pages = [page_of[id(w)] for w in _widgets(f) if id(w) in page_of]
+        boxes: list[dict[str, Any]] = []
+        for w in _widgets(f):
+            if id(w) in page_of and len(boxes) < 50:
+                box = _box(w, pages_list[page_of[id(w)] - 1])
+                if box:
+                    on = [str(k)[1:] for k in getattr((w.get("/AP") or {}).get("/N") or {}, "keys", lambda: [])() if k != "/Off"]
+                    boxes.append({"page": page_of[id(w)], "rect": box, "state": on[0] if on and kind in ("checkbox", "radio") else None})
         out.append({"name": name, "label": _text(f.get("/TU")) or name.rsplit(".", 1)[-1], "type": kind, "value": v[:MAX_VALUE],
                     "options": options[:200], "option_labels": labels[:200] if labels != options else [], "readonly": bool(flags & FF_READONLY) or kind == "signature",
                     "multiline": bool(flags & FF_MULTILINE), "max_len": int(f["/MaxLen"]) if f.get("/MaxLen") is not None else None,
                     "combo": bool(flags & FF_COMBO), "page": min(pages) if pages else None,
-                    "signed": kind == "signature" and f.get("/V") is not None})
+                    "signed": kind == "signature" and f.get("/V") is not None, "boxes": boxes})
     return out
 
 

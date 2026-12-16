@@ -1782,5 +1782,7 @@
   "pbEarlier": "1つ前へ",
   "pbLater": "1つ後ろへ",
   "pbMoveTo": "位置へ（1–{0}）",
-  "pbMoveGo": "移動"
+  "pbMoveGo": "移動",
+  "ffPrevPage": "前のページ",
+  "ffNextPage": "次のページ"
 }

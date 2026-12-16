@@ -27,7 +27,9 @@ export type Incomplete = { id: string; title: string; role: 'incomplete' | 'comp
 export type FormField = { name: string; label: string; type: 'text' | 'checkbox' | 'radio' | 'choice' | 'signature'; value: string; options: string[]
   readonly: boolean; multiline: boolean; max_len?: number | null; combo: boolean; page?: number | null
   /** choice: what each entry shows, when it differs from the value written */
-  option_labels?: string[]; signed?: boolean }
+  option_labels?: string[]; signed?: boolean
+  /** where it is on its page(s): [left, top, width, height] as shares of the page as shown */
+  boxes?: { page: number; rect: [number, number, number, number]; state?: string | null }[] }
 export type PdfForm = { document_id: string; version: number; fields: FormField[]; xfa: boolean }
 /** document.merge: the new document (a preview with an empty id for dry_run), what it took from the sources, where they
  *  differ (a choice of one source's value, or none), and the sources moved to the trash. */

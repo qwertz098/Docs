@@ -9,18 +9,26 @@ from .auditlog import audit
 from .commands import CommandError, Context, command
 
 
+class FieldBox(s.BaseModel):
+    page: int
+    rect: list[float] = s.Field(description="[left, top, width, height] as shares of the page as shown (0..1, from the top left)")
+    state: str | None = s.Field(None, description="checkbox/radio: the state this box stands for")
+
+
 class FormField(s.BaseModel):
     name: str = s.Field(description="The field's full name; the key in document.form_fill's values")
     label: str = s.Field(description="What the form calls it (its tooltip /TU), else the last part of its name")
     type: str = s.Field(description="text | checkbox | radio | choice | signature")
     value: str = s.Field("", description="What is in it now; a box or radio group: its state ('' = off)")
     options: list[str] = s.Field([], description="choice: its entries (the values written); checkbox/radio: its on-states")
-    option_labels: list[str] = s.Field([], description="choice: what each entry shows, when that differs from its value (same order)")
+    option_labels: list[str] = s.Field([], description="What each option is called, when that differs from its value (same order): "
+                                                       "a choice's shown text, a radio group's /Opt or tooltips")
     readonly: bool = False
     multiline: bool = False
     max_len: int | None = None
     combo: bool = s.Field(False, description="choice: a drop-down that also takes own text")
     page: int | None = None
+    boxes: list[FieldBox] = s.Field([], description="Where the field is on its page(s), to mark it on the page picture")
     signed: bool = s.Field(False, description="signature: it holds a signature (the filled copy no longer carries it validly)")
 
 

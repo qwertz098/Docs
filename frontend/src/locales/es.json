@@ -1782,5 +1782,7 @@
   "pbEarlier": "Un puesto antes",
   "pbLater": "Un puesto después",
   "pbMoveTo": "Al puesto (1–{0})",
-  "pbMoveGo": "Mover"
+  "pbMoveGo": "Mover",
+  "ffPrevPage": "Página anterior",
+  "ffNextPage": "Página siguiente"
 }

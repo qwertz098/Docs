@@ -91,3 +91,15 @@ def test_a_drop_down_writes_its_export_value_and_shows_its_label(client):
     assert f["options"] == ["AT", "DE"] and f["option_labels"] == ["Oesterreich", "Deutschland"] and f["value"] == "DE"
     out = pdfforms.fields_of(pdfforms.fill(pdf, {"art": "AT"}))
     assert next(x for x in out["fields"] if x["name"] == "art")["value"] == "AT"
+
+
+def test_each_field_says_where_it_is_on_the_page_as_shown():
+    """Owner 2026-12-16 („alle drei bauen“): the form dialog marks the fields on the page picture."""
+    from app import pdfforms
+    f = {x["name"]: x for x in pdfforms.fields_of(empty_form())["fields"]}
+    assert f["name"]["boxes"] == [{"page": 1, "rect": [0.1176, 0.0909, 0.3725, 0.0253], "state": None}]
+    assert f["konto"]["boxes"][0]["state"] == "Ja"
+    # a page shown turned by 90°: the mark turns with it (left edge of the field → top of the picture)
+    turned = empty_form().replace(b"/MediaBox [0 0 612 792]", b"/MediaBox [0 0 612 792] /Rotate 90")
+    left, top, width, height = {x["name"]: x for x in pdfforms.fields_of(turned)["fields"]}["name"]["boxes"][0]["rect"]
+    assert abs(top - 0.1176) < 0.001 and abs(height - 0.3725) < 0.001 and width < height

@@ -180,6 +180,36 @@ const demoForm = [
   { name: 'unterschrift', label: 'Unterschrift', type: 'signature', value: '', options: [], readonly: true, multiline: false, max_len: null, combo: false, page: 1 },
 ]
 
+// Where each field sits on the demo form's page (shares of the page, from the top left), and the page drawn to match
+const W = 620, H = 877
+const formRect = (i: number, f: { type: string }) => {
+  const y = 190 + i * 82
+  return f.type === 'checkbox' ? [50, y + 28, 22, 22] : [50, y + 26, 520, f.type === 'signature' ? 56 : 34]
+}
+demoForm.forEach((f: Doc, i) => { const [x, y, w, h] = formRect(i, f); f.boxes = [{ page: 1, rect: [x / W, y / H, w / W, h / H], state: f.type === 'checkbox' ? 'Ja' : null }] })
+
+function formPicture(d: Doc): string {
+  const key = `${d.id}:form:${demoForm.map(f => f.value).join('|')}`
+  if (pictures.has(key)) return pictures.get(key)!
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const g = c.getContext('2d')!
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H)
+  g.fillStyle = '#0b3d91'; g.font = 'bold 24px system-ui'; g.fillText(d.correspondent || 'Krankenkasse', 50, 70)
+  g.fillStyle = '#1B2330'; g.font = '600 20px system-ui'; g.fillText(d.title, 50, 120)
+  g.font = '13px system-ui'; g.fillStyle = '#555'; g.fillText('Bitte vollständig ausfüllen und unterschrieben zurücksenden.', 50, 150)
+  demoForm.forEach((f: Doc, i) => {
+    const [x, y, w, h] = formRect(i, f)
+    g.fillStyle = '#1B2330'; g.font = '14px system-ui'
+    if (f.type === 'checkbox') g.fillText(f.label, x + w + 12, y + 16); else g.fillText(f.label, x, y - 8)
+    g.strokeStyle = '#8A94A6'; g.lineWidth = 1.5; g.strokeRect(x, y, w, h)
+    if (f.type === 'checkbox' && f.value) { g.font = 'bold 18px system-ui'; g.fillText('✓', x + 4, y + 18) }
+    else if (f.value && f.type !== 'signature') { g.font = '15px system-ui'; g.fillStyle = '#0b3d91'; g.fillText(String(f.value), x + 8, y + 23) }
+  })
+  const url = c.toDataURL('image/jpeg', 0.85)
+  pictures.set(key, url)
+  return url
+}
+
 // Custom fields, an ASN number range, a mail with its attachment, file versions (the branches merged on 2026-12-13)
 const fieldDefs: Doc[] = [
   { id: 'f-nr', space_id: 's-home', name: 'Vertragsnummer', type: 'text', currency: null, options: [], position: 0, used: 1 },
@@ -427,7 +457,7 @@ function pagePicture(d: Doc, angle = 0): string {
 /** Image and file URLs the UI puts into <img>/<a>: answered here, since no server exists. */
 export function demoUrl(path: string): string {
   const m = path.match(/documents\/([^/]+)\/(?:page\/(\d+)|thumbnail|as-shown\.pdf)/)  // as shown: the demo's picture, turned
-  if (m) { const d = docs.find(x => x.id === m[1]); if (d) return d._picture ?? pagePicture(d, Number(d.rotation?.[m[2] ?? '1'] ?? 0)) }
+  if (m) { const d = docs.find(x => x.id === m[1]); if (d) return d._picture ?? (d.form_fields ? formPicture(d) : pagePicture(d, Number(d.rotation?.[m[2] ?? '1'] ?? 0))) }
   const f = path.match(/files\/([^/?]+)/)
   if (f) {
     if (blobs.has(f[1])) return URL.createObjectURL(blobs.get(f[1])!)

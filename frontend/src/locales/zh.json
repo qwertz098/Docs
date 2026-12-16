@@ -1782,5 +1782,7 @@
   "pbEarlier": "前移一位",
   "pbLater": "后移一位",
   "pbMoveTo": "移到位置（1–{0}）",
-  "pbMoveGo": "移动"
+  "pbMoveGo": "移动",
+  "ffPrevPage": "上一页",
+  "ffNextPage": "下一页"
 }

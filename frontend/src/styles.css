@@ -151,7 +151,7 @@ button.stack-page img.loading { position: absolute; opacity: 0; }
 .stack-actions { display: flex; gap: 10px; align-items: center; flex: none; }
 .stack-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .stack-card.wide .stack-body { overflow: hidden; }
-.stack-card.wide .stack-main { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-right: 4px; }  /* the buttons stay put */
+.stack-card.wide .stack-main { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 6px 4px 5px; margin: -4px -6px -4px -5px; }  /* the buttons stay put */
 .stack-card.narrow .stack-main { gap: 8px; }
 .stack-main > *, .stack-sheet > *, .stack-body > * { flex: none; }  /* scrolling columns: nothing squeezed over its neighbour */
 .stack-card.wide .stack-main { flex: 1; }
@@ -450,6 +450,10 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 .skip { position: absolute; left: 8px; top: -60px; z-index: 100; background: var(--accent); color: var(--on-accent); padding: 10px 14px; border-radius: 8px; font-weight: 600; text-decoration: none; }
 .skip:focus { top: 8px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* moving the focus scrolls a field just into view: keep room for its ring (2px + 2px offset) at the edge */
+:where(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin: 8px; }
+/* boxes that must clip (one-line title, the chip row that measures what fits): the ring goes inside */
+.stack-card.narrow h2 :focus-visible, .stack-tags :focus-visible { outline-offset: -2px; }
 .btn.primary:focus-visible, .bottom a.scan:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
 .main:focus, .main h1:focus, .viewer-pages:focus, dialog:focus { outline: none; }
 .btn.danger-fill, .btn.primary.danger-fill { background: var(--bad); border-color: var(--bad); color: #fff; }
@@ -553,7 +557,7 @@ input.field, select.field { min-width: 0; }
 .tag-input input { min-width: 0; }
 
 /* tables of data: a bank file's entries, an object's costs (scroll sideways inside the card on a phone) */
-.table-wrap { overflow-x: auto; max-width: 100%; }
+.table-wrap { overflow-x: auto; max-width: calc(100% + 10px); padding: 4px 5px; margin: -4px -5px; }
 .data-table { border-collapse: collapse; width: 100%; }
 .data-table th, .data-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .data-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
@@ -670,4 +674,16 @@ dialog.pages-dlg { max-width: min(980px, calc(100vw - 16px)); max-height: calc(1
 .radio-row { flex-wrap: nowrap; align-items: flex-start; }
 .radio-row input { margin-top: 2px; flex: none; }
 /* the form dialog: fields in one column, scrolling within the dialog */
-.form-dlg .form-fields { gap: 12px; max-height: min(60vh, 560px); overflow-y: auto; padding-right: 4px; }
+.form-dlg .form-fields { gap: 12px; max-height: min(60vh, 560px); overflow-y: auto; padding: 4px 6px 4px 5px; margin: -4px -6px -4px -5px; }
+dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
+.form-layout.with-page { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.form-layout.with-page .form-fields { max-height: min(70vh, 760px); }
+.form-page { gap: 6px; }
+.form-canvas { position: relative; }
+.form-sheet { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; max-height: min(70vh, 760px); overflow-y: auto; }
+.form-sheet img { display: block; width: 100%; height: auto; user-select: none; }
+.form-box { position: absolute; border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 3px; padding: 0; cursor: pointer; min-width: 8px; min-height: 8px; }
+.form-box.set { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.form-box.ro { border-style: dashed; cursor: default; }
+.form-box.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+@media (max-width: 760px) { .form-layout.with-page { grid-template-columns: 1fr; } .form-sheet { max-height: 38vh; } .form-layout.with-page .form-fields { max-height: none; } }

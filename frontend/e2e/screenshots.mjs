@@ -87,6 +87,8 @@ await fd.getByLabel('Versichertennummer').fill('A123456789')
 await fd.getByLabel('Art der Leistung').selectOption('Brille')
 await fd.getByLabel('IBAN für die Erstattung').fill('DE02 1203 0000 0000 2020 51')
 await fd.getByLabel('Zusatzversicherung vorhanden').check()
+await fd.getByLabel('IBAN für die Erstattung').focus()  // its box on the page stands out
+await fd.getByTestId('form-page').locator('img').evaluate(i => i.complete || new Promise(r => { i.onload = r }))
 await shot(page, 'form-fill')
 await fd.getByRole('button', { name: 'Cancel' }).click()
 await page.locator('dialog.ask').getByRole('button', { name: 'Discard' }).click()
