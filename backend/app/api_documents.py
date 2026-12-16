@@ -160,17 +160,21 @@ def document_working(id: str, request: Request, download: bool = False, session:
     if d is None or not erp.can_read(ctx, d):
         raise CommandError("Document not found.", 404, code="not_found")
     st = working.status(d)
+    if st.state == "none":
+        raise CommandError("This document has no working version (its file has no pages): use the original.", 404, code="no_working")
+    if not download and not st.viewable:
+        # Shown in the browser's PDF viewer only where active content was looked for and left out: not while it is being
+        # made, not an e-invoice or a signed PDF kept as it is (they are downloaded instead).
+        raise CommandError("This working version cannot be shown in the browser's PDF viewer: download it.", 409, code="not_viewable")
     f = working.file_for(d)
     stem = (d.title or "document").strip()[:120] or "document"
     if f is not None:
         data = storage.get(f.storage_key)
-    elif st.state == "none":
-        raise CommandError("This document has no working version (its file has no pages): use the original.", 404, code="no_working")
     else:
         data = pages.as_shown(d)[0]
-    if download:
-        auditlog.audit(session, ctx.actor, "download", d.id, {"working": True, **({"file": f.id} if f is not None else {"pending": True})})
-        session.commit()
+    auditlog.audit(session, ctx.actor, "download" if download else "view", d.id,
+                   {"working": True, **({"file": f.id} if f is not None else {"pending": True})})
+    session.commit()
     # Shown in the app's own frame (the browser's PDF viewer), never in another site's.
     return Response(data, media_type="application/pdf", headers={
         "Content-Disposition": content_disposition("attachment" if download else "inline", f"{stem}.pdf"),

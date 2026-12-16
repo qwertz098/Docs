@@ -78,6 +78,10 @@ export type Working = {
   state: 'ready' | 'original' | 'pending' | 'none'
   pages_with_text_layer: number[]; turned: number[]; left_out: string[]
   kept_as_is?: 'e-invoice' | 'signed' | null; reason?: string | null; made_at?: string | null
+  /** Made from the unlocked copy of a password-protected PDF: downloads take the original. */
+  protected?: boolean
+  /** Active content was looked for and left out: it may be shown in the browser's PDF viewer. */
+  viewable?: boolean
 }
 export type MailGroup = {
   subject: string; part: 'mail' | 'attachment'; mail?: { id: string; title: string } | null; mail_kept: boolean
@@ -267,6 +271,7 @@ export const api = {
   trash: (id: string) => http.del(`/documents/${id}`),
   restore: (id: string) => http.post<DocDetail>(`/documents/${id}/restore`),
   reread: (id: string) => http.post<DocDetail>(`/documents/${id}/reread`),
+  working: (id: string) => http.get<Working>(`/documents/${id}/working`),
   tags: () => http.get<{ items: Tag[] }>('/tags'),
   views: () => http.get<{ items: View[] }>('/views'),
   createView: (name: string, query: Record<string, unknown>) => http.post<View>('/views', { name, query }),

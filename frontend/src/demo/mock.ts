@@ -661,7 +661,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/spaces\/([^/]+)\/members$/))) {
     const sp = SPACES.find(x => x.id === m![1])
     if (sp && b.access === 'none') sp.members = sp.members.filter(x => x.user_id !== b.user_id)
-    else if (sp) sp.members.push({ user_id: b.user_id, name: USERS.find(u => u.id === b.user_id)?.name ?? b.user_id, access: b.access })
+    else if (sp) {  // like the server: a member's access changes, a new one is added
+      const had = sp.members.find(x => x.user_id === b.user_id)
+      if (had) had.access = b.access
+      else sp.members.push({ user_id: b.user_id, name: USERS.find(u => u.id === b.user_id)?.name ?? b.user_id, access: b.access })
+    }
     return json({ ok: true })
   }
   if (path === '/quarantine') return json({ items: held })

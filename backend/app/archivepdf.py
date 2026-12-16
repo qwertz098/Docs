@@ -122,6 +122,10 @@ def strip_active(w) -> list[str]:
     if names is not None and "/JavaScript" in names.get_object():
         del names.get_object()["/JavaScript"]
         found.add("JavaScript")
+    form = root.get("/AcroForm")
+    if form is not None and "/XFA" in form.get_object():  # XFA forms run their own scripts; the AcroForm fields stay
+        del form.get_object()["/XFA"]
+        found.add("XFA form")
     seen: set[int] = set()
 
     def clean(obj) -> None:
@@ -138,15 +142,29 @@ def strip_active(w) -> list[str]:
             found.add("active links")
         for kid in obj.get("/Kids") or []:
             clean(kid)
+        if obj.get("/Parent") is not None:  # a widget's field (and its parents), also when /Fields does not list it
+            clean(obj["/Parent"])
+
+    def outline(item, depth: int = 0) -> None:  # bookmarks: each can carry an action
+        while item is not None and depth < 10000:
+            it = item.get_object()
+            if id(it) in seen:
+                return
+            clean(it)
+            if it.get("/First") is not None:
+                outline(it["/First"], depth + 1)
+            item = it.get("/Next")
+            depth += 1
 
     for page in w.pages:
         clean(page)
         for a in page.get("/Annots") or []:
             clean(a)
-    form = root.get("/AcroForm")
     if form is not None:
         for f in form.get_object().get("/Fields") or []:
             clean(f)
+    if root.get("/Outlines") is not None and root["/Outlines"].get_object().get("/First") is not None:
+        outline(root["/Outlines"].get_object()["/First"])
     return sorted(found)
 
 
@@ -156,6 +174,10 @@ def _active(act, depth: int = 0) -> bool:
         return True
     if act.get("/S") in ACTIVE:
         return True
+    if act.get("/S") == "/URI":  # only web and mail links; javascript:, file: and the like are active
+        uri = str(act.get("/URI") or "").strip().lower()
+        if not uri.startswith(("http://", "https://", "mailto:")):
+            return True
     nxt = act.get("/Next")
     if nxt is None:
         return False

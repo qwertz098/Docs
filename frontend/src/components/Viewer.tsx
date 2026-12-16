@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fileUrl, pageUrl, thumbUrl, workingUrl, type DocDetail } from '../api'
 import { dragOut, einvoiceOf, isBankFile, viewFile } from '../lib/docs'
 import { pagePx } from '../lib/stack'
-import { hasWorking, useBrowserViewer } from '../lib/working'
+import { downloadsWorking, useBrowserViewer } from '../lib/working'
 import { BankFileTable } from './BankFile'
 import { EInvoiceTable } from './EInvoice'
 import { Dialog } from './Dialog'
@@ -58,8 +58,8 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
             <button className="btn sm" onClick={() => setZoom(100)} title={t('zoomFit')}>{zoom} %</button>
             <button className="btn sm" onClick={zoomIn} aria-label={t('zoomIn')} title={t('zoomIn')}>+</button>
           </div>}
-          <a className="btn sm" href={fileUrl(shown.id)} target="_blank" rel="noreferrer" draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>↗ <span className="label">{t('openNewTab')}</span></a>
-          <a className="btn sm" href={hasWorking(doc) ? workingUrl(doc.id, true) : fileUrl(main.id, true)} aria-label={t('download')} title={t('download')}>⤓</a>
+          <a className="btn sm" href={doc.working?.viewable ? workingUrl(doc.id) : fileUrl(shown.id)} target="_blank" rel="noreferrer" draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>↗ <span className="label">{t('openNewTab')}</span></a>
+          <a className="btn sm" href={downloadsWorking(doc) ? workingUrl(doc.id, true) : fileUrl(main.id, true)} aria-label={t('download')} title={t('download')}>⤓</a>
           <button className="btn sm" onClick={onClose} aria-label={t('close')} title={t('close')}>✕</button>
         </div>
         <div className="viewer-pages" ref={box} tabIndex={-1} onClick={e => { if (e.target === e.currentTarget) onClose() }}>

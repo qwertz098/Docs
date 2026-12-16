@@ -239,7 +239,14 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   nothing is to be added the original is the working version (no copy stored); e-invoices and signed PDFs always stay
   the original. "Download" and "Send by mail" take it ("Original" beside it; "Send the originals instead"); the export
   folder's searchable copies reuse it instead of a second text recognition. `document.working`,
-  `document.working_make`, `/documents/{id}/working.pdf`.
+  `document.working_make`, `/documents/{id}/working.pdf`. After the review: a result made while a version, a turn or a
+  field changed is dropped and made again; the key carries how it is made (`VERSION`) and whether text recognition is
+  there, so an improved way makes every one again; JavaScript is also looked for in bookmarks, widget parents, XFA
+  forms and `javascript:` links; "signed" means a signature field that holds a signature (or `/Perms`); only a working
+  version with active content left out is shown in the app's frame (`viewable`; otherwise 409 `not_viewable`, page
+  pictures); a password-protected PDF is downloaded and sent as the original unless the unlocked copy is asked for
+  (`protected`); the document page asks every 15 s while it is being made; mailbox tags no longer go back to the mail
+  server as keywords; spaces: Enter on an empty search grants nothing, access switches read ↔ write with one click.
 - **Browser's PDF viewer at the desktop** (owner, 2026-12-16: „Dann umschaltbar am desktop“, „in einstelung viewer
   wählbar“): Settings › General › "Show documents at the desktop": page pictures (default) or the browser's PDF viewer
   with the working version – zoom, move, search and select text in the document; the document page gives it most of

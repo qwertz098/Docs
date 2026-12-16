@@ -107,10 +107,13 @@ def header_text(value: str, limit: int = 200) -> str:
 
 
 def _file(d: m.Document, p: SendMailIn) -> m.StoredFile:
-    """The working version when there is one ready (or the original is it), else the original."""
+    """The working version when there is one ready (or the original is it), else the original; the original also where the
+    working version holds the unlocked pages of a password-protected PDF, unless the person sends the unlocked copy."""
     from . import working
     from .filing import main_file
-    return (None if p.original else working.file_for(d)) or main_file(d)
+    if p.original or (working.status(d).protected and not p.unlocked):
+        return main_file(d)
+    return working.file_for(d) or main_file(d)
 
 
 def _planned_size(docs: list[m.Document], p: SendMailIn) -> int:

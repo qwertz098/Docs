@@ -20,9 +20,10 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
+from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from . import models as m
 from . import storage
@@ -42,20 +43,35 @@ class WorkingOut(BaseModel):
     turned: list[int] = Field([], description="Pages turned as shown")
     left_out: list[str] = Field([], description="Active content left out (JavaScript, actions)")
     kept_as_is: str | None = Field(None, description="Why the original is the working version although it could get more: e-invoice | signed")
+    protected: bool = Field(False, description="Made from the unlocked copy of a password-protected PDF: downloads and mails take the "
+                                               "original unless the person asks for the unlocked pages")
+    viewable: bool = Field(False, description="Safe to show in the browser's PDF viewer: active content was looked for and left out")
     reason: str | None = Field(None, description="Why there is none (state none)")
     made_at: str | None = None
+
+
+SOURCE_TYPES = ("application/pdf", "image/jpeg", "image/png")  # what can go into a PDF without encoding it again
 
 
 def _source(d: m.Document) -> m.StoredFile | None:
     from .pages import _paged_file
     try:
-        return _paged_file(d, copy=True)
+        f = _paged_file(d, copy=True)
     except CommandError:
         return None
+    return f if f.content_type in SOURCE_TYPES else None
+
+
+def _can_read() -> bool:
+    import shutil
+
+    from . import sandbox
+    return bool(shutil.which("tesseract") or sandbox.enabled())
 
 
 def key_of(d: m.Document) -> str:
-    """What the working version is made from: the source file and the turns."""
+    """What the working version is made from: the source file, the turns and whether text recognition is there; it starts
+    with VERSION, so the background job finds the ones made the older way."""
     from .filing import main_file
     from .pages import rotation
     try:
@@ -63,8 +79,8 @@ def key_of(d: m.Document) -> str:
     except CommandError:
         main = ""
     src = _source(d)
-    raw = json.dumps([VERSION, main, src.sha256 if src else None, sorted(rotation(d).items())])
-    return hashlib.sha256(raw.encode()).hexdigest()
+    raw = json.dumps([main, src.sha256 if src else None, sorted(rotation(d).items()), _can_read()])
+    return f"{VERSION}:{hashlib.sha256(raw.encode()).hexdigest()[:56]}"
 
 
 def _info(d: m.Document) -> dict:
@@ -83,8 +99,11 @@ def status(d: m.Document) -> WorkingOut:
         state = info.get("state") or "pending"
         if state == "ready" and stored_file(d) is None:
             state = "pending"
+    kept = info.get("kept_as_is") if fresh else None
     return WorkingOut(state=state, pages_with_text_layer=info.get("layered") or [], turned=info.get("turned") or [],
-                      left_out=info.get("stripped") or [], kept_as_is=info.get("kept_as_is") if fresh else None,
+                      left_out=info.get("stripped") or [], kept_as_is=kept,
+                      protected=bool(info.get("protected")) if fresh else False,
+                      viewable=state == "ready" or (state == "original" and not kept),
                       reason=(info.get("reason") if fresh else "no pages") if state == "none" else None,
                       made_at=info.get("at") if fresh else None)
 
@@ -97,11 +116,39 @@ def _keep_as_is(d: m.Document, src: m.StoredFile) -> str | None:
         return None
     if (d.fields or {}).get("_einvoice"):
         return "e-invoice"
-    if src.content_type == "application/pdf":
-        data = storage.get(src.storage_key)
-        if b"/ByteRange" in data and (b"/Sig" in data or b"/DocTimeStamp" in data):
-            return "signed"
+    if src.content_type == "application/pdf" and _signed(storage.get(src.storage_key)):
+        return "signed"
     return None
+
+
+def _signed(data: bytes) -> bool:
+    """A signature field that holds a signature, or a document time stamp (a PDF that cannot be read but looks signed
+    counts as signed: it stays as it is)."""
+    if b"/ByteRange" not in data:
+        return False
+    import io
+
+    from pypdf import PdfReader
+    try:
+        r = PdfReader(io.BytesIO(data))
+        if r.is_encrypted:
+            return True
+        root = r.root_object
+        form = root.get("/AcroForm")
+        fields = list((form.get_object().get("/Fields") or []) if form is not None else [])
+        seen: set[int] = set()
+        while fields:
+            f: Any = fields.pop().get_object()
+            if id(f) in seen or len(seen) > 100000:
+                continue
+            seen.add(id(f))
+            if f.get("/FT") == "/Sig" and f.get("/V") is not None:
+                return True
+            fields.extend(f.get("/Kids") or [])
+        perms = root.get("/Perms")
+        return perms is not None and any(k in perms.get_object() for k in ("/DocMDP", "/UR3"))
+    except Exception:  # noqa: BLE001  unreadable: keep it as it is
+        return True
 
 
 def stale(d: m.Document) -> None:
@@ -117,19 +164,28 @@ def build(session, d: m.Document) -> WorkingOut:
     key = key_of(d)
     src = _source(d)
     info: dict = {"key": key, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-    old = stored_file(d)
-    if src is None:
-        info |= {"state": "none", "reason": "no pages"}
-    elif (why := _keep_as_is(d, src)) is not None:
-        info |= {"state": "original", "kept_as_is": why}
-    else:
-        import shutil
-        langs = reading.languages(reading.hint_for(session), (d.text or "")[:2000]) if shutil.which("tesseract") or sandbox.enabled() else None
-        try:
+    out = None
+    why = _keep_as_is(d, src) if src is not None else None
+    if src is not None and why is None:
+        langs = reading.languages(reading.hint_for(session), (d.text or "")[:2000]) if _can_read() else None
+        try:  # the long part (seconds per scanned page), without holding the document
             out = sandbox.archive(storage.get(src.storage_key), src.content_type, rotation(d), langs)
         except ValueError as exc:
-            out = None
             info |= {"state": "none", "reason": str(exc)[:200]}
+    # Meanwhile a person may have filed a new version, turned a page or changed fields: take the document again, locked,
+    # and keep the result only when it was made from what is there now (the next run makes it otherwise).
+    session.execute(select(m.Document.id).where(m.Document.id == d.id).with_for_update())  # the row only: no outer joins
+    session.refresh(d)
+    if key_of(d) != key:
+        return status(d)
+    old = stored_file(d)
+    if src is not None and src.id != main_file(d).id and (src.check_detail or {}).get("derived") == "unlocked":
+        info["protected"] = True
+    if src is None:
+        info |= {"state": "none", "reason": "no pages"}
+    elif why is not None:
+        info |= {"state": "original", "kept_as_is": why}
+    else:
         if out is not None:
             info |= {"layered": out.get("layered") or [], "turned": out.get("turned") or [], "stripped": out.get("stripped") or []}
             same = (src.id == main_file(d).id and src.content_type == "application/pdf"
@@ -163,7 +219,7 @@ def backfill(session, seconds: float | None = None) -> int:
     `seconds` (DOCS_WORKING_SECONDS, default 20 a minute: text recognition must not take the NAS from the others)."""
     end = time.monotonic() + (budget() if seconds is None else seconds)
     D = m.Document
-    ids = list(session.scalars(select(D.id).where(D.deleted_at.is_(None), D.working_key.is_(None)).order_by(D.created_at.desc()).limit(200)))
+    ids = list(session.scalars(select(D.id).where(D.deleted_at.is_(None), or_(D.working_key.is_(None), ~D.working_key.startswith(f"{VERSION}:"))).order_by(D.created_at.desc()).limit(200)))
     done = 0
     for doc_id in ids:
         if time.monotonic() > end:
@@ -217,7 +273,7 @@ def working(ctx: Context, p: IdIn) -> WorkingOut:
          kind="write")
 def working_make(ctx: Context, p: IdIn) -> WorkingOut:
     from .documents import _doc
-    d = _doc(ctx, p.id, deleted=None, write=False)
+    d = _doc(ctx, p.id, deleted=False, write=True)
     out = build(ctx.session, d)
     ctx.session.commit()
     return out

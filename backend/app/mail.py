@@ -509,10 +509,21 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
     if route:
         inbox.apply_given(ctx, [d for d, _, _ in docs], route)  # #Name=Wert: correspondent, type, custom fields
     mailparts.link(ctx.session, delivery)
-    if b.tags:  # the mailbox's own tags (owner 2026-12-16: "gesendet vs. posteingang")
-        from .documents import tag_document
+    if b.tags:  # the mailbox's own tags (owner 2026-12-16: "gesendet vs. posteingang"); set directly: they are not
+        # written back to the mail on the server (no IMAP keyword, no flag for "todo"), unlike a person's tagging
+        from . import objects, search
+        from .masterdata import _tag_by_name
         for d, _, _ in docs:
-            tag_document(ctx, s.TagChangeIn(id=d.id, add=list(b.tags), group=None, source="rule"))
+            have = {t.id for t in d.tags}
+            for name in b.tags:
+                t = _tag_by_name(ctx.session, name)
+                if t is not None and t.id not in have:
+                    ctx.session.add(m.DocumentTag(document_id=d.id, tag_id=t.id, source="rule"))
+                    have.add(t.id)
+            ctx.session.flush()
+            ctx.session.expire(d, ["tags"])
+            objects.sync_document(ctx.session, d)
+            search.index(ctx.session, d)
     from . import workflows
     for d, _, _ in docs:  # "added" sees the mailbox (condition "mailbox"), its tags and the routed space
         workflows.fire(Context(ctx.session, ctx.actor, "ui"), "added", d)

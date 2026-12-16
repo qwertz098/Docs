@@ -85,6 +85,16 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const amountBad = Number.isNaN(parseAmount(form.amount ?? ''))
   useUnsaved(differs(form, formOf(d)))
   const set = (x: DocDetail, refill = false) => { setD(x); if (refill) setForm(formOf(x)) }
+  // While the working version is made in the background, ask now and then: the viewer and the downloads take it when ready.
+  const workingPending = d.working?.state === 'pending'
+  useEffect(() => {
+    if (!workingPending) return
+    const timer = window.setInterval(() => {
+      if (document.hidden) return
+      api.working(d.id).then(w => { if (w.state !== 'pending') setD(x => x.id === d.id ? { ...x, working: w } : x) }, () => {})
+    }, 15000)
+    return () => window.clearInterval(timer)
+  }, [d.id, workingPending])
   const save = async () => {
     // Retention is only extended by saving; an earlier destroy date or none is a correction with a reason (kept in the
     // history), asked first – cancelling it saves nothing.
@@ -290,7 +300,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           {(d.files.some(f => f.role !== 'main') || d.pdf_password || workingDiffers(d)) && <div className="card col">
             <div className="small muted">{t('files')}</div>
             <ul className="files" style={{ margin: 0, paddingLeft: 18 }}>
-              {workingDiffers(d) && <li data-testid="working-file"><a href={workingUrl(d.id)} target="_blank" rel="noreferrer">{t('wkName')}</a> <span className="small muted">· {workingLabel(d)}</span></li>}
+              {workingDiffers(d) && <li data-testid="working-file"><a href={workingUrl(d.id, !d.working?.viewable)} target="_blank" rel="noreferrer">{t('wkName')}</a> <span className="small muted">· {workingLabel(d)}</span></li>}
               {d.files.filter(f => f.role !== 'main').map(f => (
                 <li key={f.id}><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.filename}</a> <span className="small muted">· {f.role === 'original' ? t('originalOf', f.original_of?.title ?? '') : f.role === 'source' ? t('cameraImage') : f.derived?.how === 'rendered' ? `${t('renderedCopy')} – ${renderedLabel(f)}` : f.derived && f.derived.how !== 'unlocked' ? t('derivedFile') : t('unlockedCopy')} · {fmtBytes(f.size_bytes)} · <span className="mono">{f.sha256.slice(0, 12)}…</span></span></li>
               ))}

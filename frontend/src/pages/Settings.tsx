@@ -6,10 +6,10 @@ import { api, type Letterhead, type PdfPassword } from '../api'
 import { PasswordForm } from '../components/Auth'
 import { confirmDialog } from '../components/Dialog'
 import { HelpLink } from '../components/HelpLink'
-import { usePdfViewerChoice } from '../lib/working'
+import { DESKTOP, usePdfViewerChoice } from '../lib/working'
 import { ErrorBox, Load, NotFound } from '../components/Load'
 import { http } from '../lib/http'
-import { useBusy, useLoad, usePageTitle } from '../lib/hooks'
+import { useBusy, useLoad, useMedia, usePageTitle } from '../lib/hooks'
 import { canSignOut, chooseLang, loadMe, managesPasswords, useMe, viaSession, type Space } from '../lib/session'
 import { isAdminTab } from '../lib/admin'
 import { signOut } from '../lib/signout'
@@ -235,7 +235,8 @@ function SpaceAccess({ space, meId, users, groups, mayShare, onChange }: {
   const setUser = (uid: string, a: string) => http.post(`/spaces/${space.id}/members`, { user_id: uid, access: a })
   const chips = [
     ...members.map(m => (
-      <span key={'u' + m.user_id} className="chip">{m.name}: {tMaybe(`acc_${m.access}`) ?? m.access}
+      <span key={'u' + m.user_id} className="chip">{m.name}: <Access value={m.access} may={mayShare} busy={busy} what={m.name}
+          onSwitch={a => run(async () => { await setUser(m.user_id, a); onChange() }, t('saved'))} />
         {mayShare && <button className="x" aria-label={t('removeMember', m.name, space.name)} title={t('remove')}
           onClick={() => run(async () => {  // the right ends at once; undo gives it back
             await setUser(m.user_id, 'none'); onChange()
@@ -243,7 +244,8 @@ function SpaceAccess({ space, meId, users, groups, mayShare, onChange }: {
           })}>×</button>}
       </span>)),
     ...have.map(g => (
-      <span key={'g' + g.group_id} className="chip">{t('grpChip', g.name)}: {tMaybe(`acc_${g.access}`) ?? g.access}
+      <span key={'g' + g.group_id} className="chip">{t('grpChip', g.name)}: <Access value={g.access} may={mayShare} busy={busy} what={g.name}
+          onSwitch={a => run(async () => { await api.spaceGroup(space.id, g.group_id, a); onChange() }, t('saved'))} />
         {mayShare && <button className="x" aria-label={t('grpRemoveSpace', space.name, g.name)} title={t('remove')}
           onClick={() => run(async () => {
             await api.spaceGroup(space.id, g.group_id, 'none'); onChange()
@@ -270,7 +272,7 @@ function SpaceAccess({ space, meId, users, groups, mayShare, onChange }: {
         <div className="col share-find" style={{ gap: 6 }}>
           <div className="row small">
             <input className="field grow" autoFocus value={q} placeholder={t('shareFind')} aria-label={t('shareSpace', space.name)} disabled={busy}
-              onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && hits[0]) { e.preventDefault(); void pick(hits[0]) } if (e.key === 'Escape') setQ(null) }} />
+              onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && needle && hits[0]) { e.preventDefault(); void pick(hits[0]) } if (e.key === 'Escape') setQ(null) }} />
             <select className="field" style={{ width: 'auto' }} value={acc} onChange={e => setAcc(e.target.value as 'read' | 'write')} aria-label={t('shareAccess')}>
               <option value="read">{t('acc_read')}</option><option value="write">{t('acc_write')}</option>
             </select>
@@ -287,10 +289,20 @@ function SpaceAccess({ space, meId, users, groups, mayShare, onChange }: {
   )
 }
 
+/** A member's or group's access in a space; one click switches between read and write. */
+function Access({ value, may, busy, what, onSwitch }: { value: string; may: boolean; busy: boolean; what: string; onSwitch: (a: 'read' | 'write') => void }) {
+  const label = tMaybe(`acc_${value}`) ?? value
+  if (!may || (value !== 'read' && value !== 'write')) return <>{label}</>
+  const next = value === 'read' ? 'write' : 'read'
+  return <button className="link" disabled={busy} onClick={() => onSwitch(next)} title={t('accSwitch', what, t(`acc_${next}`))}>{label}</button>
+}
+
 /** How documents are shown at the desktop, in this browser: page pictures or the browser's PDF viewer with the working
  * version (owner 2026-12-16: „in einstelung viewer wählbar“). Phones always get the page pictures. */
 function ViewerSetting() {
   const [pdf, setPdf] = usePdfViewerChoice()
+  const desktop = useMedia(DESKTOP)
+  if (!desktop) return null  // phones and tablets always show page pictures
   return (
     <div className="row">
       <label className="row small grow">{t('wkViewer')}

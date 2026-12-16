@@ -768,7 +768,6 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
    the whole height and more width than a page picture – it has its own toolbar, zoom and scrolling. */
 .pdf-frame { display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; min-height: 0; }
 .pdf-frame iframe { flex: 1; width: 100%; min-height: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2); }
-.pdf-frame-note { padding: 0 4px; }
 @media (min-width: 761px) {
   .doc:has(.viewer.preview.pdf) { grid-template-columns: minmax(0, 1.4fr) minmax(380px, 1fr); }
   .doc .viewer.preview.pdf { aspect-ratio: auto; max-width: none; width: 100% !important; padding: 0; align-items: stretch; border: 0; background: none; }

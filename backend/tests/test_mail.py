@@ -184,6 +184,8 @@ def test_mailbox_tags_and_mailbox_condition(client, imap):
     assert r["documents"] >= 1
     docs = client.get(f"{API}/documents").json()["items"]
     assert docs and all({"ausgehend", "Ausgang"} <= {t["name"] for t in d["tags"]} for d in docs)
+    # the mailbox's own tags are set in Docs only: they go to no mail on the server as keywords
+    assert not any("ausgehend" in f.lower() for i in imap.instances for _, _, flags in i.stored for f in flags)
 
 
 def test_mailbox_condition_does_not_match_other_mailboxes_or_uploads(client, imap):
