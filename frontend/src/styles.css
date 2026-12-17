@@ -129,6 +129,14 @@ label.check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 /* stack: a fixed screen (html.fixed-screen while it is open), no animation anywhere */
 .stack-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .stack-page > .page-head { flex: none; margin-bottom: 12px; }
+/* desktop: the card takes the room, a few pixels to the edges and a slim title row (owner 2026-12-17: „ich meine diese
+   bereiche“ – the margins around the stack card) */
+@media (min-width: 761px) {
+  .main:has(> section.stack-page), .main:has(> section > .doc) { padding: 6px 8px 8px; }
+  .main:has(> section > .doc) .doc-head { margin-bottom: 6px; }
+  .stack-page > .page-head { margin: 0 4px 4px; align-items: center; }
+  .stack-page > .page-head > h1 { font-size: 15px; color: var(--muted); }
+}
 .stack-wrap { position: relative; flex: 1; min-height: 0; }
 .stack-card { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; overflow: hidden; }
 .preview { width: 46%; background: var(--panel2); border-right: 1px solid var(--line); display: flex; align-items: center; justify-content: center; padding: 18px; }

@@ -101,6 +101,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - **Less frame** (owner: „da reichen doch ein paar pixel“, „hier auch viel leere drum herum“): the document page's
   pages and the large view have a few pixels of margin; list tiles show the top of the page filling the picture; below
   a window width of 1100 px the list's filters go behind "Filters" so the list keeps the width.
+  The stack and the document page sit a few pixels from the window's edges with a slim title row (owner: „ich meine
+  diese bereiche“).
 - **Colour schemes of the Werkbank suite** (owner, 2026-12-17: „die themes kompatibel mit werkbank bauen“, choice „Alle
   der Suite“): Settings › General › "Colour scheme": Automatic (Werkbank light or dark like the system, the default),
   Werkbank, Solarized, SolidCraft, each light or dark, and "Look" Normal or Contrast, per browser. From the building
