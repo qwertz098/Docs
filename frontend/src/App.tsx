@@ -271,23 +271,23 @@ function Shell() {
       <nav className="side" aria-label={t('mainMenu')}>
         {items.map(([to, label, icon, n]) => (
           <NavLink key={to} to={to} end={to === '/'} title={narrow ? label : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
-            <Icon d={icon} size={21} /><span className="label">{label}</span>{n ? <b className="badge" aria-label={String(n)}>{n}</b> : null}
+            <Icon name={icon} big /><span className="label">{label}</span>{n ? <b className="badge" aria-label={String(n)}>{n}</b> : null}
           </NavLink>
         ))}
         <div className="side-bottom">
           <NavLink to="/settings" title={narrow ? t('settings') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
-            <Icon d={ICON.settings} size={21} /><span className="label">{t('settings')}</span>
+            <Icon name={ICON.settings} big /><span className="label">{t('settings')}</span>
           </NavLink>
           {/* administrators only; the quarantine count (administrators only too) sits here and leads there */}
           {me?.is_admin && <NavLink to={c.quarantine ? '/admin/quarantine' : '/admin/people'} title={narrow ? t('administration') : undefined} className={here.startsWith('/admin') ? 'active' : ''}>
-            <Icon d={ICON.admin} size={21} /><span className="label">{t('administration')}</span>
+            <Icon name={ICON.admin} big /><span className="label">{t('administration')}</span>
             {c.quarantine ? <b className="badge warn-badge" title={t('quarantineCount', c.quarantine)} aria-label={t('quarantineCount', c.quarantine)}>{c.quarantine}</b> : null}
           </NavLink>}
           <NavLink to="/help" title={narrow ? t('help') : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
-            <Icon d={ICON.help} size={21} /><span className="label">{t('help')}</span>
+            <Icon name={ICON.help} big /><span className="label">{t('help')}</span>
           </NavLink>
           <button type="button" className={showInfo ? 'on' : ''} aria-pressed={showInfo} title={t('statusLines')} onClick={() => setShowInfo(!showInfo)}>
-            <Icon d={ICON.info} size={21} /><span className="label">{t('status')}</span>
+            <Icon name={ICON.info} big /><span className="label">{t('status')}</span>
           </button>
         </div>
         <div className="sysinfo">
@@ -307,7 +307,7 @@ function Shell() {
           {waiting.length > 0 && !narrow && <NavLink to="/scan" className="warn">{waitLabel}</NavLink>}
         </div>
         <button type="button" className="side-toggle" aria-label={narrow ? t('sideExpand') : t('sideCollapse')} title={narrow ? t('sideExpand') : t('sideCollapse')} onClick={() => setNarrow(!narrow)}>
-          <Icon d={narrow ? ICON.expand : ICON.collapse} size={21} /><span className="label">{t('sideCollapse')}</span>
+          <Icon name={narrow ? ICON.expand : ICON.collapse} big /><span className="label">{t('sideCollapse')}</span>
         </button>
       </nav>
       <main className="main" id="main" ref={mainRef} tabIndex={-1}>
@@ -341,26 +341,26 @@ function Shell() {
         </ErrorBoundary>
       </main>
       <nav className="bottom" aria-label={t('phoneMenu')}>
-        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.stack} />{t('stack')}</NavLink>
-        <NavLink to="/documents" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.documents} />{t('documents')}</NavLink>
+        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={ICON.stack} big />{t('stack')}</NavLink>
+        <NavLink to="/documents" className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={ICON.documents} big />{t('documents')}</NavLink>
         <NavLink to="/scan" className="scan" aria-label={waiting.length ? `${t('scan')} · ${waitLabel}` : t('scan')}>
-          <Icon d={ICON.scan} />{waiting.length > 0 && <b className="badge scan-badge" aria-hidden="true">{waiting.length}</b>}
+          <Icon name={ICON.scan} big />{waiting.length > 0 && <b className="badge scan-badge" aria-hidden="true">{waiting.length}</b>}
         </NavLink>
-        <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={ICON.tasks} />{t('tasks')}</NavLink>
-        <button className={`more-btn ${moreActive ? 'active' : ''}`} aria-expanded={more} aria-haspopup="dialog" onClick={() => setMore(!more)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" />{t('more')}</button>
+        <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={ICON.tasks} big />{t('tasks')}</NavLink>
+        <button className={`more-btn ${moreActive ? 'active' : ''}`} aria-expanded={more} aria-haspopup="dialog" onClick={() => setMore(!more)}><Icon name={ICON.more} big />{t('more')}</button>
       </nav>
       {more && (
         <Dialog label={t('more')} onClose={() => setMore(false)} className="sheet-dlg">
           <nav className="sheet" aria-label={t('more')}>
             {moreItems.map(([to, label, d]) => (
-              <NavLink key={to} to={to} onClick={() => setMore(false)} className={({ isActive }) => (isActive ? 'active' : '')}><Icon d={d} /><span>{t(label)}</span></NavLink>
+              <NavLink key={to} to={to} onClick={() => setMore(false)} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={d} big /><span>{t(label)}</span></NavLink>
             ))}
             <label className="sheet-item">
-              <Icon d={ICON.upload} /><span>{t('uploadFiles')} <UploadTarget /></span>
+              <Icon name={ICON.upload} big /><span>{t('uploadFiles')} <UploadTarget /></span>
               <input type="file" multiple className="sr-only" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; setMore(false); uploadFiles(f) }} />
             </label>
             {waiting.length > 0 && (
-              <button type="button" className="sheet-item warn" onClick={() => { setMore(false); nav('/scan') }}><Icon d={ICON.waiting} /><span>{waitLabel}</span></button>
+              <button type="button" className="sheet-item warn" onClick={() => { setMore(false); nav('/scan') }}><Icon name={ICON.waiting} big /><span>{waitLabel}</span></button>
             )}
           </nav>
         </Dialog>

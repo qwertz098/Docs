@@ -103,6 +103,10 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   a window width of 1100 px the list's filters go behind "Filters" so the list keeps the width.
   The stack and the document page sit a few pixels from the window's edges with a slim title row (owner: „ich meine
   diese bereiche“).
+- **Icons of the suite** (owner, 2026-12-17: choice „In wb-icons aufnehmen“): menu, actions and the document status are
+  drawn from the Konventionen building block `wb-icons` (1 px lines, new drawings for stack, inbox, tasks, mail and the
+  document actions). Settings › General › *Icons*: Automatic (Fine with Werkbank, Colour otherwise) or Fine, Accent,
+  Grey, Colour, Solid, per browser.
 - **Colour schemes of the Werkbank suite** (owner, 2026-12-17: „die themes kompatibel mit werkbank bauen“, choice „Alle
   der Suite“): Settings › General › "Colour scheme": Automatic (Werkbank light or dark like the system, the default),
   Werkbank, Solarized, SolidCraft, each light or dark, and "Look" Normal or Contrast, per browser. From the building

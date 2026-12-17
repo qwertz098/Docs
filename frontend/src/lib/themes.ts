@@ -23,3 +23,44 @@ export function useTheme(): { scheme: Scheme; look: Look; setScheme: (s: Scheme)
     setScheme: s => wb?.setScheme(s), setLook: l => wb?.setLook(l),
   }
 }
+
+// The icon style (Konventionen building block wb-icons): "auto" takes the one the colour scheme prefers (Werkbank
+// fine, the others colour). Per browser in localStorage "wb-icons", set as data-icons on <html>.
+export type IconStyle = 'auto' | 'fine' | 'accent' | 'grey' | 'colour' | 'solid'
+export const ICON_STYLES: IconStyle[] = ['auto', 'fine', 'accent', 'grey', 'colour', 'solid']
+const ICONS_KEY = 'wb-icons'
+
+function storedIconStyle(): IconStyle {
+  try {
+    const v = localStorage.getItem(ICONS_KEY) as IconStyle | null
+    return v && ICON_STYLES.includes(v) ? v : 'auto'
+  } catch { return 'auto' }
+}
+
+/** Puts the chosen icon style on <html>; again whenever the colour scheme changes (auto depends on it). */
+export function applyIconStyle(): void {
+  const wb = window.WbThemes
+  const style = window.wbIcon?.style(storedIconStyle(), wb?.shown) ?? 'colour'
+  document.documentElement.dataset.icons = style
+}
+
+let iconsWired = false
+function wireIcons(): void {
+  if (iconsWired) return
+  iconsWired = true
+  window.WbThemes?.onChange(applyIconStyle)
+  window.addEventListener('storage', e => { if (e.key === ICONS_KEY) applyIconStyle() })
+}
+
+export function useIconStyle(): { style: IconStyle; setStyle: (s: IconStyle) => void } {
+  const [style, set] = useState(storedIconStyle)
+  return {
+    style,
+    setStyle: s => {
+      try { localStorage.setItem(ICONS_KEY, s) } catch { /* private mode: this page only */ }
+      set(s); applyIconStyle()
+    },
+  }
+}
+
+export function initIconStyle(): void { wireIcons(); applyIconStyle() }

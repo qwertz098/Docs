@@ -38,9 +38,8 @@ import { dismiss, toast, toastError, undoLast } from '../lib/toast'
 import { t, tMaybe, type Key } from '../i18n'
 import { TodoQuick } from '../components/Todos'
 import { useTodoConnection } from '../lib/opentodo'
+import { Icon, ICON } from '../components/Icon'
 
-const Svg = ({ d }: { d: string }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
-const ICON_FILE = 'M5 12.5l4.5 4.5L19 7.5', ICON_LATER = 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', ICON_TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
 
 // The last ones come from an e-invoice only (its structured data: net and tax amount, the seller's VAT ID, references)
 const FACTS: [string, Key][] = [['amount', 'amount'], ['due_date', 'due'], ['doc_date', 'date'], ['doc_type', 'type'], ['correspondent', 'correspondent'], ['invoice_number', 'invoiceNo'], ['iban', 'iban'],
@@ -327,9 +326,9 @@ function Page({ d, w, onOpen, onRatio }: { d: DocDetail; w: number; onOpen: () =
 function Actions({ wide, decide }: { wide: boolean; decide?: (how: How) => void }) {
   return (
     <div className="stack-actions">
-      <button type="button" className="btn primary big act-file" disabled={!decide} onClick={() => decide?.('file')} title={`${t('fileWithSuggestions')} (→)`}><Svg d={ICON_FILE} /><span>{wide ? t('fileWithSuggestions') : t('fileIt')}</span></button>
-      <button type="button" className="btn big act-later" disabled={!decide} onClick={() => decide?.('later')} title={`${t('later')} (←)`}><Svg d={ICON_LATER} /><span>{t('later')}</span></button>
-      <button type="button" className="btn big act-trash" disabled={!decide} onClick={() => decide?.('trash')} title={`${t('trash')} (${t('keyDelete')})`}><Svg d={ICON_TRASH} /><span>{t('trash')}</span></button>
+      <button type="button" className="btn primary big act-file" disabled={!decide} onClick={() => decide?.('file')} title={`${t('fileWithSuggestions')} (→)`}><Icon name={ICON.check} big /><span>{wide ? t('fileWithSuggestions') : t('fileIt')}</span></button>
+      <button type="button" className="btn big act-later" disabled={!decide} onClick={() => decide?.('later')} title={`${t('later')} (←)`}><Icon name={ICON.later} big /><span>{t('later')}</span></button>
+      <button type="button" className="btn big act-trash" disabled={!decide} onClick={() => decide?.('trash')} title={`${t('trash')} (${t('keyDelete')})`}><Icon name={ICON.trash} big /><span>{t('trash')}</span></button>
     </div>
   )
 }

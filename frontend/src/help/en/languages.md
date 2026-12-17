@@ -2,7 +2,7 @@
 
 Docs speaks English, German, French, Spanish, Italian, Chinese and Japanese. Change the language under [Settings › General](/settings); without a choice Docs follows the browser.
 
-**Colour scheme** (Settings › General, per browser): *Automatic* (the Werkbank look, light or dark like the system) or Werkbank, Solarized and SolidCraft, each light or dark – the same schemes as in the other apps of the Werkbank suite. **Look** *Contrast* darkens text and lines for sunlight and weak screens.
+**Colour scheme** (Settings › General, per browser): *Automatic* (the Werkbank look, light or dark like the system) or Werkbank, Solarized and SolidCraft, each light or dark – the same schemes as in the other apps of the Werkbank suite. **Look** *Contrast* darkens text and lines for sunlight and weak screens. **Icons**: *Automatic* (*Fine* with the Werkbank scheme, *Colour* with the others) or one of the suite's five styles: Fine, Accent, Grey, Colour, Solid.
 
 ## Text recognition languages
 

@@ -2,7 +2,7 @@
 
 Docs habla inglés, alemán, francés, español, italiano, chino y japonés. Cambia el idioma en [Ajustes › General](/settings); si no eliges ninguno, Docs sigue el del navegador.
 
-**Esquema de colores** (Ajustes › General, por navegador): *Automático* (el aspecto Werkbank, claro u oscuro como el sistema) o Werkbank, Solarized y SolidCraft, cada uno claro u oscuro – los mismos esquemas que en las demás aplicaciones de la suite Werkbank. **Aspecto** *Contraste* oscurece el texto y las líneas para la luz del sol y las pantallas débiles.
+**Esquema de colores** (Ajustes › General, por navegador): *Automático* (el aspecto Werkbank, claro u oscuro como el sistema) o Werkbank, Solarized y SolidCraft, cada uno claro u oscuro – los mismos esquemas que en las demás aplicaciones de la suite Werkbank. **Aspecto** *Contraste* oscurece el texto y las líneas para la luz del sol y las pantallas débiles. **Iconos**: *Automático* (*Fino* con el esquema Werkbank, *Color* con los demás) o uno de los cinco estilos de la suite: Fino, Acento, Gris, Color, Relleno.
 
 ## Idiomas del reconocimiento de texto
 

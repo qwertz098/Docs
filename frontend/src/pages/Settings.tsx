@@ -7,7 +7,7 @@ import { PasswordForm } from '../components/Auth'
 import { confirmDialog } from '../components/Dialog'
 import { HelpLink } from '../components/HelpLink'
 import { DESKTOP, usePdfViewerChoice } from '../lib/working'
-import { SCHEMES, useTheme, type Look, type Scheme } from '../lib/themes'
+import { ICON_STYLES, SCHEMES, useIconStyle, useTheme, type IconStyle, type Look, type Scheme } from '../lib/themes'
 import { ErrorBox, Load, NotFound } from '../components/Load'
 import { http } from '../lib/http'
 import { useBusy, useLoad, useMedia, usePageTitle } from '../lib/hooks'
@@ -294,6 +294,7 @@ function SpaceAccess({ space, meId, users, groups, mayShare, onChange }: {
 /** Colour scheme and look of the suite (wb-themes), in this browser; takes effect at once. */
 function ThemeSetting() {
   const th = useTheme()
+  const ic = useIconStyle()
   return (
     <div className="row">
       <label className="row small">{t('thScheme')}
@@ -301,10 +302,15 @@ function ThemeSetting() {
           {SCHEMES.map(s => <option key={s} value={s}>{t(`th_${s}`)}</option>)}
         </select>
       </label>
-      <label className="row small grow">{t('thLook')}
+      <label className="row small">{t('thLook')}
         <select className="field" style={{ width: 'auto' }} value={th.look} onChange={e => th.setLook(e.target.value as Look)} data-testid="theme-look" title={t('thLookHint')}>
           <option value="standard">{t('th_standard')}</option>
           <option value="contrast">{t('th_contrast')}</option>
+        </select>
+      </label>
+      <label className="row small">{t('icStyle')}
+        <select className="field" style={{ width: 'auto' }} value={ic.style} onChange={e => ic.setStyle(e.target.value as IconStyle)} data-testid="icon-style" title={t('icStyleHint')}>
+          {ICON_STYLES.map(s => <option key={s} value={s}>{t(`ic_${s}`)}</option>)}
         </select>
       </label>
     </div>

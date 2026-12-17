@@ -49,11 +49,11 @@ h2 { font-size: 18px; font-weight: 600; margin: 0; }
 .side a, .side-bottom button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 8px; color: var(--fg); text-decoration: none; }
 .side-bottom { margin-top: auto; border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 2px; }
 .side-bottom button { border: 0; background: none; font: inherit; cursor: pointer; text-align: left; width: 100%; }
-.side-bottom button > svg { flex: none; color: var(--muted); }
+.side-bottom button > .icon { flex: none; color: var(--muted); }
 .side-bottom button:hover, .side a:hover:not(.active) { background: rgba(127, 140, 160, .10); }
-.side-bottom button.on > svg { color: var(--accent); }
-.side a > svg { flex: none; color: var(--muted); }
-.side a.active > svg { color: var(--accent); }
+.side-bottom button.on > .icon { color: var(--accent); }
+.side a > .icon { flex: none; color: var(--muted); }
+.side a.active > .icon { color: var(--accent); }
 .side a .label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app.narrow { grid-template-columns: 64px 1fr; }
 .app.narrow .side { padding: 14px 8px; }
@@ -802,3 +802,9 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
 .space-tools { align-items: flex-start; }
 .space-tools > .space-open { flex: 1 1 100%; }
 .share-find { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+
+/* Icons from the suite's set (wb-icons): the style follows data-icons, but on filled buttons the icon takes the
+   button's text colour without tones, and the document status keeps its muted colour. */
+.icon { display: inline-flex; flex: none; line-height: 0; }
+.btn.primary .wb-ico.wb-ico, .btn.danger-fill .wb-ico.wb-ico, .doc-status .wb-ico.wb-ico { color: inherit; }
+.btn.primary .wb-ico [class^='t-'], .btn.danger-fill .wb-ico [class^='t-'], .doc-status .wb-ico [class^='t-'] { fill: none; }

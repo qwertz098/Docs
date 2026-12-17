@@ -2,7 +2,7 @@
 
 Docs spricht Englisch, Deutsch, Französisch, Spanisch, Italienisch, Chinesisch und Japanisch. Die Sprache stellst du unter [Einstellungen › Allgemein](/settings) um; ohne Wahl folgt Docs dem Browser.
 
-**Farbschema** (Einstellungen › Allgemein, je Browser): *Automatisch* (Werkbank-Look, hell oder dunkel wie das System) oder Werkbank, Solarized und SolidCraft, jeweils hell oder dunkel – dieselben Schemata wie in den anderen Programmen der Werkbank-Suite. **Darstellung** *Kontrast* macht Schrift und Linien dunkler, für Sonnenlicht und schwache Bildschirme.
+**Farbschema** (Einstellungen › Allgemein, je Browser): *Automatisch* (Werkbank-Look, hell oder dunkel wie das System) oder Werkbank, Solarized und SolidCraft, jeweils hell oder dunkel – dieselben Schemata wie in den anderen Programmen der Werkbank-Suite. **Darstellung** *Kontrast* macht Schrift und Linien dunkler, für Sonnenlicht und schwache Bildschirme. **Icons**: *Automatisch* (beim Werkbank-Schema *Fein*, sonst *Farbig*) oder einer der fünf Stile der Suite: Fein, Akzent, Grau, Farbig, Gefüllt.
 
 ## Sprachen der Texterkennung
 
