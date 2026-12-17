@@ -2,6 +2,8 @@
 
 Docs spricht Englisch, Deutsch, Französisch, Spanisch, Italienisch, Chinesisch und Japanisch. Die Sprache stellst du unter [Einstellungen › Allgemein](/settings) um; ohne Wahl folgt Docs dem Browser.
 
+**Farbschema** (Einstellungen › Allgemein, je Browser): *Automatisch* (Werkbank-Look, hell oder dunkel wie das System) oder Werkbank, Solarized und SolidCraft, jeweils hell oder dunkel – dieselben Schemata wie in den anderen Programmen der Werkbank-Suite. **Darstellung** *Kontrast* macht Schrift und Linien dunkler, für Sonnenlicht und schwache Bildschirme.
+
 ## Sprachen der Texterkennung
 
 Tesseract, die eingebaute Texterkennung, liest **Deutsch und Englisch**. Weitere Sprachen sind optional: ein Administrator installiert sie unter [Administration › Sprachen der Texterkennung](/admin/ocr-languages) – Französisch, Spanisch, Italienisch, Chinesisch, Japanisch und rund 25 weitere, je 1–8 MB, geladen aus dem offiziellen `tesseract-ocr/tessdata_fast` (Version 4.1.0, Prüfsumme geprüft) – oder nennt sie in der `.env` als `DOCS_OCR_LANGS=fra spa ita chi_sim jpn`; dann werden sie beim Start geladen. Deutsch und Englisch bleiben immer.

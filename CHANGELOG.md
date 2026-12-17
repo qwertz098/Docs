@@ -95,6 +95,11 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Filing and finding
 
+- **Colour schemes of the Werkbank suite** (owner, 2026-12-17: „die themes kompatibel mit werkbank bauen“, choice „Alle
+  der Suite“): Settings › General › "Colour scheme": Automatic (Werkbank light or dark like the system, the default),
+  Werkbank, Solarized, SolidCraft, each light or dark, and "Look" Normal or Contrast, per browser. From the building
+  block `bausteine/wb-themes` of the Konventionen (values of SolveCraft `ui/theme.py`), loaded before the app so no
+  page shows the wrong scheme first; the system fonts stay (IBM Plex is OFL).
 - **Large view at window height** (owner, 2026-12-16: „detailansicht sollte (fast) volle fensterhöhe nutzen“): 100 %
   is the whole page in the window; a pure XML e-invoice shows its readable table there (owner: „warum nicht größer?“).
 - **No white space around the page** (owner, 2026-12-16: „warum soviel whitespace um das PDF?“): on the stack and the

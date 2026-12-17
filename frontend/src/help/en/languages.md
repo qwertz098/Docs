@@ -2,6 +2,8 @@
 
 Docs speaks English, German, French, Spanish, Italian, Chinese and Japanese. Change the language under [Settings › General](/settings); without a choice Docs follows the browser.
 
+**Colour scheme** (Settings › General, per browser): *Automatic* (the Werkbank look, light or dark like the system) or Werkbank, Solarized and SolidCraft, each light or dark – the same schemes as in the other apps of the Werkbank suite. **Look** *Contrast* darkens text and lines for sunlight and weak screens.
+
 ## Text recognition languages
 
 Tesseract, the built-in text recognition, reads **German and English**. More languages are optional: an administrator installs them under [Administration › Text recognition languages](/admin/ocr-languages) – French, Spanish, Italian, Chinese, Japanese and about 25 more, each 1–8 MB, downloaded from the official `tesseract-ocr/tessdata_fast` (version 4.1.0, checksum checked) – or names them in `.env` as `DOCS_OCR_LANGS=fra spa ita chi_sim jpn`, then they are loaded at the start. German and English always stay.
