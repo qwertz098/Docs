@@ -95,6 +95,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Filing and finding
 
+- **Documents of several pages** (owner, 2026-12-17: „Seitenzahl + Blättern“; on the phone left/right stays for the
+  results, up/down for the pages): the stack shows "2 / 3" with ‹ › under the page picture, Page Up / Page Down flip,
+  the next pages are fetched ahead; the document page shows the page in sight over the pages while they scroll.
+- **Less frame** (owner: „da reichen doch ein paar pixel“, „hier auch viel leere drum herum“): the document page's
+  pages and the large view have a few pixels of margin; list tiles show the top of the page filling the picture; below
+  a window width of 1100 px the list's filters go behind "Filters" so the list keeps the width.
 - **Colour schemes of the Werkbank suite** (owner, 2026-12-17: „die themes kompatibel mit werkbank bauen“, choice „Alle
   der Suite“): Settings › General › "Colour scheme": Automatic (Werkbank light or dark like the system, the default),
   Werkbank, Solarized, SolidCraft, each light or dark, and "Look" Normal or Contrast, per browser. From the building

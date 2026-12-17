@@ -133,17 +133,20 @@ label.check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .stack-card { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; overflow: hidden; }
 .preview { width: 46%; background: var(--panel2); border-right: 1px solid var(--line); display: flex; align-items: center; justify-content: center; padding: 18px; }
 .preview .pages-col { display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; align-items: center; }
+/* the page in sight on a document of several pages, over the pages' top right corner while they scroll */
+.pages-col .page-pos { position: sticky; top: 8px; z-index: 2; align-self: flex-end; margin: 0 8px -26px 0; padding: 1px 8px; border-radius: 12px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--fg); pointer-events: none; }
 button.pages-col { border: 0; padding: 0; background: none; cursor: zoom-in; width: 100%; font: inherit; color: inherit; }
 .viewer-bg { position: fixed; inset: 0; z-index: 60; background: rgba(15, 20, 28, .82); display: flex; flex-direction: column; }
 .viewer-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .viewer-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .viewer-bar .btn.sm { height: 32px; }
 .viewer-zoom { gap: 4px; }
-.viewer-pages { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px; outline: none; touch-action: pan-x pan-y pinch-zoom; }
+.viewer-pages { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px; outline: none; touch-action: pan-x pan-y pinch-zoom; }
 .viewer-pages img { flex: none; max-width: none; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .35); border-radius: 2px; }
 .viewer-other { align-items: center; gap: 12px; margin-top: 10vh; }
 .viewer-table { width: min(1100px, 100%); margin: 0 auto; text-align: left; }
-@media (max-width: 760px) { .viewer-bar .label, .viewer-zoom { display: none; } .viewer-pages { padding: 8px; } }
+@media (max-width: 760px) { .viewer-bar .label, .viewer-zoom { display: none; } .viewer-pages { padding: 4px; } }
 .preview img, .preview iframe { max-width: 100%; max-height: 100%; border: 0; border-radius: 4px; box-shadow: 0 2px 10px rgba(27,35,48,.15); background: #fff; }
 .preview iframe { width: 100%; height: 100%; }
 .stack-body { flex: 1; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; overflow: auto; min-width: 0; }
@@ -152,6 +155,12 @@ button.stack-page { position: relative; height: 100%; display: flex; align-items
    on the page and not around white space (owner: „das weiß um das blatt finde ich irritierend. hätte am liebsten einen
    sichtbaren rand“). --ratio comes from the picture (Stack.tsx). */
 button.stack-page { container-type: size; width: 100%; }
+/* a document of several pages: "2 / 3" with ‹ › under the picture (the picture keeps the rest of the height) */
+.stack-pages { height: 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; }
+.stack-pages > button.stack-page { flex: 1; min-height: 0; height: auto; }
+.page-flip { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; padding-top: 6px; }
+.page-flip .btn.sm { min-width: 36px; }
+@media (pointer: coarse) { .page-flip .btn.sm { min-width: 44px; min-height: 44px; } }
 button.stack-page img { width: min(100cqw, 100cqh * var(--ratio, .707)); height: auto; aspect-ratio: var(--ratio, .707); max-width: none; max-height: none;
   border: 1px solid var(--line); border-radius: 2px; box-shadow: 0 1px 3px rgba(27, 35, 48, .18), 0 4px 14px rgba(27, 35, 48, .10); }
 button.stack-page img.loading { position: absolute; opacity: 0; }
@@ -239,8 +248,9 @@ html.fixed-screen .toasts { top: 70px; bottom: auto; }  /* messages never cover 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; text-decoration: none; color: var(--fg); display: flex; flex-direction: column; }
 .tile:hover { border-color: var(--accent); }
-.tile .thumb { height: 170px; background: var(--panel2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.tile .thumb img { max-width: 100%; max-height: 100%; }
+/* the page's top fills the tile's picture (letterhead, title), no grey around it (owner 2026-12-17: „viel leere drum herum“) */
+.tile .thumb { height: 170px; background: var(--panel2); display: flex; align-items: flex-start; justify-content: center; overflow: hidden; border-bottom: 1px solid var(--line); }
+.tile .thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 .tile .meta { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
 .tile .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile .dots { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -278,6 +288,9 @@ html.fixed-screen .toasts { top: 70px; bottom: auto; }  /* messages never cover 
 .doc .viewer { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; height: calc(100vh - 150px); min-height: 480px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .doc .viewer iframe { width: 100%; height: 100%; border: 0; }
 .doc .viewer img { max-width: 100%; max-height: 100%; }
+/* the pages need only a few pixels of frame (owner 2026-12-17: „da reichen doch ein paar pixel“) */
+.doc .viewer.preview { padding: 4px; }
+.doc .viewer.preview .pages-col { gap: 6px; }
 .kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .textbox { white-space: pre-wrap; font-size: 13px; max-height: 260px; overflow: auto; background: var(--panel2); border-radius: 8px; padding: 10px; position: relative; }
 /* search hits (lib/highlight.ts): in list snippets and titles, and in a document's text opened from a search */
@@ -367,6 +380,12 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 .facet-item.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .facet-item .dot { width: 8px; height: 8px; border-radius: 4px; flex: none; }
 .filter-btn { display: none; }
+/* a narrow window: the filters go behind the "Filters" button, the list keeps the width */
+@media (max-width: 1100px) {
+  .docs-layout { grid-template-columns: minmax(0, 1fr); }
+  .facets { display: none; }
+  .filter-btn { display: inline-flex; }
+}
 .view-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .view-tile { display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit; min-height: 118px; }
 .view-tile:hover { border-color: var(--accent); }
@@ -759,7 +778,7 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
 .stack-einvoice .ei-view { border: 0; box-shadow: none; }
 @media (min-width: 761px) {
   .doc { grid-template-columns: auto minmax(380px, 1fr); }
-  .doc .viewer.preview { width: auto; aspect-ratio: .707; max-width: 58vw; padding: 10px; }
+  .doc .viewer.preview { width: auto; aspect-ratio: .707; max-width: 58vw; padding: 4px; }
 }
 /* The working version in the browser's PDF viewer (desktop, chosen in the settings; lib/working.ts): the viewer gets
    the whole height and more width than a page picture – it has its own toolbar, zoom and scrolling. */
