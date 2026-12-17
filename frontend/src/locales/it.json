@@ -1830,6 +1830,7 @@
   "wkFrame": "{0} – versione di lavoro",
   "wkName": "Versione di lavoro (PDF)",
   "wkMachineMade": "creata da Docs, l'originale resta com'è",
+  "wkFromEInvoice": "impaginato dai dati XML della fattura elettronica; fa fede il file XML",
   "wkTextLayer": "livello di testo: p. {0}",
   "wkTurned": "ruotate: p. {0}",
   "wkLeftOut": "contenuto attivo (JavaScript) rimosso",

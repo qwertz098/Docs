@@ -1830,6 +1830,7 @@
   "wkFrame": "{0} – 作業版",
   "wkName": "作業版（PDF）",
   "wkMachineMade": "Docs が作成、原本はそのまま",
+  "wkFromEInvoice": "電子請求書の XML データから作成。XML ファイルが正本です",
   "wkTextLayer": "テキスト層：{0} ページ",
   "wkTurned": "回転：{0} ページ",
   "wkLeftOut": "アクティブな内容（JavaScript）を除去",

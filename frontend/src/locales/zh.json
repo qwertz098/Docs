@@ -1830,6 +1830,7 @@
   "wkFrame": "{0} – 工作版本",
   "wkName": "工作版本（PDF）",
   "wkMachineMade": "由 Docs 生成，原件保持不变",
+  "wkFromEInvoice": "根据电子发票的 XML 数据排版，以 XML 文件为准",
   "wkTextLayer": "文字层：第 {0} 页",
   "wkTurned": "已旋转：第 {0} 页",
   "wkLeftOut": "已移除活动内容（JavaScript）",

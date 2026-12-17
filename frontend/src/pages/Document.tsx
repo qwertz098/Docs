@@ -344,6 +344,7 @@ function workingLabel(d: DocDetail): string {
   const w = d.working
   if (!w || w.state === 'pending') return t('wkPending')
   const parts = [t('wkMachineMade')]
+  if (w.from_einvoice) parts.push(t('wkFromEInvoice'))
   if (w.pages_with_text_layer.length) parts.push(t('wkTextLayer', pagesList(w.pages_with_text_layer)))
   if (w.turned.length) parts.push(t('wkTurned', pagesList(w.turned)))
   if (w.left_out.length) parts.push(t('wkLeftOut'))

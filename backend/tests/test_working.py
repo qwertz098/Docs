@@ -239,3 +239,60 @@ def test_a_password_protected_pdf_goes_out_as_the_original_unless_asked(client, 
     assert client.post(f"{API}/documents/send-mail", json={"ids": [d["id"]], "to": ["buero@example.net"], "unlocked": True}).status_code == 200
     first = next(p for p in smtp.sent[-1].walk() if p.get_filename()).get_payload(decode=True)
     assert first != data and b"/Encrypt" not in first
+
+
+def test_an_xml_einvoice_gets_a_readable_pdf_as_its_working_version(client, smtp):  # noqa: F811
+    """Owner 2026-12-17 („Ja, als Arbeitsversion“): an XRechnung kept as XML is viewed, downloaded and sent as a PDF Docs
+    lays out from the invoice's data; the XML stays the original, bit for bit."""
+    from pypdf import PdfReader
+    from test_einvoice import CII
+    d = upload(client, "xrechnung.xml", CII, "application/xml")
+    assert _get(client, d["id"])["state"] == "pending"  # not "none": it will get one
+    assert _backfill() >= 1
+    w = _get(client, d["id"])
+    assert w["state"] == "ready" and w["from_einvoice"] and w["viewable"], w
+    r = client.get(f"{API}/documents/{d['id']}/working.pdf")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    pdf = PdfReader(io.BytesIO(r.content))
+    text = pdf.pages[0].extract_text()
+    for want in ("Rechnung", "RE-2026-0815", "Muster Armaturen GmbH", "Kugelventil DN25", "119,00", "DE02 1203 0000 0000 2020 51",
+                 "Maßgeblich ist die XML-Datei", "maschinell von Docs"):
+        assert want in text, want
+    assert "machine-made" in (pdf.metadata.creator or "")
+    assert client.get(f"{API}/documents/{d['id']}/original").content == CII  # the XML stays as it is
+    assert client.post(f"{API}/documents/send-mail", json={"ids": [d["id"]], "to": ["buero@example.net"]}).status_code == 200
+    part = next(p for p in smtp.sent[-1].walk() if p.get_filename())
+    assert part.get_filename().endswith(".pdf") and "RE-2026-0815" in PdfReader(io.BytesIO(part.get_payload(decode=True))).pages[0].extract_text()
+    assert client.post(f"{API}/documents/send-mail", json={"ids": [d["id"]], "to": ["buero@example.net"], "original": True}).status_code == 200
+    assert next(p for p in smtp.sent[-1].walk() if p.get_filename()).get_payload(decode=True) == CII
+
+
+def test_an_xml_einvoice_is_laid_out_at_once_when_viewed_before_the_job(client):
+    from test_einvoice import UBL
+    d = upload(client, "ubl.xml", UBL, "application/xml")
+    r = client.get(f"{API}/documents/{d['id']}/working.pdf")
+    assert r.status_code == 200 and r.headers["x-docs-working"] == "ready" and r.content.startswith(b"%PDF-")
+    assert _get(client, d["id"])["from_einvoice"]
+
+
+def test_the_invoice_layout_pages_labels_and_credit_notes():
+    import copy
+
+    from pypdf import PdfReader
+    from test_einvoice import CII
+
+    import werkbank_einvoice as lib
+    from app import einvoice_pdf
+    r = lib.read(CII, "x.xml")
+    long = copy.deepcopy(r)
+    long["lines"] = [dict(r["lines"][0], pos=str(i), text=f"Position {i} mit einer langen Bezeichnung, die umbricht, und noch mehr Text")
+                     for i in range(1, 80)]
+    pdf = PdfReader(io.BytesIO(einvoice_pdf.render(long)))
+    assert len(pdf.pages) > 1 and "Seite 1 von" in pdf.pages[0].extract_text() and "Position 79" in pdf.pages[-1].extract_text()
+    assert "Maßgeblich ist die XML-Datei" in pdf.pages[-1].extract_text()  # every page says what it is
+    fr = copy.deepcopy(r)
+    fr["seller"]["country"] = "FR"
+    fr["type_code"] = "381"
+    text = PdfReader(io.BytesIO(einvoice_pdf.render(fr))).pages[0].extract_text()
+    assert "Avoir" in text and "Le fichier XML fait foi" in text
+    assert "Invoice" in PdfReader(io.BytesIO(einvoice_pdf.render(r, lang="en"))).pages[0].extract_text()

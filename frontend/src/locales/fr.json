@@ -1830,6 +1830,7 @@
   "wkFrame": "{0} – version de travail",
   "wkName": "Version de travail (PDF)",
   "wkMachineMade": "créée par Docs, l'original reste tel quel",
+  "wkFromEInvoice": "mis en page à partir des données XML de la facture électronique ; le fichier XML fait foi",
   "wkTextLayer": "couche de texte : p. {0}",
   "wkTurned": "pivotées : p. {0}",
   "wkLeftOut": "contenu actif (JavaScript) retiré",

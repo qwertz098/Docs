@@ -1830,6 +1830,7 @@
   "wkFrame": "{0} – working version",
   "wkName": "Working version (PDF)",
   "wkMachineMade": "made by Docs, the original stays as it is",
+  "wkFromEInvoice": "laid out from the e-invoice's XML data, the XML file is the invoice that counts",
   "wkTextLayer": "text layer: p. {0}",
   "wkTurned": "turned: p. {0}",
   "wkLeftOut": "active content (JavaScript) left out",

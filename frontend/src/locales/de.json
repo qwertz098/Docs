@@ -1830,6 +1830,7 @@
   "wkFrame": "{0} – Arbeitsversion",
   "wkName": "Arbeitsversion (PDF)",
   "wkMachineMade": "von Docs erstellt, das Original bleibt, wie es ist",
+  "wkFromEInvoice": "aus den XML-Daten der E-Rechnung gesetzt, maßgeblich ist die XML-Datei",
   "wkTextLayer": "Textschicht: S. {0}",
   "wkTurned": "gedreht: S. {0}",
   "wkLeftOut": "aktive Inhalte (JavaScript) entfernt",

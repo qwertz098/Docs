@@ -82,6 +82,8 @@ export type Working = {
   protected?: boolean
   /** Active content was looked for and left out: it may be shown in the browser's PDF viewer. */
   viewable?: boolean
+  /** A readable PDF Docs laid out from an XML e-invoice's data (the XML is the original). */
+  from_einvoice?: boolean
 }
 export type MailGroup = {
   subject: string; part: 'mail' | 'attachment'; mail?: { id: string; title: string } | null; mail_kept: boolean

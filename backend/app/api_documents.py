@@ -160,6 +160,8 @@ def document_working(id: str, request: Request, download: bool = False, session:
     if d is None or not erp.can_read(ctx, d):
         raise CommandError("Document not found.", 404, code="not_found")
     st = working.status(d)
+    if st.state == "pending" and working._xml_invoice(d) is not None:  # an XML e-invoice has no pages to show meanwhile: lay it out now
+        st = working.build(session, d)
     if st.state == "none":
         raise CommandError("This document has no working version (its file has no pages): use the original.", 404, code="no_working")
     if not download and not st.viewable:
