@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, HashRouter } from 'react-router-dom'
 import App from './App'
 import { initI18n } from './i18n'
+import './wb-themes.css'
 import './styles.css'
 
 const demo = import.meta.env.VITE_DEMO === '1'

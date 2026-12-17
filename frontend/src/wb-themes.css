@@ -1,0 +1,85 @@
+/* wb-themes: the colour schemes of the Werkbank suite as CSS custom properties (Konventionen, section 5).
+   Generated from SolveCraft ui/theme.py, the source of the values; change them there and here together.
+   Schemes: wbLight, wbDark (Werkbank), solLight, solDark (Solarized, Ethan Schoonover), scLight, scDark (SolidCraft);
+   each with a contrast look (data-look="contrast", for sunlight and weak screens). wb-themes.js sets data-theme,
+   data-look and data-mode (light | dark) on <html>; without it the Werkbank scheme follows the system. */
+:root[data-theme="scLight"] {
+  --bg: #E6EAF0; --panel: #FAFBFC; --panel2: #ECEEF2; --line: #D0D4DC; --fg: #262A32; --muted: #6E7480;
+  --accent: #2678DA; --on-accent: #FFFFFF; --accent-soft: #D6E6FA; --accent-ink: #1B5FB0; --hover: #E2EAF6;
+  --field: #FFFFFF; --bar: #343840; --on-bar: #E6EAF2; --warn: #DE961E; --ok: #276B2C; --bad: #D63636;
+  color-scheme: light;
+}
+:root[data-theme="scDark"] {
+  --bg: #2E3440; --panel: #272B34; --panel2: #2F343E; --line: #3F4552; --fg: #DEE2E8; --muted: #949BA8;
+  --accent: #3A88EE; --on-accent: #FFFFFF; --accent-soft: #2A466E; --accent-ink: #9CC7F5; --hover: #363D4A;
+  --field: #1E2229; --bar: #1C1F26; --on-bar: #E6EAF2; --warn: #ECAA46; --ok: #8FDB9A; --bad: #F06460;
+  color-scheme: dark;
+}
+:root[data-theme="solLight"] {
+  --bg: #EEE8D5; --panel: #FDF6E3; --panel2: #F2EBD7; --line: #DCD4BC; --fg: #586E75; --muted: #839496;
+  --accent: #268BD2; --on-accent: #FFFFFF; --accent-soft: #D7E5EC; --accent-ink: #1A6AA3; --hover: #E8E1CB;
+  --field: #FDF6E3; --bar: #073642; --on-bar: #EEE8D5; --warn: #B58900; --ok: #859900; --bad: #DC322F;
+  color-scheme: light;
+}
+:root[data-theme="solDark"] {
+  --bg: #002B36; --panel: #073642; --panel2: #0A3C49; --line: #1A4A55; --fg: #93A1A1; --muted: #839496;
+  --accent: #268BD2; --on-accent: #FFFFFF; --accent-soft: #0F4A63; --accent-ink: #7DBCE8; --hover: #0E4452;
+  --field: #002B36; --bar: #00212B; --on-bar: #EEE8D5; --warn: #B58900; --ok: #859900; --bad: #DC322F;
+  color-scheme: dark;
+}
+:root, :root[data-theme="wbLight"] {
+  --bg: #EEF1F5; --panel: #FFFFFF; --panel2: #F5F7FA; --line: #D5DBE3; --fg: #1B2330; --muted: #5D6878;
+  --accent: #1F6FD1; --on-accent: #FFFFFF; --accent-soft: #E4EEF9; --accent-ink: #1857A8; --hover: #E9EEF4;
+  --field: #FFFFFF; --bar: #FFFFFF; --on-bar: #1B2330; --warn: #A86400; --ok: #2E7D46; --bad: #C62F2F;
+  color-scheme: light;
+}
+:root[data-theme="wbDark"] {
+  --bg: #12161D; --panel: #1B212B; --panel2: #222935; --line: #323B49; --fg: #E3E8EF; --muted: #9AA5B5;
+  --accent: #5AA2F5; --on-accent: #0B1220; --accent-soft: #25364B; --accent-ink: #9CC7F5; --hover: #283040;
+  --field: #161B23; --bar: #1B212B; --on-bar: #E3E8EF; --warn: #E0A24A; --ok: #7FD08F; --bad: #F06460;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #12161D; --panel: #1B212B; --panel2: #222935; --line: #323B49; --fg: #E3E8EF; --muted: #9AA5B5;
+    --accent: #5AA2F5; --on-accent: #0B1220; --accent-soft: #25364B; --accent-ink: #9CC7F5; --hover: #283040;
+    --field: #161B23; --bar: #1B212B; --on-bar: #E3E8EF; --warn: #E0A24A; --ok: #7FD08F; --bad: #F06460;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="scLight"][data-look="contrast"] {
+  --bg: #AEB9C3; --panel: #ECEFF2; --panel2: #DFE5EA; --line: #85919C; --fg: #070D12; --muted: #334049;
+  --accent: #1556A8; --on-accent: #FFFFFF; --accent-soft: #C4D5EC; --accent-ink: #0E4486; --hover: #CFD8DF;
+  --field: #FFFFFF; --bar: #0A1218; --on-bar: #FFFFFF; --warn: #A83A00; --ok: #1B7337; --bad: #A3001B;
+  color-scheme: light;
+}
+:root[data-theme="scDark"][data-look="contrast"] {
+  --bg: #030507; --panel: #111920; --panel2: #1E2A33; --line: #4D5D6A; --fg: #F6F9FB; --muted: #B8C5CF;
+  --accent: #5AA8FF; --on-accent: #000000; --accent-soft: #1F3C60; --accent-ink: #A6CFFF; --hover: #2B3843;
+  --field: #0C1217; --bar: #000000; --on-bar: #F6F9FB; --warn: #FF9D60; --ok: #72E095; --bad: #FF8A90;
+  color-scheme: dark;
+}
+:root[data-theme="solLight"][data-look="contrast"] {
+  --bg: #C9C0A4; --panel: #FDF6E3; --panel2: #EDE4C8; --line: #968B6C; --fg: #002B36; --muted: #3E5158;
+  --accent: #155F94; --on-accent: #FFFFFF; --accent-soft: #CFDDE5; --accent-ink: #0F4C78; --hover: #E6DCBE;
+  --field: #FFFDF6; --bar: #002B36; --on-bar: #FDF6E3; --warn: #7D5B00; --ok: #4F5C00; --bad: #A8221F;
+  color-scheme: light;
+}
+:root[data-theme="solDark"][data-look="contrast"] {
+  --bg: #00161C; --panel: #06303B; --panel2: #0D404D; --line: #3F6B75; --fg: #EEE8D5; --muted: #B4C0C0;
+  --accent: #5AB0F0; --on-accent: #00161C; --accent-soft: #124E68; --accent-ink: #A6D6F5; --hover: #11505F;
+  --field: #00222B; --bar: #000E12; --on-bar: #FDF6E3; --warn: #E8B820; --ok: #B8D02E; --bad: #FF6B66;
+  color-scheme: dark;
+}
+:root[data-theme="wbLight"][data-look="contrast"] {
+  --bg: #B9C3CE; --panel: #F3F5F8; --panel2: #E1E7EE; --line: #7F8B99; --fg: #070D14; --muted: #2F3B4A;
+  --accent: #1455A8; --on-accent: #FFFFFF; --accent-soft: #C9DAF0; --accent-ink: #0E4486; --hover: #D3DBE4;
+  --field: #FFFFFF; --bar: #F3F5F8; --on-bar: #070D14; --warn: #7A4700; --ok: #1B7337; --bad: #A3001B;
+  color-scheme: light;
+}
+:root[data-theme="wbDark"][data-look="contrast"] {
+  --bg: #05070A; --panel: #121820; --panel2: #1C2430; --line: #52606F; --fg: #F5F8FB; --muted: #BAC5D2;
+  --accent: #6AB0FF; --on-accent: #000000; --accent-soft: #1F3C60; --accent-ink: #A6CFFF; --hover: #2A3442;
+  --field: #0B1016; --bar: #121820; --on-bar: #F5F8FB; --warn: #F2B35E; --ok: #72E095; --bad: #FF8A90;
+  color-scheme: dark;
+}
