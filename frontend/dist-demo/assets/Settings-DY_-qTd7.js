@@ -1,0 +1,1 @@
+export{t as SettingsPage}from"./Settings-D2jCfyHf.js";

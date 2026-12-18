@@ -1,1 +1,0 @@
-import{F as e,W as t,t as n,z as r}from"./jsx-runtime-DRmAPVQ2.js";var i=n();function a({topic:n}){return t()?(0,i.jsx)(r,{to:`/help/${n}`,className:`help-link`,title:e(`help`),"aria-label":e(`help`),children:`?`}):null}export{a as t};
