@@ -12,7 +12,9 @@ Made in the background (job "working versions", a time budget per minute: text r
 page on a NAS), stored as a derived file marked machine-made, made again when what it is made from changes
 (`Document.working_key` is cleared: a new version, a turn, an unlocked or rendered copy). Where it would be the same as
 the original (a PDF with text on every page, nothing turned, nothing active) no copy is stored: the original is the
-working version. A file type without pages has none; then the original is what is downloaded and sent.
+working version. A file type without pages has none; then the original is what is downloaded and sent – except an
+XML e-invoice (XRechnung, UBL, CII): its working version is a readable PDF Docs lays out from the invoice's data
+(einvoice_pdf.py, owner 2026-12-17), marked as made from the XML; the XML stays the original.
 """
 import hashlib
 import json
@@ -45,6 +47,8 @@ class WorkingOut(BaseModel):
     kept_as_is: str | None = Field(None, description="Why the original is the working version although it could get more: e-invoice | signed")
     protected: bool = Field(False, description="Made from the unlocked copy of a password-protected PDF: downloads and mails take the "
                                                "original unless the person asks for the unlocked pages")
+    from_einvoice: bool = Field(False, description="A readable PDF Docs made from the data of an XML e-invoice (the XML is the original "
+                                                   "and the invoice that counts)")
     viewable: bool = Field(False, description="Safe to show in the browser's PDF viewer: active content was looked for and left out")
     reason: str | None = Field(None, description="Why there is none (state none)")
     made_at: str | None = None
@@ -60,6 +64,20 @@ def _source(d: m.Document) -> m.StoredFile | None:
     except CommandError:
         return None
     return f if f.content_type in SOURCE_TYPES else None
+
+
+def _xml_invoice(d: m.Document) -> m.StoredFile | None:
+    """The main file when it is a pure XML e-invoice (no PDF around it): its working version is laid out from its data."""
+    from .einvoice_docs import of
+    from .filing import main_file
+    inv = of(d)
+    if not inv or inv.get("embedded"):
+        return None
+    try:
+        f = main_file(d)
+    except CommandError:
+        return None
+    return None if f.content_type == "application/pdf" else f
 
 
 def _can_read() -> bool:
@@ -79,7 +97,9 @@ def key_of(d: m.Document) -> str:
     except CommandError:
         main = ""
     src = _source(d)
-    raw = json.dumps([main, src.sha256 if src else None, sorted(rotation(d).items()), _can_read()])
+    from . import einvoice_pdf
+    xml = _xml_invoice(d) is not None if src is None else False
+    raw = json.dumps([main, src.sha256 if src else None, sorted(rotation(d).items()), _can_read(), einvoice_pdf.TEMPLATE if xml else None])
     return f"{VERSION}:{hashlib.sha256(raw.encode()).hexdigest()[:56]}"
 
 
@@ -94,7 +114,7 @@ def stored_file(d: m.Document) -> m.StoredFile | None:
 def status(d: m.Document) -> WorkingOut:
     info = _info(d)
     fresh = bool(d.working_key) and d.working_key == info.get("key") and d.working_key == key_of(d)
-    state = "pending" if fresh or _source(d) is not None else "none"  # a file without pages: none, without waiting
+    state = "pending" if fresh or _source(d) is not None or _xml_invoice(d) is not None else "none"  # a file without pages: none, without waiting
     if fresh:
         state = info.get("state") or "pending"
         if state == "ready" and stored_file(d) is None:
@@ -103,6 +123,7 @@ def status(d: m.Document) -> WorkingOut:
     return WorkingOut(state=state, pages_with_text_layer=info.get("layered") or [], turned=info.get("turned") or [],
                       left_out=info.get("stripped") or [], kept_as_is=kept,
                       protected=bool(info.get("protected")) if fresh else False,
+                      from_einvoice=bool(info.get("einvoice")) if fresh else False,
                       viewable=state == "ready" or (state == "original" and not kept),
                       reason=(info.get("reason") if fresh else "no pages") if state == "none" else None,
                       made_at=info.get("at") if fresh else None)
@@ -172,6 +193,8 @@ def build(session, d: m.Document) -> WorkingOut:
             out = sandbox.archive(storage.get(src.storage_key), src.content_type, rotation(d), langs)
         except ValueError as exc:
             info |= {"state": "none", "reason": str(exc)[:200]}
+    xml = _xml_invoice(d) if src is None else None
+    made = _from_einvoice(xml, info) if xml is not None else None
     # Meanwhile a person may have filed a new version, turned a page or changed fields: take the document again, locked,
     # and keep the result only when it was made from what is there now (the next run makes it otherwise).
     session.execute(select(m.Document.id).where(m.Document.id == d.id).with_for_update())  # the row only: no outer joins
@@ -181,8 +204,17 @@ def build(session, d: m.Document) -> WorkingOut:
     old = stored_file(d)
     if src is not None and src.id != main_file(d).id and (src.check_detail or {}).get("derived") == "unlocked":
         info["protected"] = True
-    if src is None:
-        info |= {"state": "none", "reason": "no pages"}
+    if xml is not None and made is not None:
+        stem = (d.title or xml.filename.rsplit(".", 1)[0] or "invoice").strip()[:120]
+        f = _store_file(session, d, made, f"{stem}.pdf"[:255], "application/pdf", "derived", xml.version, None)
+        f.check_detail = {**(f.check_detail or {}), "derived": HOW, "machine_made": True, "from_file": xml.id,
+                          "from_sha256": xml.sha256, "from_einvoice": True, "at": info["at"]}
+        if f not in d.files:
+            d.files.append(f)
+        info |= {"state": "ready", "file": f.id, "einvoice": True}
+    elif src is None:
+        info.setdefault("state", "none")
+        info.setdefault("reason", "no pages")
     elif why is not None:
         info |= {"state": "original", "kept_as_is": why}
     else:
@@ -208,6 +240,22 @@ def build(session, d: m.Document) -> WorkingOut:
     d.working_key = key
     session.flush()
     return status(d)
+
+
+def _from_einvoice(f: m.StoredFile, info: dict) -> bytes | None:
+    """The readable PDF of an XML e-invoice: read in the sandbox like every file from outside, laid out by Docs."""
+    from . import einvoice, einvoice_pdf, sandbox
+    try:
+        got = sandbox.einvoice(storage.get(f.storage_key), f.filename)
+    except Exception as exc:  # noqa: BLE001  the reader did not answer: no working version this time
+        info |= {"state": "none", "reason": f"e-invoice not read: {type(exc).__name__}"[:200]}
+        return None
+    if "error" in got:
+        info |= {"state": "none", "reason": str(got["error"].get("detail") or got["error"].get("code"))[:200]}
+        return None
+    r = got["result"]
+    lang = einvoice_pdf.language_of(r)
+    return einvoice_pdf.render(r, einvoice.check(r, lang)[0], lang)
 
 
 def budget() -> float:

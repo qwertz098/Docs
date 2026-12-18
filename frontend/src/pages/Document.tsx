@@ -175,28 +175,28 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   // „ganz schön viele knöppe: lieber hinter ein menü? schwebender halbtransparenter button, dass viel dokument sichtbar ist“)
   const actions = (
     <>
-          {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}><Icon d={ICON.mail} size={18} />{t('smButton')}</button>}
+          {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}><Icon name={ICON.mail} />{t('smButton')}</button>}
           <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
           {!readOnly && <>
-          {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}><Icon d={ICON.file} size={18} />{t('fileIt')}</button> : null}
+          {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}><Icon name={ICON.file} />{t('fileIt')}</button> : null}
           <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
           {/* the working version is what is downloaded; the original beside it, bit for bit (owner 2026-12-16) */}
           {main && (workingDiffers(d) ? <>
-            <a className="btn" href={workingUrl(d.id, true)} title={t('dlWorkingHint')} data-testid="download-working"><Icon d={ICON.download} size={18} />{t('download')}</a>
+            <a className="btn" href={workingUrl(d.id, true)} title={t('dlWorkingHint')} data-testid="download-working"><Icon name={ICON.download} />{t('download')}</a>
             <a className="btn ghost" href={fileUrl(main.id, true)} title={t('dlOriginalHint')}>{t('dlOriginal')}</a>
           </> : !d.working && turnedPages(d) && !isLocked(d) ? <>
-            <a className="btn" href={asShownUrl(d.id)} title={t('dlAsShownHint')} data-testid="download-as-shown"><Icon d={ICON.download} size={18} />{t('dlAsShown')}</a>
+            <a className="btn" href={asShownUrl(d.id)} title={t('dlAsShownHint')} data-testid="download-as-shown"><Icon name={ICON.download} />{t('dlAsShown')}</a>
             <a className="btn ghost" href={fileUrl(main.id, true)} title={t('dlOriginalHint')}>{t('dlOriginal')}</a>
-          </> : <a className="btn" href={fileUrl(main.id, true)}><Icon d={ICON.download} size={18} />{t('download')}</a>)}
-          {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}><Icon d={ICON.reply} size={18} />{t('rpReply')}</Link>}
-          <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}><Icon d={ICON.reread} size={18} />{t('reread')}</button>
-          {hasPages(d) && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}><Icon d={ICON.pages} size={18} />{t('pgPages')}</button>}
-          {(d.form_fields ?? 0) > 0 && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setFormOpen(true)} title={t('ffHint')} data-testid="fill-form"><Icon d={ICON.form} size={18} />{t('ffOpen')}</button>}
-          {separable && <button className="btn" disabled={busy} onClick={separate} title={t('sepAgainHint')} data-testid="separate-again"><Icon d={ICON.split} size={18} />{t('sepAgain')}</button>}
-          {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}><Icon d={ICON.shared} size={18} />{t('grpWrongRecipient')}</button>}
+          </> : <a className="btn" href={fileUrl(main.id, true)}><Icon name={ICON.download} />{t('download')}</a>)}
+          {!d.deleted_at && !readOnly && <Link className="btn" to={`/documents/${d.id}/reply`} title={t('rpReplyHint')}><Icon name={ICON.reply} />{t('rpReply')}</Link>}
+          <button className="btn" disabled={busy} onClick={() => run(async () => set(await api.reread(d.id), true), t('saved'))}><Icon name={ICON.reread} />{t('reread')}</button>
+          {hasPages(d) && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setPagesOpen(true)} title={t('pgPagesHint')}><Icon name={ICON.pages} />{t('pgPages')}</button>}
+          {(d.form_fields ?? 0) > 0 && !d.deleted_at && !readOnly && !isLocked(d) && <button className="btn" onClick={() => setFormOpen(true)} title={t('ffHint')} data-testid="fill-form"><Icon name={ICON.form} />{t('ffOpen')}</button>}
+          {separable && <button className="btn" disabled={busy} onClick={separate} title={t('sepAgainHint')} data-testid="separate-again"><Icon name={ICON.split} />{t('sepAgain')}</button>}
+          {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}><Icon name={ICON.shared} />{t('grpWrongRecipient')}</button>}
           {d.deleted_at
-            ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}><Icon d={ICON.restore} size={18} />{t('restore')}</button>
-            : <button className="btn danger" disabled={busy} onClick={toTrash}><Icon d={ICON.trash} size={18} />{t('toTrash')}</button>}
+            ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}><Icon name={ICON.restore} />{t('restore')}</button>
+            : <button className="btn danger" disabled={busy} onClick={toTrash}><Icon name={ICON.trash} />{t('toTrash')}</button>}
           </>}
     </>
   )
@@ -204,7 +204,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   // „würde ich rechts neben den titel machen, mit gedeckten farben“)
   const status = d.deleted_at ? 'trash' : d.status === 'inbox' ? 'stack' : 'folder'
   const statusName = d.deleted_at ? t('trash') : d.status === 'inbox' ? t('inbox') : t('filed')
-  const statusIcon = <span className={`doc-status ${status}`} role="img" aria-label={statusName} title={statusName} data-testid="doc-status"><Icon d={ICON[status]} size={20} /></span>
+  const statusIcon = <span className={`doc-status ${status}`} role="img" aria-label={statusName} title={statusName} data-testid="doc-status"><Icon name={ICON[status]} /></span>
   // a click on an action closes the sheet (the choice of space stays open: it is a list)
   const closeOnAction = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('button, a')) setActs(false) }
   return (
@@ -344,6 +344,7 @@ function workingLabel(d: DocDetail): string {
   const w = d.working
   if (!w || w.state === 'pending') return t('wkPending')
   const parts = [t('wkMachineMade')]
+  if (w.from_einvoice) parts.push(t('wkFromEInvoice'))
   if (w.pages_with_text_layer.length) parts.push(t('wkTextLayer', pagesList(w.pages_with_text_layer)))
   if (w.turned.length) parts.push(t('wkTurned', pagesList(w.turned)))
   if (w.left_out.length) parts.push(t('wkLeftOut'))

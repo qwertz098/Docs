@@ -95,6 +95,29 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Filing and finding
 
+- **Documents of several pages** (owner, 2026-12-17: „Seitenzahl + Blättern“; on the phone left/right stays for the
+  results, up/down for the pages): the stack shows "2 / 3" with ‹ › under the page picture, Page Up / Page Down flip,
+  the next pages are fetched ahead; the document page shows the page in sight over the pages while they scroll.
+- **Less frame** (owner: „da reichen doch ein paar pixel“, „hier auch viel leere drum herum“): the document page's
+  pages and the large view have a few pixels of margin; list tiles show the top of the page filling the picture; below
+  a window width of 1100 px the list's filters go behind "Filters" so the list keeps the width.
+  The stack and the document page sit a few pixels from the window's edges with a slim title row (owner: „ich meine
+  diese bereiche“).
+- **XRechnung as a readable PDF** (owner, 2026-12-17: choice „Ja, als Arbeitsversion“): an e-invoice kept as pure XML
+  (XRechnung, UBL, CII) gets a working version that Docs lays out itself from the invoice's data (`einvoice_pdf.py`:
+  seller, recipient, number, dates, references, lines, taxes, totals, payment, the check's hints; labels after the
+  seller's country). No XSLT and no Saxon. Every page says it was made by Docs from the XML; the XML stays the original
+  and is what *Original* downloads. View, download and send take the PDF; viewed before the background job ran, it is
+  laid out at once.
+- **Icons of the suite** (owner, 2026-12-17: choice „In wb-icons aufnehmen“): menu, actions and the document status are
+  drawn from the Konventionen building block `wb-icons` (1 px lines, new drawings for stack, inbox, tasks, mail and the
+  document actions). Settings › General › *Icons*: Automatic (Fine with Werkbank, Colour otherwise) or Fine, Accent,
+  Grey, Colour, Solid, per browser.
+- **Colour schemes of the Werkbank suite** (owner, 2026-12-17: „die themes kompatibel mit werkbank bauen“, choice „Alle
+  der Suite“): Settings › General › "Colour scheme": Automatic (Werkbank light or dark like the system, the default),
+  Werkbank, Solarized, SolidCraft, each light or dark, and "Look" Normal or Contrast, per browser. From the building
+  block `bausteine/wb-themes` of the Konventionen (values of SolveCraft `ui/theme.py`), loaded before the app so no
+  page shows the wrong scheme first; the system fonts stay (IBM Plex is OFL).
 - **Large view at window height** (owner, 2026-12-16: „detailansicht sollte (fast) volle fensterhöhe nutzen“): 100 %
   is the whole page in the window; a pure XML e-invoice shows its readable table there (owner: „warum nicht größer?“).
 - **No white space around the page** (owner, 2026-12-16: „warum soviel whitespace um das PDF?“): on the stack and the

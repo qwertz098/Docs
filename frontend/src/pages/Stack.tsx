@@ -38,9 +38,8 @@ import { dismiss, toast, toastError, undoLast } from '../lib/toast'
 import { t, tMaybe, type Key } from '../i18n'
 import { TodoQuick } from '../components/Todos'
 import { useTodoConnection } from '../lib/opentodo'
+import { Icon, ICON } from '../components/Icon'
 
-const Svg = ({ d }: { d: string }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
-const ICON_FILE = 'M5 12.5l4.5 4.5L19 7.5', ICON_LATER = 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', ICON_TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
 
 // The last ones come from an e-invoice only (its structured data: net and tax amount, the seller's VAT ID, references)
 const FACTS: [string, Key][] = [['amount', 'amount'], ['due_date', 'due'], ['doc_date', 'date'], ['doc_type', 'type'], ['correspondent', 'correspondent'], ['invoice_number', 'invoiceNo'], ['iban', 'iban'],
@@ -81,11 +80,18 @@ const loading = new Map<string, Promise<DocDetail>>()
 const pictures = new Map<string, HTMLImageElement>()
 const listeners = new Set<() => void>()
 
-/** The picture of a document's first page at width `w` (none for files without pages: the stored preview then). */
-function pictureOf(d: DocDetail, w: number): string | null {
+/** The picture of a document's page `n` (first by default) at width `w` (none for files without pages: the stored
+ *  preview then). */
+function pictureOf(d: DocDetail, w: number, n = 1): string | null {
   const main = viewFile(d)  // a web page or an Office file: the PDF the renderer made of it
   if (!main || isLocked(d)) return null  // a PDF that needs its password has no pages until a person opens it
-  return main.content_type === 'application/pdf' || main.content_type.startsWith('image/') ? pageUrl(d.id, 1, w, d.rotation?.['1'] ?? 0) : null
+  return main.content_type === 'application/pdf' || main.content_type.startsWith('image/') ? pageUrl(d.id, n, w, d.rotation?.[String(n)] ?? 0) : null
+}
+
+/** How many pages the card can flip through (a PDF's pages; a picture is one). */
+function pageCount(d: DocDetail): number {
+  const main = viewFile(d)
+  return main && !isLocked(d) && main.content_type === 'application/pdf' ? Math.max(1, main.pages ?? 1) : 1
 }
 
 function fetchDoc(id: string, w: number): Promise<DocDetail> {
@@ -264,15 +270,55 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
   </>
 }
 
-/** The first page: the small stored preview at once, the page picture at the card's size over it once it is there. */
+/** A page of the document: the small stored preview at once, the page picture at the card's size over it once it is
+ *  there. A document of several pages shows "2 / 3" with ‹ › below the picture; Page Up / Page Down flip too (owner
+ *  2026-12-17: Seitenzahl + Blättern; on the phone ← → stay for the results, the stack's swipes for its decisions). */
 function Page({ d, w, onOpen, onRatio }: { d: DocDetail; w: number; onOpen: () => void; onRatio?: (r: number) => void }) {
-  const src = pictureOf(d, w)
-  const [ready, setReady] = useState(() => !!src && !!pictures.get(src)?.complete)
+  const total = pageCount(d)
+  const [n, setN] = useState(1)
+  const src = pictureOf(d, w, n)
+  const [loaded, setLoaded] = useState<string | null>(() => src && pictures.get(src)?.complete ? src : null)
+  const ready = !!src && (loaded === src || !!pictures.get(src)?.complete)
+  const [shown, setShown] = useState<string | null>(null)  // the last picture shown: stays while the next one loads
+  const flip = (to: number) => setN(Math.min(total, Math.max(1, to)))
+  useEffect(() => {
+    if (total < 2) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'PageDown' && e.key !== 'PageUp') return
+      const el = e.target as HTMLElement | null
+      if (el?.closest('input, textarea, select, [contenteditable="true"], dialog') || document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      setN(x => Math.min(total, Math.max(1, x + (e.key === 'PageDown' ? 1 : -1))))
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [total])
+  // the next pages decoded ahead, so flipping shows them at once
+  useEffect(() => {
+    for (const k of [n + 1, n - 1]) {
+      const next = k >= 1 && k <= total ? pictureOf(d, w, k) : null
+      if (next && !pictures.has(next)) { const i = new Image(); i.decoding = 'async'; i.src = next; pictures.set(next, i) }
+    }
+  }, [d, w, n, total])
   return (
-    <button type="button" className="pages-col stack-page" onClick={onOpen} title={t('enlarge')} aria-label={`${t('enlarge')}: ${d.title}`}>
-      {!ready && <img className="thumb-under" src={thumbUrl(d.id, d.rotation?.['1'] ?? 0)} alt="" draggable={false} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />}
-      {src && <img className={ready ? 'page' : 'page loading'} src={src} alt="" draggable={false} decoding="async" onLoad={e => { setReady(true); const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) onRatio?.(i.naturalWidth / i.naturalHeight) }} />}
-    </button>
+    <div className="stack-pages">
+      <button type="button" className="pages-col stack-page" onClick={onOpen} title={t('enlarge')} aria-label={`${t('enlarge')}: ${d.title}${total > 1 ? ` · ${t('pgPosLabel', n, total)}` : ''}`}>
+        {!ready && n === 1 && !shown && <img className="thumb-under" src={thumbUrl(d.id, d.rotation?.['1'] ?? 0)} alt="" draggable={false} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />}
+        {!ready && shown && shown !== src && <img className="thumb-under" src={shown} alt="" draggable={false} />}
+        {src && <img key={src} className={ready ? 'page' : 'page loading'} src={src} alt="" draggable={false} decoding="async" onLoad={e => {
+          setLoaded(src); setShown(src)
+          const i = e.currentTarget
+          if (n === 1 && i.naturalWidth && i.naturalHeight) onRatio?.(i.naturalWidth / i.naturalHeight)
+        }} />}
+      </button>
+      {total > 1 && (
+        <div className="page-flip" role="group" aria-label={t('pgPosLabel', n, total)} data-testid="page-flip">
+          <button type="button" className="btn sm" disabled={n <= 1} onClick={() => flip(n - 1)} aria-label={t('pgPrev')} title={`${t('pgPrev')} (${t('keyPageUp')})`}>‹</button>
+          <span className="small mono" aria-live="polite" data-testid="page-pos">{t('pgPos', n, total)}</span>
+          <button type="button" className="btn sm" disabled={n >= total} onClick={() => flip(n + 1)} aria-label={t('pgNext')} title={`${t('pgNext')} (${t('keyPageDown')})`}>›</button>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -280,9 +326,9 @@ function Page({ d, w, onOpen, onRatio }: { d: DocDetail; w: number; onOpen: () =
 function Actions({ wide, decide }: { wide: boolean; decide?: (how: How) => void }) {
   return (
     <div className="stack-actions">
-      <button type="button" className="btn primary big act-file" disabled={!decide} onClick={() => decide?.('file')} title={`${t('fileWithSuggestions')} (→)`}><Svg d={ICON_FILE} /><span>{wide ? t('fileWithSuggestions') : t('fileIt')}</span></button>
-      <button type="button" className="btn big act-later" disabled={!decide} onClick={() => decide?.('later')} title={`${t('later')} (←)`}><Svg d={ICON_LATER} /><span>{t('later')}</span></button>
-      <button type="button" className="btn big act-trash" disabled={!decide} onClick={() => decide?.('trash')} title={`${t('trash')} (${t('keyDelete')})`}><Svg d={ICON_TRASH} /><span>{t('trash')}</span></button>
+      <button type="button" className="btn primary big act-file" disabled={!decide} onClick={() => decide?.('file')} title={`${t('fileWithSuggestions')} (→)`}><Icon name={ICON.check} big /><span>{wide ? t('fileWithSuggestions') : t('fileIt')}</span></button>
+      <button type="button" className="btn big act-later" disabled={!decide} onClick={() => decide?.('later')} title={`${t('later')} (←)`}><Icon name={ICON.later} big /><span>{t('later')}</span></button>
+      <button type="button" className="btn big act-trash" disabled={!decide} onClick={() => decide?.('trash')} title={`${t('trash')} (${t('keyDelete')})`}><Icon name={ICON.trash} big /><span>{t('trash')}</span></button>
     </div>
   )
 }
