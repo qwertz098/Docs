@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -62,8 +63,10 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     monkeypatch.setattr(settings, "storage_dir", tmp_path / "files")
     monkeypatch.setattr(settings, "secret_key", "test-secret")
-    for key in ("ocr_url", "llm_url", "embed_url", "erp_url", "clamav_host"):
+    for key in ("ocr_url", "llm_url", "embed_url", "clamav_host"):
         monkeypatch.setattr(settings, key, "")
+    for key in [k for k in os.environ if re.fullmatch(r"DOCS_APP_\w+_(URL|CAN_READ_TOKEN)|DOCS_ERP_\w+", k)]:
+        monkeypatch.delenv(key)  # no app link from the developer's environment
     monkeypatch.setattr(settings, "ocr", "off")
     monkeypatch.setenv("DOCS_ALLOWED_HOSTS", "testserver")  # the TestClient's host name (S12 host check)
     monkeypatch.setenv("DOCS_CONSUME_ROOT", str(tmp_path / "consume"))

@@ -282,17 +282,17 @@ def has_hint():
 
 def readable_hinted(ctx: Context, owner: str) -> set[str]:
     """Of an app's documents (ERP link), those with a hint to another document the person may read (asked of the app
-    like the list itself; at most erp.CHECK_MAX pairs, the newest first): the filter "possible duplicates" and its
+    like the list itself; at most applink.CHECK_MAX pairs, the newest first): the filter "possible duplicates" and its
     count never tell about a document the person may not see."""
-    from . import erp
+    from . import applink
     O = aliased(m.Document)
     pairs = ctx.session.execute(select(NearDuplicate.document_id, O.id, O.owner_app, O.ext_app, O.ext_kind, O.ext_id)
                                 .join(O, O.id == NearDuplicate.other_id)
                                 .where(NearDuplicate.dismissed_at.is_(None), O.deleted_at.is_(None), O.owner_app == owner)
-                                .order_by(O.created_at.desc()).limit(erp.CHECK_MAX)).all()
+                                .order_by(O.created_at.desc()).limit(applink.CHECK_MAX)).all()
     if not pairs or ctx.user_id is None:
         return set()
-    ok = erp.allowed(ctx.session, ctx.user_id, list({r[1]: r[1:] for r in pairs}.values()))
+    ok = applink.allowed(ctx.session, ctx.user_id, list({r[1]: r[1:] for r in pairs}.values()))
     return {r[0] for r in pairs if r[1] in ok}
 
 
@@ -309,9 +309,9 @@ def hints(doc: m.Document, limit: int = 5) -> list[s.DuplicateOut]:
         from .incomplete import open_pairs
         pairs = open_pairs(session, doc.id)  # an incomplete scan and its complete one: that hint, not this one
         rows = [r for r in rows if r[0].id not in pairs]
-    from . import erp
+    from . import applink
     from .commands import READER
-    ok = erp.readable_ids(READER.get(), [o for o, _, _ in rows])  # another document of an app: only when the reader may read it
+    ok = applink.readable_ids(READER.get(), [o for o, _, _ in rows])  # another document of an app: only when the reader may read it
     return [s.DuplicateOut(id=o.id, title=o.title, reason=reason, score=score, doc_date=o.doc_date, created_at=o.created_at)
             for o, reason, score in rows if o.id in ok][:limit]
 

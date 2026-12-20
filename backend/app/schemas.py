@@ -164,7 +164,7 @@ class DocumentSummary(BaseModel):
     owner_app: str = Field("docs", description="Who owns the document: docs, or another app (erp) that stored it with its service token")
     external_ref: ExternalRef | None = Field(None, description="The owning app's record this document belongs to (at most one)")
     bound_at: datetime | None = Field(None, description="When the owning app confirmed it (document.bind); unbound app documents go "
-                                                        "to the trash after DOCS_ERP_BIND_HOURS")
+                                                        "to the trash after DOCS_APP_BIND_HOURS")
     rotation: dict[str, int] = Field({}, description="Display rotation per page, clockwise ({\"1\": 180}); the original is unchanged")
 
 

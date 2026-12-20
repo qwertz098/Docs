@@ -780,7 +780,7 @@ def _granted(session, user_id: str, write: bool) -> list[str]:
         return list(cache[(user_id, write)])
     own = select(Space.id).where(Space.kind == "personal", Space.owner_id == user_id)
     # an app's space (kind `app`) is never reached through a membership or a group: no person has rights on it, the
-    # app answers per document (erp.py); a stray row (an old database, a restore) grants nothing
+    # app answers per document (applink.py); a stray row (an old database, a restore) grants nothing
     mem = (select(Membership.space_id).join(Space, Space.id == Membership.space_id)
            .where(Membership.user_id == user_id, Space.kind != "app"))
     grp = (select(GroupAccess.space_id).join(GroupMember, GroupMember.group_id == GroupAccess.group_id)

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, Up
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from . import auditlog, documents, erp, filecheck, filing, reading, storage, views
+from . import applink, auditlog, documents, filecheck, filing, reading, storage, views
 from . import models as m
 from . import schemas as s
 from .api import _ctx, capture_sources, content_disposition, query_model, read_upload, store_files
@@ -115,7 +115,7 @@ def file_content(file_id: str, request: Request, download: bool = False, session
     ctx = _ctx(session, request)
     f = session.get(m.StoredFile, file_id)
     kept = f is not None and filing.kept_copy(f)  # the unlocked copy of a locked PDF, the PDF of a web page or an Office file
-    if f is None or (f.role == "derived" and not kept) or not erp.can_read(ctx, f.document):  # an app's document: the app decides (erp.py)
+    if f is None or (f.role == "derived" and not kept) or not applink.can_read(ctx, f.document):  # an app's document: the app decides (applink.py)
         raise CommandError("File not found.", 404, code="not_found")
     media, headers = filecheck.safe_headers(f.content_type, f.filename, inline=not download)
     auditlog.audit(session, ctx.actor, "view" if not download else "download", f.document_id, {"file": f.id})
@@ -129,7 +129,7 @@ def file_content(file_id: str, request: Request, download: bool = False, session
 def document_original(id: str, request: Request, session: Session = Depends(get_session)):
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    if d is None or not erp.can_read(ctx, d):
+    if d is None or not applink.can_read(ctx, d):
         raise CommandError("Document not found.", 404, code="not_found")
     return file_content(filing.main_file(d).id, request, download=True, session=session)
 
@@ -141,7 +141,7 @@ def document_as_shown(id: str, request: Request, session: Session = Depends(get_
     from . import pages
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    if d is None or not erp.can_read(ctx, d):
+    if d is None or not applink.can_read(ctx, d):
         raise CommandError("Document not found.", 404, code="not_found")
     data, name = pages.as_shown(d)
     auditlog.audit(session, ctx.actor, "download", d.id, {"as_shown": True})
@@ -157,7 +157,7 @@ def document_working(id: str, request: Request, download: bool = False, session:
     from . import pages, working
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    if d is None or not erp.can_read(ctx, d):
+    if d is None or not applink.can_read(ctx, d):
         raise CommandError("Document not found.", 404, code="not_found")
     st = working.status(d)
     if st.state == "pending" and working._xml_invoice(d) is not None:  # an XML e-invoice has no pages to show meanwhile: lay it out now
@@ -190,7 +190,7 @@ def document_working(id: str, request: Request, download: bool = False, session:
 def thumbnail(id: str, request: Request, r: int = 0, session: Session = Depends(get_session)):
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    t = filing.thumb_file(d) if d and erp.can_read(ctx, d) else None
+    t = filing.thumb_file(d) if d and applink.can_read(ctx, d) else None
     if t is None:
         raise CommandError("No preview.", 404, code="not_found")
     return Response(storage.get(t.storage_key), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
@@ -202,7 +202,7 @@ def thumbnail(id: str, request: Request, r: int = 0, session: Session = Depends(
 def page_preview(id: str, n: int, request: Request, w: int = 1200, r: int = 0, session: Session = Depends(get_session)):
     ctx = _ctx(session, request)
     d = session.get(m.Document, id)
-    if d is None or not erp.can_read(ctx, d):
+    if d is None or not applink.can_read(ctx, d):
         raise CommandError("Document not found.", 404, code="not_found")
     f = filing.view_file(d)  # a password-protected PDF: its unlocked copy, if a person made one
     from . import pages, sandbox

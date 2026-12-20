@@ -108,8 +108,8 @@ class Document(Base):
     working_key: Mapped[str | None] = mapped_column(String(64))  # working.py: what the working version was made from; None: (re)make it
     # The ERP link (decision of 2026-12-13): a document another app owns (owner_app, set only with that app's service
     # token) carries at most one reference to the app's business record. Docs stores no rights on it: a person reads
-    # it only when the app says yes (erp.py). bound_at: the app confirmed it after its own commit (document.bind);
-    # unbound ones go to the trash after DOCS_ERP_BIND_HOURS; `unbound_trashed_at` is the moment that clean-up put it
+    # it only when the app says yes (applink.py). bound_at: the app confirmed it after its own commit (document.bind);
+    # unbound ones go to the trash after DOCS_APP_BIND_HOURS; `unbound_trashed_at` is the moment that clean-up put it
     # there (equal to deleted_at while it is still that trash): only such a document comes back with a late bind, never
     # one the app deleted itself (review 6a).
     ext_app: Mapped[str | None] = mapped_column(String(20))

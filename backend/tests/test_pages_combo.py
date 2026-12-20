@@ -30,7 +30,7 @@ def locked_scan(pages: int = 3, permissions: int = -1) -> bytes:
 
 
 def _clear_cache():
-    from app import erp as erp_mod
+    from app import applink as erp_mod
     erp_mod.clear_cache()
 
 

@@ -1,38 +1,47 @@
-"""The ERP link, Docs → ERP: may this person read this business record? (decision of 2026-12-13, design by the MiniERP
-session; ground rule: "The ERP owns its business records; Docs never stores rights on them and asks the ERP (deny if
-it does not answer).")
+"""The app link, Docs → app: may this person read this record of the app? (ERP link of 2026-12-13, design by the MiniERP
+session, generalised to every app of the suite on 2026-12-20; ground rule: "The ERP owns its business records; Docs
+never stores rights on them and asks the ERP (deny if it does not answer)." – the same for every app.)
 
 A document another app owns (owner_app ≠ "docs") lives in that app's space, on which no person has rights. When a
 person – in the app, over REST or MCP, or through an agent acting for them – reads such a document (get, list and
-search hits, file, page and preview, ZIP export, batch), Docs asks the app:
+search hits, file, page and preview, ZIP export, batch), Docs asks the owning app at its own address:
 
-    POST {DOCS_ERP_URL}/api/v1/docs/can-read
-    Authorization: Bearer <DOCS_ERP_TOKEN>
+    POST {address of the app}/api/v1/docs/can-read
+    Authorization: Bearer <Docs' can-read token for that app>
     {"user": "<login>", "refs": [{"app": "erp", "kind": "purchase_doc", "id": "<id>"}, …],
      "external_ref": {…}}                      # the single form, only when exactly one ref is asked
     → {"allow": {"purchase_doc:<id>": true, …}}  # or, for a single ref, {"allow": true}
 
+Where an app's link comes from (`link`): the environment, DOCS_APP_<NAME>_URL and DOCS_APP_<NAME>_CAN_READ_TOKEN
+(<NAME> is the app name in capitals, '-' as '_': DOCS_APP_ERP_URL), or Administration › Apps (the token stored
+encrypted with the installation key). An app named in the environment is configured there only: the page shows it and
+cannot change it, so whoever runs the server can pin where Docs asks (an administrator could otherwise point the link
+at an address that says yes to everything). The old DOCS_ERP_URL / DOCS_ERP_TOKEN are the old names of the `erp` app's
+variables (config.RENAMED: they keep working, with a warning at start).
+
 - at most MAX_REFS refs per request, timeout 3 s; no answer, an error status or anything but this shape: deny.
-- answers are cached per (user, ref) for at most 60 s (DOCS_ERP_CACHE_SECONDS). After a failure the app counts as
-  down for 5 s: the rest of that question and every question in those 5 s are denied without asking, so an ERP that is
+- answers are cached per (user, ref) for at most 60 s (DOCS_APP_CACHE_SECONDS). After a failure the app counts as
+  down for 5 s: the rest of that question and every question in those 5 s are denied without asking, so an app that is
   down or hangs does not slow every list by the timeout. One question (all batches of a list) takes at most 5 s
-  (BUDGET_S); what is not answered by then is denied.
-- without DOCS_ERP_URL or DOCS_ERP_TOKEN nobody is asked and every person is denied (fail closed), administrators
-  and the sole user of an installation without sign-in included; the app itself (its service token) reads without
-  asking.
+  (BUDGET_S); what is not answered by then is denied. All of this per app: one app being down does not deny another.
+- without an address or a can-read token for the app nobody is asked and every person is denied (fail closed),
+  administrators and the sole user of an installation without sign-in included; the app itself (its service token)
+  reads without asking.
 - a document without a reference cannot be asked about: denied.
 - a document the app deleted (in the trash) is gone for persons: denied without asking; only the app's token reads and
   restores it (owner's decision of 2026-12-14, „Passt“).
-- without sign-in (DOCS_AUTH=none) every request is the first administrator, so Docs never asks the app for a person:
+- without sign-in (DOCS_AUTH=none) every request is the first administrator, so Docs never asks an app for a person:
   an app account's rights must not go to whoever reaches the address (owner's decision of 2026-12-14). Only the app's
   token reads its documents then; Docs logs it at start and Administration › Apps shows it.
-Apps other than the ERP have no address to ask yet: their documents are read only by their own service token.
 """
 import logging
 import os
+import re
 import threading
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import select, update
@@ -41,12 +50,15 @@ from . import models as m
 from .commands import CommandError, Context
 from .config import settings
 
-log = logging.getLogger("docs.erp")
+log = logging.getLogger("docs.applink")
+CAN_READ_PATH = "/api/v1/docs/can-read"
 MAX_REFS = 200  # refs per request
 CHECK_MAX = 2000  # documents of an app checked for one list (the newest first); more: narrow the list (external_ref_kind/id, q)
 TIMEOUT_S = 3.0
 FAIL_SECONDS = 5.0
 BUDGET_S = 5.0  # all batches of one question together
+SETTING = "app_links"  # Administration › Apps: {app: {"url", "token_enc", "by", "at"}}
+_ENV_LINK = re.compile(r"DOCS_APP_([A-Z0-9_]+?)_(URL|CAN_READ_TOKEN)")
 
 _lock = threading.Lock()
 _cache: dict[tuple[str, str, str, str], tuple[bool, float]] = {}
@@ -57,25 +69,151 @@ _now = time.monotonic  # replaced in tests
 
 def ttl() -> float:
     try:
-        return max(0.0, min(60.0, float(os.environ.get("DOCS_ERP_CACHE_SECONDS", "60"))))
+        return max(0.0, min(60.0, float(os.environ.get("DOCS_APP_CACHE_SECONDS", "60"))))
     except ValueError:
         return 60.0
 
 
-def endpoint(app: str) -> tuple[str, str] | None:
+# --- where Docs asks an app ------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Link:
+    app: str
+    url: str  # the app's base address (without the can-read path)
+    token: str  # Docs' bearer token for the app's can-read endpoint ("" = none: nobody is asked)
+    source: str  # "env" | "settings"
+    by: str | None = None
+    at: str | None = None
+
+
+def env_var(app: str, part: str) -> str:
+    """The environment variable of an app's link: env_var("erp", "URL") → DOCS_APP_ERP_URL."""
+    return f"DOCS_APP_{app.upper().replace('-', '_')}_{part}"
+
+
+def _env_app(name: str) -> str:
+    return name.lower().replace("_", "-")
+
+
+def env_links() -> tuple[dict[str, Link], list[str]]:
+    """Links from the environment (DOCS_APP_<NAME>_URL / _CAN_READ_TOKEN) and the names that are ignored (a bad or
+    reserved app name such as DOCS_APP_DOCS_URL, an address that is no http(s) address)."""
+    from .apps import APP_RE, RESERVED
+    parts: dict[str, dict[str, str]] = {}
+    bad: list[str] = []
+    for key, value in os.environ.items():
+        hit = _ENV_LINK.fullmatch(key)
+        if hit is None or not value.strip():
+            continue
+        app = _env_app(hit.group(1))
+        if not APP_RE.fullmatch(app) or app in RESERVED:
+            bad.append(key)
+            continue
+        parts.setdefault(app, {})[hit.group(2)] = value.strip()
+    out: dict[str, Link] = {}
+    for app, p in sorted(parts.items()):
+        url = p.get("URL", "")
+        if url and url_problem(url):
+            bad.append(env_var(app, "URL"))
+            url = ""
+        out[app] = Link(app, url.rstrip("/"), p.get("CAN_READ_TOKEN", ""), "env")
+    return out, sorted(bad)
+
+
+def url_problem(url: str) -> str | None:
+    """Why an app's address cannot be used, or None. http(s) with a host; no user or password in it (the token goes in
+    the header), no query or fragment (Docs appends the can-read path)."""
+    try:
+        u = urlsplit(url.strip())
+        host = u.hostname
+    except ValueError:
+        return "not an address"
+    if u.scheme not in ("http", "https") or not host:
+        return "http:// or https:// with a host"
+    if u.username or u.password:
+        return "no user or password in the address"
+    if u.query or u.fragment:
+        return "no query or fragment"
+    return None
+
+
+def _stored(session=None) -> dict:
+    if session is None:
+        from . import db
+        try:
+            with db.SessionLocal() as own:
+                return _stored(own)
+        except Exception:  # noqa: BLE001  no database yet (CLI tools): the environment only
+            return {}
+    row = session.get(m.Setting, SETTING)
+    return dict(row.value) if row is not None and isinstance(row.value, dict) else {}
+
+
+def _decrypt(value: str) -> str:
+    if not value:
+        return ""
+    from .mail import decrypt
+    try:
+        return decrypt(value)
+    except Exception:  # noqa: BLE001  the installation key changed: the token has to be entered again
+        return ""
+
+
+def _stored_link(app: str, v) -> Link | None:
+    if not isinstance(v, dict):
+        return None
+    return Link(app, str(v.get("url") or "").rstrip("/"), _decrypt(str(v.get("token_enc") or "")), "settings", v.get("by"), v.get("at"))
+
+
+def links(session=None) -> dict[str, Link]:
+    """Every app's link: the environment's, and those of Administration › Apps for apps the environment does not name."""
+    out, _ = env_links()
+    for app, v in _stored(session).items():
+        ln = None if app in out else _stored_link(app, v)
+        if ln is not None:
+            out[app] = ln
+    return out
+
+
+def link(app: str, session=None) -> Link | None:
+    """One app's link (the environment's first; only this app's stored token is decrypted)."""
+    envs, _ = env_links()
+    if app in envs:
+        return envs[app]
+    return _stored_link(app, _stored(session).get(app))
+
+
+def usable(ln: Link | None) -> bool:
+    """Can Docs ask this app? Only with an address and a token (not a CHANGE_ME placeholder)."""
+    return bool(ln and ln.url and ln.token and "CHANGE_ME" not in ln.token)
+
+
+def endpoint(app: str, session=None) -> tuple[str, str] | None:
     """(can-read address, token) of an app, or None when Docs cannot ask it (then: deny)."""
-    if app != "erp":
+    ln = link(app, session)
+    if not usable(ln):
         return None
-    url, token = settings.erp_url.rstrip("/"), os.environ.get("DOCS_ERP_TOKEN", "").strip()
-    if not url or not token or "CHANGE_ME" in token:
-        return None
-    return f"{url}/api/v1/docs/can-read", token
+    assert ln is not None
+    return ln.url + CAN_READ_PATH, ln.token
 
 
-def clear_cache() -> None:
+def erp_attached(session=None) -> bool:
+    """Docs is the file service of an ERP (the app `erp` has an address): mail comes through the ERP's inbox, Docs has
+    no mailboxes of its own (Docs.md 5.6). Only the ERP: other apps leave Docs' mail alone."""
+    ln = link("erp", session)
+    return bool(ln and ln.url)
+
+
+def clear_cache(app: str | None = None) -> None:
+    """Forget cached answers and failures: all, or one app's (its link changed)."""
     with _lock:
-        _cache.clear()
-        _down.clear()
+        if app is None:
+            _cache.clear()
+            _down.clear()
+            return
+        for k in [k for k in _cache if k[1] == app]:
+            del _cache[k]
+        _down.pop(app, None)
 
 
 def _key(ref: tuple[str, str, str]) -> str:
@@ -94,8 +232,9 @@ def _parse(body, refs: list[tuple[str, str, str]]) -> dict[tuple[str, str, str],
     return {r: allow.get(_key(r)) is True for r in refs}
 
 
-def _ask(app: str, login: str, refs: list[tuple[str, str, str]], timeout: float = TIMEOUT_S) -> dict[tuple[str, str, str], bool] | None:
-    where = endpoint(app)
+def _ask(app: str, login: str, refs: list[tuple[str, str, str]], timeout: float = TIMEOUT_S,
+         session=None) -> dict[tuple[str, str, str], bool] | None:
+    where = endpoint(app, session)
     if where is None:
         return None
     url, token = where
@@ -105,23 +244,24 @@ def _ask(app: str, login: str, refs: list[tuple[str, str, str]], timeout: float 
     try:
         r = httpx.post(url, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=timeout, follow_redirects=False)
     except httpx.HTTPError as exc:
-        log.warning("ERP can-read not reachable (%s): denied", type(exc).__name__)
+        log.warning("can-read of app %s not reachable (%s): denied", app, type(exc).__name__)
         return None
     if r.status_code != 200:
-        log.warning("ERP can-read answered HTTP %s: denied", r.status_code)
+        log.warning("can-read of app %s answered HTTP %s: denied", app, r.status_code)
         return None
     try:
         out = _parse(r.json(), refs)
     except ValueError:
         out = None
     if out is None:
-        log.warning("ERP can-read answered something else than {allow: …}: denied")
+        log.warning("can-read of app %s answered something else than {allow: …}: denied", app)
     return out
 
 
-def check(login: str, refs: list[tuple[str, str, str]]) -> dict[tuple[str, str, str], bool]:
-    """May `login` read these refs (app, kind, id)? Cached answers first; the rest asked in batches. Fail closed: an app
-    that failed is not asked again for FAIL_SECONDS, and what is not answered within BUDGET_S is denied."""
+def check(login: str, refs: list[tuple[str, str, str]], session=None) -> dict[tuple[str, str, str], bool]:
+    """May `login` read these refs (app, kind, id)? Cached answers first; the rest asked in batches, each app at its own
+    address. Fail closed: an app that failed is not asked again for FAIL_SECONDS, and what is not answered within
+    BUDGET_S is denied."""
     out: dict[tuple[str, str, str], bool] = {}
     ask: dict[str, list[tuple[str, str, str]]] = {}
     t = _now()
@@ -141,10 +281,10 @@ def check(login: str, refs: list[tuple[str, str, str]]) -> dict[tuple[str, str, 
                 down = _down.get(app, 0.0) > _now()
             if down or left <= 0:
                 if not down:
-                    log.warning("ERP can-read: no answer within %.0f s for one question; the rest is denied", BUDGET_S)
+                    log.warning("can-read of app %s: no answer within %.0f s for one question; the rest is denied", app, BUDGET_S)
                 break  # denied without asking (not cached: asked again once the app is back)
             part = todo[i:i + MAX_REFS]
-            got = _ask(app, login, part, min(TIMEOUT_S, left))
+            got = _ask(app, login, part, min(TIMEOUT_S, left), session)
             if got is None:
                 with _lock:
                     _down[app] = _now() + FAIL_SECONDS
@@ -196,7 +336,7 @@ def allowed(session, user_id: str, rows) -> set[str]:
                 refs.pop(gone, None)
     if not refs:
         return set()
-    answer = check(login, list(refs.values()))
+    answer = check(login, list(refs.values()), session)
     return {doc_id for doc_id, ref in refs.items() if answer.get(ref)}
 
 
@@ -257,8 +397,8 @@ def gate(ctx: Context, q, among: list[str] | None = None):
 
 
 def trash_unbound(session) -> int:
-    """App documents the app did not confirm (document.bind) within DOCS_ERP_BIND_HOURS go to the trash: "first the
-    file into Docs, then the reference in the ERP" – a file whose ERP transaction failed is cleaned up."""
+    """App documents the app did not confirm (document.bind) within DOCS_APP_BIND_HOURS go to the trash: "first the
+    file into Docs, then the reference in the app" – a file whose transaction in the app failed is cleaned up."""
     from . import apps
     from .auditlog import audit
     limit = datetime.now(timezone.utc) - timedelta(hours=apps.bind_hours())

@@ -49,8 +49,6 @@ class Settings:
     require_token: bool = field(default_factory=lambda: _env("DOCS_REQUIRE_TOKEN") == "1")
     # Only for a test over plain HTTP: session cookie without the Secure flag
     auth_insecure_cookie: bool = field(default_factory=lambda: _env("DOCS_INSECURE_COOKIE") == "1")
-    # Address of the ERP when Docs runs as its file service; empty = standalone (own mailboxes over IMAP)
-    erp_url: str = field(default_factory=lambda: _env("DOCS_ERP_URL"))
     # Encrypts stored mailbox passwords; empty = a random key in data/secret.key on first start
     secret_key: str = field(default_factory=lambda: _env("DOCS_SECRET_KEY"))
     web_dir: Path | None = field(default_factory=lambda: Path(_env("DOCS_WEB_DIR")) if _env("DOCS_WEB_DIR") else None)
@@ -73,9 +71,15 @@ class Settings:
 
 
 # --- old names (safe updates, updates.py) ----------------------------------------------------------------------------
-# Collected from the Git history and the README up to 0.1.0 (2026-12-13): no variable was renamed so far, four were
-# retired. A rename from now on goes into RENAMED (old name → new name): the old one keeps working with a warning.
-RENAMED: dict[str, str] = {}
+# Collected from the Git history and the README up to 0.1.0 (2026-12-13): four were retired. A rename goes into RENAMED
+# (old name → new name): the old one keeps working with a warning. The ERP link became the app link of every app on
+# 2026-12-20 (applink.py): the ERP's variables are the `erp` app's now.
+RENAMED: dict[str, str] = {
+    "DOCS_ERP_URL": "DOCS_APP_ERP_URL",
+    "DOCS_ERP_TOKEN": "DOCS_APP_ERP_CAN_READ_TOKEN",
+    "DOCS_ERP_BIND_HOURS": "DOCS_APP_BIND_HOURS",
+    "DOCS_ERP_CACHE_SECONDS": "DOCS_APP_CACHE_SECONDS",
+}
 RETIRED: dict[str, str] = {
     "DOCS_REMIND_DAYS": "invoice reminders are the workflow \"Erinnern vor Fälligkeit\" since 2026-12-11: change its days in "
                         "Settings › Workflows",

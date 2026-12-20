@@ -1,7 +1,8 @@
-"""Service tokens of other apps (the ERP link, decision of 2026-12-13, design by the MiniERP session).
+"""Service tokens and links of other apps (the ERP link of 2026-12-13, design by the MiniERP session; the app link of
+every app since 2026-12-20).
 
-An app such as MiniERP stores its files in Docs ("first the file into Docs, then the reference in the ERP"). It does
-that with a service token of its own, not as a person:
+An app such as MiniERP or Vereinsheim stores its files in Docs ("first the file into Docs, then the reference in the
+app"). It does that with a service token of its own, not as a person:
 
 - Where a token comes from: an administrator creates one under Administration › Apps (shown once, only its SHA-256 is
   stored, revocable), or the environment names it: DOCS_APP_TOKENS=erp:<token>[,plan:<token>…] (each at least 20
@@ -9,9 +10,12 @@ that with a service token of its own, not as a person:
 - What it may do: only the commands in APP_COMMANDS, and only on documents of its own app (owner_app = the app name);
   everything else is refused (people-only commands with `people_only`, the rest with `app_scope`). Its documents live
   in a space of their own (kind `app`) that no person has rights on: Docs stores no rights on the app's records and
-  asks the app whether a person may read one (erp.py).
+  asks the app whether a person may read one (applink.py).
 - X-Docs-Actor: only together with a service token, and only for the audit log (`app:erp/kkrause`); it grants nothing.
   With the installation's DOCS_SERVICE_TOKEN it is cleaned and prefixed the same way (`service/kkrause`).
+
+The other direction, Docs asking the app whether a person may read one of its records, is the app's link (address and
+can-read token): from the environment or Administration › Apps (applink.py, commands app.link_set / app.link_remove).
 """
 import hashlib
 import hmac
@@ -153,7 +157,7 @@ def find_space(session, app: str) -> str | None:
 
 def app_space(session, app: str) -> str:
     """The space of an app's documents (kind `app`, made on first use). No person has rights on it: persons read
-    its documents only when the app says yes (erp.py)."""
+    its documents only when the app says yes (applink.py)."""
     from sqlalchemy.exc import IntegrityError
 
     from . import auth, db
@@ -178,8 +182,10 @@ def app_space(session, app: str) -> str:
 
 
 def bind_hours() -> float:
+    """DOCS_APP_BIND_HOURS: one grace period for every app (an app that needs longer confirms later: a late bind brings
+    the document back)."""
     try:
-        return max(0.1, float(os.environ.get("DOCS_ERP_BIND_HOURS", "24")))
+        return max(0.1, float(os.environ.get("DOCS_APP_BIND_HOURS", "24")))
     except ValueError:
         return 24.0
 
@@ -195,22 +201,44 @@ class AppTokenOut(BaseModel):
     last_used_at: datetime | None = None
 
 
+class AppLinkOut(BaseModel):
+    app: str
+    url: str | None = Field(None, description="The app's address; Docs asks {url}/api/v1/docs/can-read")
+    token: bool = Field(False, description="Docs has a can-read token for the app (never shown)")
+    asks: bool = Field(False, description="Docs asks this app for persons: address and token set and sign-in on")
+    source: str = Field(description="env (DOCS_APP_<NAME>_URL / _CAN_READ_TOKEN, changed only there) or settings (Administration › Apps)")
+    env_url: str = Field(description="The environment variable of the address, e.g. DOCS_APP_ERP_URL")
+    env_token: str = Field(description="The environment variable of the token, e.g. DOCS_APP_ERP_CAN_READ_TOKEN")
+    by: str | None = None
+    at: str | None = None
+
+
 class AppStatus(BaseModel):
     tokens: list[AppTokenOut]
     env_apps: list[str] = Field(description="Apps with a token in DOCS_APP_TOKENS (the tokens themselves are never shown)")
     env_problems: list[str] = Field([], description="Entries of DOCS_APP_TOKENS that are ignored (bad or reserved name such as docs, "
                                     "too short, CHANGE_ME)")
-    erp_url: str | None = Field(None, description="DOCS_ERP_URL: where Docs asks whether a person may read an ERP document")
-    erp_token: bool = Field(False, description="DOCS_ERP_TOKEN is set (without it no person reads ERP documents in Docs)")
-    no_sign_in: bool = Field(False, description="DOCS_AUTH=none: Docs never asks the ERP for a person, only the ERP's token reads "
+    links: list[AppLinkOut] = Field([], description="Where Docs asks each app whether a person may read one of its documents")
+    link_problems: list[str] = Field([], description="Environment variables of app links that are ignored (bad or reserved app name, "
+                                     "no http(s) address)")
+    erp_attached: bool = Field(False, description="The app erp has an address: Docs is the ERP's file service, mail comes through "
+                               "the ERP (no own mailboxes)")
+    no_sign_in: bool = Field(False, description="DOCS_AUTH=none: Docs never asks an app for a person, only the app's own token reads "
                              "its documents")
-    bind_hours: float = Field(description="DOCS_ERP_BIND_HOURS: unbound ERP documents go to the trash after this time")
+    bind_hours: float = Field(description="DOCS_APP_BIND_HOURS: unbound app documents go to the trash after this time")
     documents: dict[str, int] = Field({}, description="Documents per app (not in the trash)")
     unbound: dict[str, int] = Field({}, description="Of them not bound yet (document.bind)")
 
 
+def _app_name(raw: str) -> str:
+    app = raw.strip().lower()
+    if not APP_RE.fullmatch(app) or app in RESERVED:
+        raise CommandError("App name: lower case letters, digits and '-', 2 to 20 characters, not 'docs' or 'system'.", 400, code="bad_app")
+    return app
+
+
 class AppTokenIn(BaseModel):
-    app: str = Field("erp", description="The app's name (lower case letters, digits, '-'; e.g. erp)")
+    app: str = Field("erp", description="The app's name (lower case letters, digits, '-'; e.g. erp, vereinsheim)")
     name: str = Field(min_length=1, max_length=80, description="A label, e.g. 'MiniERP production'")
 
 
@@ -226,31 +254,38 @@ def _out(t: AppToken) -> AppTokenOut:
     return AppTokenOut(id=t.id, app=t.app, name=t.name, created_at=t.created_at, created_by=t.created_by, last_used_at=t.last_used_at)
 
 
-@command("app.status", "Administration › Apps: service tokens of other apps (the ERP), the ERP link's settings and its documents "
-         "(administrators, people only)", input=s.Empty, output=AppStatus, method="GET", path="/apps", admin=True, people_only=True)
+def _link_out(ln, closed: bool) -> AppLinkOut:
+    from . import applink
+    return AppLinkOut(app=ln.app, url=ln.url or None, token=bool(ln.token and "CHANGE_ME" not in ln.token),
+                      asks=applink.usable(ln) and not closed, source=ln.source, env_url=applink.env_var(ln.app, "URL"),
+                      env_token=applink.env_var(ln.app, "CAN_READ_TOKEN"), by=ln.by, at=ln.at)
+
+
+@command("app.status", "Administration › Apps: service tokens of other apps, where Docs asks each app who may read its documents "
+         "(app links) and the apps' documents (administrators, people only)", input=s.Empty, output=AppStatus, method="GET",
+         path="/apps", admin=True, people_only=True)
 def status(ctx: Context, p: s.Empty) -> AppStatus:
     from sqlalchemy import func
 
-    from . import erp, models as m
-    from .config import settings
+    from . import applink, models as m
     rows = ctx.session.scalars(select(AppToken).order_by(AppToken.app, AppToken.created_at))
     live = (m.Document.owner_app != "docs", m.Document.deleted_at.is_(None))
     docs = dict(ctx.session.execute(select(m.Document.owner_app, func.count()).where(*live).group_by(m.Document.owner_app)).all())
     unbound = dict(ctx.session.execute(select(m.Document.owner_app, func.count()).where(*live, m.Document.bound_at.is_(None))
                                        .group_by(m.Document.owner_app)).all())
+    closed = applink.persons_closed()
+    _, link_bad = applink.env_links()
     return AppStatus(tokens=[_out(t) for t in rows], env_apps=sorted(env_tokens()), env_problems=env_problems(),
-                     erp_url=settings.erp_url or None, erp_token=bool(os.environ.get("DOCS_ERP_TOKEN", "").strip()),
-                     no_sign_in=erp.persons_closed(), bind_hours=bind_hours(), documents={k: int(v) for k, v in docs.items()},
-                     unbound={k: int(v) for k, v in unbound.items()})
+                     links=[_link_out(ln, closed) for ln in applink.links(ctx.session).values()], link_problems=link_bad,
+                     erp_attached=applink.erp_attached(ctx.session), no_sign_in=closed, bind_hours=bind_hours(),
+                     documents={k: int(v) for k, v in docs.items()}, unbound={k: int(v) for k, v in unbound.items()})
 
 
 @command("app.token_create", "Create a service token for an app (shown once; administrators, people only)", input=AppTokenIn,
          output=AppTokenCreated, method="POST", path="/apps/tokens", kind="write", admin=True, people_only=True)
 def create_token(ctx: Context, p: AppTokenIn) -> AppTokenCreated:
     from .auditlog import audit
-    app = p.app.strip().lower()
-    if not APP_RE.fullmatch(app) or app in RESERVED:
-        raise CommandError("App name: lower case letters, digits and '-', 2 to 20 characters, not 'docs' or 'system'.", 400, code="bad_app")
+    app = _app_name(p.app)
     token = PREFIX + secrets.token_urlsafe(32)
     row = AppToken(app=app, name=p.name.strip()[:80], token_hash=_sha(token), created_by=ctx.actor[:120])
     ctx.session.add(row)
@@ -268,4 +303,92 @@ def revoke_token(ctx: Context, p: AppTokenIdIn) -> s.NoContent:
         raise CommandError("Token not found.", 404, code="not_found")
     ctx.session.execute(delete(AppToken).where(AppToken.id == row.id))
     audit(ctx.session, ctx.actor, "app_token_revoke", None, {"app": row.app, "name": row.name, "id": row.id})
+    return s.NoContent()
+
+
+# --- app links: where Docs asks an app who may read its documents (applink.py) ---------------------------------------
+
+class AppLinkIn(BaseModel):
+    app: str = Field(description="The app's name, as its documents carry it in owner_app (e.g. erp, vereinsheim)")
+    url: str = Field(min_length=1, max_length=500, description="The app's address, e.g. http://minierp:8000; Docs asks "
+                     "{url}/api/v1/docs/can-read")
+    token: str | None = Field(None, max_length=500, description="Docs' bearer token for the app's can-read endpoint (from the app; at "
+                              "least 20 characters). Empty keeps the stored one – only while the address stays the same")
+
+
+class AppLinkIdIn(BaseModel):
+    app: str
+
+
+def _env_refused(app: str) -> CommandError:
+    from . import applink
+    return CommandError(f"The link of {app} is set in the server's environment ({applink.env_var(app, 'URL')}); change it there.", 409,
+                        code="env_link")
+
+
+@command("app.link_set", "Set where Docs asks an app whether a person may read one of its documents: its address and Docs' "
+         "can-read token for it (stored encrypted, never shown again; administrators, people only)", input=AppLinkIn, output=AppLinkOut,
+         method="POST", path="/apps/links", kind="write", admin=True, people_only=True)
+def set_link(ctx: Context, p: AppLinkIn) -> AppLinkOut:
+    from . import applink
+    from .auditlog import audit
+    from .mail import encrypt
+    from .models import Setting
+    app = _app_name(p.app)
+    envs, _ = applink.env_links()
+    if app in envs:
+        raise _env_refused(app)
+    url = p.url.strip().rstrip("/")
+    why = applink.url_problem(url)
+    if why:
+        raise CommandError(f"App address: {why}.", 400, code="bad_url")
+    token = (p.token or "").strip()
+    if token and (len(token) < ENV_MIN or not token.isascii() or any(c.isspace() for c in token) or "CHANGE_ME" in token):
+        raise CommandError(f"Can-read token: at least {ENV_MIN} characters, no spaces, not CHANGE_ME.", 400, code="bad_token")
+    row = ctx.session.get(Setting, applink.SETTING)
+    stored = dict(row.value) if row is not None and isinstance(row.value, dict) else {}
+    old = stored.get(app) if isinstance(stored.get(app), dict) else None
+    if not token:
+        # the stored token goes only to the address it was given for: a new address needs it again (else an
+        # administrator could send the app's token to an address of their choice)
+        if old is None or not old.get("token_enc") or str(old.get("url") or "").rstrip("/") != url:
+            raise CommandError("Enter the can-read token the app gave for Docs (needed again when the address changes).", 400,
+                               code="token_needed")
+        token_enc = old["token_enc"]
+    else:
+        token_enc = encrypt(token)
+    when = now().isoformat()
+    stored[app] = {"url": url, "token_enc": token_enc, "by": ctx.actor[:120], "at": when}
+    if row is None:
+        ctx.session.add(Setting(key=applink.SETTING, value=stored))
+    else:
+        row.value = stored
+    audit(ctx.session, ctx.actor, "app_link_set", None, {"app": app, "url": url, "token_changed": bool(token), "new": old is None})
+    ctx.session.flush()
+    applink.clear_cache(app)
+    ln = applink.link(app, ctx.session)
+    assert ln is not None
+    return _link_out(ln, applink.persons_closed())
+
+
+@command("app.link_remove", "Remove an app's link set under Administration › Apps: Docs no longer asks the app, so no person reads its "
+         "documents in Docs (administrators, people only)", input=AppLinkIdIn, output=s.NoContent, method="POST",
+         path="/apps/links/{app}/remove", kind="write", admin=True, people_only=True)
+def remove_link(ctx: Context, p: AppLinkIdIn) -> s.NoContent:
+    from . import applink
+    from .auditlog import audit
+    from .models import Setting
+    app = p.app.strip().lower()
+    envs, _ = applink.env_links()
+    if app in envs:
+        raise _env_refused(app)
+    row = ctx.session.get(Setting, applink.SETTING)
+    stored = dict(row.value) if row is not None and isinstance(row.value, dict) else {}
+    if row is None or app not in stored:
+        raise CommandError("No link for this app.", 404, code="not_found")
+    old = stored.pop(app)
+    row.value = stored
+    audit(ctx.session, ctx.actor, "app_link_remove", None, {"app": app, "url": (old or {}).get("url") if isinstance(old, dict) else None})
+    ctx.session.flush()
+    applink.clear_cache(app)
     return s.NoContent()
