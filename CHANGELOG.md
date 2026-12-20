@@ -500,8 +500,18 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   follows groups, and a removal counts at once. With `DOCS_AUTH_PROXY=external` a group can take its members from the
   sign-in service; with `authelia` Docs writes the group names into Authelia's user file.
 
-### ERP link
+### App link (the ERP link for every app)
 
+- **Every app of the suite connects like the ERP** (owner, 2026-12-20): each app has its own link – address and
+  Docs' can-read token – from the environment (`DOCS_APP_<NAME>_URL`, `DOCS_APP_<NAME>_CAN_READ_TOKEN`) or
+  Administration › Apps (`app.link_set`, `app.link_remove`; token stored encrypted, never shown, needed again for a new
+  address; a link from the environment is shown but changed only there). Docs asks the app that owns a document, at
+  that app's link, about that app's refs only; an app that is down denies only its own documents. The ERP's
+  variables are renamed (`DOCS_ERP_URL` → `DOCS_APP_ERP_URL`, `DOCS_ERP_TOKEN` → `DOCS_APP_ERP_CAN_READ_TOKEN`,
+  `DOCS_ERP_BIND_HOURS` → `DOCS_APP_BIND_HOURS`, `DOCS_ERP_CACHE_SECONDS` → `DOCS_APP_CACHE_SECONDS`); the old names
+  keep working with a warning at start. A link for `erp` (from either place) still makes Docs the ERP's file service
+  (no own mailboxes). `app.status` lists `links` instead of `erp_url`/`erp_token`. Tags an app sets show the app's
+  name, not only "ERP".
 - **Service tokens per app** (Administration › Apps or `DOCS_APP_TOKENS=erp:<token>`): stored hashed, shown once, revocable;
   the token acts as the app (`app:erp`), runs only the app's commands and reaches only its own documents, on REST and
   `/mcp`. `X-Docs-Actor` only labels the history and only with the token (an actor text starting with "erp" no longer

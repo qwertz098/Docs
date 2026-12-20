@@ -24,7 +24,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [Sign-in](#sign-in)
 - [Security](#security) – files from outside, quarantine, [tested against PDF collections](#tested-against-pdf-collections),
   [PDF renderer](#pdf-renderer), password-protected PDFs
-- [ERP link](#erp-link) – service tokens, the can-read contract, versions, inspect
+- [App link](#app-link) – service tokens, each app's link, the can-read contract, versions, inspect
 - [OpenTodo](#opentodo) – tasks and notes from documents in your own OpenTodo, states back by webhook, [in the Compose file](#in-the-compose-file)
 - [Backup, integrity, restore](#backup-integrity-restore)
 - [Import from Paperless-ngx and Papra](#import-from-paperless-ngx-and-papra)
@@ -695,7 +695,7 @@ flowchart LR
   wanted, and keep it like a password.
 
 - **Service tokens of apps (`DOCS_APP_TOKENS`, Administration › Apps):** the ERP and other apps of the suite act as
-  themselves, never as a person, and reach only their own documents – see [ERP link](#erp-link).
+  themselves, never as a person, and reach only their own documents – see [App link](#app-link).
 
 Docs itself has no second factor; for the internet that is Authelia's (or Authentik's) job.
 
@@ -754,7 +754,7 @@ The intake port is never behind the sign-in service: the personal code in the li
   only people may enter one (`document.unlock`), and wrong ones slow down like failed sign-ins; the unlocked copy is
   checked like a new file. Administrators see quarantined files in Settings ›
   Quarantine and release or discard them; an AI agent may only propose a release. A file of the ERP they see only as
-  "File of the ERP" and may discard but never release (see [ERP link](#erp-link)).
+  "File of the ERP" and may discard but never release (see [App link](#app-link)).
 - **Mail:** the allowed-senders list checks the From address only, without SPF/DKIM – anyone who knows your Docs
   address and an allowed sender can deliver documents to you (they land on the stack, unchecked). A secret personal
   mail-in address, with markers honoured only there, helps; a catch-all mailbox over IMAP adds your provider's filters.
@@ -904,11 +904,34 @@ came (bit for bit, never re-encoded) and marks it (`fields._locked`); until it i
   they are listed as not usable and can be forgotten – the documents opened before need none, their unlocked copies
   are in the set.
 
-## ERP link
+## App link
 
-With MiniERP (or another app of the suite) Docs is the file service: **first the file into Docs, then the reference in
-the ERP**. The ERP owns its business records; Docs stores no rights on them and asks the ERP whether a person may read
-one (no answer = no). Designed by the MiniERP session and approved on 2026-12-13 ([decisions](docs/decisions.md)).
+With MiniERP, Vereinsheim or another app of the suite Docs is the file service: **first the file into Docs, then the
+reference in the app**. The app owns its records; Docs stores no rights on them and asks the app whether a person may
+read one (no answer = no). Designed for the ERP by the MiniERP session and approved on 2026-12-13, generalised to every
+app on 2026-12-20 ([decisions](docs/decisions.md)). Every app connects the same way; this section uses the ERP (app
+name `erp`) as the example. Users and groups are not shared through Docs: one sign-in service for the suite (Authentik
+over OIDC, in front of Docs as proxy sign-in) gives people the same account in every app, and each app keeps its own
+rights – Docs keeps asking.
+
+**Each app's link.** Where Docs asks an app is the app's link: its address and Docs' can-read token for it (the app
+makes that token and gives it to Docs). One link per app, from either place:
+
+- the environment: `DOCS_APP_<NAME>_URL` and `DOCS_APP_<NAME>_CAN_READ_TOKEN`, `<NAME>` the app name in capitals with
+  `-` as `_` (`DOCS_APP_ERP_URL`, `DOCS_APP_VEREINSHEIM_URL`). A link set there is shown under Administration › Apps
+  but changed only there (409 `env_link`): whoever runs the server can pin where Docs asks. A bad or reserved app name
+  (`DOCS_APP_DOCS_URL`) or an address that is no `http(s)://host` is ignored and logged at start.
+- Administration › Apps (`app_link_set`, `app_link_remove`; administrators, people only): app, address and token; the
+  token is stored encrypted with the installation key (setting `app_links`, in backup sets only encrypted) and never
+  shown again. Keeping the token needs the same address: a new address needs the token again (400 `token_needed`), so
+  an administrator cannot send an app's token elsewhere. Every change is in the history (never the token). After a
+  restore on another installation (another key) the token is unreadable: Docs asks nobody until it is entered again.
+
+The old `DOCS_ERP_URL` and `DOCS_ERP_TOKEN` are the old names of `DOCS_APP_ERP_URL` and `DOCS_APP_ERP_CAN_READ_TOKEN`
+and keep working (a warning at start), as do `DOCS_ERP_BIND_HOURS` and `DOCS_ERP_CACHE_SECONDS` for the shared
+`DOCS_APP_BIND_HOURS` and `DOCS_APP_CACHE_SECONDS`. **The ERP is special in one way:** with a link for the app `erp`
+(from either place) Docs is the ERP's file service – mail comes through the ERP, Docs has no mailboxes of its own;
+links of other apps leave Docs' mail alone.
 
 **Service token.** The ERP talks to Docs with a service token of its own, sent as `Authorization: Bearer <token>` on
 REST and `/mcp`: from `DOCS_APP_TOKENS=erp:<token>` (several comma-separated, each at least 20 characters, compared
@@ -953,15 +976,16 @@ machine code per warning (`bad_amount`, `lines_mismatch`, `sum_mismatch`, `no_nu
 `no_currency`, `no_gross`); the warning texts follow `Accept-Language` (seven languages). An amount that is no
 `xs:decimal` (`nan`, `inf`, `1e400`, `1_00`, `1,190.00`) is left out and named in `bad_amounts` (`{field, raw}`),
 the warning is `bad_amount` and the confidence 0.5. `backend/app/einvoice.py` is the adapter that keeps Docs' API
-around the library. Mail-in with `DOCS_ERP_URL`: Docs has no own mailboxes then; the ERP's inbox can check attachments with
+around the library. Mail-in with a link for the ERP: Docs has no own mailboxes then; the ERP's inbox can check attachments with
 `file_inspect` before it stores them.
 
-**Can-read: Docs asks the ERP.** When a person – in the app, over REST or MCP, or an agent for them – reads an ERP
-document (get, list and search hits, files, pages, previews, ZIP export, batch, `ask` sources):
+**Can-read: Docs asks the app.** When a person – in the app, over REST or MCP, or an agent for them – reads a document
+of an app (get, list and search hits, files, pages, previews, ZIP export, batch, `ask` sources), Docs asks the app that
+owns it, at that app's link, about that app's refs only:
 
 ```
-POST {DOCS_ERP_URL}/api/v1/docs/can-read
-Authorization: Bearer <DOCS_ERP_TOKEN>
+POST {DOCS_APP_ERP_URL}/api/v1/docs/can-read
+Authorization: Bearer <DOCS_APP_ERP_CAN_READ_TOKEN>
 {"user": "anna", "refs": [{"app": "erp", "kind": "purchase_doc", "id": "<id>"}, …],
  "external_ref": {"app": "erp", "kind": "purchase_doc", "id": "<id>"}}     ← only when exactly one ref is asked
 
@@ -974,9 +998,10 @@ with `external_ref_kind`/`external_ref_id` or `q`). A search (`q`) ranks up to 2
 page by page (500 each) until 500 are allowed, so a person with few allowed documents still finds them. Timeout 3 s;
 no answer, another status or another shape: deny. After a failure the ERP is not asked for 5 s (the rest of that
 question is denied without asking), and one question takes at most 5 s altogether (what is not answered by then is
-denied). Answers are kept per (user, ref) for at most 60 s (`DOCS_ERP_CACHE_SECONDS`). Without
-`DOCS_ERP_URL` or `DOCS_ERP_TOKEN` nobody is asked and no person reads ERP documents – administrators and the sole
-user of an installation without sign-in included (fail closed; Docs logs it at start, Administration › Apps shows it).
+denied). Answers are kept per (user, ref) for at most 60 s (`DOCS_APP_CACHE_SECONDS`). All of this per app: an app that
+is down denies only its own documents. Without an app's address or token nobody is asked and no person reads that
+app's documents – administrators and the sole user of an installation without sign-in included (fail closed; Docs logs
+it at start, Administration › Apps shows it).
 **Without sign-in** (`DOCS_AUTH=none`) every request is the first administrator, so Docs never asks the ERP for a
 person – the rights of an ERP account must not go to whoever reaches the address: ERP documents are closed for
 persons, only the ERP's token reads them (one line in the start log, Administration › Apps shows it; owner's decision of
@@ -1004,7 +1029,7 @@ ERP document only as `ERP document <id> (<reference kind>)`, never by its title;
 address and the note that Docs never asks it, not "asks the ERP at …".
 
 **Binding and clean-up.** After its own commit the ERP calls `document_bind`. Documents not bound within
-`DOCS_ERP_BIND_HOURS` (24) go to the trash (background job every minute; the trash empties after 30 days as usual).
+`DOCS_APP_BIND_HOURS` (24, one grace period for every app) go to the trash (background job every minute; the trash empties after 30 days as usual).
 The clean-up trashes only what is still unbound at that moment, so a bind at the same time wins; a late bind brings
 back only what the clean-up trashed, never a document the ERP deleted itself. One space per app and one number per
 version are held by unique indexes (made at start, after mending what an older version let in); the same file sent
@@ -1572,11 +1597,11 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_ALLOW_INTERNAL_HOSTS` | – | home-network hosts or networks that mailboxes, sources, webhooks and imports may reach; for OpenTodo private networks are allowed anyway, this lets it reach this computer with sign-in on ([OpenTodo](#opentodo)) |
 | `DOCS_M365_CLIENT_ID` / `DOCS_M365_TENANT` / `DOCS_M365_CLOUD` | – / `common` / `global` | presets for Microsoft 365 sources and Outlook mailboxes (your app registration) |
 | `DOCS_M365_DOWNLOAD_HOSTS` | – | more download host suffixes, only if Microsoft sends files from another host |
-| `DOCS_ERP_URL` | – | Docs as the ERP's file service: mail comes through the ERP, no own mailboxes; Docs asks it who may read ERP documents ([ERP link](#erp-link)); never with `DOCS_AUTH=none` (then only the ERP's token reads them) |
-| `DOCS_ERP_TOKEN` | – | Docs' bearer token for the ERP's can-read endpoint (secret); without it no person reads ERP documents in Docs |
+| `DOCS_APP_ERP_URL` | – | Docs as the ERP's file service: mail comes through the ERP, no own mailboxes; Docs asks it who may read ERP documents ([App link](#app-link)); never with `DOCS_AUTH=none` (then only the ERP's token reads them). Old name `DOCS_ERP_URL` |
+| `DOCS_APP_ERP_CAN_READ_TOKEN` | – | Docs' bearer token for the ERP's can-read endpoint (secret); without it no person reads ERP documents in Docs. Old name `DOCS_ERP_TOKEN`. Every other app the same with its name: `DOCS_APP_<NAME>_URL`, `DOCS_APP_<NAME>_CAN_READ_TOKEN`; or Administration › Apps |
 | `DOCS_APP_TOKENS` | – | service tokens of apps, `erp:<token>` comma-separated (each ≥ 20 characters, not the names `docs` or `system`; secret); or Administration › Apps |
-| `DOCS_ERP_BIND_HOURS` | `24` | ERP documents not confirmed by `document_bind` go to the trash after this |
-| `DOCS_ERP_CACHE_SECONDS` | `60` | how long an answer of the ERP's can-read is kept (at most 60) |
+| `DOCS_APP_BIND_HOURS` | `24` | documents of an app not confirmed by `document_bind` go to the trash after this (every app). Old name `DOCS_ERP_BIND_HOURS` |
+| `DOCS_APP_CACHE_SECONDS` | `60` | how long an app's answer to can-read is kept (at most 60). Old name `DOCS_ERP_CACHE_SECONDS` |
 
 **Reminders and outgoing mail**
 
@@ -1695,8 +1720,8 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `auth.py` | people, spaces, memberships, groups, sessions, tokens, the rights checks |
 | `authelia.py` | Authelia's user file written from Docs, its messages read |
 | `tokens.py` | signed tokens in links (calendar, reminder buttons, confirmations) |
-| `apps.py` | service tokens of other apps (the ERP): Administration › Apps, `DOCS_APP_TOKENS`, the commands a token may run, the app's space |
-| `erp.py` | the ERP link: asking the ERP whether a person may read a record (can-read, cache, fail closed), the clean-up of unbound documents |
+| `apps.py` | service tokens and links of other apps: Administration › Apps, `DOCS_APP_TOKENS`, the commands a token may run, the app's space, setting and removing an app's link |
+| `applink.py` | the app link: each app's address and can-read token (environment or Administration › Apps), asking the owning app whether a person may read a record (can-read, cache, fail closed), the clean-up of unbound documents |
 | `opentodo.py`, `todos.py` | OpenTodo: its HTTP API as Docs uses it (address rules, signature); the connection per person, tasks and notes on documents, search, refresh, the webhook receiver, the workflow action |
 | `inspection.py`, `einvoice.py` | `file.inspect` (check and read without storing); the e-invoice adapter (UBL, CII, ZUGFeRD/Factur-X) |
 | `devices.py` | connected desktop apps and their device tokens |
@@ -1979,7 +2004,7 @@ Docs runs on its own; no other part is needed. It is also the document store of 
 Krause for small engineering businesses: ERP, Plan, Risk, Manual, Time, Parts, the Assistant and the Hub (sign-in and
 the address book of the apps).
 
-With the ERP (`DOCS_ERP_URL`), invoices, delivery notes and the documents of articles and projects are filed in Docs;
+With the ERP (`DOCS_APP_ERP_URL`), invoices, delivery notes and the documents of articles and projects are filed in Docs;
 the ERP keeps a reference and a preview, Docs holds the file (versions, security check, text, retention). The apps talk
 to each other directly; the Hub is optional. The chat Krischan (`DOCS_ASSISTANT_URL`) reaches Docs only through MCP
 with the person's token. 2K Werkbank's other parts are distributed as ready programs and are not open source.
