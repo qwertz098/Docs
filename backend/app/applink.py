@@ -199,7 +199,11 @@ def endpoint(app: str, session=None) -> tuple[str, str] | None:
 
 def erp_attached(session=None) -> bool:
     """Docs is the file service of an ERP (the app `erp` has an address): mail comes through the ERP's inbox, Docs has
-    no mailboxes of its own (Docs.md 5.6). Only the ERP: other apps leave Docs' mail alone."""
+    no mailboxes of its own (Docs.md 5.6). Only the ERP: other apps leave Docs' mail alone. An address in the
+    environment counts even when it is unusable (logged at start): as before, a mistyped DOCS_ERP_URL never switches
+    Docs' own mailboxes on."""
+    if os.environ.get(env_var("erp", "URL"), "").strip():
+        return True
     ln = link("erp", session)
     return bool(ln and ln.url)
 

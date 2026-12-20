@@ -214,3 +214,12 @@ def test_an_erp_link_of_the_page_makes_docs_the_erps_file_service(client, people
     assert client.get(f"{API}/apps").json()["erp_attached"] is True
     r = client.post(f"{API}/mailboxes", json={"name": "x", "host": "h", "folder": "Belege"})
     assert r.status_code == 409
+
+
+def test_a_mistyped_erp_address_still_keeps_docs_mailboxes_off(client, monkeypatch):
+    """As with DOCS_ERP_URL before: an address that is set but unusable asks nobody, yet Docs stays the ERP's file
+    service (no own mailboxes) – it is logged at start instead of silently fetching mail."""
+    from app import applink
+    monkeypatch.setenv("DOCS_APP_ERP_URL", "erp:8000")
+    assert applink.endpoint("erp") is None and applink.erp_attached() is True
+    assert client.post(f"{API}/mailboxes", json={"name": "x", "host": "h", "folder": "Belege"}).status_code == 409
