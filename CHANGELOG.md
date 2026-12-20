@@ -500,18 +500,17 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   follows groups, and a removal counts at once. With `DOCS_AUTH_PROXY=external` a group can take its members from the
   sign-in service; with `authelia` Docs writes the group names into Authelia's user file.
 
-### App link (the ERP link for every app)
+### App link
 
-- **Every app of the suite connects like the ERP** (owner, 2026-12-20): each app has its own link – address and
-  Docs' can-read token – from the environment (`DOCS_APP_<NAME>_URL`, `DOCS_APP_<NAME>_CAN_READ_TOKEN`) or
-  Administration › Apps (`app.link_set`, `app.link_remove`; token stored encrypted, never shown, needed again for a new
-  address; a link from the environment is shown but changed only there). Docs asks the app that owns a document, at
-  that app's link, about that app's refs only; an app that is down denies only its own documents. The ERP's
-  variables are renamed (`DOCS_ERP_URL` → `DOCS_APP_ERP_URL`, `DOCS_ERP_TOKEN` → `DOCS_APP_ERP_CAN_READ_TOKEN`,
-  `DOCS_ERP_BIND_HOURS` → `DOCS_APP_BIND_HOURS`, `DOCS_ERP_CACHE_SECONDS` → `DOCS_APP_CACHE_SECONDS`); the old names
-  keep working with a warning at start. A link for `erp` (from either place) still makes Docs the ERP's file service
-  (no own mailboxes). `app.status` lists `links` instead of `erp_url`/`erp_token`. Tags an app sets show the app's
-  name, not only "ERP".
+- **Every app of the suite connects the same way** (owner, 2026-12-20): MiniERP (app `erp`), Vereinsheim, a landlord
+  app … Each app has its own link – address and Docs' can-read token. **The app registers its own link** with its
+  service token (`app.link_set`, own app only); administrators set links under Administration › Apps only with
+  `DOCS_APP_LINKS_ADMIN=1`, and the other administrators are told of every new link and service token. The server can
+  pin a link in the environment (`DOCS_APP_<NAME>_URL`, `DOCS_APP_<NAME>_CAN_READ_TOKEN`). Tokens are stored
+  encrypted, never shown, needed again for a new address. **Test** asks an app about a made-up record. Docs asks the
+  app that owns a document, at that app's link, about that app's refs only; an app that is down denies only its own
+  documents; a changed link asks anew at once. A link for `erp` makes Docs the ERP's file service (no own mailboxes;
+  the page asks first and names the mailboxes). Tags an app sets show the app's name.
 - **Service tokens per app** (Administration › Apps or `DOCS_APP_TOKENS=erp:<token>`): stored hashed, shown once, revocable;
   the token acts as the app (`app:erp`), runs only the app's commands and reaches only its own documents, on REST and
   `/mcp`. `X-Docs-Actor` only labels the history and only with the token (an actor text starting with "erp" no longer
@@ -523,11 +522,10 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   the same checks as an upload; text, suggestions and preview follow it; 409 `duplicate` with the document id.
 - **Check result** in every upload answer (`check: {status, reasons, quarantine_id}`); 422 `rejected` with reasons,
   202 `quarantined` with the quarantine id. The app releases or discards its own quarantined files with a reason.
-- **Docs asks the ERP** (`POST {DOCS_ERP_URL}/api/v1/docs/can-read`, `DOCS_ERP_TOKEN`, batch form, 3 s, ≤ 60 s cache)
-  before a person or agent reads an ERP document – get, lists, search, files, pages, previews, ZIP, batch, `ask`. No
-  answer means no; without `DOCS_ERP_URL`/`DOCS_ERP_TOKEN` nobody reads them. For people they are read only (409
-  `app_owned`).
-- **`document.bind`** after the ERP's commit; unbound ERP documents go to the trash after `DOCS_ERP_BIND_HOURS` (24).
+- **Docs asks the app** (`POST {address}/api/v1/docs/can-read` with the app's can-read token, batch form, 3 s, ≤ 60 s
+  cache) before a person or agent reads its document – get, lists, search, files, pages, previews, ZIP, batch, `ask`.
+  No answer means no; without the app's link nobody reads them. For people they are read only (409 `app_owned`).
+- **`document.bind`** after the app's commit; unbound app documents go to the trash after `DOCS_APP_BIND_HOURS` (24).
 - **`file.inspect`**: check, text, read and e-invoice (UBL, CII, ZUGFeRD/Factur-X in a PDF) without storing anything,
   in the sandbox, fail closed; output like MiniERP's reader, warnings in seven languages with codes. E-invoices are
   read with the suite's shared library **werkbank-einvoice** (Apache-2.0, with MiniERP; owner, 2026-12-13: „Eine

@@ -915,23 +915,37 @@ over OIDC, in front of Docs as proxy sign-in) gives people the same account in e
 rights – Docs keeps asking.
 
 **Each app's link.** Where Docs asks an app is the app's link: its address and Docs' can-read token for it (the app
-makes that token and gives it to Docs). One link per app, from either place:
+makes that token and gives it to Docs). One link per app, from one of three places:
 
-- the environment: `DOCS_APP_<NAME>_URL` and `DOCS_APP_<NAME>_CAN_READ_TOKEN`, `<NAME>` the app name in capitals with
-  `-` as `_` (`DOCS_APP_ERP_URL`, `DOCS_APP_VEREINSHEIM_URL`). A link set there is shown under Administration › Apps
-  but changed only there (409 `env_link`): whoever runs the server can pin where Docs asks. A bad or reserved app name
-  (`DOCS_APP_DOCS_URL`) or an address that is no `http(s)://host` is ignored and logged at start.
-- Administration › Apps (`app_link_set`, `app_link_remove`; administrators, people only): app, address and token; the
-  token is stored encrypted with the installation key (setting `app_links`, in backup sets only encrypted) and never
-  shown again. Keeping the token needs the same address: a new address needs the token again (400 `token_needed`), so
-  an administrator cannot send an app's token elsewhere. Every change is in the history (never the token). After a
-  restore on another installation (another key) the token is unreadable: Docs asks nobody until it is entered again.
+- **the app itself** (owner's decision of 2026-12-20, „App meldet sich selbst an“): with its service token it sends
+  `POST /api/v1/apps/links` (`app_link_set`) `{"url": "http://minierp:8000", "token": "<can-read token>"}` – only its
+  own app (403 `app_scope` for another). The administrators are told (their reminder channels), as they are of every
+  new service token (`app_token_create`).
+- **the environment**: `DOCS_APP_<NAME>_URL` and `DOCS_APP_<NAME>_CAN_READ_TOKEN`, `<NAME>` the app name in capitals
+  with `-` as `_` (`DOCS_APP_ERP_URL`, `DOCS_APP_VEREINSHEIM_URL`). An app whose `_URL` variable is set is configured
+  there only (409 `env_link` for the app and the page): whoever runs the server pins where Docs asks. Ignored and
+  logged at start (and listed under Administration › Apps): a bad or reserved app name (`DOCS_APP_DOCS_URL`), a token
+  variable without its URL variable, a token that is not at least 20 printable characters without spaces. An address
+  that cannot be used (`http(s)://host[:port]`, printable ASCII, no user, password, query or fragment, also no empty
+  `?` or `#`) pins the app with no address: nobody is asked.
+- **Administration › Apps**, only with `DOCS_APP_LINKS_ADMIN=1` (off by default: otherwise a Docs administrator could
+  point an app's link at a server of their own that says yes and read that app's documents; 403 `links_by_app`).
 
-The old `DOCS_ERP_URL` and `DOCS_ERP_TOKEN` are the old names of `DOCS_APP_ERP_URL` and `DOCS_APP_ERP_CAN_READ_TOKEN`
-and keep working (a warning at start), as do `DOCS_ERP_BIND_HOURS` and `DOCS_ERP_CACHE_SECONDS` for the shared
-`DOCS_APP_BIND_HOURS` and `DOCS_APP_CACHE_SECONDS`. **The ERP is special in one way:** with a link for the app `erp`
-(from either place) Docs is the ERP's file service – mail comes through the ERP, Docs has no mailboxes of its own;
-links of other apps leave Docs' mail alone.
+A link set by the app or on the page is one setting per app (`app_link:<app>`, so two apps saved at once never
+overwrite each other); the token is stored encrypted with the installation key (in backup sets only encrypted) and
+never shown again. Keeping the stored token needs the same address: a new address needs the token again (400
+`token_needed`), so a stored token never goes elsewhere. Every change is in the history (never the token). Answers
+are cached per link (a fingerprint of address and token is in the key), so a changed address or token asks anew at
+once, in every process. Administrators may always remove a stored link (`app_link_remove`), also one the environment
+overrides (shown as not used). **Test** (`app_link_test`) asks the app about a made-up record for the administrator
+and says `ok`, `unauthorized` (401/403), `status`, `shape` (not `{allow: …}`) or `unreachable`. A card warns when an
+address is plain `http://` to a host outside the own network. Docs calls apps without the proxy of its environment
+(the bearer token and logins go straight to the app). After a restore on another installation (another key) a stored
+token is unreadable: Docs asks nobody until it is set again.
+
+**The ERP is special in one way:** with a link for the app `erp` (from any place) Docs is the ERP's file service – mail
+comes through the ERP, Docs fetches no mailboxes of its own; the page asks first and names the number of mailboxes,
+and asks again before removing the link (the mailboxes are fetched again). Links of other apps leave Docs' mail alone.
 
 **Service token.** The ERP talks to Docs with a service token of its own, sent as `Authorization: Bearer <token>` on
 REST and `/mcp`: from `DOCS_APP_TOKENS=erp:<token>` (several comma-separated, each at least 20 characters, compared
@@ -941,7 +955,7 @@ belongs to the token, never to a header. It acts as the app (`app:erp` in the hi
 
 - it runs only `document_upload`, `document_add_version`, `document_get`, `document_list`, `document_bind`,
   `document_delete`, `document_restore`, `document_update`, `document_tag`, `document_page_image`, `document_reread`,
-  `quarantine_list`, `quarantine_release`, `quarantine_discard` and `file_inspect` – every other command answers 403
+  `quarantine_list`, `quarantine_release`, `quarantine_discard`, `file_inspect` and `app_link_set` (its own link) – every other command answers 403
   (`people_only` for people-only ones, else `app_scope`), as do the routes that are not commands except the file
   routes (`/files/{id}`, original, thumbnail, page) and the uploads (`/documents/upload`, `/documents/{id}/versions`);
 - it reaches only documents with its own `owner_app`, which live in a space of their own (kind `app`, one per app)
@@ -1597,11 +1611,12 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_ALLOW_INTERNAL_HOSTS` | – | home-network hosts or networks that mailboxes, sources, webhooks and imports may reach; for OpenTodo private networks are allowed anyway, this lets it reach this computer with sign-in on ([OpenTodo](#opentodo)) |
 | `DOCS_M365_CLIENT_ID` / `DOCS_M365_TENANT` / `DOCS_M365_CLOUD` | – / `common` / `global` | presets for Microsoft 365 sources and Outlook mailboxes (your app registration) |
 | `DOCS_M365_DOWNLOAD_HOSTS` | – | more download host suffixes, only if Microsoft sends files from another host |
-| `DOCS_APP_ERP_URL` | – | Docs as the ERP's file service: mail comes through the ERP, no own mailboxes; Docs asks it who may read ERP documents ([App link](#app-link)); never with `DOCS_AUTH=none` (then only the ERP's token reads them). Old name `DOCS_ERP_URL` |
-| `DOCS_APP_ERP_CAN_READ_TOKEN` | – | Docs' bearer token for the ERP's can-read endpoint (secret); without it no person reads ERP documents in Docs. Old name `DOCS_ERP_TOKEN`. Every other app the same with its name: `DOCS_APP_<NAME>_URL`, `DOCS_APP_<NAME>_CAN_READ_TOKEN`; or Administration › Apps |
+| `DOCS_APP_ERP_URL` | – | Docs as the ERP's file service: mail comes through the ERP, no own mailboxes; Docs asks it who may read ERP documents ([App link](#app-link)); never with `DOCS_AUTH=none` (then only the ERP's token reads them) |
+| `DOCS_APP_ERP_CAN_READ_TOKEN` | – | Docs' bearer token for the ERP's can-read endpoint (secret); without it no person reads ERP documents in Docs. Every other app the same with its name: `DOCS_APP_<NAME>_URL`, `DOCS_APP_<NAME>_CAN_READ_TOKEN`; or the app registers its link itself |
+| `DOCS_APP_LINKS_ADMIN` | – | `1`: administrators may set apps' links under Administration › Apps (otherwise each app registers its own) |
 | `DOCS_APP_TOKENS` | – | service tokens of apps, `erp:<token>` comma-separated (each ≥ 20 characters, not the names `docs` or `system`; secret); or Administration › Apps |
-| `DOCS_APP_BIND_HOURS` | `24` | documents of an app not confirmed by `document_bind` go to the trash after this (every app). Old name `DOCS_ERP_BIND_HOURS` |
-| `DOCS_APP_CACHE_SECONDS` | `60` | how long an app's answer to can-read is kept (at most 60). Old name `DOCS_ERP_CACHE_SECONDS` |
+| `DOCS_APP_BIND_HOURS` | `24` | documents of an app not confirmed by `document_bind` go to the trash after this (every app) |
+| `DOCS_APP_CACHE_SECONDS` | `60` | how long an app's answer to can-read is kept (at most 60) |
 
 **Reminders and outgoing mail**
 
@@ -1868,7 +1883,8 @@ empty `asn_v1`, since dropping a column's UNIQUE would mean copying the whole ta
 a document's body is cut to fit the tsvector limit of 1 MB of distinct words, a document PostgreSQL still refuses
 gets its title's entry and a warning, and a failing backfill never stops the start) and SQLite's FTS key table, step 6
 adds the indexes of the load test (see [Performance](#performance)) – after step 4, so none of them follows the old
-`asn` column.
+`asn` column. Step 7 adds the OpenTodo links; step 8 (2026-12-20) widens who set a tag (`document_tag.source`) to 20
+characters on PostgreSQL, so a tag set by any app records the app's name ([App link](#app-link)).
 
 **Languages:** one JSON file per language in `frontend/src/locales/`, help as Markdown in
 `frontend/src/help/<language>/` – a new language is a new file (Help › Languages).
