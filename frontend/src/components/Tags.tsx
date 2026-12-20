@@ -9,13 +9,16 @@ import { groupTags, removeTag, tagLabel } from '../lib/docs'
 import { tagPath } from '../lib/tagtree'
 import { t, tMaybe } from '../i18n'
 
-const SOURCE_MARK: Record<string, string> = { rule: '⚙', rules: '⚙', llm: '✦', ai: '✦', erp: 'ERP', mail: '✉', user: '' }
+const SOURCE_MARK: Record<string, string> = { rule: '⚙', rules: '⚙', llm: '✦', ai: '✦', mail: '✉', user: '' }
 
+/** Who set a tag: a rule, the AI, mail – or another app (its name, e.g. erp, vereinsheim: the source of an app's token). */
 export function SourceMark({ source }: { source?: string | null }) {
-  const mark = SOURCE_MARK[source ?? 'user'] ?? ''
+  const src = source ?? 'user'
+  const app = !(src in SOURCE_MARK)
+  const mark = app ? src.slice(0, 3).toUpperCase() : SOURCE_MARK[src]
   if (!mark) return null
-  const label = tMaybe(`src_${source}`) ?? ''
-  return <span className={`src src-${source}`} title={label} aria-label={label}>{mark}</span>
+  const label = app ? t('src_app', src) : tMaybe(`src_${src}`) ?? ''
+  return <span className={app ? 'src src-app' : `src src-${src}`} title={label} aria-label={label}>{mark}</span>
 }
 
 export function TagChip({ tag, onRemove }: { tag: Tag & { source?: string | null }; onRemove?: () => void }) {

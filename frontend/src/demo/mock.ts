@@ -59,6 +59,7 @@ const network: { allow_internal: string[]; from_env: string[] } = { allow_intern
 let calendarCode = 'demo'
 // Service tokens of other apps (Administration › Apps)
 const appTokens: Doc[] = [{ id: 'app-1', app: 'erp', name: 'MiniERP', created_at: '2026-12-13T09:00:00Z', created_by: 'kristian', last_used_at: '2026-12-13T10:15:00Z' }]
+const appLinks: { app: string; url: string; token: boolean; asks: boolean; source: 'env' | 'settings'; env_url: string; env_token: string; by: string | null; at: string | null }[] = [{ app: 'erp', url: 'http://erp:8000', token: true, asks: true, source: 'env', env_url: 'DOCS_APP_ERP_URL', env_token: 'DOCS_APP_ERP_CAN_READ_TOKEN', by: null, at: null }]
 // Connected desktop apps (Settings › Desktop app)
 const devices: Doc[] = [{ id: 'dev-1', name: 'Büro-PC', connected: true, code: null, created_at: '2026-12-02T09:12:00Z', last_used_at: '2026-12-11T08:40:00Z', expires_at: '2027-12-11T08:40:00Z', login: 'kristian', person: 'Kristian' }]
 // other people's desktop apps (administrators see them, fourth review)
@@ -762,7 +763,13 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (method === 'POST') return json(todoLink(m[1], b.kind ?? 'task', `t-${uid().slice(0, 8)}`, b.title ?? '', b.kind === 'note' ? null : b.due ?? null))
     return json({ connected: todoConn.connected, encrypted: false, stale: false, items: todoConn.connected ? todoLinks.filter(x => x.document_id === m![1]) : [] })
   }
-  if (path === '/apps' && method === 'GET') return json({ tokens: appTokens, env_apps: [], env_problems: [], erp_url: 'http://erp:8000', erp_token: true, bind_hours: 24, documents: { erp: 128 }, unbound: { erp: 1 } })
+  if (path === '/apps' && method === 'GET') return json({ tokens: appTokens, env_apps: [], env_problems: [], links: appLinks, link_problems: [], erp_attached: appLinks.some(l => l.app === 'erp'), bind_hours: 24, documents: { erp: 128, vereinsheim: 12 }, unbound: { erp: 1 } })
+  if (path === '/apps/links' && method === 'POST') {
+    const ln = { app: String(b.app ?? ''), url: String(b.url ?? '').replace(/\/+$/, ''), token: true, asks: true, source: 'settings' as const, env_url: '', env_token: '', by: 'kristian', at: new Date().toISOString() }
+    const i = appLinks.findIndex(x => x.app === ln.app); if (i >= 0) appLinks.splice(i, 1, ln); else appLinks.push(ln)
+    return json(ln)
+  }
+  if ((m = path.match(/^\/apps\/links\/([^/]+)\/remove$/))) { const i = appLinks.findIndex(x => x.app === decodeURIComponent(m![1]) && x.source === 'settings'); if (i >= 0) appLinks.splice(i, 1); return json({ ok: true }) }
   if (path === '/apps/tokens' && method === 'POST') { const tk = { id: `app-${appTokens.length + 1}`, app: String(b.app ?? 'erp'), name: String(b.name ?? ''), created_at: new Date().toISOString(), created_by: 'kristian', last_used_at: null }; appTokens.push(tk); return json({ ...tk, token: 'app_demo-token-not-for-use-0000000000000000000' }) }
   if ((m = path.match(/^\/apps\/tokens\/([^/]+)\/revoke$/))) { const i = appTokens.findIndex(x => x.id === m![1]); if (i >= 0) appTokens.splice(i, 1); return json({ ok: true }) }
   if (path === '/devices' && method === 'GET') return json({ items: devices })
