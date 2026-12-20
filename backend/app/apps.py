@@ -343,7 +343,7 @@ def set_link(ctx: Context, p: AppLinkIn) -> AppLinkOut:
     if why:
         raise CommandError(f"App address: {why}.", 400, code="bad_url")
     token = (p.token or "").strip()
-    if token and (len(token) < ENV_MIN or not token.isascii() or any(c.isspace() for c in token) or "CHANGE_ME" in token):
+    if token and (len(token) < ENV_MIN or not token.isascii() or not token.isprintable() or " " in token or "CHANGE_ME" in token):
         raise CommandError(f"Can-read token: at least {ENV_MIN} characters, no spaces, not CHANGE_ME.", 400, code="bad_token")
     row = ctx.session.get(Setting, applink.SETTING)
     stored = dict(row.value) if row is not None and isinstance(row.value, dict) else {}

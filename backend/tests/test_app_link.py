@@ -139,6 +139,8 @@ def test_administrator_sets_changes_and_removes_a_link(client, people, monkeypat
     ({"app": "club", "url": "http://user:pw@x:1", "token": DOCS_TO_CLUB}, "bad_url"),
     ({"app": "club", "url": "http://x:1/?a=1", "token": DOCS_TO_CLUB}, "bad_url"),
     ({"app": "club", "url": "http://x:1", "token": "short"}, "bad_token"),
+    ({"app": "club", "url": "http://x:1", "token": "docs-to-club-token\r\nX-Evil: 1"}, "bad_token"),
+    ({"app": "club", "url": "http://x:1", "token": "docs to club token 0123456789"}, "bad_token"),
     ({"app": "club", "url": "http://x:1", "token": "CHANGE_ME_0123456789abcdef"}, "bad_token"),
     ({"app": "club", "url": "http://x:1"}, "token_needed"),
 ])
