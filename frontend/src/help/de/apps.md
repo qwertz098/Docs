@@ -11,10 +11,11 @@ Andere Apps der Suite legen ihre Dateien in Docs ab – vor allem MiniERP (Rechn
 ## Eine App anbinden
 
 - Wer die Dokumente einer App lesen darf, entscheidet die App. Docs fragt sie über ihre **Anbindung**: die Adresse der App und ein Token für die Leserechte-Abfrage, das die App für Docs vergibt. Docs schickt jeder App nur ihr eigenes Token und fragt sie nur nach ihren eigenen Dokumenten.
-- Die Anbindung setzen Sie unter [Administration › Apps](/admin/apps): App-Name, Adresse (zum Beispiel `http://minierp:8000`) und das Token. Das Token wird verschlüsselt gespeichert und nie wieder angezeigt. Wer die Adresse ändert, gibt das Token erneut ein.
-- Der Server kann sie auch in seiner Umgebung setzen: `DOCS_APP_ERP_URL` und `DOCS_APP_ERP_CAN_READ_TOKEN` für die App `erp`, für jede andere ebenso mit dem App-Namen in Großbuchstaben (`DOCS_APP_VEREINSHEIM_URL` …). So eine Anbindung zeigt die Seite an, geändert wird sie nur auf dem Server. Die älteren Namen `DOCS_ERP_URL` und `DOCS_ERP_TOKEN` gelten für das ERP weiter.
+- **Die App meldet ihre Anbindung selbst an**, mit ihrem Dienst-Token: Sie schickt Docs ihre Adresse und das Token (`POST /api/v1/apps/links`), und die Administratoren werden benachrichtigt. So kann kein Administrator von Docs die Anbindung einer App auf einen eigenen Server lenken. Das Token wird verschlüsselt gespeichert und nie wieder angezeigt; eine neue Adresse braucht das Token erneut. Nur wenn der Server `DOCS_APP_LINKS_ADMIN=1` setzt, dürfen Administratoren Anbindungen unter [Administration › Apps](/admin/apps) selbst setzen.
+- Der Server kann sie auch in seiner Umgebung setzen: `DOCS_APP_ERP_URL` und `DOCS_APP_ERP_CAN_READ_TOKEN` für die App `erp`, für jede andere ebenso mit dem App-Namen in Großbuchstaben (`DOCS_APP_VEREINSHEIM_URL` …). So eine Anbindung zeigt die Seite an, geändert wird sie nur auf dem Server.
+- **Testen** auf der Karte einer App fragt die App nach einem erfundenen Vorgang und sagt, ob sie wie vereinbart geantwortet, das Token abgelehnt hat oder nicht erreichbar ist.
 - **Anbindung entfernen** beendet das Fragen sofort: Niemand sieht die Dokumente der App in Docs, bis die Anbindung wieder gesetzt ist.
-- Mit einer Anbindung an das ERP ist Docs der Dateidienst des ERP: Mails kommen über das ERP, Docs hat keine eigenen Postfächer. Anbindungen anderer Apps lassen die Mail von Docs unberührt.
+- Mit einer Anbindung an das ERP ist Docs der Dateidienst des ERP: Mails kommen über das ERP, und Docs ruft seine eigenen Postfächer nicht mehr ab. Wer so eine Anbindung auf der Seite setzt, wird vorher gefragt und sieht die Zahl der Postfächer; nach dem Entfernen werden sie wieder abgerufen. Anbindungen anderer Apps lassen die Mail von Docs unberührt.
 - Personen, Gruppen und Anmeldung werden nicht über Docs geteilt: Ein gemeinsamer Anmeldedienst (etwa Authentik) gibt jedem ein Konto für alle Apps, und jede App behält ihre eigenen Rechte.
 
 ## Wer die Dokumente einer App sieht

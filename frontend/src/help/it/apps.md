@@ -11,10 +11,11 @@ Altre app della suite archiviano i loro file in Docs – soprattutto MiniERP (fa
 ## Collegare un'app
 
 - Chi può leggere i documenti di un'app lo decide l'app. Docs glielo chiede tramite il suo **collegamento**: l'indirizzo dell'app e un token per il permesso di lettura che l'app dà per Docs. Docs manda a ogni app solo il suo token e le chiede solo dei suoi documenti.
-- Imposta il collegamento in [Amministrazione › App](/admin/apps): nome dell'app, indirizzo (ad esempio `http://minierp:8000`) e il token. Il token viene salvato cifrato e non viene più mostrato. Per cambiare l'indirizzo, inserisci di nuovo il token.
-- Il server può impostarlo anche nel suo ambiente: `DOCS_APP_ERP_URL` e `DOCS_APP_ERP_CAN_READ_TOKEN` per l'app `erp`, allo stesso modo con il nome dell'app in maiuscolo per qualsiasi altra (`DOCS_APP_VEREINSHEIM_URL` …). Un collegamento così viene mostrato nella pagina ma si modifica solo sul server. I vecchi nomi `DOCS_ERP_URL` e `DOCS_ERP_TOKEN` valgono ancora per l'ERP.
+- **L'app registra da sé il suo collegamento**, con il suo token di servizio: invia a Docs il suo indirizzo e il token (`POST /api/v1/apps/links`), e gli amministratori vengono avvisati. Così nessun amministratore di Docs può indirizzare il collegamento di un'app verso un proprio server. Il token viene salvato cifrato e non viene più mostrato; un nuovo indirizzo richiede di nuovo il token. Solo se il server imposta `DOCS_APP_LINKS_ADMIN=1` gli amministratori possono impostare collegamenti da sé in [Amministrazione › App](/admin/apps).
+- Il server può impostarlo anche nel suo ambiente: `DOCS_APP_ERP_URL` e `DOCS_APP_ERP_CAN_READ_TOKEN` per l'app `erp`, allo stesso modo con il nome dell'app in maiuscolo per qualsiasi altra (`DOCS_APP_VEREINSHEIM_URL` …). Un collegamento così viene mostrato nella pagina ma si modifica solo sul server.
+- **Prova** sulla scheda di un'app le chiede di un record inventato e dice se ha risposto come concordato, ha rifiutato il token o non è raggiungibile.
 - **Rimuovi collegamento** smette subito di chiedere all'app: nessuno vede i suoi documenti in Docs finché il collegamento non viene reimpostato.
-- Con un collegamento all'ERP, Docs è il servizio file dell'ERP: la posta arriva tramite l'ERP e Docs non ha caselle proprie. I collegamenti di altre app non toccano la posta di Docs.
+- Con un collegamento all'ERP, Docs è il servizio file dell'ERP: la posta arriva tramite l'ERP e Docs non scarica più le proprie caselle. Impostare un tale collegamento nella pagina chiede prima conferma e indica il numero di caselle; rimuovendolo vengono scaricate di nuovo. I collegamenti di altre app non toccano la posta di Docs.
 - Persone, gruppi e accesso non vengono condivisi tramite Docs: un servizio di accesso comune (come Authentik) dà a ciascuno un account per tutte le app, e ogni app mantiene i propri permessi.
 
 ## Chi vede i documenti di un'app

@@ -11,10 +11,11 @@ Other apps of the suite store their files in Docs – MiniERP above all (invoice
 ## Linking an app
 
 - Who may read an app's documents, the app decides. Docs asks it at its **link**: the app's address and a can-read token the app gives for Docs. Docs sends each app only its own token and asks it only about its own documents.
-- Set the link under [Administration › Apps](/admin/apps): app name, address (for example `http://minierp:8000`) and the token. The token is stored encrypted and never shown again. To change the address, enter the token again.
-- The server can also set it in its environment: `DOCS_APP_ERP_URL` and `DOCS_APP_ERP_CAN_READ_TOKEN` for the app `erp`, the same with the app's name in capitals for any other (`DOCS_APP_VEREINSHEIM_URL` …). Such a link is shown on the page but changed only on the server. The older names `DOCS_ERP_URL` and `DOCS_ERP_TOKEN` still work for the ERP.
+- **The app registers its link itself**, with its service token: it sends its address and the token to Docs (`POST /api/v1/apps/links`), and the administrators are told. That way no Docs administrator can point an app's link at a server of their own. The token is stored encrypted and never shown again; a new address needs the token again. Only when the server sets `DOCS_APP_LINKS_ADMIN=1` may administrators set links under [Administration › Apps](/admin/apps) themselves.
+- The server can also set it in its environment: `DOCS_APP_ERP_URL` and `DOCS_APP_ERP_CAN_READ_TOKEN` for the app `erp`, the same with the app's name in capitals for any other (`DOCS_APP_VEREINSHEIM_URL` …). Such a link is shown on the page but changed only on the server.
+- **Test** on an app's card asks the app about a made-up record and says whether it answered as agreed, refused the token or cannot be reached.
 - **Remove link** stops asking the app at once: nobody sees its documents in Docs until the link is set again.
-- With a link for the ERP, Docs is the ERP's file service: mail comes through the ERP and Docs has no mailboxes of its own. Links of other apps leave Docs' mail alone.
+- With a link for the ERP, Docs is the ERP's file service: mail comes through the ERP and Docs no longer fetches its own mailboxes. Setting such a link on the page asks first and names the mailboxes; removing it fetches them again. Links of other apps leave Docs' mail alone.
 - People, groups and sign-in are not shared through Docs: a common sign-in service (such as Authentik) gives everyone one account for all apps, and each app keeps its own rights.
 
 ## Who sees an app's documents
