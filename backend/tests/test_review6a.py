@@ -241,7 +241,7 @@ def test_8_one_question_has_a_time_budget(client, erp, monkeypatch):  # noqa: F8
     monkeypatch.setattr(erp_mod, "BUDGET_S", 0.5)
     asked = []
 
-    def slow(app, login_, refs, timeout=erp_mod.TIMEOUT_S, session=None):
+    def slow(app, login_, refs, timeout=erp_mod.TIMEOUT_S, ln=None):
         asked.append(timeout)
         time.sleep(0.3)
         return {r: True for r in refs}

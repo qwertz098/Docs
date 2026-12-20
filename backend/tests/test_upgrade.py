@@ -140,7 +140,7 @@ def old_database(tmp_path, monkeypatch):
         monkeypatch.setattr(settings, key, value)
     for key in ("ocr_url", "llm_url", "embed_url", "clamav_host"):
         monkeypatch.setattr(settings, key, "")
-    for key in [k for k in os.environ if re.fullmatch(r"DOCS_APP_\w+_(URL|CAN_READ_TOKEN)|DOCS_ERP_\w+", k)]:
+    for key in [k for k in os.environ if re.fullmatch(r"DOCS_APP_\w+_(URL|CAN_READ_TOKEN)", k)]:
         monkeypatch.delenv(key)  # no app link from the developer's environment
     monkeypatch.setenv("DOCS_ALLOWED_HOSTS", "testserver")
     monkeypatch.setenv("DOCS_CONSUME_ROOT", str(tmp_path / "consume"))

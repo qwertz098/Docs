@@ -189,7 +189,7 @@ def find(session, doc: m.Document, sig: bytes | None, keep_text: dict | None = N
     if doc.deleted_at is not None:
         return {}
     D = m.Document
-    alive = and_(D.deleted_at.is_(None), D.id != doc.id, D.owner_app == doc.owner_app,  # never across owners (ERP link)
+    alive = and_(D.deleted_at.is_(None), D.id != doc.id, D.owner_app == doc.owner_app,  # never across owners (app link)
                  D.space_id.is_(None) if doc.space_id is None else D.space_id == doc.space_id)
     found: dict[str, tuple[str, float | None]] = {}
     if doc.correspondent_id and doc.doc_date and doc.amount is not None:
@@ -281,7 +281,7 @@ def has_hint():
 
 
 def readable_hinted(ctx: Context, owner: str) -> set[str]:
-    """Of an app's documents (ERP link), those with a hint to another document the person may read (asked of the app
+    """Of an app's documents (app link), those with a hint to another document the person may read (asked of the app
     like the list itself; at most applink.CHECK_MAX pairs, the newest first): the filter "possible duplicates" and its
     count never tell about a document the person may not see."""
     from . import applink

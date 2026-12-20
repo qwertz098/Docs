@@ -375,8 +375,9 @@ def log_app_links() -> None:
     are read once the database is up; this covers the environment's."""
     links, bad = applink.env_links()
     for name in bad:
-        log.error("%s is ignored: the app name must be lower case letters, digits and '-' (2 to 20, not docs or system) and the "
-                  "address http(s)://host.", name)
+        log.error("%s is ignored or not used: the app name must be lower case letters, digits and '-' (2 to 20, not docs or "
+                  "system), a token needs its DOCS_APP_<NAME>_URL, the address must be http(s)://host[:port] and the token at "
+                  "least 20 printable characters without spaces.", name)
     for ln in links.values():
         if not applink.usable(ln):
             log.error("The link of app %s has no address or no can-read token (%s, %s; or CHANGE_ME): Docs cannot ask it, so no "

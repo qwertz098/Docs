@@ -31,7 +31,7 @@ def upload(request: Request, files: list[UploadFile] = File(...), space_id: str 
            session: Session = Depends(get_session)):
     from . import auth
     ctx = _ctx(session, request)
-    if ctx.how == "app" or owner_app or external_ref:  # an app's document (ERP link): one file, the answer of document.upload
+    if ctx.how == "app" or owner_app or external_ref:  # an app's document (app link): one file, the answer of document.upload
         return _app_upload(ctx, files, title, space_id, owner_app, external_ref, tags)
     added, errors = store_files(session, files, ctx.actor, auth.default_space(ctx, space_id),
                                 title=title.strip()[:300] if title and title.strip() and len(files) == 1 else None, lang=ctx.lang)

@@ -1073,7 +1073,7 @@ def save_entity(ctx: Context, p: EntityIn) -> SpaceOut:
     return _space_out(ctx.session, sp, ctx.user_id)
 
 
-APP_SPACE_REFUSED = "An app's space has no members or groups: the app decides per document who reads it (ERP link)."
+APP_SPACE_REFUSED = "An app's space has no members or groups: the app decides per document who reads it (app link)."
 
 
 def may_share(session, sp: Space, user_id: str | None) -> bool:

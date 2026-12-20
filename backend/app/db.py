@@ -323,6 +323,15 @@ def _todo_links(conn) -> None:
     todos.migrate_step(conn)
 
 
+def _tag_source_width(conn) -> None:
+    """Version 8: who set a tag (`document_tag.source`) holds an app's name since every app of the suite may tag its
+    documents (app link, 2026-12-20): app names have up to 20 characters, the column had 10 (PostgreSQL refused
+    `vereinsheim`). SQLite does not enforce the length; its column stays as it is."""
+    from sqlalchemy import text
+    if conn.dialect.name == "postgresql":
+        conn.execute(text("ALTER TABLE document_tag ALTER COLUMN source TYPE VARCHAR(20)"))
+
+
 MIGRATIONS: list[tuple[int, str, object]] = [
     (1, "baseline: schema of 0.1.0 (create_all; prototype databases get their missing nullable columns)", _baseline),
     (2, "contracts and accounts removed: rows to removed-contracts-accounts-<date>.json, tables dropped", _remove_contracts_accounts),
@@ -331,6 +340,7 @@ MIGRATIONS: list[tuple[int, str, object]] = [
     (5, "full text: PostgreSQL tsvector column with GIN index and unaccent, SQLite FTS key table", _fulltext),
     (6, "load test: indexes for lists, trash, stack, dates, tags, correspondents, types, files, history", _load_indexes),
     (7, "OpenTodo: one link per person, document and item; links found by the item's id", _todo_links),
+    (8, "app link: tag source holds an app's name (up to 20 characters)", _tag_source_width),
 ]
 
 

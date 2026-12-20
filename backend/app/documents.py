@@ -143,7 +143,7 @@ def detail(d: m.Document) -> s.DocumentDetail:
 
 def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:
     """A document the caller may read (and, with `write`, change). A service token reaches only its own app's
-    documents. A document another app owns (ERP link) is read by a person only when the app says yes (applink.py) and
+    documents. A document another app owns (app link) is read by a person only when the app says yes (applink.py) and
     never changed or deleted by one (409 app_owned); a denied one is simply not found."""
     from . import auth
     d = ctx.session.get(m.Document, doc_id)
@@ -597,7 +597,7 @@ def unfile_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
 def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     # "erp" (an app's name) only from that app's service token, never from a header or a person (MiniERP review)
-    if p.source and p.source not in ("user", "ai", "rule", "mail") and p.source != ctx.app:
+    if p.source and p.source not in ("user", "ai", "rule", "mail") and p.source != ctx.app:  # masterdata.TAG_SOURCES
         raise CommandError("source: user, ai, rule or mail (an app's name only with its service token).", 400, code="bad_source")
     source = p.source or (ctx.app if ctx.how == "app" else "ai" if ctx.via == "mcp" else "user")
     have = {t.id for t in d.tags}
@@ -849,7 +849,7 @@ def new_version(ctx: Context, doc_id: str, data: bytes, filename: str, content_t
                         size_bytes=f.size_bytes, sha256=f.sha256, check=s.CheckOut(status="clean", reasons=reasons), document=detail(d))
 
 
-@command("document.bind", "The owning app confirms its document after its own commit (ERP link: first the file, then the reference); "
+@command("document.bind", "The owning app confirms its document after its own commit (app link: first the file, then the reference); "
          "unbound app documents go to the trash after DOCS_APP_BIND_HOURS (a late bind brings them back; one the app deleted "
          "itself: 409 in_trash). Service token only",
          input=s.IdIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/bind", kind="write")

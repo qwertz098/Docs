@@ -71,7 +71,7 @@ def check(session, backups: bool | None = None) -> dict:
 
 
 def named(title: str, doc_id: str, owner: str, kind: str | None) -> str:
-    """How a finding names its document. An app's document (ERP link) only by its kind of owner, id and reference kind –
+    """How a finding names its document. An app's document (app link) only by its kind of owner, id and reference kind –
     the administrators get the report but may not read the document (owner's decision of 2026-12-14, „Passt“); the id
     is enough to bring the file back from a backup."""
     if owner == "docs":

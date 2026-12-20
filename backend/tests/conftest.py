@@ -65,7 +65,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "secret_key", "test-secret")
     for key in ("ocr_url", "llm_url", "embed_url", "clamav_host"):
         monkeypatch.setattr(settings, key, "")
-    for key in [k for k in os.environ if re.fullmatch(r"DOCS_APP_\w+_(URL|CAN_READ_TOKEN)|DOCS_ERP_\w+", k)]:
+    for key in [k for k in os.environ if re.fullmatch(r"DOCS_APP_\w+_(URL|CAN_READ_TOKEN)", k)]:
         monkeypatch.delenv(key)  # no app link from the developer's environment
     monkeypatch.setattr(settings, "ocr", "off")
     monkeypatch.setenv("DOCS_ALLOWED_HOSTS", "testserver")  # the TestClient's host name (S12 host check)

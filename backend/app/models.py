@@ -65,7 +65,8 @@ class DocumentTag(Base):
     __tablename__ = "document_tag"
     document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
     tag_id: Mapped[str] = mapped_column(ForeignKey("tag.id", ondelete="CASCADE"), primary_key=True)
-    source: Mapped[str] = mapped_column(String(10), default="user")  # user | ai | rule | erp | mail
+    # user | ai | rule | mail | the name of the app whose service token set it (erp, vereinsheim …: up to 20 characters)
+    source: Mapped[str] = mapped_column(String(20), default="user")
 
 
 class Document(Base):
@@ -204,7 +205,7 @@ class Quarantine(Base):
     source: Mapped[str | None] = mapped_column(String(20))  # upload | capture | mail | intake | import | api
     actor: Mapped[str | None] = mapped_column(String(160))
     space_id: Mapped[str | None] = mapped_column(String(36))  # where it would have gone
-    # A file an app sent (ERP link): {owner_app, external_ref, title, document_id (a new version of that document)},
+    # A file an app sent (app link): {owner_app, external_ref, title, document_id (a new version of that document)},
     # so a release stores it the way it was meant.
     meta: Mapped[dict | None] = mapped_column(JSON)
 

@@ -203,7 +203,7 @@ def test_settings_apps_tokens(client, erp):
     st = client.get(f"{API}/apps").json()
     assert st["env_apps"] == ["erp"] and st["bind_hours"] == 24 and st["erp_attached"] is True
     assert st["links"] == [{"app": "erp", "url": erp.url, "token": True, "asks": True, "source": "env", "env_url": "DOCS_APP_ERP_URL",
-                            "env_token": "DOCS_APP_ERP_CAN_READ_TOKEN", "by": None, "at": None}]
+                            "env_token": "DOCS_APP_ERP_CAN_READ_TOKEN", "by": None, "at": None, "plain_external": False, "shadowed": False}]
     made = client.post(f"{API}/apps/tokens", json={"app": "erp", "name": "MiniERP test"}).json()
     tok = made["token"]
     assert tok.startswith("app_") and "token" not in client.get(f"{API}/apps").json()["tokens"][0]
@@ -355,7 +355,7 @@ def test_lists_batch_the_question(client, erp):
     assert len(erp.calls) == 1 and len(erp.calls[0]["refs"]) == 5 and "external_ref" not in erp.calls[0]
 
 
-def test_without_erp_url_or_token_nobody_reads_erp_documents(client, monkeypatch):
+def test_without_an_erp_link_nobody_reads_erp_documents(client, monkeypatch):
     """A sole user without DOCS_APP_ERP_URL: fail closed – also the administrator does not see the ERP's documents."""
     from app import applink as erp_mod
     monkeypatch.setenv("DOCS_APP_TOKENS", f"erp:{ERP_TOKEN}")

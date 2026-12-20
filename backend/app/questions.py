@@ -49,7 +49,7 @@ def ask(ctx: Context, p: s.AskIn) -> s.AskOut:
     readable_ids = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id else set()
     docs = {d.id: d for d in ctx.session.scalars(select(m.Document).where(m.Document.id.in_([i for i, _ in hits] or [""])))}
     app_ok: set[str] = set()
-    if ctx.user_id:  # documents another app owns (ERP link): only those the app lets this person read, asked in one go
+    if ctx.user_id:  # documents another app owns (app link): only those the app lets this person read, asked in one go
         from . import applink
         app_ok = applink.allowed(ctx.session, ctx.user_id, [(d.id, d.owner_app, d.ext_app, d.ext_kind, d.ext_id)
                                                         for d in docs.values() if d.owner_app != "docs" and d.deleted_at is None])

@@ -13,11 +13,10 @@ search hits, file, page and preview, ZIP export, batch), Docs asks the owning ap
     → {"allow": {"purchase_doc:<id>": true, …}}  # or, for a single ref, {"allow": true}
 
 Where an app's link comes from (`link`): the environment, DOCS_APP_<NAME>_URL and DOCS_APP_<NAME>_CAN_READ_TOKEN
-(<NAME> is the app name in capitals, '-' as '_': DOCS_APP_ERP_URL), or Administration › Apps (the token stored
-encrypted with the installation key). An app named in the environment is configured there only: the page shows it and
-cannot change it, so whoever runs the server can pin where Docs asks (an administrator could otherwise point the link
-at an address that says yes to everything). The old DOCS_ERP_URL / DOCS_ERP_TOKEN are the old names of the `erp` app's
-variables (config.RENAMED: they keep working, with a warning at start).
+(<NAME> is the app name in capitals, '-' as '_': DOCS_APP_ERP_URL), or Administration › Apps (one setting per app,
+`app_link:<app>`, the token encrypted with the installation key). An app whose DOCS_APP_<NAME>_URL is set is configured
+there only: the page shows it and cannot change it, so whoever runs the server can pin where Docs asks (an administrator
+could otherwise point the link at an address that says yes to everything).
 
 - at most MAX_REFS refs per request, timeout 3 s; no answer, an error status or anything but this shape: deny.
 - answers are cached per (user, ref) for at most 60 s (DOCS_APP_CACHE_SECONDS). After a failure the app counts as
@@ -34,6 +33,7 @@ variables (config.RENAMED: they keep working, with a warning at start).
   an app account's rights must not go to whoever reaches the address (owner's decision of 2026-12-14). Only the app's
   token reads its documents then; Docs logs it at start and Administration › Apps shows it.
 """
+import hashlib
 import logging
 import os
 import re
@@ -57,12 +57,14 @@ CHECK_MAX = 2000  # documents of an app checked for one list (the newest first);
 TIMEOUT_S = 3.0
 FAIL_SECONDS = 5.0
 BUDGET_S = 5.0  # all batches of one question together
-SETTING = "app_links"  # Administration › Apps: {app: {"url", "token_enc", "by", "at"}}
+SETTING = "app_link:"  # Administration › Apps: one setting per app, `app_link:<app>` = {"url", "token_enc", "by", "at"}
 _ENV_LINK = re.compile(r"DOCS_APP_([A-Z0-9_]+?)_(URL|CAN_READ_TOKEN)")
 
 _lock = threading.Lock()
-_cache: dict[tuple[str, str, str, str], tuple[bool, float]] = {}
-_down: dict[str, float] = {}  # app → until when it is not asked (after a failure)
+# (login, app, kind, id, fingerprint of the link) → (allowed, until): a changed address or token asks anew at once, in
+# every process, without waiting for the old answers to expire
+_cache: dict[tuple[str, str, str, str, str], tuple[bool, float]] = {}
+_down: dict[tuple[str, str], float] = {}  # (app, fingerprint) → until when it is not asked (after a failure)
 _CACHE_MAX = 50_000
 _now = time.monotonic  # replaced in tests
 
@@ -85,6 +87,11 @@ class Link:
     by: str | None = None
     at: str | None = None
 
+    @property
+    def fingerprint(self) -> str:
+        """Changes with the address or the token: the key of cached answers and failures."""
+        return hashlib.sha256(f"{self.url}\0{self.token}".encode()).hexdigest()[:16]
+
 
 def env_var(app: str, part: str) -> str:
     """The environment variable of an app's link: env_var("erp", "URL") → DOCS_APP_ERP_URL."""
@@ -96,9 +103,12 @@ def _env_app(name: str) -> str:
 
 
 def env_links() -> tuple[dict[str, Link], list[str]]:
-    """Links from the environment (DOCS_APP_<NAME>_URL / _CAN_READ_TOKEN) and the names that are ignored (a bad or
-    reserved app name such as DOCS_APP_DOCS_URL, an address that is no http(s) address)."""
-    from .apps import APP_RE, RESERVED
+    """Links from the environment and the variables that are ignored. An app is set in the environment only when its
+    DOCS_APP_<NAME>_URL is set: then the environment alone decides (a link stored under Administration › Apps is not
+    used). Ignored and listed: a bad or reserved app name (DOCS_APP_DOCS_URL), a token variable without its URL
+    variable, a token that breaks the token rule (apps.token_problem). An address that cannot be used pins the app
+    with no address (fail closed) and is listed too."""
+    from .apps import APP_RE, RESERVED, token_problem
     parts: dict[str, dict[str, str]] = {}
     bad: list[str] = []
     for key, value in os.environ.items():
@@ -112,41 +122,60 @@ def env_links() -> tuple[dict[str, Link], list[str]]:
         parts.setdefault(app, {})[hit.group(2)] = value.strip()
     out: dict[str, Link] = {}
     for app, p in sorted(parts.items()):
-        url = p.get("URL", "")
-        if url and url_problem(url):
+        url, token = p.get("URL", ""), p.get("CAN_READ_TOKEN", "")
+        if not url:
+            bad.append(env_var(app, "CAN_READ_TOKEN"))  # a token without an address: not a link
+            continue
+        if url_problem(url):
             bad.append(env_var(app, "URL"))
             url = ""
-        out[app] = Link(app, url.rstrip("/"), p.get("CAN_READ_TOKEN", ""), "env")
+        if token and "CHANGE_ME" not in token and token_problem(token):
+            bad.append(env_var(app, "CAN_READ_TOKEN"))
+            token = ""
+        out[app] = Link(app, url.rstrip("/"), token, "env")
     return out, sorted(bad)
 
 
 def url_problem(url: str) -> str | None:
-    """Why an app's address cannot be used, or None. http(s) with a host; no user or password in it (the token goes in
-    the header), no query or fragment (Docs appends the can-read path)."""
-    try:
-        u = urlsplit(url.strip())
-        host = u.hostname
-    except ValueError:
-        return "not an address"
-    if u.scheme not in ("http", "https") or not host:
-        return "http:// or https:// with a host"
-    if u.username or u.password:
-        return "no user or password in the address"
-    if u.query or u.fragment:
+    """Why an app's address cannot be used, or None: http(s) with a host and, if any, a numeric port; printable ASCII
+    without spaces (a host in another script is written as xn--); no user or password (the token goes in the header),
+    no query or fragment, not even an empty `?` or `#` (Docs appends the can-read path). Last, httpx must accept it as
+    it will be asked."""
+    url = url.strip()
+    if not url or not url.isascii() or not url.isprintable() or any(c.isspace() for c in url):
+        return "printable ASCII without spaces (write a host in another script as xn--…)"
+    if "?" in url or "#" in url:
         return "no query or fragment"
+    try:
+        u = urlsplit(url)
+        host = u.hostname
+        u.port  # noqa: B018  raises for a port that is not a number or out of range
+        if u.scheme not in ("http", "https") or not host:
+            return "http:// or https:// with a host"
+        if u.username is not None or u.password is not None:
+            return "no user or password in the address"
+        httpx.URL(url.rstrip("/") + CAN_READ_PATH)
+    except (ValueError, httpx.InvalidURL):
+        return "not an address (check the host and the port)"
     return None
 
 
-def _stored(session=None) -> dict:
+def _stored(session=None, app: str | None = None) -> dict:
+    """Links stored under Administration › Apps: app → {"url", "token_enc", "by", "at"} (all, or one app's)."""
+    from sqlalchemy.exc import SQLAlchemyError
     if session is None:
         from . import db
         try:
             with db.SessionLocal() as own:
-                return _stored(own)
-        except Exception:  # noqa: BLE001  no database yet (CLI tools): the environment only
+                return _stored(own, app)
+        except SQLAlchemyError:  # no database (yet), e.g. CLI tools: the environment only
             return {}
-    row = session.get(m.Setting, SETTING)
-    return dict(row.value) if row is not None and isinstance(row.value, dict) else {}
+    if app is not None:
+        row = session.get(m.Setting, SETTING + app)
+        rows = [row] if row is not None else []
+    else:
+        rows = list(session.scalars(select(m.Setting).where(m.Setting.key.like(SETTING + "%"))))
+    return {r.key.removeprefix(SETTING): dict(r.value) for r in rows if isinstance(r.value, dict)}
 
 
 def _decrypt(value: str) -> str:
@@ -180,7 +209,13 @@ def link(app: str, session=None) -> Link | None:
     envs, _ = env_links()
     if app in envs:
         return envs[app]
-    return _stored_link(app, _stored(session).get(app))
+    return _stored_link(app, _stored(session, app).get(app))
+
+
+def shadowed(session=None) -> list[str]:
+    """Apps with a link stored under Administration › Apps that the environment overrides (not used; removable)."""
+    envs, _ = env_links()
+    return sorted(a for a in _stored(session) if a in envs)
 
 
 def usable(ln: Link | None) -> bool:
@@ -198,26 +233,20 @@ def endpoint(app: str, session=None) -> tuple[str, str] | None:
 
 
 def erp_attached(session=None) -> bool:
-    """Docs is the file service of an ERP (the app `erp` has an address): mail comes through the ERP's inbox, Docs has
-    no mailboxes of its own (Docs.md 5.6). Only the ERP: other apps leave Docs' mail alone. An address in the
-    environment counts even when it is unusable (logged at start): as before, a mistyped DOCS_ERP_URL never switches
-    Docs' own mailboxes on."""
+    """Docs is the file service of an ERP: the app `erp` has an address (DOCS_APP_ERP_URL set, even one that cannot be
+    used, or a link stored under Administration › Apps). Mail then comes through the ERP's inbox and Docs has no
+    mailboxes of its own (Docs.md 5.6). Only the ERP: links of other apps leave Docs' mail alone."""
     if os.environ.get(env_var("erp", "URL"), "").strip():
         return True
     ln = link("erp", session)
     return bool(ln and ln.url)
 
 
-def clear_cache(app: str | None = None) -> None:
-    """Forget cached answers and failures: all, or one app's (its link changed)."""
+def clear_cache() -> None:
+    """Forget cached answers and failures (tests; a changed link needs no clearing: its fingerprint is in the keys)."""
     with _lock:
-        if app is None:
-            _cache.clear()
-            _down.clear()
-            return
-        for k in [k for k in _cache if k[1] == app]:
-            del _cache[k]
-        _down.pop(app, None)
+        _cache.clear()
+        _down.clear()
 
 
 def _key(ref: tuple[str, str, str]) -> str:
@@ -237,17 +266,18 @@ def _parse(body, refs: list[tuple[str, str, str]]) -> dict[tuple[str, str, str],
 
 
 def _ask(app: str, login: str, refs: list[tuple[str, str, str]], timeout: float = TIMEOUT_S,
-         session=None) -> dict[tuple[str, str, str], bool] | None:
-    where = endpoint(app, session)
-    if where is None:
+         ln: Link | None = None) -> dict[tuple[str, str, str], bool] | None:
+    if ln is None or not usable(ln):
         return None
-    url, token = where
+    url, token = ln.url + CAN_READ_PATH, ln.token
     body: dict = {"user": login, "refs": [{"app": r[0], "kind": r[1], "id": r[2]} for r in refs]}
     if len(refs) == 1:
         body["external_ref"] = body["refs"][0]
     try:
-        r = httpx.post(url, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=timeout, follow_redirects=False)
-    except httpx.HTTPError as exc:
+        # trust_env=False: no proxy from the environment sees the bearer token or the logins
+        r = httpx.post(url, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=timeout, follow_redirects=False,
+                       trust_env=False)
+    except (httpx.HTTPError, httpx.InvalidURL, UnicodeError, ValueError) as exc:
         log.warning("can-read of app %s not reachable (%s): denied", app, type(exc).__name__)
         return None
     if r.status_code != 200:
@@ -264,34 +294,41 @@ def _ask(app: str, login: str, refs: list[tuple[str, str, str]], timeout: float 
 
 def check(login: str, refs: list[tuple[str, str, str]], session=None) -> dict[tuple[str, str, str], bool]:
     """May `login` read these refs (app, kind, id)? Cached answers first; the rest asked in batches, each app at its own
-    address. Fail closed: an app that failed is not asked again for FAIL_SECONDS, and what is not answered within
-    BUDGET_S is denied."""
+    link. Fail closed: an app that failed is not asked again for FAIL_SECONDS, and what is not answered within
+    BUDGET_S is denied. Answers and failures are kept per link (its fingerprint): a changed address or token asks anew."""
     out: dict[tuple[str, str, str], bool] = {}
     ask: dict[str, list[tuple[str, str, str]]] = {}
     t = _now()
     deadline = t + BUDGET_S
+    apps = {ref[0] for ref in refs}
+    lns = {app: link(app, session) for app in apps}
+    fps = {app: (ln.fingerprint if usable(ln) and ln is not None else "") for app, ln in lns.items()}
     with _lock:
         for ref in dict.fromkeys(refs):
-            hit = _cache.get((login, *ref))
+            if not fps[ref[0]]:
+                out[ref] = False  # no usable link: nobody is asked
+                continue
+            hit = _cache.get((login, *ref, fps[ref[0]]))
             if hit is not None and hit[1] > t:
                 out[ref] = hit[0]
             else:
                 out[ref] = False  # until the app says yes
                 ask.setdefault(ref[0], []).append(ref)
     for app, todo in ask.items():
+        fp = fps[app]
         for i in range(0, len(todo), MAX_REFS):
             left = deadline - _now()
             with _lock:
-                down = _down.get(app, 0.0) > _now()
+                down = _down.get((app, fp), 0.0) > _now()
             if down or left <= 0:
                 if not down:
                     log.warning("can-read of app %s: no answer within %.0f s for one question; the rest is denied", app, BUDGET_S)
                 break  # denied without asking (not cached: asked again once the app is back)
             part = todo[i:i + MAX_REFS]
-            got = _ask(app, login, part, min(TIMEOUT_S, left), session)
+            got = _ask(app, login, part, min(TIMEOUT_S, left), lns[app])
             if got is None:
                 with _lock:
-                    _down[app] = _now() + FAIL_SECONDS
+                    _down[(app, fp)] = _now() + FAIL_SECONDS
             until = _now() + (ttl() if got is not None else min(ttl(), FAIL_SECONDS))
             with _lock:
                 if len(_cache) > _CACHE_MAX:
@@ -304,8 +341,32 @@ def check(login: str, refs: list[tuple[str, str, str]], session=None) -> dict[tu
                     allow = bool(got and got.get(ref))
                     out[ref] = allow
                     if until > _now():
-                        _cache[(login, *ref)] = (allow, until)
+                        _cache[(login, *ref, fp)] = (allow, until)
     return out
+
+
+def probe(ln: Link, login: str) -> str:
+    """Administration › Apps › Test: ask the app about a made-up record of its own for `login`. `ok` (it answered in
+    the agreed shape), `no_link` (no address or token), `unauthorized` (401/403: the token is wrong), `status`
+    (another HTTP status), `shape` (not {allow: …}), `unreachable`."""
+    if not usable(ln):
+        return "no_link"
+    ref = (ln.app, "docs-link-test", "0")
+    one = {"app": ref[0], "kind": ref[1], "id": ref[2]}
+    body = {"user": login, "refs": [one], "external_ref": one}
+    try:
+        r = httpx.post(ln.url + CAN_READ_PATH, json=body, headers={"Authorization": f"Bearer {ln.token}"}, timeout=TIMEOUT_S,
+                       follow_redirects=False, trust_env=False)
+    except (httpx.HTTPError, httpx.InvalidURL, UnicodeError, ValueError):
+        return "unreachable"
+    if r.status_code in (401, 403):
+        return "unauthorized"
+    if r.status_code != 200:
+        return "status"
+    try:
+        return "ok" if _parse(r.json(), [ref]) is not None else "shape"
+    except ValueError:
+        return "shape"
 
 
 def persons_closed() -> bool:
