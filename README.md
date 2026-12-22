@@ -976,7 +976,13 @@ belongs to the token, never to a header. It acts as the app (`app:erp` in the hi
 | `GET /api/v1/documents` → `document_list` | the usual filters plus `owner_app`, `external_ref_kind`, `external_ref_id`; with `q` each hit has a `snippet` (PostgreSQL `ts_headline`, SQLite FTS5 `snippet()`) | `{total, items}` | 403 `app_scope` for another app's documents |
 | `POST /api/v1/documents/{id}/bind` → `document_bind` | – | the document with `bound_at` (a document the clean-up had trashed comes back) | 403 `app_only` for anyone but the owning app; 409 `in_trash` for a document the app deleted itself (`document_restore` first) |
 | `POST /api/v1/quarantine/{id}/release` / `discard` | `reason` (required for the token, kept in the history) | `{document_id, readable}` / 204 | 400 `reason_required`; 404 for files of other apps or persons; 409 `app_owned` when a person or an agent's proposal releases an app's file |
-| `POST /api/v1/files/inspect` → `file_inspect` | `filename`, `content_base64`, `content_type`, `ops: [check, text, read, einvoice]` | `check: {status: clean\|suspicious\|rejected, reasons, kind}`, per op `text {text, source, pages, notes}` (a mail also `fields` with its headers, a PDF with a password `locked: true`), `read {suggestions}`, `einvoice {result, warnings, warning_codes}` or `{error: {code, detail}}`, `skipped` | with `einvoice` as the only op: 422 `no_einvoice`, `unsupported_format`, `unreadable_xml` |
+| `POST /api/v1/files/inspect` → `file_inspect` | `filename`, `content_base64`, `content_type`, `ops: [check, text, read, einvoice]`, `amounts: gross\|net\|both` (for `read`) | `check: {status: clean\|suspicious\|rejected, reasons, kind}`, per op `text {text, source, pages, notes}` (a mail also `fields` with its headers, a PDF with a password `locked: true`), `read {suggestions}`, `einvoice {result, warnings, warning_codes}` or `{error: {code, detail}}`, `skipped` | with `einvoice` as the only op: 422 `no_einvoice`, `unsupported_format`, `unreadable_xml`; 400 `bad_op`, `bad_amounts` |
+
+**Gross or net:** the app says with `amounts` which total it wants. `gross` or `net`: `suggestions.amount` is that one, and
+missing when the file does not tell. `both`: `amount_gross` and `amount_net` instead of `amount`, each only when known,
+and the app chooses (a net amount can come alone, and both are equal without tax; `check: "check"` on the net amount: the tax
+that would prove it was not found in the file). Left out, `amount` is the total as read, with `check: "check"` when its label calls it net or a
+subtotal. Docs never works an amount out from a tax rate.
 
 `file_inspect` stores nothing (no document, no quarantine entry, no file left behind; the history notes only the ops,
 the size and the verdict); the suggestions of `read` use what was learned in the caller's own space only (the app's

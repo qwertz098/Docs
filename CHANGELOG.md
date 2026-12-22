@@ -529,6 +529,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   cache) before a person or agent reads its document – get, lists, search, files, pages, previews, ZIP, batch, `ask`.
   No answer means no; without the app's link nobody reads them. For people they are read only (409 `app_owned`).
 - **`document.bind`** after the app's commit; unbound app documents go to the trash after `DOCS_APP_BIND_HOURS` (24).
+- **Gross or net:** an app says in `file.inspect` (`amounts`) whether it wants the gross total, the net total or both.
+  "Netto" on the line below a total no longer marks that total as unsure, nor do "net à payer" and "netto ohne Abzug".
 - **`file.inspect`**: check, text, read and e-invoice (UBL, CII, ZUGFeRD/Factur-X in a PDF) without storing anything,
   in the sandbox, fail closed; output like MiniERP's reader, warnings in seven languages with codes. E-invoices are
   read with the suite's shared library **werkbank-einvoice** (Apache-2.0, with MiniERP; owner, 2026-12-13: „Eine

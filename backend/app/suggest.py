@@ -6,6 +6,7 @@ import re
 import unicodedata
 from datetime import date
 from decimal import Decimal
+from typing import NamedTuple
 
 import httpx
 
@@ -18,9 +19,12 @@ _NUM = r"-?(?:\d{1,3}(?:[.,'’\u00a0\u202f ]\d{3})+(?:[.,]\d{2})?|\d+[.,]\d{2})
 _AMOUNT = re.compile(r"(?:gesamt|summe|total|betrag|rechnungsbetrag|zu zahlen|amount due|brutto)[^\d\n]{0,40}?(" + _NUM + ")", re.I)
 # Words that make a labelled amount a net one ("Summe netto 86,39", "Total exkl. MWST") or a subtotal: when nothing larger is
 # labelled, the total was not read. A net payout is what a person gets; "netto Kasse" is a payment term.
-_NET = re.compile(r"netto(?!-?ausz)(?!\s+kasse)|(?<![a-z])net(?![a-z])|(?<![a-z])(?:exkl|excl|zzgl)(?![a-z])|(?<![a-z])ohne\s(?:mwst|ust|mehrwert|umsatz)|"
+# "Net à payer", "Netto a pagare", "net amount due", "netto Kasse" and "netto ohne Abzug" speak of what is to be paid
+_NOT_PAY = r"(?!\s+(?:kasse|ohne\s+abzug|[àa]\s+pa[yg]|(?:amount\s+)?due|payable))"
+_NET = re.compile(r"netto(?!-?ausz)" + _NOT_PAY + r"|(?<![a-z])net(?![a-z])" + _NOT_PAY + r"|(?<![a-z])(?:exkl|excl|zzgl)(?![a-z])|(?<![a-z])ohne\s(?:mwst|ust|mehrwert|umsatz)|"
                   r"(?<![a-z])ht(?![a-z])|hors\staxe|imponibile|before\stax", re.I)
-_NET_BEHIND = re.compile(r"\s?(?:eur|chf|€)?\s?netto(?![a-z])(?!\s+kasse)", re.I)
+_NET_AMOUNT = re.compile(r"(?<![a-z])net(?:to)?(?:betrag|summe|wert|preis)?(?![a-z])" + _NOT_PAY + r"[^\d\n]{0,40}?(" + _NUM + ")", re.I)
+_NET_BEHIND = re.compile(r"[^\S\n]?(?:eur|chf|€)?[^\S\n]?netto(?![a-z])(?!\s+(?:kasse|ohne\s+abzug))(?![^\n\d]{0,5}" + _NUM + ")", re.I)
 _SUBTOTAL = re.compile(r"(?:zwischen|sub[- ]?|sous[- ]?)$", re.I)
 _TAX_SHARE = 0.28  # the highest VAT rates are 25 and 27 percent
 _UNIT = re.compile(r"\s?(?:%|(?:km|kg|stk|st|l|h|std)(?![a-z]))", re.I)
@@ -177,8 +181,8 @@ def _amount(s: str) -> float | None:
     return float(-v if neg else v)
 
 
-def _row_total(text: str, start: int) -> tuple[float, int] | None:
-    """The gross amount of a tax row and where it ends, for the labelled amount that begins at `start`: till receipts
+def _row_total(text: str, start: int) -> tuple[float, int, float] | None:
+    """The gross amount of a tax row, where it ends, and the net amount, for the labelled amount that begins at `start`: till receipts
     print net, tax and gross behind one label ("Gesamtbetrag 15,98 1,98 17,96"), in any order; the text recognition may
     put the last one on the next line. Only when two of the first three add up to the third and one of them can be the
     tax of the other; else None (given and change, columns of a table)."""
@@ -199,11 +203,20 @@ def _row_total(text: str, start: int) -> tuple[float, int] | None:
     tax, net, gross = sorted(row, key=lambda x: abs(x[0]))
     if tax[0] + net[0] != gross[0] or tax[0] / net[0] > _TAX_SHARE:
         return None
-    return gross[1], gross[2]
+    return gross[1], gross[2], net[1]
 
 
-def _labelled(text: str, payslip: bool) -> list[tuple[float, tuple[int, int], bool]]:
-    """The amounts behind a label: value, span in the text, and whether it is only a net amount or a subtotal."""
+class Labelled(NamedTuple):
+    """An amount behind a label. `net`: the label calls it a net amount; `subtotal`: a subtotal; `row_net`: the net amount
+    of the tax row whose gross amount this is."""
+    value: float
+    span: tuple[int, int]
+    net: bool = False
+    subtotal: bool = False
+    row_net: float | None = None
+
+
+def _labelled(text: str, payslip: bool) -> list[Labelled]:
     out = []
     for m in _AMOUNT.finditer(text):
         value = _amount(m.group(1))
@@ -214,9 +227,52 @@ def _labelled(text: str, payslip: bool) -> list[tuple[float, tuple[int, int], bo
         joined = re.search(r"[^\W\d_-]*-?[^\W\d_-]*$", ahead)  # the rest of the label's own word: "Netto" of "Nettobetrag"
         net = not payslip and (_NET.search((joined.group() if joined else "") + text[m.start():start]) is not None
                                or _NET_BEHIND.match(text, end) is not None)
+        row_net = None
         if (row := _row_total(text, start)) is not None:
-            (value, end), net = row, False
-        out.append((value, (start, end), net or _SUBTOTAL.search(ahead) is not None))
+            (value, end, row_net), net = row, False
+        out.append(Labelled(value, (start, end), net, _SUBTOTAL.search(ahead) is not None, row_net))
+    return out
+
+
+def _stands(text: str, value: float) -> bool:
+    """Whether an amount stands in the text as a number of its own ("19,00" is not in "119,00")."""
+    return any(_amount(m.group()) == value for m in re.finditer(_NUM, text))
+
+
+def gross_net(text: str, suggestions: dict) -> dict:
+    """{"gross": …, "net": …}: the total with and without tax, each as a suggestion {value, source, check}, only as far as the
+    text tells them apart (`file.inspect` with `amounts`). The gross amount is the suggested one unless its label calls
+    it net or a subtotal; the net amount comes from the tax row, else from a label that says so, and must fit the gross
+    one. Nothing is worked out from a tax rate."""
+    text = text or ""
+    kind = doc_type_of(text)
+    amounts = _labelled(text, kind == "payslip")
+    out: dict = {}
+    total = suggestions.get("amount")
+    same = [a for a in amounts if total is not None and abs(a.value) == abs(float(total["value"]))]
+    if total is not None and not (same and all(a.net or a.subtotal for a in same)):
+        out["gross"] = {k: total[k] for k in ("value", "source", "check")}
+        if total["source"] == "llm" and not same:  # a model does not say which one it took
+            out["gross"]["check"] = "check"
+    gross = abs(float(out["gross"]["value"])) if "gross" in out else None
+    row = next((a.row_net for a in same if a.row_net is not None), None)
+    if row is not None:
+        net: float | None = row
+    else:
+        # a label first; without one the bare word beside a known total ("Netto 58,52  MwSt 11,12"), but only when there is
+        # one such amount: two tax rates print two, and neither is the total's
+        nets = {a.value for a in amounts if a.net and not a.subtotal}
+        if not nets and gross is not None and kind != "payslip":
+            nets = {v for m in _NET_AMOUNT.finditer(text) if (v := _amount(m.group(1))) is not None and not _UNIT.match(text, m.end())}
+            nets = nets if len(nets) == 1 and abs(next(iter(nets))) != gross else set()
+        fit = [n for n in nets if gross is None or 0 <= gross - abs(n) <= abs(n) * _TAX_SHARE]
+        net = max(fit, key=lambda n: (abs(n) != gross, abs(n)), default=None)
+    if net is not None:
+        # sure when the row adds up, nothing contradicts the label, or the tax stands in the text as well
+        sure = row is not None or gross is None or gross == abs(net) or _stands(text, round(gross - abs(net), 2))
+        if gross is not None or kind == "credit_note":  # the sign of the total (a credit note's is positive)
+            net = -abs(net) if gross is not None and float(out["gross"]["value"]) < 0 else abs(net)
+        out["net"] = {"value": net, "source": "rules", "check": "found" if sure else "check"}
     return out
 
 
@@ -247,7 +303,7 @@ def _rules(text: str, order: tuple[str, bool] = ("DMY", False), today: date | No
         best = max(amounts, key=lambda a: abs(a[0])) if kind == "credit_note" else max(amounts, key=lambda a: a[0])
         out["amount"] = abs(best[0]) if kind == "credit_note" else best[0]
         out["currency"] = currency_of(text, best[1])
-        if all(net for value, _, net in amounts if value == best[0]):
+        if all(a.net or a.subtotal for a in amounts if a.value == best[0]):
             unsure.add("amount")
     if (m := _IBAN.search(text)):
         out["iban"] = m.group(1).replace(" ", "")

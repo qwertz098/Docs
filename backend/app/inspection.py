@@ -19,6 +19,7 @@ from .commands import CommandError, Context, command
 from .config import settings
 
 OPS = ("check", "text", "read", "einvoice")
+AMOUNTS = ("gross", "net", "both")
 
 
 class InspectIn(BaseModel):
@@ -26,6 +27,10 @@ class InspectIn(BaseModel):
     content_base64: str = Field(description="File content, base64")
     content_type: str | None = None
     ops: list[str] = Field(["check"], description="check | text | read | einvoice (the check always runs first)")
+    amounts: str | None = Field(None, description="For op read, which total the app wants: gross (with tax) | net (without) – `amount` is "
+                                                  "then that one, or missing when the text does not tell – or both: `amount_gross` and "
+                                                  "`amount_net` instead of `amount`. Left out: `amount` is the total as read, "
+                                                  "marked `check` when it may be net")
 
 
 class InspectCheck(BaseModel):
@@ -56,6 +61,9 @@ def inspect_file(ctx: Context, p: InspectIn) -> InspectOut:
     bad = [o for o in ops if o not in OPS]
     if bad:
         raise CommandError(f"Unknown op: {', '.join(bad)} (check, text, read, einvoice).", 400, code="bad_op")
+    amounts = (p.amounts or "").strip().lower() or None
+    if amounts is not None and amounts not in AMOUNTS:
+        raise CommandError(f"Unknown amounts: {p.amounts} (gross, net, both).", 400, code="bad_amounts")
     try:
         data = base64.b64decode(p.content_base64, validate=True)
     except ValueError:
@@ -93,6 +101,8 @@ def inspect_file(ctx: Context, p: InspectIn) -> InspectOut:
             subject = (text.get("fields") or {}).get("mail_subject")
             if subject and "title" not in sug:  # a mail is called by its subject, as on upload (filing.process_text)
                 sug["title"] = {"value": str(subject)[:300], "source": "rules", "check": "found"}
+            if amounts is not None:
+                _choose_amounts(amounts, sug, text.get("text") or "")
             out.read = {"suggestions": {k: v for k, v in sug.items() if not k.startswith("_")}}
     if "einvoice" in rest:
         out.einvoice = _einvoice(ctx, data, name)
@@ -103,6 +113,17 @@ def inspect_file(ctx: Context, p: InspectIn) -> InspectOut:
             raise CommandError(err["detail"], 422, code=err["code"])
     audit(ctx.session, ctx.actor, "inspect", None, {"ops": ops, "bytes": len(data), "check": res.status})
     return out
+
+
+def _choose_amounts(which: str, sug: dict, text: str) -> None:
+    """The total(s) the app asked for, in place of `amount`."""
+    from . import suggest
+    known = suggest.gross_net(text, sug)
+    sug.pop("amount", None)
+    if which == "both":
+        sug.update({f"amount_{k}": v for k, v in known.items()})
+    elif which in known:
+        sug["amount"] = known[which]
 
 
 def _own_space(ctx: Context) -> str:

@@ -39,6 +39,8 @@ def amount(text: str) -> tuple:
     ("Zahlungsbedingungen: netto Kasse. Betrag: 119,00", 119.0),
     ("Lohnabrechnung\nNetto-Auszahlungsbetrag 2.100,00", 2100.0),
     ("Nettobetrag 100,00\nBruttobetrag 100,00", 100.0),
+    ("Total 69,64 EUR\nNetto 58,52", 69.64),  # "Netto" speaks of the next line
+    ("Total 69,64 EUR Netto 58,52", 69.64),
     ("Summe netto 86,39 16,41 102,80", 102.8),
 ])
 def test_the_total_of_a_receipt(text, total):
@@ -75,5 +77,74 @@ def test_a_row_of_digits_is_no_amount():
                                   "Summe " + " " * 100_000, "a" * 100_000 + "summe 1,00"])
 def test_a_long_text_stays_quick(text):
     start = time.monotonic()
-    suggest.rules(text)
+    suggest.gross_net(text, suggest.suggest(text, {}))
     assert time.monotonic() - start < 2
+
+
+# --- the app says which total it wants (owner, 2026-12-23) ---------------------------------------------------------------
+
+def both(text: str) -> tuple:
+    got = suggest.gross_net(text, suggest.suggest(text, {}))
+    return tuple((got[k]["value"], got[k]["check"]) if k in got else None for k in ("gross", "net"))
+
+
+@pytest.mark.parametrize(("text", "gross", "net"), [
+    (TABLE + "Gesamtbetrag 15,98 1,98 17,96", (17.96, "found"), (15.98, "found")),
+    ("SUMME EUR 17,96\n" + TABLE + "Gesamtbetrag 15,98 1,98 17,96", (17.96, "found"), (15.98, "found")),
+    ("Summe netto 86,39\n19% MwSt 16,41\nGesamtsumme 102,80 EUR", (102.8, "found"), (86.39, "found")),
+    ("Total 69,64 EUR\nNetto 58,52 MwSt 11,12", (69.64, "found"), (58.52, "found")),
+    ("Total 69,64 EUR\nNetto 58,52", (69.64, "found"), (58.52, "check")),  # the tax is not there to prove it
+    ("Summe netto 86,39\n19% MwSt 16,41\nGesamtsumme", None, (86.39, "found")),
+    ("Zwischensumme 86,39", None, None),
+    ("Zu zahlen 141,49", (141.49, "found"), None),
+    ("Netto 5,00\nGesamt 102,80", (102.8, "found"), None),  # the net amount of one line, not of the total
+    ("Nettobetrag 100,00\nBruttobetrag 100,00", (100.0, "found"), (100.0, "found")),
+    ("Lohnabrechnung\nNetto-Auszahlungsbetrag 2.100,00", (2100.0, "found"), None),
+    ("Summe -15,98 -1,98 -17,96", (-17.96, "found"), (-15.98, "found")),
+    ("Gutschrift Nr. 5\nGesamt -16,81 -3,19 -20,00 EUR", (20.0, "found"), (16.81, "found")),
+    ("Sehr geehrte Damen und Herren", None, None),
+    # Fable's review (numbers as there)
+    ("Total 119,00 EUR\nNetto 100,00", (119.0, "found"), (100.0, "check")),  # 1: "19,00" only inside "119,00"
+    ("Total HT 100,00\nTVA 20% 20,00\nTotal TTC 120,00\nNet à payer 120,00 EUR", (120.0, "found"), (100.0, "found")),  # 2
+    ("Totale imponibile 100,00\nIVA 22% 22,00\nTotale fattura 122,00\nNetto a pagare 122,00", (122.0, "found"), (100.0, "found")),
+    ("Nettobetrag 1.000,00\n19% MwSt 190,00\nRechnungsbetrag 1.190,00 EUR\nZahlbar in 30 Tagen netto 1.190,00 EUR",
+     (1190.0, "found"), (1000.0, "found")),
+    ("Total net à payer 120,00 EUR", (120.0, "found"), None),
+    ("Subtotal 100.00\nTotal net 100.00\nVAT 20.00\nTotal 120.00", (120.0, "found"), (100.0, "found")),
+    ("Total exkl. MWST 100.00\nMWST 8.10\nTotal CHF 108.10", (108.1, "found"), (100.0, "found")),
+    ("Gesamtbetrag 100,00 EUR netto (19% MwSt 19,00)", None, (100.0, "found")),  # 3
+    ("Betrag 100,00\u00a0€\u00a0netto", None, (100.0, "found")),  # 4
+    ("Netto 100,00 A 19%\nNetto 5,00 B 7%\nSumme EUR 124,35", (124.35, "found"), None),  # 5: two rates
+    ("Summe netto -86,39", None, (-86.39, "found")),  # 7
+    ("Nettogewicht 100,00 kg\nGesamt 119,00", (119.0, "found"), None),  # 8
+    ("Gesamtbetrag 119,00 EUR netto ohne Abzug", (119.0, "found"), None),  # 9
+])
+def test_gross_and_net_are_told_apart(text, gross, net):
+    assert both(text) == (gross, net)
+
+
+def test_an_amount_of_the_model_without_a_label_is_no_sure_gross_one():
+    got = suggest.gross_net("Total 119,00 EUR", {"amount": {"value": 19.0, "source": "llm", "check": "found"}})
+    assert (got["gross"]["value"], got["gross"]["check"]) == (19.0, "check")
+
+
+def test_the_app_says_which_total_it_wants(client):
+    import base64
+
+    from conftest import pdf_with_text
+    from test_core import API
+
+    def ask(text: str, **more) -> dict:
+        r = client.post(f"{API}/files/inspect", json={"filename": "bon.pdf", "ops": ["read"], **more,
+                                                      "content_base64": base64.b64encode(pdf_with_text(text)).decode()})
+        assert r.status_code == 200, r.text
+        return {k: v["value"] for k, v in r.json()["read"]["suggestions"].items() if k.startswith("amount")}
+
+    full, only_net = "Summe netto 86,39\n19% MwSt 16,41\nGesamtsumme 102,80 EUR", "Summe netto 86,39 EUR"
+    assert ask(full) == {"amount": 102.8} and ask(only_net) == {"amount": 86.39}  # as before
+    assert ask(full, amounts=" Gross ") == {"amount": 102.8} and ask(only_net, amounts="gross") == {}
+    assert ask(full, amounts="net") == {"amount": 86.39} and ask(only_net, amounts="net") == {"amount": 86.39}
+    assert ask(full, amounts="both") == {"amount_gross": 102.8, "amount_net": 86.39}
+    assert ask(only_net, amounts="both") == {"amount_net": 86.39}
+    r = client.post(f"{API}/files/inspect", json={"filename": "a.txt", "content_base64": "YQ==", "amounts": "all"})
+    assert (r.status_code, r.json()["code"]) == (400, "bad_amounts")
