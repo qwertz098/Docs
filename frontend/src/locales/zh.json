@@ -1221,7 +1221,7 @@
   "stackObjectToast": "对象：{0}",
   "stackObjectOffToast": "已移除对象：{0}",
   "appsNav": "应用",
-  "appsHint": "套件中的其他应用（MiniERP、Vereinsheim 等）使用自己的服务令牌把文件存入 Docs。令牌代表应用而不是个人，只能访问该应用的文档。谁可以在 Docs 中阅读这些文档由应用决定：Docs 每次都会通过该应用的连接询问它。",
+  "appsHint": "套件中的其他应用（MiniERP、Vereinsheim 等）使用自己的服务令牌把文件存入 Docs。令牌代表应用而不是个人，只能访问该应用的文档。谁可以在 Docs 中阅读这些文档由应用决定：Docs 每次都会通过该应用的连接询问它；如果应用允许，您也可以授予某个组只读权限。",
   "appsNoSignIn": "未启用登录（DOCS_AUTH=none）时，Docs 从不询问任何应用：只有应用自己的令牌能读取其文档。启用登录后才能在 Docs 中读取。",
   "appsBind": "应用在 {0} 小时内未确认的文档会移入回收站。",
   "appsDocs": "{0}：{1} 个文档，{2} 个尚未确认",

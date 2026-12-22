@@ -1221,7 +1221,7 @@
   "stackObjectToast": "Objet : {0}",
   "stackObjectOffToast": "Objet retiré : {0}",
   "appsNav": "Applications",
-  "appsHint": "Les autres applications de la suite – MiniERP, Vereinsheim et d'autres – déposent leurs fichiers dans Docs avec leur propre jeton de service. Il agit comme l'application, pas comme une personne, et n'atteint que les documents de cette application. Qui peut les lire dans Docs, c'est l'application qui le décide : Docs la consulte à chaque fois, via son lien.",
+  "appsHint": "Les autres applications de la suite – MiniERP, Vereinsheim et d'autres – déposent leurs fichiers dans Docs avec leur propre jeton de service. Il agit comme l'application, pas comme une personne, et n'atteint que les documents de cette application. Qui peut les lire dans Docs, c'est l'application qui le décide : Docs la consulte à chaque fois, via son lien, ou bien elle vous permet de donner à un groupe l'accès en lecture.",
   "appsNoSignIn": "Sans connexion (DOCS_AUTH=none), Docs ne consulte aucune application : seul le jeton de l'application lit ses documents. Activez la connexion pour les lire dans Docs.",
   "appsBind": "Les documents que l'application ne confirme pas dans les {0} heures vont à la corbeille.",
   "appsDocs": "{0} : {1} documents, {2} pas encore confirmés",

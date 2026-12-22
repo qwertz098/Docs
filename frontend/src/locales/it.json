@@ -1221,7 +1221,7 @@
   "stackObjectToast": "Oggetto: {0}",
   "stackObjectOffToast": "Oggetto rimosso: {0}",
   "appsNav": "App",
-  "appsHint": "Altre app della suite – MiniERP, Vereinsheim e altre – archiviano i loro file in Docs con un proprio token di servizio. Agisce come l'app, non come una persona, e raggiunge solo i documenti di quell'app. Chi può leggerli in Docs lo decide l'app: Docs glielo chiede ogni volta, tramite il suo collegamento.",
+  "appsHint": "Altre app della suite – MiniERP, Vereinsheim e altre – archiviano i loro file in Docs con un proprio token di servizio. Agisce come l'app, non come una persona, e raggiunge solo i documenti di quell'app. Chi può leggerli in Docs lo decide l'app: Docs glielo chiede ogni volta, tramite il suo collegamento, oppure permette di dare a un gruppo l'accesso in lettura.",
   "appsNoSignIn": "Senza accesso (DOCS_AUTH=none) Docs non chiede mai a un'app: solo il token dell'app stessa legge i suoi documenti. Attiva l'accesso per leggerli in Docs.",
   "appsBind": "I documenti che l'app non conferma entro {0} ore finiscono nel cestino.",
   "appsDocs": "{0}: {1} documenti, {2} non ancora confermati",

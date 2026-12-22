@@ -1221,7 +1221,7 @@
   "stackObjectToast": "Objekt: {0}",
   "stackObjectOffToast": "Objekt entfernt: {0}",
   "appsNav": "Apps",
-  "appsHint": "Andere Apps der Suite – MiniERP, Vereinsheim und weitere – legen ihre Dateien mit einem eigenen Dienst-Token in Docs ab. Es handelt als die App, nicht als Person, und erreicht nur die Dokumente dieser App. Wer sie in Docs lesen darf, entscheidet die App: Docs fragt sie jedes Mal, über ihre Anbindung.",
+  "appsHint": "Andere Apps der Suite – MiniERP, Vereinsheim und weitere – legen ihre Dateien mit einem eigenen Dienst-Token in Docs ab. Es handelt als die App, nicht als Person, und erreicht nur die Dokumente dieser App. Wer sie in Docs lesen darf, entscheidet die App: Docs fragt sie jedes Mal, über ihre Anbindung, oder sie erlaubt, dass Sie einer Gruppe das Leserecht geben.",
   "appsNoSignIn": "Ohne Anmeldung (DOCS_AUTH=none) fragt Docs keine App: Nur das Token der App selbst liest ihre Dokumente. Schalten Sie die Anmeldung ein, um sie in Docs zu lesen.",
   "appsBind": "Dokumente, die die App nicht innerhalb von {0} Stunden bestätigt, kommen in den Papierkorb.",
   "appsDocs": "{0}: {1} Dokumente, {2} noch nicht bestätigt",
