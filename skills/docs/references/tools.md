@@ -321,6 +321,8 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `backup_list` | read | admins | Backup sets |
 | `backup_verify` | read | admins | Check a backup set (every checksum and every document file) |
 | `backup_restore` | write | people only, admins | Bring back every document of a set that is missing here (same ids, tags, text); nothing is overwritten or removed. Ru… |
+| `file_encryption_get` | read | admins | Whether Docs keeps its files encrypted on the disk, and how many are still to be turned over |
+| `file_encryption_save` | write | people only, admins | Switch the encryption of the stored files on or off |
 | `integrity_get` | read | admins | Integrity runs: settings and the last result |
 | `integrity_save` | write | people only, admins | Set when integrity runs happen (before every backup, own rhythm) |
 | `integrity_run` | write | admins | Check every original against its checksum, the audit chain and the newest backups now |

@@ -8,7 +8,7 @@ from pathlib import PurePath
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from . import filecheck, search, storage
+from . import filecheck, fileencryption, search, storage
 from . import models as m
 from .auditlog import audit, audit_now
 from .commands import CommandError, Context
@@ -47,7 +47,7 @@ def _store_file(session, doc: m.Document, data: bytes, filename: str, ctype: str
                      check_result=check.status if check else "internal", check_detail=check.as_dict() if check else None,
                      created_by=actor[:120] if actor else None)
     f.storage_key = f"v/{f.id}" if role != "derived" else f"r/{f.id}"
-    storage.put(f.storage_key, data)
+    f.sealed = fileencryption.put(session, f.storage_key, data)
     if not (role == "derived" and ctype == "image/webp"):  # a new version or copy: the working version is made again (working.py)
         doc.working_key = None
     session.add(f)
@@ -91,7 +91,7 @@ def check_file(session, data: bytes, filename: str, ctype: str, actor: str, sour
                          storage_key="", findings=res.as_dict(), size_bytes=len(data), source=source, actor=actor[:160], space_id=space_id,
                          meta=meta or None)
         q.storage_key = f"q/{q.id}"
-        storage.put(q.storage_key, data)
+        q.sealed = fileencryption.put(session, q.storage_key, data)
         audit_now(session, actor, "quarantine", None, {"file": filename, "check": res.as_dict(), "quarantine": q.id}, extra=[q])
         raise CommandError(f"„{filename}“ was put into quarantine: {' '.join(res.reasons)}", 202, code="quarantined", quarantine_id=q.id,
                            reasons=list(res.reasons), check=check_out(filecheck.SUSPICIOUS, res.reasons, q.id))

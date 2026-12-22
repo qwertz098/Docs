@@ -104,6 +104,48 @@ function ExportFolderCard() {
   )
 }
 
+type FileEncryption = { encrypted: boolean; files: number; waiting: number; failed: number; locked: number; key_in?: string | null; key_file: string }
+
+/** Whether the stored files lie encrypted on the disk; after a change the server turns them over in the background. */
+function FileEncryptionCard() {
+  const [x, setX] = useState<FileEncryption | null>(null)
+  const [on, setOn] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const load = (v: FileEncryption) => { setX(v); setOn(v.encrypted) }
+  useEffect(() => { call<FileEncryption>('GET', '/file-encryption').then(load).catch(fail) }, [])
+  const unsaved = !!x && on !== x.encrypted
+  useUnsaved(unsaved)
+  usePoll(!!x && x.waiting > x.failed, async () => {  // follow the background run; what is ticked here stays
+    const v = await call<FileEncryption>('GET', '/file-encryption')
+    setX(v)
+    if (v.waiting <= v.failed) return false
+  }, 4000)
+  if (!x) return null
+  const save = async () => {
+    setBusy(true)
+    try { load(await call<FileEncryption>('PUT', '/file-encryption', { encrypted: on })); toast(t('saved')) } catch (e) { fail(e) } finally { setBusy(false) }
+  }
+  const running = x.waiting - x.failed
+  return (
+    <div className="card col" style={{ gap: 12 }} data-testid="file-encryption">
+      <b>{t('fenTitle')}</b>
+      <div className="small muted">{t('fenHint')}</div>
+      <label className="check"><input type="checkbox" checked={on} onChange={e => setOn(e.target.checked)} />{t('fenOn')}</label>
+      {!on && x.encrypted && <div className="small warn-text">{t('fenOffWarn')}</div>}
+      <div className="small muted">{t('fenNot')}</div>
+      {x.key_in && <div className="small">{x.key_in === 'env' ? t('fenKeyEnv') : t('fenKeyFile', x.key_file)}</div>}
+      {x.locked > 0 && <div className="small warn-text">{t('fenLocked', x.locked, x.key_file)}</div>}
+      {x.failed > 0 && <div className="small warn-text">{t('fenFailed', x.failed)}</div>}
+      <div className="row wrap">
+        <button className="btn primary" disabled={busy || !unsaved} onClick={save}>{t('save')}</button>
+        <div className="grow" />
+        {running > 0 ? <span className="small muted" role="status">{t('fenWaiting', running)}</span>
+          : x.encrypted && x.files > 0 && !x.waiting && !x.locked && <span className="small ok-text">✓ {t('fenAll', x.files)}</span>}
+      </div>
+    </div>
+  )
+}
+
 export function BackupSettings() {
   const [plan, setPlan] = useState<Plan | null>(null)
   const [pw, setPw] = useState('')
@@ -203,6 +245,8 @@ export function BackupSettings() {
         {integ.last_run && <div className="small muted">{t('integrityResult', integ.files, fmtBytes(integ.bytes), integ.seconds)}</div>}
         {integ.problems.length > 0 && <ul className="small warn-text problems">{integ.problems.slice(0, 20).map(p => <li key={p}>{p}</li>)}</ul>}
       </div>
+
+      <FileEncryptionCard />
 
       <ExportFolderCard />
 

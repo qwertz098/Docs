@@ -332,6 +332,11 @@ def _tag_source_width(conn) -> None:
         conn.execute(text("ALTER TABLE document_tag ALTER COLUMN source TYPE VARCHAR(20)"))
 
 
+def _sealed_files(conn) -> None:
+    """Version 9: stored files may be encrypted (fileencryption.py; the columns `sealed` are additive). Nothing to do
+    here, but an older Docs would hand out encrypted files as they are: this number keeps it from starting."""
+
+
 MIGRATIONS: list[tuple[int, str, object]] = [
     (1, "baseline: schema of 0.1.0 (create_all; prototype databases get their missing nullable columns)", _baseline),
     (2, "contracts and accounts removed: rows to removed-contracts-accounts-<date>.json, tables dropped", _remove_contracts_accounts),
@@ -341,6 +346,7 @@ MIGRATIONS: list[tuple[int, str, object]] = [
     (6, "load test: indexes for lists, trash, stack, dates, tags, correspondents, types, files, history", _load_indexes),
     (7, "OpenTodo: one link per person, document and item; links found by the item's id", _todo_links),
     (8, "app link: tag source holds an app's name (up to 20 characters)", _tag_source_width),
+    (9, "file encryption: stored files may be encrypted (an older version cannot read them)", _sealed_files),
 ]
 
 

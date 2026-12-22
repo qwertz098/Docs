@@ -1885,5 +1885,19 @@
   "smOriginal": "Envoyer les originaux au lieu des versions de travail",
   "smOriginalHint": "Bit pour bit, tels qu'ils sont arrivés. Les factures électroniques et les PDF signés numériquement partent toujours en original",
   "stackSplit": "Séparation entre la page et les champs",
-  "stackSplitHint": "Faites glisser pour régler la largeur de la page ; ← → au clavier ; double-clic : de nouveau automatique"
+  "stackSplitHint": "Faites glisser pour régler la largeur de la page ; ← → au clavier ; double-clic : de nouveau automatique",
+  "fenTitle": "Chiffrement des fichiers",
+  "fenOn": "Conserver les fichiers chiffrés",
+  "fenHint": "Les originaux, les aperçus et la quarantaine sont alors chiffrés sur le disque. L’aperçu, la recherche, la reconnaissance de texte et les applications reliées fonctionnent comme avant.",
+  "fenNot": "Non chiffrés : les textes, les titres et l’index de recherche dans la base de données, les sauvegardes, le dossier d’export et les fichiers en attente dans les dossiers surveillés. Contre le vol de l’ordinateur, seul un disque chiffré protège.",
+  "fenKeyFile": "La clé se trouve dans {0}, à côté des données. Gardez-en une copie ailleurs : sans elle, les fichiers sont perdus. Les sauvegardes n’en ont pas besoin.",
+  "fenKeyEnv": "La clé vient de DOCS_FILES_KEY. Gardez-en une copie hors de ce serveur : sans elle, les fichiers sont perdus. Les sauvegardes n’en ont pas besoin.",
+  "fenWaiting": "{0, plural, one {# fichier est encore en cours de conversion} other {# fichiers sont encore en cours de conversion}} en arrière-plan ; tous restent lisibles pendant ce temps.",
+  "fenFailed": "{0, plural, one {# fichier n’a pas pu être converti} other {# fichiers n’ont pas pu être convertis}} (absent, endommagé ou inaccessible). Docs réessaie toutes les dix minutes ; le journal du serveur les nomme.",
+  "fenLocked": "{0, plural, one {# fichier est chiffré} other {# fichiers sont chiffrés}} avec une clé que Docs n’a pas, donc illisible. Remettez l’ancienne clé dans DOCS_FILES_KEY ou sur une ligne de plus dans {1}.",
+  "fenOffWarn": "Après l’enregistrement, les fichiers sont déchiffrés : toute personne pouvant lire ce disque pourra alors les lire.",
+  "fenAll": "{0, plural, one {# fichier, chiffré} other {Les # fichiers sont tous chiffrés}}.",
+  "errCode_file_key_missing": "La clé de ce fichier chiffré manque ; un administrateur doit la remettre.",
+  "errCode_file_damaged": "Le fichier enregistré est endommagé. Un administrateur peut le récupérer depuis une sauvegarde.",
+  "wn_encryption": "Chiffrement des fichiers : les fichiers peuvent être chiffrés sur le disque (Administration › Sauvegarde) ; activé pour les nouvelles installations, au choix pour les existantes."
 }

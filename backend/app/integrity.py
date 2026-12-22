@@ -9,7 +9,7 @@ from datetime import datetime
 from sqlalchemy import or_, select
 
 from . import models as m
-from . import schedule, storage
+from . import fileencryption, filecrypt, schedule, storage
 from . import schemas as s
 from .commands import Context, command
 
@@ -37,26 +37,32 @@ def check(session, backups: bool | None = None) -> dict:
     from .auditlog import chain_ok
     cfg = settings_of(session)
     started, problems, files, size = time.monotonic(), [], 0, 0
+    seen: list[tuple[str, str | None, str | None]] = []
     # The originals, the unlocked copies of password-protected PDFs and the PDFs of web pages and Office files (kept for
     # good and backed up, pdflock.py, render.py); other
     # derived files (previews) are made again.
     rows = session.execute(select(m.StoredFile.id, m.StoredFile.storage_key, m.StoredFile.sha256, m.StoredFile.size_bytes,
                                   m.Document.title, m.StoredFile.role, m.StoredFile.check_detail, m.Document.id, m.Document.owner_app,
-                                  m.Document.ext_kind).join(m.Document)
+                                  m.Document.ext_kind, m.StoredFile.sealed).join(m.Document)
                            .where(or_(m.StoredFile.role != "derived", m.StoredFile.content_type == "application/pdf"))).all()
-    for fid, key, sha, n, title, role, detail, doc_id, owner, kind in rows:
+    for fid, key, sha, n, title, role, detail, doc_id, owner, kind, sealed in rows:
         if role == "derived" and (detail or {}).get("derived") not in ("unlocked", "rendered"):
             continue
         title = named(title, doc_id, owner, kind)
         files += 1
         try:
-            data = storage.get(key)
+            data, lies = storage.load(key)
+        except filecrypt.Unreadable as exc:
+            problems.append(f"{'no key' if exc.code == 'file_key_missing' else 'changed'}: {title} ({key})")
+            continue
         except (OSError, ValueError):
             problems.append(f"missing: {title} ({key})")
             continue
+        seen.append((fid, sealed, lies))
         size += len(data)
         if hashlib.sha256(data).hexdigest() != sha:
             problems.append(f"changed: {title} ({key}), {len(data)} bytes instead of {n}")
+    fileencryption.mend(session, seen)
     chain = chain_ok(session)
     if not chain:
         problems.append("audit log: the hash chain is broken (an entry was changed or removed)")

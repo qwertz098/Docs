@@ -1,0 +1,1 @@
+export{t as SettingsPage}from"./Settings-DTjkX-RE.js";

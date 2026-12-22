@@ -673,6 +673,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 Six reviews of the prototype (and a seventh in three parts: 6a ERP link and sign-in, 6b parsers and mail, 6c pages and
 search) were worked through before the release; in short:
 
+- **File encryption** (owner, 2026-12-22, chose encryption „In beiden“, Vereinsheim and Docs): originals, previews, copies
+  and quarantine can lie encrypted on the disk (AES-256-GCM); Administration › Backup › File encryption. On for new
+  installations, a switch for existing ones; the files that are there are changed over in place in the background, both
+  ways, and stay readable. Key `DOCS_FILES_KEY` or `<data>/files.key`, a new one takes over by being put first. Backup sets stay
+  readable; `tools/docs-decrypt.py` reads the storage without Docs. The database (texts, titles, search index) is not
+  encrypted. An older version no longer starts on an updated database.
 - Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
   errors carry a machine-readable `code` and a text in the reader's language.
 - Sign-in only over https (`DOCS_INSECURE_COOKIE=1` as the exception), HttpOnly SameSite=Strict cookie, host check

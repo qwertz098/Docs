@@ -1,1 +1,0 @@
-export{t as SettingsPage}from"./Settings-DFkYwvxz.js";

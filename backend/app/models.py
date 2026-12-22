@@ -166,6 +166,9 @@ class StoredFile(Base):
     check_detail: Mapped[dict | None] = mapped_column(JSON)
     pages: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # how the file lies in the storage (fileencryption.py): the id of its key, "kept:<id>" or None for a plain file; only a
+    # hint for the job that turns files over, the file says it itself
+    sealed: Mapped[str | None] = mapped_column(String(30))
     created_by: Mapped[str | None] = mapped_column(String(120))  # who stored it (a version's "who"); older rows: the document's
     document: Mapped[Document] = relationship(back_populates="files")
 
@@ -208,6 +211,7 @@ class Quarantine(Base):
     # A file an app sent (app link): {owner_app, external_ref, title, document_id (a new version of that document)},
     # so a release stores it the way it was meant.
     meta: Mapped[dict | None] = mapped_column(JSON)
+    sealed: Mapped[str | None] = mapped_column(String(30))  # as StoredFile.sealed
 
 
 class AuditLog(Base):

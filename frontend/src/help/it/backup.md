@@ -35,6 +35,15 @@ Prima di ogni backup Docs rilegge ogni originale e lo confronta con il checksum 
 - Se la verifica trova qualcosa, il backup viene eseguito comunque (tutto ciò che è integro viene salvato, i file danneggiati sono elencati in `docs.json`), ma **i backup più vecchi non vengono rimossi** finché tutto non torna a posto.
 - I problemi trovati e i backup non riusciti arrivano agli amministratori tramite i loro [canali dei promemoria](/settings/reminders).
 
+## Cifratura dei file
+
+Docs può conservare i suoi file cifrati sul disco: originali, anteprime, copie e quarantena. Tutto funziona come prima. Nelle nuove installazioni è attiva; in una esistente la attiva qui un amministratore. I file presenti vengono convertiti in background e restano leggibili; disattivandola vengono decifrati di nuovo.
+
+- **La chiave** è `files.key` nella cartella dei dati, oppure `DOCS_FILES_KEY` in `.env`. **Conservane una copia altrove: senza di essa i file sono persi.** I backup non ne hanno bisogno.
+- **Non cifrati:** testi, titoli e indice di ricerca nel database, i backup, la cartella di esportazione e i file in attesa nelle cartelle sorvegliate.
+- **Protegge** la cartella dei file su un NAS o un altro disco, e le sue copie, finché la chiave non è accanto. Contro il furto del computer protegge solo un disco cifrato.
+- **Senza Docs**, lo script `tools/docs-decrypt.py` legge i file con la chiave.
+
 ## Cartella di esportazione
 
 ![La cartella di esportazione in Amministrazione › Backup](/help/export-folder.png)

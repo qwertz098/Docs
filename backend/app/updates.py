@@ -104,7 +104,7 @@ def last_update(session) -> dict | None:
 # checks CHANGELOG, this table and the seven locales against each other).
 WHATS_NEW: dict[str, list[str]] = {
     "0.1.0": ["recognition", "pages", "duplicates", "incomplete", "mail_groups", "pdf_passwords", "versions", "send_mail", "changed",
-              "fields", "filters", "asn_ranges", "search", "updates"],
+              "fields", "filters", "asn_ranges", "search", "encryption", "updates"],
 }
 
 

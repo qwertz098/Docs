@@ -1885,5 +1885,19 @@
   "smOriginal": "Originale statt der Arbeitsversionen senden",
   "smOriginalHint": "Bitgleich, wie sie hereinkamen. E-Rechnungen und digital signierte PDFs gehen immer als Original",
   "stackSplit": "Trennlinie zwischen Seite und Feldern",
-  "stackSplitHint": "Ziehen, um die Breite der Seite festzulegen; ← → per Tastatur; Doppelklick: wieder automatisch"
+  "stackSplitHint": "Ziehen, um die Breite der Seite festzulegen; ← → per Tastatur; Doppelklick: wieder automatisch",
+  "fenTitle": "Verschlüsselung der Dateien",
+  "fenOn": "Abgelegte Dateien verschlüsselt speichern",
+  "fenHint": "Originale, Vorschaubilder und die Quarantäne liegen dann verschlüsselt auf der Festplatte. Vorschau, Suche, Texterkennung und angebundene Apps funktionieren wie bisher.",
+  "fenNot": "Nicht verschlüsselt: Texte, Titel und Suchindex in der Datenbank, Sicherungen, der Export-Ordner und Dateien, die noch in überwachten Ordnern warten. Gegen einen gestohlenen Rechner hilft nur eine verschlüsselte Festplatte.",
+  "fenKeyFile": "Der Schlüssel liegt in {0}, neben den Daten. Bewahre eine Kopie woanders auf: Ohne ihn sind die Dateien verloren. Sicherungen brauchen ihn nicht.",
+  "fenKeyEnv": "Der Schlüssel kommt aus DOCS_FILES_KEY. Bewahre eine Kopie außerhalb dieses Servers auf: Ohne ihn sind die Dateien verloren. Sicherungen brauchen ihn nicht.",
+  "fenWaiting": "{0, plural, one {# Datei wird} other {# Dateien werden}} noch im Hintergrund umgestellt; lesbar sind sie die ganze Zeit.",
+  "fenFailed": "{0, plural, one {# Datei ließ} other {# Dateien ließen}} sich nicht umstellen (fehlt, beschädigt oder kein Zugriff). Docs versucht es alle zehn Minuten wieder; das Log nennt sie.",
+  "fenLocked": "{0, plural, one {# Datei ist} other {# Dateien sind}} mit einem Schlüssel verschlüsselt, den Docs nicht hat, und nicht lesbar. Trage den alten Schlüssel wieder in DOCS_FILES_KEY oder als weitere Zeile in {1} ein.",
+  "fenOffWarn": "Nach dem Speichern werden die Dateien entschlüsselt: Wer diese Festplatte lesen kann, kann dann auch sie lesen.",
+  "fenAll": "{0, plural, one {# Datei, verschlüsselt} other {Alle # Dateien sind verschlüsselt}}.",
+  "errCode_file_key_missing": "Der Schlüssel dieser verschlüsselten Datei fehlt; ein Administrator muss ihn wieder eintragen.",
+  "errCode_file_damaged": "Die gespeicherte Datei ist beschädigt. Ein Administrator kann sie aus einer Sicherung zurückholen.",
+  "wn_encryption": "Verschlüsselung der Dateien: Abgelegte Dateien können verschlüsselt auf der Festplatte liegen (Administration › Backup); bei neuen Installationen an, bei bestehenden per Schalter."
 }

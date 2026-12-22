@@ -18,6 +18,7 @@ import base64
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -49,6 +50,7 @@ EXCLUDED_SETTINGS = {"intake_codes": "personal intake links (tokens)", "import_j
 EXCLUDED_SETTING_PREFIXES = {"calendar:": "calendar feed tokens", "whats_new:": "who saw \"What's new\" of this installation (updates.py)"}
 # tables the importer fills from documents[] first (document rows are completed from data/document.json afterwards)
 WITH_DOCUMENTS = {"document", "document_tag"}
+LEFT_OUT = {("quarantine", "sealed")}  # how a file lay in the storage here (fileencryption.py)
 ENCRYPTED_JSON = {("notify_channel", "config")}
 
 
@@ -115,13 +117,13 @@ def dump(session, folder: Path) -> dict[str, int]:
     # documents merged into another one (their files are its originals) are no documents of their own in a set
     absorbed = set(session.scalars(select(m.Document.id).where(m.Document.absorbed_into.is_not(None))))
     for t in tables():
-        cols = list(t.columns)
+        cols = [c for c in t.columns if (t.name, c.name) not in LEFT_OUT]
         pk = [c for c in t.primary_key.columns]
         on_doc = [c.name for c in cols if any(fk.column.table.name == "document" and fk.column.name == "id" for fk in c.foreign_keys)]
         if t.name == "document":
             on_doc = ["id"]
         rows = []
-        for r in session.execute(select(t).order_by(*pk)).all():
+        for r in session.execute(select(*cols).order_by(*pk)).all():
             values = dict(zip([c.name for c in cols], r))
             if absorbed and any(values[c] in absorbed for c in on_doc):
                 continue
@@ -429,16 +431,16 @@ def quarantine_files(session, root: Path) -> list[dict]:
     return out
 
 
-def restore_quarantine_files(root: Path) -> None:
+def restore_quarantine_files(root: Path, put: Callable[[str, bytes], str | None]) -> dict[str, str | None]:
+    """Put the held files back with `put` (key, bytes; returns the mark); returns how they lie now, by storage key (fileencryption.py)."""
     from . import storage
     folder = root / "data"
+    marks: dict[str, str | None] = {}
     q = next((t for t in tables() if t.name == "quarantine"), None)
     if q is None:
-        return
+        return marks
     for row in _read(folder, q):
         src = root / "quarantine" / f"{row['id']}.bin"
-        if src.is_file():
-            dest = storage._path(row["storage_key"])
-            if not dest.exists():
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(src.read_bytes())
+        if src.is_file() and not storage.exists(row["storage_key"]):
+            marks[row["storage_key"]] = put(row["storage_key"], src.read_bytes())
+    return marks
