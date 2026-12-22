@@ -1,6 +1,6 @@
 """Suggestions for a document: rules first (always), then a language model if one is set up (DOCS_LLM_URL,
 OpenAI-compatible, local by default as in MiniERP). Every value carries a check mark: `found` when it really occurs in
-the text, `check` when not (as MiniERP `extractor.py`). Nothing is applied without a person."""
+the text, `check` when not (as MiniERP `extractor.py`) or when the rules only guess (_rules). Nothing is applied without a person."""
 import json
 import re
 import unicodedata
@@ -16,6 +16,14 @@ _IBAN = re.compile(r"\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4
 # two decimals; a number that runs on into another separator and digit (a date 12.03.2025) is no amount.
 _NUM = r"-?(?:\d{1,3}(?:[.,'’\u00a0\u202f ]\d{3})+(?:[.,]\d{2})?|\d+[.,]\d{2})(?![.,'’]?\d)"
 _AMOUNT = re.compile(r"(?:gesamt|summe|total|betrag|rechnungsbetrag|zu zahlen|amount due|brutto)[^\d\n]{0,40}?(" + _NUM + ")", re.I)
+# Words that make a labelled amount a net one ("Summe netto 86,39", "Total exkl. MWST") or a subtotal: when nothing larger is
+# labelled, the total was not read. A net payout is what a person gets; "netto Kasse" is a payment term.
+_NET = re.compile(r"netto(?!-?ausz)(?!\s+kasse)|(?<![a-z])net(?![a-z])|(?<![a-z])(?:exkl|excl|zzgl)(?![a-z])|(?<![a-z])ohne\s(?:mwst|ust|mehrwert|umsatz)|"
+                  r"(?<![a-z])ht(?![a-z])|hors\staxe|imponibile|before\stax", re.I)
+_NET_BEHIND = re.compile(r"\s?(?:eur|chf|€)?\s?netto(?![a-z])(?!\s+kasse)", re.I)
+_SUBTOTAL = re.compile(r"(?:zwischen|sub[- ]?|sous[- ]?)$", re.I)
+_TAX_SHARE = 0.28  # the highest VAT rates are 25 and 27 percent
+_UNIT = re.compile(r"\s?(?:%|(?:km|kg|stk|st|l|h|std)(?![a-z]))", re.I)
 # Possessive whitespace (`\s*+`): a label followed by a long run of blanks is one pass, not every split (fable review 6b, 1)
 _INVOICE = re.compile(r"(?:rechnungs?[- ]?(?:nr|nummer)|invoice (?:no|number)|beleg[- ]?nr)\.?\s*+[:#]?\s*+([A-Z0-9][A-Z0-9\-/]{2,30})", re.I)
 
@@ -163,8 +171,53 @@ def _amount(s: str) -> float | None:
         return None
     if len(parts) > 1 and (not 1 <= len(parts[0]) <= 3 or parts[0] == "0" or any(len(x) != 3 for x in parts[1:])):
         return None
+    if len("".join(parts)) > 15:  # no amount, a row of digits
+        return None
     v = Decimal("".join(parts) + (f".{cents}" if cents else ""))
     return float(-v if neg else v)
+
+
+def _row_total(text: str, start: int) -> tuple[float, int] | None:
+    """The gross amount of a tax row and where it ends, for the labelled amount that begins at `start`: till receipts
+    print net, tax and gross behind one label ("Gesamtbetrag 15,98 1,98 17,96"), in any order; the text recognition may
+    put the last one on the next line. Only when two of the first three add up to the third and one of them can be the
+    tax of the other; else None (given and change, columns of a table)."""
+    lines = text[start:start + 120].split("\n", 2)  # bounded: a text may have thousands of amounts and no line break
+    part = lines[0]
+    if len(lines) > 1 and re.match(r"\s*" + _NUM + r"\s*(?:eur|chf|€)?\s*$", lines[1], re.I):
+        part += "\n" + lines[1]
+    row = []
+    for m in re.finditer(_NUM, part):
+        value = _amount(m.group())
+        if value is None or _UNIT.match(part, m.end()):
+            return None
+        row.append((round(value * 100), value, start + m.end()))
+        if len(row) == 3:
+            break
+    if len(row) < 3 or len({cents > 0 for cents, _, _ in row}) > 1 or any(not cents for cents, _, _ in row):
+        return None
+    tax, net, gross = sorted(row, key=lambda x: abs(x[0]))
+    if tax[0] + net[0] != gross[0] or tax[0] / net[0] > _TAX_SHARE:
+        return None
+    return gross[1], gross[2]
+
+
+def _labelled(text: str, payslip: bool) -> list[tuple[float, tuple[int, int], bool]]:
+    """The amounts behind a label: value, span in the text, and whether it is only a net amount or a subtotal."""
+    out = []
+    for m in _AMOUNT.finditer(text):
+        value = _amount(m.group(1))
+        if value is None:
+            continue
+        start, end = m.span(1)
+        ahead = text[max(0, m.start() - 30):m.start()]
+        joined = re.search(r"[^\W\d_-]*-?[^\W\d_-]*$", ahead)  # the rest of the label's own word: "Netto" of "Nettobetrag"
+        net = not payslip and (_NET.search((joined.group() if joined else "") + text[m.start():start]) is not None
+                               or _NET_BEHIND.match(text, end) is not None)
+        if (row := _row_total(text, start)) is not None:
+            (value, end), net = row, False
+        out.append((value, (start, end), net or _SUBTOTAL.search(ahead) is not None))
+    return out
 
 
 def rules(text: str, order: tuple[str, bool] = ("DMY", False), today: date | None = None) -> dict:
@@ -175,7 +228,7 @@ def rules(text: str, order: tuple[str, bool] = ("DMY", False), today: date | Non
 
 def _rules(text: str, order: tuple[str, bool] = ("DMY", False), today: date | None = None) -> tuple[dict, set[str]]:
     """The values and the keys among them that are a guess (a date whose day and month could be swapped, a letter date
-    with a rival): those are "check" even though they occur in the text."""
+    with a rival, an amount labelled net): those are "check" even though they occur in the text."""
     out: dict = {}
     unsure: set[str] = set()
     if not text:
@@ -187,13 +240,15 @@ def _rules(text: str, order: tuple[str, bool] = ("DMY", False), today: date | No
             if not hit[1]:
                 unsure.add(key)
     kind = doc_type_of(text)
-    amounts = [(a, m.span(1)) for m in _AMOUNT.finditer(text) if (a := _amount(m.group(1))) is not None]
+    amounts = _labelled(text, kind == "payslip")
     if amounts:
         # a credit note's amount is what it credits, as a positive number whether it prints "20,00" or "-20,00" (its
         # lines may be negative too: the largest one is the total); objects count it as a negative cost (objects.py)
         best = max(amounts, key=lambda a: abs(a[0])) if kind == "credit_note" else max(amounts, key=lambda a: a[0])
         out["amount"] = abs(best[0]) if kind == "credit_note" else best[0]
         out["currency"] = currency_of(text, best[1])
+        if all(net for value, _, net in amounts if value == best[0]):
+            unsure.add("amount")
     if (m := _IBAN.search(text)):
         out["iban"] = m.group(1).replace(" ", "")
     if (m := _INVOICE.search(text)):
