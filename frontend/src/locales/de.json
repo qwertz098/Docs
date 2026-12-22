@@ -1893,7 +1893,7 @@
   "fenKeyFile": "Der Schlüssel liegt in {0}, neben den Daten. Bewahre eine Kopie woanders auf: Ohne ihn sind die Dateien verloren. Sicherungen brauchen ihn nicht.",
   "fenKeyEnv": "Der Schlüssel kommt aus DOCS_FILES_KEY. Bewahre eine Kopie außerhalb dieses Servers auf: Ohne ihn sind die Dateien verloren. Sicherungen brauchen ihn nicht.",
   "fenWaiting": "{0, plural, one {# Datei wird} other {# Dateien werden}} noch im Hintergrund umgestellt; lesbar sind sie die ganze Zeit.",
-  "fenFailed": "{0, plural, one {# Datei ließ} other {# Dateien ließen}} sich nicht umstellen (beschädigt oder kein Zugriff). Docs versucht es alle zehn Minuten wieder; das Log nennt sie.",
+  "fenFailed": "{0, plural, one {# Datei ließ} other {# Dateien ließen}} sich nicht umstellen (fehlt, beschädigt oder kein Zugriff). Docs versucht es alle zehn Minuten wieder; das Log nennt sie.",
   "fenLocked": "{0, plural, one {# Datei ist} other {# Dateien sind}} mit einem Schlüssel verschlüsselt, den Docs nicht hat, und nicht lesbar. Trage den alten Schlüssel wieder in DOCS_FILES_KEY oder als weitere Zeile in {1} ein.",
   "fenOffWarn": "Nach dem Speichern werden die Dateien entschlüsselt: Wer diese Festplatte lesen kann, kann dann auch sie lesen.",
   "fenAll": "{0, plural, one {# Datei, verschlüsselt} other {Alle # Dateien sind verschlüsselt}}.",

@@ -1893,7 +1893,7 @@
   "fenKeyFile": "The key is in {0}, next to the data. Keep a copy somewhere else: without it the files are lost. Backup sets do not need it.",
   "fenKeyEnv": "The key comes from DOCS_FILES_KEY. Keep a copy outside this server: without it the files are lost. Backup sets do not need it.",
   "fenWaiting": "{0, plural, one {# file is still being changed over} other {# files are still being changed over}} in the background; all of them can be read meanwhile.",
-  "fenFailed": "{0, plural, one {# file could not be changed over} other {# files could not be changed over}} (damaged or not accessible). It is tried again every ten minutes; the log names them.",
+  "fenFailed": "{0, plural, one {# file could not be changed over} other {# files could not be changed over}} (missing, damaged or not accessible). It is tried again every ten minutes; the log names them.",
   "fenLocked": "{0, plural, one {# file is} other {# files are}} encrypted with a key Docs does not have and cannot be read. Put the old key back into DOCS_FILES_KEY or as another line into {1}.",
   "fenOffWarn": "After saving, the files are decrypted: whoever can read this disk can then read them.",
   "fenAll": "{0, plural, one {# file, encrypted} other {All # files are encrypted}}.",

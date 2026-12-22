@@ -256,7 +256,7 @@ class DocsBackup(Source):
             from . import backup_tables
             backup_tables.restore_after(session, self.root / "data", new_ids or set(), self.state)
             from . import fileencryption
-            marks = backup_tables.restore_quarantine_files(self.root, fileencryption.wanted(session))
+            marks = backup_tables.restore_quarantine_files(self.root, lambda key, content: fileencryption.put(session, key, content))
             for key, mark in marks.items():
                 session.execute(update(m.Quarantine).where(m.Quarantine.storage_key == key).values(sealed=mark))
             session.commit()

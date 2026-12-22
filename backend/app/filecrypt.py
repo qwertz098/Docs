@@ -12,6 +12,7 @@ losing files.
 """
 import base64
 import binascii
+import contextlib
 import hashlib
 import os
 from dataclasses import dataclass, field
@@ -81,12 +82,22 @@ def keys() -> list[Key]:
             raise RuntimeError(f"DOCS_FILES_KEY: {exc}") from None
         if stamp:
             try:
-                found += parse(path.read_text(encoding="utf-8"))
+                found += parse(path.read_text(encoding="utf-8-sig"))
             except ValueError as exc:
                 raise RuntimeError(f"{path}: {exc}") from None
         _cache.clear()
         _cache[at] = list({k.id: k for k in found}.values())
     return _cache[at]
+
+
+def to_disk(folder: Path) -> None:
+    """The names in a folder too (no such thing on Windows)."""
+    with contextlib.suppress(OSError):
+        fd = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
 def make_key() -> Key:
@@ -108,6 +119,7 @@ def make_key() -> Key:
             os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+    to_disk(path.parent)  # before any file depends on it
     return keys()[0]
 
 

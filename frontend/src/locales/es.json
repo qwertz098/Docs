@@ -1893,7 +1893,7 @@
   "fenKeyFile": "La clave está en {0}, junto a los datos. Guarda una copia en otro lugar: sin ella los archivos se pierden. Las copias de seguridad no la necesitan.",
   "fenKeyEnv": "La clave viene de DOCS_FILES_KEY. Guarda una copia fuera de este servidor: sin ella los archivos se pierden. Las copias de seguridad no la necesitan.",
   "fenWaiting": "{0, plural, one {# archivo aún se está convirtiendo} other {# archivos aún se están convirtiendo}} en segundo plano; mientras tanto se pueden leer todos.",
-  "fenFailed": "{0, plural, one {# archivo no se pudo convertir} other {# archivos no se pudieron convertir}} (dañado o sin acceso). Docs lo intenta de nuevo cada diez minutos; el registro del servidor los nombra.",
+  "fenFailed": "{0, plural, one {# archivo no se pudo convertir} other {# archivos no se pudieron convertir}} (ausente, dañado o sin acceso). Docs lo intenta de nuevo cada diez minutos; el registro del servidor los nombra.",
   "fenLocked": "{0, plural, one {# archivo está cifrado} other {# archivos están cifrados}} con una clave que Docs no tiene y no se puede leer. Vuelve a poner la clave antigua en DOCS_FILES_KEY o en otra línea de {1}.",
   "fenOffWarn": "Al guardar, los archivos se descifran: quien pueda leer este disco podrá leerlos.",
   "fenAll": "{0, plural, one {# archivo, cifrado} other {Los # archivos están cifrados}}.",

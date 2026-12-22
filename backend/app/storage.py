@@ -2,7 +2,6 @@
 
 Files are encrypted here and nowhere else (filecrypt.py): `put` and `turn` are told whether to, `get` finds out by
 itself. Everyone else sees the plain bytes."""
-import contextlib
 import hashlib
 import os
 import threading
@@ -54,16 +53,6 @@ def load(key: str) -> tuple[bytes, str | None]:
     return filecrypt.unseal(raw), filecrypt.key_id(raw)
 
 
-def _to_disk(folder: Path) -> None:
-    """The names in a folder too (no such thing on Windows)."""
-    with contextlib.suppress(OSError):
-        fd = os.open(folder, os.O_RDONLY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-
-
 def turn(key: str, sha256: str, encrypt: bool) -> str | None:
     """Encrypt a file, encrypt it with the current key or decrypt it, in place; returns its new mark. Whoever reads it
     meanwhile gets the old or the new form, both say the same. The old form goes only once the new one is on the disk
@@ -96,7 +85,7 @@ def turn(key: str, sha256: str, encrypt: bool) -> str | None:
     except BaseException:
         half.unlink(missing_ok=True)
         raise
-    _to_disk(p.parent)
+    filecrypt.to_disk(p.parent)
     return mark
 
 

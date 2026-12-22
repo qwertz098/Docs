@@ -1241,10 +1241,10 @@ somebody switches it on. Preview, search, text recognition, downloads, the API a
 - **Changing over:** the files that are there are encrypted (or decrypted) in the background, up to 30 seconds a minute,
   in place. The new form is written beside the old one, flushed, read back and compared with the checksum before it takes
   its place, so a file is whole at every moment, also after a power cut. All files stay readable meanwhile. A damaged
-  file is left alone and reported.
+  or missing file is left alone and reported.
 - **The key** is `files.key` in the data volume, made by Docs, or `DOCS_FILES_KEY`. **Without it the files are lost: keep a
-  copy somewhere else.** It is not the key for stored passwords (`DOCS_SECRET_KEY`). If it is missing, Docs says so, takes
-  no new files and makes no second key; put it back and everything is there again.
+  copy somewhere else.** It is not the key for stored passwords (`DOCS_SECRET_KEY`). If it is missing, Docs says so, encrypts
+  no new files (uploads are refused) and makes no second key; put it back and everything is there again.
 - **Another key:** put the new one first, `DOCS_FILES_KEY=<new>,<old>` (or the new one alone while the old one is still in
   `files.key`). Docs moves every file to the first key in the background; when the page shows nothing left to do, remove the old one.
 - **What it does not cover:** the database (texts, titles, notes, search index, embeddings), backup sets and the export

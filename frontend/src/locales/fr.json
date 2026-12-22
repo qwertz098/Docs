@@ -1893,7 +1893,7 @@
   "fenKeyFile": "La clé se trouve dans {0}, à côté des données. Gardez-en une copie ailleurs : sans elle, les fichiers sont perdus. Les sauvegardes n’en ont pas besoin.",
   "fenKeyEnv": "La clé vient de DOCS_FILES_KEY. Gardez-en une copie hors de ce serveur : sans elle, les fichiers sont perdus. Les sauvegardes n’en ont pas besoin.",
   "fenWaiting": "{0, plural, one {# fichier est encore en cours de conversion} other {# fichiers sont encore en cours de conversion}} en arrière-plan ; tous restent lisibles pendant ce temps.",
-  "fenFailed": "{0, plural, one {# fichier n’a pas pu être converti} other {# fichiers n’ont pas pu être convertis}} (endommagé ou inaccessible). Docs réessaie toutes les dix minutes ; le journal du serveur les nomme.",
+  "fenFailed": "{0, plural, one {# fichier n’a pas pu être converti} other {# fichiers n’ont pas pu être convertis}} (absent, endommagé ou inaccessible). Docs réessaie toutes les dix minutes ; le journal du serveur les nomme.",
   "fenLocked": "{0, plural, one {# fichier est chiffré} other {# fichiers sont chiffrés}} avec une clé que Docs n’a pas, donc illisible. Remettez l’ancienne clé dans DOCS_FILES_KEY ou sur une ligne de plus dans {1}.",
   "fenOffWarn": "Après l’enregistrement, les fichiers sont déchiffrés : toute personne pouvant lire ce disque pourra alors les lire.",
   "fenAll": "{0, plural, one {# fichier, chiffré} other {Les # fichiers sont tous chiffrés}}.",

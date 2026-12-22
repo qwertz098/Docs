@@ -100,6 +100,8 @@ def put(session, key: str, data: bytes) -> str | None:
 def follow(session, seconds: float | None = SECONDS) -> int:
     """Background job: turn the files over that lie another way than they should, for at most `seconds` (None: all of
     them). One commit per file; stopped in between, the next run goes on. Returns how many were turned."""
+    if not settings.storage_dir.is_dir() or not any(settings.storage_dir.iterdir()):
+        return 0  # nothing stored yet, or the disk it lies on is not mounted
     place = str(settings.storage_dir)
     if place not in _tidied:
         storage.tidy()
@@ -127,14 +129,16 @@ def follow(session, seconds: float | None = SECONDS) -> int:
                 session.commit()
                 try:
                     mark = storage.turn(key, sha, encrypt)
-                except FileNotFoundError:  # deleted meanwhile, or missing: the integrity run reports that
-                    mark = filecrypt.keys()[0].id if encrypt and filecrypt.keys() else None
-                except (OSError, ValueError) as exc:
+                except Exception as exc:  # noqa: BLE001  one file does not hold up the others
+                    if isinstance(exc, FileNotFoundError) and session.get(t, fid) is None:
+                        continue  # deleted meanwhile
+                    # A file that is missing keeps its mark: it may only be away (a disk not mounted, moved by hand), and
+                    # "all done" would be wrong once it is back.
                     if isinstance(exc, OSError) and exc.errno in NO_ROOM:  # the same with every other file
                         log.warning("files stay as they are for now: %s", exc.strerror)
                         return done
                     _failed[fid] = now + AGAIN
-                    log.warning("file %s stays as it is for now: %s", fid, exc)
+                    log.warning("file %s stays as it is for now: %s: %s", fid, type(exc).__name__, exc)
                     continue
                 _failed.pop(fid, None)
                 session.execute(update(t).where(t.id == fid).values(sealed=mark))
@@ -174,7 +178,7 @@ class FilesOut(s.BaseModel):
     encrypted: bool
     files: int = s.Field(description="every stored file: originals, previews, copies, quarantine")
     waiting: int = s.Field(description="files still to be encrypted, decrypted or moved to the current key")
-    failed: int = s.Field(description="of those: could not be turned (damaged, no access); tried again every ten minutes, see the log")
+    failed: int = s.Field(description="of those: could not be turned (missing, damaged, no access); tried again every ten minutes, see the log")
     locked: int = s.Field(description="files whose key Docs does not have: they cannot be read")
     key_in: str | None = s.Field(None, description="where the key that encrypts comes from: env (DOCS_FILES_KEY) or file; None: no key yet")
     key_file: str

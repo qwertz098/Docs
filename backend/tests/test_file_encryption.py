@@ -247,6 +247,57 @@ def test_a_full_disk_stops_the_run_and_the_next_one_goes_on(client, monkeypatch)
     assert _follow() == len(_disk())
 
 
+def test_files_that_are_away_for_a_while_do_not_count_as_done(client, monkeypatch):
+    from app import db, filecrypt, fileencryption
+    from app import models as m
+    from app.config import settings
+    d = upload(client, "a.txt", b"auf dem NAS", "text/plain")
+    n = len(_disk())
+    monkeypatch.setattr(settings, "files_key", _new_key())
+    away = settings.storage_dir.with_name("away")
+    settings.storage_dir.rename(away)  # not mounted: no folder, then an empty one
+    assert _follow() == 0
+    settings.storage_dir.mkdir()
+    assert _follow() == 0 and not fileencryption._failed
+    settings.storage_dir.rmdir()
+    away.rename(settings.storage_dir)
+    p = settings.storage_dir / _key(d)
+    p.rename(p.with_name("aside"))
+    assert _follow() == n - 1
+    out = client.get(f"{API}/file-encryption").json()
+    assert out["waiting"] == out["failed"] == 1
+    p.with_name("aside").rename(p)
+    fileencryption._failed.clear()  # ten minutes later
+    assert _follow() == 1
+    with db.SessionLocal() as s:
+        assert {x.sealed for x in s.query(m.StoredFile)} == {filecrypt.keys()[0].id}
+
+
+def test_one_file_that_breaks_the_reader_does_not_hold_up_the_others(client, monkeypatch):
+    from app import storage
+    upload(client, "a.txt", b"eins", "text/plain")
+    upload(client, "b.txt", b"zwei", "text/plain")
+    _switch(client, False)
+    real, seen = storage.turn, []
+
+    def turn(*a):
+        seen.append(a)
+        if len(seen) == 1:
+            raise MemoryError
+        return real(*a)
+    monkeypatch.setattr(storage, "turn", turn)
+    assert _follow() == len(_disk()) - 1
+
+
+def test_the_key_file_may_be_saved_by_a_windows_editor(client):
+    from app import filecrypt
+    d = upload(client, "a.txt", b"BOM", "text/plain")
+    p = filecrypt.key_file()
+    p.write_bytes(b"\xef\xbb\xbf" + p.read_bytes().replace(b"\n", b"\r\n") + _new_key().encode())
+    _same(client, d, b"BOM")
+    assert len(filecrypt.keys()) == 2
+
+
 def test_quarantine_is_encrypted_and_turned_too(client):
     from app import db
     from app import models as m
@@ -283,7 +334,11 @@ def test_a_backup_set_is_readable_and_a_restore_keeps_the_setting(client, tmp_pa
     monkeypatch.setattr(settings, "data_dir", other)
     monkeypatch.setattr(settings, "storage_dir", other / "files")
     monkeypatch.setattr(settings, "database_url", f"sqlite:///{other / 'docs.sqlite3'}")
+    held = sorted(p.name for p in (root / "database").iterdir())
+    real, uris = backup.sqlite3.connect, []
+    monkeypatch.setattr(backup.sqlite3, "connect", lambda *a, **k: uris.append(str(a[0])) or real(*a, **k))
     backup.restore(root)
+    assert any("immutable=1" in u for u in uris) and sorted(p.name for p in (root / "database").iterdir()) == held  # a set may be read-only
     assert {_sealed(x) for x in _disk().values()} == {on}
     _same(client, d, b"in der Sicherung lesbar")
     with db.SessionLocal() as s:
@@ -311,6 +366,8 @@ def test_the_script_reads_the_files_without_docs(client, tmp_path):
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "a" / (_key(d) + ".pdf")).read_bytes() == pdf
     assert len([p for p in (tmp_path / "a").rglob("*") if p.is_file()]) == len(_disk())
+    r = subprocess.run([*run, str(tmp_path / "a"), str(settings.storage_dir)], capture_output=True, text=True)
+    assert r.returncode == 1 and "File exists" in r.stderr and "Traceback" not in r.stderr  # nothing is overwritten
     if settings.is_sqlite:
         r = subprocess.run([*run, str(tmp_path / "b"), "--database", str(tmp_path / "docs.sqlite3"), str(settings.storage_dir)], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr

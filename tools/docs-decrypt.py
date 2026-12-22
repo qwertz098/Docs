@@ -65,10 +65,13 @@ def extension(data):
 
 def names_from(database):
     """Readable names of the originals by storage key, and their checksums."""
-    con = sqlite3.connect(f"{Path(database).resolve().as_uri()}?mode=ro", uri=True)
-    rows = con.execute("SELECT f.storage_key, f.sha256, f.filename, f.role, f.version, f.id, d.title, COALESCE(d.doc_date, substr(d.created_at, 1, 10)) "
-                       "FROM stored_file f JOIN document d ON d.id = f.document_id WHERE f.role <> 'derived'").fetchall()
-    con.close()
+    uri = Path(database).resolve().as_uri() + "?mode=ro"
+    query = ("SELECT f.storage_key, f.sha256, f.filename, f.role, f.version, f.id, d.title, COALESCE(d.doc_date, substr(d.created_at, 1, 10)) "
+                       "FROM stored_file f JOIN document d ON d.id = f.document_id WHERE f.role <> 'derived'")
+    try:
+        rows = sqlite3.connect(uri, uri=True).execute(query).fetchall()
+    except sqlite3.OperationalError:  # a copy on a read-only disk
+        rows = sqlite3.connect(uri + "&immutable=1", uri=True).execute(query).fetchall()
     out = {}
     for key, sha, filename, role, version, fid, title, day in rows:
         title = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", title or filename).strip(" .")[:80] or "document"
@@ -103,14 +106,14 @@ def main():
             data = decrypt(path.read_bytes(), keys)
             if names is not None and hashlib.sha256(data).hexdigest() != names[key][1]:
                 raise ValueError("does not match its checksum")
+            target = a.out / (names[key][0] if names is not None else key + extension(data))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with open(target, "xb") as fh:
+                fh.write(data)
         except (OSError, ValueError) as exc:
             print(f"{key}: {exc}", file=sys.stderr)
             bad += 1
             continue
-        target = a.out / (names[key][0] if names is not None else key + extension(data))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with open(target, "xb") as fh:
-            fh.write(data)
         done += 1
     print(f"{done} files written to {a.out}" + (f", {bad} could not be read" if bad else ""))
     sys.exit(1 if bad else 0)

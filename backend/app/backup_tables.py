@@ -18,6 +18,7 @@ import base64
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -430,8 +431,8 @@ def quarantine_files(session, root: Path) -> list[dict]:
     return out
 
 
-def restore_quarantine_files(root: Path, encrypt: bool) -> dict[str, str | None]:
-    """Put the held files back; returns how they lie now, by storage key (fileencryption.py)."""
+def restore_quarantine_files(root: Path, put: Callable[[str, bytes], str | None]) -> dict[str, str | None]:
+    """Put the held files back with `put` (key, bytes; returns the mark); returns how they lie now, by storage key (fileencryption.py)."""
     from . import storage
     folder = root / "data"
     marks: dict[str, str | None] = {}
@@ -441,5 +442,5 @@ def restore_quarantine_files(root: Path, encrypt: bool) -> dict[str, str | None]
     for row in _read(folder, q):
         src = root / "quarantine" / f"{row['id']}.bin"
         if src.is_file() and not storage.exists(row["storage_key"]):
-            marks[row["storage_key"]] = storage.put(row["storage_key"], src.read_bytes(), encrypt)
+            marks[row["storage_key"]] = put(row["storage_key"], src.read_bytes())
     return marks

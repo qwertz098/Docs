@@ -392,7 +392,7 @@ def restore(root: Path) -> str:
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(db_copy, target)
     from . import backup_tables, db, fileencryption
-    marks |= backup_tables.restore_quarantine_files(root, encrypt)
+    marks |= backup_tables.restore_quarantine_files(root, lambda key, content: storage.put(key, content, encrypt))
     notes = restore_removed(root, old_tables=False)  # an old database copy: step 2 of db.init writes its own export
     db.init()
     with db.SessionLocal() as session:
@@ -402,9 +402,10 @@ def restore(root: Path) -> str:
 
 
 def _encrypts(db_copy: Path) -> bool:
-    """Whether the installation of this database copy kept its files encrypted (fileencryption.py)."""
+    """Whether the installation of this database copy kept its files encrypted (fileencryption.py).
+    `immutable`: SQLite writes nothing beside the copy, the set may be read-only."""
     from . import fileencryption
-    con = sqlite3.connect(f"{db_copy.resolve().as_uri()}?mode=ro", uri=True)
+    con = sqlite3.connect(f"{db_copy.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
     try:
         row = con.execute("SELECT value FROM setting WHERE key = ?", (fileencryption.KEY,)).fetchone()
     finally:
