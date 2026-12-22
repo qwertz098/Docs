@@ -104,11 +104,26 @@ def test_only_the_app_lets_groups_read(club):
     login(c, "anna")
     assert c.get(f"{API}/documents/{d['id']}").status_code == 200
     allow(c, False)
-    assert c.get(f"{API}/documents/{d['id']}").status_code == 404  # the group's right is there, but counts no more
+    assert c.get(f"{API}/documents/{d['id']}").status_code == 404
+    allow(c)  # again: it starts with nobody, the right given before is gone
+    assert c.get(f"{API}/documents/{d['id']}").status_code == 404 and c.get(f"{API}/me").json()["app_documents"] == []
+    allow(c, False)
     login(c, "me")
     assert c.get(f"{API}/groups").json()["apps"] == [] and c.get(f"{API}/apps").json()["readers"] == {}
+    r = c.post(f"{API}/spaces/{space}/groups", json={"group_id": gid, "access": "none"})
+    assert (r.status_code, r.json()["code"]) == (400, "app_space")  # as for the ERP
+
+
+def test_a_group_right_without_the_apps_permission_goes_at_start(club):
+    """Brought in by a restore or an import."""
     from app import auth, db
+    from app.apps import READERS
+    from app.models import Setting
+    allow(club)
+    give(club)
     with db.SessionLocal() as s:
+        s.delete(s.get(Setting, READERS + "vereinsheim"))
+        s.commit()
         assert auth.drop_app_space_grants(s) == 1
 
 

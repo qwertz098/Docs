@@ -1036,7 +1036,7 @@ without the app being asked, also while it is down or has no link; `GET /me` nam
 menu shows an entry for each. Off by default, and nobody has it by default: no person's login, no administrator role
 opens anything. Only administrators give it (403 `app_space_read`), only to groups, only for reading; the trash stays
 closed, and without sign-in (`DOCS_AUTH=none`) nobody reads. Taking it away, leaving the group or the app's
-`{"allow": false}` counts at once. An administrator cannot switch it on for an app (403 `app_only`): the ERP does not
+`{"allow": false}` counts at once; the latter removes the rights given, so allowing again starts with nobody. An administrator cannot switch it on for an app (403 `app_only`): the ERP does not
 use it, so its own answer alone decides. An app that uses it need not register a link: then only these groups read
 its documents in Docs, everybody else in the app (Vereinsheim does it this way).
 

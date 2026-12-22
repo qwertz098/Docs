@@ -1269,7 +1269,7 @@ def set_space_group(ctx: Context, p: GroupSpaceIn) -> SpaceOut:
         raise CommandError("Who sees the shared inbox is a setting (administrators only or all members).", 400, code="shared_inbox")
     if sp.kind == "app":  # only when the app lets groups read (apps.readers_set), then administrators give read access
         from . import apps
-        if p.access != "none" and not apps.lets_groups_read(ctx.session, sp.name.lower()):
+        if not apps.lets_groups_read(ctx.session, sp.name.lower()):
             raise CommandError(APP_SPACE_REFUSED, 400, code="app_space")
         if p.access == "write" or not (ctx.user_id is None or is_admin(ctx.session, ctx.user_id)):
             raise CommandError(APP_SPACE_GROUPS, 403, code="app_space_read")
@@ -1291,6 +1291,16 @@ def set_space_group(ctx: Context, p: GroupSpaceIn) -> SpaceOut:
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "share_group", None, {"space": sp.name, "group": g.name, "access": p.access})
     return _space_out(ctx.session, sp, ctx.user_id)
+
+
+def drop_group_access(session, app: str) -> list[str]:
+    """The app lets no group read any more: removes the groups' rights on its space; the names of the groups."""
+    given = session.execute(select(GroupAccess, Group.name).join(Group, Group.id == GroupAccess.group_id)
+                            .join(Space, Space.id == GroupAccess.space_id)
+                            .where(Space.kind == "app", func.lower(Space.name) == app.lower())).all()
+    for row, _ in given:
+        session.delete(row)
+    return sorted(name for _, name in given)
 
 
 def drop_app_space_grants(session) -> int:

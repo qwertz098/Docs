@@ -501,13 +501,14 @@ def remove_link(ctx: Context, p: AppLinkIdIn) -> s.NoContent:
 
 class AppReadersIn(BaseModel):
     allow: bool = Field(description="true: Docs' administrators may give groups read access to all documents of this app "
-                        "(space.group on the app's space); false: groups read none, only the app's own answer (can-read) counts")
+                        "(space.group on the app's space); false: the rights given are removed, only the app's own answer (can-read) counts")
 
 
 @command("app.readers_set", "The app says whether Docs' administrators may give groups read access to its documents (its own app "
          "only, service token only). Off by default. Nobody has access until an administrator gives it to a group",
          input=AppReadersIn, output=s.Ok, method="POST", path="/apps/readers", kind="write")
 def set_readers(ctx: Context, p: AppReadersIn) -> s.Ok:
+    from . import auth
     from .auditlog import audit
     from .models import Setting
     if ctx.how != "app" or not ctx.app:  # never a person: an administrator cannot open the ERP's documents this way
@@ -520,7 +521,10 @@ def set_readers(ctx: Context, p: AppReadersIn) -> s.Ok:
             ctx.session.add(Setting(key=READERS + ctx.app, value={"allow": p.allow}))
         else:
             row.value = {"allow": p.allow}
-        audit(ctx.session, ctx.actor, "app_readers_set", None, {"app": ctx.app, "allow": p.allow})
+        detail: dict = {"app": ctx.app, "allow": p.allow}
+        if not p.allow:  # what an administrator gave ends here: allowing again starts with nobody
+            detail["groups"] = auth.drop_group_access(ctx.session, ctx.app)
+        audit(ctx.session, ctx.actor, "app_readers_set", None, detail)
         ctx.session.flush()
     return s.Ok()
 
