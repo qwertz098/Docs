@@ -35,6 +35,15 @@ Before every backup Docs reads every original again and compares it with the che
 - If the check finds something, the backup still runs (everything intact is saved, damaged files are listed in `docs.json`), but **older backups are not removed** until everything is fine again.
 - Findings and failed backups reach the administrators over their [reminder channels](/settings/reminders).
 
+## File encryption
+
+Docs can keep its stored files encrypted on the disk: originals, previews, copies and the quarantine. Everything works as before. New installations have it on; in an existing one an administrator switches it on here. The files that are there are changed over in the background and stay readable meanwhile; switching it off decrypts them again.
+
+- **The key** is `files.key` in the data folder, or `DOCS_FILES_KEY` in `.env`. **Keep a copy somewhere else: without it the files are lost.** Backups do not need it.
+- **Not encrypted:** texts, titles and the search index in the database, backups, the export folder, and files waiting in watched folders.
+- **It protects** the storage folder on a NAS or another disk, and copies of it, as long as the key is not beside it. Against a stolen computer only an encrypted disk helps.
+- **Without Docs** the script `tools/docs-decrypt.py` reads the files with the key.
+
 ## Export folder
 
 ![The export folder in Administration › Backup](/help/export-folder.png)

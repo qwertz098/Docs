@@ -35,6 +35,15 @@ Antes de cada copia de seguridad, Docs vuelve a leer cada original y lo compara 
 - Si la comprobación encuentra algo, la copia se hace igualmente (se guarda todo lo que está intacto y los archivos dañados se listan en `docs.json`), pero **las copias anteriores no se eliminan** hasta que todo vuelva a estar bien.
 - Los hallazgos y las copias fallidas llegan a los administradores por sus [canales de recordatorio](/settings/reminders).
 
+## Cifrado de archivos
+
+Docs puede guardar sus archivos cifrados en el disco: originales, vistas previas, copias y cuarentena. Todo funciona como antes. En instalaciones nuevas está activado; en una existente lo activa aquí un administrador. Los archivos presentes se convierten en segundo plano y siguen siendo legibles; al desactivarlo se descifran de nuevo.
+
+- **La clave** es `files.key` en la carpeta de datos, o `DOCS_FILES_KEY` en `.env`. **Guarda una copia en otro lugar: sin ella los archivos se pierden.** Las copias de seguridad no la necesitan.
+- **Sin cifrar:** los textos, los títulos y el índice de búsqueda en la base de datos, las copias de seguridad, la carpeta de exportación y los archivos que esperan en carpetas vigiladas.
+- **Protege** la carpeta de archivos en un NAS u otro disco, y sus copias, mientras la clave no esté al lado. Contra el robo del equipo solo protege un disco cifrado.
+- **Sin Docs**, el script `tools/docs-decrypt.py` lee los archivos con la clave.
+
 ## Carpeta de exportación
 
 ![La carpeta de exportación en Administración › Copia de seguridad](/help/export-folder.png)

@@ -29,7 +29,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterator
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from . import models as m
 from . import schemas as s
@@ -255,7 +255,11 @@ class DocsBackup(Source):
         if (self.root / "data").is_dir():
             from . import backup_tables
             backup_tables.restore_after(session, self.root / "data", new_ids or set(), self.state)
-            backup_tables.restore_quarantine_files(self.root)
+            from . import fileencryption
+            marks = backup_tables.restore_quarantine_files(self.root, fileencryption.wanted(session))
+            for key, mark in marks.items():
+                session.execute(update(m.Quarantine).where(m.Quarantine.storage_key == key).values(sealed=mark))
+            session.commit()
         from .masterdata import forget_pool
         forget_pool(all_spaces=True)
 

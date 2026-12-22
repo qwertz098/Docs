@@ -111,6 +111,7 @@ function pagesDoc(like: Doc, title: string, text: string, how: string, from: Doc
   return nd
 }
 // OpenTodo: a connection to an invented server; two invented tasks linked to the first documents (after `docs`)
+const fileEncryption = { encrypted: true }
 const exportFolder: Doc = { enabled: true, pattern: '{space}/{year}/{date}_{title}', copies: 'turned', folder: '/export', places: ['space', 'year', 'month', 'date', 'title', 'correspondent', 'type', 'asn', 'id'],
   last_run: null, last_ok: null, last_error: null, counts: null, pending: 0 }
 let todoConn: Doc = { connected: true, base_url: 'https://todo.example.com', base_url_fixed: false, account: 'Kristian', server_version: '1.20.0', encrypted: false, default_project_id: 'p-home',
@@ -1232,6 +1233,10 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if (path === '/export-folder/run') { exportFolder.last_run = exportFolder.last_ok = now(); exportFolder.counts = { written: 2, removed: 0, kept: docs.length, failed: 0, pending: 0 }; return json({ ...exportFolder, example: '' }) }
   if (path === '/backups/plan/test') return json({ ok: true, message: 'onedrive-crypt:Docs-Backup: reachable, 3 entries' })
+  if (path === '/file-encryption') {  // fileencryption.py; the demo turns its files over at once
+    if (method === 'PUT') fileEncryption.encrypted = !!b.encrypted
+    return json({ ...fileEncryption, files: docs.length * 2 + 3, waiting: 0, failed: 0, locked: 0, key_in: 'file', key_file: '/data/files.key' })
+  }
   if (path === '/integrity') return json({ before_backup: true, own_rhythm: true, rhythm: 'weekly', weekday: 6, day: 1, time: '03:30', check_backups: true,
     last_run: '2026-12-11T02:29:51', last_ok: '2026-12-11T02:29:51', next_run: '2026-12-13T03:30', files: docs.length + 3, bytes: 3_950_000, seconds: 1.4, problems: [] })
   if (path === '/import/found') return json({ import_dir: '/import', items: [{ path: '/import/paperless', kind: 'paperless_export', label: 'Paperless-ngx export: paperless' }, { path: '/import/papra', kind: 'papra_data', label: 'Papra data folder: papra' }] })

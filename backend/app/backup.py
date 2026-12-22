@@ -378,26 +378,38 @@ def restore(root: Path) -> str:
             session.commit()
         return "\n".join([f"restored from docs.json: {r.new} documents, {r.skipped} already there, {len(r.errors)} errors",
                           *r.errors, *r.notes, *_opentodo_hint(root)])
+    encrypt = _encrypts(db_copy)
+    marks: dict[str, str | None] = {}
     for d in data["documents"]:
         for f in d["files"]:
-            dest = storage._path(f["storage_key"])  # the key from docs.json must stay inside the file storage
-            dest.parent.mkdir(parents=True, exist_ok=True)
             src = file_path(root, f)
             if src is None:  # verify() already refused such a set; kept for the reader
                 raise RuntimeError(f"document file outside the set: {f.get('backup_path')}")
-            shutil.copy2(src, dest)
+            marks[f["storage_key"]] = storage.put(f["storage_key"], src.read_bytes(), encrypt)  # refuses a key outside the storage
     target = Path(settings.database_url.removeprefix("sqlite:///"))  # SQLite with its database copy (see above)
     if target.exists():
         raise RuntimeError(f"{target} exists; restore only into an empty data folder.")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(db_copy, target)
-    from . import backup_tables, db
-    backup_tables.restore_quarantine_files(root)
+    from . import backup_tables, db, fileencryption
+    marks |= backup_tables.restore_quarantine_files(root, encrypt)
     notes = restore_removed(root, old_tables=False)  # an old database copy: step 2 of db.init writes its own export
     db.init()
     with db.SessionLocal() as session:
+        fileencryption.restored(session, marks)
         invalidate_secrets(session)
     return "\n".join(["database and files restored", *notes, *_opentodo_hint(root)])
+
+
+def _encrypts(db_copy: Path) -> bool:
+    """Whether the installation of this database copy kept its files encrypted (fileencryption.py)."""
+    from . import fileencryption
+    con = sqlite3.connect(f"{db_copy.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        row = con.execute("SELECT value FROM setting WHERE key = ?", (fileencryption.KEY,)).fetchone()
+    finally:
+        con.close()
+    return bool(row and json.loads(row[0]).get("encrypted"))
 
 
 def _opentodo_hint(root: Path) -> list[str]:

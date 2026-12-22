@@ -1885,5 +1885,19 @@
   "smOriginal": "Send the originals instead of the working versions",
   "smOriginalHint": "Bit for bit as they came in. E-invoices and digitally signed PDFs always go as the original",
   "stackSplit": "Line between page and fields",
-  "stackSplitHint": "Drag to set how wide the page is; ← → by keyboard; double-click: automatic again"
+  "stackSplitHint": "Drag to set how wide the page is; ← → by keyboard; double-click: automatic again",
+  "fenTitle": "File encryption",
+  "fenOn": "Keep stored files encrypted",
+  "fenHint": "Originals, previews and the quarantine then lie encrypted on the disk. Preview, search, text recognition and connected apps work as before.",
+  "fenNot": "Not encrypted: texts, titles and the search index in the database, backup sets, the export folder, and files waiting in watched folders. Against a stolen computer only an encrypted disk helps.",
+  "fenKeyFile": "The key is in {0}, next to the data. Keep a copy somewhere else: without it the files are lost. Backup sets do not need it.",
+  "fenKeyEnv": "The key comes from DOCS_FILES_KEY. Keep a copy outside this server: without it the files are lost. Backup sets do not need it.",
+  "fenWaiting": "{0, plural, one {# file is still being changed over} other {# files are still being changed over}} in the background; all of them can be read meanwhile.",
+  "fenFailed": "{0, plural, one {# file could not be changed over} other {# files could not be changed over}} (damaged or not accessible). It is tried again every ten minutes; the log names them.",
+  "fenLocked": "{0, plural, one {# file is} other {# files are}} encrypted with a key Docs does not have and cannot be read. Put the old key back into DOCS_FILES_KEY or as another line into {1}.",
+  "fenOffWarn": "After saving, the files are decrypted: whoever can read this disk can then read them.",
+  "fenAll": "{0, plural, one {# file, encrypted} other {All # files are encrypted}}.",
+  "errCode_file_key_missing": "The key of this encrypted file is missing; an administrator has to put it back.",
+  "errCode_file_damaged": "The stored file is damaged. An administrator can bring it back from a backup.",
+  "wn_encryption": "File encryption: stored files can lie encrypted on the disk (Administration › Backup); on for new installations, a switch for existing ones."
 }

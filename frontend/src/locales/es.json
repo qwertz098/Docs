@@ -1885,5 +1885,19 @@
   "smOriginal": "Enviar los originales en lugar de las versiones de trabajo",
   "smOriginalHint": "Bit a bit, tal como llegaron. Las facturas electrónicas y los PDF firmados digitalmente siempre van como original",
   "stackSplit": "Línea entre la página y los campos",
-  "stackSplitHint": "Arrastra para fijar el ancho de la página; ← → con el teclado; doble clic: de nuevo automático"
+  "stackSplitHint": "Arrastra para fijar el ancho de la página; ← → con el teclado; doble clic: de nuevo automático",
+  "fenTitle": "Cifrado de archivos",
+  "fenOn": "Guardar los archivos cifrados",
+  "fenHint": "Los originales, las vistas previas y la cuarentena quedan entonces cifrados en el disco. La vista previa, la búsqueda, el reconocimiento de texto y las aplicaciones conectadas funcionan como antes.",
+  "fenNot": "Sin cifrar: los textos, los títulos y el índice de búsqueda en la base de datos, las copias de seguridad, la carpeta de exportación y los archivos que esperan en carpetas vigiladas. Contra el robo del equipo solo protege un disco cifrado.",
+  "fenKeyFile": "La clave está en {0}, junto a los datos. Guarda una copia en otro lugar: sin ella los archivos se pierden. Las copias de seguridad no la necesitan.",
+  "fenKeyEnv": "La clave viene de DOCS_FILES_KEY. Guarda una copia fuera de este servidor: sin ella los archivos se pierden. Las copias de seguridad no la necesitan.",
+  "fenWaiting": "{0, plural, one {# archivo aún se está convirtiendo} other {# archivos aún se están convirtiendo}} en segundo plano; mientras tanto se pueden leer todos.",
+  "fenFailed": "{0, plural, one {# archivo no se pudo convertir} other {# archivos no se pudieron convertir}} (dañado o sin acceso). Docs lo intenta de nuevo cada diez minutos; el registro del servidor los nombra.",
+  "fenLocked": "{0, plural, one {# archivo está cifrado} other {# archivos están cifrados}} con una clave que Docs no tiene y no se puede leer. Vuelve a poner la clave antigua en DOCS_FILES_KEY o en otra línea de {1}.",
+  "fenOffWarn": "Al guardar, los archivos se descifran: quien pueda leer este disco podrá leerlos.",
+  "fenAll": "{0, plural, one {# archivo, cifrado} other {Los # archivos están cifrados}}.",
+  "errCode_file_key_missing": "Falta la clave de este archivo cifrado; un administrador tiene que volver a ponerla.",
+  "errCode_file_damaged": "El archivo guardado está dañado. Un administrador puede recuperarlo de una copia de seguridad.",
+  "wn_encryption": "Cifrado de archivos: los archivos guardados pueden estar cifrados en el disco (Administración › Copias de seguridad); activado en instalaciones nuevas, opcional en las existentes."
 }

@@ -197,7 +197,7 @@ pub fn secure_data(data: &Path) -> std::io::Result<()> {
                     continue;
                 }
                 let mode = if ft.is_dir() { 0o700 } else { 0o600 };
-                if ft.is_dir() || name.starts_with("docs.sqlite3") || name == "secret.key" || name == "server.lock" {
+                if ft.is_dir() || name.starts_with("docs.sqlite3") || name == "secret.key" || name == "files.key" || name == "server.lock" {
                     let _ = fs::set_permissions(e.path(), fs::Permissions::from_mode(mode));
                 }
             }

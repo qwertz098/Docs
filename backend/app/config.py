@@ -51,6 +51,9 @@ class Settings:
     auth_insecure_cookie: bool = field(default_factory=lambda: _env("DOCS_INSECURE_COOKIE") == "1")
     # Encrypts stored mailbox passwords; empty = a random key in data/secret.key on first start
     secret_key: str = field(default_factory=lambda: _env("DOCS_SECRET_KEY"))
+    # Encrypts the stored files (filecrypt.py): 32 random bytes (hex or Base64), several separated by commas (the first encrypts);
+    # empty = a random key in data/files.key once files are encrypted
+    files_key: str = field(default_factory=lambda: _env("DOCS_FILES_KEY"))
     web_dir: Path | None = field(default_factory=lambda: Path(_env("DOCS_WEB_DIR")) if _env("DOCS_WEB_DIR") else None)
     # The oldest desktop app this Docs works with ("0.2.0"): connected apps that are older show "The server expects at least
     # version …" with their update action (owner 2026-12-14). Empty: any version.

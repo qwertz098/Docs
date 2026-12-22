@@ -35,6 +35,15 @@ Avant chaque sauvegarde, Docs relit chaque original et le compare à la somme de
 - Si la vérification trouve quelque chose, la sauvegarde a quand même lieu (tout ce qui est intact est sauvegardé, les fichiers endommagés sont listés dans `docs.json`), mais **les anciennes sauvegardes ne sont pas supprimées** tant que tout n’est pas rentré dans l’ordre.
 - Les constats et les sauvegardes échouées parviennent aux administrateurs par leurs [canaux de rappel](/settings/reminders).
 
+## Chiffrement des fichiers
+
+Docs peut conserver ses fichiers chiffrés sur le disque : originaux, aperçus, copies et quarantaine. Tout fonctionne comme avant. C'est activé dans les nouvelles installations ; dans une installation existante, un administrateur l'active ici. Les fichiers présents sont convertis en arrière-plan et restent lisibles pendant ce temps ; désactiver l'option les déchiffre.
+
+- **La clé** est `files.key` dans le dossier de données, ou `DOCS_FILES_KEY` dans `.env`. **Gardez-en une copie ailleurs : sans elle, les fichiers sont perdus.** Les sauvegardes n'en ont pas besoin.
+- **Non chiffrés :** les textes, les titres et l'index de recherche dans la base, les sauvegardes, le dossier d'export et les fichiers en attente dans les dossiers surveillés.
+- **Protège** le dossier des fichiers sur un NAS ou un autre disque, et ses copies, tant que la clé n'est pas à côté. Contre le vol de l'ordinateur, seul un disque chiffré protège.
+- **Sans Docs**, le script `tools/docs-decrypt.py` lit les fichiers avec la clé.
+
 ## Dossier d’export
 
 ![Le dossier d’export dans Administration › Sauvegarde](/help/export-folder.png)

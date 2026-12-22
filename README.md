@@ -1231,6 +1231,43 @@ the originals under `files/<space>/<year>/`, `data/<table>.json`, a database cop
   suite updates a database of 0.1.0 with representative data to the current version on SQLite and PostgreSQL
   (`pytest -m upgrade`).
 
+### File encryption
+
+Docs can keep every file of its storage encrypted on the disk (AES-256-GCM): originals, previews, working versions,
+unlocked copies, quarantine. **Administration › Backup › File encryption** switches it, for administrators only (command
+`file_encryption.save`, people only). It is on for a new installation; an existing one keeps its files as they are until
+somebody switches it on. Preview, search, text recognition, downloads, the API and connected apps notice nothing.
+
+- **Changing over:** the files that are there are encrypted (or decrypted) in the background, up to 30 seconds a minute,
+  in place. The new form is written beside the old one, flushed, read back and compared with the checksum before it takes
+  its place, so a file is whole at every moment, also after a power cut. All files stay readable meanwhile. A damaged
+  file is left alone and reported.
+- **The key** is `files.key` in the data volume, made by Docs, or `DOCS_FILES_KEY`. **Without it the files are lost: keep a
+  copy somewhere else.** It is not the key for stored passwords (`DOCS_SECRET_KEY`). If it is missing, Docs says so, takes
+  no new files and makes no second key; put it back and everything is there again.
+- **Another key:** put the new one first, `DOCS_FILES_KEY=<new>,<old>` (or the new one alone while the old one is still in
+  `files.key`). Docs moves every file to the first key in the background; when the page shows nothing left to do, remove the old one.
+- **What it does not cover:** the database (texts, titles, notes, search index, embeddings), backup sets and the export
+  folder (made to be read without Docs; for a cloud use an rclone `crypt` remote), files waiting or left in watched
+  folders and WebDAV sources, and `/tmp` while a file is being read (in memory with Compose). Blocks and snapshots written before
+  the change may still hold the readable files.
+- **What it is good for:** a storage folder on a NAS or another disk (`DOCS_STORAGE_DIR`), copies and snapshots of it, a
+  disk that is passed on – as long as the key is not beside it. With `files.key` in the same volume whoever has the whole volume
+  has the key too: then set `DOCS_FILES_KEY`. Against a stolen or hacked server only disk encryption and closed doors help.
+- **Backup and restore:** sets hold the readable files and never the key, so they work without it. A restore keeps the
+  setting and encrypts with the key of the installation it runs on.
+- **Going back to an older version** of Docs is not possible with an updated database (it refuses to start); restore the
+  set made before the update.
+
+**Reading the files without Docs:** [`tools/docs-decrypt.py`](tools/docs-decrypt.py) needs only Python and
+`pip install cryptography`, the storage folder and the key; it changes nothing there. The format is described in its first lines.
+
+```bash
+python docs-decrypt.py --key-file files.key --out readable files/                             # every file, named by its number
+python docs-decrypt.py --key-file files.key --out readable --database docs.sqlite3 files/     # the originals with date and title (SQLite)
+DOCS_FILES_KEY=… python docs-decrypt.py --out readable files/                                 # the key from .env
+```
+
 ## Import from Paperless-ngx and Papra
 
 ![Import](docs/screenshots/settings-import.png)
@@ -1507,6 +1544,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 |---|---|---|
 | `DOCS_AUTH` | `none` | `none` (one person, no password) or `local` (accounts, login card, https) |
 | `DOCS_ADMIN_LOGIN` / `DOCS_ADMIN_PASSWORD` / `DOCS_ADMIN_EMAIL` | – | first administrator (used once); the e-mail is needed with Authelia |
+| `DOCS_FILES_KEY` | `files.key` in the data volume | encrypts the stored files ([File encryption](#file-encryption)): 32 random bytes (`openssl rand -hex 32`); several separated by commas: the first encrypts, all decrypt |
 | `DOCS_SECRET_KEY` | `secret.key` in the data volume | encrypts stored passwords and tokens (mailboxes, sources, AI keys, remembered PDF passwords) |
 | `DOCS_INSECURE_COOKIE` | – | `1`: sign-in over plain http (only in a network you trust completely) |
 | `DOCS_HASH_CONCURRENCY` | `2` | password checks at the same time (1–8) |
@@ -1760,7 +1798,9 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `render.py` | client of the PDF renderer (Gotenberg, profile `render`): web pages and Office files as PDF, the protocol subset another renderer can answer |
 | `sandbox_server.py` | the sandbox server: checks and reads files in its own container; its child processes with limits (`reader_warmup.py` prepares their fork server) |
 | `quarantine.py` | the quarantine: list, release, discard (agents only propose) |
-| `storage.py` | file storage (a folder) |
+| `storage.py` | file storage (a folder); the only place where files are encrypted and decrypted |
+| `filecrypt.py` | the encrypted form of a stored file and its keys (`DOCS_FILES_KEY`, `files.key`) |
+| `fileencryption.py` | file encryption: the switch, turning existing files over in the background (`file_encryption.*`) |
 | `reading.py` | files to text: text layer, Tesseract (language per document), AI reader; locked PDFs and their unlocked copy |
 | `mailtext.py`, `cfb.py` | mails to text and a readable view: `.eml` (Python's `email`), Outlook `.msg` (a small compound-file reader after MS-CFB/MS-OXMSG) |
 | `officetext.py` | Office files to text: docx, xlsx, pptx, odt, ods, odp (zipfile, XML without DTDs, size limits) |

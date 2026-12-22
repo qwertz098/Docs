@@ -35,6 +35,15 @@ Vor jeder Sicherung liest Docs jedes Original neu und vergleicht es mit der Prü
 - Findet die Prüfung etwas, läuft die Sicherung trotzdem (alles Intakte wird gesichert, Beschädigtes ist in `docs.json` vermerkt), aber **ältere Sicherungen werden nicht gelöscht**, bis alles wieder stimmt.
 - Funde und fehlgeschlagene Sicherungen gehen an die Administratoren über ihre [Erinnerungs-Kanäle](/settings/reminders).
 
+## Verschlüsselung der Dateien
+
+Docs kann abgelegte Dateien verschlüsselt auf der Festplatte speichern: Originale, Vorschaubilder, Kopien und die Quarantäne. Alles funktioniert wie bisher. Bei neuen Installationen ist das an; bei einer bestehenden schaltet es ein Administrator hier ein. Vorhandene Dateien werden im Hintergrund umgestellt und bleiben dabei lesbar; Ausschalten entschlüsselt sie wieder.
+
+- **Der Schlüssel** ist `files.key` im Datenordner oder `DOCS_FILES_KEY` in der `.env`. **Bewahre eine Kopie woanders auf: Ohne ihn sind die Dateien verloren.** Sicherungen brauchen ihn nicht.
+- **Nicht verschlüsselt:** Texte, Titel und Suchindex in der Datenbank, Sicherungen, der Export-Ordner und Dateien, die in überwachten Ordnern warten.
+- **Es schützt** den Dateiordner auf einem NAS oder einer anderen Festplatte und Kopien davon, solange der Schlüssel nicht danebenliegt. Gegen einen gestohlenen Rechner hilft nur eine verschlüsselte Festplatte.
+- **Ohne Docs** liest das Skript `tools/docs-decrypt.py` die Dateien mit dem Schlüssel.
+
 ## Export-Ordner
 
 ![Der Export-Ordner unter Administration › Sicherung](/help/export-folder.png)

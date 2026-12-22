@@ -70,6 +70,9 @@ BY_CODE = {
     "too_many_attempts": "Zu viele fehlgeschlagene Anmeldungen; bitte später erneut versuchen.",
     "internal_address": "Diese Adresse liegt im internen Netz. Eine Administratorin oder ein Administrator kann sie freigeben "
                         "(Einstellungen › Quellen › Adressen im Heimnetz oder DOCS_ALLOW_INTERNAL_HOSTS).",
+    "file_key_missing": "Der Schlüssel der verschlüsselten Dateien fehlt; ein Administrator muss ihn wieder eintragen "
+                        "(DOCS_FILES_KEY oder files.key).",
+    "file_damaged": "Die gespeicherte Datei ist beschädigt. Ein Administrator kann sie aus einer Sicherung zurückholen.",
     "unknown_link": "Unbekannter Link.",
     "not_found": "Nicht gefunden.",
     "forbidden": "Für diesen Bereich nicht erlaubt.",

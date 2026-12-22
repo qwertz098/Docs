@@ -1885,5 +1885,19 @@
   "smOriginal": "Inviare gli originali invece delle versioni di lavoro",
   "smOriginalHint": "Bit per bit, come sono arrivati. Le fatture elettroniche e i PDF firmati digitalmente partono sempre come originale",
   "stackSplit": "Linea tra pagina e campi",
-  "stackSplitHint": "Trascina per impostare la larghezza della pagina; ← → con la tastiera; doppio clic: di nuovo automatico"
+  "stackSplitHint": "Trascina per impostare la larghezza della pagina; ← → con la tastiera; doppio clic: di nuovo automatico",
+  "fenTitle": "Cifratura dei file",
+  "fenOn": "Conservare i file cifrati",
+  "fenHint": "Gli originali, le anteprime e la quarantena sono allora cifrati sul disco. Anteprima, ricerca, riconoscimento del testo e app collegate funzionano come prima.",
+  "fenNot": "Non cifrati: testi, titoli e indice di ricerca nel database, i backup, la cartella di esportazione e i file in attesa nelle cartelle sorvegliate. Contro il furto del computer protegge solo un disco cifrato.",
+  "fenKeyFile": "La chiave è in {0}, accanto ai dati. Conservane una copia altrove: senza di essa i file sono persi. I backup non ne hanno bisogno.",
+  "fenKeyEnv": "La chiave viene da DOCS_FILES_KEY. Conservane una copia fuori da questo server: senza di essa i file sono persi. I backup non ne hanno bisogno.",
+  "fenWaiting": "{0, plural, one {# file è ancora in conversione} other {# file sono ancora in conversione}} in background; nel frattempo sono tutti leggibili.",
+  "fenFailed": "{0, plural, one {# file non è stato convertito} other {# file non sono stati convertiti}} (danneggiato o non accessibile). Docs riprova ogni dieci minuti; il log del server li elenca.",
+  "fenLocked": "{0, plural, one {# file è cifrato} other {# file sono cifrati}} con una chiave che Docs non ha e non si può leggere. Rimetti la vecchia chiave in DOCS_FILES_KEY o in un’altra riga di {1}.",
+  "fenOffWarn": "Dopo il salvataggio i file vengono decifrati: chi può leggere questo disco potrà leggerli.",
+  "fenAll": "{0, plural, one {# file, cifrato} other {Tutti i # file sono cifrati}}.",
+  "errCode_file_key_missing": "Manca la chiave di questo file cifrato; un amministratore deve rimetterla.",
+  "errCode_file_damaged": "Il file salvato è danneggiato. Un amministratore può recuperarlo da un backup.",
+  "wn_encryption": "Cifratura dei file: i file salvati possono essere cifrati sul disco (Amministrazione › Backup); attiva nelle nuove installazioni, a scelta in quelle esistenti."
 }
