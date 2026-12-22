@@ -955,13 +955,13 @@ belongs to the token, never to a header. It acts as the app (`app:erp` in the hi
 
 - it runs only `document_upload`, `document_add_version`, `document_get`, `document_list`, `document_bind`,
   `document_delete`, `document_restore`, `document_update`, `document_tag`, `document_page_image`, `document_reread`,
-  `quarantine_list`, `quarantine_release`, `quarantine_discard`, `file_inspect` and `app_link_set` (its own link) – every other command answers 403
+  `quarantine_list`, `quarantine_release`, `quarantine_discard`, `file_inspect`, `app_link_set` (its own link) and `app_readers_set` (its own documents) – every other command answers 403
   (`people_only` for people-only ones, else `app_scope`), as do the routes that are not commands except the file
   routes (`/files/{id}`, original, thumbnail, page) and the uploads (`/documents/upload`, `/documents/{id}/versions`);
 - it reaches only documents with its own `owner_app`, which live in a space of their own (kind `app`, one per app)
   that no person has rights on, administrators included: it cannot be shared with a person or a group (400
-  `app_space`), and memberships or group rights an older version let in grant nothing and are removed at start
-  (logged); it reads them without asking;
+  `app_space`; the one exception is *Groups that read an app's documents*, below), and memberships or group rights an
+  older version let in grant nothing and are removed at start (logged); it reads them without asking;
 - only it may set `owner_app` other than `docs` (a person or agent: 403 `owner_app`);
 - `X-Docs-Actor: erp/kkrause` is accepted only with the token and only labels the history (`app:erp/kkrause`). With
   the installation's `DOCS_SERVICE_TOKEN` it is cleaned and prefixed the same way (`service/kkrause`, without the
@@ -1026,6 +1026,19 @@ reads it and brings it back (`document_restore`). Denied documents are not found
 titles, snippets or count. Tags, correspondents and types the ERP sets are shared master data like all others: every
 person sees their names (`tag.list`), also when they hang only on ERP documents (the counts count only what the
 person may read) – confidential terms do not belong in the ERP's tags.
+
+**Groups that read an app's documents** (owner's decision of 2026-12-22: „Bestimmte rechte in Docs sollten dort
+natürlich auch den Zugriff ermöglichen, zumindest lesend“). An app may let Docs give read access itself: with its
+service token it sends `POST /api/v1/apps/readers` (`app_readers_set`) `{"allow": true}`. Then an administrator can
+give a **group** read access to that app's space (Administration › People › Groups, `space_group`; the spaces are
+listed as `apps` in `group_list`). Its members read all of the app's documents – get, lists, search, files, `ask` –
+without the app being asked, also while it is down or has no link; `GET /me` names these apps (`app_documents`), the
+menu shows an entry for each. Off by default, and nobody has it by default: no person's login, no administrator role
+opens anything. Only administrators give it (403 `app_space_read`), only to groups, only for reading; the trash stays
+closed, and without sign-in (`DOCS_AUTH=none`) nobody reads. Taking it away, leaving the group or the app's
+`{"allow": false}` counts at once. An administrator cannot switch it on for an app (403 `app_only`): the ERP does not
+use it, so its own answer alone decides. An app that uses it need not register a link: then only these groups read
+its documents in Docs, everybody else in the app (Vereinsheim does it this way).
 
 **Read only for people.** An ERP document is changed and deleted only by the ERP: persons and agents get 409
 `app_owned`, batches skip it (`app_owned`), workflows never touch it. That includes `document.unlock`: the unlocked

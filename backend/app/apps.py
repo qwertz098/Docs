@@ -49,6 +49,7 @@ APP_COMMANDS = frozenset({
     "document.restore", "document.update", "document.tag", "document.page_image", "document.reread",
     "quarantine.list", "quarantine.release", "quarantine.discard", "file.inspect",
     "app.link_set",  # its own link only (owner's decision of 2026-12-20: the app registers itself)
+    "app.readers_set",  # its own documents only (owner's decision of 2026-12-22)
 })
 
 
@@ -182,6 +183,43 @@ def app_space(session, app: str) -> str:
             return found
 
 
+# --- groups that read an app's documents (owner's decision of 2026-12-22) ---------------------------------------------
+
+READERS = "app_readers:"  # one setting per app: {"allow": true} once the app lets administrators give groups read access
+
+
+def lets_groups_read(session, app: str) -> bool:
+    """Has the app said that Docs' administrators may give groups read access to all of its documents
+    (`app.readers_set`)? No by default: then only the app's own answer counts (the ERP)."""
+    from .models import Setting
+    row = session.get(Setting, READERS + app)
+    return bool(row is not None and isinstance(row.value, dict) and row.value.get("allow") is True)
+
+
+def reader_spaces(session) -> dict[str, str]:
+    """app → its space, for the apps that let groups read (`lets_groups_read`) and have a space."""
+    from . import auth
+    from .models import Setting
+    apps = [r.key.removeprefix(READERS) for r in session.scalars(select(Setting).where(Setting.key.like(READERS.replace("_", r"\_") + "%", escape="\\")))
+            if isinstance(r.value, dict) and r.value.get("allow") is True]
+    if not apps:
+        return {}
+    spaces = {name.lower(): i for i, name in session.execute(select(auth.Space.id, auth.Space.name).where(auth.Space.kind == "app"))}
+    return {a: spaces[a] for a in sorted(apps) if a in spaces}
+
+
+def read_through_groups(session, user_id: str | None) -> set[str]:
+    """Apps whose documents this person reads through a group: the app lets groups read, an administrator gave the
+    group read access to the app's space. Computed on every request, so a change counts at once."""
+    from . import auth
+    spaces = reader_spaces(session) if user_id else {}
+    if not spaces:
+        return set()
+    granted = set(session.scalars(select(auth.GroupAccess.space_id).join(auth.GroupMember, auth.GroupMember.group_id == auth.GroupAccess.group_id)
+                                  .where(auth.GroupMember.user_id == user_id, auth.GroupAccess.space_id.in_(spaces.values()))))
+    return {a for a, sid in spaces.items() if sid in granted}
+
+
 def admin_form() -> bool:
     """DOCS_APP_LINKS_ADMIN=1: administrators may set apps' links under Administration › Apps. Off by default (owner's
     decision of 2026-12-20, „App meldet sich selbst an“): an app registers its own link with its service token, so no
@@ -260,6 +298,8 @@ class AppStatus(BaseModel):
                              "its documents")
     bind_hours: float = Field(description="DOCS_APP_BIND_HOURS: unbound app documents go to the trash after this time")
     documents: dict[str, int] = Field({}, description="Documents per app (not in the trash)")
+    readers: dict[str, list[str]] = Field({}, description="Apps that let administrators give groups read access to their documents "
+                                          "(app.readers_set), with the names of the groups that have it")
     unbound: dict[str, int] = Field({}, description="Of them not bound yet (document.bind)")
 
 
@@ -322,11 +362,15 @@ def status(ctx: Context, p: s.Empty) -> AppStatus:
     _, link_bad = applink.env_links()
     hidden = set(applink.shadowed(ctx.session))
     boxes = ctx.session.scalar(select(func.count()).select_from(m.Mailbox)) or 0
+    from . import auth
+    readers = {a: list(ctx.session.scalars(select(auth.Group.name).join(auth.GroupAccess, auth.GroupAccess.group_id == auth.Group.id)
+                                           .where(auth.GroupAccess.space_id == sid).order_by(auth.Group.name)))
+               for a, sid in reader_spaces(ctx.session).items()}
     return AppStatus(tokens=[_out(t) for t in rows], env_apps=sorted(env_tokens()), env_problems=env_problems(),
                      links=[_link_out(ln, closed, ln.app in hidden) for ln in applink.links(ctx.session).values()],
                      link_problems=link_bad, erp_attached=applink.erp_attached(ctx.session), mailboxes=int(boxes),
                      admin_form=admin_form(), no_sign_in=closed,
-                     bind_hours=bind_hours(),
+                     bind_hours=bind_hours(), readers=readers,
                      documents={k: int(v) for k, v in docs.items()}, unbound={k: int(v) for k, v in unbound.items()})
 
 
@@ -453,6 +497,32 @@ def remove_link(ctx: Context, p: AppLinkIdIn) -> s.NoContent:
     audit(ctx.session, ctx.actor, "app_link_remove", None, {"app": app, "url": old.get("url")})
     ctx.session.flush()
     return s.NoContent()
+
+
+class AppReadersIn(BaseModel):
+    allow: bool = Field(description="true: Docs' administrators may give groups read access to all documents of this app "
+                        "(space.group on the app's space); false: groups read none, only the app's own answer (can-read) counts")
+
+
+@command("app.readers_set", "The app says whether Docs' administrators may give groups read access to its documents (its own app "
+         "only, service token only). Off by default. Nobody has access until an administrator gives it to a group",
+         input=AppReadersIn, output=s.Ok, method="POST", path="/apps/readers", kind="write")
+def set_readers(ctx: Context, p: AppReadersIn) -> s.Ok:
+    from .auditlog import audit
+    from .models import Setting
+    if ctx.how != "app" or not ctx.app:  # never a person: an administrator cannot open the ERP's documents this way
+        raise CommandError("Only the app itself decides this (service token).", 403, code="app_only")
+    if p.allow:
+        app_space(ctx.session, ctx.app)  # so access can be given before the first document
+    if lets_groups_read(ctx.session, ctx.app) != p.allow:
+        row = ctx.session.get(Setting, READERS + ctx.app)
+        if row is None:
+            ctx.session.add(Setting(key=READERS + ctx.app, value={"allow": p.allow}))
+        else:
+            row.value = {"allow": p.allow}
+        audit(ctx.session, ctx.actor, "app_readers_set", None, {"app": ctx.app, "allow": p.allow})
+        ctx.session.flush()
+    return s.Ok()
 
 
 class AppLinkTestOut(BaseModel):

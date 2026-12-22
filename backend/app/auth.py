@@ -885,6 +885,7 @@ class MeOut(s.BaseModel):
     auth_portal_url: str | None = s.Field(None, description="The sign-in service's own page (second factor, devices), DOCS_AUTH_PORTAL_URL")
     several_people: bool = s.Field(False, description="More than one active person: shared master data is admin-only")
     groups: list[str] = s.Field([], description="Names of the groups the person is in")
+    app_documents: list[str] = s.Field([], description="Apps whose documents the person reads through a group (list them with owner_app)")
     drop_folder: str | None = s.Field(None, description="Personal drop folder (when switched on): files put there land in the personal space")
     lang: str | None = s.Field(None, description="The person's app language (reminders and notifications use it); null: not chosen yet")
     max_upload_mb: int = s.Field(100, description="Largest file Docs takes (DOCS_MAX_UPLOAD_MB): the phone checks shared files against it")
@@ -951,10 +952,12 @@ def me_out(session, user: User, via: str = "none", ctx: Context | None = None) -
     spaces.sort(key=lambda x: (x.access != "owner", x.kind != "personal", x.name.lower()))
     from . import authelia, questions, routing
     groups = group_names(session, user.id)
+    from . import applink
+    open_apps = sorted(applink.reads_all(Context(session=session, user_id=user.id)))
     return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces, via=via,
                  must_change_password=bool(user.must_change_password) and passwords_here(),
                  auth_provider=authelia.provider(), auth_portal_url=authelia.portal_url() if authelia.provider() else None,
-                 several_people=several_people(session), groups=groups, drop_folder=routing.drop_folder_shown(session, user), lang=user.lang,
+                 several_people=several_people(session), groups=groups, app_documents=open_apps, drop_folder=routing.drop_folder_shown(session, user), lang=user.lang,
                  max_upload_mb=settings.max_upload_mb,
                  ask_ready=questions.ask_ready(ctx or Context(session=session, user_id=user.id, how="session")))
 
@@ -1074,6 +1077,7 @@ def save_entity(ctx: Context, p: EntityIn) -> SpaceOut:
 
 
 APP_SPACE_REFUSED = "An app's space has no members or groups: the app decides per document who reads it (app link)."
+APP_SPACE_GROUPS = "Only administrators give groups access to an app's documents, and only to read."
 
 
 def may_share(session, sp: Space, user_id: str | None) -> bool:
@@ -1139,6 +1143,8 @@ class GroupOut(s.BaseModel):
 class GroupList(s.BaseModel):
     items: list[GroupOut]
     entities: list[dict] = s.Field([], description="All entities [{id, name}] to give groups access to (administrators only)")
+    apps: list[dict] = s.Field([], description="Apps [{id, name}] whose documents groups may be allowed to read; id is the app's space "
+                               "(administrators only)")
 
 
 class GroupIdIn(s.BaseModel):
@@ -1152,7 +1158,7 @@ class GroupMemberIn(s.BaseModel):
 
 
 class GroupSpaceIn(s.BaseModel):
-    id: str = s.Field(description="Space id (an entity, or a personal space by its owner)")
+    id: str = s.Field(description="Space id (an entity, a personal space by its owner, or an app's space from group.list `apps`: read only)")
     group_id: str
     access: str = s.Field("read", description="read | write | none (removes the group)")
 
@@ -1181,7 +1187,10 @@ def _group_out(session, g: Group, full: bool) -> GroupOut:
 def list_groups(ctx: Context, p: s.Empty) -> GroupList:
     full = ctx.user_id is None or is_admin(ctx.session, ctx.user_id)
     entities = [{"id": sp.id, "name": sp.name} for sp in ctx.session.scalars(select(Space).where(Space.kind == "entity").order_by(Space.name))] if full else []
-    return GroupList(items=[_group_out(ctx.session, g, full) for g in ctx.session.scalars(select(Group).order_by(Group.name))], entities=entities)
+    from .apps import reader_spaces
+    apps = [{"id": sid, "name": app} for app, sid in reader_spaces(ctx.session).items()] if full else []
+    return GroupList(items=[_group_out(ctx.session, g, full) for g in ctx.session.scalars(select(Group).order_by(Group.name))], entities=entities,
+                     apps=apps)
 
 
 @command("group.save", "Create or change a group (name, description, members from the sign-in service); administrators",
@@ -1258,9 +1267,13 @@ def set_space_group(ctx: Context, p: GroupSpaceIn) -> SpaceOut:
         raise CommandError("Space not found.", 404)
     if sp.kind == "inbox":
         raise CommandError("Who sees the shared inbox is a setting (administrators only or all members).", 400, code="shared_inbox")
-    if sp.kind == "app":
-        raise CommandError(APP_SPACE_REFUSED, 400, code="app_space")
-    if not may_share_with_group(ctx.session, sp, ctx.user_id):
+    if sp.kind == "app":  # only when the app lets groups read (apps.readers_set), then administrators give read access
+        from . import apps
+        if p.access != "none" and not apps.lets_groups_read(ctx.session, sp.name.lower()):
+            raise CommandError(APP_SPACE_REFUSED, 400, code="app_space")
+        if p.access == "write" or not (ctx.user_id is None or is_admin(ctx.session, ctx.user_id)):
+            raise CommandError(APP_SPACE_GROUPS, 403, code="app_space_read")
+    elif not may_share_with_group(ctx.session, sp, ctx.user_id):
         raise CommandError("Only the owner of a personal space, or a writing member or an administrator for an entity, may share it "
                            "with a group.", 403, code="forbidden")
     g = _group(ctx.session, p.group_id)
@@ -1281,16 +1294,18 @@ def set_space_group(ctx: Context, p: GroupSpaceIn) -> SpaceOut:
 
 
 def drop_app_space_grants(session) -> int:
-    """At startup: memberships and group rights on an app's space are removed (written before persons were refused
-    there, or brought in by a restore or an import). They grant nothing (`_granted`); removing them keeps the sharing
-    pages honest. Logged with what was removed."""
+    """At startup: memberships on an app's space, and group rights there when the app lets no group read, are removed
+    (written before persons were refused there, or brought in by a restore or an import). They grant nothing
+    (`_granted`, `apps.read_through_groups`); removing them keeps the sharing pages honest. Logged with what was removed."""
+    from .apps import reader_spaces
     app_spaces = select(Space.id).where(Space.kind == "app")
+    closed = app_spaces.where(Space.id.not_in(list(reader_spaces(session).values()) or [""]))
     mem = session.execute(select(Membership.space_id, Membership.user_id).where(Membership.space_id.in_(app_spaces))).all()
-    grp = session.execute(select(GroupAccess.space_id, GroupAccess.group_id).where(GroupAccess.space_id.in_(app_spaces))).all()
+    grp = session.execute(select(GroupAccess.space_id, GroupAccess.group_id).where(GroupAccess.space_id.in_(closed))).all()
     if not mem and not grp:
         return 0
     session.execute(delete(Membership).where(Membership.space_id.in_(app_spaces)))
-    session.execute(delete(GroupAccess).where(GroupAccess.space_id.in_(app_spaces)))
+    session.execute(delete(GroupAccess).where(GroupAccess.space_id.in_(closed)))
     from .auditlog import audit
     audit(session, "system", "app_space_grants_removed", None, {"members": [list(r) for r in mem], "groups": [list(r) for r in grp]})
     session.commit()

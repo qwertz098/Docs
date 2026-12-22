@@ -365,6 +365,7 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `app_token_create` | write | people only, admins | Create a service token for an app (shown once) |
 | `app_token_revoke` | write | people only, admins | Revoke a service token (it stops working at once) |
 | `app_link_set` | write | people only, admins | Set an app's address and Docs' can-read token for it (stored encrypted, never shown; a new address needs the token again). Normally the app sets its own with its service token; administrators only with DOCS_APP_LINKS_ADMIN=1; links from the environment are changed only there |
+| `app_readers_set` | write | – | Only an app's service token: whether Docs' administrators may give groups read access to all of this app's documents (off by default) |
 | `app_link_remove` | write | people only, admins | Remove an app's stored link: nobody reads its documents in Docs until it is set again (or remove a stored link the environment overrides) |
 | `app_link_test` | write | people only, admins | Ask an app about a made-up record and say whether it answered as agreed (ok, unauthorized, status, shape, unreachable) |
 | `region_save` | write | people only, shared | Set the country (tax year of the tax views; IBANs abroad); empty: from the locale |

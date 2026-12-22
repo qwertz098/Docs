@@ -27,6 +27,9 @@ could otherwise point the link at an address that says yes to everything).
   administrators and the sole user of an installation without sign-in included; the app itself (its service token)
   reads without asking.
 - a document without a reference cannot be asked about: denied.
+- besides the app's answer there is one other way to read (owner's decision of 2026-12-22): an app may let Docs'
+  administrators give groups read access to all of its documents (`app.readers_set`, off by default; the ERP does not).
+  A member of such a group reads them without the app being asked (`apps.read_through_groups`); never changes them.
 - a document the app deleted (in the trash) is gone for persons: denied without asking; only the app's token reads and
   restores it (owner's decision of 2026-12-14, „Passt“).
 - without sign-in (DOCS_AUTH=none) every request is the first administrator, so Docs never asks an app for a person:
@@ -388,6 +391,14 @@ def allowed(session, user_id: str, rows) -> set[str]:
     login = _login(session, user_id)
     if login is None:
         return set()
+    from .apps import read_through_groups
+    rows = list(rows)
+    open_apps = read_through_groups(session, user_id) if any(r[1] != "docs" for r in rows) else set()
+    out: set[str] = set()
+    if through := [r[0] for r in rows if r[1] in open_apps]:  # a group's right: all of the app's documents but its trash
+        for i in range(0, len(through), 1000):
+            out |= set(session.scalars(select(m.Document.id).where(m.Document.id.in_(through[i:i + 1000]), m.Document.deleted_at.is_(None))))
+        rows = [r for r in rows if r[1] not in open_apps]
     refs = {}
     for doc_id, owner, ext_app, kind, ext_id in rows:
         if owner == "docs":
@@ -400,9 +411,9 @@ def allowed(session, user_id: str, rows) -> set[str]:
             for gone in session.scalars(select(m.Document.id).where(m.Document.id.in_(ids[i:i + 1000]), m.Document.deleted_at.is_not(None))):
                 refs.pop(gone, None)
     if not refs:
-        return set()
+        return out
     answer = check(login, list(refs.values()), session)
-    return {doc_id for doc_id, ref in refs.items() if answer.get(ref)}
+    return out | {doc_id for doc_id, ref in refs.items() if answer.get(ref)}
 
 
 def can_read(ctx: Context, d: m.Document) -> bool:
@@ -450,9 +461,19 @@ def writes_refused(d: m.Document) -> CommandError:
                         owner_app=d.owner_app)
 
 
-def gate(ctx: Context, q, among: list[str] | None = None):
-    """Limit a document query of an app's documents (owner_app ≠ docs) to those the person may read. `among`: only
+def reads_all(ctx: Context) -> set[str]:
+    """Apps all of whose documents (but the trash) the person reads through a group; none without sign-in."""
+    from .apps import read_through_groups
+    if persons_closed() or ctx.user_id is None or _login(ctx.session, ctx.user_id) is None:
+        return set()
+    return read_through_groups(ctx.session, ctx.user_id)
+
+
+def gate(ctx: Context, q, owner: str, among: list[str] | None = None):
+    """Limit a query of the documents of the app `owner` to those the person may read. `among`: only
     these ids are candidates (search hits). At most CHECK_MAX documents are asked about (the newest)."""
+    if owner in reads_all(ctx):  # a group's right: all but the trash; nobody is asked, so no limit either
+        return q.where(m.Document.deleted_at.is_(None))
     cand = q.with_only_columns(m.Document.id, m.Document.owner_app, m.Document.ext_app, m.Document.ext_kind, m.Document.ext_id)
     if among is not None:
         cand = cand.where(m.Document.id.in_(among or [""]))

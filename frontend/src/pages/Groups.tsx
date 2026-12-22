@@ -21,8 +21,8 @@ export function GroupsSettings({ users }: { users: User[] }) {
     <div className="col">
       <h2>{t('grpTitle')}</h2>
       <div className="small muted">{t('grpHint')}</div>
-      <Load state={state} empty={t('grpNone')} isEmpty={d => d.items.length === 0}>{({ items, entities = [] }) => items.filter(g => !hidden.has(`group:${g.id}`)).map(g => (
-        <GroupCard key={g.id} g={g} users={users} entities={entities} external={external} busy={busy} run={run} reload={reload} hidden={hidden} />
+      <Load state={state} empty={t('grpNone')} isEmpty={d => d.items.length === 0}>{({ items, entities = [], apps = [] }) => items.filter(g => !hidden.has(`group:${g.id}`)).map(g => (
+        <GroupCard key={g.id} g={g} users={users} entities={entities} apps={apps} external={external} busy={busy} run={run} reload={reload} hidden={hidden} />
       ))}</Load>
       <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveGroup({ name: nu.name.trim(), description: nu.description.trim() || null }); setNu({ name: '', description: '' }); reload() }, t('saved')) }}>
         <input className="field" style={{ width: 200 }} placeholder={t('grpName')} aria-label={t('grpName')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} />
@@ -35,11 +35,12 @@ export function GroupsSettings({ users }: { users: User[] }) {
 
 type Run = <R>(fn: () => Promise<R>, ok?: string) => Promise<R | undefined>
 
-function GroupCard({ g, users, entities, external, busy, run, reload, hidden }: {
-  g: Group; users: User[]; entities: { id: string; name: string }[]; external: boolean; busy: boolean; run: Run; reload: () => void; hidden: Set<string>
+function GroupCard({ g, users, entities, apps, external, busy, run, reload, hidden }: {
+  g: Group; users: User[]; entities: { id: string; name: string }[]; apps: { id: string; name: string }[]; external: boolean; busy: boolean; run: Run; reload: () => void; hidden: Set<string>
 }) {
   const [edit, setEdit] = useState<{ name: string; description: string } | null>(null)
   const members = g.members.filter(m => !hidden.has(`gm:${g.id}:${m.user_id}`))
+  const nameOf = (sp: { name: string; kind: string }) => sp.kind === 'app' ? t('grpAppDocs', sp.name.toLowerCase()) : sp.name
   const spaces = g.spaces.filter(sp => !hidden.has(`gs:${g.id}:${sp.space_id}`))
   return (
     <div className="card col" style={{ gap: 8 }}>
@@ -82,12 +83,12 @@ function GroupCard({ g, users, entities, external, busy, run, reload, hidden }: 
       <div className="row small" style={{ gap: 6 }}>
         <span className="muted">{t('grpSpaces')}:</span>
         {spaces.map(sp => (
-          <span key={sp.space_id} className="chip">{sp.name}: {tMaybe(`acc_${sp.access}`) ?? sp.access}
-            {sp.kind === 'entity' && <button className="x" aria-label={t('grpRemoveSpace', sp.name, g.name)} title={t('remove')}
+          <span key={sp.space_id} className="chip">{nameOf(sp)}: {tMaybe(`acc_${sp.access}`) ?? sp.access}
+            {(sp.kind === 'entity' || sp.kind === 'app') && <button className="x" aria-label={t('grpRemoveSpace', nameOf(sp), g.name)} title={t('remove')}
               onClick={() => run(async () => {
                 const was = sp.access as 'read' | 'write'
                 await api.spaceGroup(sp.space_id, g.id, 'none'); reload()
-                toast(t('grpSpaceRemovedToast', sp.name, g.name), () => { api.spaceGroup(sp.space_id, g.id, was).then(reload).catch(toastError) })
+                toast(t('grpSpaceRemovedToast', nameOf(sp), g.name), () => { api.spaceGroup(sp.space_id, g.id, was).then(reload).catch(toastError) })
               })}>×</button>}
           </span>
         ))}
@@ -97,6 +98,8 @@ function GroupCard({ g, users, entities, external, busy, run, reload, hidden }: 
             const has = g.spaces.find(x => x.space_id === en.id)
             return (['read', 'write'] as const).filter(a => has?.access !== a).map(a => <option key={en.id + a} value={`${en.id}|${a}`}>{en.name}: {t(a === 'read' ? 'acc_read' : 'acc_write')}</option>)
           })}
+          {/* an app's documents, when the app allows it: read only */}
+          {apps.filter(a => !g.spaces.some(x => x.space_id === a.id)).map(a => <option key={a.id} value={`${a.id}|read`}>{t('grpAppDocs', a.name)}: {t('acc_read')}</option>)}
         </select>
       </div>
     </div>

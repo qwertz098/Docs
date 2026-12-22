@@ -280,7 +280,7 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None, gate: 
             q = q.where(m.Document.doc_date >= span[0], m.Document.doc_date <= span[1])
     if gate and owner != "docs" and ctx.how != "app" and ctx.user_id is not None:
         from . import applink
-        q = applink.gate(ctx, q, among)
+        q = applink.gate(ctx, q, owner, among)
     return q
 
 

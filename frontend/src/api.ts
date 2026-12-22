@@ -179,7 +179,8 @@ export type AppLink = { app: string; url?: string | null; token: boolean; asks: 
 export type AppLinkTest = { app: string; result: 'ok' | 'no_link' | 'unauthorized' | 'status' | 'shape' | 'unreachable' }
 /** `admin_form`: DOCS_APP_LINKS_ADMIN=1 lets administrators set links; otherwise each app registers its own. */
 export type AppStatus = { tokens: AppToken[]; env_apps: string[]; env_problems: string[]; links: AppLink[]; link_problems: string[]; erp_attached: boolean
-  mailboxes: number; admin_form: boolean; no_sign_in?: boolean; bind_hours: number; documents: Record<string, number>; unbound: Record<string, number> }
+  mailboxes: number; admin_form: boolean; no_sign_in?: boolean; bind_hours: number; documents: Record<string, number>; unbound: Record<string, number>
+  readers?: Record<string, string[]> }  // apps that let groups read their documents, and the groups that may
 export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null
   expires_at?: string | null; login?: string | null; person?: string | null }
 export type Variant = { id: number; variant: string; space_id: string; name: string; count: number; sure: boolean }
@@ -321,7 +322,7 @@ export const api = {
   users: () => http.get<{ items: User[] }>('/users'),
   saveUser: (b: Record<string, unknown>) => http.post<User>('/users', b),
   resetPassword: (id: string, admin_password: string) => http.post<{ one_time_password: string }>(`/users/${id}/password-reset`, { admin_password }),
-  groups: () => http.get<{ items: Group[]; entities?: { id: string; name: string }[] }>('/groups'),
+  groups: () => http.get<{ items: Group[]; entities?: { id: string; name: string }[]; apps?: { id: string; name: string }[] }>('/groups'),
   saveGroup: (b: { id?: string; name: string; description?: string | null; sync?: boolean }) => http.post<Group>('/groups', b),
   deleteGroup: (id: string) => http.del(`/groups/${id}`),
   groupMember: (id: string, user_id: string, member: boolean) => http.post<Group>(`/groups/${id}/members`, { user_id, member }),

@@ -21,11 +21,13 @@ type CardProps = { app: string; st: AppStatus; busy: boolean; onEdit: (app: stri
 function AppCard({ app, st, busy, onEdit, onRemove, onTest }: CardProps) {
   const ln = st.links.find(l => l.app === app)
   const n = st.documents[app]
+  const readers = st.readers?.[app]  // the app lets groups read: then it needs no link
   return (
     <div className="card col" style={{ gap: 6 }}>
       <b>{app}</b>
-      {!ln?.url && <div className="small warn-text" role="status">{t('appsLinkNone', app)}</div>}
-      {!ln && !st.admin_form && <div className="small muted">{t('appsLinkByApp')}</div>}
+      {readers && <div className="small">{readers.length ? t('appsReaders', readers.join(', ')) : t('appsReadersNone', app)}</div>}
+      {!ln?.url && !readers && <div className="small warn-text" role="status">{t('appsLinkNone', app)}</div>}
+      {!ln && !readers && !st.admin_form && <div className="small muted">{t('appsLinkByApp')}</div>}
       {/* without sign-in Docs never asks an app (owner's decision of 2026-12-14): the address only, no "asks" */}
       {ln?.url && <div className="small">{t(ln.asks ? 'appsLinkAsks' : 'appsLinkAddress', ln.url)}</div>}
       {ln?.url && !ln.token && <div className="small warn-text" role="status">{t('appsLinkNoToken', app)}</div>}

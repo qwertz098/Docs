@@ -20,10 +20,11 @@ Other apps of the suite store their files in Docs – MiniERP above all (invoice
 
 ## Who sees an app's documents
 
-- The app owns its records, so Docs stores no rights on them. When you open an app's document in Docs, **Docs asks the app** whether you may read that record; without an answer within three seconds the answer is no. If the app does not answer, Docs does not ask it again for five seconds – other apps are asked as usual. An app's space cannot be shared with people or groups – administrators included.
+- The app owns its records, so Docs stores no rights on them. When you open an app's document in Docs, **Docs asks the app** whether you may read that record; without an answer within three seconds the answer is no. If the app does not answer, Docs does not ask it again for five seconds – other apps are asked as usual. Otherwise nobody can share an app's space with people or groups, administrators included; the next point is the only exception.
+- An app can let Docs give **read access through groups** (Vereinsheim does, the ERP does not). An administrator then opens that app's documents to a group under [Administration › People](/admin/people): its members read **all** documents of the app directly in Docs, without the app being asked, and find them on the left under “Documents: …”. Nobody has this right by default, administrators included; it never changes or deletes anything. Taken away, it ends at once.
 - An app's document is **read only** in Docs: it is changed and deleted in the app. Workflows, changes to many documents and AI agents leave it alone.
 - App documents are not on your stack or in your lists; you open them from the app. Agents and API clients find them with the list filter `owner_app` (for example `owner_app=erp`) – with your rights, and only those the app lets you read.
-- Without a link (address and token) nobody sees an app's documents in Docs – administrators included.
+- Without a link (address and token) nobody sees an app's documents in Docs, administrators included, except through a group as above.
 - Without sign-in (`DOCS_AUTH=none`) Docs never asks an app: the rights of an app's account must not go to whoever reaches Docs. Then only the app itself reads its documents; [Administration › Apps](/admin/apps) says so.
 - A document the app deleted is gone for you in Docs too, also in the trash; only the app brings it back.
 - Tags, correspondents and types an app sets are shared master data: everyone sees their names, even when they are only on the app's documents (the numbers count only what you may read). Confidential terms do not belong in an app's tags.

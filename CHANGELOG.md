@@ -511,6 +511,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   app that owns a document, at that app's link, about that app's refs only; an app that is down denies only its own
   documents; a changed link asks anew at once. A link for `erp` makes Docs the ERP's file service (no own mailboxes;
   the page asks first and names the mailboxes). Tags an app sets show the app's name.
+- **Groups that read an app's documents** (owner, 2026-12-22): when the app allows it (`app.readers_set`, its service
+  token only; the ERP does not), administrators give a group read access to all of its documents under Administration ›
+  People › Groups. Its members open and search them in Docs without the app being asked; nobody has this by default.
 - **Service tokens per app** (Administration › Apps or `DOCS_APP_TOKENS=erp:<token>`): stored hashed, shown once, revocable;
   the token acts as the app (`app:erp`), runs only the app's commands and reaches only its own documents, on REST and
   `/mcp`. `X-Docs-Actor` only labels the history and only with the token (an actor text starting with "erp" no longer
