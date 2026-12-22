@@ -5,7 +5,7 @@ export { ApiError, NetworkError } from './lib/http'
 
 /** parent_id: the tag above (a filter on it also finds this tag's documents); count: documents carrying the tag itself,
  *  count_tree: with the tags below it (each document once); path: "Parent › Child" (tag.list). */
-export type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group?: string | null; match?: string | null; matching?: string; source?: string | null; count?: number | null
+export type Tag = { id: string; name: string; kind: 'label' | 'status'; color: string; group?: string | null; match?: string | null; matching?: string; source?: string | null; source_app?: boolean; count?: number | null
   parent_id?: string | null; count_tree?: number | null; path?: string | null }
 export type Source = { id: string; name: string; kind: string; path: string; username?: string | null; has_password: boolean; recursive: boolean; subfolder_tags: boolean; tags: string[]; after: string; interval_min: number; enabled: boolean; last_run_at?: string | null; last_error?: string | null; shared_inbox?: boolean; m365?: M365 | null; separator_sheets?: boolean; drop_blank_pages?: boolean }
 export type M365 = { client_id: string; tenant: string; cloud: string; signed_in: boolean; account?: string | null; drive_id?: string | null; item_id?: string | null; signin_pending: boolean; writes: boolean }
@@ -171,10 +171,15 @@ export type DraftOut = Draft & { ai: ReplyAi; ai_model: string; ai_note?: string
   font_needed?: string | null }
 export type Letterhead = { id: string; name: string; street: string; postal_code: string; city: string; country: string; email: string; phone: string; signature: string; stored: boolean; may_edit: boolean }
 /** A connected desktop app (Settings › Desktop app); `code` while the approval waits for the app. */
-// Administration › Apps: service tokens of other apps (the ERP) and the ERP link's settings
+// Administration › Apps: service tokens of other apps and the app links (where Docs asks each app who may read its documents)
 export type AppToken = { id: string; app: string; name: string; created_at: string; created_by?: string | null; last_used_at?: string | null }
-export type AppStatus = { tokens: AppToken[]; env_apps: string[]; env_problems: string[]; erp_url?: string | null; erp_token: boolean; no_sign_in?: boolean; bind_hours: number
-  documents: Record<string, number>; unbound: Record<string, number> }
+/** `source` env: set in the server's environment (env_url / env_token), changed only there; settings: set on the page. */
+export type AppLink = { app: string; url?: string | null; token: boolean; asks: boolean; source: 'env' | 'settings'; env_url: string; env_token: string
+  by?: string | null; at?: string | null; plain_external?: boolean; shadowed?: boolean }
+export type AppLinkTest = { app: string; result: 'ok' | 'no_link' | 'unauthorized' | 'status' | 'shape' | 'unreachable' }
+/** `admin_form`: DOCS_APP_LINKS_ADMIN=1 lets administrators set links; otherwise each app registers its own. */
+export type AppStatus = { tokens: AppToken[]; env_apps: string[]; env_problems: string[]; links: AppLink[]; link_problems: string[]; erp_attached: boolean
+  mailboxes: number; admin_form: boolean; no_sign_in?: boolean; bind_hours: number; documents: Record<string, number>; unbound: Record<string, number> }
 export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null
   expires_at?: string | null; login?: string | null; person?: string | null }
 export type Variant = { id: number; variant: string; space_id: string; name: string; count: number; sure: boolean }
@@ -323,6 +328,10 @@ export const api = {
   apps: () => http.get<AppStatus>('/apps'),
   createAppToken: (app: string, name: string) => http.post<AppToken & { token: string }>('/apps/tokens', { app, name }),
   revokeAppToken: (id: string) => http.post(`/apps/tokens/${id}/revoke`),
+  /** token: empty keeps the stored one, only while the address stays the same (else 400 token_needed). */
+  setAppLink: (app: string, url: string, token: string) => http.post<AppLink>('/apps/links', { app, url, token: token || null }),
+  removeAppLink: (app: string) => http.post(`/apps/links/${encodeURIComponent(app)}/remove`),
+  testAppLink: (app: string) => http.post<AppLinkTest>(`/apps/links/${encodeURIComponent(app)}/test`),
   devices: () => http.get<{ items: Device[] }>('/devices'),
   approveDevice: (key: string, name: string) => http.post<Device>('/devices', { key, name }),
   removeDevice: (id: string) => http.del(`/devices/${id}`),

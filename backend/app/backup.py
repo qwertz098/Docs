@@ -571,7 +571,7 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 | `quarantine` | quarantine records (the held files under `quarantine/`) |
 | `recipient_variant` | shared-inbox recipient variants (count > 0 assignments, < 0 "not this one") |
 | `audit_log` | the log with its hash chain (restored only into an installation without a log) |
-| `setting` | every setting: mail-in, paper/ASN boxes and rules, backup plan, region, AI (keys encrypted), Learned page state … |
+| `setting` | every setting: mail-in, paper/ASN boxes and rules, backup plan, region, AI (keys encrypted), app links (`app_link:<app>`: address, can-read token encrypted), Learned page state … |
 
 Left out on purpose: `auth_session` (sign-ins and agent tokens), `login_throttle`, `proxy_seen` (sessions of a sign-in
 service), `schema_migration` (the restoring installation keeps its own), `stored_file` (the originals are in

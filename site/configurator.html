@@ -605,7 +605,7 @@ function warnings() {
   }
   for (const k of ['DOCS_LLM_EXTERNAL_OK', 'DOCS_EMBED_EXTERNAL_OK', 'DOCS_OCR_EXTERNAL_OK', 'DOCS_ASK_EXTERNAL_OK', 'DOCS_REPLY_EXTERNAL_OK'])
     if (eff(k) === '1') w('info', 'external', { k });
-  if (eff('DOCS_ERP_URL')) { if (auth === 'none') w('error', 'erpNoAuth'); if (!on('postgres') && !/^postgresql/.test(dbUrl())) w('warn', 'erpNoPg'); }
+  if (eff('DOCS_APP_ERP_URL')) { if (auth === 'none') w('error', 'erpNoAuth'); if (!on('postgres') && !/^postgresql/.test(dbUrl())) w('warn', 'erpNoPg'); }
   else if (auth === 'local' && !on('postgres') && !/^postgresql/.test(dbUrl())) w('info', 'teamSqlite');
   if ((eff('DOCS_LLM_PROTOCOL') === 'agent' || eff('DOCS_OCR_PROTOCOL') === 'agent' || eff('DOCS_ASK_PROTOCOL') === 'agent' || eff('DOCS_REPLY_PROTOCOL') === 'agent') && !on('agent')) w('warn', 'agentProfile');
   if (eff('DOCS_OCR') === 'ai' && !eff('DOCS_OCR_URL')) w('error', 'ocrAiNoUrl');

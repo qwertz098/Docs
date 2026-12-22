@@ -28,7 +28,10 @@ MCP_HEAD = {"Content-Type": "application/json", "Accept": "application/json, tex
 # --- a fake ERP: POST /api/v1/docs/can-read ---------------------------------------------------------------------------
 
 class FakeErp:
-    def __init__(self):
+    """An app's can-read endpoint (the ERP's or, with another token, any other app's)."""
+
+    def __init__(self, token: str = DOCS_TO_ERP):
+        self.token = token
         self.allow: set[tuple[str, str]] = set()  # (login, "kind:id")
         self.mode = "ok"  # ok | single | 500 | garbage | slow | partial
         self.calls: list[dict] = []
@@ -43,7 +46,7 @@ class FakeErp:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
                 erp.calls.append(body)
                 erp.headers.append(dict(self.headers))
-                if self.path != "/api/v1/docs/can-read" or self.headers.get("Authorization") != f"Bearer {DOCS_TO_ERP}":
+                if self.path != "/api/v1/docs/can-read" or self.headers.get("Authorization") != f"Bearer {erp.token}":
                     return self._send(401, b'{"detail": "no"}')
                 if erp.mode == "500":
                     return self._send(500, b"oops")
@@ -77,13 +80,12 @@ class FakeErp:
 
 @pytest.fixture()
 def erp(client, people, monkeypatch):
-    """Sign-in on, the ERP's service token in DOCS_APP_TOKENS, DOCS_ERP_URL at the fake ERP."""
-    from app import erp as erp_mod
-    from app.config import settings
+    """Sign-in on, the ERP's service token in DOCS_APP_TOKENS, DOCS_APP_ERP_URL at the fake ERP."""
+    from app import applink as erp_mod
     fake = FakeErp()
     monkeypatch.setenv("DOCS_APP_TOKENS", f"erp:{ERP_TOKEN}")
-    monkeypatch.setenv("DOCS_ERP_TOKEN", DOCS_TO_ERP)
-    monkeypatch.setattr(settings, "erp_url", fake.url)
+    monkeypatch.setenv("DOCS_APP_ERP_CAN_READ_TOKEN", DOCS_TO_ERP)
+    monkeypatch.setenv("DOCS_APP_ERP_URL", fake.url)
     erp_mod.clear_cache()
     yield fake
     erp_mod.clear_cache()
@@ -199,7 +201,9 @@ def test_actor_header_without_service_token_grants_nothing(client, erp):
 def test_settings_apps_tokens(client, erp):
     login(client, "me")
     st = client.get(f"{API}/apps").json()
-    assert st["env_apps"] == ["erp"] and st["erp_url"] == erp.url and st["erp_token"] is True and st["bind_hours"] == 24
+    assert st["env_apps"] == ["erp"] and st["bind_hours"] == 24 and st["erp_attached"] is True
+    assert st["links"] == [{"app": "erp", "url": erp.url, "token": True, "asks": True, "source": "env", "env_url": "DOCS_APP_ERP_URL",
+                            "env_token": "DOCS_APP_ERP_CAN_READ_TOKEN", "by": None, "at": None, "plain_external": False, "shadowed": False}]
     made = client.post(f"{API}/apps/tokens", json={"app": "erp", "name": "MiniERP test"}).json()
     tok = made["token"]
     assert tok.startswith("app_") and "token" not in client.get(f"{API}/apps").json()["tokens"][0]
@@ -297,21 +301,20 @@ def test_agents_over_mcp_get_the_same_answer(client, erp):
 
 @pytest.mark.parametrize("mode", ["500", "garbage", "slow", "down"])
 def test_no_valid_answer_means_deny(client, erp, monkeypatch, mode):
-    from app import erp as erp_mod
+    from app import applink as erp_mod
     a, _ = two_docs(client)
     erp.allow = {("anna", "purchase_doc:PD-A")}
     monkeypatch.setattr(erp_mod, "TIMEOUT_S", 0.5)
     erp.mode = mode
     if mode == "down":
-        from app.config import settings
-        monkeypatch.setattr(settings, "erp_url", "http://127.0.0.1:9")
+        monkeypatch.setenv("DOCS_APP_ERP_URL", "http://127.0.0.1:9")
     login(client, "anna")
     assert client.get(f"{API}/documents/{a['id']}").status_code == 404
     assert client.get(f"{API}/documents", params={"owner_app": "erp"}).json()["total"] == 0
 
 
 def test_single_form_answer_and_wrong_shapes(client, erp):
-    from app import erp as erp_mod
+    from app import applink as erp_mod
     refs = [("erp", "purchase_doc", "A"), ("erp", "purchase_doc", "B")]
     assert erp_mod._parse({"allow": True}, refs[:1]) == {refs[0]: True}
     assert erp_mod._parse({"allow": True}, refs) is None  # a bool for several refs is not an answer
@@ -324,7 +327,7 @@ def test_single_form_answer_and_wrong_shapes(client, erp):
 
 
 def test_answers_are_cached_at_most_a_minute(client, erp, monkeypatch):
-    from app import erp as erp_mod
+    from app import applink as erp_mod
     a, _ = two_docs(client)
     erp.allow = {("anna", "purchase_doc:PD-A")}
     clock = [1000.0]
@@ -338,7 +341,7 @@ def test_answers_are_cached_at_most_a_minute(client, erp, monkeypatch):
     assert client.get(f"{API}/documents/{a['id']}").status_code == 200 and len(erp.calls) == n
     clock[0] += 2  # older than 60 s: asked again
     assert client.get(f"{API}/documents/{a['id']}").status_code == 404 and len(erp.calls) == n + 1
-    monkeypatch.setenv("DOCS_ERP_CACHE_SECONDS", "600")  # never longer than a minute
+    monkeypatch.setenv("DOCS_APP_CACHE_SECONDS", "600")  # never longer than a minute
     assert erp_mod.ttl() == 60
 
 
@@ -352,18 +355,17 @@ def test_lists_batch_the_question(client, erp):
     assert len(erp.calls) == 1 and len(erp.calls[0]["refs"]) == 5 and "external_ref" not in erp.calls[0]
 
 
-def test_without_erp_url_or_token_nobody_reads_erp_documents(client, monkeypatch):
-    """A sole user without DOCS_ERP_URL: fail closed – also the administrator does not see the ERP's documents."""
-    from app import erp as erp_mod
-    from app.config import settings
+def test_without_an_erp_link_nobody_reads_erp_documents(client, monkeypatch):
+    """A sole user without DOCS_APP_ERP_URL: fail closed – also the administrator does not see the ERP's documents."""
+    from app import applink as erp_mod
     monkeypatch.setenv("DOCS_APP_TOKENS", f"erp:{ERP_TOKEN}")
     erp_mod.clear_cache()
     a = app_upload(client, "a.txt", b"Lieferschein ohne ERP-Adresse").json()
     assert client.get(f"{API}/documents/{a['id']}").status_code == 404  # DOCS_AUTH=none: the sole user, an administrator
     assert client.get(f"{API}/documents", params={"owner_app": "erp"}).json()["total"] == 0
-    monkeypatch.setattr(settings, "erp_url", "http://127.0.0.1:9")  # an address but no DOCS_ERP_TOKEN: nobody is asked
+    monkeypatch.setenv("DOCS_APP_ERP_URL", "http://127.0.0.1:9")  # an address but no can-read token: nobody is asked
     assert erp_mod.endpoint("erp") is None
-    monkeypatch.setenv("DOCS_ERP_TOKEN", "CHANGE_ME")
+    monkeypatch.setenv("DOCS_APP_ERP_CAN_READ_TOKEN", "CHANGE_ME")
     assert erp_mod.endpoint("erp") is None
     assert client.get(f"{API}/documents/{a['id']}", headers=APP_H).status_code == 200
 
@@ -455,7 +457,7 @@ def test_check_result_rejected_and_quarantined(client, erp, monkeypatch):
 # --- binding, clean-up, protection ---------------------------------------------------------------------------------------
 
 def test_unbound_documents_go_to_the_trash_bound_ones_are_protected(client, erp, monkeypatch):
-    from app import db, erp as erp_mod, models as m
+    from app import db, applink as erp_mod, models as m
     loose = app_upload(client, "loose.txt", b"Ohne Bestaetigung", ref="PD-L").json()
     kept = app_upload(client, "kept.txt", b"Mit Bestaetigung", ref="PD-K").json()
     client.post(f"{API}/documents/{kept['id']}/bind", headers=APP_H)
@@ -466,7 +468,7 @@ def test_unbound_documents_go_to_the_trash_bound_ones_are_protected(client, erp,
         s.commit()
         assert erp_mod.trash_unbound(s) == 1
         assert s.get(m.Document, loose["id"]).deleted_at is not None and s.get(m.Document, kept["id"]).deleted_at is None
-    monkeypatch.setenv("DOCS_ERP_BIND_HOURS", "2")
+    monkeypatch.setenv("DOCS_APP_BIND_HOURS", "2")
     late = app_upload(client, "late.txt", b"Spaet gebunden", ref="PD-S").json()
     with db.SessionLocal() as s:
         s.get(m.Document, late["id"]).created_at = datetime.now(timezone.utc) - timedelta(hours=3)
@@ -646,7 +648,7 @@ def test_without_sign_in_docs_never_asks_the_erp_for_a_person(client, erp, monke
     erp.allow = {("me", "purchase_doc:PD-N")}
     login(client, "me")
     assert client.get(f"{API}/documents/{a['id']}").status_code == 200 and erp.calls  # with sign-in: the ERP decides
-    from app import erp as erp_mod
+    from app import applink as erp_mod
     erp_mod.clear_cache()
     n = len(erp.calls)
     client.cookies.clear()
@@ -660,7 +662,7 @@ def test_without_sign_in_docs_never_asks_the_erp_for_a_person(client, erp, monke
     assert a["id"] not in json.dumps(out)
     assert len(erp.calls) == n  # never asked
     st = client.get(f"{API}/apps").json()
-    assert st["no_sign_in"] is True and st["erp_token"] is True
+    assert st["no_sign_in"] is True and st["links"][0]["token"] is True and st["links"][0]["asks"] is False
     assert client.get(f"{API}/documents/{a['id']}", headers=APP_H).status_code == 200  # the ERP's token reads
     # one line at start
     from conftest import database_url
@@ -670,7 +672,7 @@ def test_without_sign_in_docs_never_asks_the_erp_for_a_person(client, erp, monke
     import logging
     with caplog.at_level(logging.WARNING, logger="docs"):
         create_app(database_url(tmp_path), jobs=False)
-    lines = [r.getMessage() for r in caplog.records if "never asks the ERP" in r.getMessage()]
+    lines = [r.getMessage() for r in caplog.records if "never asks an app for a person" in r.getMessage()]
     assert len(lines) == 1 and "DOCS_AUTH=none" in lines[0]
 
 

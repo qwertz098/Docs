@@ -15,7 +15,8 @@ where it deviates (with the reason).
   - Runs alone, in the stack of MiniERP and in the suite. A sole user works without sign-in and without roles.
     SQLite for small installations (few accounts, no roles); roles, groups, the ERP link, the GoBD part and the suite
     need PostgreSQL.
-  - The ERP owns its business records; Docs never stores rights on them and asks the ERP (deny if it does not answer).
+  - The ERP (and every other app linked to Docs) owns its records; Docs never stores rights on them and asks the owning
+    app at its link (deny if it does not answer).
   - First the file into Docs, then the reference in the ERP; unbound files are cleaned up after a grace period.
   - Retention can be extended, never shortened; nothing is deleted automatically when it ends.
   - AI agents act with the token of the asking person; deleting, releasing from quarantine, correcting retention,

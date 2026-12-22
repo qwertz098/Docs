@@ -184,8 +184,8 @@ def named(other: m.Document, ctx: Context | None = None, doc: m.Document | None 
     (`ctx`: space rights or the owning app's answer; a service token only its app's documents), and in a note kept with
     `doc` (its history, read by everybody who reads `doc`) only when both are of one space and owner."""
     if ctx is not None:
-        from . import erp
-        seen = erp.can_read(ctx, other)
+        from . import applink
+        seen = applink.can_read(ctx, other)
     else:
         seen = doc is not None and other.space_id == doc.space_id and other.owner_app == doc.owner_app
     return f"„{other.title}“" if seen else "another document"

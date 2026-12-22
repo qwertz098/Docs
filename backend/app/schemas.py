@@ -31,7 +31,9 @@ class TagOut(BaseModel):
     group: str | None = Field(None, description="Tag group, e.g. Bereich (Haus, Auto), ERP (Lieferschein)")
     match: str | None = None
     matching: str = Field("auto", description="none | any | all | exact | regex | auto")
-    source: str | None = Field(None, description="On a document: who set it (user, ai, rule, erp, mail)")
+    source: str | None = Field(None, description="On a document: who set it (user, ai, rule, mail, or the name of the app whose "
+                               "service token set it, e.g. erp)")
+    source_app: bool = Field(False, description="On a document: `source` is the name of an app (set with its service token)")
     count: int | None = Field(None, description="In tag.list: documents carrying the tag itself")
     count_tree: int | None = Field(None, description="In tag.list: documents carrying the tag or a tag below it (each once) – what a "
                                                      "filter on the tag finds")
@@ -93,7 +95,7 @@ class IncompleteOut(BaseModel):
 
 
 class ExternalRef(BaseModel):
-    """The one reference of a document to a business record of the app that owns it (ERP link)."""
+    """The one reference of a document to a business record of the app that owns it (app link)."""
     app: str | None = Field(None, pattern=r"^[a-z][a-z0-9-]{1,19}$", description="The app (default: the app of the service token)")
     kind: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_.-]{0,39}$", description="Kind of record, e.g. purchase_doc")
     id: str = Field(pattern=r"^[A-Za-z0-9._:-]{1,100}$", description="Id of the record in the app")
@@ -164,7 +166,7 @@ class DocumentSummary(BaseModel):
     owner_app: str = Field("docs", description="Who owns the document: docs, or another app (erp) that stored it with its service token")
     external_ref: ExternalRef | None = Field(None, description="The owning app's record this document belongs to (at most one)")
     bound_at: datetime | None = Field(None, description="When the owning app confirmed it (document.bind); unbound app documents go "
-                                                        "to the trash after DOCS_ERP_BIND_HOURS")
+                                                        "to the trash after DOCS_APP_BIND_HOURS")
     rotation: dict[str, int] = Field({}, description="Display rotation per page, clockwise ({\"1\": 180}); the original is unchanged")
 
 
@@ -317,7 +319,8 @@ class TagChangeIn(BaseModel):
     add: list[str] = Field([], description="Tag names to add (created as labels if new)")
     remove: list[str] = []
     group: str | None = Field(None, description="Group for tags that are created new")
-    source: str | None = Field(None, description="user | ai | rule | erp | mail; default from the caller")
+    source: str | None = Field(None, description="user | ai | rule | mail (an app's name only with its service token); default from "
+                               "the caller")
 
 
 class MoveIn(BaseModel):

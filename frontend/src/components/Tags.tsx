@@ -9,22 +9,25 @@ import { groupTags, removeTag, tagLabel } from '../lib/docs'
 import { tagPath } from '../lib/tagtree'
 import { t, tMaybe } from '../i18n'
 
-const SOURCE_MARK: Record<string, string> = { rule: '⚙', rules: '⚙', llm: '✦', ai: '✦', erp: 'ERP', mail: '✉', user: '' }
+const SOURCE_MARK: Record<string, string> = { rule: '⚙', rules: '⚙', llm: '✦', ai: '✦', mail: '✉', user: '' }
 
-export function SourceMark({ source }: { source?: string | null }) {
-  const mark = SOURCE_MARK[source ?? 'user'] ?? ''
+/** Who set a tag: a rule, the AI, mail – or another app (`app`: the server marks a source that is an app's name, e.g. erp,
+ *  vereinsheim; an unknown source that is no app shows nothing). */
+export function SourceMark({ source, app = false }: { source?: string | null; app?: boolean }) {
+  const src = source ?? 'user'
+  const mark = app ? src.slice(0, 3).toUpperCase() : SOURCE_MARK[src] ?? ''
   if (!mark) return null
-  const label = tMaybe(`src_${source}`) ?? ''
-  return <span className={`src src-${source}`} title={label} aria-label={label}>{mark}</span>
+  const label = app ? t('src_app', src) : tMaybe(`src_${src}`) ?? ''
+  return <span className={app ? 'src src-app' : `src src-${src}`} title={label} aria-label={label}>{mark}</span>
 }
 
-export function TagChip({ tag, onRemove }: { tag: Tag & { source?: string | null }; onRemove?: () => void }) {
+export function TagChip({ tag, onRemove }: { tag: Tag & { source?: string | null; source_app?: boolean }; onRemove?: () => void }) {
   const label = tagLabel(tag)
   return (
     <span className={`chip ${tag.kind === 'status' ? 'status' : ''} ${onRemove ? 'editable' : ''}`} style={{ ['--c' as string]: tag.color }} title={label}>
       <i className="dot" />
       <span className="name">{label}</span>
-      <SourceMark source={tag.source} />
+      <SourceMark source={tag.source} app={tag.source_app} />
       {onRemove && <button type="button" className="x" aria-label={t('removeTag', label)} title={t('removeTag', label)} onClick={onRemove}><span aria-hidden="true">×</span></button>}
     </span>
   )

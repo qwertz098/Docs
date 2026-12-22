@@ -139,7 +139,7 @@ def _age(doc_id: str, hours: float = 25) -> None:
 
 
 def test_5_a_bind_during_the_clean_up_wins(client, erp, monkeypatch):  # noqa: F811
-    from app import db, erp as erp_mod, models as m
+    from app import db, applink as erp_mod, models as m
     d = app_upload(client, "spaet.txt", b"Spaet gebunden", ref="PD-S").json()
     _age(d["id"])
     real = erp_mod.datetime
@@ -163,7 +163,7 @@ def test_5_a_bind_during_the_clean_up_wins(client, erp, monkeypatch):  # noqa: F
 
 
 def test_5_bind_restores_only_the_clean_ups_trash(client, erp):  # noqa: F811
-    from app import db, erp as erp_mod
+    from app import db, applink as erp_mod
     late = app_upload(client, "late.txt", b"Spaet", ref="PD-L").json()
     gone = app_upload(client, "gone.txt", b"Geloescht", ref="PD-D").json()
     _age(late["id"])
@@ -187,7 +187,7 @@ def test_5_bind_restores_only_the_clean_ups_trash(client, erp):  # noqa: F811
 
 def test_5_the_purge_keeps_a_bound_document_the_clean_up_trashed(client, erp):  # noqa: F811
     """A document an older version left bound and in the clean-up's trash (the race above) is restored, not purged."""
-    from app import db, documents, erp as erp_mod, models as m
+    from app import db, documents, applink as erp_mod, models as m
     d = app_upload(client, "alt.txt", b"Alt", ref="PD-O").json()
     _age(d["id"])
     with db.SessionLocal() as s:
@@ -224,7 +224,7 @@ def test_6_reserved_app_names_are_refused(client, erp, monkeypatch):  # noqa: F8
 # --- 8: a slow or failing ERP ------------------------------------------------------------------------------------
 
 def test_8_after_a_failed_batch_the_rest_is_denied_without_asking(client, erp, monkeypatch):  # noqa: F811
-    from app import erp as erp_mod
+    from app import applink as erp_mod
     monkeypatch.setattr(erp_mod, "MAX_REFS", 2)
     for i in range(9):
         app_upload(client, f"l{i}.txt", f"Lieferschein {i}".encode(), ref=f"PD-{i}")
@@ -236,12 +236,12 @@ def test_8_after_a_failed_batch_the_rest_is_denied_without_asking(client, erp, m
 
 
 def test_8_one_question_has_a_time_budget(client, erp, monkeypatch):  # noqa: F811
-    from app import erp as erp_mod
+    from app import applink as erp_mod
     monkeypatch.setattr(erp_mod, "MAX_REFS", 2)
     monkeypatch.setattr(erp_mod, "BUDGET_S", 0.5)
     asked = []
 
-    def slow(app, login_, refs, timeout=erp_mod.TIMEOUT_S):
+    def slow(app, login_, refs, timeout=erp_mod.TIMEOUT_S, ln=None):
         asked.append(timeout)
         time.sleep(0.3)
         return {r: True for r in refs}

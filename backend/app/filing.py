@@ -66,7 +66,7 @@ def check_file(session, data: bytes, filename: str, ctype: str, actor: str, sour
                meta: dict | None = None, rendered: bytes | None = None) -> tuple[filecheck.CheckResult, str]:
     """Check one file (sandbox, if set up). Rejected: an audit entry and 422. Suspicious: kept in the quarantine,
     an audit entry and 202. Both are recorded on their own (S17): the caller's transaction is not committed here.
-    Both errors carry `check` ({status, reasons, quarantine_id}); `meta`: what an app meant the file for (ERP link).
+    Both errors carry `check` ({status, reasons, quarantine_id}); `meta`: what an app meant the file for (app link).
     A web page held only for its possible script content is turned into a PDF by the renderer instead (render.py) and
     stored with it (`res.rendered`); `rendered`: such a PDF made before (a restore), used instead of the renderer."""
     if not data:
@@ -268,7 +268,7 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     workflows for old documents) and, for a restore, the original document id. `route`: a document of the shared
     inbox; the recipient on the letter decides its space when that is sure (routing.py); "hold": it stays in the
     shared inbox with the letter's candidates only. `recipient`: a decision made before (mail-in markers).
-    `owner_app`/`external_ref`: a document another app owns (ERP link): filed at once, workflows leave it alone, a
+    `owner_app`/`external_ref`: a document another app owns (app link): filed at once, workflows leave it alone, a
     duplicate is the same file for the same reference (409 `duplicate` with the document id). A web page or an Office
     file gets a machine-made PDF next to it when a renderer is set up (render.py); `rendered`: that PDF from a backup set."""
     filename = _safe_name(filename)
@@ -443,7 +443,7 @@ def store_released(session, data: bytes, q: m.Quarantine, actor: str, space_id: 
     pre = (res, stored_type(res.kind, q.filename, q.content_type))
     meta = q.meta or {}
     target = session.get(m.Document, meta["document_id"]) if meta.get("document_id") else None
-    if target is not None:  # a new version an app sent (ERP link)
+    if target is not None:  # a new version an app sent (app link)
         add_version(session, target, data, q.filename, q.content_type, actor, precheck=pre)
         target.note = ((target.note or "") + f"\nA version released from the quarantine by {actor}: {' '.join(res.reasons)}").strip()
         return target

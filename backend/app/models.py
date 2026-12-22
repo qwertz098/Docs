@@ -65,7 +65,8 @@ class DocumentTag(Base):
     __tablename__ = "document_tag"
     document_id: Mapped[str] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"), primary_key=True)
     tag_id: Mapped[str] = mapped_column(ForeignKey("tag.id", ondelete="CASCADE"), primary_key=True)
-    source: Mapped[str] = mapped_column(String(10), default="user")  # user | ai | rule | erp | mail
+    # user | ai | rule | mail | the name of the app whose service token set it (erp, vereinsheim …: up to 20 characters)
+    source: Mapped[str] = mapped_column(String(20), default="user")
 
 
 class Document(Base):
@@ -108,8 +109,8 @@ class Document(Base):
     working_key: Mapped[str | None] = mapped_column(String(64))  # working.py: what the working version was made from; None: (re)make it
     # The ERP link (decision of 2026-12-13): a document another app owns (owner_app, set only with that app's service
     # token) carries at most one reference to the app's business record. Docs stores no rights on it: a person reads
-    # it only when the app says yes (erp.py). bound_at: the app confirmed it after its own commit (document.bind);
-    # unbound ones go to the trash after DOCS_ERP_BIND_HOURS; `unbound_trashed_at` is the moment that clean-up put it
+    # it only when the app says yes (applink.py). bound_at: the app confirmed it after its own commit (document.bind);
+    # unbound ones go to the trash after DOCS_APP_BIND_HOURS; `unbound_trashed_at` is the moment that clean-up put it
     # there (equal to deleted_at while it is still that trash): only such a document comes back with a late bind, never
     # one the app deleted itself (review 6a).
     ext_app: Mapped[str | None] = mapped_column(String(20))
@@ -204,7 +205,7 @@ class Quarantine(Base):
     source: Mapped[str | None] = mapped_column(String(20))  # upload | capture | mail | intake | import | api
     actor: Mapped[str | None] = mapped_column(String(160))
     space_id: Mapped[str | None] = mapped_column(String(36))  # where it would have gone
-    # A file an app sent (ERP link): {owner_app, external_ref, title, document_id (a new version of that document)},
+    # A file an app sent (app link): {owner_app, external_ref, title, document_id (a new version of that document)},
     # so a release stores it the way it was meant.
     meta: Mapped[dict | None] = mapped_column(JSON)
 

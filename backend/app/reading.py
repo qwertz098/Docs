@@ -85,8 +85,8 @@ def engine() -> str:
     return mode if mode in ("ai", "tesseract") else "off"
 
 
-def status() -> dict:
-    from . import ai, tessdata
+def status(session=None) -> dict:
+    from . import ai, applink, tessdata
     have = installed() if shutil.which("tesseract") else {}
     return {"engine": engine(), "mode": settings.ocr, "ai_url": ai.ready("ocr"),
             "tesseract": bool(shutil.which("tesseract")),
@@ -94,7 +94,7 @@ def status() -> dict:
             "ocr_languages_missing": [x for x in tessdata.requested() if x not in have and x != "osd"] if have else [],
             "ocr_languages_fixed": settings.ocr_languages or None,
             "llm": ai.ready("chat"),
-            "embeddings": ai.ready("embed"), "mail": not settings.erp_url,
+            "embeddings": ai.ready("embed"), "mail": not applink.erp_attached(session),
             "llm_name": ai.describe("chat"), "embed_name": ai.describe("embed"), "ocr_ai_name": ai.describe("ocr")}
 
 

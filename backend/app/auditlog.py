@@ -86,7 +86,7 @@ def chain_ok(session) -> bool:
 
 
 def _purged_app_documents(session, rows) -> dict[str, str]:
-    """Of the entries' documents those that are gone and were another app's (ERP link): document id → app. Their
+    """Of the entries' documents those that are gone and were another app's (app link): document id → app. Their
     entries are shown without details (title, file name, checksum, tags): the app decided who read them, and nobody
     can ask it any more (review 6a). Known by the app's own entries (`app:` actors) or an `owner_app` in the detail."""
     from sqlalchemy import or_
@@ -111,7 +111,7 @@ QUARANTINE_ACTIONS = ("quarantine", "quarantine_release", "quarantine_discard", 
 
 
 def _app_files(session, rows) -> dict[int, str]:
-    """Of the entries about held or refused files those of an app's file (ERP link): entry id → app. A person sees
+    """Of the entries about held or refused files those of an app's file (app link): entry id → app. A person sees
     them only as "file of the ERP" – no file name, check details or ERP user (owner's decision of 2026-12-14)."""
     rows = [r for r in rows if r.action in QUARANTINE_ACTIONS and r.document_id is None]
     qids = {(r.detail or {}).get("quarantine") for r in rows if isinstance(r.detail, dict)} - {None}

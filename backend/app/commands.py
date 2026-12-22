@@ -93,7 +93,7 @@ def check(ctx: Context, cmd: Command, user_id: str | None = None) -> None:
 
 
 # Who reads the answer being built: documents.detail and duplicates.hints show other documents (sources of a derived
-# file, possible duplicates) only to a reader who may read them (erp.readable_ids). Set by `run` and by the REST
+# file, possible duplicates) only to a reader who may read them (applink.readable_ids). Set by `run` and by the REST
 # context (api._ctx); None: an internal job, which reads everything.
 READER: ContextVar["Context | None"] = ContextVar("docs_reader", default=None)
 

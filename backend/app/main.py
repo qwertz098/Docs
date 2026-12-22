@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
-from . import __version__, agent, ai, api, apps, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, erp, filing, inbox, inspection, auth, backup, backup_plan, db, export_mirror, forms, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, pdflock, proposals, quarantine, questions, region, routing, sendmail, skill, sources, tessdata, updates, views, workflows, working  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, api, apps, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, applink, filing, inbox, inspection, auth, backup, backup_plan, db, export_mirror, forms, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, pdflock, proposals, quarantine, questions, region, routing, sendmail, skill, sources, tessdata, updates, views, workflows, working  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from . import fields, reminders, reply, search  # noqa: F401  (custom fields; replies to letters; reminders with "to"; full text)
 from . import duplicates, incomplete, pages  # noqa: F401  (possible duplicates, incomplete scans; rotate, split, merge pages, separator sheets)
@@ -50,7 +50,7 @@ def _job(name: str, fn) -> None:
 
 
 def _mailboxes(session) -> None:
-    if settings.erp_url:
+    if applink.erp_attached(session):  # Docs as the ERP's file service: mail comes through the ERP
         return
     for b in mail.due_boxes(session):
         try:
@@ -72,7 +72,7 @@ def _sources(session) -> None:
 JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", routing.run_personal), ("trash", documents.purge_trash), ("sessions", auth.purge_sessions),
         ("workflows", workflows.daily), ("backup", backup_plan.scheduled), ("export folder", export_mirror.scheduled),
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
-JOBS += [("reminders", reminders.due), ("unbound app documents", erp.trash_unbound), ("duplicates", duplicates.backfill),
+JOBS += [("reminders", reminders.due), ("unbound app documents", applink.trash_unbound), ("duplicates", duplicates.backfill),
          ("incomplete scans", incomplete.backfill), ("full text", lambda session: search.backfill_for(30.0)),
          ("stored locked PDFs", pdflock.stored_job), ("working versions", lambda session: working.backfill(session))]
 
@@ -369,6 +369,25 @@ async def _serve_internal(path: str, app=None, mode: int = 0o660):
     return server, task
 
 
+def log_app_links() -> None:
+    """Fail closed, but say so: an app link without a token asks nobody, and without sign-in Docs never asks an app for
+    a person (owner's decision of 2026-12-14: an app account's rights not for everyone). Links of Administration › Apps
+    are read once the database is up; this covers the environment's."""
+    links, bad = applink.env_links()
+    for name in bad:
+        log.error("%s is ignored or not used: the app name must be lower case letters, digits and '-' (2 to 20, not docs or "
+                  "system), a token needs its DOCS_APP_<NAME>_URL, the address must be http(s)://host[:port] and the token at "
+                  "least 20 printable characters without spaces.", name)
+    for ln in links.values():
+        if not applink.usable(ln):
+            log.error("The link of app %s has no address or no can-read token (%s, %s; or CHANGE_ME): Docs cannot ask it, so no "
+                      "person reads its documents in Docs.", ln.app, applink.env_var(ln.app, "URL"), applink.env_var(ln.app, "CAN_READ_TOKEN"))
+        elif applink.persons_closed():
+            log.warning("DOCS_AUTH=none with a link to app %s: without sign-in Docs never asks an app for a person, so only the "
+                        "app's service token reads its documents. Switch sign-in on (DOCS_AUTH=local or proxy) to read them in "
+                        "Docs.", ln.app)
+
+
 def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     from .config import ENV_WARNINGS
     for warning in ENV_WARNINGS:  # old variable names: never reinterpreted silently (updates.py)
@@ -376,12 +395,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     db.init(database_url)
     from . import auth
     auth.check_proxy_setup()
-    if settings.erp_url and erp.endpoint("erp") is None:  # fail closed, but say so: nobody reads ERP documents in Docs
-        log.error("DOCS_ERP_URL is set but DOCS_ERP_TOKEN is not (or is CHANGE_ME): Docs cannot ask the ERP, so no person "
-                  "reads the ERP's documents in Docs. Set DOCS_ERP_TOKEN in .env.")
-    elif settings.erp_url and erp.persons_closed():  # owner's decision of 2026-12-14: an ERP account's rights not for everyone
-        log.warning("DOCS_AUTH=none with DOCS_ERP_URL: without sign-in Docs never asks the ERP for a person, so only the ERP's "
-                    "service token reads the ERP's documents. Switch sign-in on (DOCS_AUTH=local or proxy) to read them in Docs.")
+    log_app_links()
     for bad in apps.env_problems():
         log.error("DOCS_APP_TOKENS: the entry for %r is ignored (app:token, the app not 'docs' or 'system', the token at least "
                   "20 characters, not CHANGE_ME).", bad)

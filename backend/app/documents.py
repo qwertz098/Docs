@@ -9,7 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import defer, lazyload, object_session
 
 from . import models as m
-from . import erp, reading, schemas as s, search, storage
+from . import applink, reading, schemas as s, search, storage
 from .auditlog import audit
 from .commands import CommandError, Context, command
 from .config import settings
@@ -89,9 +89,9 @@ def _derived_out(f: m.StoredFile, session) -> dict | None:
     if not isinstance(der, dict):
         return {"how": str(der)}
     origin = [o for o in der.get("from") or [] if isinstance(o, dict)]
-    from . import erp
+    from . import applink
     from .commands import READER
-    ok = erp.readable_ids(READER.get(), [session.get(m.Document, o.get("document_id")) for o in origin]) if origin and session else set()
+    ok = applink.readable_ids(READER.get(), [session.get(m.Document, o.get("document_id")) for o in origin]) if origin and session else set()
     shown = [o for o in origin if o.get("document_id") in ok]
     return {"how": der.get("how"), "from": shown, **({"hidden": len(origin) - len(shown)} if len(shown) < len(origin) else {})}
 
@@ -105,9 +105,9 @@ def _mail_group(d: m.Document, session) -> s.MailGroupOut | None:
     rows = session.execute(select(m.MailPart.document_id, m.MailPart.part).join(m.Document, m.Document.id == m.MailPart.document_id)
                            .where(m.MailPart.group_id == me.group_id, m.MailPart.document_id != d.id, m.Document.deleted_at.is_(None))).all()
     others = {x.id: x for x in session.scalars(select(m.Document).where(m.Document.id.in_([r[0] for r in rows] or [""])))}
-    from . import erp
+    from . import applink
     from .commands import READER
-    ok = erp.readable_ids(READER.get(), list(others.values()))
+    ok = applink.readable_ids(READER.get(), list(others.values()))
     shown = [(r[1], others[r[0]]) for r in rows if r[0] in ok]
     mail = next((o for part, o in shown if part == "mail"), None)
     return s.MailGroupOut(subject=me.subject, part=me.part, mail=s.MailGroupItem(id=mail.id, title=mail.title) if mail else None,
@@ -143,7 +143,7 @@ def detail(d: m.Document) -> s.DocumentDetail:
 
 def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:
     """A document the caller may read (and, with `write`, change). A service token reaches only its own app's
-    documents. A document another app owns (ERP link) is read by a person only when the app says yes (erp.py) and
+    documents. A document another app owns (app link) is read by a person only when the app says yes (applink.py) and
     never changed or deleted by one (409 app_owned); a denied one is simply not found."""
     from . import auth
     d = ctx.session.get(m.Document, doc_id)
@@ -154,11 +154,11 @@ def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = 
             raise CommandError("Document not found.", 404, code="not_found")
         return d
     if d.owner_app != "docs":
-        from . import erp
-        if not erp.can_read(ctx, d):
+        from . import applink
+        if not applink.can_read(ctx, d):
             raise CommandError("Document not found.", 404, code="not_found")
         if write and ctx.user_id is not None:
-            raise erp.writes_refused(d)
+            raise applink.writes_refused(d)
         return d
     auth.require(ctx, d.space_id, write=False)
     if write:
@@ -179,12 +179,12 @@ def _owner(ctx: Context, p: s.ListIn) -> str:
 
 
 def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None, gate: bool = True):
-    """The list's query. For an app's documents and a person, limited to the ones the app lets them read (erp.gate;
+    """The list's query. For an app's documents and a person, limited to the ones the app lets them read (applink.gate;
     `among`: only these ids are candidates – the search hits; `gate=False`: not yet, the search ranks first)."""
     from . import auth
     owner = _owner(ctx, p)
     q = select(m.Document).where(m.Document.owner_app == owner)
-    if owner != "docs":  # an app's documents: in the app's space, no person has rights there (erp.gate below)
+    if owner != "docs":  # an app's documents: in the app's space, no person has rights there (applink.gate below)
         if p.space_id:
             q = q.where(m.Document.space_id == p.space_id)
     elif ctx.user_id is not None:
@@ -279,8 +279,8 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None, gate: 
         if span:
             q = q.where(m.Document.doc_date >= span[0], m.Document.doc_date <= span[1])
     if gate and owner != "docs" and ctx.how != "app" and ctx.user_id is not None:
-        from . import erp
-        q = erp.gate(ctx, q, among)
+        from . import applink
+        q = applink.gate(ctx, q, among)
     return q
 
 
@@ -326,7 +326,7 @@ def _hits(ctx: Context, p: s.ListIn, limit: int | None = None) -> tuple[list[str
 def _allowed_hits(ctx: Context, p: s.ListIn, hits: list[str], meaning: bool = True) -> list[str]:
     """The hits the list may show, in their order (rights, filters, the app's answer for its documents). Word hits
     alone are ranked within the list's filters and rights already (search.ranked); then only an app's documents for a
-    person still need the app's answer (erp.gate)."""
+    person still need the app's answer (applink.gate)."""
     if not meaning and not _asks_app(ctx, p):
         return hits
     q = _query_ids(ctx, p, among=hits)
@@ -335,26 +335,26 @@ def _allowed_hits(ctx: Context, p: s.ListIn, hits: list[str], meaning: bool = Tr
 
 
 def _asks_app(ctx: Context, p: s.ListIn) -> bool:
-    """A person lists an app's documents: the app answers which of them they may read (erp.gate)."""
+    """A person lists an app's documents: the app answers which of them they may read (applink.gate)."""
     return _owner(ctx, p) != "docs" and ctx.how != "app" and ctx.user_id is not None
 
 
 def _search(ctx: Context, p: s.ListIn, limit: int | None = None) -> tuple[list[str], dict[str, str]]:
     """The hits a search shows, best first, at most `limit`, and the snippets of meaning hits. An app's documents for a
     person: the app answers per document, so the best hits of a common word may all be denied; the hits are ranked
-    deeper (up to erp.CHECK_MAX) and the app asked page by page until `limit` are allowed, the candidates run out or
-    erp.BUDGET_S has passed (review 6a: ranking first left a person with few allowed documents without hits)."""
+    deeper (up to applink.CHECK_MAX) and the app asked page by page until `limit` are allowed, the candidates run out or
+    applink.BUDGET_S has passed (review 6a: ranking first left a person with few allowed documents without hits)."""
     limit = limit or SEARCH_MAX
     if not _asks_app(ctx, p):
         hits, meaning = _hits(ctx, p, limit=limit)
         return _allowed_hits(ctx, p, hits, meaning=_meaning_used(p, meaning)), meaning
     import time as clock
-    hits, meaning = _hits(ctx, p, limit=max(limit, erp.CHECK_MAX))
+    hits, meaning = _hits(ctx, p, limit=max(limit, applink.CHECK_MAX))
     out: list[str] = []
     began = clock.monotonic()
     for i in range(0, len(hits), SEARCH_MAX):
         out += _allowed_hits(ctx, p, hits[i:i + SEARCH_MAX])
-        if len(out) >= limit or clock.monotonic() - began > erp.BUDGET_S:
+        if len(out) >= limit or clock.monotonic() - began > applink.BUDGET_S:
             break
     return out[:limit], meaning
 
@@ -597,7 +597,7 @@ def unfile_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
 def tag_document(ctx: Context, p: s.TagChangeIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     # "erp" (an app's name) only from that app's service token, never from a header or a person (MiniERP review)
-    if p.source and p.source not in ("user", "ai", "rule", "mail") and p.source != ctx.app:
+    if p.source and p.source not in ("user", "ai", "rule", "mail") and p.source != ctx.app:  # masterdata.TAG_SOURCES
         raise CommandError("source: user, ai, rule or mail (an app's name only with its service token).", 400, code="bad_source")
     source = p.source or (ctx.app if ctx.how == "app" else "ai" if ctx.via == "mcp" else "user")
     have = {t.id for t in d.tags}
@@ -849,8 +849,8 @@ def new_version(ctx: Context, doc_id: str, data: bytes, filename: str, content_t
                         size_bytes=f.size_bytes, sha256=f.sha256, check=s.CheckOut(status="clean", reasons=reasons), document=detail(d))
 
 
-@command("document.bind", "The owning app confirms its document after its own commit (ERP link: first the file, then the reference); "
-         "unbound app documents go to the trash after DOCS_ERP_BIND_HOURS (a late bind brings them back; one the app deleted "
+@command("document.bind", "The owning app confirms its document after its own commit (app link: first the file, then the reference); "
+         "unbound app documents go to the trash after DOCS_APP_BIND_HOURS (a late bind brings them back; one the app deleted "
          "itself: 409 in_trash). Service token only",
          input=s.IdIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/bind", kind="write")
 def bind_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
@@ -858,7 +858,7 @@ def bind_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
         raise CommandError("Only the owning app binds its documents (service token).", 403, code="app_only")
     d = _doc(ctx, p.id, deleted=None)
     if d.bound_at is None:
-        # conditional, so a clean-up running at the same moment (erp.trash_unbound) and this bind cannot both win
+        # conditional, so a clean-up running at the same moment (applink.trash_unbound) and this bind cannot both win
         now = datetime.now(timezone.utc)
         unbound = (m.Document.id == d.id, m.Document.bound_at.is_(None))
         done = _update_where(ctx.session, (*unbound, m.Document.deleted_at.is_(None)), bound_at=now)
@@ -866,7 +866,7 @@ def bind_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
             ctx.session.refresh(d)
             # the clean-up was quicker: the app gets it back by binding (it was its own commit); a document the app
             # deleted itself stays in the trash (document.restore brings it back)
-            if d.bound_at is None and erp.trashed_unbound(d):
+            if d.bound_at is None and applink.trashed_unbound(d):
                 done = _update_where(ctx.session, (*unbound, m.Document.deleted_at == d.deleted_at),
                                      bound_at=now, deleted_at=None, unbound_trashed_at=None)
             elif d.bound_at is None:
@@ -886,7 +886,7 @@ def _update_where(session, conds: tuple, **values) -> int:
 
 def _cleanup_trashed(session, d: m.Document) -> bool:
     """Was the clean-up of unbound documents the last to put it in the trash (not a delete)?"""
-    if erp.trashed_unbound(d):
+    if applink.trashed_unbound(d):
         return True
     last = session.scalars(select(m.AuditLog.action).where(m.AuditLog.document_id == d.id,
                                                            m.AuditLog.action.in_(("trash", "restore", "trash_unbound")))
