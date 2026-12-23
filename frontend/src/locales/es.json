@@ -1899,5 +1899,22 @@
   "fenAll": "{0, plural, one {# archivo, cifrado} other {Los # archivos están cifrados}}.",
   "errCode_file_key_missing": "Falta la clave de este archivo cifrado; un administrador tiene que volver a ponerla.",
   "errCode_file_damaged": "El archivo guardado está dañado. Un administrador puede recuperarlo de una copia de seguridad.",
-  "wn_encryption": "Cifrado de archivos: los archivos guardados pueden estar cifrados en el disco (Administración › Copias de seguridad); activado en instalaciones nuevas, opcional en las existentes."
+  "wn_encryption": "Cifrado de archivos: los archivos guardados pueden estar cifrados en el disco (Administración › Copias de seguridad); activado en instalaciones nuevas, opcional en las existentes.",
+  "oidcSignIn": "Iniciar sesión con {0}",
+  "oidcOr": "o",
+  "oidcLinked": "Tu cuenta de {0} está conectada: puedes iniciar sesión con ella.",
+  "oidcNotLinked": "Conecta tu cuenta de {0} para iniciar sesión con ella. Tu contraseña de Docs sigue siendo válida.",
+  "oidcConnect": "Conectar",
+  "oidcDisconnect": "Desconectar",
+  "oidcDisconnectHint": "Después solo iniciarás sesión con tu contraseña de Docs.",
+  "oidcNoPassword": "Solo inicias sesión a través de {0}. Si también quieres una contraseña de Docs, un administrador te da una con «Restablecer contraseña».",
+  "errCode_oidc_failed": "El servicio de inicio de sesión no respondió como se esperaba. Inténtalo de nuevo; un administrador encontrará el motivo en el registro del servidor.",
+  "errCode_oidc_expired": "Este inicio de sesión ha caducado. Inténtalo de nuevo.",
+  "errCode_oidc_cancelled": "El inicio de sesión se canceló en el servicio.",
+  "errCode_oidc_unknown": "Esta cuenta no está conectada a ninguna persona en Docs. Inicia sesión con tu contraseña y conéctala en Ajustes › General, o pregunta a un administrador.",
+  "errCode_oidc_login_taken": "Ya existe una persona con este nombre de usuario. Inicia sesión con tu contraseña y conecta la cuenta en Ajustes › General.",
+  "errCode_oidc_linked_elsewhere": "Esta cuenta ya la usa otra persona de Docs.",
+  "errCode_inactive": "Esta cuenta está desactivada.",
+  "errCode_no_password": "Aún no tienes contraseña en Docs: otro administrador te da una con «Restablecer contraseña».",
+  "errCode_https_required": "Aquí el inicio de sesión necesita HTTPS. Abre Docs por su dirección https."
 }

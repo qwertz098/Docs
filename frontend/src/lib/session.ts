@@ -17,6 +17,10 @@ export type Me = {
   several_people?: boolean
   /** The sign-in service's own page (second factor, devices). */
   auth_portal_url?: string | null
+  /** The person has a password in Docs (false: they sign in only through the sign-in service). */
+  has_password?: boolean
+  /** Sign-in with OpenID Connect: the service, and whether the person's account there is connected; null: off. */
+  oidc?: { name: string; linked: boolean } | null
   /** Groups the person is in; the personal drop folder (when switched on). */
   groups?: string[]
   drop_folder?: string | null
@@ -47,6 +51,8 @@ export const setMe = me.set
 export const proxyMode = (m: Me | null): string => m?.auth_provider || (m?.auth === 'proxy' ? 'external' : 'off')
 /** Passwords are Docs' business (login card, and the Authelia Docs manages) unless an external service owns the people. */
 export const managesPasswords = (m: Me | null) => !!m && m.auth !== 'none' && proxyMode(m) !== 'external'
+/** Groups may take their members from a sign-in service: the one in front of Docs, or OpenID Connect. */
+export const groupsFromService = (m: Me | null) => proxyMode(m) === 'external' || !!m?.oidc
 /** There is a session to end (not with a single person without sign-in). */
 export const canSignOut = (m: Me | null) => !!m && m.auth !== 'none' && m.via !== 'none'
 /** Signed in with a Docs session (not through the proxy): "sign out everywhere" ends all Docs sessions. */

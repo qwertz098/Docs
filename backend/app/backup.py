@@ -570,6 +570,7 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 | Table | Content |
 |---|---|
 | `app_user` | people: login, name, e-mail, administrator, active, `password_hash` (scrypt as stored), `must_change_password`, `sessions_valid_since` (set anew on restore) |
+| `oidc_identity` | accounts at an OpenID Connect sign-in service that sign a person in: issuer and the account's fixed id there (`subject`) |
 | `space`, `membership`, `access_group`, `group_member`, `group_access` | spaces (personal, entity, shared inbox), who may read or write, groups and their rights |
 | `document`, `document_tag` | every stored value of the documents (also suggestions, paper place, destroy date) and the tags with who set them |
 | `tag`, `correspondent`, `doc_type` | the order with matching rules |

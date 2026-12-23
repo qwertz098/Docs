@@ -1,0 +1,1 @@
+export{t as SettingsPage}from"./Settings-BSp2M9b_.js";

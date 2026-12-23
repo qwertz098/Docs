@@ -1899,5 +1899,22 @@
   "fenAll": "全部 {0, plural, other {# 个文件}}均已加密。",
   "errCode_file_key_missing": "缺少此加密文件的密钥；需要管理员将其放回。",
   "errCode_file_damaged": "保存的文件已损坏。管理员可以从备份中恢复。",
-  "wn_encryption": "文件加密：保存的文件可以在磁盘上加密（管理 › 备份）；新安装默认开启，已有安装可自行开启。"
+  "wn_encryption": "文件加密：保存的文件可以在磁盘上加密（管理 › 备份）；新安装默认开启，已有安装可自行开启。",
+  "oidcSignIn": "使用 {0} 登录",
+  "oidcOr": "或",
+  "oidcLinked": "你的 {0} 账户已关联，可用它登录。",
+  "oidcNotLinked": "关联你的 {0} 账户即可用它登录。你的 Docs 密码仍然有效。",
+  "oidcConnect": "关联",
+  "oidcDisconnect": "取消关联",
+  "oidcDisconnectHint": "之后你只能用 Docs 密码登录。",
+  "oidcNoPassword": "你只通过 {0} 登录。如果还想要 Docs 密码，管理员可通过“重置密码”为你设置。",
+  "errCode_oidc_failed": "登录服务没有按预期响应。请重试；管理员可在服务器日志中找到原因。",
+  "errCode_oidc_expired": "此次登录已过期，请重试。",
+  "errCode_oidc_cancelled": "登录已在登录服务处取消。",
+  "errCode_oidc_unknown": "此账户未关联 Docs 中的任何人员。请用密码登录并在“设置 › 常规”中关联，或询问管理员。",
+  "errCode_oidc_login_taken": "已有使用此登录名的人员。请用密码登录并在“设置 › 常规”中关联该账户。",
+  "errCode_oidc_linked_elsewhere": "此账户已用于 Docs 中另一位人员的登录。",
+  "errCode_inactive": "此账户已停用。",
+  "errCode_no_password": "你在 Docs 中还没有密码：其他管理员可通过“重置密码”为你设置。",
+  "errCode_https_required": "此处登录需要 HTTPS。请通过 https 地址打开 Docs。"
 }

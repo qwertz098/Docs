@@ -1899,5 +1899,22 @@
   "fenAll": "{0, plural, one {# file, cifrato} other {Tutti i # file sono cifrati}}.",
   "errCode_file_key_missing": "Manca la chiave di questo file cifrato; un amministratore deve rimetterla.",
   "errCode_file_damaged": "Il file salvato è danneggiato. Un amministratore può recuperarlo da un backup.",
-  "wn_encryption": "Cifratura dei file: i file salvati possono essere cifrati sul disco (Amministrazione › Backup); attiva nelle nuove installazioni, a scelta in quelle esistenti."
+  "wn_encryption": "Cifratura dei file: i file salvati possono essere cifrati sul disco (Amministrazione › Backup); attiva nelle nuove installazioni, a scelta in quelle esistenti.",
+  "oidcSignIn": "Accedi con {0}",
+  "oidcOr": "oppure",
+  "oidcLinked": "Il tuo account {0} è collegato: puoi usarlo per accedere.",
+  "oidcNotLinked": "Collega il tuo account {0} per accedere con esso. La tua password di Docs resta valida.",
+  "oidcConnect": "Collega",
+  "oidcDisconnect": "Scollega",
+  "oidcDisconnectHint": "In seguito accederai solo con la tua password di Docs.",
+  "oidcNoPassword": "Accedi solo tramite {0}. Se vuoi anche una password di Docs, un amministratore te ne assegna una con «Reimposta password».",
+  "errCode_oidc_failed": "Il servizio di accesso non ha risposto come previsto. Riprova; un amministratore trova il motivo nel registro del server.",
+  "errCode_oidc_expired": "Questo accesso è scaduto. Riprova.",
+  "errCode_oidc_cancelled": "L'accesso è stato annullato presso il servizio.",
+  "errCode_oidc_unknown": "Questo account non è collegato a nessuna persona in Docs. Accedi con la tua password e collegalo in Impostazioni › Generale, oppure chiedi a un amministratore.",
+  "errCode_oidc_login_taken": "Esiste già una persona con questo nome utente. Accedi con la tua password e collega l'account in Impostazioni › Generale.",
+  "errCode_oidc_linked_elsewhere": "Questo account è già usato da un'altra persona di Docs.",
+  "errCode_inactive": "Questo account è disattivato.",
+  "errCode_no_password": "Non hai ancora una password in Docs: un altro amministratore te ne assegna una con «Reimposta password».",
+  "errCode_https_required": "Qui l'accesso richiede HTTPS. Apri Docs dal suo indirizzo https."
 }
