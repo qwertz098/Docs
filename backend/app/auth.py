@@ -13,6 +13,7 @@ vorgeschlagenen Weg mit vorgeschaltenem Dienst benutzen":
 - `local`: accounts with password; sessions are stored server-side (revocable), the cookie holds a random token.
 - `proxy`: a forward-auth service in front (Authelia, Authentik) names the person in request headers; accepted only from
   the addresses in DOCS_TRUSTED_PROXIES. No password and no login form in Docs; the service brings its own 2FA.
+- `local` with DOCS_OIDC_ISSUER: in addition a button on the login card for an OpenID Connect service (oidc.py).
 This is membership with read/write, not a role system, so it works on SQLite.
 """
 import base64
@@ -885,6 +886,9 @@ class MeOut(s.BaseModel):
     auth_portal_url: str | None = s.Field(None, description="The sign-in service's own page (second factor, devices), DOCS_AUTH_PORTAL_URL")
     several_people: bool = s.Field(False, description="More than one active person: shared master data is admin-only")
     groups: list[str] = s.Field([], description="Names of the groups the person is in")
+    has_password: bool = s.Field(False, description="The person has a password in Docs (false: they sign in only through the sign-in service)")
+    oidc: dict | None = s.Field(None, description="Sign-in with OpenID Connect: {name, linked} – the service and whether the person's account "
+                                "there is connected; null: off")
     app_documents: list[str] = s.Field([], description="Apps whose documents the person reads through a group (list them with owner_app)")
     drop_folder: str | None = s.Field(None, description="Personal drop folder (when switched on): files put there land in the personal space")
     lang: str | None = s.Field(None, description="The person's app language (reminders and notifications use it); null: not chosen yet")
@@ -950,13 +954,15 @@ def me_out(session, user: User, via: str = "none", ctx: Context | None = None) -
     ids = readable(session, user.id)
     spaces = [_space_out(session, session.get(Space, i), user.id) for i in ids]
     spaces.sort(key=lambda x: (x.access != "owner", x.kind != "personal", x.name.lower()))
-    from . import authelia, questions, routing
+    from . import authelia, oidc, questions, routing
+    state = oidc.state_of(session, user.id)
     groups = group_names(session, user.id)
     from . import applink
     open_apps = sorted(applink.reads_all(Context(session=session, user_id=user.id)))
     return MeOut(id=user.id, name=user.name, login=user.login, is_admin=user.is_admin, auth=settings.auth, spaces=spaces, via=via,
                  must_change_password=bool(user.must_change_password) and passwords_here(),
                  auth_provider=authelia.provider(), auth_portal_url=authelia.portal_url() if authelia.provider() else None,
+                 has_password=bool(user.password_hash), oidc=state.model_dump() if state else None,
                  several_people=several_people(session), groups=groups, app_documents=open_apps, drop_folder=routing.drop_folder_shown(session, user), lang=user.lang,
                  max_upload_mb=settings.max_upload_mb,
                  ask_ready=questions.ask_ready(ctx or Context(session=session, user_id=user.id, how="session")))
@@ -1128,7 +1134,7 @@ class GroupIn(s.BaseModel):
     id: str | None = None
     name: str
     description: str | None = None
-    sync: bool = s.Field(False, description="DOCS_AUTH_PROXY=external: take the members from the sign-in service (a group of the same name)")
+    sync: bool = s.Field(False, description="DOCS_AUTH_PROXY=external or DOCS_OIDC_ISSUER: take the members from the sign-in service (a group of the same name)")
 
 
 class GroupOut(s.BaseModel):
@@ -1325,8 +1331,8 @@ def drop_app_space_grants(session) -> int:
 
 
 def sync_groups(session, user: User, names: set[str]) -> bool:
-    """DOCS_AUTH_PROXY=external: groups marked "members from the sign-in service" follow the group header (same name,
-    case does not matter). Other groups are managed in Docs only."""
+    """DOCS_AUTH_PROXY=external and OpenID Connect: groups marked "members from the sign-in service" follow the group
+    header or claim (same name, case does not matter). Other groups are managed in Docs only."""
     want = {n.lower() for n in names}
     changed = False
     for g in session.scalars(select(Group).where(Group.sync.is_(True))):
@@ -1375,6 +1381,8 @@ def login(session, p: LoginIn, ip: str | None = None) -> User:
 
 def verify_own_password(session, user: User, password: str, ip: str | None = None) -> None:
     """For changes that need the password again (own password change, resetting someone else's): throttled like sign-in."""
+    if not user.password_hash:  # came through the sign-in service (oidc.py) and never got one
+        raise CommandError("You have no password in Docs yet: another administrator gives you one with “Reset password”.", 409, code="no_password")
     keys = _throttle_keys(user.login, ip)
     throttle_count(session, keys)
     if not check_password(password or "", user.password_hash):

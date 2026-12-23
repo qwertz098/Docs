@@ -1899,5 +1899,22 @@
   "fenAll": "{0, plural, one {# Datei, verschlüsselt} other {Alle # Dateien sind verschlüsselt}}.",
   "errCode_file_key_missing": "Der Schlüssel dieser verschlüsselten Datei fehlt; ein Administrator muss ihn wieder eintragen.",
   "errCode_file_damaged": "Die gespeicherte Datei ist beschädigt. Ein Administrator kann sie aus einer Sicherung zurückholen.",
-  "wn_encryption": "Verschlüsselung der Dateien: Abgelegte Dateien können verschlüsselt auf der Festplatte liegen (Administration › Backup); bei neuen Installationen an, bei bestehenden per Schalter."
+  "wn_encryption": "Verschlüsselung der Dateien: Abgelegte Dateien können verschlüsselt auf der Festplatte liegen (Administration › Backup); bei neuen Installationen an, bei bestehenden per Schalter.",
+  "oidcSignIn": "Mit {0} anmelden",
+  "oidcOr": "oder",
+  "oidcLinked": "Dein Konto bei {0} ist verbunden: Du kannst dich damit anmelden.",
+  "oidcNotLinked": "Verbinde dein Konto bei {0}, um dich damit anzumelden. Dein Docs-Passwort gilt weiter.",
+  "oidcConnect": "Verbinden",
+  "oidcDisconnect": "Trennen",
+  "oidcDisconnectHint": "Danach meldest du dich nur noch mit deinem Docs-Passwort an.",
+  "oidcNoPassword": "Du meldest dich nur über {0} an. Möchtest du zusätzlich ein Docs-Passwort, vergibt es ein Administrator über „Passwort zurücksetzen“.",
+  "errCode_oidc_failed": "Der Anmeldedienst hat nicht wie erwartet geantwortet. Bitte noch einmal versuchen; den Grund findet ein Administrator im Protokoll des Servers.",
+  "errCode_oidc_expired": "Diese Anmeldung ist abgelaufen. Bitte noch einmal versuchen.",
+  "errCode_oidc_cancelled": "Die Anmeldung wurde beim Anmeldedienst abgebrochen.",
+  "errCode_oidc_unknown": "Dieses Konto ist mit keiner Person in Docs verbunden. Melde dich mit deinem Passwort an und verbinde es unter Einstellungen › Allgemein, oder frage einen Administrator.",
+  "errCode_oidc_login_taken": "Eine Person mit diesem Anmeldenamen gibt es schon. Melde dich mit deinem Passwort an und verbinde das Konto unter Einstellungen › Allgemein.",
+  "errCode_oidc_linked_elsewhere": "Mit diesem Konto meldet sich schon eine andere Person in Docs an.",
+  "errCode_inactive": "Dieses Konto ist ausgeschaltet.",
+  "errCode_no_password": "Du hast in Docs noch kein Passwort: Ein anderer Administrator vergibt eins über „Passwort zurücksetzen“.",
+  "errCode_https_required": "Die Anmeldung braucht hier HTTPS. Öffne Docs über seine https-Adresse."
 }

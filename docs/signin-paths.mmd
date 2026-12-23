@@ -11,6 +11,7 @@ flowchart LR
   auth["Authelia<br/>password + second factor"]
 
   card["<b>Login card</b><br/>DOCS_AUTH=local<br/>password (scrypt), session cookie"]
+  oidc["<b>OpenID Connect</b><br/>DOCS_OIDC_ISSUER, button on the login card<br/>Pocket ID · Authentik · company account"]
   proxy["<b>Sign-in service</b><br/>DOCS_AUTH_PROXY=authelia · external<br/>Remote-User + X-Docs-Proxy-Secret,<br/>only from Caddy .2 / NPM .3"]
   device["<b>Device token</b><br/>/api/v1/device/* only<br/>uploads into the own space"]
   local["<b>Per-install token</b><br/>DOCS_AUTH=none + DOCS_REQUIRE_TOKEN=1<br/>DOCS_SERVICE_TOKEN from the keychain"]
@@ -20,6 +21,7 @@ flowchart LR
   docs(("Docs<br/>one person,<br/>their rights"))
 
   home --> lan --> card --> docs
+  card -->|"button: there and back"| oidc --> docs
   net --> pub --> auth
   auth -->|"yes: Remote-* + secret"| proxy --> docs
   pub -->|"device paths pass Authelia"| device
@@ -36,5 +38,5 @@ flowchart LR
   classDef core fill:#E8F5E9,stroke:#2E7D32,color:#1B2330
   class home,net,desk,solo,tool who
   class lan,pub,auth edge
-  class card,proxy,device,local,bearer,none way
+  class card,oidc,proxy,device,local,bearer,none way
   class docs core

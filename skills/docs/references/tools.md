@@ -377,6 +377,8 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `ocr_languages_install` | write | people only, admins | Download Tesseract languages from the official tessdata_fast 4.1.0 (checksum checked) as a background job; administra… |
 | `ocr_languages_remove` | write | people only, admins | Remove downloaded Tesseract languages (the built-in German, English and osd stay); administrators, people only |
 | `account_password` | write | people only | Change my password (needs the current one); ends all my other sessions |
+| `account_oidc_link` | write | people only | Connect my account at the sign-in service (OpenID Connect), so it signs me in: answers the address to open. Needs my Doc… |
+| `account_oidc_unlink` | write | people only | Disconnect my account at the sign-in service: it no longer signs me in. Needs my Docs password, which stays the way in |
 | `user_password_reset` | write | people only, admins | Administrators: a one-time password for a person (who then chooses their own); ends their sessions |
 | `auth_notifications` | read | people only, admins | Administrators, DOCS_AUTH_PROVIDER=authelia: the newest messages of Authelia's file notifier (confirmation codes to p… |
 | `auth_local_ticket` | write | – | Desktop app, only this computer (DOCS_REQUIRE_TOKEN=1): a one-time sign-in ticket for the app's window, for the beare… |

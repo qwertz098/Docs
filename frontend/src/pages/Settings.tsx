@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom'
 import { api, type Letterhead, type PdfPassword } from '../api'
-import { PasswordForm } from '../components/Auth'
+import { PasswordForm, ServiceAccount } from '../components/Auth'
 import { confirmDialog } from '../components/Dialog'
 import { HelpLink } from '../components/HelpLink'
 import { DESKTOP, usePdfViewerChoice } from '../lib/working'
@@ -104,6 +104,7 @@ function GeneralSettings() {
   const [busy, run] = useBusy()
   if (!me) return <p className="muted loading" role="status">{t('loading')}</p>
   const reloadMe = () => { loadMe().catch(toastError) }
+  const ownPassword = managesPasswords(me) && me.has_password !== false
   return (
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
       <div className="row">
@@ -121,16 +122,17 @@ function GeneralSettings() {
       {canSignOut(me) && (
         <div className="col">
           <div className="row"><h2 className="grow">{t('signInSection')}</h2><HelpLink topic="security" /></div>
-          {managesPasswords(me) && (pwOpen
+          {ownPassword && (pwOpen
             ? <div className="card col"><b>{t('changePassword')}</b><PasswordForm onDone={() => { setPwOpen(false); toast(t('passwordChanged')) }} /></div>
             : null)}
           <div className="row">
-            {managesPasswords(me) && !pwOpen && <button className="btn" onClick={() => setPwOpen(true)}>{t('changePassword')}</button>}
+            {ownPassword && !pwOpen && <button className="btn" onClick={() => setPwOpen(true)}>{t('changePassword')}</button>}
             {me.auth_portal_url && <a className="btn" href={me.auth_portal_url} target="_blank" rel="noreferrer">{t('secondFactorSetup')} ↗</a>}
             <button className="btn" onClick={() => signOut().catch(toastError)}>{t('signOut')}</button>
             {viaSession(me) && <button className="btn ghost" onClick={async () => { if (await confirmDialog(t('signOutAll'), { text: t('signOutAllHint'), ok: t('signOutAll') })) signOut(true).catch(toastError) }}>{t('signOutAll')}</button>}
           </div>
           {me.auth_portal_url && <div className="small muted">{t('secondFactorHint')}</div>}
+          {me.oidc && <ServiceAccount name={me.oidc.name} linked={me.oidc.linked} hasPassword={ownPassword} onChange={() => { reloadMe(); toast(t('saved')) }} />}
         </div>
       )}
       <DesktopDevices />

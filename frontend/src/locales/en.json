@@ -1899,5 +1899,22 @@
   "fenAll": "{0, plural, one {# file, encrypted} other {All # files are encrypted}}.",
   "errCode_file_key_missing": "The key of this encrypted file is missing; an administrator has to put it back.",
   "errCode_file_damaged": "The stored file is damaged. An administrator can bring it back from a backup.",
-  "wn_encryption": "File encryption: stored files can lie encrypted on the disk (Administration › Backup); on for new installations, a switch for existing ones."
+  "wn_encryption": "File encryption: stored files can lie encrypted on the disk (Administration › Backup); on for new installations, a switch for existing ones.",
+  "oidcSignIn": "Sign in with {0}",
+  "oidcOr": "or",
+  "oidcLinked": "Your account at {0} is connected: it signs you in.",
+  "oidcNotLinked": "Connect your account at {0} to sign in with it. Your Docs password keeps working.",
+  "oidcConnect": "Connect",
+  "oidcDisconnect": "Disconnect",
+  "oidcDisconnectHint": "After that you sign in with your Docs password only.",
+  "oidcNoPassword": "You sign in only through {0}. If you also want a Docs password, an administrator gives you one with “Reset password”.",
+  "errCode_oidc_failed": "The sign-in service did not answer as expected. Please try again; an administrator finds the reason in the server log.",
+  "errCode_oidc_expired": "This sign-in has expired. Please try again.",
+  "errCode_oidc_cancelled": "The sign-in was cancelled at the sign-in service.",
+  "errCode_oidc_unknown": "This account is not connected to a person in Docs. Sign in with your password and connect it under Settings › General, or ask an administrator.",
+  "errCode_oidc_login_taken": "A person with this login exists already. Sign in with your password and connect the account under Settings › General.",
+  "errCode_oidc_linked_elsewhere": "This account already signs in another person of Docs.",
+  "errCode_inactive": "This account is switched off.",
+  "errCode_no_password": "You have no password in Docs yet: another administrator gives you one with “Reset password”.",
+  "errCode_https_required": "Sign-in needs HTTPS here. Open Docs through its https address."
 }

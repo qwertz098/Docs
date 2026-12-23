@@ -6,7 +6,7 @@ type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-expl
 const uid = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 // Signed in with the app's own login; Authelia (managed by Docs) is on for access from outside.
-const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_provider: 'authelia', auth_portal_url: 'https://auth.example.com', must_change_password: false, several_people: true,
+const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_provider: 'authelia', auth_portal_url: 'https://auth.example.com', has_password: true, oidc: null, must_change_password: false, several_people: true,
   groups: ['Buchhaltung'], drop_folder: '/consume/personal/kristian', ask_ready: true }  // the demo answers questions (/ask, Administration › AI: ready)
 const SPACES = [
   { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
@@ -638,6 +638,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if (path === '/me') return json({ ...ME, spaces: SPACES, max_upload_mb: 100 })
   if (path === '/account/language') { Object.assign(ME, { lang: b.lang }); return json({ ...ME, spaces: SPACES }) }
   // --- sign-in, passwords, people, quarantine, sign-in messages (contract B, H, W5) ---
+  if (path === '/auth/options') return json({ password: true, oidc: null })
   if (path === '/auth/login') return new Response(null, { status: 204 })
   if (path === '/auth/logout') return json({ ok: true, redirect: location.href.split('#')[0] })
   if (path === '/network') { if (method === 'POST') network.allow_internal = Array.isArray(b.allow_internal) ? b.allow_internal.map(String) : []; return json(network) }

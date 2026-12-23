@@ -16,7 +16,7 @@ from . import fields, reminders, reply, search  # noqa: F401  (custom fields; re
 from . import duplicates, incomplete, pages  # noqa: F401  (possible duplicates, incomplete scans; rotate, split, merge pages, separator sheets)
 from . import einvoice_docs  # noqa: F401  (e-invoices kept as documents: their data as suggestions, document.einvoice)
 from . import receipts  # noqa: F401  (receipts by QR code: receipt.read_qr, receipt.fetch; the TSE code as suggestions)
-from . import api_auth, api_devices  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app)
+from . import api_auth, api_devices, oidc  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app)
 from . import todos  # noqa: F401  (OpenTodo: the connection, tasks and notes on documents, the webhook receiver)
 from .commands import CommandError, Context
 from .config import settings
@@ -395,6 +395,7 @@ def create_app(database_url: str | None = None, jobs: bool = True) -> FastAPI:
     db.init(database_url)
     from . import auth
     auth.check_proxy_setup()
+    oidc.check_setup()
     log_app_links()
     for bad in apps.env_problems():
         log.error("DOCS_APP_TOKENS: the entry for %r is ignored (app:token, the app not 'docs' or 'system', the token at least "

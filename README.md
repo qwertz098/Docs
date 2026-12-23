@@ -568,6 +568,9 @@ commands and these, that every command is an MCP tool, and that this table names
 |---|---|---|
 | POST | `/api/v1/auth/login` | sets the browser's sign-in cookie (HttpOnly); the caller has no credential yet |
 | POST | `/api/v1/auth/logout` | clears the browser's sign-in cookie (API clients end a token with it too) |
+| GET | `/api/v1/auth/options` | the login card asks which ways to sign in there are; the caller has no credential yet |
+| GET | `/api/v1/auth/oidc/start` | a browser navigation to the OpenID Connect sign-in service (redirect, sets the cookie of this sign-in) |
+| GET | `/api/v1/auth/oidc/callback` | the way back from there: checks the answer and sets the browser's sign-in cookie (redirect) |
 | GET | `/api/v1/auth/return` | a browser navigation back from the sign-in service's portal (redirect past the service worker) |
 | GET | `/api/v1/auth/local` | desktop app, only this computer: turns the one-time ticket of auth.local_ticket into the sign-in cookie (redirect) |
 | POST | `/api/v1/device/claim` | desktop app: fetches its device token once after the approval; before that it has no credential |
@@ -630,6 +633,7 @@ flowchart LR
   auth["Authelia<br/>password + second factor"]
 
   card["<b>Login card</b><br/>DOCS_AUTH=local<br/>password (scrypt), session cookie"]
+  oidc["<b>OpenID Connect</b><br/>DOCS_OIDC_ISSUER, button on the login card<br/>Pocket ID · Authentik · company account"]
   proxy["<b>Sign-in service</b><br/>DOCS_AUTH_PROXY=authelia · external<br/>Remote-User + X-Docs-Proxy-Secret,<br/>only from Caddy .2 / NPM .3"]
   device["<b>Device token</b><br/>/api/v1/device/* only<br/>uploads into the own space"]
   local["<b>Per-install token</b><br/>DOCS_AUTH=none + DOCS_REQUIRE_TOKEN=1<br/>DOCS_SERVICE_TOKEN from the keychain"]
@@ -639,6 +643,7 @@ flowchart LR
   docs(("Docs<br/>one person,<br/>their rights"))
 
   home --> lan --> card --> docs
+  card -->|"button: there and back"| oidc --> docs
   net --> pub --> auth
   auth -->|"yes: Remote-* + secret"| proxy --> docs
   pub -->|"device paths pass Authelia"| device
@@ -655,7 +660,7 @@ flowchart LR
   classDef core fill:#E8F5E9,stroke:#2E7D32,color:#1B2330
   class home,net,desk,solo,tool who
   class lan,pub,auth edge
-  class card,proxy,device,local,bearer,none way
+  class card,oidc,proxy,device,local,bearer,none way
   class docs core
 ```
 
@@ -674,6 +679,9 @@ flowchart LR
   (`DOCS_FORWARD_AUTH=authentik`, `DOCS_AUTHENTIK_URL`); unknown people are created at their first visit, members of
   `DOCS_AUTH_ADMIN_GROUP` (`docs-admins`) are administrators. A Docs group marked "take members from the sign-in
   service" follows the group of the same name there (`DOCS_AUTH_HEADER_GROUPS`, default `Remote-Groups`).
+- `DOCS_OIDC_ISSUER` – in addition, a button on the login card for an **OpenID Connect** service (Pocket ID, Authentik,
+  a company account): Docs talks to it itself, no proxy in front; off by default, see
+  [OpenID Connect](#openid-connect).
 - **Tokens:** AI tools and agents use MCP with a bearer token (the person's own, or a short-lived agent token; either
   way as an agent: tools of kind `propose` become proposals a person confirms, other write tools run directly,
   people-only tools are refused); the desktop app in server mode holds a **device token** that may only upload into the
@@ -735,6 +743,50 @@ the scan in progress, and scans are only ever sent under the account that made t
    container) behind Authelia, or Authentik as in 2K Werkbank.
 
 The intake port is never behind the sign-in service: the personal code in the link is the key.
+
+### OpenID Connect
+
+A button on the login card, next to login and password, for people who already have an account at a sign-in service.
+It works with `DOCS_AUTH=local`, alone or together with `DOCS_AUTH_PROXY=authelia`; not with
+`DOCS_AUTH_PROXY=external` (only one service may name the people). Without `DOCS_OIDC_ISSUER` it is off.
+
+1. At the service, create a client (application) for Docs: authorization code flow, PKCE allowed, redirect address
+   `https://<address of Docs>/api/v1/auth/oidc/callback` – one for every address people open Docs at (for example
+   `https://docs.home.arpa:8443/…` too).
+2. In `.env`:
+
+   ```
+   DOCS_AUTH=local
+   DOCS_OIDC_ISSUER=https://id.example.com
+   DOCS_OIDC_CLIENT_ID=…
+   DOCS_OIDC_CLIENT_SECRET=…
+   DOCS_OIDC_NAME=Pocket ID
+   ```
+
+   The issuer is the address the service names in `<issuer>/.well-known/openid-configuration` (Authentik:
+   `https://auth.example.com/application/o/docs/`). Docs has to reach it as well, over https with a certificate it can check.
+3. **People who exist in Docs** connect their account themselves: Settings › General › Sign-in › *Connect*, confirmed with
+   their Docs password. **Unknown people** are refused unless `DOCS_OIDC_AUTOCREATE=1`; then everybody the service lets
+   in gets an account in Docs with an empty personal space. Set it only when the service itself decides who may use Docs –
+   never with a service where anybody can have an account.
+
+What Docs does with it:
+
+- A person is recognised by the issuer and the fixed id of their account there (`sub`), never by mail address or login.
+  A login that exists in Docs is therefore refused for a new account; its owner connects it as in step 3.
+- Name, login and a mail address the service has confirmed are taken over once, when the person is created. After that
+  Docs manages them.
+- **Groups:** a Docs group marked "take members from the sign-in service" follows the group of the same name there, and
+  members of `DOCS_AUTH_ADMIN_GROUP` (`docs-admins`) become administrators. Both are checked at every sign-in; leaving the
+  group ends the right at the next one. An administrator made in Docs stays one. Microsoft Entra ID sends ids instead of
+  names; name the groups in Docs accordingly.
+- A session lasts `DOCS_OIDC_SESSION_HOURS` (12), then the button is pressed again. Switching a person off in Docs ends
+  their sessions at once; switched off only at the service, they stay signed in until the session ends.
+- "Sign out" ends the session in Docs, not the one at the service.
+- The login card stays: it is the way in when the service is down, and Docs still needs an administrator with a password.
+- The public site of the Caddy in this stack keeps asking for `DOCS_FORWARD_AUTH`; OpenID Connect does not replace it there.
+
+If a sign-in fails, the person sees a short reason; the details are in the server log (`docs.oidc`).
 
 ## Security
 
@@ -1560,6 +1612,13 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_AUTH_PORTAL_URL` / `DOCS_AUTH_LOGOUT_URL` | – | Authelia's page (second factor) and where sign-out leads |
 | `DOCS_AUTH_SESSION_COOKIE` | `authelia_session` | the sign-in service's cookie whose sessions Docs ends after a reset |
 | `DOCS_AUTH_ADMIN_GROUP` | `docs-admins` | group at the sign-in service that makes a person administrator |
+| `DOCS_OIDC_ISSUER` | – | address of an [OpenID Connect](#openid-connect) service: a button on the login card; empty = off |
+| `DOCS_OIDC_CLIENT_ID` / `DOCS_OIDC_CLIENT_SECRET` / `DOCS_OIDC_CLIENT_SECRET_FILE` | – | what the service gave Docs; the secret also from a file, none for a public client (PKCE) |
+| `DOCS_OIDC_NAME` | host of the service | the name on the button |
+| `DOCS_OIDC_AUTOCREATE` | `0` | `1`: unknown people get an account at their first sign-in |
+| `DOCS_OIDC_SESSION_HOURS` | `12` | how long such a sign-in lasts (1–720) |
+| `DOCS_OIDC_SCOPES` | `openid profile email`, and `groups` if the service knows it | what Docs asks for |
+| `DOCS_OIDC_GROUPS_CLAIM` | `groups` | where the service lists the groups |
 | `DOCS_AUTH_PROXY_AUTOCREATE` | `1` | `external`: create unknown people at their first visit (`0`: only existing ones) |
 | `DOCS_AUTH_HEADER_USER` / `_NAME` / `_EMAIL` / `_GROUPS` | `Remote-User` / `Remote-Name` / `Remote-Email` / `Remote-Groups` | header names of the sign-in service |
 | `DOCS_AUTH_PROVIDER` | – | old spelling with `DOCS_AUTH=proxy`; use `DOCS_AUTH=local` + `DOCS_AUTH_PROXY` |
@@ -1790,6 +1849,7 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `db.py` | database (SQLite or PostgreSQL), schema versions and migrations |
 | `models.py` | the data model |
 | `auth.py` | people, spaces, memberships, groups, sessions, tokens, the rights checks |
+| `oidc.py` | sign-in with OpenID Connect: the way there and back, the checks, connected accounts |
 | `authelia.py` | Authelia's user file written from Docs, its messages read |
 | `tokens.py` | signed tokens in links (calendar, reminder buttons, confirmations) |
 | `apps.py` | service tokens and links of other apps: Administration › Apps, `DOCS_APP_TOKENS`, the commands a token may run, the app's space, setting and removing an app's link |

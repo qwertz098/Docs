@@ -1899,5 +1899,22 @@
   "fenAll": "{0, plural, one {# fichier, chiffré} other {Les # fichiers sont tous chiffrés}}.",
   "errCode_file_key_missing": "La clé de ce fichier chiffré manque ; un administrateur doit la remettre.",
   "errCode_file_damaged": "Le fichier enregistré est endommagé. Un administrateur peut le récupérer depuis une sauvegarde.",
-  "wn_encryption": "Chiffrement des fichiers : les fichiers peuvent être chiffrés sur le disque (Administration › Sauvegarde) ; activé pour les nouvelles installations, au choix pour les existantes."
+  "wn_encryption": "Chiffrement des fichiers : les fichiers peuvent être chiffrés sur le disque (Administration › Sauvegarde) ; activé pour les nouvelles installations, au choix pour les existantes.",
+  "oidcSignIn": "Se connecter avec {0}",
+  "oidcOr": "ou",
+  "oidcLinked": "Votre compte {0} est associé : il vous permet de vous connecter.",
+  "oidcNotLinked": "Associez votre compte {0} pour vous connecter avec lui. Votre mot de passe Docs reste valable.",
+  "oidcConnect": "Associer",
+  "oidcDisconnect": "Dissocier",
+  "oidcDisconnectHint": "Ensuite, vous vous connecterez uniquement avec votre mot de passe Docs.",
+  "oidcNoPassword": "Vous vous connectez uniquement via {0}. Si vous voulez aussi un mot de passe Docs, un administrateur vous en donne un avec « Réinitialiser le mot de passe ».",
+  "errCode_oidc_failed": "Le service de connexion n'a pas répondu comme prévu. Réessayez ; un administrateur trouvera la raison dans le journal du serveur.",
+  "errCode_oidc_expired": "Cette connexion a expiré. Réessayez.",
+  "errCode_oidc_cancelled": "La connexion a été annulée auprès du service de connexion.",
+  "errCode_oidc_unknown": "Ce compte n'est associé à aucune personne dans Docs. Connectez-vous avec votre mot de passe et associez-le sous Paramètres › Général, ou demandez à un administrateur.",
+  "errCode_oidc_login_taken": "Une personne avec cet identifiant existe déjà. Connectez-vous avec votre mot de passe et associez le compte sous Paramètres › Général.",
+  "errCode_oidc_linked_elsewhere": "Ce compte connecte déjà une autre personne de Docs.",
+  "errCode_inactive": "Ce compte est désactivé.",
+  "errCode_no_password": "Vous n'avez pas encore de mot de passe dans Docs : un autre administrateur vous en donne un avec « Réinitialiser le mot de passe ».",
+  "errCode_https_required": "La connexion nécessite HTTPS ici. Ouvrez Docs par son adresse https."
 }

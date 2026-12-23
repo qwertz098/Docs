@@ -83,6 +83,9 @@ BY_CODE = {
     "needs_review": "Bitte prüfen.",
     "foreign_origin": "Anfrage von einer fremden Webseite abgelehnt.",
     "same_password": "Das neue Passwort ist das alte.",
+    "no_password": "Du hast in Docs noch kein Passwort: Eine andere Administratorin oder ein anderer Administrator vergibt eins über "
+                   "„Passwort zurücksetzen“.",
+    "oidc_off": "Dieses Docs hat keine Anmeldung über OpenID Connect.",
     "session_revoked": "Diese Anmeldung ist beendet; bitte neu anmelden.",
     "email_required": "Eine Mail-Adresse ist nötig: Der Anmeldedienst schickt die Codes für den zweiten Faktor dorthin.",
     "bad_host": "Dieser Hostname steht nicht in DOCS_ALLOWED_HOSTS.",
