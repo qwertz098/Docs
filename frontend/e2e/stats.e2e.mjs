@@ -202,6 +202,16 @@ try {
     await shot(p, `stats-phone-${name.replace(' ', '')}`, true)
     while (await p.getByRole('button', { name: 'As table' }).count()) await p.getByRole('button', { name: 'As table' }).first().tap()
     assert.ok(await noSideways(p), `tables open: no sideways scrolling at ${name}`)
+    // the icon in the round scan button takes the button's text colour in every scheme, icon style and colour setting
+    for (const scheme of ['wbLight', 'wbDark', 'solLight', 'solDark', 'scLight', 'scDark']) for (const icons of ['auto', 'colour', 'solid']) for (const colour of ['subtle', 'vivid']) {
+      await p.evaluate(([a, b, c]) => { localStorage.setItem('wb-theme', a); localStorage.setItem('wb-icons', b); localStorage.setItem('docs-colour', c) }, [scheme, icons, colour])
+      await p.reload()
+      const [btn, ico, filled] = await p.locator('.bottom a.scan').evaluate(e => {
+        const i = e.querySelector('.wb-ico')
+        return [getComputedStyle(e).color, getComputedStyle(i).color, [...i.querySelectorAll('[class^="t-"]')].some(x => getComputedStyle(x).fill !== 'none')]
+      })
+      assert.ok(ico === btn && !filled, `scan icon at ${name}, ${scheme}, ${icons}, ${colour}: ${ico} on a button with ${btn}`)
+    }
     await phone.close()
   }
   console.log('stats e2e: ok')

@@ -815,6 +815,9 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
 .icon { display: inline-flex; flex: none; line-height: 0; }
 .btn.primary .wb-ico.wb-ico, .btn.danger-fill .wb-ico.wb-ico, .doc-status .wb-ico.wb-ico { color: inherit; }
 .btn.primary .wb-ico [class^='t-'], .btn.danger-fill .wb-ico [class^='t-'], .doc-status .wb-ico [class^='t-'] { fill: none; }
+/* the round scan button of the phone's bar as well, in every icon style and with "colourful" */
+.bottom a.scan.scan > .icon, .bottom a.scan .icon .wb-ico.wb-ico.wb-ico { color: inherit; }
+.bottom a.scan .icon .wb-ico [class^='t-'] { fill: none; }
 
 /* Statistics (pages/Stats.tsx, components/Charts.tsx). Series colours validated for every wb-themes surface (light:
    panels #FFFFFF, #FDF6E3, #FAFBFC, #ECEFF2; dark: #1B212B, #073642, #272B34, #111920): slot 1 a blue, slot 2 an
