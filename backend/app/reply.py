@@ -470,7 +470,11 @@ class SaveIn(s.BaseModel):
 class LinksOut(s.BaseModel):
     items: list[dict] = s.Field(description="[{kind, id, title, doc_date}] linked documents I may read; kind: reply_to | reply (a "
                                             "letter and its replies), split_from | split_into (pages split off, also at separator sheets), "
-                                            "merged_from | merged_into (merged pages)")
+                                            "merged_from | merged_into (merged pages), refers_to | referred_by (a cited invoice, "
+                                            "order, customer or file number or an ASN, refs.py)")
+    suggested: list[dict] = s.Field([], description="[{kind, id, title, doc_date, ref, what}] proposed „refers to“ links (kind "
+                                                    "refers_to: this document cites `ref` of the other; referred_by: the other cites "
+                                                    "this one's); decide with document.link_decide")
 
 
 def _letter(ctx: Context, doc_id: str) -> m.Document:
@@ -827,7 +831,7 @@ def save(ctx: Context, p: SaveIn) -> s.DocumentDetail:
 
 
 @command("document.links", "Documents linked to this one: the letter a reply answers and the replies to a letter; the source of "
-         "split or merged pages and the documents made from them", input=s.IdIn,
+         "split or merged pages and the documents made from them; documents it refers to by a cited number, and suggestions", input=s.IdIn,
          output=LinksOut, method="GET", path="/documents/{id}/links")
 def links(ctx: Context, p: s.IdIn) -> LinksOut:
     from . import auth
@@ -835,7 +839,7 @@ def links(ctx: Context, p: s.IdIn) -> LinksOut:
     d = _doc(ctx, p.id, deleted=None, write=False)
     mine = set(auth.readable(ctx.session, ctx.user_id)) if ctx.user_id else None
     out = []
-    back = {"reply_to": "reply", "split_from": "split_into", "merged_from": "merged_into"}
+    back = {"reply_to": "reply", "split_from": "split_into", "merged_from": "merged_into", "refers_to": "referred_by"}
     rows = [(r.kind, r.target_id) for r in ctx.session.scalars(select(DocLink).where(DocLink.document_id == d.id))]
     rows += [(back.get(r.kind, r.kind), r.document_id) for r in ctx.session.scalars(select(DocLink).where(DocLink.target_id == d.id))]
     for kind, other_id in rows:
@@ -843,7 +847,9 @@ def links(ctx: Context, p: s.IdIn) -> LinksOut:
         if o is None or o.deleted_at is not None or (mine is not None and o.space_id not in mine):
             continue
         out.append({"kind": kind, "id": o.id, "title": o.title, "doc_date": o.doc_date.isoformat() if o.doc_date else None})
-    return LinksOut(items=out)
+    from . import refs
+    sug = refs.suggested(ctx, d, lambda o: mine is None or o.space_id in mine)
+    return LinksOut(items=out, suggested=sug)
 
 
 # --- the own address -----------------------------------------------------------------------------------------------

@@ -7,7 +7,7 @@ const uid = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 // Signed in with the app's own login; Authelia (managed by Docs) is on for access from outside.
 const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_provider: 'authelia', auth_portal_url: 'https://auth.example.com', has_password: true, oidc: null, must_change_password: false, several_people: true,
-  groups: ['Buchhaltung'], drop_folder: '/consume/personal/kristian', ask_ready: true }  // the demo answers questions (/ask, Administration › AI: ready)
+  groups: ['Buchhaltung'], drop_folder: '/consume/personal/kristian', ask_ready: true, suggest_ready: true }  // the demo answers questions (/ask, Administration › AI: ready)
 const SPACES = [
   { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
   { id: 's-home', name: 'Haushalt', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }, { user_id: 'u-anna', name: 'Anna', access: 'write' }] },
@@ -87,6 +87,9 @@ const reminders: Doc[] = []
 const letterheads: Record<string, Doc> = { 's-me': { name: 'Kristian Krause', street: 'Lindenweg 3', postal_code: '30159', city: 'Hannover', email: 'kristian@example.org' } }
 const links: { from: string; to: string }[] = []
 const pageLinks: { from: string; to: string; kind: string }[] = []  // split_from / merged_from (pages)
+const refLinks: { from: string; to: string }[] = []  // refers_to (refs.py): accepted suggestions
+const linkSuggestions: { from: string; to: string; ref: string; what: string; declined?: boolean }[] = []
+const dav: { enabled: boolean; password: string | null; levels: string } = { enabled: false, password: null, levels: '' }
 const pictures = new Map<string, string>()
 const blobs = new Map<string, Blob>()
 
@@ -148,6 +151,13 @@ const docs: Doc[] = [
     sug: { _recipient: { space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2, sure: false, candidates: [{ space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2 }, { space_id: 's-me', name: 'Kristian', kind: 'person', score: 1 }] } } }),
   sample('Rechnung Schrauben M6', 'Würth', 'Rechnung RE-77821\nSchrauben M6 x 30, 500 Stück\nGesamtbetrag 89,40 EUR', { amount: 89.4, tags: ['paid'], space: 's-firm', date: '2026-12-05', src: 'erp' }),
 ]
+// A payment reminder that names the invoice number of the Würth invoice: Docs suggests the link "refers to" (refs.py)
+{
+  const invoice = docs.find(d => d.title === 'Rechnung Schrauben M6')!
+  const reminder = sample('Zahlungserinnerung Würth', 'Würth', 'Zahlungserinnerung\nzu unserer Rechnung Nr. RE-77821 vom 05.12.2026\noffen: 89,40 EUR', { type: 'reminder', space: 's-firm', date: '2026-12-19', created: '2026-12-20T09:15:00' })
+  docs.push(reminder)
+  linkSuggestions.push({ from: reminder.id, to: invoice.id, ref: 'RE-77821', what: 'invoice_number' })
+}
 todoLink(docs[0].id, 'task', 't-kfz', 'Kfz-Versicherung bezahlen', '2027-01-01')
 todoLink(docs[0].id, 'task', 't-beleg', 'Beleg an die Buchhaltung', '2026-12-10', 'done')
 
@@ -216,9 +226,18 @@ function formPicture(d: Doc): string {
 // Custom fields, an ASN number range, a mail with its attachment, file versions (the branches merged on 2026-12-13)
 const fieldDefs: Doc[] = [
   { id: 'f-nr', space_id: 's-home', name: 'Vertragsnummer', type: 'text', currency: null, options: [], position: 0, used: 1 },
-  { id: 'f-fee', space_id: 's-home', name: 'Beitrag', type: 'money', currency: 'EUR', options: [], position: 1, used: 0 },
-  { id: 'f-end', space_id: 's-home', name: 'Vertragsende', type: 'date', currency: null, options: [], position: 2, used: 0 },
+  { id: 'f-fee', space_id: 's-home', name: 'Beitrag', type: 'money', currency: 'EUR', options: [], position: 1, used: 0, ai_suggest: true, ai_hint: '' },
+  { id: 'f-end', space_id: 's-home', name: 'Vertragsende', type: 'date', currency: null, options: [], position: 2, used: 0, ai_suggest: true, ai_hint: 'Ende der Mindestlaufzeit' },
 ]
+// Deadlines found in documents (deadlines.py), hints to the AI (ai_hints.py), the backfill of old documents
+const deadlines: Doc[] = []
+const aiHints: Doc[] = [{ id: 'h-1', space_id: 's-home', space_name: 'Haushalt', doc_type: 'invoice', doc_type_name: 'Rechnung', text: 'Rechnungen der Stadtwerke Hannover sind immer Strom.', updated_by: 'kristian', updated_at: '2026-12-20T10:00:00Z' }]
+let deadlineJob: Doc = { status: 'idle', total: 0, done: 0, found: 0, use_ai: false, errors: 0 }
+const LEAD: Record<string, number> = { notice: 14, objection: 7, expiry: 30, appointment: 1, other: 3 }
+const remindOn = (day: string, kind: string) => { const x = new Date(`${day}T12:00:00`); x.setDate(x.getDate() - (LEAD[kind] ?? 3)); const today = new Date().toISOString().slice(0, 10); const v = x.toISOString().slice(0, 10); return v < today ? today : v }
+const addDeadline = (d: Doc, kind: string, day: string, text: string, check = 'found', time: string | null = null, source = 'rules') =>
+  deadlines.push({ id: uid(), document_id: d.id, document_title: d.title, kind, day, time, text, check, source, status: 'open', reminder_id: null, remind_on: remindOn(day, kind) })
+const deadlinesOf = (d: Doc) => deadlines.filter(x => x.document_id === d.id && x.status !== 'dismissed')
 const ranges: Doc[] = [
   { id: 'r-default', name: 'Standard', prefix: 'ASN', separator: ' ', digits: 5, next_number: 215, space_id: null, box: null, location: null, default: true, papers: 12, example: 'ASN 00215' },
   { id: 'r-firm', name: '2K technology', prefix: 'F', separator: '-', digits: 5, next_number: 1, space_id: 's-firm', box: null, location: null, default: false, papers: 0, example: 'F-00001' },
@@ -231,6 +250,10 @@ function customOf(d: Doc): Doc[] {
   const lease = docs.find(d => d.title === 'Mietvertrag Wohnung (Scan)')!
   lease._custom = { 'f-nr': 'MV-2001' }
   lease.asn_range_id = 'r-default'
+  // the AI's proposal for an empty custom field (✦) and deadlines the rules found in the text
+  lease.suggestions = { ...lease.suggestions, _custom: { 'f-end': { value: '2028-11-30', name: 'Vertragsende', type: 'date', source: 'llm', check: 'check' } } }
+  addDeadline(lease, 'notice', '2028-08-31', 'Kündigungsfrist: drei Monate zum Monatsende, spätestens am 31.08.2028')
+  addDeadline(lease, 'appointment', '2027-02-10', 'Wohnungsübergabe am 10.02.2027 um 15:00 Uhr', 'found', '15:00')
   const hdi = docs.find(d => d.title === 'HDI Beitragsrechnung Kfz 2027')!  // came by mail; the mail itself was not kept (attachments only), a second attachment came with it
   const sepa = sample('SEPA-Lastschriftmandat HDI', 'HDI Versicherung AG', 'SEPA-Lastschriftmandat\nGläubiger-ID DE12ZZZ00000012345', { status: 'inbox', source: 'mail', type: 'other' })
   docs.splice(docs.indexOf(hdi) + 1, 0, sepa)
@@ -473,10 +496,29 @@ export function demoUrl(path: string): string {
 
 const visible = (d: Doc) => SPACES.some(s => s.id === d.space_id)
 const summary = (d: Doc) => { const { text: _t, files: _f, suggestions: _s, fields: _fi, note: _n, _custom: _c, _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d).filter(c => c.value != null) } } // eslint-disable-line @typescript-eslint/no-unused-vars
-const full = (d: Doc) => { const { _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d) } } // eslint-disable-line @typescript-eslint/no-unused-vars
+const full = (d: Doc) => { const { _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d), deadlines: deadlinesOf(d) } } // eslint-disable-line @typescript-eslint/no-unused-vars
+
+// The built-in types and words that mean them (searchterms.type_codes), for the prefixes art:/type: and count questions
+const DEMO_TYPES: Record<string, string[]> = { invoice: ['rechnung', 'invoice'], contract: ['vertrag', 'verträge', 'contract'], letter: ['brief', 'letter'],
+  receipt: ['beleg', 'quittung', 'receipt'], statement: ['kontoauszug', 'statement'], reminder: ['mahnung', 'zahlungserinnerung', 'reminder'], tax: ['steuer', 'tax'], other: ['sonstig', 'other'] }
+const PREFIX = /(?<!\S)(-?)(tag|schlagwort|korrespondent|correspondent|von|from|art|type|typ|jahr|year|bereich|space|asn):(?:"([^"]*)"|(\S*))/gi
+
+/** The search prefixes of the demo (searchterms.apply_prefixes): tag:, korrespondent:, art:, jahr:, bereich:, asn:. */
+function prefixed(raw: string, out: Doc[], tagged: (d: Doc, names: string[]) => boolean): [string, Doc[]] {
+  for (const m of raw.matchAll(PREFIX)) {
+    const [neg, key, v] = [m[1], m[2].toLowerCase(), (m[3] ?? m[4] ?? '').toLowerCase()]
+    if (!v) continue
+    if (/^(tag|schlagwort)$/.test(key)) out = out.filter(d => (neg ? !tagged(d, [v]) : tagged(d, [v])))
+    else if (/^(korrespondent|correspondent|von|from)$/.test(key)) out = out.filter(d => String(d.correspondent ?? '').toLowerCase().includes(v))
+    else if (/^(art|type|typ)$/.test(key)) out = out.filter(d => d.doc_type === v || (DEMO_TYPES[d.doc_type] ?? []).some(w => v.startsWith(w) || w.startsWith(v)))
+    else if (/^(jahr|year)$/.test(key)) out = out.filter(d => String(d.doc_date ?? '').startsWith(v))
+    else if (/^(bereich|space)$/.test(key)) out = out.filter(d => (SPACES.find(x => x.id === d.space_id)?.name ?? '').toLowerCase().includes(v))
+    else if (key === 'asn') out = out.filter(d => String(d.asn ?? '') === v.replace(/\D/g, '').replace(/^0+/, ''))
+  }
+  return [raw.replace(PREFIX, ' '), out]
+}
 
 function list(q: URLSearchParams) {
-  const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   const want = q.getAll('tags').concat(q.getAll('tag'))
   let out = docs.filter(d => visible(d) && (q.get('trash') === 'true' || q.get('trash') === '1' ? d.deleted_at : !d.deleted_at))
   out = q.get('space_id') ? out.filter(d => d.space_id === q.get('space_id')) : out.filter(d => d.space_id !== 's-inbox')
@@ -495,6 +537,9 @@ function list(q: URLSearchParams) {
   if (q.get('incomplete') === 'true') out = out.filter(d => (d.incomplete ?? []).some((x: Doc) => x.role === 'incomplete' && docs.some(o => o.id === x.id && !o.deleted_at)))
   if (q.get('duplicates') === 'true') out = out.filter(d => (d.duplicates ?? []).length > 0)
   out = out.filter(d => want.every(w => tagged(d, [w])))
+  const [rest, kept] = prefixed(q.get('q') ?? '', out, tagged)
+  out = kept
+  const words = rest.toLowerCase().split(/\s+/).filter(Boolean)
   out = out.filter(d => words.every(w => `${d.title} ${d.text} ${d.correspondent} ${d.tags.map((t: Tag) => t.name).join(' ')}`.toLowerCase().includes(w)))
   const offset = Number(q.get('offset') ?? 0), limit = Number(q.get('limit') ?? 200)
   const total = out.length
@@ -632,10 +677,57 @@ const ocrLanguages = () => ({ builtin: ['deu', 'eng', 'osd'], folder: '/tessdata
   available: Object.entries(OCR_SIZES).map(([l, size]) => ({ lang: l, size, builtin: false, installed: ocrInstalled.has(l) })),
   job: { state: 'idle', langs: [], done_bytes: 0, total_bytes: 0, fetched: [], failed: {} } })
 
+// The statistics page (stats.overview) with invented, plausible numbers for a household and a small firm over the years:
+// a seeded pseudo-random walk, so the demo shows the same picture every time; one space or a range of years scales it.
+function demoStats(q: URLSearchParams): Doc {
+  let seed = 7
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
+  const year = new Date().getFullYear()
+  const years = Array.from({ length: 7 }, (_, i) => year - 6 + i)
+  const y0 = Number(q.get('year_from')) || years[0], y1 = Number(q.get('year_to')) || year
+  const space = q.get('space_id')
+  const scale = space === 's-firm' ? 0.45 : space === 's-home' ? 0.35 : space === 's-me' ? 0.2 : 1
+  const kind = y1 - y0 + 1 <= 3 ? 'month' : 'year'
+  const months = years.flatMap(y => Array.from({ length: 12 }, (_, m) => `${y}-${String(m + 1).padStart(2, '0')}`))
+  const cur = new Date().toISOString().slice(0, 7)
+  const base = months.map((p, i) => p > cur ? 0 : Math.round((38 + 10 * Math.sin(i / 2.1) + (p.endsWith('-01') ? 22 : 0) + rnd() * 18) * scale))
+  const inRange = (p: string) => Number(p.slice(0, 4)) >= y0 && Number(p.slice(0, 4)) <= y1
+  const monthly = months.filter(inRange).map(p => { const i = months.indexOf(p); return { period: p, dated: base[i], added: p > cur ? 0 : Math.round((base[i - 1] ?? base[i]) * (p.slice(0, 4) === String(years[0]) ? 2.2 : 0.8) + rnd() * 12 * scale) } })
+  const per = kind === 'month' ? monthly : Array.from({ length: y1 - y0 + 1 }, (_, i) => String(y0 + i)).map(y => ({ period: y,
+    dated: monthly.filter(x => x.period.startsWith(y)).reduce((a, x) => a + x.dated, 0), added: monthly.filter(x => x.period.startsWith(y)).reduce((a, x) => a + x.added, 0) }))
+  const total = monthly.reduce((a, x) => a + x.dated, 0)
+  const share = (f: number) => Math.round(total * f)
+  const types = [['invoice', 'Invoice', 0.31], ['letter', 'Letter', 0.17], ['receipt', 'Receipt', 0.12], ['statement', 'Statement', 0.1], ['contract', 'Contract', 0.06],
+    ['insurance', 'Insurance', 0.05], ['tax', 'Tax', 0.04], ['payslip', 'Payslip', 0.04], ['credit_note', 'Credit note', 0.02], ['reminder', 'Payment reminder', 0.01]] as const
+  const corr = [['Stadtwerke Hannover', 0.09], ['HUK-Coburg', 0.05], ['Sparkasse Hannover', 0.05], ['Finanzamt Hannover-Nord', 0.035], ['Telekom', 0.03], ['Muster Elektro GmbH', 0.025],
+    ['AOK Niedersachsen', 0.02], ['Allianz', 0.018], ['Bürobedarf Weber', 0.015], ['Autohaus Linden', 0.012]] as const
+  const treeTags = [['Haus', '#1F6FD1', 0.24, 2], ['Haus › Nebenkosten', '#1F6FD1', 0.15, 1], ['Versicherung', '#A86400', 0.12, 1], ['Bank', '#6A1B9A', 0.1, 0], ['Haus › Nebenkosten › Strom', '#1F6FD1', 0.08, 0],
+    ['Auto', '#2E7D32', 0.07, 0], ['Gesundheit', '#C62828', 0.05, 0], ['Versicherung › Kfz', '#A86400', 0.04, 0], ['Haus › Garage', '#1F6FD1', 0.02, 0]] as const
+  const amount = (cur: string, avg: number, f: number) => {
+    const rows = per.map(x => { const n = Math.round(x.dated * f); const credits = -Math.round(n * 0.04 * avg * 100) / 100; return { period: x.period, count: n, credits, total: Math.round((n * avg * (0.8 + rnd() * 0.4) + credits) * 100) / 100 } })
+    const ys = Array.from({ length: y1 - y0 + 1 }, (_, i) => String(y0 + i)).map(y => { const r = rows.filter(x => x.period.startsWith(y)); return { period: y, count: r.reduce((a, x) => a + x.count, 0), credits: Math.round(r.reduce((a, x) => a + x.credits, 0) * 100) / 100, total: Math.round(r.reduce((a, x) => a + x.total, 0) * 100) / 100 } })
+    return { currency: cur, total: Math.round(ys.reduce((a, x) => a + x.total, 0) * 100) / 100, count: ys.reduce((a, x) => a + x.count, 0), periods: rows, years: ys }
+  }
+  const docs = Math.round(5400 * scale)
+  return {
+    total, undated: Math.round(64 * scale), year_from: y0, year_to: y1, years, period: kind, per_period: per,
+    types: types.map(([code, name, f]) => ({ id: `dt-${code}`, code, name, count: share(f) })), untyped: share(0.08),
+    correspondents: corr.map(([name, f], i) => ({ id: `c-${i}`, name, count: share(f) })), no_correspondent: share(0.11),
+    tags: treeTags.map(([path, color, f, below], i) => ({ id: `t-${i}`, name: path.split(' › ').pop(), path, color, count: share(f), own: share(below ? f * 0.3 : f), below })),
+    amounts: [amount('EUR', 186, 0.42), ...(space === 's-home' || space === 's-me' ? [] : [amount('CHF', 240, 0.015)])],
+    due: { next30: Math.round(9 * scale) || 1, next90: Math.round(23 * scale) || 2, overdue_unpaid: space === 's-me' ? 0 : 2 },
+    stack: { size: 15 + (docs % 4), oldest_days: 41 + 70 * (docs % 4), ages: { week: 9, month: 4, quarter: 2, older: docs % 4 } },
+    storage: { bytes: Math.round(docs * 412_000), files: Math.round(docs * 1.08), documents: docs },
+    recognition: { used: Math.round(3120 * scale), corrected: Math.round(286 * scale), accepted_share: 1 - 286 / 3120 },
+    text_sources: { textlayer: share(0.46), ocr: share(0.43), ai_ocr: share(0.07), mixed: share(0.03), none: share(0.01) }, computed_at: new Date().toISOString(),
+  }
+}
+
 async function handle(method: string, path: string, q: URLSearchParams, body: unknown): Promise<Response> {
   const b = (body ?? {}) as Doc
   let m: RegExpMatchArray | null
   if (path === '/me') return json({ ...ME, spaces: SPACES, max_upload_mb: 100 })
+  if (path === '/stats') return json(demoStats(q))
   if (path === '/account/language') { Object.assign(ME, { lang: b.lang }); return json({ ...ME, spaces: SPACES }) }
   // --- sign-in, passwords, people, quarantine, sign-in messages (contract B, H, W5) ---
   if (path === '/auth/options') return json({ password: true, oidc: null })
@@ -713,6 +805,22 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if (path === '/agent' && method === 'GET') return json({ agent: 'claude', node: true, installed: false, version: null, isolated: true, reachable: true, restricted: true, restriction_note: '', restriction_detail: '', terminal: { action: '', running: false, output: '' },
     agents: { claude: { label: 'Claude Code (Claude-Abo)', models: ['', 'haiku', 'sonnet', 'opus'], installed: false }, codex: { label: 'Codex (ChatGPT-Abo)', models: [''], installed: false } } })
+  if (path === '/dav-access' || path === '/dav-access/settings') {
+    if (path === '/dav-access/settings') dav.levels = String(b.levels ?? '')
+    else if (method === 'POST') { dav.enabled = true; dav.password = `demo-${uid().slice(0, 8)}-${uid().slice(0, 8)}` }
+    else if (method === 'DELETE') Object.assign(dav, { enabled: false, password: null, levels: '' })
+    return json({ enabled: dav.enabled, urls: [`${location.origin}/dav/`], user: ME.login, password: dav.password, levels: dav.levels, show_minutes: 10, max_upload_mb: 100 })
+  }
+  if (path === '/search/terms') {
+    const key = String(q.get('key') ?? ''), want = (q.get('q') ?? '').toLowerCase()
+    const pool = /^(tag|tags|schlagwort)$/.test(key) ? tags.filter(t => t.kind === 'label').map(t => t.name)
+      : /^(correspondent|korrespondent|von|from)$/.test(key) ? [...corrs]
+      : /^(type|art|typ|dokumentart)$/.test(key) ? Object.values(DEMO_TYPES).map(w => w[0][0].toUpperCase() + w[0].slice(1))
+      : /^(space|bereich)$/.test(key) ? SPACES.filter(x => x.kind !== 'inbox').map(x => x.name)
+      : /^(year|jahr)$/.test(key) ? Array.from({ length: 8 }, (_, i) => String(new Date().getFullYear() - i)) : []
+    const hits = [...new Set(pool)].filter(n => n.toLowerCase().includes(want)).sort((a, b) => Number(!a.toLowerCase().startsWith(want)) - Number(!b.toLowerCase().startsWith(want)) || a.length - b.length)
+    return json({ items: hits.slice(0, Number(q.get('limit') ?? 10)) })
+  }
   if (path === '/intake-link') return json({ link: `${location.origin}/i/demo-link`, code: 'demo-link', mail_domain: 'docs.example.com' })
   if (path === '/inbox' && method === 'GET') return json(inboxCfg)
   if (path === '/inbox' && method === 'POST') { Object.assign(inboxCfg, { domain: b.domain, shared_addresses: b.shared_addresses ?? inboxCfg.shared_addresses }); return json(inboxCfg) }
@@ -786,6 +894,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/admin\/devices\/([^/]+)$/)) && method === 'DELETE') { for (const list of [devices, otherDevices]) { const i = list.findIndex(d => d.id === m![1]); if (i >= 0) list.splice(i, 1) } return json({ ok: true }) }
   if (path === '/fonts' && method === 'GET') return json({ fonts: [{ lang: 'zh', name: 'Noto Sans SC', installed: false, size_mb: 8.3, licence: 'OFL-1.1', source: '' }, { lang: 'ja', name: 'Noto Sans JP', installed: false, size_mb: 4.5, licence: 'OFL-1.1', source: '' }], automatic: false })
   if ((m = path.match(/^\/fonts\/(zh|ja)$/)) && method === 'POST') return json({ fonts: [], automatic: false })
+  if ((m = path.match(/^\/devices\/([^/]+)\/read$/)) && method === 'PUT') { const d = devices.find(x => x.id === m![1]); if (!d) return json({ detail: 'Device not found.', code: 'not_found' }, 404); const on = !!(body as { read?: boolean })?.read; d.read = on; d.read_since = on ? new Date().toISOString() : null; return json(d) }
   if ((m = path.match(/^\/devices\/([^/]+)$/)) && method === 'DELETE') { const i = devices.findIndex(d => d.id === m![1]); if (i >= 0) devices.splice(i, 1); return json({ ok: true }) }
   if (path === '/groups' && method === 'GET') return json({ items: GROUPS, entities: SPACES.filter(x => x.kind === 'entity').map(x => ({ id: x.id, name: x.name })) })
   if (path === '/groups' && method === 'POST') {
@@ -845,7 +954,26 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     const id = m[1], out = links.filter(l => l.from === id || l.to === id).map(l => { const o = docs.find(x => x.id === (l.from === id ? l.to : l.from))!; return { kind: l.from === id ? 'reply_to' : 'reply', id: o.id, title: o.title, doc_date: o.doc_date } })
     const back: Record<string, string> = { split_from: 'split_into', merged_from: 'merged_into' }
     for (const l of pageLinks.filter(x => x.from === id || x.to === id)) { const o = docs.find(x => x.id === (l.from === id ? l.to : l.from)); if (o) out.push({ kind: l.from === id ? l.kind : back[l.kind], id: o.id, title: o.title, doc_date: o.doc_date }) }
-    return json({ items: out })
+    for (const l of refLinks.filter(x => x.from === id || x.to === id)) { const o = docs.find(x => x.id === (l.from === id ? l.to : l.from)); if (o) out.push({ kind: l.from === id ? 'refers_to' : 'referred_by', id: o.id, title: o.title, doc_date: o.doc_date }) }
+    const suggested = linkSuggestions.filter(x => !x.declined && (x.from === id || x.to === id)).flatMap(x => {
+      const o = docs.find(d => d.id === (x.from === id ? x.to : x.from))
+      return o ? [{ kind: x.from === id ? 'refers_to' : 'referred_by', id: o.id, title: o.title, doc_date: o.doc_date, ref: x.ref, what: x.what }] : []
+    })
+    return json({ items: out, suggested })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/link-suggestions$/)) && method === 'POST') {
+    const id = m[1], i = linkSuggestions.findIndex(x => !x.declined && ((x.from === id && x.to === b.other_id) || (x.to === id && x.from === b.other_id)))
+    if (i < 0) return json({ detail: 'There is no such suggestion (any more).' }, 404)
+    const x = linkSuggestions[i]
+    if (b.accept) { refLinks.push({ from: x.from, to: x.to }); linkSuggestions.splice(i, 1) } else x.declined = true
+    return json({ ok: true })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/unlink$/)) && method === 'POST') {
+    const id = m[1], i = refLinks.findIndex(x => (x.from === id && x.to === b.other_id) || (x.to === id && x.from === b.other_id))
+    if (i < 0) return json({ detail: 'These documents are not linked that way.' }, 404)
+    const [x] = refLinks.splice(i, 1)
+    linkSuggestions.push({ ...x, ref: '', what: '', declined: true })
+    return json({ ok: true })
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/reply(?:\/(prepare|draft|render))?$/))) {
     const d = docs.find(x => x.id === m![1])!
@@ -1031,7 +1159,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     const f = b.id ? fieldDefs.find(x => x.id === b.id) : null
     if (f) { Object.assign(f, b); return json(f) }
     if (fieldDefs.some(x => x.space_id === (b.space_id ?? 's-me') && x.name.toLowerCase() === String(b.name ?? '').toLowerCase())) return json({ detail: 'A field of this name exists in the space.', code: 'name_taken' }, 409)
-    const nf = { id: uid(), space_id: b.space_id ?? 's-me', name: String(b.name ?? ''), type: b.type ?? 'text', currency: b.currency ?? null, options: b.options ?? [], position: fieldDefs.length, used: 0 }
+    const nf = { id: uid(), space_id: b.space_id ?? 's-me', name: String(b.name ?? ''), type: b.type ?? 'text', currency: b.currency ?? null, options: b.options ?? [], position: fieldDefs.length, used: 0, ai_suggest: !!b.ai_suggest, ai_hint: b.ai_hint ?? '' }
     fieldDefs.push(nf)
     return json(nf)
   }
@@ -1048,6 +1176,58 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/paper\/ranges\/([^/]+)$/)) && method === 'DELETE') { const i = ranges.findIndex(r => r.id === m![1] && !r.default && !r.papers); if (i >= 0) ranges.splice(i, 1); return json({ ok: true }) }
   if ((m = path.match(/^\/spaces\/([^/]+)\/pdf-passwords$/))) return json({ items: [] })
   if ((m = path.match(/^\/pdf-passwords\/([^/]+)$/))) return json({ ok: true })
+  // --- AI at the document (a fake model: the demo has no language model) ---
+  if (path === '/documents/ask' && method === 'POST') {
+    const chosen = docs.filter(d => (b.ids ?? []).includes(d.id))
+    const sources = chosen.map((d, i) => ({ n: i + 1, id: d.id, title: d.title, page: 1, snippet: String(d.text).split('\n').slice(0, 2).join(' ').slice(0, 160) }))
+    const words = String(b.question ?? '').toLowerCase().split(/\W+/).filter(w => w.length > 3)
+    const hit = chosen.findIndex(d => words.some(w => String(d.text).toLowerCase().includes(w)))
+    const line = hit >= 0 ? String(chosen[hit].text).split('\n').find(l => words.some(w => l.toLowerCase().includes(w))) : null
+    const answer = (b.history ?? []).length ? `Demo (follow-up): ${line ?? 'the documents say nothing more about it'} [${Math.max(hit, 0) + 1}]`
+      : line ? `Demo without a language model: „${line}“ [${hit + 1}]` : 'The documents do not say that.'
+    return json({ answer, sources, model: true, model_name: 'Demo', cut: false })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/suggest-fields$/)) && method === 'POST') {
+    const d = docs.find(x => x.id === m![1])!
+    const own = fieldDefs.filter(f => f.space_id === d.space_id && f.ai_suggest && (d._custom ?? {})[f.id] == null)
+    if (!own.length) return json({ detail: 'No custom field of this space may be suggested by the AI.', code: 'no_ai_fields' }, 409)
+    const found: Doc = {}
+    for (const f of own) {
+      const amount = /(\d+[.,]\d{2}) ?EUR/.exec(String(d.text))?.[1]
+      if (f.type === 'money' && amount) found[f.id] = { value: { amount: Number(amount.replace(',', '.')), currency: 'EUR' }, name: f.name, type: f.type, source: 'llm', check: 'found' }
+      if (f.type === 'date') found[f.id] = { value: '2028-12-31', name: f.name, type: f.type, source: 'llm', check: 'check' }
+    }
+    d.suggestions = { ...d.suggestions, _custom: { ...(d.suggestions._custom ?? {}), ...found } }
+    return json(full(d))
+  }
+  if (path === '/deadlines' && method === 'GET') return json({ items: deadlines.filter(x => (!q.get('document_id') || x.document_id === q.get('document_id')) && (q.get('status') ? x.status === q.get('status') : x.status !== 'dismissed')) })
+  if ((m = path.match(/^\/documents\/([^/]+)\/deadlines\/scan$/)) && method === 'POST') {
+    const d = docs.find(x => x.id === m![1])!
+    if (b.use_ai && !deadlinesOf(d).some(x => x.source === 'llm')) addDeadline(d, 'expiry', '2029-06-30', 'Garantie bis Juni 2029', 'check', null, 'llm')
+    return json({ items: deadlinesOf(d) })
+  }
+  if ((m = path.match(/^\/deadlines\/([^/]+)\/(accept|dismiss)$/)) && method === 'POST') {
+    const x = deadlines.find(y => y.id === m![1])
+    if (!x) return json({ detail: 'Deadline not found.', code: 'not_found' }, 404)
+    if (m[2] === 'dismiss') { x.status = 'dismissed'; const i = reminders.findIndex(r => r.id === x.reminder_id); if (i >= 0) reminders.splice(i, 1); return json({ ok: true }) }
+    const r = { id: uid(), document_id: x.document_id, document_title: x.document_title, day: b.day ?? x.remind_on, hour: b.hour ?? 8, message: b.message || `${x.kind}: ${x.day}${x.time ? ` ${x.time}` : ''}`, to: b.to ?? [], to_labels: [], created_by: 'u-me', created_by_name: ME.name, sent_at: null, told: null }
+    reminders.push(r)
+    Object.assign(x, { status: 'accepted', reminder_id: r.id })
+    return json(x)
+  }
+  if (path === '/deadlines/backfill') {
+    if (method === 'POST') { const n = docs.filter(d => !d.deleted_at).length; deadlineJob = { status: 'done', total: n, done: n, found: deadlines.filter(x => x.status === 'open').length, use_ai: !!b.use_ai, errors: 0, started_at: now(), finished_at: now() } }
+    return json(deadlineJob)
+  }
+  if (path === '/ai/hints' && method === 'GET') return json({ items: aiHints })
+  if (path === '/ai/hints' && method === 'POST') {
+    const h = b.id ? aiHints.find(x => x.id === b.id) : null
+    const out = h ?? { id: uid() }
+    Object.assign(out, { space_id: b.space_id ?? null, space_name: SPACES.find(x => x.id === b.space_id)?.name ?? null, doc_type: b.doc_type ?? null, doc_type_name: b.doc_type ?? null, text: String(b.text ?? ''), updated_by: 'kristian', updated_at: now() })
+    if (!h) aiHints.push(out)
+    return json(out)
+  }
+  if ((m = path.match(/^\/ai\/hints\/([^/]+)$/)) && method === 'DELETE') { const i = aiHints.findIndex(x => x.id === m![1]); if (i >= 0) aiHints.splice(i, 1); return json({ ok: true }) }
   if ((m = path.match(/^\/documents\/([^/]+)\/fields$/)) && method === 'POST') {
     const d = docs.find(x => x.id === m![1])
     if (!d) return json({ detail: 'Not found', code: 'not_found' }, 404)
@@ -1056,6 +1236,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       const f = fieldDefs.find(x => x.space_id === d.space_id && (x.id === k || x.name.toLowerCase() === k.toLowerCase()))
       if (!f) return json({ detail: `The document's space has no field „${k}“.`, code: 'unknown_field' }, 400)
       if (v == null || v === '') delete d._custom[f.id]; else d._custom[f.id] = v
+      if (d.suggestions?._custom?.[f.id]) { const { [f.id]: _gone, ...rest } = d.suggestions._custom; d.suggestions = { ...d.suggestions, _custom: rest } }
     }
     return json(full(d))
   }
@@ -1104,6 +1285,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       if (d.amount && !d.currency) d.currency = 'EUR'
       for (const k of ['invoice_number', 'iban', 'net_amount', 'tax_amount', 'vat_id', 'buyer_reference', 'order_reference'])  // no column: the document's own fields
         if (s[k] && (!keys.length || keys.includes(k))) d.fields = { ...d.fields, [k]: s[k].value }
+      for (const k of keys.filter(x => x.startsWith('cf:'))) {  // the AI's proposal for a custom field: only into an empty field
+        const id = k.slice(3), p = (s._custom ?? {})[id]
+        if (p && (d._custom ?? {})[id] == null) { d._custom = { ...(d._custom ?? {}), [id]: p.value }; const { [id]: _taken, ...rest } = s._custom; d.suggestions = { ...s, _custom: rest } }
+      }
+      if (keys.length && keys.every(k => k.startsWith('cf:'))) return json(full(d))
       const tk = keys.filter(k => k.startsWith('tag:')).map(k => k.slice(4))
       for (const t of (s.tags ?? []) as Doc[]) if (!keys.length || tk.includes(t.name)) addTags(d, [t.name], t.group, t.source === 'llm' ? 'ai' : 'rule')
     }
@@ -1176,6 +1362,18 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/views\/([^/]+)$/))) { views.splice(views.findIndex(v => v.id === m![1]), 1); return json({ ok: true }) }
   if (path === '/tasks') return json(list(new URLSearchParams({ todo: 'true' })))
   if (path === '/proposals') return json({ items: proposals })
+  if (path === '/ask' && /^\s*(wie\s*viele?|how\s+many)\b/i.test(String(b.question ?? ''))) {
+    // „how many …?": counted from the data with the list's filters (as searchterms.count_question), never guessed
+    const text = String(b.question).replace(/\?\s*$/, ''), parts: string[] = []
+    const year = text.match(/\b(19|20)\d{2}\b/)
+    if (year) parts.push(`jahr:${year[0]}`)
+    const low = text.toLowerCase()
+    for (const [code, words] of Object.entries(DEMO_TYPES)) if (words.some(w => low.includes(w))) parts.push(`art:${code}`)
+    for (const c of corrs) { const first = c.toLowerCase().split(' ')[0]; if (first.length >= 4 && low.includes(first)) parts.push(`korrespondent:"${c}"`) }
+    const query = parts.join(' ')
+    const n = list(new URLSearchParams({ q: query, limit: '1' })).total
+    return json({ answer: `${n} documents match: ${query}.`, model: false, sources: [], count: { n, capped: false, query } })
+  }
   if (path === '/ask') {
     const words = String(b.question ?? '').toLowerCase().split(/\W+/).filter(w => w.length > 3)
     const hits = docs.filter(d => visible(d) && !d.deleted_at && words.some(w => `${d.title} ${d.text}`.toLowerCase().includes(w))).slice(0, 5)

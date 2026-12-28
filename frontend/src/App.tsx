@@ -2,7 +2,7 @@
 // A lost connection shows a banner above the page instead of replacing it, so open forms and a scan in progress stay;
 // an expired session shows the sign-in over the page and the requests that failed are repeated afterwards.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { NavLink, Route, Routes, useLocation, useNavigate, useSearchParams, Navigate } from 'react-router-dom'
+import { NavLink, Route, Routes, useLocation, useNavigate, Navigate } from 'react-router-dom'
 import { api, type Info } from './api'
 import { fmtBytes, t, useLang, type Key } from './i18n'
 import { flush, rememberedIntake, rememberIntake, useFallbackState, usePending, permanent } from './capture/queue'
@@ -25,6 +25,7 @@ import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
 import { TasksPage } from './pages/Tasks'
 import { Icon, ICON } from './components/Icon'
+import { SearchBox } from './components/SearchBox'
 
 // Loaded when first opened: the scanner (with the PDF library), settings, objects, help.
 const CapturePage = lazy(() => import('./pages/Capture').then(m => ({ default: m.CapturePage })))
@@ -35,6 +36,7 @@ const ObjectPage = lazy(() => import('./pages/Objects').then(m => ({ default: m.
 const HelpPage = lazy(() => import('./pages/Help').then(m => ({ default: m.HelpPage })))
 const SharedInboxPage = lazy(() => import('./pages/SharedInbox').then(m => ({ default: m.SharedInboxPage })))
 const ReplyPage = lazy(() => import('./pages/Reply').then(m => ({ default: m.ReplyPage })))
+const StatsPage = lazy(() => import('./pages/Stats').then(m => ({ default: m.StatsPage })))
 
 function useInfo() {
   const [info, setInfo] = useState<Info | null>(null)
@@ -92,31 +94,7 @@ function UploadButton() {
   )
 }
 
-// The AI symbol at the right inside the field: shown only when a question would get an answer from the language model
-// (GET /me ask_ready, the rules of the command `ask`); a click asks the text as a question (the documents page answers).
-function SearchBox() {
-  const nav = useNavigate()
-  const [params] = useSearchParams()
-  const [q, setQ] = useState(params.get('q') ?? '')
-  const ai = !!useMe()?.ask_ready
-  const input = useRef<HTMLInputElement>(null)
-  // a search while the documents of an app are open stays with them
-  const app = useLocation().pathname === '/documents' ? params.get('app') : null
-  const ask = () => { if (q.trim()) nav(`/documents?q=${encodeURIComponent(q)}&ask=1`); else input.current?.focus() }
-  return (
-    <form className={`search${ai ? ' with-ai' : ''}`} role="search" onSubmit={e => { e.preventDefault(); nav(`/documents?q=${encodeURIComponent(q)}${app ? `&app=${encodeURIComponent(app)}` : ''}`) }}>
-      <input ref={input} type="search" value={q} placeholder={t('search')} aria-label={t('search')} onChange={e => setQ(e.target.value)} />
-      {ai && <>
-        <button type="button" className="search-ai" aria-label={t('aiSearchLabel')} aria-describedby="search-ai-tip" onClick={ask}>
-          <span aria-hidden="true">✦</span>{t('aiSearchBadge')}
-        </button>
-        <span className="search-ai-tip" id="search-ai-tip" role="tooltip">{t('aiSearchHint')}</span>
-      </>}
-    </form>
-  )
-}
-
-const MORE: [string, Key, string][] = [['/objects', 'obNav', ICON.objects], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
+const MORE: [string, Key, string][] = [['/objects', 'obNav', ICON.objects], ['/stats', 'stNav', ICON.stats], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
 const ADMIN: [string, Key, string] = ['/admin', 'administration', ICON.admin]  // administrators only
 
 // Docs at home is reached over the VPN; on the road without it the installed app still opens. Then a banner says so,
@@ -197,7 +175,7 @@ function OfflineBanner() {
   )
 }
 
-const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/objects/, 'obNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/admin/, 'administration'], [/^\/help/, 'help'], [/^\/shared-inbox/, 'grpSharedInbox']]
+const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/objects/, 'obNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/admin/, 'administration'], [/^\/help/, 'help'], [/^\/shared-inbox/, 'grpSharedInbox'], [/^\/stats/, 'stNav']]
 
 function Shell() {
   useLang()  // a new language re-renders everything; nothing is remounted, so open input stays
@@ -259,11 +237,11 @@ function Shell() {
   const appDocs = (me?.app_documents ?? []).map(a => [a, `/documents?app=${encodeURIComponent(a)}`, t('appDocsNav', a.charAt(0).toUpperCase() + a.slice(1))] as const)
   const items: [string, string, string, number?][] = [
     ['/', t('stack'), ICON.stack, c.stack], ['/documents', t('documents'), ICON.documents], ['/tasks', t('tasks'), ICON.tasks, (c.tasks ?? 0) + (c.proposals ?? 0)],
-    ['/objects', t('obNav'), ICON.objects], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
+    ['/objects', t('obNav'), ICON.objects], ['/stats', t('stNav'), ICON.stats], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
     // the shared inbox of a central scanner: only for who may see it (the count is there only then)
     ...(c.shared_inbox !== undefined ? [['/shared-inbox', t('grpSharedInbox'), ICON.shared, c.shared_inbox] as [string, string, string, number?]] : []),
   ]
-  const moreMenu: [string, Key, string][] = me?.is_admin ? [...MORE.slice(0, 2), ADMIN, ...MORE.slice(2)] : MORE
+  const moreMenu: [string, Key, string][] = me?.is_admin ? [...MORE.slice(0, 3), ADMIN, ...MORE.slice(3)] : MORE
   const moreItems: [string, Key, string][] = c.shared_inbox !== undefined ? [['/shared-inbox', 'grpSharedInbox', ICON.shared], ...moreMenu] : moreMenu
   return (
     <div className={`app ${narrow ? 'narrow' : ''}`}>
@@ -345,6 +323,7 @@ function Shell() {
               <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
               <Route path="/sources" element={<Navigate to="/settings/sources" replace />} />
               <Route path="/shared-inbox" element={<SharedInboxPage />} />
+              <Route path="/stats" element={<StatsPage />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>

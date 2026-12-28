@@ -31,6 +31,8 @@ export type Me = {
   /** A question gets an answer from the language model (the rules of `ask`): the search field shows the AI symbol. */
   app_documents?: string[]  // apps whose documents the person reads through a group
   ask_ready?: boolean
+  /** A language model makes suggestions (custom fields, deadlines with AI). */
+  suggest_ready?: boolean
 }
 
 function store<T>(initial: T) {

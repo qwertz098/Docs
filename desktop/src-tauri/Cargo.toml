@@ -58,6 +58,9 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "3"
 gtk = "0.19"
+# The archive as a drive (drive_fuse.rs): FUSE without libfuse (it mounts through /dev/fuse, or fusermount3 for a
+# normal user); MIT.
+fuser = { version = "0.23", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -88,6 +91,9 @@ windows = { version = "0.101", features = [
 # windows-core 0.62, so these follow wry's versions.
 webview2-com = "0.39"
 windows-core = "0.62"
+# The archive as a drive (drive_cfapi.rs): the Windows Cloud Files API (placeholders like OneDrive, no driver of our
+# own); MIT, a fork of wincs. It uses the windows 0.62 that webview2-com already brings.
+cloud-filter = "0.1"
 
 [dev-dependencies]
 

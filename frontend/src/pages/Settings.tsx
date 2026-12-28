@@ -7,7 +7,7 @@ import { PasswordForm, ServiceAccount } from '../components/Auth'
 import { confirmDialog } from '../components/Dialog'
 import { HelpLink } from '../components/HelpLink'
 import { DESKTOP, usePdfViewerChoice } from '../lib/working'
-import { ICON_STYLES, SCHEMES, useIconStyle, useTheme, type IconStyle, type Look, type Scheme } from '../lib/themes'
+import { COLOURS, ICON_STYLES, SCHEMES, useColour, useIconStyle, useTheme, type Colour, type IconStyle, type Look, type Scheme } from '../lib/themes'
 import { ErrorBox, Load, NotFound } from '../components/Load'
 import { http } from '../lib/http'
 import { useBusy, useLoad, useMedia, usePageTitle } from '../lib/hooks'
@@ -293,10 +293,11 @@ function SpaceAccess({ space, meId, users, groups, mayShare, onChange }: {
   )
 }
 
-/** Colour scheme and look of the suite (wb-themes), in this browser; takes effect at once. */
+/** Colour scheme and look of the suite (wb-themes), icon style and Docs' own "more colour", in this browser; takes effect at once. */
 function ThemeSetting() {
   const th = useTheme()
   const ic = useIconStyle()
+  const co = useColour()
   return (
     <div className="row">
       <label className="row small">{t('thScheme')}
@@ -313,6 +314,11 @@ function ThemeSetting() {
       <label className="row small">{t('icStyle')}
         <select className="field" style={{ width: 'auto' }} value={ic.style} onChange={e => ic.setStyle(e.target.value as IconStyle)} data-testid="icon-style" title={t('icStyleHint')}>
           {ICON_STYLES.map(s => <option key={s} value={s}>{t(`ic_${s}`)}</option>)}
+        </select>
+      </label>
+      <label className="row small">{t('coColour')}
+        <select className="field" style={{ width: 'auto' }} value={co.colour} onChange={e => co.setColour(e.target.value as Colour)} data-testid="colour-setting" title={t('coColourHint')}>
+          {COLOURS.map(c => <option key={c} value={c}>{t(`co_${c}`)}</option>)}
         </select>
       </label>
     </div>

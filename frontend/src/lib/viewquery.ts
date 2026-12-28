@@ -8,15 +8,16 @@ import { conditionsOf } from './filters'
 
 /** URL params that hold a filter (all others – view, edit, new, all, ask – say what the page shows). */
 export const FILTER_PARAMS = ['q', 'mode', 'status', 'trash', 'tag', 'tagmode', 'exact', 'any', 'not', 'correspondent', 'doc_type', 'place', 'space', 'spaces',
-  'dups', 'incomplete', 'from', 'to', 'added_from', 'added_to', 'amin', 'amax', 'cur', 'ff', 'sort', 'todo', 'since', 'year', 'paper', 'asn',
-  'asn_range', 'owner', 'app', 'ref_kind', 'ref_id'] as const
+  'dups', 'incomplete', 'from', 'to', 'added_from', 'added_to', 'due_from', 'due_to', 'amin', 'amax', 'cur', 'ff', 'sort', 'todo', 'since', 'year', 'paper', 'asn',
+  'asn_range', 'owner', 'app', 'ref_kind', 'ref_id', 'literal', 'aiterms'] as const
 
 /** Single values: URL param ↔ query key (text). */
 const TEXT: [string, string][] = [['q', 'q'], ['status', 'status'], ['place', 'place'], ['space', 'space_id'], ['from', 'date_from'], ['to', 'date_to'],
-  ['added_from', 'added_from'], ['added_to', 'added_to'], ['sort', 'sort'], ['year', 'year'], ['asn_range', 'asn_range_id'], ['owner', 'owner_id'],
+  ['added_from', 'added_from'], ['added_to', 'added_to'], ['due_from', 'due_from'], ['due_to', 'due_to'], ['sort', 'sort'], ['year', 'year'], ['asn_range', 'asn_range_id'], ['owner', 'owner_id'],
   ['app', 'owner_app'], ['ref_kind', 'external_ref_kind'], ['ref_id', 'external_ref_id']]
 /** Yes/no filters: URL param (=1) ↔ query key. */
-const FLAG: [string, string][] = [['trash', 'trash'], ['dups', 'duplicates'], ['incomplete', 'incomplete'], ['todo', 'todo'], ['paper', 'has_asn'], ['exact', 'tags_exact']]
+const FLAG: [string, string][] = [['trash', 'trash'], ['dups', 'duplicates'], ['incomplete', 'incomplete'], ['todo', 'todo'], ['paper', 'has_asn'], ['exact', 'tags_exact'],
+  ['aiterms', 'expand_ai']]
 /** Numbers: URL param ↔ query key. */
 const NUM: [string, string][] = [['amin', 'amount_min'], ['amax', 'amount_max'], ['since', 'since_days'], ['asn', 'asn']]
 /** Lists: URL param (repeated) ↔ query key. */
@@ -47,7 +48,9 @@ export function paramsToQuery(params: URLSearchParams): Record<string, unknown> 
   // amounts are compared within one currency: a range without a currency means EUR, as the field shows
   q.currency = params.get('cur') || (params.get('amin') || params.get('amax') ? 'EUR' : undefined)
   q.field_filters = conditionsOf(params)
-  return compact(q)
+  const out = compact(q)
+  if (params.get('literal') === '1' && out.q) out.expand = false  // the words only as written (no similar words)
+  return out
 }
 
 /** The URL params of a view's filters (any document.list query; keys the list does not know are left out). */
@@ -57,6 +60,7 @@ export function queryToParams(query: Record<string, unknown>): URLSearchParams {
   for (const [k, key] of TEXT) set(k, query[key])
   if (query.q && query.mode && query.mode !== 'hybrid') p.set('mode', String(query.mode))
   for (const [k, key] of FLAG) if (query[key] === true || query[key] === 'true') p.set(k, '1')
+  if (query.expand === false || query.expand === 'false') p.set('literal', '1')
   for (const [k, key] of NUM) set(k, query[key])
   set('cur', query.currency)
   // the single keys of the views that come with Docs (and of older views) join their lists

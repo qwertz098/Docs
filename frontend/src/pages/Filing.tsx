@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { api, separatorUrl, type AsnRange, type Named, type Tag } from '../api'
 import { Load } from '../components/Load'
 import { AsnRanges, FieldSettings } from '../components/FieldSettings'
+import { AiHintsSettings } from '../components/AiHints'
 import { changed } from '../lib/events'
 import { http } from '../lib/http'
 import { tagLabel } from '../lib/docs'
@@ -16,7 +17,7 @@ import { afterUndo, useHidden } from '../lib/toast'
 import { getLang, languageName, t, type Key } from '../i18n'
 import { useUnsaved } from '../lib/unsaved'
 
-type Tab = 'tags' | 'correspondents' | 'doc-types' | 'fields' | 'paper'
+type Tab = 'tags' | 'correspondents' | 'doc-types' | 'fields' | 'ai-hints' | 'paper'
 const MATCHING: [string, Key][] = [['auto', 'mAuto'], ['any', 'mAny'], ['all', 'mAll'], ['exact', 'mExact'], ['regex', 'mRegex'], ['none', 'mNone']]
 
 /** Merge into another entry or delete; documents stay. Used for tags, correspondents and document types. */
@@ -273,17 +274,17 @@ export function FilingPage() {
     setNu({ name: '', group: '', parent: '' }); state.reload(); changed('tags')
   })
   const d = state.data
-  const tabs: [Tab, Key, number][] = [['tags', 'tags', d?.tags.length ?? 0], ['correspondents', 'correspondents', d?.corrs.length ?? 0], ['doc-types', 'docTypes', d?.types.length ?? 0], ['fields', 'cfTitle', 0], ['paper', 'paper', 0]]
+  const tabs: [Tab, Key, number][] = [['tags', 'tags', d?.tags.length ?? 0], ['correspondents', 'correspondents', d?.corrs.length ?? 0], ['doc-types', 'docTypes', d?.types.length ?? 0], ['fields', 'cfTitle', 0], ['ai-hints', 'ahTitle', 0], ['paper', 'paper', 0]]
   return (
     <div className="col" style={{ gap: 14 }}>
       <p className="small muted" style={{ margin: 0 }}>{t('filingHint')}</p>
       {!edit && <p className="small note" role="note" style={{ margin: 0 }}>{t('sharedAdminOnly')}</p>}
       <div className="row" role="tablist">
         {tabs.map(([k, label, n]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} onClick={() => setTab(k)}>{t(label)} {k !== 'paper' && k !== 'fields' && <span className="small">{n}</span>}</button>
+          <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} onClick={() => setTab(k)}>{t(label)} {k !== 'paper' && k !== 'fields' && k !== 'ai-hints' && <span className="small">{n}</span>}</button>
         ))}
       </div>
-      {tab === 'paper' ? <PaperSettings edit={edit} /> : tab === 'fields' ? <FieldSettings edit={edit} /> : <>
+      {tab === 'paper' ? <PaperSettings edit={edit} /> : tab === 'fields' ? <FieldSettings edit={edit} /> : tab === 'ai-hints' ? <AiHintsSettings edit={edit} /> : <>
         {edit && (
           <form className="row" onSubmit={e => { e.preventDefault(); add() }}>
             <input className="field" style={{ width: 260 }} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })}

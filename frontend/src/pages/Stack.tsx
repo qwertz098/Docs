@@ -25,6 +25,7 @@ import { DupList, IncompleteList, PagesDialog, RotateHint } from '../components/
 import { hasPages } from '../lib/pages'
 import { SuggestChip, TagChip, TagEditor } from '../components/Tags'
 import { WhyList } from '../components/Why'
+import { DeadlineList } from '../components/Deadlines'
 import { ErrorBox } from '../components/Load'
 import { changed, useChanged } from '../lib/events'
 import { einvoiceOf, fmtDate, isLocked, removeTag, shortcutAllowed, typeName, viewFile } from '../lib/docs'
@@ -258,6 +259,7 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
       </div>
     )}
     <WhyList sug={sug} />
+    {(d.deadlines?.length ?? 0) > 0 && <DeadlineList docId={d.id} spaceId={d.space_id} items={d.deadlines!} readOnly={false} compact onChange={items => edit.set({ ...d, deadlines: items })} />}
     {(pagesOk || todo) && <div className="row">
       {pagesOk && <button type="button" className="btn sm" onClick={edit.pages} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button>}
       {todo && <TodoQuick id={d.id} />}
@@ -419,7 +421,8 @@ function ChipRow({ d, tagSugs, rows, edit, onSheet }: { d: DocDetail; tagSugs: T
     const k = items.length  // the measuring box ends with a "+N" and a "+ Tag" chip
     return chipsFit(widths.slice(0, k), room, rows, gap, [widths[k + 1]], widths[k])
   })
-  const shown = Math.min(n, items.length), more = items.length - shown
+  // a first tag too long for the row next to "+N" and "+ Tag" is still shown, cut with an ellipsis: never only "+N"
+  const shown = Math.min(Math.max(n, room > 0 && d.tags.length > 0 ? 1 : 0), items.length), more = items.length - shown
   const add = <button type="button" className="chip add" onClick={onSheet}>+ {t('tagShort')}</button>
   return (
     <div className="stack-chips">

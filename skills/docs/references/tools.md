@@ -34,9 +34,15 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_get` | read | – | One document with text, files, suggestions. A file of role `derived` with `derived.how: rendered` is the PDF Docs had made of a web page or an Office file (`derived.source`: html, word, excel, powerpoint, opendocument); the original (role `main`, e.g. `text/html`) stays unchanged, pages and preview come from the PDF, the text from the PDF for a web page |
 | `document_page_image` | read | – | One page as PNG (base64), e.g. for an external OCR or agent |
 | `document_mail` | read | – | A mail kept as a document (.eml or Outlook .msg) as a readable view: From, To, Cc, Date, Subject, the body as plain text and the attachments' names |
-| `document_links` | read | – | Documents linked to this one: the letter a reply answers and its replies; the source of split or merged pages and the documents made from them |
-| `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default) |
+| `document_links` | read | – | Documents linked to this one: the letter a reply answers and its replies; the source of split or merged pages and the documents made from them; `refers_to` / `referred_by` (a cited invoice, order, customer or file number, or an ASN) and in `suggested` the proposed ones with `ref` (the number as cited) and `what` (`invoice_number`, `asn`, `field:<name>`) |
+| `document_link_decide` | write | – | Accept (`accept: true`: a `refers_to` link on both documents) or decline a suggested link; declined ones are never proposed again. Only when the person decided it |
+| `document_unlink` | write | – | Remove a `refers_to` link (it is not proposed again) |
+| `document_links_rescan` | write | – | Mark the documents of a space (default: every space I may write in) to be looked at again for cited numbers; the background job proposes links (about 500 documents a minute) |
+| `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default). A „how many …?“ question („Wie viele Rechnungen von X 2025?“) is counted by the database instead: `count` holds `n`, `query` (the filters as a search text with prefixes, for `document_list` `q`) and `filters`; trust that number, the model is not asked |
+| `document_ask` | read | – | Ask about one document or a selection (`ids`, at most 20, each readable), with follow-ups: send the conversation so far in `history` (`[{role: user or assistant, text}]`, kept by you, Docs stores none); the answer cites passages as [1], [2], `sources` name document and `page`, `cut: true` when only the passages that fit the question were shown |
+| `search_terms` | read | – | Values for a search prefix (`key`: tag, korrespondent/correspondent, art/type, bereich/space, feld/field, jahr/year; `q`: what is typed): names I may use |
 | `task_list` | read | – | My tasks: documents with the status tag 'todo', due first |
+| `stats_overview` | read | – | Statistics of the documents I may read, for one `space_id` or all and a range of years of the document date (`year_from`, `year_to`): documents per month or year (added and by document date), types, top correspondents, top tags (a parent tag counts the documents of the tags below it, each once), amounts per currency (never added across currencies; credit notes negative, payment reminders left out), due in 30/90 days and overdue unpaid, stack size and age, storage, how often learned suggestions were taken, how the text was read. Each number matches a `document_list` filter (`doc_types`, `correspondents`, `tags`, `date_from`/`date_to`, `added_from`/`added_to`, `due_from`/`due_to`, `currency`) |
 | `view_list` | read | – | Saved views (own ones and those that come with Docs) with counts; `query` holds the filters |
 | `view_create` | write | – | Save a view: any `document_list` filter (tags all/any/none, correspondents, types, spaces, date and amount ranges, `field_filters`, `duplicates`, `incomplete`, `year`, `sort` …); an unknown filter or a value the list refuses is refused (400 `bad_filter`, `bad_op`, `currency_required`) |
 | `view_update` | write | – | Rename an own view (`name`, 1–200 characters), replace its filters (`query`), hide or move a view; views that come with Docs keep name and filters (409 `builtin_view`: copy them) |
@@ -51,12 +57,14 @@ says yes).
 
 | Filter | What |
 |---|---|
-| `q`, `mode` | Full text (`words`), meaning or both; `q` = an ASN label (`ASN 123`, `F-00012`) finds that paper |
+| `q`, `mode` | Full text (`words`), meaning or both; `q` = an ASN label (`ASN 123`, `F-00012`) finds that paper. Prefixes in `q` become filters: `tag:`, `-tag:` (without), `korrespondent:`/`correspondent:`, `art:`/`type:`, `jahr:`/`year:` (`2025`, `2023-2025`, `current`, `last`), `bereich:`/`space:` (`privat`: the personal one), `feld:Name=Wert` (`~` contains, `<`, `>`, `!=`; `feld:Name`: has a value), `asn:`; values with blanks in quotes; a name nobody has gives an empty list |
+| `expand`, `expand_ai` | `expand` (default `true`): a word also matches its umlaut spellings, plural and inflected forms, synonyms and the parts of compounds (no AI); a word in quotes only as written; `false`: exactly the words. `expand_ai`: the language model adds a few terms per word (only when AI answers questions) |
 | `tags` / `tags_any` / `tags_not` | Carries all / at least one / none of these tag names; a tag stands for itself and every tag below it (`Haus` also finds `Haus › Strom`) |
 | `tags_exact` | `true`: the tag filters take only the named tags themselves, not the tags below them |
 | `correspondents`, `doc_types` | Any of these correspondent names / document type codes (`correspondent`, `doc_type`: one) |
 | `date_from`, `date_to` | Document date in this range (days included) |
 | `added_from`, `added_to` | Added in this range (days included); `since_days`: the last N days |
+| `due_from`, `due_to` | Due date in this range (days included) |
 | `amount_min`, `amount_max`, `currency` | Amount range **in one currency**: without `currency` 400 `currency_required`; `currency` alone: only that currency |
 | `space_id`, `space_ids`, `owner_id` | One space, several, or the personal space of this person (the owner of a document is its space) |
 | `field_filters` | Conditions on custom fields: `[{"field": "<id or name>", "op": "eq|ne|lt|gt|contains|empty|not_empty", "value": …, "currency": "EUR"}]`; by name the field of that name in every space you may read; money compares only within its currency; dates also `today`, `today+30`; in a URL each condition is one JSON text |
@@ -115,6 +123,17 @@ undo, one proposal for an agent's batch that deletes or moves, and it teaches Do
 | `document_batch_list` | read | – | My recent batches, newest first |
 | `document_batch_undo` | write | – | Undo a batch on every document not changed since (`dry_run` first); undoing a move or a destroy date is a proposal for agents |
 
+## Hints to the AI
+
+Free texts per space and/or document type that Docs adds to every prompt about such a document (suggestions, custom
+fields, deadlines, questions). Suggest one when a person keeps correcting the same thing; they decide.
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `ai_hint_list` | read | – | The hints that hold for the spaces I may read (`space_id`, `doc_type`, `text`) |
+| `ai_hint_save` | propose | shared | Add or change a hint (`text`, optional `space_id`, `doc_type`) |
+| `ai_hint_delete` | propose | shared | Remove a hint |
+
 ## Master data (tags, correspondents, document types)
 
 | Tool | Kind | Limits | What |
@@ -146,6 +165,9 @@ empty); lists show only the set ones.
 | `field_list` | read | – | Custom fields of the spaces I may read (or of one `space_id`), with how many documents have a value |
 | `field_save` | propose | shared | Define a field for a space or change one: `name`, `type`, `currency` (money), `options` (select), `position`; for agents a proposal |
 | `field_delete` | propose | shared | Delete a field with all its values |
+| `document_suggest_fields` | write | – | Ask the AI now for the empty fields with `ai_suggest` (409 `no_ai_fields`, `ai_off`); the values become suggestions in `suggestions._custom` (`{field id: {value, name, type, source: "llm", check}}`), taken one by one with `document_apply_suggestions` and the key `cf:<field id>` – never over a value that is set. Also the batch action `suggest_fields` |
+
+`field_save` also takes `ai_suggest` (the AI may propose values of this field) and `ai_hint` (what to look for).
 
 Types and values (`document_set_fields`, batch `field_value`, workflow `custom.<name>`):
 
@@ -184,6 +206,12 @@ to the fields of the same name and type there.
 | `reminder_list` | read | – | Reminders on documents I may read (one document, or all; optionally only open ones) |
 | `reminder_save` | propose | – | Set or change a reminder on a document, with whom to remind |
 | `reminder_delete` | propose | – | Remove a reminder |
+| `deadline_list` | read | – | Deadlines and appointments found in documents (`kind`: notice, objection, expiry, appointment, other; `day`, `time`, the words in `text`, `check`, `source` rules or llm, `status` open, accepted or dismissed, `remind_on`); also in `document_get` as `deadlines` |
+| `deadline_scan` | write | – | Look for them in a document again (rules; `use_ai` also the language model, 409 `ai_off` without one) |
+| `deadline_accept` | propose | – | Make a reminder of one (some days before: `remind_on`, or `day`; `to` as in `reminder_save`); accepted ones are in the calendar feed |
+| `deadline_dismiss` | write | – | Dismiss one; it is not proposed again. An accepted one: 403 `deadline_accepted` for agents (remove its reminder with `reminder_delete`) |
+| `deadline_backfill` | write | shared | Look for deadlines in the existing documents (rules; `use_ai` one model request per document); 409 `job_running` |
+| `deadline_backfill_status` | read | – | Progress of that search (`status`, `done` of `total`, `found`) |
 | `reply_prepare` | read | – | Read a letter for a reply: sender, references, request, deadline, language and the questions to ask |
 | `reply_draft` | read | – | Write the draft of a reply in the letter's language (own address, date, subject with references, body, closing) |
 | `reply_render` | read | – | The reply as PDF (base64; Latin script, Chinese and Japanese with the Noto font) and as text for a mail, without fili… |
@@ -291,6 +319,7 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `device_list` | read | people only | Your connected desktop apps |
 | `device_approve` | write | people only | Connect a desktop app: it may then put files into your personal space (nothing else) |
 | `device_revoke` | write | people only | Disconnect one of your desktop apps (its token stops working at once) |
+| `device_allow_read` | write | people only | Allow one of your desktop apps to read your archive (archive as a drive: only what you may read), or take it back (uploads stay) |
 | `device_admin_list` | read | people only, admins | Every person's connected desktop apps |
 | `device_admin_remove` | write | people only, admins | Disconnect any person's desktop app |
 | `inbox_settings` | read | – | Mail-in addresses: domain, shared-inbox address, own addresses and allowed senders per person |
@@ -303,6 +332,10 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `inbox_try` | read | – | Show how an address is read: person, space, tags, typos, unknown words |
 | `intake_my_link` | read | – | My personal intake link (upload only) and mail-in domain |
 | `intake_rotate` | write | people only | Make a new intake link (the old one stops working) |
+| `dav_access` | read | people only | My WebDAV intake: addresses, user name, app password, folder levels (the password is the person's: never ask for it) |
+| `dav_renew` | write | people only | Make a new app password for the WebDAV intake (the old one stops at once) |
+| `dav_settings` | write | people only | What each folder level of the WebDAV intake becomes (as the folder script's levels) |
+| `dav_off` | write | people only | Switch the WebDAV intake off |
 | `account_language` | write | – | Store my app language, so reminders and notifications reach me in it |
 | `user_list` | read | admins | People |
 | `user_save` | propose | admins | Create or change a person; each person gets a personal space. A password set here for someone else is a one-time pass… |
@@ -383,4 +416,7 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `auth_notifications` | read | people only, admins | Administrators, DOCS_AUTH_PROVIDER=authelia: the newest messages of Authelia's file notifier (confirmation codes to p… |
 | `auth_local_ticket` | write | – | Desktop app, only this computer (DOCS_REQUIRE_TOKEN=1): a one-time sign-in ticket for the app's window, for the beare… |
 | `device_me` | read | – | Desktop app: who the device token belongs to and where uploads go |
+| `device_has_files` | read | – | Desktop app: which of these files (SHA-256) Docs has already, among the documents the person can see; the app then sk… |
 | `device_disconnect` | write | – | Desktop app: end its own device token (the profile was removed in the app) |
+| `drive_list` | read | – | Archive as a drive: the folders and files of one folder of the virtual tree (tags drill down to the tags their documents also carry, correspondents, types, years); what the person may read |
+| `drive_change` | read | – | Archive as a drive: the change token (list again only when it changed) |

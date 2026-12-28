@@ -42,7 +42,10 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("POST", "/api/v1/device/claim", "desktop app: fetches its device token once after the approval; before that it has no credential"),
     ("POST", "/api/v1/device/upload", "desktop app and folder script: file upload (multipart stream) with the device token, which "
                                       "reaches nothing else, or without one under DOCS_AUTH=none; tags, folder + levels, "
-                                      "correspondent, doctype, field (given.py)"),
+                                      "correspondent, doctype, field (given.py); version_of: a changed file "
+                                      "becomes a new version of the document the app made from it"),
+    ("GET", "/api/v1/device/drive/files/{id}", "archive as a drive: file download (stream, one byte range) for the desktop app's "
+                                               "drive; a device token needs the read scope the person granted"),
     ("POST", "/api/v1/documents/upload", "file upload (multipart stream); the command document.upload takes a file as base64"),
     ("POST", "/api/v1/documents/{id}/versions", "file upload (multipart stream) of a new version; the command document.add_version "
                                                 "takes it as base64"),
@@ -66,6 +69,13 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("POST", "/api/v1/intake/{code}/capture", "intake port (internal socket): a scan for the person of an intake link (multipart stream)"),
     ("POST", "/api/v1/opentodo/hook/{conn_id}", "OpenTodo's webhook (todos.py): a server, not a signed-in person; the signature with "
                                                 "the secret of that connection is the key, rate-limited"),
+    ("*", "/api/v1/intake/dav", "WebDAV intake from the intake port (internal socket): the internal token plus the person's app "
+                                "password; the WebDAV methods are not commands (file streams, XML answers)"),
+    ("*", "/api/v1/intake/dav/{path:path}", "WebDAV intake from the intake port (internal socket), below the folder"),
+    ("*", "/dav", "WebDAV intake (dav.py): scanners, phone apps and file managers copy files in with the person's app password "
+                  "(HTTP Basic, not a sign-in); write-only, the listing shows only their own recent uploads"),
+    ("*", "/dav/{path:path}", "WebDAV intake below the folder: PROPFIND, PUT (stream), MKCOL, MOVE, DELETE, LOCK, UNLOCK"),
+    ("OPTIONS", "/", "WebDAV clients (Windows) ask the server's root which methods it knows; answers only headers"),
     ("POST", "/api/v1/inbox/receive", "own mail receiver (internal socket): the raw mail (stream), from the mail container, not a person"),
     ("POST", "/share", "Web Share Target of the installed app: a browser form post with files, answered with a redirect"),
     ("GET", "/act/{token}", "button link of a reminder mail: a confirmation page for a browser without sign-in (signed link)"),
@@ -85,6 +95,7 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("POST", "/i/{code}", "intake port: files (multipart stream, forwarded)"),
     ("POST", "/i/{code}/capture", "intake port: a scan (multipart stream, forwarded)"),
     ("POST", "/i/{code}/share", "intake port: shared files from the intake app (multipart stream, forwarded)"),
+    # /dav and /dav/{path:path} on the intake port too: forwarded to /api/v1/intake/dav over the internal socket
 ]
 
 _NOT_COMMAND_PATHS = {path for _, path, _ in NOT_COMMANDS}
@@ -252,9 +263,10 @@ def routes(app) -> list[tuple[str, str, str | None]]:
 def include(app: FastAPI) -> None:
     """All routes of the main app: the file routes of each area first, then the command routes, then the intake routes
     (refused by the guard when the internal listener serves them)."""
-    from . import api_auth, api_devices, api_documents, api_intake, todos
+    from . import api_auth, api_dav, api_devices, api_documents, api_intake, todos
     build()
-    for r in (api_documents.router, api_auth.router, api_devices.router, todos.router, router, api_intake.router):
+    for r in (api_documents.router, api_auth.router, api_devices.router, todos.router, router, api_dav.internal_router, api_intake.router,
+              api_dav.router):
         app.include_router(r)
 
 
@@ -291,5 +303,7 @@ def store_files(session: Session, files: list[UploadFile], actor: str, space_id:
             added.append(d)
         except CommandError as exc:
             session.rollback()
-            errors.append({"filename": f.filename, "message": i18n.detail(str(exc), exc.code, lang), "status": exc.status, "code": exc.code})
+            doc = exc.extra.get("document_id")  # 409 duplicate: the document that holds the file already
+            errors.append({"filename": f.filename, "message": i18n.detail(str(exc), exc.code, lang), "status": exc.status, "code": exc.code,
+                           **({"document_id": doc} if isinstance(doc, str) else {})})
     return added, errors

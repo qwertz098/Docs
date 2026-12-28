@@ -10,14 +10,15 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
-from . import __version__, agent, ai, api, apps, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, applink, filing, inbox, inspection, auth, backup, backup_plan, db, export_mirror, fileencryption, forms, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, pdflock, proposals, quarantine, questions, region, routing, sendmail, skill, sources, tessdata, updates, views, workflows, working  # noqa: F401  (modules register their commands)
+from . import __version__, agent, ai, ai_hints, aifields, api, apps, auditlog, authelia, bankfiles, banking, batch, cjk, devices, documents, filing, inbox, inspection, auth, backup, backup_plan, db, deadlines, doc_ask, export_mirror, forms, importer, integrity, learned, m365_mail, mail, masterdata, mcp_server, net, notify, objects, paper, pdflock, proposals, quarantine, questions, region, routing, sendmail, skill, sources, tessdata, updates, views, workflows, working, refs, searchterms, applink, fileencryption  # noqa: F401  (modules register their commands)
 from . import i18n, models
 from . import fields, reminders, reply, search  # noqa: F401  (custom fields; replies to letters; reminders with "to"; full text)
 from . import duplicates, incomplete, pages  # noqa: F401  (possible duplicates, incomplete scans; rotate, split, merge pages, separator sheets)
 from . import einvoice_docs  # noqa: F401  (e-invoices kept as documents: their data as suggestions, document.einvoice)
 from . import receipts  # noqa: F401  (receipts by QR code: receipt.read_qr, receipt.fetch; the TSE code as suggestions)
-from . import api_auth, api_devices, oidc  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app)
+from . import api_auth, api_dav, api_devices, oidc  # noqa: F401  (their commands: passwords, sign-in ticket, desktop app, WebDAV intake)
 from . import todos  # noqa: F401  (OpenTodo: the connection, tasks and notes on documents, the webhook receiver)
+from . import stats  # noqa: F401  (the statistics page: stats.overview)
 from .commands import CommandError, Context
 from .config import settings
 
@@ -74,7 +75,8 @@ JOBS = [("mailboxes", _mailboxes), ("sources", _sources), ("personal folders", r
         ("integrity", integrity.scheduled), ("calendar", notify.calendar_reminders)]
 JOBS += [("reminders", reminders.due), ("unbound app documents", applink.trash_unbound), ("duplicates", duplicates.backfill),
          ("incomplete scans", incomplete.backfill), ("full text", lambda session: search.backfill_for(30.0)),
-         ("stored locked PDFs", pdflock.stored_job), ("working versions", lambda session: working.backfill(session)), ("file encryption", fileencryption.follow)]
+         ("stored locked PDFs", pdflock.stored_job), ("working versions", lambda session: working.backfill(session)),
+         ("reference links", lambda session: refs.backfill(session)), ("file encryption", fileencryption.follow)]
 
 
 async def _jobs():
@@ -286,6 +288,7 @@ def internal_app():
     socket (DOCS_INTERNAL_SOCKET) that only those two containers share with Docs; they have no network to Docs."""
     app = FastAPI(title="Docs internal", docs_url=None, redoc_url=None, openapi_url=None)
     from . import api_intake
+    app.include_router(api_dav.internal_router)  # before the intake routes: /intake/{code} would take "dav" as a code
     app.include_router(api_intake.router)
     app.add_exception_handler(CommandError, _command_error)  # type: ignore[arg-type]
 

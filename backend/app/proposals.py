@@ -41,6 +41,13 @@ def _target(ctx: Context, cmd: Command, data) -> tuple[str | None, str | None]:
             raise CommandError("Reminder not found.", 404, code="not_found")
         rd = _doc(ctx, r.document_id, deleted=None, write=False)
         return rd.space_id, rd.id
+    if cmd.name.startswith("deadline."):  # a found deadline: its document, readable now
+        from .deadlines import Deadline
+        found = ctx.session.get(Deadline, values.get("id") or "")
+        if found is None:
+            raise CommandError("Deadline not found.", 404, code="not_found")
+        dd = _doc(ctx, found.document_id, write=False)
+        return dd.space_id, dd.id
     if cmd.name == "space.letterhead_save":
         auth.require(ctx, values["id"], write=False)
         return values["id"], None

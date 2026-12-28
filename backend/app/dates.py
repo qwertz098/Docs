@@ -309,3 +309,129 @@ def occurs(text: str, value: str | date) -> bool:
         return False
     t = unicodedata.normalize("NFKC", (text or "")[:WINDOW])
     return any(v == f.value or v in f.alternatives for f in _scan(t, "DMY", False, date.today()))
+
+
+# --- deadlines beyond the due date (Paperless-AI comparison item 4, 2026-12-28) --------------------------------------
+# Words before a date (on its line, or a label on the line above) that make it a deadline of a kind. A payment due date
+# stays the document's due date (`due_date`); a letter's own date is none. "check" unless the words are clear and the
+# date's reading is sure.
+DEADLINE_KINDS = ("notice", "objection", "expiry", "appointment")
+_DL_WORDS: dict[str, re.Pattern] = {
+    "objection": re.compile(_W + r"(?:widerspruch\w*|einspruch\w*|rechtsbehelf\w*|beschwerdefrist|klagefrist|objection|appeal|"
+                                 r"opposition|contestation|recours|réclamation|reclamacion|reclamación|recurso|ricorso|opposizione|"
+                                 r"異議申立|不服申立|异议|复议)", re.I),
+    "notice": re.compile(_W + r"(?:kündig\w*|kuendig\w*|kündbar|kuendbar|kündigungs\w*|notice\s+(?:period|deadline|by)|"
+                              r"cancel(?:lation)?\s+(?:by|deadline|until)|terminat\w*\s+(?:by|until|date)|résili\w*|preaviso|"
+                              r"(?:fecha\s+de\s+)?baja\s+(?:hasta|antes)|disdett\w*|recesso|解約|解除|退订)", re.I),
+    "expiry": re.compile(_W + r"(?:gültig\s+bis|gueltig\s+bis|gültigkeit|ablauf\w*|läuft\s+(?:\w+\s+){0,3}ab|verfall\w*|verfällt|"
+                              r"garantie\w*|gewährleistung\w*|vertragsende|vertragsablauf|laufzeit\s+bis|endet\s+am|befristet\s+bis|"
+                              r"valid\s+(?:until|through|thru|till)|expir\w*|warranty|guarantee|valable\s+jusqu|"
+                              r"date\s+d['’]expiration|fin\s+de\s+(?:validité|contrat)|válid[oa]\s+hasta|caduc\w*|"
+                              r"fin\s+del\s+contrato|valid[oa]\s+fino|scadenza\s+(?:della\s+)?(?:garanzia|carta|documento|contratto)|"
+                              r"有効期限|有效期|到期日期|保証期間)", re.I),
+    "appointment": re.compile(_W + r"(?:termin(?!ation)\w*|appointment|meeting|besprechung|vorstellungsgespräch|untersuchung|"
+                                   r"sprechstunde|vorsprache|anhörung|verhandlung|hearing|rendez-vous|rdv|convocation|cita|"
+                                   r"appuntamento|visita|予約|预约|面谈)", re.I),
+}
+_DL_NOT = re.compile(_W + r"(?:zahlungstermin|zahl\w*|überweis\w*|fällig\w*|due|payment|paiement|pago|pagamento|"
+                          r"geboren|geb\.|birth|naissance|nacimiento|nascita|ausgestellt|issued|erstellt)", re.I)
+# A time right after the date ("um 10:30 Uhr", "at 2:15 pm", "à 14h30", "alle 9:00", "a las 10:00")
+_TIME = re.compile(r"^[\s,;-]{0,3}(?:(?:um|at|à|a\s+las|alle|ore|von|from|ab|de|dès|desde|dalle)\s*+)?"
+                   r"(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*(uhr|h\b|am\b|pm\b|a\.m\.|p\.m\.|時|点)?", re.I)
+_REL_UNITS = {"tag": "d", "tage": "d", "tagen": "d", "day": "d", "days": "d", "jour": "d", "jours": "d", "día": "d", "días": "d",
+              "dias": "d", "giorno": "d", "giorni": "d", "woche": "w", "wochen": "w", "week": "w", "weeks": "w", "semaine": "w",
+              "semaines": "w", "semana": "w", "semanas": "w", "settimana": "w", "settimane": "w", "monat": "m", "monats": "m",
+              "monaten": "m", "month": "m", "months": "m", "mois": "m", "mes": "m", "meses": "m", "mese": "m", "mesi": "m"}
+_REL_NUM = {"einem": 1, "eines": 1, "einer": 1, "ein": 1, "one": 1, "a": 1, "un": 1, "une": 1, "uno": 1, "una": 1, "zwei": 2, "two": 2,
+            "deux": 2, "dos": 2, "due": 2, "drei": 3, "three": 3, "trois": 3, "tres": 3, "tre": 3, "vier": 4, "four": 4, "vierzehn": 14,
+            "fourteen": 14, "sechs": 6, "six": 6}
+_REL = re.compile(r"(?:innerhalb|binnen|within|dans\s+(?:un\s+)?délai\s+de|dans\s+les|dentro\s+de|en\s+un\s+plazo\s+de|entro)\s+"
+                  r"(?:von\s+|de\s+|di\s+)?(\d{1,3}|" + "|".join(_REL_NUM) + r")\s+(" + "|".join(_REL_UNITS) + r")\b", re.I)
+# the look ahead for a blank line stays on the next line: over a run of blank lines it would read the rest each time
+_SENTENCE = re.compile(r"[^.!?\n]*(?:\n(?![^\S\n]*\n)[^.!?\n]*){0,3}[.!?]?")
+
+
+def _add_months(d: date, n: int) -> date:
+    y, mo = divmod(d.month - 1 + n, 12)
+    y += d.year
+    last = [31, 29 if y % 4 == 0 and (y % 100 != 0 or y % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo]
+    return date(y, mo + 1, min(d.day, last))
+
+
+def _snippet(t: str, start: int, end: int) -> str:
+    # at most this much around the date: a text can be one line with thousands of dates
+    a = max(t.rfind("\n", 0, start) + 1, start - 400)
+    b = t.find("\n", end, end + 400)
+    line = " ".join(t[a:b if b >= 0 else end + 400].split())
+    if not re.search(r"[^\W\d_]{3}", line) and a > 1:  # the date alone on its line: with its label above
+        up = max(t.rfind("\n", 0, a - 1) + 1, a - 401)
+        line = " ".join(t[up:a - 1].split()) + " " + line
+    return line[:240]
+
+
+def _time_after(t: str, end: int) -> str | None:
+    m = _TIME.match(t[end:end + 40])
+    if not m or (m.group(2) is None and not m.group(3)):
+        return None  # a bare number after a date is no time
+    h, mi = int(m.group(1)), int(m.group(2) or 0)
+    suffix = (m.group(3) or "").lower().replace(".", "")
+    if suffix in ("pm",) and h < 12:
+        h += 12
+    if suffix in ("am",) and h == 12:
+        h = 0
+    return f"{h:02d}:{mi:02d}" if 0 <= h <= 23 and 0 <= mi <= 59 else None
+
+
+def deadlines(text: str, order: str = "DMY", sure: bool = False, today: date | None = None,
+              letter: date | None = None) -> list[dict]:
+    """Deadlines and appointments a text names, by rules: {kind (notice | objection | expiry | appointment), day, time
+    ("HH:MM" or None), text (the line it stands on), check (found | check)}, at most one per kind, day and time, only from
+    `today` on. `letter`: the letter's date, for periods counted from it ("innerhalb eines Monats" → letter + 1 month,
+    always "check")."""
+    today = today or date.today()
+    t = unicodedata.normalize("NFKC", (text or "")[:WINDOW])
+    found = find(t, order, sure, today, limit=WINDOW)
+    out: dict[tuple, dict] = {}
+
+    def add(kind: str, day: date, time: str | None, snippet: str, ok: bool) -> None:
+        if day < today:
+            return
+        key = (kind, day, time)
+        if key not in out or (ok and out[key]["check"] == "check"):
+            out[key] = {"kind": kind, "day": day, "time": time, "text": snippet, "check": "found" if ok else "check"}
+
+    prev_end = 0
+    for f in found:
+        start_after, prev_end = prev_end, f.end
+        if f.kind in ("due", "letter"):
+            continue
+        a = t.rfind("\n", 0, f.start) + 1
+        before = t[max(a, start_after, f.start - 120):f.start]
+        if not re.search(r"[^\W\d_]{3}", before) and a > 1:  # a label on the line above ("Gültig bis\n31.12.2027")
+            up = t.rfind("\n", 0, a - 1) + 1
+            before = t[up:a - 1][-120:] + " "
+        if _DL_NOT.search(before[-60:]):
+            continue
+        kind = next((k for k in ("objection", "notice", "expiry", "appointment") if _DL_WORDS[k].search(before)), None)
+        if kind is None:
+            continue
+        time = _time_after(t, f.end)
+        add(kind, f.value, time, _snippet(t, f.start, f.end), not f.ambiguous)
+    # a period counted from the letter: "Gegen diesen Bescheid kann innerhalb eines Monats nach Bekanntgabe Einspruch …"
+    base = letter or (letter_date(t, order, sure, today) or (None,))[0]
+    if base is not None:
+        for sm in _SENTENCE.finditer(t[:WINDOW]):
+            sentence = sm.group(0)
+            if len(sentence) < 12 or not (rel := _REL.search(sentence)):
+                continue
+            kind = "objection" if _DL_WORDS["objection"].search(sentence) else "notice" if _DL_WORDS["notice"].search(sentence) else None
+            if kind is None:
+                continue
+            raw = rel.group(1).lower()
+            n = int(raw) if raw.isdigit() else _REL_NUM.get(raw, 0)
+            unit = _REL_UNITS[rel.group(2).lower()]
+            if not 0 < n <= 365:
+                continue
+            day = base + timedelta(days=n) if unit == "d" else base + timedelta(weeks=n) if unit == "w" else _add_months(base, n)
+            add(kind, day, None, " ".join(sentence.split())[:240], False)
+    return sorted(out.values(), key=lambda x: (x["day"], x["time"] or "", x["kind"]))

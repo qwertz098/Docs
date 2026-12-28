@@ -115,6 +115,20 @@ assert.deepEqual((await viewNamed(`My house ${run}`)).query, { tags: [house], ta
 await page.getByRole('button', { name: 'Change filters' }).click()
 await more.getByLabel('Date from').fill(`${year}-01-01`)
 await page.getByText(/^1 document$/).first().waitFor()
+// an answer that comes late never replaces the one of the filters chosen since (here: two results without the date)
+let late = 0
+const slow = async r => {
+  if (!new URL(r.request().url()).searchParams.has('date_from')) { await new Promise(x => setTimeout(x, 1000)); late++ }
+  await r.continue()
+}
+await page.route('**/api/v1/documents?*', slow)
+await more.getByLabel('Date from').fill('')
+await more.getByLabel('Date from').fill(`${year}-01-01`)
+await page.getByText(/^1 document$/).first().waitFor()
+await page.waitForTimeout(1500)
+assert.equal(late, 1, 'the slow answer came')
+assert.equal(await page.getByText(/^2 documents$/).count(), 0, 'the late answer took over the list')
+await page.unroute('**/api/v1/documents?*', slow)
 await banner.getByRole('button', { name: 'Save as new view' }).click()
 assert.equal(await page.locator('dialog[open] input').inputValue(), `My house ${run} (copy)`)
 await answer(page, `House this year ${run}`)

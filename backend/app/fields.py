@@ -52,6 +52,8 @@ class FieldDef(Base):
     currency: Mapped[str | None] = mapped_column(String(3))  # money: the currency of a value given as a plain number
     options: Mapped[list | None] = mapped_column(JSON)  # select: the choices, in their order
     position: Mapped[int] = mapped_column(Integer, default=0)
+    ai_suggest: Mapped[bool | None] = mapped_column(Boolean)  # the language model may propose values (aifields.py)
+    ai_hint: Mapped[str | None] = mapped_column(String(300))  # what the model should look for ("the meter number, 8 digits")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
@@ -81,6 +83,8 @@ class FieldDefIn(s.BaseModel):
     currency: str | None = s.Field(None, description="money: ISO 4217 code of values given as a plain number (required for money)")
     options: list[str] = s.Field([], max_length=MAX_OPTIONS, description="select: the choices (an option in use cannot be removed)")
     position: int | None = s.Field(None, description="Order on the document; empty: a new field comes last, a changed one stays")
+    ai_suggest: bool | None = s.Field(None, description="The AI may propose values (shown as suggestions, never written); empty: as it is")
+    ai_hint: str | None = s.Field(None, max_length=300, description="What the AI should look for in this field; empty: as it is, '' clears")
 
 
 class FieldDefOut(s.BaseModel):
@@ -92,6 +96,8 @@ class FieldDefOut(s.BaseModel):
     options: list[str] = []
     position: int = 0
     used: int = s.Field(0, description="Documents with a value")
+    ai_suggest: bool = s.Field(False, description="The AI may propose values")
+    ai_hint: str = ""
 
 
 class FieldDefList(s.BaseModel):
@@ -531,7 +537,7 @@ def sort_by(ctx: Context, q, key: str) -> tuple[Any, tuple]:
 def _out(session, f: FieldDef) -> FieldDefOut:
     used = session.scalar(select(func.count()).select_from(FieldValue).where(FieldValue.field_id == f.id)) or 0
     return FieldDefOut(id=f.id, space_id=f.space_id, name=f.name, type=f.type, currency=f.currency, options=list(f.options or []),
-                       position=f.position or 0, used=used)
+                       position=f.position or 0, used=used, ai_suggest=bool(f.ai_suggest), ai_hint=f.ai_hint or "")
 
 
 def _manage(ctx: Context, space_id: str) -> None:
@@ -607,6 +613,10 @@ def save_field(ctx: Context, p: FieldDefIn) -> FieldDefOut:
     f.name, f.type, f.currency, f.options = name, p.type, currency, options or None
     if p.position is not None:
         f.position = p.position
+    if p.ai_suggest is not None:
+        f.ai_suggest = bool(p.ai_suggest) and p.type != "document"  # a model knows no other documents
+    if p.ai_hint is not None:
+        f.ai_hint = " ".join(p.ai_hint.split())[:300] or None
     ctx.session.flush()
     audit(ctx.session, ctx.actor, "field_save", None, {"field": f.id, "space": space_id, "name": name, "type": p.type})
     return _out(ctx.session, f)
@@ -645,13 +655,17 @@ def set_fields(ctx: Context, p: SetFieldsIn) -> s.DocumentDetail:
     if not p.values:
         raise CommandError("Name at least one field.", 400, code="no_values")
     changes = {}
+    touched = []
     for key, value in p.values.items():
         f = field_of(ctx.session, d, key)
         if f is None:
             raise CommandError(f"The document's space has no field „{key}“.", 400, code="unknown_field", field=key)
         before, after = store(ctx, d, f, value)
+        touched.append(f.id)
         if before != after:
             changes[f.name] = [before, after]
+    from . import aifields
+    aifields.drop(d, touched)  # a field with a value of its own needs no proposal any more
     if changes:
         d.updated_at = datetime.now(timezone.utc)
         audit(ctx.session, ctx.actor, "fields", d.id, {"changes": {k: [str(a), str(b)] for k, (a, b) in changes.items()}})

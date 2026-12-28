@@ -32,3 +32,11 @@ Le champ **À** existe pour les rappels sur un document et pour l'étape « Rapp
 - Vide : la personne qui l'a créé. Les automatisations fournies avec Docs vont, comme avant, à tous ceux qui peuvent écrire dans l'espace.
 
 Docs détermine les destinataires au moment de l'envoi : qui a quitté un groupe ou un espace entre-temps ne reçoit rien, qui l'a rejoint le reçoit. Une personne nommée deux fois (directement et par un groupe) le reçoit une seule fois. Seules les personnes qui peuvent lire le document en sont informées ; une personne sans droit de lecture est refusée dès l'enregistrement. Pour rappeler d'autres personnes, il faut le droit d'écriture dans l'espace du document ; pour se rappeler soi-même, le droit de lecture suffit. Les agents ne font que proposer des rappels.
+
+## Délais et rendez-vous tirés du texte
+
+En plus de l’échéance, Docs lit dans le texte d’un document les **délais de résiliation**, les **délais de recours**, les **dates d’expiration** (pièce d’identité, garantie, fin de contrat) et les **rendez-vous** avec leur heure, par des règles (« valable jusqu’au », « délai de résiliation : avant le », « rendez-vous le … à 10h30 », « dans un délai d’un mois » compté depuis la date du courrier). Ils apparaissent sur la page du document et dans les détails de la pile avec ✓ trouvé ou ? à vérifier.
+
+- **Créer un rappel** crée un rappel quelques jours avant (deux semaines avant un délai de résiliation, un mois avant une expiration, une semaine avant un délai de recours, un jour avant un rendez-vous) pour les personnes de **À** ; il figure alors aussi dans l’abonnement au calendrier. × écarte une entrée ; elle ne revient pas à la relecture du document.
+- **Rechercher à nouveau** relit le texte ; **avec l’IA** interroge aussi le modèle de langage (ses trouvailles sont marquées ✦ et le plus souvent à vérifier).
+- Documents existants : **Rechercher maintenant** dans [Paramètres › Rappels](/settings/reminders) les parcourt tous en arrière-plan, par règles, et sur demande aussi avec l’IA (une requête par document).

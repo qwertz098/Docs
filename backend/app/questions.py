@@ -34,9 +34,15 @@ def ask_ready(ctx: Context) -> bool:
     return ai.ready("ask", ctx.session)
 
 
-@command("ask", "Ask a question about the documents: search, then answer with references (language model, local by default)",
+@command("ask", "Ask a question about the documents: search, then answer with references (language model, local by default); "
+         "„how many …?“ is counted by the database",
          input=s.AskIn, output=s.AskOut, method="POST", path="/ask")
 def ask(ctx: Context, p: s.AskIn) -> s.AskOut:
+    from . import searchterms
+    counted = searchterms.count_question(ctx, p.question)
+    if counted is not None:  # „how many …?": the database counts, exactly; no language model
+        audit(ctx.session, ctx.actor, "ask", None, {"question": p.question[:300], "count": counted.n, "via": ctx.via})
+        return s.AskOut(answer=searchterms.count_text(counted, ctx.lang), sources=[], model=False, count=counted)
     words = [w for w in re.findall(r"[\wäöüß-]{3,}", p.question.lower()) if w not in _STOP]
     from . import semantic
     within = select(m.Document).where(m.Document.deleted_at.is_(None))

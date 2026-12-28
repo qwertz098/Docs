@@ -17,6 +17,15 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Bringing documents in
 
+- **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,
+  Windows' *Map network drive*, macOS Finder and Linux file managers, at `/dav/` on Docs and on the intake port. HTTP
+  Basic with a personal app password (Settings › Sources: make, show, renew, switch off; never readable by an agent);
+  every file goes through the normal intake into the personal space, folders become tags or what the person's folder
+  levels say (as the folder script). The listing shows only the person's own uploads of the last 10 minutes still on
+  the stack; deleting one there moves it to the trash. Windows' and Finder's habits work (empty PUT first, PROPPATCH,
+  LOCK, `._` files, *New folder* renamed, temporary names renamed when complete); size limit as every upload, requests
+  and wrong passwords limited per address (`DOCS_DAV_PER_MINUTE`, `DOCS_DAV_SHOW_MINUTES`); Authelia's bypass rule for
+  `/dav`. A minimal subset of RFC 4918 in FastAPI, no new dependency.
 - **Tags per mailbox, condition "mailbox"** (owner, 2026-12-16: „z.b. gesendet vs. posteingang“): every IMAP and
   Outlook mailbox can give its documents fixed tags (Sent → outgoing); workflows can ask "mailbox is …". Workflows on
   "document comes in" run for mail once mailbox, tags and route are set.
@@ -103,6 +112,26 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Filing and finding
 
+- **Phone:** the icon in the round scan button is readable in every colour scheme, icon style and with *Colourful* (it was
+  blue on blue).
+- **Document list:** with two filters set in a row a late first answer could replace the second one, so the list showed
+  documents that did not match the filters chosen; only the newest request counts now.
+- **Stack on a phone:** a very long tag no longer hides all the others behind "+N" (it is cut with an ellipsis), and a
+  document's tags always come in the same order (by name).
+- **Search: similar words, count questions, prefixes** (owner, 2026-12-28: „Suche: Begriffe erweitern, Zählfragen,
+  Präfixe“): without AI a word also finds its umlaut spellings, plural and inflected forms, synonyms (built-in list and
+  the types' names in seven languages) and the parts of compounds, both ways (*Stromrechnung* ↔ *Rechnung*); a word in
+  quotes only as written, *Similar words* can be unticked; with AI on, *AI terms* lets the model add a few words.
+  „Wie viele Rechnungen von X 2025?“ is counted by the database with the list's filters and links that list.
+  `tag:`, `korrespondent:`, `art:`, `jahr:`, `bereich:`, `feld:Name=Wert`, `asn:` (and English names) become filters,
+  `-tag:` excludes; the search field lists them when empty and completes their values. Snippets of such searches are
+  cut by Docs itself (FTS5 re-read every prefix term per row: 0.5 s for a page); the full text of older documents gets
+  the compound parts in the background.
+- **Links by cited reference numbers** (owner, 2026-12-28: „Verknüpfen über zitierte Bezugsnummern“): a document that
+  names the invoice number, a custom text field value or the ASN of another document of its space (after a label such
+  as „Rechnungsnummer“, „Ihr Zeichen“, „Aktenzeichen“, „Bestellnummer“, or as a token of letters and digits) gets the
+  suggestion „Refers to“; *Accept* makes it a document link on both, *Not related* and removing it stop it for good.
+  Rules only, both orders of arrival, a background job for new, changed and all older documents.
 - **Documents of several pages** (owner, 2026-12-17: „Seitenzahl + Blättern“; on the phone left/right stays for the
   results, up/down for the pages): the stack shows "2 / 3" with ‹ › under the page picture, Page Up / Page Down flip,
   the next pages are fetched ahead; the document page shows the page in sight over the pages while they scroll.
@@ -420,6 +449,15 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   merging moves them to the tag that stays, also when that one was below. `docs.json` carries `parent_id`; restoring a
   set without `data/` and importing Paperless-ngx (2.19 and later) nested tags put the tags back under their parents.
   The demo has a small tag tree.
+- **Statistics** (owner, 2026-12-28: „Mir gefällt auch das Statistik-Dashboard.“): a page *Statistics* in the side
+  bar (phone: *More*) with tiles and hand-made charts of the documents the person may read – per month or year (added
+  and by document date), types, correspondents, tags (parent tags count the tags below), amounts per currency (credit
+  notes negative, reminders left out, currencies never mixed), due dates, stack, storage, recognition and how the text
+  was read; for one space or all and a range of years; every number opens the filtered list, every chart has a table.
+  Command `stats.overview` (REST and MCP); new list filters `due_from` / `due_to`; a chip for a currency filter alone.
+- **More colour** (owner, 2026-12-28: „Und ein bisschen mehr Farbe in der Oberfläche. Optional zumindest.“): Settings ›
+  General › *Colour* *Subtle* (default) or *Colourful*, per browser: type accents, tinted tag chips, coloured menu
+  icons, tinted tiles, heading bars and stack facts, from the current scheme's colours; text contrast unchanged.
 
 ### Objects, paying and bank files
 
@@ -597,6 +635,18 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Desktop app
 
+- **Archive as a drive** (owner, 2026-12-28: „das Laufwerk wäre mir lieber, aber dann dort diese virtuellen Ordner mit
+  Schlagworten … sodass ich mich nach und nach zu dem einzelnen Dokument durchklicken kann“): per profile the app shows
+  what the person may read as virtual folders – Tags (drill-down: in A the tags below A and the tags A's documents also
+  carry, A › B › document), Correspondents, Types, Years (with tag sub-folders). Windows: a Cloud Files sync root
+  ("Docs (profile)" in Explorer's navigation pane, placeholders loaded on open, online only by default, free up space;
+  crate `cloud-filter`, MIT); Linux: FUSE (crate `fuser`, MIT, no libfuse); macOS not yet. Read only: delete, rename
+  and move are refused with a note; files dropped into "Eingang" go to the upload queue; originals are never written.
+  Reading needs a new **read scope** on the device token that the person grants per device under Settings › Desktop
+  app (off by default, revocable on its own, logged; the app asks with `/settings#device_read=<id>`). Commands
+  `drive.list` and `drive.change` (REST `/api/v1/device/drive`, MCP), the file route `/api/v1/device/drive/files/{id}`
+  (one byte range), `device.allow_read`; names safe for Windows and unique per folder; a cheap change token the app
+  polls (every 30 s by default and on window focus).
 - Windows, Linux, macOS (Tauri 2): Docs in its own window with profiles per person, a watched folder per profile
   (sub-folders become tags, offline queue), Send to › Docs, scanner (WIA; `scanimage` on Linux/macOS), tray and
   autostart. Two modes: client of a Docs server (revocable device token, only uploads into the own space, confirmed
@@ -638,6 +688,15 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   Content-Security-Policy, no navigation; on Windows every other request answered 403), A4 by default, 20 MB, 30
   seconds, one page at a time. The LibreOffice route answers 404, so Office files keep their text. *This computer*
   shows *HTML view: on*.
+- Owner, 2026-12-28 (from the comparison with Paperless AI Desktop, item 1): **several watched folders per profile**,
+  each with its own tags, correspondent, document type, custom fields and sub-folder levels (as the folder script),
+  exclude patterns (defaults `*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.bak`, `*.lnk`), an on/off
+  switch and a choice for sent files: *leave them* (default for a new folder), *move to a sub-folder* (the folder of
+  older settings keeps this) or *delete*. The app remembers each file's SHA-256 per profile and asks Docs once per
+  round which new files it holds already (`device.has_files`, only among the documents the person can see): renamed
+  and copied files are not sent again, a file changed in place becomes a new version of its document (`version_of`
+  on the device upload; only the person's own documents, else a new document). Each folder shows its last look, last
+  file and errors; *Check now*.
 
 ### AI
 
@@ -658,6 +717,22 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   `ask` (job set up, confirmed when outside the own network, the agent included; the person's rights and the forced
   password change), read from the settings without a network call. Hover or focus explains it; a click asks the text
   as a question (`/documents?q=…&ask=1`), also when it does not sound like one. Hidden otherwise; in the demo shown.
+
+- **AI at the document** (owner, 2026-12-28, from the Paperless-AI comparison: „Der Rest finde ich praktisch“; „Dass
+  wir Fristen finden, extrahieren, zugänglich machen, habe ich gedacht, ist schon“):
+  - *Ask* on a document and *Ask about these documents* for up to 20 ticked ones: a conversation with follow-up
+    questions (kept in the browser tab only), answers citing passages and pages as [1], [2]; only documents the person
+    may read; long texts cut to the passages that fit the question. Command `document.ask` (REST and MCP).
+  - *AI may suggest* per custom field (with a hint): the model proposes values for empty fields when a text is read,
+    with *Suggest fields* and as a batch action; checked by the field's type, shown as ✦ suggestions, taken with one
+    click, never over a value that is set (person, workflow, folder name, mail marker); values people set in the space
+    are the examples.
+  - *Deadlines and appointments* beyond the due date: notice, objection and expiry deadlines and appointments with
+    time, found by rules when a text is read (the model on request), on the document page and in the stack's details;
+    *Create reminder* (with "To") puts them into reminders and the calendar feed; dismissed ones stay dismissed; a
+    search in existing documents runs in the background (Settings › Reminders). Schema step 8.
+  - *AI hints* per space or document type (Settings › Filing): used in the prompts of suggestions, fields, deadlines
+    and questions; administrators or the sole user edit them, agents propose; in the backup.
 
 ### Sign-in
 

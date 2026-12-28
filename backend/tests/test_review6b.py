@@ -46,10 +46,23 @@ def _all_rules(text: str) -> None:
     suggest.rules(text)
 
 
+def _deadline_rules(text: str) -> None:
+    from datetime import date
+
+    from app import dates
+    dates.deadlines(text)
+    dates.deadlines(text, letter=date(2026, 12, 1))  # with the letter's date also the periods counted from it
+
+
 def test_1_the_rules_read_100_kb_of_adversarial_text_in_well_under_a_second():
     for name, text in ADVERSARIAL.items():
         took = _within(5, _all_rules, text)
         assert took < 1.0, f"{name}: {took:.2f} s"
+    one_line = {f"one line: {w}": (w + " ") * (100_000 // len(w)) for w in (
+        "Ablauf 12.03.2099", "Termin am 12.03.2099 um 14:30 Uhr", "Widerspruch innerhalb eines Monats nach Bekanntgabe")}
+    for name, text in {**ADVERSARIAL, **one_line}.items():  # 14 s for blank lines after a digit before 2026-12-28
+        took = _within(5, _deadline_rules, text)
+        assert took < 1.5, f"deadlines, {name}: {took:.2f} s"
 
 
 def test_1_many_dates_are_not_compared_with_each_other():

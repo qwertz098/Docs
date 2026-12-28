@@ -84,3 +84,13 @@ Avec **Dossiers de dépôt personnels** activé (administrateurs, [Paramètres �
 - Tout ce qui a été appris figure sous [Paramètres › Appris](/settings/learned) et peut y être supprimé.
 - Si **tous les membres** voient la boîte commune, chacun peut y attribuer chaque document à n'importe qui, y compris à soi-même – ne choisissez cela que là où c'est acceptable.
 - `DOCS_CONSUME_DISPLAY` (par exemple `\\nas\scan`) affiche les dossiers de dépôt personnels tels qu'on les connaît sur le réseau.
+
+## Dépôt WebDAV
+
+Un dossier pour les scanners qui ne connaissent que WebDAV, les applications de téléphone et les gestionnaires de fichiers : activez-le sous [Paramètres › Sources](/settings/sources) (*Créer un mot de passe d'application*) ; vous y trouvez l'adresse, votre nom d'utilisateur et le mot de passe d'application.
+
+- **Windows :** Explorateur › Ce PC › *Connecter un lecteur réseau* › l'adresse (`https://…/dav/`, https uniquement). Windows copie des fichiers jusqu'à 50 Mo sauf si la limite de son service WebClient est relevée ; Microsoft ne développe plus ce client.
+- **macOS :** Finder › Aller › *Se connecter au serveur* (⌘K) › l'adresse. **Linux :** Fichiers › *Autres emplacements* › `davs://…/dav/`. **Scanners et applications :** WebDAV avec l'adresse, le nom d'utilisateur et le mot de passe d'application.
+- Chaque fichier copié passe par le dépôt normal vers votre espace personnel : vérifié, la quarantaine pour les fichiers suspects, lu ; les sous-dossiers deviennent des étiquettes, ou ce que disent les *Niveaux de dossier* (comme le script de dossier : `korrespondent,feld:Jahr`).
+- Le dossier ne montre jamais votre archive : seulement les dossiers que vous avez créés et ce que vous avez copié dans les 10 dernières minutes et qui est encore sur la pile. Supprimer un tel fichier envoie le document à la corbeille ; rien ne peut être ouvert ni copié vers l'extérieur.
+- **Nouveau mot de passe** met fin à l'ancien aussitôt ; *Désactiver* met fin au dossier. Après 10 mots de passe erronés, une adresse attend 10 minutes.

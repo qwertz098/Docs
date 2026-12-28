@@ -397,3 +397,41 @@ def test_only_administrators_and_no_agents(client):
     c = commands.REGISTRY["file_encryption.save"]
     assert c.admin and c.people_only and commands.REGISTRY["file_encryption.get"].admin
     assert json.loads(client.get("/openapi.json").text)["paths"][f"{API}/file-encryption"]
+
+
+@pytest.mark.parametrize("encrypted", [True, False])
+def test_the_archive_drive_hands_out_the_plain_file_in_every_range(client, encrypted):
+    """The desktop app's drive reads ranges (api_devices.drive_file); over a megabyte, so several pieces."""
+    _switch(client, encrypted)
+    pdf = pdf_with_text("Mietvertrag Wohnung")
+    pdf += b"\n% " + bytes(65 + i % 26 for i in range(2_500_000)) + b"\n%%EOF\n"
+    d = upload(client, "gross.pdf", pdf)
+    big = [x for x in _disk().values() if len(x) > 2_000_000]  # the original as it lies on the disk
+    assert big and all(_sealed(x) is encrypted for x in big)
+    url = f"{API}/device/drive/files/{d['id']}"
+    r = client.get(url)
+    assert r.content == pdf and r.headers["content-length"] == str(len(pdf))
+    for a, b in ((0, 9), (1_048_570, 1_048_585), (1_048_576, 2_300_000), (len(pdf) - 5, len(pdf) - 1)):
+        r = client.get(url, headers={"Range": f"bytes={a}-{b}"})
+        assert r.status_code == 206 and r.content == pdf[a:b + 1] and r.headers["content-range"] == f"bytes {a}-{b}/{len(pdf)}"
+
+
+def test_a_drive_file_without_its_key_is_an_error_and_not_a_cut_off_file(client):
+    from app import filecrypt
+    d = upload(client, "a.pdf", pdf_with_text("Strom"))
+    filecrypt.key_file().write_text(_new_key() + "\n")
+    assert client.get(f"{API}/device/drive/files/{d['id']}").status_code == 503
+
+
+@pytest.mark.parametrize("encrypted", [True, False])
+def test_a_webdav_upload_under_a_temporary_name_waits_encrypted(client, encrypted):
+    from app import dav as webdav
+    from test_dav import dav, enable, stack
+    _switch(client, encrypted)
+    h, pdf = enable(client), pdf_with_text("Mietvertrag Wohnung")
+    assert dav(client, "PUT", "vertrag.pdf.part", h, pdf).status_code == 201
+    (waiting,) = [p.read_bytes() for p in webdav.staging_dir().iterdir()]
+    assert _sealed(waiting) is encrypted and (waiting == pdf) is not encrypted
+    assert dav(client, "MOVE", "vertrag.pdf.part", h, Destination="/dav/vertrag.pdf").status_code == 201
+    (d,) = stack(client)
+    _same(client, client.get(f"{API}/documents/{d['id']}").json(), pdf)
