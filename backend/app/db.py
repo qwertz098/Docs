@@ -69,7 +69,7 @@ def init(url: str | None = None) -> None:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = make_engine(url)
     SessionLocal.configure(bind=engine)
-    from . import apps, auth, batch, devices, duplicates, fields, incomplete, models, objects, reminders, reply, routing, sources, todos  # noqa: F401
+    from . import ai_hints, apps, auth, batch, deadlines, devices, duplicates, fields, incomplete, models, objects, reminders, reply, routing, sources, todos  # noqa: F401
     migrate(engine)
     from . import updates
     with SessionLocal() as session:
@@ -323,6 +323,13 @@ def _todo_links(conn) -> None:
     todos.migrate_step(conn)
 
 
+def _deadline_keys(conn) -> None:
+    """Version 8: the deadlines found in documents (deadlines.py; the table itself is additive) are one entry per
+    document, kind, day and time, so reading a text again updates them instead of doubling them."""
+    from . import deadlines
+    deadlines.migrate_step(conn)
+
+
 MIGRATIONS: list[tuple[int, str, object]] = [
     (1, "baseline: schema of 0.1.0 (create_all; prototype databases get their missing nullable columns)", _baseline),
     (2, "contracts and accounts removed: rows to removed-contracts-accounts-<date>.json, tables dropped", _remove_contracts_accounts),
@@ -331,6 +338,7 @@ MIGRATIONS: list[tuple[int, str, object]] = [
     (5, "full text: PostgreSQL tsvector column with GIN index and unaccent, SQLite FTS key table", _fulltext),
     (6, "load test: indexes for lists, trash, stack, dates, tags, correspondents, types, files, history", _load_indexes),
     (7, "OpenTodo: one link per person, document and item; links found by the item's id", _todo_links),
+    (8, "deadlines: one entry per document, kind, day and time", _deadline_keys),
 ]
 
 

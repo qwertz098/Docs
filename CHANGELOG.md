@@ -658,6 +658,22 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   password change), read from the settings without a network call. Hover or focus explains it; a click asks the text
   as a question (`/documents?q=…&ask=1`), also when it does not sound like one. Hidden otherwise; in the demo shown.
 
+- **AI at the document** (owner, 2026-12-28, from the Paperless-AI comparison: „Der Rest finde ich praktisch“; „Dass
+  wir Fristen finden, extrahieren, zugänglich machen, habe ich gedacht, ist schon“):
+  - *Ask* on a document and *Ask about these documents* for up to 20 ticked ones: a conversation with follow-up
+    questions (kept in the browser tab only), answers citing passages and pages as [1], [2]; only documents the person
+    may read; long texts cut to the passages that fit the question. Command `document.ask` (REST and MCP).
+  - *AI may suggest* per custom field (with a hint): the model proposes values for empty fields when a text is read,
+    with *Suggest fields* and as a batch action; checked by the field's type, shown as ✦ suggestions, taken with one
+    click, never over a value that is set (person, workflow, folder name, mail marker); values people set in the space
+    are the examples.
+  - *Deadlines and appointments* beyond the due date: notice, objection and expiry deadlines and appointments with
+    time, found by rules when a text is read (the model on request), on the document page and in the stack's details;
+    *Create reminder* (with "To") puts them into reminders and the calendar feed; dismissed ones stay dismissed; a
+    search in existing documents runs in the background (Settings › Reminders). Schema step 8.
+  - *AI hints* per space or document type (Settings › Filing): used in the prompts of suggestions, fields, deadlines
+    and questions; administrators or the sole user edit them, agents propose; in the backup.
+
 ### Sign-in
 
 - `DOCS_AUTH=none`: one person, no password, this machine only.

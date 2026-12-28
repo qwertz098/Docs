@@ -32,3 +32,11 @@ Il campo **A** esiste per i promemoria su un documento e per il passo «Ricorda�
 - Vuoto: chi l'ha creato. I flussi forniti con Docs vanno, come prima, a tutti quelli che possono scrivere nello spazio.
 
 Docs stabilisce i destinatari al momento dell'invio: chi nel frattempo ha lasciato un gruppo o uno spazio non riceve nulla, chi si è aggiunto lo riceve. Chi è indicato due volte (direttamente e tramite un gruppo) lo riceve una volta sola. Del documento vengono informate solo le persone che possono leggerlo; una persona senza diritto di lettura viene rifiutata già al salvataggio. Per ricordare ad altri serve il diritto di scrittura nello spazio del documento; per sé stessi basta quello di lettura. Gli agenti propongono soltanto i promemoria.
+
+## Scadenze e appuntamenti dal testo
+
+Oltre alla scadenza di pagamento, Docs legge dal testo di un documento i **termini di disdetta**, i **termini di ricorso**, le **date di scadenza** (documento d’identità, garanzia, fine contratto) e gli **appuntamenti** con l’ora, secondo regole («valido fino al», «termine di disdetta: entro il», «appuntamento il … alle 10:30», «entro un mese» contato dalla data della lettera). Compaiono sulla pagina del documento e nei dettagli della pila con ✓ trovato o ? da verificare.
+
+- **Crea promemoria** crea un promemoria alcuni giorni prima (due settimane prima di un termine di disdetta, un mese prima di una scadenza, una settimana prima di un termine di ricorso, un giorno prima di un appuntamento) per le persone in **A**; poi compare anche nell’abbonamento al calendario. × scarta una voce; non torna quando il documento viene riletto.
+- **Cerca di nuovo** rilegge il testo; **con IA** interroga anche il modello linguistico (ciò che trova è segnato con ✦ e di solito va verificato).
+- Documenti esistenti: **Cerca ora** in [Impostazioni › Promemoria](/settings/reminders) li esamina tutti in background, secondo regole, e se vuoi anche con IA (una richiesta per documento).

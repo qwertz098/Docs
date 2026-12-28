@@ -36,6 +36,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_mail` | read | – | A mail kept as a document (.eml or Outlook .msg) as a readable view: From, To, Cc, Date, Subject, the body as plain text and the attachments' names |
 | `document_links` | read | – | Documents linked to this one: the letter a reply answers and its replies; the source of split or merged pages and the documents made from them |
 | `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default) |
+| `document_ask` | read | – | Ask about one document or a selection (`ids`, at most 20, each readable), with follow-ups: send the conversation so far in `history` (`[{role: user or assistant, text}]`, kept by you, Docs stores none); the answer cites passages as [1], [2], `sources` name document and `page`, `cut: true` when only the passages that fit the question were shown |
 | `task_list` | read | – | My tasks: documents with the status tag 'todo', due first |
 | `stats_overview` | read | – | Statistics of the documents I may read, for one `space_id` or all and a range of years of the document date (`year_from`, `year_to`): documents per month or year (added and by document date), types, top correspondents, top tags (a parent tag counts the documents of the tags below it, each once), amounts per currency (never added across currencies; credit notes negative, payment reminders left out), due in 30/90 days and overdue unpaid, stack size and age, storage, how often learned suggestions were taken, how the text was read. Each number matches a `document_list` filter (`doc_types`, `correspondents`, `tags`, `date_from`/`date_to`, `added_from`/`added_to`, `due_from`/`due_to`, `currency`) |
 | `view_list` | read | – | Saved views (own ones and those that come with Docs) with counts; `query` holds the filters |
@@ -117,6 +118,17 @@ undo, one proposal for an agent's batch that deletes or moves, and it teaches Do
 | `document_batch_list` | read | – | My recent batches, newest first |
 | `document_batch_undo` | write | – | Undo a batch on every document not changed since (`dry_run` first); undoing a move or a destroy date is a proposal for agents |
 
+## Hints to the AI
+
+Free texts per space and/or document type that Docs adds to every prompt about such a document (suggestions, custom
+fields, deadlines, questions). Suggest one when a person keeps correcting the same thing; they decide.
+
+| Tool | Kind | Limits | What |
+|---|---|---|---|
+| `ai_hint_list` | read | – | The hints that hold for the spaces I may read (`space_id`, `doc_type`, `text`) |
+| `ai_hint_save` | propose | shared | Add or change a hint (`text`, optional `space_id`, `doc_type`) |
+| `ai_hint_delete` | propose | shared | Remove a hint |
+
 ## Master data (tags, correspondents, document types)
 
 | Tool | Kind | Limits | What |
@@ -148,6 +160,9 @@ empty); lists show only the set ones.
 | `field_list` | read | – | Custom fields of the spaces I may read (or of one `space_id`), with how many documents have a value |
 | `field_save` | propose | shared | Define a field for a space or change one: `name`, `type`, `currency` (money), `options` (select), `position`; for agents a proposal |
 | `field_delete` | propose | shared | Delete a field with all its values |
+| `document_suggest_fields` | write | – | Ask the AI now for the empty fields with `ai_suggest` (409 `no_ai_fields`, `ai_off`); the values become suggestions in `suggestions._custom` (`{field id: {value, name, type, source: "llm", check}}`), taken one by one with `document_apply_suggestions` and the key `cf:<field id>` – never over a value that is set. Also the batch action `suggest_fields` |
+
+`field_save` also takes `ai_suggest` (the AI may propose values of this field) and `ai_hint` (what to look for).
 
 Types and values (`document_set_fields`, batch `field_value`, workflow `custom.<name>`):
 
@@ -186,6 +201,12 @@ to the fields of the same name and type there.
 | `reminder_list` | read | – | Reminders on documents I may read (one document, or all; optionally only open ones) |
 | `reminder_save` | propose | – | Set or change a reminder on a document, with whom to remind |
 | `reminder_delete` | propose | – | Remove a reminder |
+| `deadline_list` | read | – | Deadlines and appointments found in documents (`kind`: notice, objection, expiry, appointment, other; `day`, `time`, the words in `text`, `check`, `source` rules or llm, `status` open, accepted or dismissed, `remind_on`); also in `document_get` as `deadlines` |
+| `deadline_scan` | write | – | Look for them in a document again (rules; `use_ai` also the language model, 409 `ai_off` without one) |
+| `deadline_accept` | propose | – | Make a reminder of one (some days before: `remind_on`, or `day`; `to` as in `reminder_save`); accepted ones are in the calendar feed |
+| `deadline_dismiss` | write | – | Dismiss one; it is not proposed again. An accepted one: 403 `deadline_accepted` for agents (remove its reminder with `reminder_delete`) |
+| `deadline_backfill` | write | shared | Look for deadlines in the existing documents (rules; `use_ai` one model request per document); 409 `job_running` |
+| `deadline_backfill_status` | read | – | Progress of that search (`status`, `done` of `total`, `found`) |
 | `reply_prepare` | read | – | Read a letter for a reply: sender, references, request, deadline, language and the questions to ask |
 | `reply_draft` | read | – | Write the draft of a reply in the letter's language (own address, date, subject with references, body, closing) |
 | `reply_render` | read | – | The reply as PDF (base64; Latin script, Chinese and Japanese with the Noto font) and as text for a mail, without fili… |

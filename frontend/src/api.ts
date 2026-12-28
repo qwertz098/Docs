@@ -72,6 +72,8 @@ export type DocDetail = DocSummary & {
   pdf_password?: { id: string; scope: 'document' | 'space'; label: string } | null
   /** The working version (document.working): the PDF to view, download and send; the original stays as it is. */
   working?: Working | null
+  /** Deadlines and appointments found in the text (open: a proposal; accepted: a reminder was made). */
+  deadlines?: Deadline[]
 }
 export type Working = {
   /** ready: stored · original: the original is it · pending: being made in the background · none: no pages */
@@ -94,11 +96,26 @@ export type PdfPassword = { id: string; scope: 'document' | 'space'; label: stri
   created_at: string; created_by: string; last_used_at?: string | null; opened_count: number; usable: boolean
   /** A known password of the space: stored locked documents it opened when remembered, and whether it is still at it. */
   stored_opened?: number; stored_pending?: boolean }
+/** A deadline found in a document (deadlines.py): notice, objection, expiry, appointment or other. */
+export type Deadline = { id: string; document_id: string; document_title: string; kind: 'notice' | 'objection' | 'expiry' | 'appointment' | 'other'
+  day: string; time?: string | null; text?: string | null; check: 'found' | 'check'; source: 'rules' | 'llm'; status: 'open' | 'accepted' | 'dismissed'
+  reminder_id?: string | null; remind_on: string }
+/** The AI's proposal for a custom field (suggestions._custom, aifields.py). */
+export type FieldProposal = { value: unknown; name: string; type: FieldType; source: string; check: 'found' | 'check' }
+/** One turn of a conversation about documents (document.ask; kept in the browser tab, not on the server). */
+export type AskTurn = { role: 'user' | 'assistant'; text: string }
+export type DocAskSource = { n: number; id: string; title: string; page?: number | null; snippet: string }
+export type DocAskOut = { answer?: string | null; sources: DocAskSource[]; model: boolean; model_name: string; cut: boolean }
+/** A hint to the AI for a space and/or document type (ai_hints.py). */
+export type AiHint = { id: string; space_id?: string | null; space_name?: string | null; doc_type?: string | null; doc_type_name?: string | null; text: string; updated_by?: string | null; updated_at?: string | null }
+export type DeadlineJob = { status: 'idle' | 'running' | 'done' | 'failed'; total: number; done: number; found: number; use_ai: boolean; errors: number; started_at?: string | null; finished_at?: string | null }
 export type UnlockOpts = { remember?: boolean; remember_for?: 'document' | 'space'; label?: string }
 export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into'
 /** Typed custom fields per space (Settings › Filing › Fields). */
 export type FieldType = 'text' | 'number' | 'money' | 'date' | 'boolean' | 'select' | 'url' | 'document'
-export type FieldDef = { id: string; space_id: string; name: string; type: FieldType; currency?: string | null; options: string[]; position: number; used: number }
+export type FieldDef = { id: string; space_id: string; name: string; type: FieldType; currency?: string | null; options: string[]; position: number; used: number
+  /** The AI may propose values (as suggestions), with an optional hint what to look for. */
+  ai_suggest?: boolean; ai_hint?: string }
 export type Money = { amount: number; currency: string }
 export type CustomValue = { field_id: string; name: string; type: FieldType; value: string | number | boolean | Money | null; link_title?: string | null }
 /** A condition on a custom field in document.list (field_filters). */
@@ -311,6 +328,18 @@ export const api = {
   tasks: () => http.get<{ total: number; items: DocSummary[] }>('/tasks'),
   proposals: () => http.get<{ items: Proposal[] }>('/proposals'),
   decide: (id: string, accept: boolean, input?: Record<string, unknown>) => http.post<Proposal>(`/proposals/${id}/decide`, { id, accept, ...(input ? { input } : {}) }),
+  /** Questions about one document or a selection, with the conversation so far. */
+  askDocs: (ids: string[], question: string, history: AskTurn[]) => http.post<DocAskOut>('/documents/ask', { ids, question, history }),
+  suggestFields: (id: string) => http.post<DocDetail>(`/documents/${id}/suggest-fields`),
+  deadlines: (q: { document_id?: string; status?: string } = {}) => http.get<{ items: Deadline[] }>('/deadlines', q),
+  scanDeadlines: (id: string, use_ai = false) => http.post<{ items: Deadline[] }>(`/documents/${id}/deadlines/scan`, { id, use_ai }),
+  acceptDeadline: (id: string, b: { to?: Target[]; day?: string; hour?: number; message?: string } = {}) => http.post<Deadline>(`/deadlines/${id}/accept`, { id, ...b }),
+  dismissDeadline: (id: string) => http.post(`/deadlines/${id}/dismiss`),
+  deadlineBackfill: (use_ai: boolean) => http.post<DeadlineJob>('/deadlines/backfill', { use_ai }),
+  deadlineBackfillStatus: () => http.get<DeadlineJob>('/deadlines/backfill'),
+  aiHints: () => http.get<{ items: AiHint[] }>('/ai/hints'),
+  saveAiHint: (b: { id?: string; space_id?: string | null; doc_type?: string | null; text: string }) => http.post<AiHint>('/ai/hints', b),
+  deleteAiHint: (id: string) => http.del(`/ai/hints/${id}`),
   ask: (question: string) => http.post<{ answer?: string | null; model: boolean; sources: { n: number; id: string; title: string; snippet?: string | null }[] }>('/ask', { question }),
   audit: (document_id: string) => http.get<{ items: { id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]; chain_ok: boolean }>('/audit', { document_id }),
   /** Many documents at once: `dry_run` previews, `preview_id` runs exactly that preview. */

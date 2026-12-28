@@ -3,13 +3,24 @@
 // checks each against its type (a money value names its currency, a choice one of its options).
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type CustomValue, type DocDetail, type Money } from '../api'
-import { editAmount, parseAmount } from '../lib/format'
+import { api, type CustomValue, type DocDetail, type FieldProposal, type Money } from '../api'
+import { fmtDate } from '../lib/docs'
+import { editAmount, fmtAmount, parseAmount } from '../lib/format'
 import { useBusy } from '../lib/hooks'
+import { useMe } from '../lib/session'
 import { differs, useUnsaved } from '../lib/unsaved'
 import { getLang, t } from '../i18n'
 
 type Entry = { v: string; cur?: string; title?: string | null }
+
+/** A proposal of the AI as it reads (aifields.py: already checked by the field's type on the server). */
+function shown(p: FieldProposal): string {
+  const v = p.value
+  if (p.type === 'money' && v && typeof v === 'object') return fmtAmount((v as Money).amount, (v as Money).currency)
+  if (p.type === 'date') return fmtDate(String(v))
+  if (p.type === 'boolean') return v ? t('cfYes') : t('cfNo')
+  return String(v)
+}
 
 const numText = (n: unknown) => (typeof n === 'number' ? n.toLocaleString(getLang(), { useGrouping: false, maximumFractionDigits: 6 }) : '')
 
@@ -69,12 +80,14 @@ export function CustomFields({ doc, readOnly, onSaved, plain }: { doc: DocDetail
   const form = edited.base === initial ? edited.form : initial
   const setForm = (fn: Record<string, Entry> | ((f: Record<string, Entry>) => Record<string, Entry>)) =>
     setEdited(e => ({ base: initial, form: typeof fn === 'function' ? fn(e.base === initial ? e.form : initial) : fn }))
-  const [defs, setDefs] = useState<Record<string, { currency?: string | null; options: string[] }>>({})
+  const [defs, setDefs] = useState<Record<string, { currency?: string | null; options: string[]; ai?: boolean }>>({})
   const [busy, run] = useBusy()
+  const aiReady = !!useMe()?.suggest_ready
+  const proposals = (doc.suggestions?._custom ?? {}) as unknown as Record<string, FieldProposal>
   useEffect(() => {
     if (!list.length || !doc.space_id) return
     let on = true
-    api.fields(doc.space_id).then(r => { if (on) setDefs(Object.fromEntries(r.items.map(f => [f.id, { currency: f.currency, options: f.options }]))) }).catch(() => undefined)
+    api.fields(doc.space_id).then(r => { if (on) setDefs(Object.fromEntries(r.items.map(f => [f.id, { currency: f.currency, options: f.options, ai: !!f.ai_suggest }]))) }).catch(() => undefined)
     return () => { on = false }
   }, [doc.space_id, list.length])
   const dirty = differs(form, initial)
@@ -89,6 +102,14 @@ export function CustomFields({ doc, readOnly, onSaved, plain }: { doc: DocDetail
     }
     if (Object.keys(values).length) onSaved(await api.setFields(doc.id, values))
   }, t('saved'))
+  const take = (id: string) => run(async () => onSaved(await api.apply(doc.id, [`cf:${id}`])), t('saved'))
+  const suggest = () => run(async () => {
+    const x = await api.suggestFields(doc.id)
+    onSaved(x)
+    const n = Object.keys((x.suggestions?._custom ?? {}) as object).filter(k => list.some(c => c.field_id === k && c.value == null)).length
+    if (!n) throw new Error(t('cfAiNothing'))
+  }, t('cfAiDone'))
+  const canSuggest = !readOnly && aiReady && list.some(c => defs[c.field_id]?.ai && c.value == null)
   const put = (id: string, x: Partial<Entry>) => setForm(f => ({ ...f, [id]: { ...(f[id] ?? { v: '' }), ...x } }))
   const control = (c: CustomValue) => {
     const e = form[c.field_id] ?? { v: '' }
@@ -123,15 +144,24 @@ export function CustomFields({ doc, readOnly, onSaved, plain }: { doc: DocDetail
   }
   return (
     <form className={plain ? 'col cf' : 'card col cf'} onSubmit={ev => { ev.preventDefault(); if (!bad.length && dirty && !readOnly) void save() }}>
-      <div className="small muted">{t('cfTitle')}</div>
+      <div className="row"><span className="small muted grow">{t('cfTitle')}</span>
+        {canSuggest && <button type="button" className="btn sm ghost" disabled={busy} onClick={suggest} title={t('cfAiSuggestHint')} data-testid="suggest-fields">✦ {t('cfAiSuggest')}</button>}
+      </div>
       <div className="kv">
-        {list.map(c => (
-          <label key={c.field_id} className="f" onClick={c.type === 'document' ? ev => ev.preventDefault() : undefined}>
-            <span>{c.name}</span>
-            {control(c)}
-            {bad.includes(c) && <span className="warn small">{t('cfInvalid')}</span>}
-          </label>
-        ))}
+        {list.map(c => {
+          const p = c.value == null && !readOnly ? proposals[c.field_id] : undefined
+          return (
+            <label key={c.field_id} className="f" onClick={c.type === 'document' || p ? ev => { if ((ev.target as HTMLElement).closest('.cf-sug') || c.type === 'document') ev.preventDefault() } : undefined}>
+              <span>{c.name}</span>
+              {control(c)}
+              {bad.includes(c) && <span className="warn small">{t('cfInvalid')}</span>}
+              {p && <button type="button" className={`chip cf-sug ${p.check === 'found' ? 'found' : 'tocheck'}`} disabled={busy} onClick={() => take(c.field_id)}
+                title={t('cfAiTake')} aria-label={`${c.name}: ${t('cfAiTake')} ${shown(p)}`} data-testid="field-proposal">
+                ✦ {shown(p)} <span className={p.check === 'found' ? 'ok' : 'chk'}>{p.check === 'found' ? `✓ ${t('found')}` : `? ${t('check')}`}</span>
+              </button>}
+            </label>
+          )
+        })}
       </div>
       {!readOnly && dirty && <div className="row"><button className="btn primary" disabled={busy || bad.length > 0}>{t('save')}</button>
         <button type="button" className="btn ghost" disabled={busy} onClick={() => setForm(initial)}>{t('cancel')}</button></div>}

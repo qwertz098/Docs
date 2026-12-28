@@ -474,6 +474,19 @@ def calendar(session, user_id: str, alarm_days: int = 3) -> str:
                   f"URL:{base_url()}/documents/{d.id}", f"DESCRIPTION:{_ics_escape(base_url() + '/documents/' + d.id)}",
                   "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_escape(d.title)}", f"TRIGGER:-P{alarm_days}D", "END:VALARM",
                   "END:VEVENT"]
+    from . import deadlines  # accepted deadlines and appointments (deadlines.py): all day, or at their time (local, floating)
+    lang = lang_of(session, user_id)
+    for dl, d in deadlines.calendar_rows(session, spaces):
+        what = _ics_escape(f"{deadlines.kind_text(dl.kind, lang)}: {d.title}")
+        if dl.at_time:
+            start = datetime.combine(dl.day, datetime.strptime(dl.at_time, "%H:%M").time())
+            when = [f"DTSTART:{start:%Y%m%dT%H%M%S}", f"DTEND:{start + timedelta(hours=1):%Y%m%dT%H%M%S}"]
+        else:
+            when = [f"DTSTART;VALUE=DATE:{dl.day:%Y%m%d}", f"DTEND;VALUE=DATE:{dl.day + timedelta(days=1):%Y%m%d}"]
+        lead = deadlines.LEAD_DAYS.get(dl.kind, alarm_days)
+        lines += ["BEGIN:VEVENT", f"UID:{dl.id}@docs-deadline", f"DTSTAMP:{stamp}", *when, f"SUMMARY:{what}",
+                  f"URL:{base_url()}/documents/{d.id}", f"DESCRIPTION:{_ics_escape((dl.text or '') + chr(10) + base_url() + '/documents/' + d.id)}",
+                  "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_escape(d.title)}", f"TRIGGER:-P{lead}D", "END:VALARM", "END:VEVENT"]
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(x) for x in lines) + "\r\n"
 

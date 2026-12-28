@@ -127,8 +127,8 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   the stored ones) by itself with passwords a person remembered for the space (`pdf_password`: the name only). Otherwise only a person can open
   it (`document_unlock`, `pdf_password_list` and `pdf_password_forget` are people only): ask them to enter the password
   in Docs; never ask for the password in the chat or try any.
-- `ask`: searches and lets Docs' language model answer with `[n]` references to `sources`. Without a model you get
-  only the sources. It reads at most 2500 characters per document: verify figures with `document_get`.
+- `ask`: searches and lets Docs' language model answer with `[n]` references to `sources` (2500 characters per document:
+  verify figures). `document_ask` asks about chosen documents with follow-ups; `deadline_list`: found deadlines.
 - `task_list`: `todo` documents, due first. Saved views: `view_list`, `view_create`, `view_update`, `view_copy`, `view_delete`.
 
 ### Documents of the ERP (another app)

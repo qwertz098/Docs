@@ -11,7 +11,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
-import { BatchBar, BatchDialog, MAIL_MAX, TODO_MAX } from '../components/Batch'
+import { ASK_MAX, BatchBar, BatchDialog, MAIL_MAX, TODO_MAX } from '../components/Batch'
+import { AskPanel } from '../components/AskPanel'
 import { TodoCreateDialog } from '../components/Todos'
 import { useTodoConnection } from '../lib/opentodo'
 import { SendMailDialog } from '../components/SendMail'
@@ -144,6 +145,7 @@ export function DocumentsPage() {
   const [merging, setMerging] = useState(false)
   const nav = useNavigate()
   const [mail, setMail] = useState<string[] | null>(null)
+  const [asking, setAsking] = useState<string[] | null>(null)
   const [todo, setTodo] = useState<string[] | null>(null)
   const todoConn = useTodoConnection()
   const [exporting, runExport] = useBusy()
@@ -155,7 +157,9 @@ export function DocumentsPage() {
   const corr = corrList.join(', ')
   const editId = params.get('edit'), newMode = params.get('new') === '1'
   const space = params.get('space') ?? '', dups = params.get('dups') === '1', partial = params.get('incomplete') === '1'
-  const mySpaces = (useMe()?.spaces ?? []).filter(s => s.kind !== 'inbox')
+  const meNow = useMe()
+  const mySpaces = (meNow?.spaces ?? []).filter(s => s.kind !== 'inbox')
+  const askReady = !!meNow?.ask_ready
   const facets = useLoad(async () => {
     const [a, b, c, v] = await Promise.all([api.tags(), api.correspondents(), api.docTypes(), api.views()])
     const boxes = await http.get<{ items?: Box[] }>('/paper/boxes').then(j => j.items ?? []).catch(() => [] as Box[])
@@ -352,10 +356,12 @@ export function DocumentsPage() {
             onMerge={!sel.all && !trash && sel.ids.length >= 2 && sel.ids.length <= 50 ? () => setMerging(true) : undefined}
             onMail={!trash && (sel.all ? res.total <= order.length : true) && picked <= MAIL_MAX ? () => setMail(sel.all ? [...order] : [...sel.ids]) : null}
             onWithMail={!sel.all && !trash && sel.ids.length <= 50 ? () => void withMail() : undefined}
+            onAsk={!askReady || trash ? undefined : !sel.all && sel.ids.length <= ASK_MAX ? () => setAsking([...sel.ids]) : null}
             onTodo={!todoConn || trash ? undefined : (sel.all ? res.total <= order.length : true) && picked <= TODO_MAX ? () => setTodo(sel.all ? [...order] : [...sel.ids]) : null} />
         )}
       </div>
       {mail && <SendMailDialog ids={mail} onClose={() => setMail(null)} />}
+      {asking && <AskPanel ids={asking} title={asking.map(id => res?.items.find(x => x.id === id)?.title ?? '').filter(Boolean).join(' · ')} onClose={() => setAsking(null)} />}
       {todo && todoConn && <TodoCreateDialog ids={todo} kind="task" conn={todoConn} onClose={() => setTodo(null)} onDone={() => setSel(NONE)} />}
       {batch && <BatchDialog kind={batch} count={picked} target={batchTarget(sel, query())} onClose={() => setBatch(null)} onDone={() => setSel(NONE)} />}
       {merging && res && <MergeDialog docs={sel.ids.map(id => res.items.find(x => x.id === id)).filter((x): x is DocSummary => !!x)} onClose={() => setMerging(false)}

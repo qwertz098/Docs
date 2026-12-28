@@ -45,7 +45,8 @@ EXCLUDED = {
 }
 EXCLUDED_SETTINGS = {"intake_codes": "personal intake links (tokens)", "import_job": "state of a running import",
                      "versions": "the versions this installation ran (updates.py): the restoring installation keeps its own",
-                     "last_update": "this installation's last database update (updates.py)"}
+                     "last_update": "this installation's last database update (updates.py)",
+                     "deadline_job": "state of a running search for deadlines (deadlines.py)"}
 EXCLUDED_SETTING_PREFIXES = {"calendar:": "calendar feed tokens", "whats_new:": "who saw \"What's new\" of this installation (updates.py)"}
 # tables the importer fills from documents[] first (document rows are completed from data/document.json afterwards)
 WITH_DOCUMENTS = {"document", "document_tag"}
@@ -53,7 +54,7 @@ ENCRYPTED_JSON = {("notify_channel", "config")}
 
 
 def _models() -> None:
-    from . import auth, batch, devices, duplicates, fields, incomplete, models, notify, objects, reminders, reply, routing, sources, todos, workflows  # noqa: F401  (register tables)
+    from . import ai_hints, auth, batch, deadlines, devices, duplicates, fields, incomplete, models, notify, objects, reminders, reply, routing, sources, todos, workflows  # noqa: F401  (register tables)
 
 
 def tables():

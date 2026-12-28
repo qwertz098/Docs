@@ -348,6 +348,8 @@ def _pool_text(pool: dict) -> str:
         lines.append("Existing correspondents: " + ", ".join(c["name"] for c in pool["correspondents"][:150]))
     if pool.get("doc_types"):
         lines.append("Existing document types: " + ", ".join(d["code"] for d in pool["doc_types"]))
+    if pool.get("hints"):  # the hints to the AI of the space and the types (ai_hints.py)
+        lines.append(str(pool["hints"]))
     return "\n".join(lines)
 
 

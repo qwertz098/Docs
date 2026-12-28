@@ -890,6 +890,8 @@ class MeOut(s.BaseModel):
     max_upload_mb: int = s.Field(100, description="Largest file Docs takes (DOCS_MAX_UPLOAD_MB): the phone checks shared files against it")
     ask_ready: bool = s.Field(False, description="Questions get an answer from the language model for this person (the command "
                               "`ask` would answer: set up, confirmed when outside the own network, allowed); the search field shows the AI symbol")
+    suggest_ready: bool = s.Field(False, description="A language model makes suggestions (custom fields, deadlines): set up, and confirmed "
+                                  "when outside the own network")
 
 
 class UserIn(s.BaseModel):
@@ -956,7 +958,13 @@ def me_out(session, user: User, via: str = "none", ctx: Context | None = None) -
                  auth_provider=authelia.provider(), auth_portal_url=authelia.portal_url() if authelia.provider() else None,
                  several_people=several_people(session), groups=groups, drop_folder=routing.drop_folder_shown(session, user), lang=user.lang,
                  max_upload_mb=settings.max_upload_mb,
-                 ask_ready=questions.ask_ready(ctx or Context(session=session, user_id=user.id, how="session")))
+                 ask_ready=questions.ask_ready(ctx or Context(session=session, user_id=user.id, how="session")),
+                 suggest_ready=_suggest_ready(session))
+
+
+def _suggest_ready(session) -> bool:
+    from . import ai
+    return ai.ready("chat", session)
 
 
 def passwords_here() -> bool:
