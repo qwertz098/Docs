@@ -2098,5 +2098,9 @@
   "ts_einvoice": "Fattura elettronica",
   "ts_office": "File di Office",
   "ts_text": "File di testo",
-  "ts_docx": "File di Word"
+  "ts_docx": "File di Word",
+  "checkCorners": "Controlla angoli",
+  "checkCornersHint": "Pagine dal bordo poco chiaro: {0} di {1}. Guarda la proposta e sposta gli angoli se serve.",
+  "useCornersNext": "Raddrizza, avanti (ancora {0})",
+  "scMoveLater": "Sposta dopo"
 }

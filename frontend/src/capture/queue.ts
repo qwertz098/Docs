@@ -31,7 +31,7 @@ export type Pending = {
   /** The space it goes to (chosen on the scan page or in the share dialog); none: the person's own space. */
   space?: string
 }
-export type DraftPage = { id: string; file: Blob; name: string; type: string; quad: { x: number; y: number }[]; turns: number; filter: string }
+export type DraftPage = { id: string; file: Blob; name: string; type: string; quad: { x: number; y: number }[]; ask?: boolean; turns: number; filter: string }
 export type Draft = { title: string; tags: string; keep: boolean; filter: string; pages: DraftPage[] }
 
 // Version 3 adds `meta` (the owner, for the service worker); public/share-sw.js opens the same version.

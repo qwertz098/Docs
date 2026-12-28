@@ -1,13 +1,13 @@
 // Web Worker of the scan (R8): the heavy pixel work runs here, so the page stays responsive while pages are
 // straightened and filtered. Messages: see image.ts (WorkerRequest / WorkerReply).
-import { findQuad, renderPx, type Filter, type Quad } from './pixels'
+import { findSheet, renderPx, type Filter, type Found, type Quad } from './pixels'
 
 export type WorkerRequest =
   | { id: number; op: 'render'; bitmap: ImageBitmap; quad: Quad; turns: number; filter: Filter; preview: number }
   | { id: number; op: 'quad'; data: Uint8ClampedArray; width: number; height: number; srcW: number; srcH: number }
 export type WorkerReply =
   | { id: number; ok: true; bitmap: ImageBitmap; width: number; height: number; preview: Blob }
-  | { id: number; ok: true; quad: Quad }
+  | { id: number; ok: true; found: Found }
   | { id: number; ok: false; error: string }
 
 type Scope = { onmessage: ((e: MessageEvent<WorkerRequest>) => void) | null; postMessage: (m: WorkerReply, transfer?: Transferable[]) => void }
@@ -17,7 +17,7 @@ scope.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const m = e.data
   try {
     if (m.op === 'quad') {
-      scope.postMessage({ id: m.id, ok: true, quad: findQuad({ data: m.data, width: m.width, height: m.height }, m.srcW, m.srcH) })
+      scope.postMessage({ id: m.id, ok: true, found: findSheet({ data: m.data, width: m.width, height: m.height }, m.srcW, m.srcH) })
       return
     }
     const src = new OffscreenCanvas(m.bitmap.width, m.bitmap.height)

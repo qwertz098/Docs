@@ -1,6 +1,6 @@
 # Numériser avec le téléphone et le PC
 
-Sous [Numériser](/scan), vous photographiez le papier ; Docs trouve les coins, redresse et recadre. Vous pouvez ajuster le cadre avec la loupe et choisir un filtre (couleur, niveaux de gris, noir et blanc). Plusieurs pages forment un seul PDF.
+Sous [Numériser](/scan), vous photographiez le papier ; Docs trouve les coins, redresse et recadre. Vous pouvez ajuster le cadre avec la loupe et choisir un filtre (couleur, niveaux de gris, noir et blanc). Plusieurs pages forment un seul PDF. Docs retire les ombres et aplatit les feuilles pliées ou ondulées. Si le bord de la feuille n’est pas net, la page indique **Vérifier les coins** : touchez et déplacez les coins si besoin. Votre photo est toujours conservée. Avec plusieurs pages, **Redresser, suivante** mène à la prochaine page douteuse ; ‹ › les parcourt toutes.
 
 - **Prendre une photo** ouvre l’appareil photo du téléphone (dans les vues intégrées, parfois la galerie).
 - **Caméra en direct** affiche l’image de la caméra directement dans la page et reste ouverte pour plusieurs pages.

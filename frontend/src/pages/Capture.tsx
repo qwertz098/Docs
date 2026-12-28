@@ -5,7 +5,7 @@
 import { PDFDocument } from 'pdf-lib'
 import { useEffect, useRef, useState } from 'react'
 import { clearDraft, enqueue, isIntake, loadDraft, saveDraft, send, type Pending } from '../capture/queue'
-import { detectQuad, loadBitmap, renderPage, stripJpegMetadata, toJpeg, type Filter, type Quad } from '../capture/image'
+import { detectSheet, loadBitmap, renderPage, stripJpegMetadata, toJpeg, type Filter, type Quad } from '../capture/image'
 import { HelpLink } from '../components/HelpLink'
 import { QrScan } from '../components/QrScan'
 import { WaitingScans } from '../components/WaitingScans'
@@ -20,7 +20,8 @@ import { TargetSpacePicker } from '../components/SpacePicker'
 import { toast, toastError } from '../lib/toast'
 import { t } from '../i18n'
 
-type Page = { id: string; file: File; src: HTMLCanvasElement; quad: Quad; turns: number; filter: Filter; result: HTMLCanvasElement; preview: string }
+/** `ask`: the corners are only a guess – the page asks for a look at them until the person has seen them. */
+type Page = { id: string; file: File; src: HTMLCanvasElement; quad: Quad; ask?: boolean; turns: number; filter: Filter; result: HTMLCanvasElement; preview: string }
 
 /** Straighten, turn and filter a page (in the scan's Web Worker where the browser can). */
 async function render(p: Omit<Page, 'result' | 'preview'>): Promise<Page> {
@@ -28,7 +29,11 @@ async function render(p: Omit<Page, 'result' | 'preview'>): Promise<Page> {
   return { ...p, result, preview: URL.createObjectURL(preview) }
 }
 
-function CornerEditor({ page, onDone }: { page: Page; onDone: (q: Quad | null) => void }) {
+/** The corners of one page, large. With several pages it is a run through them: ‹ › goes on with what was set, and the main
+ *  button leads from one unclear page to the next (`more`: how many others still ask). */
+function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
+  page: Page; index: number; total: number; more: number; onStep: (by: number, q: Quad) => void; onTurn: (q: Quad) => void; onDone: (q: Quad | null) => void
+}) {
   const [quad, setQuad] = useState<Quad>(page.quad)
   const [drag, setDrag] = useState<number | null>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -57,7 +62,14 @@ function CornerEditor({ page, onDone }: { page: Page; onDone: (q: Quad | null) =
   const nudge = (i: number, dx: number, dy: number) => { const q = [...quad] as Quad; q[i] = { x: Math.max(0, Math.min(W, q[i].x + dx)), y: Math.max(0, Math.min(H, q[i].y + dy)) }; setQuad(q) }
   return (
     <div className="col">
-      <div className="small muted" id="corners-hint">{t('corners')}</div>
+      <div className="row corner-head">
+        <span className="small muted grow" id="corners-hint">{t('corners')}</span>
+        {total > 1 && <>
+          <button className="btn icon" disabled={index === 0} onClick={() => onStep(-1, quad)} title={t('ffPrevPage')} aria-label={t('ffPrevPage')}>‹</button>
+          <span className="small" data-testid="corner-place">{t('stackOf', index + 1, total)}</span>
+          <button className="btn icon" disabled={index === total - 1} onClick={() => onStep(1, quad)} title={t('ffNextPage')} aria-label={t('ffNextPage')}>›</button>
+        </>}
+      </div>
       <div className="cap-stage" ref={stage}
         onPointerMove={e => { if (drag === null) return; const p = toImage(e); const q = [...quad] as Quad; q[drag] = p; setQuad(q); drawLoupe(p.x, p.y) }}
         onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}>
@@ -75,11 +87,12 @@ function CornerEditor({ page, onDone }: { page: Page; onDone: (q: Quad | null) =
               onPointerDown={e => { (e.target as Element).setPointerCapture?.(e.pointerId); setDrag(i); drawLoupe(p.x, p.y) }} />
           ))}
         </svg>
-        {drag !== null && <canvas className="loupe" ref={loupe} width={110} height={110} />}
+        {drag !== null && <canvas className={`loupe${quad[drag].x > W / 2 && quad[drag].y < H / 2 ? ' left' : ''}`} ref={loupe} width={110} height={110} />}
       </div>
       <div className="row">
-        <button className="btn primary" onClick={() => onDone(quad)}>{t('useCorners')}</button>
-        <button className="btn" onClick={async () => setQuad(await detectQuad(page.src))}>{t('autoDetect')}</button>
+        <button className="btn primary" onClick={() => onDone(quad)}>{more ? t('useCornersNext', more) : t('useCorners')}</button>
+        <button className="btn" onClick={() => onTurn(quad)}>⟳ {t('rotate')}</button>
+        <button className="btn" onClick={async () => setQuad((await detectSheet(page.src)).quad)}>{t('autoDetect')}</button>
         <button className="btn ghost" onClick={() => onDone(null)}>{t('back')}</button>
       </div>
     </div>
@@ -176,7 +189,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
         for (const p of d.pages) {
           try {
             const file = new File([p.file], p.name, { type: p.type })
-            out.push(await render({ id: p.id, file, src: await loadBitmap(file), quad: p.quad as Quad, turns: p.turns, filter: p.filter as Filter }))
+            out.push(await render({ id: p.id, file, src: await loadBitmap(file), quad: p.quad as Quad, ask: p.ask, turns: p.turns, filter: p.filter as Filter }))
           } catch { /* a page that cannot be read again is dropped */ }
         }
         if (live) { setPages(out); setTitle(d.title); setTags(d.tags); setKeep(d.keep); setFilter(d.filter as Filter); toast(t('scanRestored', out.length)) }
@@ -189,7 +202,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     if (!restored.current) return
     const id = setTimeout(() => {
       if (!pages.length) clearDraft()
-      else saveDraft({ title, tags, keep, filter, pages: pages.map(p => ({ id: p.id, file: p.file, name: p.file.name, type: p.file.type, quad: p.quad, turns: p.turns, filter: p.filter })) })
+      else saveDraft({ title, tags, keep, filter, pages: pages.map(p => ({ id: p.id, file: p.file, name: p.file.name, type: p.file.type, quad: p.quad, ask: p.ask, turns: p.turns, filter: p.filter })) })
     }, 300)
     return () => clearTimeout(id)
   }, [pages, title, tags, keep, filter])
@@ -198,24 +211,34 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     const images = files.filter(f => f.type.startsWith('image/') && !/tiff|heic|heif|svg/.test(f.type))
     uploadOthers(files.filter(f => !images.includes(f)))
     if (!images.length) return
-    setBusy(t('processing'))
     try {
-      const out: Page[] = []
-      for (const file of images) {
+      for (const [i, file] of images.entries()) {  // every page shows as soon as it is done
+        setBusy(images.length > 1 ? `${t('processing')} ${t('stackOf', i + 1, images.length)}` : t('processing'))
         const src = await loadBitmap(file)
-        out.push(await render({ id: crypto.randomUUID(), file, src, quad: await detectQuad(src), turns: 0, filter }))
+        const found = await detectSheet(src)
+        const done = await render({ id: crypto.randomUUID(), file, src, quad: found.quad, ask: !found.sure, turns: 0, filter })
+        setPages(p => [...p, done])
       }
-      setPages(p => [...p, ...out])
     } catch (e) { toastError(e) }
     setBusy('')
   }
+  const running = useRef(0)  // several pages may be drawn again at once (going through the corners)
   const update = async (id: string, change: Partial<Page>) => {
     const p = pages.find(x => x.id === id)
     if (!p) return
+    setPages(list => list.map(x => (x.id === id ? { ...x, ...change } : x)))
+    running.current++
     setBusy(t('processing'))
-    const next = await render({ ...p, ...change })
-    setPages(list => list.map(x => (x.id === id ? next : x)))
-    setBusy('')
+    try {
+      const next = await render({ ...p, ...change })
+      setPages(list => list.map(x => (x.id === id && x.quad === next.quad && x.turns === next.turns && x.filter === next.filter ? next : x)))
+    } catch (e) { toastError(e) }
+    if (!--running.current) setBusy('')
+  }
+  /** The corners were seen: draw the page again if they moved. */
+  const seen = (p: Page, q: Quad) => {
+    if (q.some((c, i) => c.x !== p.quad[i].x || c.y !== p.quad[i].y)) void update(p.id, { quad: q, ask: false })
+    else if (p.ask) setPages(list => list.map(x => (x.id === p.id ? { ...x, ask: false } : x)))
   }
   const setAllFilter = async (f: Filter) => {
     setFilter(f)
@@ -253,19 +276,28 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     setBusy('')
   }
 
-  const current = pages.find(p => p.id === editing)
+  const current = pages.find(p => p.id === editing), asking = pages.filter(p => p.ask)
   const pick = (accept: string, extra: Record<string, unknown> = {}) => (
     <input type="file" accept={accept || undefined} className="sr-only" {...extra} onChange={e => { add([...(e.target.files ?? [])]); e.target.value = '' }} />
   )
   return (
-    <section className="cap" onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+    <section className={`cap${current ? ' editing' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
       onDrop={e => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]) }}>
       <div className="page-head"><h1>{t('scanTitle')}</h1>{busy && <span className="muted small" role="status">{busy}</span>}</div>
-      {!isIntake() && <TargetSpacePicker />}
+      {!isIntake() && !current && <TargetSpacePicker />}
       <WaitingScans />
       {cam && <Webcam onShot={f => add([f])} onClose={() => setCam(false)} />}
       {qr && !cam && <QrScan onClose={() => setQr(false)} />}
-      {current && <CornerEditor page={current} onDone={async q => { setEditing(null); if (q) await update(current.id, { quad: q }) }} />}
+      {current && <CornerEditor key={current.id} page={current} index={pages.indexOf(current)} total={pages.length} more={pages.filter(p => p.ask && p !== current).length}
+        onStep={(by, q) => { seen(current, q); setEditing(pages[pages.indexOf(current) + by].id) }}
+        onTurn={q => void update(current.id, { quad: q, ask: false, turns: current.turns + 1 })}
+        onDone={q => {
+          if (!q) { setEditing(null); return }
+          seen(current, q)
+          // on to the next unclear page (from here on, then from the start), else back to the overview
+          const i = pages.indexOf(current), rest = [...pages.slice(i + 1), ...pages.slice(0, i)]
+          setEditing(rest.find(p => p.ask)?.id ?? null)
+        }} />}
       {!cam && !qr && !current && (
         <>
           <div className={`scan-drop ${over ? 'drop-on' : ''} ${pages.length ? 'compact' : ''}`}>
@@ -286,15 +318,19 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
               <div className="seg" role="group" aria-label={t('scanFilter')}>
                 {(['color', 'gray', 'bw'] as Filter[]).map(f => <button key={f} className={filter === f ? 'on' : ''} aria-pressed={filter === f} onClick={() => setAllFilter(f)}>{t(f === 'color' ? 'colour' : f === 'gray' ? 'grey' : 'bw')}</button>)}
               </div>
+              {asking.length > 0 && <div className="row corner-hint" role="status"><span className="small warn grow">{t('checkCornersHint', asking.length, pages.length)}</span>
+                <button className="btn sm" onClick={() => setEditing(asking[0].id)}>⌗ {t('checkCorners')}</button></div>}
               <ol className="pages">
                 {pages.map((p, i) => (
                   <li key={p.id}>
                     <figure>
-                      <img src={p.preview} alt={t('page', i + 1)} />
+                      <button className="page-open" onClick={() => setEditing(p.id)} aria-label={`${t('adjustCorners')} (${t('page', i + 1)})`}><img src={p.preview} alt={t('page', i + 1)} /></button>
+                      {p.ask && <button className="btn sm check-corners" onClick={() => setEditing(p.id)} aria-label={`${t('checkCorners')} (${t('page', i + 1)})`}>⌗ {t('checkCorners')}</button>}
                       <figcaption className="page-tools">
                         <button className="btn icon" onClick={() => setEditing(p.id)} title={t('adjustCorners')} aria-label={`${t('adjustCorners')} (${t('page', i + 1)})`}>⌗</button>
                         <button className="btn icon" onClick={() => update(p.id, { turns: p.turns + 1 })} title={t('rotate')} aria-label={`${t('rotate')} (${t('page', i + 1)})`}>⟳</button>
                         <button className="btn icon" disabled={i === 0} onClick={() => move(i, -1)} title={t('rvMoveEarlier')} aria-label={`${t('rvMoveEarlier')} (${t('page', i + 1)})`}>←</button>
+                        <button className="btn icon" disabled={i === pages.length - 1} onClick={() => move(i, 1)} title={t('scMoveLater')} aria-label={`${t('scMoveLater')} (${t('page', i + 1)})`}>→</button>
                         <button className="btn icon" onClick={() => setPages(l => l.filter(x => x.id !== p.id))} title={t('remove')} aria-label={`${t('remove')} (${t('page', i + 1)})`}>×</button>
                       </figcaption>
                     </figure>

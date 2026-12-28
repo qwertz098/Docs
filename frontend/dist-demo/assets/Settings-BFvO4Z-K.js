@@ -1,0 +1,1 @@
+export{t as SettingsPage}from"./Settings-DM7z1BAf.js";

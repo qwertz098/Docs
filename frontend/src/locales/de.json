@@ -2098,5 +2098,9 @@
   "ts_einvoice": "E-Rechnung",
   "ts_office": "Office-Datei",
   "ts_text": "Textdatei",
-  "ts_docx": "Word-Datei"
+  "ts_docx": "Word-Datei",
+  "checkCorners": "Ecken prüfen",
+  "checkCornersHint": "Seiten mit unklarem Blattrand: {0} von {1}. Vorschlag ansehen und bei Bedarf verschieben.",
+  "useCornersNext": "Entzerren, weiter (noch {0})",
+  "scMoveLater": "Nach hinten"
 }

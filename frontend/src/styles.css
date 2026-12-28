@@ -335,7 +335,8 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 /* capture */
 .cap { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
 .cap-stage { position: relative; display: inline-block; align-self: flex-start; max-width: 100%; background: #0d1015; border-radius: 12px; overflow: hidden; touch-action: none; user-select: none; }
-.cap-stage canvas { display: block; max-width: 100%; max-height: 72vh; width: auto; height: auto; }
+.cap-stage canvas { display: block; max-width: 100%; max-height: max(260px, calc(100dvh - 250px)); width: auto; height: auto; }  /* all four corners and the buttons on one screen */
+@media (max-width: 760px) { .cap.editing .page-head { display: none; } .cap.editing .cap-stage { align-self: center; } .cap-stage canvas { max-height: max(240px, calc(100dvh - 330px)); } }
 .cap-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .handle { fill: #12161D; stroke: #5AA2F5; stroke-width: 3; cursor: grab; }
 .loupe { position: absolute; top: 10px; right: 10px; width: 110px; height: 110px; border-radius: 55px; border: 3px solid #5AA2F5; overflow: hidden; background: #000; }
@@ -343,10 +344,16 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 .seg button { flex: 1; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
 .seg button.on { background: var(--panel); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .pages { display: flex; gap: 10px; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
-.pages figure { margin: 0; width: 128px; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
-.page-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.pages figure { margin: 0; width: 150px; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.page-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.page-open { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 6px; }
+.corner-hint { gap: 8px; flex-wrap: nowrap; }
+.corner-head { flex-wrap: nowrap; }
+.corner-head .btn.icon { min-width: 40px; }
+.loupe.left { right: auto; left: 10px; }
 .btn.icon { height: 36px; padding: 0; justify-content: center; font-size: 16px; }
-.pages img { width: 128px; height: 170px; object-fit: contain; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+.pages .check-corners { justify-content: center; border-color: var(--warn); color: var(--warn); padding: 0 6px; }
+.pages img { display: block; width: 150px; height: 200px; object-fit: contain; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
 .answer { white-space: pre-wrap; line-height: 1.6; }
 
 @media (max-width: 760px) {

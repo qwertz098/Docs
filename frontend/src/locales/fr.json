@@ -2098,5 +2098,9 @@
   "ts_einvoice": "Facture électronique",
   "ts_office": "Fichier Office",
   "ts_text": "Fichier texte",
-  "ts_docx": "Fichier Word"
+  "ts_docx": "Fichier Word",
+  "checkCorners": "Vérifier les coins",
+  "checkCornersHint": "Pages au bord peu net : {0} sur {1}. Regardez la proposition et déplacez les coins si besoin.",
+  "useCornersNext": "Redresser, suivante (encore {0})",
+  "scMoveLater": "Vers la fin"
 }

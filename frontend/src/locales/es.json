@@ -2098,5 +2098,9 @@
   "ts_einvoice": "Factura electrónica",
   "ts_office": "Archivo de Office",
   "ts_text": "Archivo de texto",
-  "ts_docx": "Archivo de Word"
+  "ts_docx": "Archivo de Word",
+  "checkCorners": "Revisar esquinas",
+  "checkCornersHint": "Páginas con borde poco claro: {0} de {1}. Mira la propuesta y mueve las esquinas si hace falta.",
+  "useCornersNext": "Enderezar y seguir (quedan {0})",
+  "scMoveLater": "Mover después"
 }

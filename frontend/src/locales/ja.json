@@ -2098,5 +2098,9 @@
   "ts_einvoice": "電子請求書",
   "ts_office": "Office ファイル",
   "ts_text": "テキストファイル",
-  "ts_docx": "Word ファイル"
+  "ts_docx": "Word ファイル",
+  "checkCorners": "四隅を確認",
+  "checkCornersHint": "端がはっきりしないページ: {1} 中 {0}。提案を見て、必要なら四隅を動かしてください。",
+  "useCornersNext": "補正して次へ（残り {0}）",
+  "scMoveLater": "後ろへ"
 }

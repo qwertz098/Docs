@@ -3,10 +3,10 @@
 // No OpenCV: a few hundred lines are enough for documents on a contrasting background (pixels.ts).
 // The pixel work runs in a Web Worker (image.worker.ts) so the page stays responsive; where OffscreenCanvas or module
 // workers are missing (or the worker fails), the same code runs on the main thread.
-import { findQuad, renderPx, type Filter, type Quad } from './pixels'
+import { findSheet, renderPx, type Filter, type Found, type Quad } from './pixels'
 import type { WorkerReply, WorkerRequest } from './image.worker'
 
-export type { Filter, Point, Quad } from './pixels'
+export type { Filter, Found, Point, Quad } from './pixels'
 
 export async function loadBitmap(file: Blob, maxSide = 3000): Promise<HTMLCanvasElement> {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
@@ -94,8 +94,8 @@ export type Options = { worker?: boolean }
 
 // --- corners ---------------------------------------------------------------------------------------------------------
 
-/** Largest bright region (the paper) and its four extreme corners. Falls back to a slightly inset frame. */
-export async function detectQuad(src: HTMLCanvasElement, opts: Options = {}): Promise<Quad> {
+/** The sheet's four corners (pixels.ts findSheet) and whether they are certain; not found: the whole picture, uncertain. */
+export async function detectSheet(src: HTMLCanvasElement, opts: Options = {}): Promise<Found> {
   const scale = Math.min(1, 400 / Math.max(src.width, src.height))
   const w = Math.max(1, Math.round(src.width * scale)), h = Math.max(1, Math.round(src.height * scale))
   const c = document.createElement('canvas')
@@ -106,10 +106,10 @@ export async function detectQuad(src: HTMLCanvasElement, opts: Options = {}): Pr
   const small = ctx.getImageData(0, 0, w, h)
   if (opts.worker !== false) {
     const r = await ask({ op: 'quad', data: small.data, width: w, height: h, srcW: src.width, srcH: src.height }, [small.data.buffer])
-    if (r && 'quad' in r) return r.quad
+    if (r && 'found' in r) return r.found
   }
   const again = small.data.byteLength ? small : ctx.getImageData(0, 0, w, h) // the buffer went to a failed worker
-  return findQuad(again, src.width, src.height)
+  return findSheet(again, src.width, src.height)
 }
 
 // --- one page --------------------------------------------------------------------------------------------------------

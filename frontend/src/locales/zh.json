@@ -2098,5 +2098,9 @@
   "ts_einvoice": "电子发票",
   "ts_office": "Office 文件",
   "ts_text": "文本文件",
-  "ts_docx": "Word 文件"
+  "ts_docx": "Word 文件",
+  "checkCorners": "检查四角",
+  "checkCornersHint": "边缘不清楚的页面：{1} 页中 {0} 页。查看建议，需要时移动四角。",
+  "useCornersNext": "校正并继续（还剩 {0}）",
+  "scMoveLater": "后移"
 }

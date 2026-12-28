@@ -2098,5 +2098,9 @@
   "ts_einvoice": "E-invoice",
   "ts_office": "Office file",
   "ts_text": "Text file",
-  "ts_docx": "Word file"
+  "ts_docx": "Word file",
+  "checkCorners": "Check corners",
+  "checkCornersHint": "Pages with an unclear edge: {0} of {1}. Look at the suggestion and move the corners if needed.",
+  "useCornersNext": "Straighten, next ({0} left)",
+  "scMoveLater": "Move later"
 }
