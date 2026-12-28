@@ -441,8 +441,30 @@ def test_m5_notices_are_generated_in_the_build_and_only_warned_about(tmp_path, m
     docker = (root / "Dockerfile").read_text()
     assert "third_party_notices.py --python /opt/venv/bin/python --out /licences/THIRD_PARTY_NOTICES" in docker
     assert "--check --python" not in docker and "COPY --from=licences /licences/THIRD_PARTY_NOTICES" in docker
+    desktop = (root / ".github" / "workflows" / "desktop.yml").read_text()  # the desktop app: the same, per platform
+    assert "third_party_notices.py --check --warn" in desktop and "third_party_notices.py --check\n" not in desktop
+    assert '"$py" scripts/third_party_notices.py --python "$py"' in desktop
 
 
 def test_upload_errors_in_the_readers_language(client):
     r = client.post(f"{API}/documents/upload", files=[("files", ("leer.txt", b"", "text/plain"))], headers={"Accept-Language": "de"}).json()
     assert r["errors"][0]["message"] == "Die Datei ist leer."
+
+
+def test_every_module_the_desktop_bundle_removes_has_a_reason(tmp_path):
+    """The Windows build stopped at libtommath.dll (Tcl 9): removed, but without a reason for BUNDLE.json."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("build_server", Path(__file__).resolve().parents[2] / "desktop" / "scripts" / "build_server.py")
+    b = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(b)
+    dlls = tmp_path / "python" / "DLLs"  # the layout of the Windows distribution
+    dlls.mkdir(parents=True)
+    (tmp_path / "python" / "python.exe").write_bytes(b"")
+    (tmp_path / "python" / "Lib" / "site-packages").mkdir(parents=True)
+    gone = {"tcl90.dll", "tcl9tk90.dll", "tcl86t.dll", "tk86t.dll", "libtommath.dll", "_tkinter.pyd", "_bz2.pyd"}
+    for name in gone | {"_ssl.pyd", "sqlite3.dll"}:
+        (dlls / name).write_bytes(b"")
+    removed = b.prune_python(tmp_path)
+    assert set(removed) == gone and all(b.removal_reason(m) for m in removed)
+    assert {f.name for f in dlls.iterdir()} == {"_ssl.pyd", "sqlite3.dll"}

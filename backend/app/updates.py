@@ -76,7 +76,7 @@ def record(session, migrated: dict | None, existed: bool) -> None:
     if migrated and migrated.get("ran") and "from" in migrated:  # an existing database was updated (not a new one)
         _put(session, "last_update", {k: v for k, v in migrated.items() if k != "existed"})
     row = session.get(m.Setting, "versions")
-    value = dict(row.value or {}) if row is not None else {"first": "0.0.0" if existed else __version__, "history": []}
+    value: dict = dict(row.value or {}) if row is not None else {"first": "0.0.0" if existed else __version__, "history": []}
     history = list(value.get("history") or [])
     if not history or history[-1].get("version") != __version__:
         history.append({"version": __version__, "at": now})
