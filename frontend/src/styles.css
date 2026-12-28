@@ -197,7 +197,7 @@ button.stack-page img.loading { position: absolute; opacity: 0; }
 .stack-card.wide .stack-actions .btn.big { padding: 0 11px; font-size: 14px; gap: 6px; }  /* three buttons in one row at 1280 */
 .stack-card.wide .stack-body { container-type: inline-size; }
 @container (max-width: 475px) {  /* a wide page beside it (an e-invoice): the bin alone, its name stays for screen readers and as a tip */
-  .stack-card.wide .act-trash span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack-card.wide .act-trash span { display: none; }
 }
 .stack-card.wide .act-trash { margin-left: auto; background: transparent; }
 /* narrow card (phone, small window): the page on top, then title, one line of values, one line of tags, the hint on
