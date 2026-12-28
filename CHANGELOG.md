@@ -23,6 +23,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - A file Docs already has is said by name with *Open*, not as an error with an id; *Ask AI* without an AI service says so.
 - Tablet upright: the form no longer lies over the page. Values on the stack are read in full, the tag list is not cut off,
   the open settings tab is in view on the phone, *Upload* is on the empty stack, long task titles keep their room.
+- Search field: the caret stays where you type after taking a suggestion. Statistics on a slow machine no longer say „no
+  documents yet“ for a minute after the first upload. Two devices signing in at the same moment both get in.
+- Desktop app: its own Docs starts on Windows; no build for Intel Macs any more (owner: „Intel Macs weglassen“).
 
 ### Bringing documents in
 

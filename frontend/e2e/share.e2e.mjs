@@ -128,8 +128,9 @@ try {
     await dlg.locator('input').nth(1).fill('Bank')
     await shot(page, 'app-dialog')
     await dlg.getByRole('button', { name: 'Send', exact: true }).click()
-    const d1 = await docByTitle(`Bank letter ${run}`)
-    assert.ok(d1.tags.some(t => t.name === 'Bank'), 'tag from the dialog')
+    await docByTitle(`Bank letter ${run}`)
+    // the document is there a moment before its tag (two steps on the server)
+    const d1 = await poll(async () => (await docs()).find(d => d.title === `Bank letter ${run}` && d.tags.some(t => t.name === 'Bank')), 'tag from the dialog')
     assert.equal(new URL(page.url()).search, '', 'the ?shared parameter is removed')
     await poll(async () => (await queued(page)).length === 0, 'queue empty')
 

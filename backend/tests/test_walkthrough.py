@@ -57,3 +57,33 @@ def test_the_size_follows_the_first_upload(client):
     client.post(f"{API}/documents/upload", files={"files": ("a.txt", b"hello", "text/plain")})
     time.sleep(2.1)
     assert client.get(f"{API}/info").json()["counts"]["bytes"] == 5
+
+
+def test_an_empty_archive_is_not_remembered_by_the_statistics(client, monkeypatch):
+    from app import stats
+    stats._CACHE.clear()
+    monkeypatch.setattr(stats, "SLOW_SECONDS", 0)  # as on a slow machine: every answer is dear enough to keep
+    assert client.get(f"{API}/stats").json()["total"] == 0
+    client.post(f"{API}/documents/upload", files={"files": ("a.txt", b"hello", "text/plain")})
+    assert client.get(f"{API}/stats").json()["total"] == 1
+
+
+def test_two_sign_ins_at_the_same_moment_are_both_counted(client):
+    """Both saw no row yet: the second insert must not fail the sign-in (500), it counts on the first one's row."""
+    from app import auth, db
+    keys = ["pair:anna|10.0.0.9"]
+    with db.SessionLocal() as one, db.SessionLocal() as two:
+        real = two.get
+        seen = []
+
+        def get(model, key, **kw):  # the first look comes before the other sign-in commits
+            if not seen:
+                seen.append(key)
+                auth.throttle_fail(one, keys)
+                one.commit()
+                return None
+            return real(model, key, **kw)
+        two.get = get
+        auth.throttle_fail(two, keys)
+        two.commit()
+        assert real(auth.LoginThrottle, keys[0]).failures == 2
