@@ -95,7 +95,7 @@ export type PdfPassword = { id: string; scope: 'document' | 'space'; label: stri
   /** A known password of the space: stored locked documents it opened when remembered, and whether it is still at it. */
   stored_opened?: number; stored_pending?: boolean }
 export type UnlockOpts = { remember?: boolean; remember_for?: 'document' | 'space'; label?: string }
-export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into'
+export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into' | 'refers_to' | 'referred_by'
 /** Typed custom fields per space (Settings › Filing › Fields). */
 export type FieldType = 'text' | 'number' | 'money' | 'date' | 'boolean' | 'select' | 'url' | 'document'
 export type FieldDef = { id: string; space_id: string; name: string; type: FieldType; currency?: string | null; options: string[]; position: number; used: number }
@@ -294,7 +294,8 @@ export const api = {
   tasks: () => http.get<{ total: number; items: DocSummary[] }>('/tasks'),
   proposals: () => http.get<{ items: Proposal[] }>('/proposals'),
   decide: (id: string, accept: boolean, input?: Record<string, unknown>) => http.post<Proposal>(`/proposals/${id}/decide`, { id, accept, ...(input ? { input } : {}) }),
-  ask: (question: string) => http.post<{ answer?: string | null; model: boolean; sources: { n: number; id: string; title: string; snippet?: string | null }[] }>('/ask', { question }),
+  ask: (question: string) => http.post<{ answer?: string | null; model: boolean; sources: { n: number; id: string; title: string; snippet?: string | null }[];
+    count?: { n: number; capped: boolean; query: string } | null }>('/ask', { question }),
   audit: (document_id: string) => http.get<{ items: { id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]; chain_ok: boolean }>('/audit', { document_id }),
   /** Many documents at once: `dry_run` previews, `preview_id` runs exactly that preview. */
   batch: (b: { ids?: string[]; filter?: Record<string, unknown>; preview_id?: string; actions?: BatchAction[]; dry_run?: boolean }) => http.post<BatchOut>('/documents/batch', b),
@@ -350,7 +351,10 @@ export const api = {
   saveReminder: (b: { id?: string; document_id: string; day: string; hour?: number; message?: string; to: Target[] }) => http.post<Reminder>('/reminders', b),
   deleteReminder: (id: string) => http.del(`/reminders/${id}`),
   reminderTargets: (space_id?: string | null) => http.get<Targets>('/reminders/targets', space_id ? { space_id } : {}),
-  links: (id: string) => http.get<{ items: { kind: LinkKind; id: string; title: string; doc_date?: string | null }[] }>(`/documents/${id}/links`),
+  links: (id: string) => http.get<{ items: { kind: LinkKind; id: string; title: string; doc_date?: string | null }[];
+    suggested?: { kind: 'refers_to' | 'referred_by'; id: string; title: string; doc_date?: string | null; ref: string; what: string }[] }>(`/documents/${id}/links`),
+  decideLink: (id: string, other_id: string, accept: boolean) => http.post<{ ok: boolean }>(`/documents/${id}/link-suggestions`, { other_id, accept }),
+  unlink: (id: string, other_id: string) => http.post<{ ok: boolean }>(`/documents/${id}/unlink`, { other_id }),
   /** Turn pages for display (absolute clockwise angles), or take / dismiss / restore the proposed rotation. */
   rotate: (id: string, b: { pages?: Record<string, number>; proposal?: 'accept' | 'dismiss' | 'restore' }) => http.post<DocDetail>(`/documents/${id}/rotate`, b),
   form: (id: string) => http.get<PdfForm>(`/documents/${id}/form`),

@@ -84,3 +84,13 @@ Con **Cartelle di consegna personali** attivo (amministratori, [Impostazioni ›
 - Tutto ciò che è stato appreso è elencato in [Impostazioni › Appreso](/settings/learned) e lì si può eliminare.
 - Se **tutti i membri** vedono la posta comune, ognuno può assegnare lì ogni documento a chiunque, anche a sé stesso – sceglilo solo dove va bene.
 - `DOCS_CONSUME_DISPLAY` (per esempio `\\nas\scan`) mostra le cartelle personali di deposito come le si conosce in rete.
+
+## Ingresso via WebDAV
+
+Una cartella per scanner che conoscono solo WebDAV, app del telefono e file manager: attivala in [Impostazioni › Fonti](/settings/sources) (*Crea una password per app*); lì trovi l'indirizzo, il tuo nome utente e la password per app.
+
+- **Windows:** Esplora file › Questo PC › *Connetti unità di rete* › l'indirizzo (`https://…/dav/`, solo https). Windows copia file fino a 50 MB se il limite del suo servizio WebClient non è stato alzato; Microsoft non sviluppa più questo client.
+- **macOS:** Finder › Vai › *Connessione al server* (⌘K) › l'indirizzo. **Linux:** File › *Altre posizioni* › `davs://…/dav/`. **Scanner e app:** WebDAV con indirizzo, nome utente e password per app.
+- Ogni file copiato passa dall'ingresso normale alla tua area personale: controllato, la quarantena per quelli sospetti, letto; le sottocartelle diventano etichette, o ciò che dicono i *Livelli di cartella* (come lo script delle cartelle: `korrespondent,feld:Jahr`).
+- La cartella non mostra mai il tuo archivio: solo le cartelle che hai creato e ciò che hai copiato negli ultimi 10 minuti ed è ancora nella pila. Eliminare lì un file simile sposta il documento nel cestino; non si può aprire né copiare fuori nulla.
+- **Nuova password** annulla subito la vecchia; *Disattiva* chiude la cartella. Dopo 10 password errate un indirizzo attende 10 minuti.

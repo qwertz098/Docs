@@ -42,18 +42,21 @@ EXCLUDED = {
     "doc_band": "bands of those signatures: made again with them",
     "page_print": "page fingerprints for incomplete scans: made again from the text and the page state (incomplete.backfill)",
     "page_band": "bands of those fingerprints: made again with them",
+    "doc_number": "the documents' own numbers for reference links: made again from the documents (refs.backfill)",
+    "ref_scan": "which documents were looked at for reference links: all are looked at again after a restore",
 }
 EXCLUDED_SETTINGS = {"intake_codes": "personal intake links (tokens)", "import_job": "state of a running import",
                      "versions": "the versions this installation ran (updates.py): the restoring installation keeps its own",
-                     "last_update": "this installation's last database update (updates.py)"}
-EXCLUDED_SETTING_PREFIXES = {"calendar:": "calendar feed tokens", "whats_new:": "who saw \"What's new\" of this installation (updates.py)"}
+                     "last_update": "this installation's last database update (updates.py)",
+                     "search_body": "progress of writing older full-text entries anew (search.body_update)"}
+EXCLUDED_SETTING_PREFIXES = {"calendar:": "calendar feed tokens", "dav:": "WebDAV app passwords, folders and recent uploads (tokens, running state)", "whats_new:": "who saw \"What's new\" of this installation (updates.py)"}
 # tables the importer fills from documents[] first (document rows are completed from data/document.json afterwards)
 WITH_DOCUMENTS = {"document", "document_tag"}
 ENCRYPTED_JSON = {("notify_channel", "config")}
 
 
 def _models() -> None:
-    from . import auth, batch, devices, duplicates, fields, incomplete, models, notify, objects, reminders, reply, routing, sources, todos, workflows  # noqa: F401  (register tables)
+    from . import auth, batch, devices, duplicates, fields, incomplete, models, notify, objects, refs, reminders, reply, routing, sources, todos, workflows  # noqa: F401  (register tables)
 
 
 def tables():

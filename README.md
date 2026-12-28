@@ -31,6 +31,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [AI](#ai)
 - [Desktop app](#desktop-app)
 - [Folder script](#folder-script) – a folder to the intake link from Windows, Linux, macOS
+- [WebDAV intake](#webdav-intake) – a write-only folder for scanners, phone apps, Explorer, Finder
 - [Configuration](#configuration) – every environment variable
 - [Compose profiles](#compose-profiles)
 - [Code layout](#code-layout)
@@ -51,7 +52,9 @@ mail** (Microsoft 365, with your own app registration), **Share on Android** (ev
 kept on the phone until it is sent, also from the intake app), a shortcut you build once on the iPhone, "Open with ›
 Docs" on the PC, the **desktop app** (watched folder, Send to, scanner), a personal **intake link** for scanning from
 anywhere, the **folder script** (`tools/docs-send.bat` and `.sh`: a whole folder to the intake link, sub-folders as
-tags or mapped to correspondent, type or custom fields; see [Folder script](#folder-script)), and imports from
+tags or mapped to correspondent, type or custom fields; see [Folder script](#folder-script)), the **WebDAV intake** (a
+folder for scanners, phone apps, Explorer, Finder and Linux file managers with a personal app password; see [WebDAV
+intake](#webdav-intake)), and imports from
 Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for that person or entity (only
 from your own confirmed address, only where you may write); `#Name=Value` sets a custom field, `#correspondent=…` and
 `#type=…` the correspondent and type. Mailboxes keep the attachments
@@ -291,6 +294,25 @@ stored encrypted like other source passwords.
 reference, date), what the letter asks for and its deadline, asks what it cannot know (agree or object? which date?)
 and writes the reply in the letter's language with your own address: editable, as a new PDF or as text for a mail,
 filed next to the letter with a reminder for the deadline. With an AI if one is set up, else from templates.
+
+**Search help** – prefixes in the search field become filters: `tag:`, `korrespondent:`/`correspondent:`, `art:`/`type:`,
+`jahr:`/`year:` (`2023-2025`, `current`, `last`), `bereich:`/`space:`, `feld:Name=Wert` (`~` contains, `<` `>`),
+`asn:`, a minus excludes a tag, values with blanks in quotes; the empty field lists them and the values after the colon
+are completed (`search.terms`, only names the person may use). **Similar words**, on by default and without AI
+(`expand`): a word also matches its umlaut spellings, its stem as a prefix (plural, inflections), synonyms (a short
+built-in list plus the built-in types' names in seven languages) and the parts of German compounds – both ways, because
+the full text holds a compound's parts as words of their own (`searchterms.compound_words`; older entries are written
+anew in the background, `search.body_update`). With AI on, `expand_ai` lets the model add a few terms per word (cached).
+**Count questions** ("Wie viele Rechnungen von X 2025?", "how many …") are answered by `ask` from the list's own
+filters – an exact number, the filters as a search text and a link to that list; the language model is not asked.
+
+**Links by cited reference numbers** – a document whose text names the invoice number (applied, recognised or from
+the e-invoice), a custom text field value or the ASN of another document of the same space – after a label (invoice,
+customer, contract, order, case or file reference, „Ihr Zeichen“, „Aktenzeichen“ in the app's languages) or as a token
+of letters and digits – gets the suggestion **Refers to** (`refs.py`, rules only). Accepted it is a document link
+(`refers_to`, shown on both as „Refers to“ / „Referred to by“), declined or removed it is never suggested again. Both
+orders of arrival work (a new owner of a number finds the documents citing it through the full text); the background
+job looks at new and changed documents and once at all older ones (`document.links_rescan` marks a space again).
 
 **People, spaces, groups** – personal spaces and entities (household, company) shared to read or write, also through
 **groups** (administrators manage them; with a sign-in service in front a group can follow the one of the same name
@@ -590,12 +612,17 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/intake/{code}` | intake port (internal socket): the intake container asks for the person of an intake link; keyed by the link and the internal token, not by a sign-in |
 | POST | `/api/v1/intake/{code}` | intake port (internal socket): files for the person of an intake link (multipart stream); the folder script's `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py), answer `{accepted, warnings, errors}` |
 | POST | `/api/v1/intake/{code}/capture` | intake port (internal socket): a scan for the person of an intake link (multipart stream) |
+| any WebDAV method | `/api/v1/intake/dav` | WebDAV intake from the intake port (internal socket): the internal token plus the person's app password; WebDAV methods and XML answers are not commands |
+| any WebDAV method | `/api/v1/intake/dav/{path:path}` | the same, below the folder |
 | POST | `/api/v1/opentodo/hook/{conn_id}` | OpenTodo's webhook (todos.py): a server, not a signed-in person; the signature with the secret of that connection is the key, rate-limited |
 | POST | `/api/v1/inbox/receive` | own mail receiver (internal socket): the raw mail (stream), from the mail container, not a person |
 | POST | `/share` | Web Share Target of the installed app: a browser form post with files, answered with a redirect |
 | GET | `/act/{token}` | button link of a reminder mail: a confirmation page for a browser without sign-in (signed link) |
 | POST | `/act/{token}` | button link of a reminder mail: the confirmation runs the workflow button (document.press) |
 | GET | `/calendar/{token}.ics` | calendar subscription: iCalendar stream behind a signed link (calendar apps cannot sign in) |
+| any WebDAV method | `/dav` | [WebDAV intake](#webdav-intake): scanners, phone apps and file managers copy files in with the person's app password (HTTP Basic, not a sign-in); write-only, a listing shows only their own recent uploads |
+| any WebDAV method | `/dav/{path:path}` | the same below the folder: PROPFIND, PROPPATCH, MKCOL, PUT (stream), MOVE, DELETE, LOCK, UNLOCK |
+| OPTIONS | `/` | WebDAV clients (Windows) ask the server's root which methods it knows; only headers |
 | GET | `/health` | health check |
 | GET | `/health/proof` | desktop app, only this computer: proves this Docs knows the app's token before the app sends it |
 | GET | `/.well-known/krischan.json` | manifest for the suite's chat (static) |
@@ -762,6 +789,9 @@ The intake port is never behind the sign-in service: the personal code in the li
   the log, counts and proposals show each person only what they can read. A share from the phone waits on the device
   until its owner (the person last signed in there) is signed in again; the server's `/share` and the API docs
   (`/docs`) need a signed-in person.
+- **WebDAV intake:** write-only, HTTP Basic with a personal app password per person (no sign-in cookie, no access to
+  anything else), the same checks as every upload, limits per address and for wrong passwords; see [WebDAV
+  intake](#webdav-intake). On the public site it needs Authelia's bypass rule for `/dav`.
 - **Outgoing requests** to addresses people type in (webhooks, ntfy, IMAP, WebDAV, import APIs) refuse internal
   addresses unless an administrator lists them (Settings › Sources or `DOCS_ALLOW_INTERNAL_HOSTS`).
 - **Agents** act with the asking person's rights; deleting, releasing from quarantine, changing rights and anything
@@ -1426,6 +1456,41 @@ docs-send.bat http://localhost:8080 --levels "type,skip" --dry-run           # D
 - **Messages** in German or English (`LANG`; on Windows the regional setting). Mail markers `#Name=Value` set the same
   values (see the mail help).
 
+## WebDAV intake
+
+A folder per person that only takes files (decision of 2026-12-28: „Einwurf per WebDAV“): for scanners that can only
+send to WebDAV, phone apps (Files, document scanners), Windows' *Map network drive*, macOS Finder (*Connect to Server*)
+and Linux file managers (`davs://`). Settings › Sources › *WebDAV intake* makes the **app password** (`dav.renew`), shows
+the addresses, the user name and the password (`dav.access`, people only – an agent never reads it), renews it (the old
+one stops at once) and switches the folder off (`dav.off`).
+
+- **Addresses:** `https://<Docs>/dav/` (home network, or the public site with Authelia's bypass rule
+  `^/dav(/.*)?$` in `authelia/configuration.yml`) and `https://<intake host>/dav/` (the intake port, which passes each
+  request over the internal socket to `/api/v1/intake/dav/…`; Caddy's and NPM's intake sites need no change).
+- **Sign-in:** HTTP Basic with the app password (`secrets.token_urlsafe(18)`, 144 bits, kept encrypted with the
+  installation key plus a SHA-256 to find the person); the user name is not checked. Basic rather than a code in the
+  address: every WebDAV client asks for user and password, and a header does not end up in proxy logs or a file
+  manager's history. Windows sends Basic only over https. A switched-off person is refused.
+- **Write-only:** a listing (PROPFIND, depth 0 or 1) shows the folders the person made and their own uploads of the
+  last `DOCS_DAV_SHOW_MINUTES` (10) minutes that are still on the stack – nothing of the archive; GET of a file and COPY
+  are refused. DELETE of such an upload moves the document to the trash (`document.delete`, audited).
+- **Intake:** every PUT goes through `filing.add_document` like any upload into the person's personal space (checks,
+  sandbox, quarantine, reading, duplicates: 202 and 409 count as taken), at most `DOCS_MAX_UPLOAD_MB` (also an announced
+  `Content-Length` or Finder's `X-Expected-Entity-Length`, before the body is read); the intake port asks Docs for the
+  password before it reads a body. Folders (MKCOL, or implied by a PUT) map like the folder script's levels
+  (`given.py`; the person's *Folder levels*, by default every level a tag).
+- **Client habits:** OPTIONS (also on `/`) answers `DAV: 1, 2` (Finder mounts read-only without class 2); an empty PUT
+  only reserves the name (Windows and Finder create the file first); PROPPATCH (Windows' file times) is answered 200 and
+  nothing is stored; LOCK/UNLOCK answer a lock that is not kept; MOVE renames folders (*New folder*) and takes in a file
+  copied under a temporary name (`*.part`, `*.filepart`, `*.tmp`, held in `<data>/dav-staging` until then); `._*`,
+  `.DS_Store`, `Thumbs.db` and `desktop.ini` are thrown away. Paths with `.`/`..`, backslashes or control characters,
+  deeper than 10 levels or with parts over 200 characters are refused (400); XML bodies are read without DTDs
+  (`safexml`).
+- **Limits:** `DOCS_DAV_PER_MINUTE` (300) requests per address and minute, on Docs and on the intake port; after 10
+  wrong passwords within 10 minutes an address waits 10 minutes (429 with `Retry-After`).
+- **Windows:** Microsoft lists the WebClient service as deprecated; it still works, copies files up to 50 MB unless
+  `FileSizeLimitInBytes` is raised, and needs https for Basic.
+
 ## Configuration
 
 Every setting is an environment variable in `.env` – the one `compose.yaml` passes them on. [`.env.example`](.env.example)
@@ -1554,6 +1619,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_INTAKE_URL` | – | how the intake port is reached from outside (the personal links) |
 | `DOCS_INTAKE_BIND` / `DOCS_INTAKE_PORT` | `127.0.0.1` / `8091` | the intake port itself; open it directly only on purpose |
 | `DOCS_INTAKE_MAX_FILES` / `DOCS_INTAKE_PER_MINUTE` | `20` / `30` | files per request, requests per minute and address |
+| `DOCS_DAV_PER_MINUTE` / `DOCS_DAV_SHOW_MINUTES` | `300` / `10` | WebDAV intake: requests per minute and address (Docs and the intake port; 10 wrong app passwords in 10 minutes make an address wait 10 minutes), minutes an upload still on the stack stays listed |
 | `DOCS_INBOX_DOMAIN` | – | the mail domain of `tag+tag+person@…` |
 | `DOCS_MX_BIND` | `0.0.0.0` | port 25 |
 | `DOCS_MX_TLS_CERT` / `DOCS_MX_TLS_KEY` | – | STARTTLS certificate and key (paths inside the container) |
@@ -1723,6 +1789,9 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `updates.py` | safe updates: the backup before the schema steps, the last update, "What's new" |
 | `sendmail.py` | "Send by mail" by hand (`document.send_mail`) |
 | `search.py` | full text: SQLite FTS5, PostgreSQL maintained tsvector with GIN index and unaccent; one query syntax, snippets |
+| `searchterms.py` | search help: similar words (umlauts, stems, synonyms, compounds), AI terms, prefixes as filters, count questions, `search.terms` |
+| `refs.py` | links by cited reference numbers: own numbers (`doc_number`), citations, suggestions (`link_suggestion`), the background job |
+| `dav.py` / `api_dav.py` | WebDAV intake: the protocol subset, app password and state; its routes and the commands of Settings › Sources |
 | `semantic.py` | semantic search with embeddings |
 | `questions.py` | questions with an answer and cited sources |
 | `ai.py` | the AI jobs and their services (Administration › AI over the environment) |
@@ -1889,6 +1958,11 @@ small installations). Not reached: the Learned page (it reads the texts of the 2
 longer grows with the collection), facet counts on SQLite (they count every document) and an object with thousands of
 documents. Schema steps 5 and 6 took 5.5 s on PostgreSQL and 12.5 s on SQLite; the PostgreSQL full-text entries of
 200,000 documents were then written in the background in 411 s (until then those documents are not found).
+
+Similar words in the search (2026-12-28, on by default; 30,000 documents on SQLite, p50 ms, without → with): common
+word 84 → 81, two words 107 → 55, word plus tag 93 → 50, phrase 98 → 88. The ranked query with its alternatives costs
+about the same; the snippets of such a search are cut by Docs from the page's texts, because FTS5's `snippet()`
+evaluated every prefix alternative again per row (0.5 s for a page of 60).
 
 With the custom fields, number ranges, duplicate and incomplete-scan hints of the other branches merged in (50,000
 documents, p50 ms, SQLite / PostgreSQL): list filtered by possible duplicates 55 / 178, incomplete scans 52 / 98, a

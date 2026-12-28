@@ -8,6 +8,8 @@ Start in the same image as Docs:  python -m app.intake_server   (port 8091)
                    token. Docs checks the code, puts the files on that person's stack and, with the sandbox, checks
                    and reads them there. The folder script (tools/docs-send.*) adds the file's folder and what
                    each folder level is (`folder`, `levels`), extra `tags`.
+- /dav/…   the WebDAV intake (dav.py): every request is passed to Docs (/api/v1/intake/dav/…) with the person's app
+                   password, which Docs checks; limits per address here (DOCS_DAV_PER_MINUTE, wrong passwords).
 - POST /i/<code>/share   the share menu of the phone (Web Share Target of the installed intake app). The intake app's
                    service worker normally takes the share into the app's waiting queue; only without it the share
                    arrives here and is passed on like the upload above (same limits), then the page opens.
@@ -460,6 +462,66 @@ def share(code: str, request: Request, files: list[UploadFile] = File([]), title
         return HTMLResponse(body, status_code=exc.status_code, headers={**HEADERS, "Cache-Control": "no-store", "Content-Security-Policy": _csp(nonce)})
     taken = out.get("accepted", 0) + sum(1 for e in out.get("errors", []) if e.get("status") in (202, 409))
     return RedirectResponse(f"/i/{code}?stored={taken}&refused={len(parts) - taken}", status_code=303)
+
+
+# --- WebDAV intake (dav.py): passed to Docs over the internal socket, with the limits per address kept here ---------
+
+DAV_METHODS = ["OPTIONS", "PROPFIND", "PROPPATCH", "MKCOL", "PUT", "DELETE", "MOVE", "COPY", "LOCK", "UNLOCK", "GET", "HEAD"]
+
+
+def _dav_forward(method: str, path: str, headers: dict, body: bytes) -> httpx.Response:
+    with _client(600) as c:
+        return c.request(method, f"/api/v1/intake/dav/{quote(path)}", content=body,
+                         headers={**headers, "X-Docs-Intake-Token": _token()})
+
+
+async def _dav(request: Request, path: str):
+    import asyncio
+    from fastapi.responses import Response
+    from . import dav
+    if request.method == "OPTIONS":
+        return Response(status_code=200, headers={**dav.HEADERS, "Content-Length": "0"})
+    ip = request.client.host if request.client else "?"
+    if wait := dav.LIMITS.allow(ip):
+        return Response("Too many requests, try again later.", status_code=429, headers={"Retry-After": str(wait)})
+    heads = {k: v for k in dav.FORWARD if k != "content-length" and (v := request.headers.get(k))}
+    if request.method == "PUT":  # the password first: a body is read only for a person Docs knows
+        probe = await asyncio.to_thread(_dav_forward, "HEAD", "", {k: v for k, v in heads.items() if k == "authorization"}, b"")
+        if probe.status_code == 401:
+            if heads.get("authorization"):
+                dav.LIMITS.failed(ip)
+            return Response(probe.content, status_code=401, headers={k: probe.headers[k] for k in dav.BACK if k in probe.headers})
+        limit = int(os.environ.get("DOCS_MAX_UPLOAD_MB", "100")) * 1024 * 1024
+        try:
+            if int(request.headers.get("x-expected-entity-length") or 0) > limit:
+                raise HTTPException(413, "Too large.")
+        except ValueError:
+            raise HTTPException(400, "Bad X-Expected-Entity-Length.")
+    else:
+        limit = dav.MAX_XML
+    body = await _bounded_body(request, limit)
+    r = await asyncio.to_thread(_dav_forward, request.method, path, heads, body)
+    if r.status_code == 401 and heads.get("authorization"):
+        dav.LIMITS.failed(ip)
+    return Response(r.content, status_code=r.status_code, headers={k: r.headers[k] for k in dav.BACK if k in r.headers})
+
+
+@app.api_route("/dav", methods=DAV_METHODS, include_in_schema=False)
+async def dav_root(request: Request):
+    """WebDAV intake: a folder to copy files into with the person's app password (README › Security)."""
+    return await _dav(request, "")
+
+
+@app.api_route("/dav/{path:path}", methods=DAV_METHODS, include_in_schema=False)
+async def dav_path(request: Request, path: str):
+    return await _dav(request, path)
+
+
+@app.options("/", include_in_schema=False)
+def dav_server_options():
+    from fastapi.responses import Response
+    from . import dav
+    return Response(status_code=200, headers={**dav.HEADERS, "Content-Length": "0"})
 
 
 def main() -> None:

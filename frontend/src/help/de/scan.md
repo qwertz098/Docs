@@ -84,3 +84,13 @@ Mit **Persönliche Einwurf-Ordner** (Administratoren, [Einstellungen › Quellen
 - Alles Gelernte steht unter [Einstellungen › Gelerntes](/settings/learned) und lässt sich dort löschen.
 - Sehen **alle Mitglieder** den gemeinsamen Eingang, kann jede Person jedes Dokument dort jedem zuordnen, auch sich selbst – nur wählen, wo das in Ordnung ist.
 - `DOCS_CONSUME_DISPLAY` (z. B. `\\nas\scan`) zeigt die persönlichen Einwurf-Ordner so, wie man sie im Netz kennt.
+
+## Einwurf per WebDAV
+
+Ein Ordner für Scanner, die nur WebDAV können, Telefon-Apps und Dateimanager: Einschalten unter [Einstellungen › Quellen](/settings/sources) (*App-Passwort erstellen*); dort stehen die Adresse, dein Benutzername und das App-Passwort.
+
+- **Windows:** Explorer › Dieser PC › *Netzlaufwerk verbinden* › die Adresse (`https://…/dav/`, nur https). Windows kopiert Dateien bis 50 MB, sofern die Grenze seines WebClient-Dienstes nicht angehoben ist; Microsoft entwickelt diesen Dienst nicht mehr weiter.
+- **macOS:** Finder › Gehe zu › *Mit Server verbinden* (⌘K) › die Adresse. **Linux:** Dateien › *Andere Orte* › `davs://…/dav/`. **Scanner und Telefon-Apps:** WebDAV mit Adresse, Benutzername und App-Passwort.
+- Jede kopierte Datei geht durch den normalen Einwurf in deinen persönlichen Bereich: geprüft, verdächtige in die Quarantäne, gelesen; Unterordner werden Schlagworte, oder was *Ordnerebenen* sagt (wie beim Ordner-Skript: `korrespondent,feld:Jahr`).
+- Der Ordner zeigt nie dein Archiv: nur die Ordner, die du angelegt hast, und was du in den letzten 10 Minuten hineinkopiert hast und noch auf dem Stapel liegt. Löschst du so eine Datei dort, kommt das Dokument in den Papierkorb; öffnen oder herauskopieren lässt sich nichts.
+- **Neues App-Passwort** beendet das alte sofort; *Ausschalten* beendet den Ordner. Nach 10 falschen Passwörtern wartet eine Adresse 10 Minuten.

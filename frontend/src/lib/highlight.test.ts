@@ -30,4 +30,9 @@ describe('search hits marked like the server matches them', () => {
     expect(highlight('Text', '"" ,,')).toEqual([{ text: 'Text', hit: false }])
     expect(highlight('', 'x')).toEqual([])
   })
+  it("prefixes are filters, not words; a plural also marks its stem (the server's similar words)", () => {
+    expect(marked('Steuer Haus', 'tag:Steuer korrespondent:"Haus und Hof" haus')).toEqual(['Haus'])
+    expect(marked('Die Rechnung und Rechnungen', 'rechnungen')).toEqual(['Rechnung', 'Rechnungen'])
+    expect(parseQuery('jahr:2025 feld:Zähler="Z 7" asn:12')).toEqual([])
+  })
 })

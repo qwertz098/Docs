@@ -63,6 +63,13 @@ access_control:
       resources:
         - '^/api/v1/device/(claim|me|upload|disconnect)$'
       policy: 'bypass'
+    # The WebDAV intake (Settings › Sources): scanners, phone apps and file managers copy files into a folder that
+    # shows nothing of the archive. They cannot pass a sign-in page; Docs checks the person's app password (HTTP Basic,
+    # 144 bits, renewable) on every request and limits wrong ones per address. Uploads only, into that person's space.
+    - domain: {{ env "DOCS_APP_HOST" | squote }}
+      resources:
+        - '^/dav(/.*)?$'
+      policy: 'bypass'
     # OpenTodo's webhook (the states of tasks linked to documents): a server, not a person. Docs checks OpenTodo's
     # signature with the secret of that person's connection, refuses old timestamps and limits the rate.
     - domain: {{ env "DOCS_APP_HOST" | squote }}

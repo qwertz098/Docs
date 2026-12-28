@@ -45,6 +45,12 @@ h2 { font-size: 18px; font-weight: 600; margin: 0; }
   padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-size: 12px; line-height: 1.4;
   box-shadow: 0 6px 18px rgba(0, 0, 0, .16); pointer-events: none; }
 .search-ai:hover + .search-ai-tip, .search-ai:focus-visible + .search-ai-tip { display: block; }
+.search-suggest { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 45; margin: 0; padding: 4px; list-style: none; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .16); max-height: min(360px, 60vh); overflow: auto; }
+.search-suggest li { padding: 6px 8px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.search-suggest li.on, .search-suggest li[role=option]:hover { background: var(--panel2); }
+.search-suggest li.search-suggest-head { cursor: default; }
+.search-suggest li.search-suggest-head:hover { background: none; }
 .side { background: var(--panel2); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
 .side a, .side-bottom button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 8px; color: var(--fg); text-decoration: none; }
 .side-bottom { margin-top: auto; border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 2px; }
