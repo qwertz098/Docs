@@ -8,6 +8,7 @@ import logging
 import re
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -168,15 +169,12 @@ def drive_file(id: str, request: Request, session: Session = Depends(get_session
     f, kind = drive.served_file(d)
     if f is None:
         raise CommandError("Document not found.", 404, code="not_found")
-    data = storage.get(f.storage_key)
-    size = len(data)
+    size = storage.size(f.storage_key)
     headers = {"Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
                "X-Docs-Kind": kind}
     status, start, end = 200, 0, size - 1
     want = request.headers.get("range")
-    mt = _RANGE.fullmatch(want.strip()) if want else None
-    if want and mt is None:
-        want = None  # several ranges or another unit: the whole file (RFC 9110 allows ignoring Range)
+    mt = _RANGE.fullmatch(want.strip()) if want else None  # several ranges or another unit: the whole file (RFC 9110)
     if mt is not None and (mt.group(1) or mt.group(2)):
         if mt.group(1):
             start = int(mt.group(1))
@@ -191,4 +189,7 @@ def drive_file(id: str, request: Request, session: Session = Depends(get_session
         dev = devices.find(session, ctx.token) if ctx.how == "device" and ctx.token else None
         auditlog.audit(session, ctx.actor, "download", d.id, {"file": f.id, "drive": True, **({"device": dev.name} if dev else {})})
         session.commit()
-    return Response(data[start:end + 1], status_code=status, media_type="application/octet-stream", headers=headers)
+    headers["Content-Length"] = str(end - start + 1 if size else 0)
+    # streamed in pieces: a range of a large file never reads the whole file (Windows asks in 4 MiB pieces)
+    return StreamingResponse(storage.chunks(f.storage_key, start, end), status_code=status, media_type="application/octet-stream",
+                             headers=headers)

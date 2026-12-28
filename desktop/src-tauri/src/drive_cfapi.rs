@@ -268,17 +268,34 @@ pub fn mount(
     Ok(Mounted { shared, _conn: conn, upload, seen: Mutex::new(HashMap::new()) })
 }
 
-/// Ends the drive of a profile for good: disconnect, unregister, and remove the folder (files waiting in "Eingang"
-/// are queued first).
+/// Ends the drive of a profile for good: disconnect, unregister, and remove the folder – files waiting in "Eingang"
+/// are queued first, and when anything of the person's is still there (a file that is not a placeholder), the folder
+/// stays.
 pub fn remove(m: Option<Mounted>, root: &Path, profile: &str) {
     if let Some(m) = m {
         m.inbox_tick(true);
         drop(m);
     }
+    let theirs = own_files(root);
     if let Ok(id) = sync_root_id(profile) {
         let _ = id.unregister();
     }
-    let _ = fs::remove_dir_all(root);
+    if !theirs {
+        let _ = fs::remove_dir_all(root);
+    }
+}
+
+/// Is there a file in the folder that is not one of the drive's placeholders?
+fn own_files(dir: &Path) -> bool {
+    let Ok(rd) = fs::read_dir(dir) else { return false };
+    rd.flatten().any(|e| {
+        let p = e.path();
+        match e.file_type() {
+            Ok(t) if t.is_dir() => own_files(&p),
+            Ok(_) => Placeholder::open(&p).ok().and_then(|ph| ph.info().ok()).flatten().is_none(),
+            Err(_) => true,
+        }
+    })
 }
 
 impl Mounted {
