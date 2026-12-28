@@ -29,6 +29,7 @@ from typing import overload
 
 from fastapi import Request
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 
 from . import schemas as s
@@ -301,8 +302,14 @@ def throttle_fail(session, keys: list[str]) -> None:
     for k in keys:
         row = session.get(LoginThrottle, k)
         if row is None:
-            row = LoginThrottle(key=k, failures=0)
-            session.add(row)
+            row = LoginThrottle(key=k, failures=0, last_at=t)
+            try:
+                with session.begin_nested():
+                    session.add(row)
+            except IntegrityError:  # another sign-in at the same moment (two devices) was first: count on its row
+                row = session.get(LoginThrottle, k, populate_existing=True)
+                if row is None:  # and it is through already
+                    continue
         elif _aware(row.last_at) < t - timedelta(hours=1):
             row.failures = 0
         row.failures = (row.failures or 0) + 1

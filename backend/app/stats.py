@@ -371,13 +371,15 @@ def overview(ctx: Context, p: StatsIn) -> StatsOut:
     readable = tuple(sorted(auth.readable(ctx.session, ctx.user_id))) if ctx.user_id is not None else ("*",)
     key = (ctx.user_id, ctx.how, ctx.app, readable, p.space_id, p.year_from, p.year_to, p.top, date.today())
     hit = _CACHE.get(key)
-    if hit and clock.monotonic() - hit[0] < STATS_SECONDS:
+    if hit and clock.monotonic() < hit[0]:
         return hit[1]
     began = clock.monotonic()
     out = compute(ctx, p)
-    if clock.monotonic() - began < SLOW_SECONDS:
+    took = clock.monotonic() - began
+    # an empty archive is never remembered: on a slow machine "no documents yet" stood there a minute after the first upload
+    if took < SLOW_SECONDS or not out.total:
         return out
     if len(_CACHE) > 500:
         _CACHE.clear()
-    _CACHE[key] = (clock.monotonic(), out)
+    _CACHE[key] = (clock.monotonic() + min(STATS_SECONDS, max(5, 20 * took)), out)  # the dearer, the longer
     return out
