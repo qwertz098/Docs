@@ -419,7 +419,8 @@ function ChipRow({ d, tagSugs, rows, edit, onSheet }: { d: DocDetail; tagSugs: T
     const k = items.length  // the measuring box ends with a "+N" and a "+ Tag" chip
     return chipsFit(widths.slice(0, k), room, rows, gap, [widths[k + 1]], widths[k])
   })
-  const shown = Math.min(n, items.length), more = items.length - shown
+  // a first tag too long for the row next to "+N" and "+ Tag" is still shown, cut with an ellipsis: never only "+N"
+  const shown = Math.min(Math.max(n, room > 0 && d.tags.length > 0 ? 1 : 0), items.length), more = items.length - shown
   const add = <button type="button" className="chip add" onClick={onSheet}>+ {t('tagShort')}</button>
   return (
     <div className="stack-chips">

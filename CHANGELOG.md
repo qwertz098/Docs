@@ -95,6 +95,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Filing and finding
 
+- **Stack on a phone:** a very long tag no longer hides all the others behind "+N" (it is cut with an ellipsis), and a
+  document's tags always come in the same order (by name).
 - **Documents of several pages** (owner, 2026-12-17: „Seitenzahl + Blättern“; on the phone left/right stays for the
   results, up/down for the pages): the stack shows "2 / 3" with ‹ › under the page picture, Page Up / Page Down flip,
   the next pages are fetched ahead; the document page shows the page in sight over the pages while they scroll.
@@ -412,7 +414,6 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   merging moves them to the tag that stays, also when that one was below. `docs.json` carries `parent_id`; restoring a
   set without `data/` and importing Paperless-ngx (2.19 and later) nested tags put the tags back under their parents.
   The demo has a small tag tree.
-
 - **Statistics** (owner, 2026-12-28: „Mir gefällt auch das Statistik-Dashboard.“): a page *Statistics* in the side
   bar (phone: *More*) with tiles and hand-made charts of the documents the person may read – per month or year (added
   and by document date), types, correspondents, tags (parent tags count the tags below), amounts per currency (credit
