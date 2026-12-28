@@ -268,7 +268,7 @@ export type Stats = {
   recognition: { used: number; corrected: number; accepted_share?: number | null }
   text_sources: Record<string, number>; computed_at: string
 }
-export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
+export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string; document_id?: string }[] }
 
 export const api = {
   info: () => http.get<Info>('/info'),

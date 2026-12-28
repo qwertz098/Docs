@@ -19,6 +19,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useS
 import { Link } from 'react-router-dom'
 import { api, pageUrl, thumbUrl, type DocDetail, type Obj, type Suggestion, type Tag, type TagSug } from '../api'
 import { Dialog } from '../components/Dialog'
+import { uploadFiles } from '../lib/uploadFiles'
 import { CustomFields } from '../components/CustomFields'
 import { Viewer } from '../components/Viewer'
 import { DupList, IncompleteList, PagesDialog, RotateHint } from '../components/Pages'
@@ -330,7 +331,7 @@ function Actions({ wide, decide }: { wide: boolean; decide?: (how: How) => void 
     <div className="stack-actions">
       <button type="button" className="btn primary big act-file" disabled={!decide} onClick={() => decide?.('file')} title={`${t('fileWithSuggestions')} (→)`}><Icon name={ICON.check} big /><span>{wide ? t('fileWithSuggestions') : t('fileIt')}</span></button>
       <button type="button" className="btn big act-later" disabled={!decide} onClick={() => decide?.('later')} title={`${t('later')} (←)`}><Icon name={ICON.later} big /><span>{t('later')}</span></button>
-      <button type="button" className="btn big act-trash" disabled={!decide} onClick={() => decide?.('trash')} title={`${t('trash')} (${t('keyDelete')})`}><Icon name={ICON.trash} big /><span>{t('trash')}</span></button>
+      <button type="button" className="btn big act-trash" aria-label={t('trash')} disabled={!decide} onClick={() => decide?.('trash')} title={`${t('trash')} (${t('keyDelete')})`}><Icon name={ICON.trash} big /><span>{t('trash')}</span></button>
     </div>
   )
 }
@@ -537,7 +538,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, split, onSplit
       <div className="stack-body">
         <div className="stack-main">
         <div className="stack-head">
-          {wide && <div className="small muted">{tMaybe(`via_${d.source}`) ?? d.source} · {fmtDate(d.created_at)} · {d.text_source ? `${t('textSource')}: ${d.text_source}` : t('noText')}</div>}
+          {wide && <div className="small muted">{tMaybe(`via_${d.source}`) ?? d.source} · {fmtDate(d.created_at)} · {d.text_source ? `${t('textSource')}: ${tMaybe(`ts_${d.text_source}`) ?? d.text_source}` : t('noText')}</div>}
           <h2 title={d.title}><Link to={`/documents/${d.id}`} className="plain">{d.title}</Link></h2>
         </div>
         {wide ? <Details d={d} pool={pool} edit={edit} onFields={() => setSheet('details')} /> : <>
@@ -691,7 +692,9 @@ export function StackPage() {
         <div className="done-state">
           <div className="big">{t('allFiled')} ✓</div>
           <div>{t('allFiledHint')}</div>
-          <div className="row"><Link className="btn" to="/scan">{t('scan')}</Link><Link className="btn" to="/documents">{t('documents')}</Link></div>
+          <div className="row">
+            <label className="btn primary upload-here">{t('upload')}<input type="file" multiple className="sr-only" onChange={e => { void uploadFiles([...(e.target.files ?? [])]); e.target.value = '' }} /></label>
+            <Link className="btn" to="/scan">{t('scan')}</Link><Link className="btn" to="/documents">{t('documents')}</Link></div>
         </div>
       )}
       {current && failed?.id === current && !doc ? <ErrorBox error={failed.error} onRetry={() => { forget(current); setFailed(null); fetchDoc(current, w).catch(e => setFailed({ id: current, error: e })) }} /> : null}

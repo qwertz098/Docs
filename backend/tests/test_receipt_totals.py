@@ -76,9 +76,9 @@ def test_a_row_of_digits_is_no_amount():
 @pytest.mark.parametrize("text", ["Summe 1,00 " * 9_000, "Zwischensumme 1,00\n" * 5_000, "Summe 1,00 0,19 1,19\n" * 5_000,
                                   "Summe " + " " * 100_000, "a" * 100_000 + "summe 1,00"])
 def test_a_long_text_stays_quick(text):
-    start = time.monotonic()
+    start = time.process_time()  # the work itself, not the clock: other processes made 0.6 s into 2.8 s on 2026-12-28
     suggest.gross_net(text, suggest.suggest(text, {}))
-    assert time.monotonic() - start < 2
+    assert time.process_time() - start < 2
 
 
 # --- the app says which total it wants (owner, 2026-12-23) ---------------------------------------------------------------

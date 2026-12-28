@@ -42,7 +42,7 @@ NAMES = {
     "apache-2.0": "Apache-2.0", "apache 2.0": "Apache-2.0", "apache license 2.0": "Apache-2.0", "apache software license": "Apache-2.0",
     "apache license, version 2.0": "Apache-2.0", "bsd": "BSD", "bsd license": "BSD", "bsd-2-clause": "BSD-2-Clause",
     "bsd-3-clause": "BSD-3-Clause", "bsd 3-clause license": "BSD-3-Clause", "bsd 3-clause": "BSD-3-Clause", "new bsd": "BSD-3-Clause",
-    "isc": "ISC", "isc license": "ISC", "isc license (iscl)": "ISC", "zlib": "Zlib", "zlib/libpng license": "Zlib", "0bsd": "0BSD",
+    "isc": "ISC", "isc license": "ISC", "isc license (iscl)": "ISC", "zlib": "Zlib", "zlib/libpng license": "Zlib", "0bsd": "0BSD", "psf": "PSF-2.0",
     "cc0-1.0": "CC0-1.0", "psf-2.0": "PSF-2.0", "python software foundation license": "PSF-2.0", "mpl-2.0": "MPL-2.0",
     "mozilla public license 2.0 (mpl 2.0)": "MPL-2.0",
 }

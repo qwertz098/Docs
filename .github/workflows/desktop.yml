@@ -64,7 +64,9 @@ env:
   TESSDATA_ENG_SHA256: '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2'
 
 jobs:
-  # Licences before anything is built: Python, web, Rust crates and the Tauri CLI; THIRD_PARTY_NOTICES up to date.
+  # Licences before anything is built: Python, web, Rust crates and the Tauri CLI. THIRD_PARTY_NOTICES is
+  # only compared as a warning: the Python packages have open lower bounds, so each build writes the file for exactly
+  # the packages it ships (like the image; the run of 2026-12-28 failed on newer package versions).
   licences:
     runs-on: ubuntu-latest
     outputs:
@@ -102,8 +104,8 @@ jobs:
         run: cd frontend && npm run licenses
       - name: Desktop licences (Rust crates, Tauri CLI)
         run: python scripts/desktop_licenses.py --check
-      - name: Third-party notices up to date
-        run: backend/.venv/bin/python scripts/third_party_notices.py --check
+      - name: Third-party notices up to date (warning only; every build generates its own)
+        run: backend/.venv/bin/python scripts/third_party_notices.py --check --warn
 
   build:
     needs: licences
@@ -137,12 +139,7 @@ jobs:
             bundles: app,dmg
             updater: darwin-aarch64
             pbs_sha256: de308fcaed7217c60ca3c0c4cf8afc1f77c07fc929432100beb77b28b33d0a1b
-          - name: macos-x64
-            os: macos-26-intel
-            target: x86_64-apple-darwin
-            bundles: app,dmg
-            updater: darwin-x86_64
-            pbs_sha256: e179ebf3a1bcf9a3a127172c1a38921932855be6100565b14b635d38aa822fd5
+          # no Intel Macs (owner 2026-12-28: „Intel Macs weglassen“): cryptography has no wheels for them any more
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env:
@@ -199,6 +196,12 @@ jobs:
           args=()
           if [ -n "${TESS_DIR:-}" ]; then args=(--tesseract-dir "$TESS_DIR"); fi
           python desktop/scripts/build_server.py --python-archive "$PBS_URL" --python-sha256 "$PBS_SHA256" "${args[@]}"
+      - name: Third-party notices for exactly the bundled packages (tauri.conf.json puts the file next to the app)
+        shell: bash
+        run: |
+          if [ -x desktop/src-tauri/server/python/bin/python3 ]; then py=desktop/src-tauri/server/python/bin/python3; else py=desktop/src-tauri/server/python/python.exe; fi
+          python -m pip install --target "$RUNNER_TEMP/notices-tools" packaging  # for the script only, not part of the app
+          PYTHONPATH="$RUNNER_TEMP/notices-tools" "$py" scripts/third_party_notices.py --python "$py"
       - name: Server bundle smoke test (starts like the app, health and token check)
         shell: bash
         run: |
@@ -209,7 +212,12 @@ jobs:
           export DOCS_AI_TOKEN=ci-ai-token-0123456789abcdef
           "$py" -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8765 > "$RUNNER_TEMP/server.log" 2>&1 &
           pid=$!
-          for _ in $(seq 1 90); do curl -fs http://127.0.0.1:8765/health > /dev/null && break; sleep 2; done
+          trap 'code=$?; [ $code = 0 ] || { echo "--- the server said:"; tail -n 80 "$RUNNER_TEMP/server.log"; }; exit $code' EXIT
+          for _ in $(seq 1 90); do
+            curl -fs http://127.0.0.1:8765/health > /dev/null && break
+            kill -0 $pid 2> /dev/null || { echo "the server ended"; exit 1; }
+            sleep 2
+          done
           curl -fs "http://127.0.0.1:8765/health/proof?nonce=0123456789abcdef0123456789abcdef" | grep -q '"proof"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer ci-ai-token-0123456789abcdef' http://127.0.0.1:8765/api/v1/documents)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/api/v1/documents)" = 401

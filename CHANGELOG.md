@@ -7,6 +7,18 @@ Semantic versions: `MAJOR.MINOR.PATCH`; Git tag `vX.Y.Z`, image tag `X.Y.Z` (nev
 First release: everything planned up to 0.2 is in it (owner, 2026-12-11: „Nein wir machen kein Release bevor nicht
 alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
+### Found by walking through Docs like a person (owner, 2026-12-28: „alles testen, Layout prüfen, keine Überlappungen“)
+
+- Only the newest note shows, on the stack over the page picture: filing quickly had piled them up over the values.
+- A notice period whose word comes after the date is found („nicht bis zum 31.01.2027 kündigen“, „widersprechen“), and an
+  IBAN that text recognition read with O for 0 (its check digits decide), so the payment code works.
+- A file Docs already has is said by name with *Open*, not as an error with an id; *Ask AI* without an AI service says so.
+- Tablet upright: the form no longer lies over the page. Values on the stack are read in full, the tag list is not cut off,
+  the open settings tab is in view on the phone, *Upload* is on the empty stack, long task titles keep their room.
+- Search field: the caret stays where you type after taking a suggestion. Statistics on a slow machine no longer say „no
+  documents yet“ for a minute after the first upload. Two devices signing in at the same moment both get in.
+- Desktop app: its own Docs starts on Windows; no build for Intel Macs any more (owner: „Intel Macs weglassen“).
+
 ### Bringing documents in
 
 - **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,

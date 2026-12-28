@@ -1,6 +1,6 @@
 // Settings: the personal tabs (general, sources, filing, workflows, reminders, OpenTodo, learned). The administration (people,
 // AI, backup, …) is a page of its own (pages/Admin.tsx); its old addresses /settings/<tab> lead there.
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom'
 import { api, type Letterhead, type PdfPassword } from '../api'
 import { PasswordForm } from '../components/Auth'
@@ -56,8 +56,14 @@ export function SettingsPage() {
 
 /** The row of tabs of Settings and of Administration (left-aligned; scrolls sideways on the phone). */
 export function TabsNav({ label, base, tabs }: { label: string; base: string; tabs: [string, Key][] }) {
+  // on the phone the row scrolls sideways: the open tab is always in view
+  const nav = useRef<HTMLElement>(null), { pathname } = useLocation()
+  useEffect(() => {
+    const row = nav.current, tab = row?.querySelector<HTMLElement>('.settings-tab.active')
+    if (row && tab) row.scrollLeft += tab.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - tab.offsetWidth) / 2
+  }, [pathname])
   return (
-    <nav className="settings-tabs" aria-label={label}>
+    <nav ref={nav} className="settings-tabs" aria-label={label}>
       <div className="settings-tab-group">
         {tabs.map(([k, l]) => <NavLink key={k} end to={`${base}${k ? '/' + k : ''}`} className={({ isActive }) => `settings-tab${isActive ? ' active' : ''}`}>{t(l)}</NavLink>)}
       </div>

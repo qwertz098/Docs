@@ -2075,5 +2075,11 @@
   "fenAll": "{0, plural, one {# file, cifrato} other {Tutti i # file sono cifrati}}.",
   "errCode_file_key_missing": "Manca la chiave di questo file cifrato; un amministratore deve rimetterla.",
   "errCode_file_damaged": "Il file salvato è danneggiato. Un amministratore può recuperarlo da un backup.",
-  "wn_encryption": "Cifratura dei file: i file salvati possono essere cifrati sul disco (Amministrazione › Backup); attiva nelle nuove installazioni, a scelta in quelle esistenti."
+  "wn_encryption": "Cifratura dei file: i file salvati possono essere cifrati sul disco (Amministrazione › Backup); attiva nelle nuove installazioni, a scelta in quelle esistenti.",
+  "uploadKnown": "Già in Docs: {0}",
+  "askNoAi": "Per rispondere Docs ha bisogno di un servizio di IA; non ne è ancora configurato nessuno (Amministrazione › IA). I risultati qui sotto vengono dalla ricerca.",
+  "ts_einvoice": "Fattura elettronica",
+  "ts_office": "File di Office",
+  "ts_text": "File di testo",
+  "ts_docx": "File di Word"
 }

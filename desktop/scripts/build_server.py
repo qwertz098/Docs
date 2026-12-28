@@ -50,6 +50,7 @@ REMOVE_MODULES = {
     "_dbm": "dbm (Berkeley DB / gdbm) – not needed", "_gdbm": "GNU gdbm (GPL) – not needed",
     "_bz2": "bzip2 (licence bzip2-1.0.6, not on the allowed list) – Docs does not need .bz2",
 }
+TCL_LIBRARY = re.compile(r"^((tcl|tk)\d|libtommath)", re.I)  # the DLLs of _tkinter on Windows (libtommath: Tcl 9 only)
 GPL_IF_BUILTIN = {"readline", "_gdbm"}
 REMOVE_DIRS = ["test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "pydoc_data", "__phello__"]
 
@@ -234,7 +235,7 @@ def prune_python(out: Path) -> list[str]:
             continue
         for f in folder.iterdir():
             mod = f.name.split(".")[0]
-            if mod in REMOVE_MODULES or re.match(r"^((tcl|tk)\d|libtommath)", f.name, re.I):  # libtommath: Tcl 9 only
+            if mod in REMOVE_MODULES or TCL_LIBRARY.match(f.name):
                 f.unlink()
                 removed.append(f.name)
     for name in ("pip", "setuptools", "wheel"):  # build tools, not needed at run time
@@ -246,6 +247,10 @@ def prune_python(out: Path) -> list[str]:
         if p.is_dir() and (p.parent / "__init__.py").exists():
             shutil.rmtree(p, ignore_errors=True)
     return removed
+
+
+def removal_reason(name: str) -> str:
+    return REMOVE_MODULES["_tkinter" if TCL_LIBRARY.match(name) else name.split(".")[0]]
 
 
 def audit_python(out: Path, native: bool) -> dict:
@@ -350,7 +355,7 @@ def main() -> None:
             raise SystemExit(f"libraries in the Python distribution with unknown licence: {', '.join(unknown)} – check them and "
                              "add them to MODULE_COMPONENTS/KNOWN_SHARED")
         meta["python"]["components"] = components_of(present_modules(out, meta["python"]["audit"].get("builtin_all", [])))
-    meta["removed_modules"] = {m: REMOVE_MODULES[m.split(".")[0]] for m in removed}
+    meta["removed_modules"] = {m: removal_reason(m) for m in removed}
     shutil.copytree(ROOT / "backend" / "app", out / "app", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copytree(ROOT / "skills" / "docs", out / "skills" / "docs")
     shutil.copytree(a.web, out / "web")
