@@ -347,7 +347,8 @@ _REL_NUM = {"einem": 1, "eines": 1, "einer": 1, "ein": 1, "one": 1, "a": 1, "un"
             "fourteen": 14, "sechs": 6, "six": 6}
 _REL = re.compile(r"(?:innerhalb|binnen|within|dans\s+(?:un\s+)?délai\s+de|dans\s+les|dentro\s+de|en\s+un\s+plazo\s+de|entro)\s+"
                   r"(?:von\s+|de\s+|di\s+)?(\d{1,3}|" + "|".join(_REL_NUM) + r")\s+(" + "|".join(_REL_UNITS) + r")\b", re.I)
-_SENTENCE = re.compile(r"[^.!?\n]*(?:\n(?!\s*\n)[^.!?\n]*){0,3}[.!?]?")
+# the look ahead for a blank line stays on the next line: over a run of blank lines it would read the rest each time
+_SENTENCE = re.compile(r"[^.!?\n]*(?:\n(?![^\S\n]*\n)[^.!?\n]*){0,3}[.!?]?")
 
 
 def _add_months(d: date, n: int) -> date:
@@ -358,11 +359,12 @@ def _add_months(d: date, n: int) -> date:
 
 
 def _snippet(t: str, start: int, end: int) -> str:
-    a = t.rfind("\n", 0, start) + 1
-    b = t.find("\n", end)
-    line = " ".join(t[a:b if b >= 0 else len(t)].split())
+    # at most this much around the date: a text can be one line with thousands of dates
+    a = max(t.rfind("\n", 0, start) + 1, start - 400)
+    b = t.find("\n", end, end + 400)
+    line = " ".join(t[a:b if b >= 0 else end + 400].split())
     if not re.search(r"[^\W\d_]{3}", line) and a > 1:  # the date alone on its line: with its label above
-        up = t.rfind("\n", 0, a - 1) + 1
+        up = max(t.rfind("\n", 0, a - 1) + 1, a - 401)
         line = " ".join(t[up:a - 1].split()) + " " + line
     return line[:240]
 
