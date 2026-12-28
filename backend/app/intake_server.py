@@ -308,8 +308,8 @@ async def capture(code: str, request: Request):
     r = await asyncio.to_thread(forward)
     if r.status_code == 202:  # held in the quarantine: taken, like an upload (not an error)
         from fastapi.responses import JSONResponse
-        body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-        return JSONResponse({"ok": False, "quarantined": True, "code": "quarantined", "message": body.get("message") or body.get("detail") or ""},
+        answer = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        return JSONResponse({"ok": False, "quarantined": True, "code": "quarantined", "message": answer.get("message") or answer.get("detail") or ""},
                             status_code=202)
     if r.status_code != 200:
         raise HTTPException(r.status_code if r.status_code in (404, 409, 413, 422) else 502,

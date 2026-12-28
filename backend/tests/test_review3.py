@@ -441,6 +441,9 @@ def test_m5_notices_are_generated_in_the_build_and_only_warned_about(tmp_path, m
     docker = (root / "Dockerfile").read_text()
     assert "third_party_notices.py --python /opt/venv/bin/python --out /licences/THIRD_PARTY_NOTICES" in docker
     assert "--check --python" not in docker and "COPY --from=licences /licences/THIRD_PARTY_NOTICES" in docker
+    desktop = (root / ".github" / "workflows" / "desktop.yml").read_text()  # the desktop app: the same, per platform
+    assert "third_party_notices.py --check --warn" in desktop and "third_party_notices.py --check\n" not in desktop
+    assert '"$py" scripts/third_party_notices.py --python "$py"' in desktop
 
 
 def test_upload_errors_in_the_readers_language(client):
