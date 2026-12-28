@@ -4,6 +4,7 @@
 // a suggestion, Escape closes. The AI symbol at the right is shown only when a question would get an answer from the
 // language model (GET /me ask_ready); a click asks the text as a question (the documents page answers).
 import { useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { http } from '../lib/http'
 import { useMe } from '../lib/session'
@@ -63,8 +64,10 @@ export function SearchBox() {
     const caret = el?.selectionStart ?? q.length
     const at = tok ?? tokenAt(q, caret) ?? { start: caret, end: caret, neg: '', word: '', id: null, value: '' }
     const next = q.trim() ? replaceToken(q, at, it.insert) : { text: it.insert, caret: it.insert.length }
-    setQ(next.text)
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(next.caret, next.caret); refresh(next.text, next.caret) })
+    // at once, not in the next frame: whoever typed on at once found the caret moved back into what they wrote
+    flushSync(() => setQ(next.text))
+    el?.focus(); el?.setSelectionRange(next.caret, next.caret)
+    refresh(next.text, next.caret)
   }
 
   const shown = open && items.length > 0
