@@ -15,9 +15,9 @@ Les profils séparent connexions et dossiers, mais ne sont **pas une frontière 
 
 ## Connexion
 
-Pour un profil serveur, l’application ouvre Docs ; connectez-vous comme d’habitude. Docs demande alors **Connecter l’application de bureau ?** et affiche un code – l’application affiche le même. Après **Connecter**, l’application reçoit sa propre clé : elle peut **seulement déposer des fichiers dans votre espace personnel**, rien d’autre (ni lire, ni rechercher). Sous [Réglages](/settings) › *Application de bureau* vous voyez vos applications connectées et en retirez une avec **Déconnecter** ; *Se déconnecter partout* et la réinitialisation du mot de passe y mettent fin aussi. La clé est conservée dans le trousseau du système.
+Pour un profil serveur, l’application ouvre Docs ; connectez-vous comme d’habitude. Docs demande alors **Connecter l’application de bureau ?** et affiche un code – l’application affiche le même. Après **Connecter**, l’application reçoit sa propre clé : elle peut **seulement déposer des fichiers dans votre espace personnel**, rien d’autre (pas de recherche ; la lecture seulement si vous autorisez *Archive comme lecteur*, voir plus bas). Sous [Réglages](/settings) › *Application de bureau* vous voyez vos applications connectées et en retirez une avec **Déconnecter** ; *Se déconnecter partout* et la réinitialisation du mot de passe y mettent fin aussi. La clé est conservée dans le trousseau du système.
 
-Avec un service de connexion en amont (Authelia), seuls les chemins d’envoi de l’application le traversent ; Docs vérifie lui-même la clé. Avec Authentik, ajoutez `^/api/v1/device/(claim|me|upload|disconnect)$` aux chemins sans authentification.
+Avec un service de connexion en amont (Authelia), seuls les chemins d’envoi de l’application le traversent ; Docs vérifie lui-même la clé. Avec Authentik, ajoutez `^/api/v1/device/(claim|me|upload|disconnect)$` et `^/api/v1/device/drive(/change|/files/[^/?]+)?([?].*)?$` aux chemins sans authentification.
 
 Une clé inutilisée pendant un an prend fin d’elle-même ; chaque envoi la prolonge. Les administrateurs y voient les applications de bureau de chaque personne et peuvent déconnecter n’importe laquelle. Reconnecter un profil met fin à son ancienne clé. Une adresse en `http://` hors de cet ordinateur et de votre réseau domestique n’est acceptée qu’après un avertissement clair : documents et clé passeraient en clair sur le réseau – utilisez `https://`.
 
@@ -41,6 +41,16 @@ Les fichiers vont au profil marqué *utilisé pour « Envoyer vers » et le scan
 - **Linux, macOS :** avec le programme `scanimage` (paquet *sane-utils*, sur macOS *sane-backends* via Homebrew), une page par clic. Sans lui, la numérisation est désactivée.
 
 Les PDF existants ne sont jamais modifiés ; une numérisation devient un nouveau PDF sans recompresser les images.
+
+## Archive comme lecteur
+
+Sous *Profils*, **Afficher l’archive comme lecteur** affiche ce que vous pouvez lire dans Docs sous forme de dossiers dans l’Explorateur (Windows) ou le gestionnaire de fichiers (Linux) : **Étiquettes**, **Correspondants**, **Types**, **Années**. Un dossier d’étiquette contient ses documents et, en sous-dossiers, les étiquettes en dessous et celles que ses documents portent aussi – *Étiquettes › A › B* contient les documents avec A et B, et ainsi de suite jusqu’au document seul. Un fichier s’appelle `<date> <titre>.<extension>` ; les pages web et fichiers Office viennent en PDF, tout le reste en original.
+
+- **D’abord autoriser :** l’application ne lit qu’une fois que vous l’autorisez dans Docs sous [Réglages](/settings) › *Application de bureau* › **Archive comme lecteur** (l’application ouvre cette page avec **Autoriser dans Docs**). Vous pouvez le retirer là à tout moment ; l’envoi continue. Le lecteur montre exactement ce que vous pouvez lire dans Docs.
+- **Windows :** le lecteur apparaît comme **Docs (<profil>)** dans le volet de navigation de l’Explorateur, comme OneDrive. Un fichier n’est chargé qu’à l’ouverture (*en ligne uniquement*) ; *Toujours conserver sur cet appareil* et *Libérer de l’espace* fonctionnent comme d’habitude.
+- **Linux :** le lecteur est monté avec FUSE sur `~/Docs (<profil>)` (modifiable) ; un utilisateur normal a besoin de `fusermount3` (paquet *fuse3*).
+- **Lecture seule :** supprimer, renommer et déplacer sont refusés – faites-le dans Docs ; l’application dit pourquoi. Les fichiers déposés dans le dossier **Eingang** tout en haut sont envoyés comme ceux du dossier surveillé, puis le quittent ; sous Windows, un fichier déposé ailleurs est déplacé dans *Eingang*.
+- Les changements dans Docs apparaissent après quelques secondes (*Chercher des changements toutes les … secondes*, 30 par défaut, et dès qu’une fenêtre de l’application reçoit le focus). macOS n’est pas encore pris en charge : il faut un File Provider et un compte développeur Apple.
 
 ## Seulement cet ordinateur
 

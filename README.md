@@ -678,7 +678,9 @@ flowchart LR
 - **Tokens:** AI tools and agents use MCP with a bearer token (the person's own, or a short-lived agent token; either
   way as an agent: tools of kind `propose` become proposals a person confirms, other write tools run directly,
   people-only tools are refused); the desktop app in server mode holds a **device token** that may only upload into the
-  person's own space (behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in);
+  person's own space and, only with the read scope the person grants per device, read what they may read through the
+  drive routes (Desktop app › Archive as a drive; behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)`
+  and `/api/v1/device/drive…` pass without its sign-in);
   the desktop app's own Docs ("only this computer") runs with `DOCS_AUTH=none` but `DOCS_REQUIRE_TOKEN=1`: every
   request needs the per-install token from the keychain; local AI tools get a separate token (`DOCS_AI_TOKEN`, see
   below). Device tokens end after a year without use (renewed on use); administrators can remove any person's device;
@@ -1318,8 +1320,10 @@ cannot do – a watched folder per profile (sub-folders become tags; sent files 
 bundles LGPL DLLs) and a tray icon with pause and autostart. Two modes, chosen at the first start:
 
 - **Connect to a Docs server:** the person confirms the app in Docs (Settings › General › Desktop app, a check code on
-  both sides). The app gets a revocable device token – only uploads into the person's own space, nothing else – kept
-  in the OS keychain. Behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in.
+  both sides). The app gets a revocable device token – only uploads into the person's own space, nothing else, unless
+  the person also grants the read scope (archive as a drive, below) – kept in the OS keychain. Behind Authelia only
+  `/api/v1/device/(claim|me|upload|disconnect)` and the drive paths `/api/v1/device/drive(/change|/files/{id})` pass
+  without its sign-in.
   Removing a profile deletes its queue and its sign-in and ends its token (later when offline); a plain `http://`
   address outside the home network needs an explicit confirmation; only Docs' own 413/415/422 answers move a file to
   *Docs-abgelehnt*. Profiles on one OS account are not a security boundary (macOS 14+: one browser store per profile;
@@ -1346,6 +1350,49 @@ open windows or download; on Windows a request filter answers every other reques
 page at a time; the window and its files are always removed. Errors answer 5xx, and Docs falls back as without
 Gotenberg; `/forms/libreoffice/convert` answers 404, so Office files keep their text. A real render runs on Linux with
 `xvfb-run -a cargo test --test render_webview`.
+
+**Archive as a drive** (decision of 2026-12-28; `drive.rs` shared, `drive_cfapi.rs` Windows, `drive_fuse.rs` Linux,
+`drive_app.rs` the per-profile threads and commands; backend `drive.py`): per profile (*Profiles › Show the archive as a
+drive*, off by default; folder, name in Explorer and refresh interval, default 30 s) the app shows what the person may
+read as virtual folders.
+
+- **Tree** (`GET /api/v1/device/drive?path=…`, command `drive.list`, also MCP): the top is *Tags*, *Correspondents*,
+  *Types*, *Years* (named in the reader's language, `lang`); a folder is a path of facet ids
+  (`["tags", "t.<id>", "t.<id>"]`, `c.<id>`, `d.<id>`, `y.<year>`). A tag folder lists the documents carrying the tag
+  or one below it (like the list's filter) and, as sub-folders, the tags below it and the other tags its documents
+  carry, each as its topmost ancestor not yet implied by the path; tags in the path are not offered again – *A › B*
+  holds the documents with A and B. Only labels make folders (not status tags). Below a correspondent, type or year the
+  same tag sub-folders. Files: `<date> <title>.<ext>` (document date, else the day it came), the machine-made PDF of a
+  web page or an Office file, else the newest original bit for bit; names safe for Windows (`<>:"/\|?*` → `_`, no
+  trailing dot or space, `CON`/`PRN`/`COM1`… prefixed, at most 120 characters) and unique per folder ignoring letter
+  case (` (2)`); the document id is the identity, never part of the name. Files in pages (`offset`, `limit` ≤ 5000),
+  folders whole, with counts. `drive.change` (`GET /api/v1/device/drive/change`) is a cheap token (documents' count and
+  newest change, their files, per-tag counts, tag/correspondent/type names, the person's spaces, the language); the app
+  lists again when it changed, on window focus, and every 10 minutes anyway. `GET /api/v1/device/drive/files/{id}`
+  serves the file (one byte range → 206; audit `download` with `drive` and the device name once per reading).
+- **Rights:** exactly the documents of Docs' own spaces the person may read (`auth.readable`), without the shared inbox
+  and without another app's documents (the ERP answers per document; the drive does not ask it). A device token reaches
+  the drive only with the **read scope** (`device.read_granted_at`): the person grants it per device under Settings ›
+  Desktop app (command `device.allow_read`, `PUT /api/v1/devices/{id}/read`; audit `device_read_allow` /
+  `device_read_end`), the app asks with `/settings#device_read=<device id>` (its id from `/api/v1/device/me`, which also
+  says `read`). Without it the drive routes answer 403 `device_read_scope`; the rest of the API stays closed to the
+  token. The own Docs ("only this computer") and Docs without sign-in need no grant.
+- **Windows** (crate `cloud-filter` 0.1, MIT, on the windows 0.62 webview2-com already brings): a sync root per profile
+  (`Docs!<SID>!<profile>`, display name "Docs (profile)", folder `%USERPROFILE%\Docs (profile)`), full population on
+  opening a folder, placeholders (read-only attribute) hydrated on open in 4 MiB pieces, online only by default,
+  pinning and *Free up space* allowed. Delete and rename callbacks are refused (the app shows why, at most every 20 s);
+  a non-placeholder file outside *Eingang* is moved into it; *Eingang* is an ordinary folder whose files go to the
+  profile's upload queue once unchanged for one look (3 s). On a change the folders opened once (`populated.json` in the
+  app data) are compared with their listings: new entries become placeholders, gone or changed ones are removed and
+  made again. Turning the drive off unregisters the root and removes its folder. **Not verified on a real Windows**
+  (built and linted for `x86_64-pc-windows-msvc` only): the unpackaged registration's shell parts (navigation pane,
+  icons), virus scanners, 50,000 placeholders.
+- **Linux** (crate `fuser` 0.23, MIT, pure Rust: `/dev/fuse` directly as root, `fusermount3` for a normal user): mounted
+  at `~/Docs (profile)` (changeable; a new place must be empty), read only (EROFS), entries live one second in the
+  kernel; files up to 64 MB are kept in memory once read (256 MB together), larger ones read in ranges. *Eingang*:
+  written into the app's data folder, queued on close or rename, then gone. A mount a crashed app left is detached at
+  the next start. `cargo test` mounts a real one where `/dev/fuse` is usable (`DOCS_NO_FUSE=1` skips it).
+- **macOS:** not yet – a File Provider extension needs an Apple developer account (signing, sandbox, app group).
 
 ![Settings › General › Desktop app: connected apps](docs/screenshots/settings-desktop.png)
 
@@ -1700,7 +1747,8 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `erp.py` | the ERP link: asking the ERP whether a person may read a record (can-read, cache, fail closed), the clean-up of unbound documents |
 | `opentodo.py`, `todos.py` | OpenTodo: its HTTP API as Docs uses it (address rules, signature); the connection per person, tasks and notes on documents, search, refresh, the webhook receiver, the workflow action |
 | `inspection.py`, `einvoice.py` | `file.inspect` (check and read without storing); the e-invoice adapter (UBL, CII, ZUGFeRD/Factur-X) |
-| `devices.py` | connected desktop apps and their device tokens |
+| `devices.py` | connected desktop apps and their device tokens (with the read scope of the archive as a drive) |
+| `drive.py` | the archive as a drive: the virtual folder tree (tags with drill-down, correspondents, types, years), Windows-safe names, the change token |
 | `i18n.py` | server texts by Accept-Language (English, German) |
 | `filing.py` | storing files as documents: checks, quarantine, originals, text, suggestions, shared-inbox recipient |
 | `filecheck.py` | whole-file checks (type against name, active PDF content, macros, archives) |

@@ -15,9 +15,9 @@ Los perfiles separan sesiones y carpetas, pero **no son una barrera de seguridad
 
 ## Conectar
 
-En un perfil de servidor, la aplicación abre Docs; inicia sesión como siempre. Docs pregunta entonces **¿Conectar la aplicación de escritorio?** y muestra un código; la aplicación muestra el mismo. Tras **Conectar**, la aplicación recibe su propia clave: **solo puede dejar archivos en tu espacio personal**, nada más (ni leer ni buscar). En [Ajustes](/settings) › *Aplicación de escritorio* ves tus aplicaciones conectadas y quitas una con **Desconectar**; *Cerrar sesión en todas partes* y el restablecimiento de la contraseña también las terminan. La clave se guarda en el llavero del sistema.
+En un perfil de servidor, la aplicación abre Docs; inicia sesión como siempre. Docs pregunta entonces **¿Conectar la aplicación de escritorio?** y muestra un código; la aplicación muestra el mismo. Tras **Conectar**, la aplicación recibe su propia clave: **solo puede dejar archivos en tu espacio personal**, nada más (no busca; lee solo si permites *Archivo como unidad*, ver abajo). En [Ajustes](/settings) › *Aplicación de escritorio* ves tus aplicaciones conectadas y quitas una con **Desconectar**; *Cerrar sesión en todas partes* y el restablecimiento de la contraseña también las terminan. La clave se guarda en el llavero del sistema.
 
-Con un servicio de inicio de sesión delante (Authelia), solo las rutas de subida de la aplicación lo atraviesan; Docs comprueba la clave por sí mismo. Con Authentik, añade `^/api/v1/device/(claim|me|upload|disconnect)$` como rutas sin autenticación.
+Con un servicio de inicio de sesión delante (Authelia), solo las rutas de subida de la aplicación lo atraviesan; Docs comprueba la clave por sí mismo. Con Authentik, añade `^/api/v1/device/(claim|me|upload|disconnect)$` y `^/api/v1/device/drive(/change|/files/[^/?]+)?([?].*)?$` como rutas sin autenticación.
 
 Una clave que no se usa durante un año termina sola; cada subida la renueva. Los administradores ven allí las aplicaciones de escritorio de todas las personas y pueden desconectar cualquiera. Volver a conectar un perfil termina su clave antigua. Una dirección con `http://` fuera de este ordenador y de tu red doméstica solo se acepta tras una advertencia clara: documentos y clave cruzarían la red sin cifrar – usa `https://`.
 
@@ -41,6 +41,16 @@ Los archivos van al perfil marcado *usado para «Enviar a» y el escáner*; los 
 - **Linux, macOS:** con el programa `scanimage` (paquete *sane-utils*, en macOS *sane-backends* de Homebrew), una página por clic. Sin él, el escaneo está desactivado.
 
 Los PDF existentes nunca se modifican; un escaneo se convierte en un PDF nuevo sin volver a comprimir las imágenes.
+
+## Archivo como unidad
+
+En *Perfiles*, **Mostrar el archivo como unidad** muestra lo que puedes leer en Docs como carpetas en el Explorador (Windows) o el gestor de archivos (Linux): **Etiquetas**, **Corresponsales**, **Tipos**, **Años**. Una carpeta de etiqueta contiene sus documentos y, como subcarpetas, las etiquetas que tiene debajo y las que sus documentos llevan además: *Etiquetas › A › B* contiene los documentos con A y B, y así hasta el documento suelto. Un archivo se llama `<fecha> <título>.<extensión>`; las páginas web y los archivos de Office llegan como su PDF, todo lo demás como original.
+
+- **Primero permitirlo:** la aplicación solo lee cuando lo permites en Docs en [Ajustes](/settings) › *Aplicación de escritorio* › **Archivo como unidad** (la aplicación abre esa página con **Permitir en Docs**). Puedes retirarlo allí en cualquier momento; la subida sigue funcionando. La unidad muestra exactamente lo que puedes leer en Docs.
+- **Windows:** la unidad aparece como **Docs (<perfil>)** en el panel de navegación del Explorador, como OneDrive. Un archivo solo se carga al abrirlo (*solo en línea*); *Mantener siempre en este dispositivo* y *Liberar espacio* funcionan como siempre.
+- **Linux:** la unidad se monta con FUSE en `~/Docs (<perfil>)` (se puede cambiar); un usuario normal necesita `fusermount3` (paquete *fuse3*).
+- **Solo lectura:** borrar, renombrar y mover se rechazan; hazlo en Docs y la aplicación dice por qué. Los archivos que dejes en la carpeta **Eingang** de arriba se suben como los de la carpeta vigilada y luego salen de ella; en Windows, un archivo dejado en otro sitio se mueve a *Eingang*.
+- Los cambios en Docs aparecen tras unos segundos (*Buscar cambios cada … segundos*, 30 por defecto, y cuando una ventana de la aplicación recibe el foco). macOS aún no es compatible: necesita un File Provider y una cuenta de desarrollador de Apple.
 
 ## Solo este equipo
 

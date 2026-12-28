@@ -35,3 +35,4 @@ pre { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line
 label.check { display: flex; gap: 8px; align-items: center; }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
 #toast.show { opacity: .95; }
+.drive { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }

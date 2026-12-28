@@ -15,9 +15,9 @@ Profiles keep sign-ins and folders apart, but they are **not a security boundary
 
 ## Connecting
 
-For a server profile the app opens Docs; sign in as usual. Docs then asks **Connect the desktop app?** and shows a code – the app shows the same one. After **Connect** the app gets its own key: it may **only put files into your personal space**, nothing else (no reading, no searching). Under [Settings](/settings) › *Desktop app* you see your connected apps and remove one with **Disconnect**; *Sign out everywhere* and a password reset end them too. The key is kept in the system's keychain.
+For a server profile the app opens Docs; sign in as usual. Docs then asks **Connect the desktop app?** and shows a code – the app shows the same one. After **Connect** the app gets its own key: it may **only put files into your personal space**, nothing else (no searching; reading only once you allow *Archive as a drive*, see below). Under [Settings](/settings) › *Desktop app* you see your connected apps and remove one with **Disconnect**; *Sign out everywhere* and a password reset end them too. The key is kept in the system's keychain.
 
-With a sign-in service (Authelia) in front, only the app's upload paths pass it; Docs checks the key itself. With Authentik, add `^/api/v1/device/(claim|me|upload|disconnect)$` as unauthenticated paths.
+With a sign-in service (Authelia) in front, only the app's upload paths pass it; Docs checks the key itself. With Authentik, add `^/api/v1/device/(claim|me|upload|disconnect)$` and `^/api/v1/device/drive(/change|/files/[^/?]+)?([?].*)?$` as unauthenticated paths.
 
 A key that is not used for a year ends by itself; every upload renews it. Administrators see the desktop apps of every person there and can disconnect any of them. Connecting a profile again ends its old key. An address with `http://` outside this computer and your home network is only accepted after a clear warning: documents and the key would cross the network unencrypted – use `https://`.
 
@@ -41,6 +41,16 @@ The files go to the profile marked *used for Send to and the scanner*; the origi
 - **Linux, macOS:** with the program `scanimage` (package *sane-utils*, on macOS *sane-backends* from Homebrew) one page per click. Without it, scanning is off.
 
 Existing PDFs are never changed; a scan is made into a new PDF without recompressing the pictures.
+
+## Archive as a drive
+
+Under *Profiles*, **Show the archive as a drive** shows what you may read in Docs as folders in Explorer (Windows) or the file manager (Linux): **Tags**, **Correspondents**, **Types**, **Years**. A tag folder holds its documents and, as sub-folders, the tags below it and the tags its documents also carry – *Tags › A › B* holds the documents with A and B, and so on down to the single document. A file is named `<date> <title>.<ext>`; web pages and Office files come as their PDF, everything else as the original.
+
+- **Allow it first:** the app reads only once you allow it in Docs under [Settings](/settings) › *Desktop app* › **Archive as a drive** (the app opens that page with **Allow in Docs**). You can take it back there at any time; uploads keep working. The drive shows exactly what you may read in Docs.
+- **Windows:** the drive appears as **Docs (<profile>)** in Explorer's navigation pane, like OneDrive. A file is loaded only when you open it (*online only*); *Always keep on this device* and *Free up space* work as usual.
+- **Linux:** the drive is mounted with FUSE at `~/Docs (<profile>)` (changeable); a normal user needs `fusermount3` (package *fuse3*).
+- **Read only:** deleting, renaming and moving are refused – do that in Docs; the app says why. Files dropped into the folder **Eingang** at the top are uploaded like those of the watched folder and then leave it; on Windows a file put anywhere else is moved to *Eingang*.
+- Changes in Docs show after a few seconds (*Look for changes every … seconds*, default 30, and whenever a window of the app gets the focus). macOS is not supported yet: it needs a File Provider and an Apple developer account.
 
 ## Only this computer
 

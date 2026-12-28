@@ -47,6 +47,35 @@ pub struct Profile {
     /// The Docs person this profile is connected as (from the device token).
     #[serde(default)]
     pub login: Option<String>,
+    /// The archive as a drive (drive.rs): off by default.
+    #[serde(default)]
+    pub drive: DriveSettings,
+}
+
+/// "Archive as a drive" of a profile (drive_app.rs). Reading needs the read scope the person grants in Docs.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DriveSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Where the drive appears (None: "Docs (<profile>)" in the user's folder).
+    #[serde(default)]
+    pub mount: Option<PathBuf>,
+    /// Name in Explorer's navigation pane (None: "Docs (<profile>)").
+    #[serde(default)]
+    pub label: Option<String>,
+    /// How often the app asks Docs whether anything changed, in seconds.
+    #[serde(default = "refresh_default")]
+    pub refresh_secs: u64,
+}
+
+fn refresh_default() -> u64 {
+    crate::drive::DEFAULT_REFRESH_SECS
+}
+
+impl Default for DriveSettings {
+    fn default() -> Self {
+        DriveSettings { enabled: false, mount: None, label: None, refresh_secs: refresh_default() }
+    }
 }
 
 fn default_sent() -> String {
