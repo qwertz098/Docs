@@ -223,7 +223,7 @@ Zwischen beiden Betriebsarten wird nichts abgeglichen. So ziehst du um:
 
 ## Installieren
 
-Installer für Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\`; sie nutzen WebKitGTK und GTK des Systems, kein AppImage; ab Ubuntu 26.04 oder einer Distribution mit mindestens glibc 2.43 und WebKitGTK 2.52 – Debian 12/13 und Ubuntu 22.04/24.04 reichen nicht) und macOS (\`.dmg\`, Apple Silicon und Intel) gibt es auf der Release-Seite. Sie sind noch nicht signiert: Windows SmartScreen fragt einmal (*Weitere Informationen › Trotzdem ausführen*); unter macOS die App beim ersten Mal mit Rechtsklick › **Öffnen** starten (oder *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*).
+Installer für Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\`; sie nutzen WebKitGTK und GTK des Systems, kein AppImage; ab Ubuntu 26.04 oder einer Distribution mit mindestens glibc 2.43 und WebKitGTK 2.52 – Debian 12/13 und Ubuntu 22.04/24.04 reichen nicht) und macOS (\`.dmg\`, nur Apple Silicon, keine Intel-Macs) gibt es auf der Release-Seite. Sie sind noch nicht signiert: Windows SmartScreen fragt einmal (*Weitere Informationen › Trotzdem ausführen*); unter macOS die App beim ersten Mal mit Rechtsklick › **Öffnen** starten (oder *Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen*).
 
 ## Updates
 
@@ -1072,7 +1072,7 @@ There is no synchronisation between the two modes. To move:
 
 ## Installing
 
-Installers for Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\`; they use the system's WebKitGTK and GTK, no AppImage; Ubuntu 26.04 or a distribution with at least glibc 2.43 and WebKitGTK 2.52 – Debian 12/13 and Ubuntu 22.04/24.04 are too old) and macOS (\`.dmg\`, Apple silicon and Intel) come from the release page. They are not signed yet: Windows SmartScreen asks once (*More info › Run anyway*); on macOS open the app the first time with right-click › **Open** (or *System Settings › Privacy & Security › Open anyway*).
+Installers for Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\`; they use the system's WebKitGTK and GTK, no AppImage; Ubuntu 26.04 or a distribution with at least glibc 2.43 and WebKitGTK 2.52 – Debian 12/13 and Ubuntu 22.04/24.04 are too old) and macOS (\`.dmg\`, Apple silicon only, no Intel Macs) come from the release page. They are not signed yet: Windows SmartScreen asks once (*More info › Run anyway*); on macOS open the app the first time with right-click › **Open** (or *System Settings › Privacy & Security › Open anyway*).
 
 ## Updates
 
@@ -1921,7 +1921,7 @@ No hay sincronización entre los dos modos. Para mudarte:
 
 ## Instalar
 
-Los instaladores para Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\`; usan WebKitGTK y GTK del sistema, sin AppImage; Ubuntu 26.04 o una distribución con al menos glibc 2.43 y WebKitGTK 2.52: Debian 12/13 y Ubuntu 22.04/24.04 son demasiado antiguos) y macOS (\`.dmg\`, Apple silicon e Intel) están en la página de versiones. Aún no están firmados: Windows SmartScreen pregunta una vez (*Más información › Ejecutar de todas formas*); en macOS abre la aplicación la primera vez con clic derecho › **Abrir** (o *Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente*).
+Los instaladores para Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\`; usan WebKitGTK y GTK del sistema, sin AppImage; Ubuntu 26.04 o una distribución con al menos glibc 2.43 y WebKitGTK 2.52: Debian 12/13 y Ubuntu 22.04/24.04 son demasiado antiguos) y macOS (\`.dmg\`, solo Apple silicon, no los Mac con Intel) están en la página de versiones. Aún no están firmados: Windows SmartScreen pregunta una vez (*Más información › Ejecutar de todas formas*); en macOS abre la aplicación la primera vez con clic derecho › **Abrir** (o *Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente*).
 
 ## Actualizaciones
 
@@ -2770,7 +2770,7 @@ Il n’y a aucune synchronisation entre les deux modes. Pour déménager :
 
 ## Installation
 
-Les programmes d’installation pour Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\` ; ils utilisent WebKitGTK et GTK du système, pas d’AppImage ; Ubuntu 26.04 ou une distribution avec au moins glibc 2.43 et WebKitGTK 2.52 – Debian 12/13 et Ubuntu 22.04/24.04 sont trop anciens) et macOS (\`.dmg\`, Apple silicon et Intel) se trouvent sur la page des versions. Ils ne sont pas encore signés : Windows SmartScreen demande une fois (*Informations complémentaires › Exécuter quand même*) ; sur macOS, ouvrez l’application la première fois par clic droit › **Ouvrir** (ou *Réglages Système › Confidentialité et sécurité › Ouvrir quand même*).
+Les programmes d’installation pour Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\` ; ils utilisent WebKitGTK et GTK du système, pas d’AppImage ; Ubuntu 26.04 ou une distribution avec au moins glibc 2.43 et WebKitGTK 2.52 – Debian 12/13 et Ubuntu 22.04/24.04 sont trop anciens) et macOS (\`.dmg\`, Apple silicon uniquement, pas les Mac Intel) se trouvent sur la page des versions. Ils ne sont pas encore signés : Windows SmartScreen demande une fois (*Informations complémentaires › Exécuter quand même*) ; sur macOS, ouvrez l’application la première fois par clic droit › **Ouvrir** (ou *Réglages Système › Confidentialité et sécurité › Ouvrir quand même*).
 
 ## Mises à jour
 
@@ -3619,7 +3619,7 @@ Tra le due modalità non c’è sincronizzazione. Per traslocare:
 
 ## Installare
 
-I programmi di installazione per Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\`; usano WebKitGTK e GTK del sistema, nessun AppImage; Ubuntu 26.04 o una distribuzione con almeno glibc 2.43 e WebKitGTK 2.52 – Debian 12/13 e Ubuntu 22.04/24.04 sono troppo vecchi) e macOS (\`.dmg\`, Apple silicon e Intel) sono nella pagina delle versioni. Non sono ancora firmati: Windows SmartScreen chiede una volta (*Ulteriori informazioni › Esegui comunque*); su macOS apri l’app la prima volta con clic destro › **Apri** (oppure *Impostazioni di Sistema › Privacy e sicurezza › Apri comunque*).
+I programmi di installazione per Windows (\`.exe\`), Linux (\`.deb\`, \`.rpm\`; usano WebKitGTK e GTK del sistema, nessun AppImage; Ubuntu 26.04 o una distribuzione con almeno glibc 2.43 e WebKitGTK 2.52 – Debian 12/13 e Ubuntu 22.04/24.04 sono troppo vecchi) e macOS (\`.dmg\`, solo Apple silicon, non i Mac Intel) sono nella pagina delle versioni. Non sono ancora firmati: Windows SmartScreen chiede una volta (*Ulteriori informazioni › Esegui comunque*); su macOS apri l’app la prima volta con clic destro › **Apri** (oppure *Impostazioni di Sistema › Privacy e sicurezza › Apri comunque*).
 
 ## Aggiornamenti
 
@@ -4468,7 +4468,7 @@ Docs は \`http://127.0.0.1:<ポート>\` で動き、このコンピュータ�
 
 ## インストール
 
-Windows（\`.exe\`）、Linux（\`.deb\`、\`.rpm\`。システムの WebKitGTK と GTK を使います。AppImage はありません。Ubuntu 26.04、または glibc 2.43 と WebKitGTK 2.52 以上のディストリビューションが必要です。Debian 12/13 と Ubuntu 22.04/24.04 は古すぎます）、macOS（\`.dmg\`、Apple シリコンと Intel）のインストーラーはリリースページにあります。まだ署名されていません: Windows SmartScreen は一度確認します（*詳細情報 › 実行*）。macOS では最初にアプリを右クリック › **開く** で起動してください（または *システム設定 › プライバシーとセキュリティ › このまま開く*）。
+Windows（\`.exe\`）、Linux（\`.deb\`、\`.rpm\`。システムの WebKitGTK と GTK を使います。AppImage はありません。Ubuntu 26.04、または glibc 2.43 と WebKitGTK 2.52 以上のディストリビューションが必要です。Debian 12/13 と Ubuntu 22.04/24.04 は古すぎます）、macOS（\`.dmg\`、Apple シリコンのみ、Intel Mac は対象外）のインストーラーはリリースページにあります。まだ署名されていません: Windows SmartScreen は一度確認します（*詳細情報 › 実行*）。macOS では最初にアプリを右クリック › **開く** で起動してください（または *システム設定 › プライバシーとセキュリティ › このまま開く*）。
 
 ## アップデート
 
@@ -5317,7 +5317,7 @@ Docs 运行在 \`http://127.0.0.1:<端口>\`，只响应本机。没有应用保
 
 ## 安装
 
-Windows（\`.exe\`）、Linux（\`.deb\`、\`.rpm\`；使用系统的 WebKitGTK 和 GTK，不提供 AppImage；需要 Ubuntu 26.04 或至少带 glibc 2.43 和 WebKitGTK 2.52 的发行版，Debian 12/13 和 Ubuntu 22.04/24.04 太旧）和 macOS（\`.dmg\`，Apple 芯片和 Intel）的安装程序在发布页面提供。它们尚未签名：Windows SmartScreen 会询问一次（*更多信息 › 仍要运行*）；在 macOS 上首次请右键单击应用 › **打开**（或 *系统设置 › 隐私与安全性 › 仍要打开*）。
+Windows（\`.exe\`）、Linux（\`.deb\`、\`.rpm\`；使用系统的 WebKitGTK 和 GTK，不提供 AppImage；需要 Ubuntu 26.04 或至少带 glibc 2.43 和 WebKitGTK 2.52 的发行版，Debian 12/13 和 Ubuntu 22.04/24.04 太旧）和 macOS（\`.dmg\`，仅限 Apple 芯片，不支持 Intel Mac）的安装程序在发布页面提供。它们尚未签名：Windows SmartScreen 会询问一次（*更多信息 › 仍要运行*）；在 macOS 上首次请右键单击应用 › **打开**（或 *系统设置 › 隐私与安全性 › 仍要打开*）。
 
 ## 更新
 

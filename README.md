@@ -2284,7 +2284,7 @@ fetched by id first, and the suggestion pool reading its sample in three queries
   private); without them, `docker compose up` builds the image locally.
 - **Desktop installers** – *Actions › Desktop app* ([`desktop.yml`](.github/workflows/desktop.yml)), by hand only
   (no tag trigger); with the input *draft_release* it also makes a **draft** release `v<version>` that a person
-  publishes: Windows x64 (`.exe`), Linux x64 and arm64 (`.deb`, `.rpm`), macOS Apple silicon and Intel (`.dmg`), and
+  publishes: Windows x64 (`.exe`), Linux x64 and arm64 (`.deb`, `.rpm`), macOS on Apple silicon (`.dmg`, no Intel Macs), and
   `latest.json` for the apps' update check (with signed update files when the updater key pair is set, see
   [Desktop app](#desktop-app)). There
   is no AppImage: the Linux packages depend on the system's WebKitGTK and GTK (LGPL-2.1-or-later), which are not
