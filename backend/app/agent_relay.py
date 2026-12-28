@@ -34,7 +34,7 @@ import socketserver
 import struct
 import sys
 import threading
-from typing import BinaryIO
+from typing import Any, BinaryIO
 from pathlib import Path
 
 from . import agent_proc
@@ -232,7 +232,12 @@ class _Handler(socketserver.StreamRequestHandler):
             done.wait(10)
 
 
-class RelayServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+# Windows has no Unix sockets and no relay (it is a container of the Compose setup), but Docs itself reads this file
+# for the other end: the desktop app's own server stopped here (2026-12-28).
+_UnixServer: Any = getattr(socketserver, "UnixStreamServer", socketserver.TCPServer)
+
+
+class RelayServer(socketserver.ThreadingMixIn, _UnixServer):
     daemon_threads = True
 
     def __init__(self, path: str, home: Path, mcp_url: str = ""):
