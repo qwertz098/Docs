@@ -219,6 +219,7 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
     codes = paper.first_page_codes(data, ctype)  # QR codes of the first page: an ASN label, a receipt's TSE code
     receipts.recognise(session, doc, data, ctype, codes)  # the TSE code of a receipt (read locally, never fetched)
     doc.suggestions = {**suggest_for(session, doc.text or "", doc.space_id, einvoice_docs.of(doc), receipts.of(doc)), **_kept(doc)}
+    after_text(session, doc)
     subject = (r.get("fields") or {}).get("mail_subject")
     if subject and "title" not in doc.suggestions:  # a mail is called by its subject
         doc.suggestions["title"] = {"value": str(subject)[:300], "source": "rules", "check": "found"}
@@ -237,9 +238,18 @@ def process_text(session, doc: m.Document, data: bytes, filename: str, ctype: st
 
 
 def _kept(doc: m.Document) -> dict:
-    """Suggestion entries that new suggestions do not replace: where a shared-inbox document came from (routing.py) and
-    which values were given with the file (given.py)."""
-    return {k: v for k, v in (doc.suggestions or {}).items() if k in ("_recipient", "_given")}
+    """Suggestion entries that new suggestions do not replace: where a shared-inbox document came from (routing.py),
+    which values were given with the file (given.py) and the proposals for custom fields (aifields.py)."""
+    return {k: v for k, v in (doc.suggestions or {}).items() if k in ("_recipient", "_given", "_custom")}
+
+
+def after_text(session, doc: m.Document, ai: bool = True) -> None:
+    """Once a document's text is (re)read: deadlines by rules (deadlines.py) and, unless `ai` is off (imports of old
+    documents: no model request per document), the model's proposals for the custom fields that allow it (aifields.py)."""
+    from . import aifields, deadlines
+    deadlines.refresh(session, doc)
+    if ai:
+        aifields.recognise(session, doc)
 
 
 def resuggest(session, doc: m.Document) -> None:
@@ -316,6 +326,8 @@ def add_document(session, data: bytes, filename: str, content_type: str | None, 
     else:
         doc.text, doc.text_source, notes = (text or None), text_source, []
         doc.suggestions = suggest_for(session, doc.text or "", space_id)
+        session.flush()
+        after_text(session, doc, ai=not quiet)
     if route or recipient:
         from . import routing
         rec = recipient or routing.decide(session, doc.text or "")

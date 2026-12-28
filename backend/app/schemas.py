@@ -201,6 +201,8 @@ class DocumentDetail(DocumentSummary):
                                                    "state ready | original | pending | none")
     pdf_password: PdfPasswordRef | None = Field(None, description="A password-protected PDF: the remembered password that belongs to it "
                                                                   "or opened it (name and scope only, never the password; pdf_password.forget)")
+    deadlines: list[dict] = Field([], description="Deadlines and appointments found in the text (notice, objection, expiry, appointment; "
+                                                  "deadline_list), open ones as proposals: deadline_accept makes a reminder")
 
 
 class DocumentList(BaseModel):

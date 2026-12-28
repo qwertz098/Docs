@@ -7,7 +7,7 @@ const uid = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 // Signed in with the app's own login; Authelia (managed by Docs) is on for access from outside.
 const ME = { id: 'u-me', name: 'Kristian', login: 'kristian', is_admin: true, auth: 'local', via: 'session', auth_provider: 'authelia', auth_portal_url: 'https://auth.example.com', must_change_password: false, several_people: true,
-  groups: ['Buchhaltung'], drop_folder: '/consume/personal/kristian', ask_ready: true }  // the demo answers questions (/ask, Administration › AI: ready)
+  groups: ['Buchhaltung'], drop_folder: '/consume/personal/kristian', ask_ready: true, suggest_ready: true }  // the demo answers questions (/ask, Administration › AI: ready)
 const SPACES = [
   { id: 's-me', name: 'Kristian', kind: 'personal', access: 'owner', members: [{ user_id: 'u-anna', name: 'Anna', access: 'read' }] },
   { id: 's-home', name: 'Haushalt', kind: 'entity', access: 'write', members: [{ user_id: 'u-me', name: 'Kristian', access: 'write' }, { user_id: 'u-anna', name: 'Anna', access: 'write' }] },
@@ -214,9 +214,18 @@ function formPicture(d: Doc): string {
 // Custom fields, an ASN number range, a mail with its attachment, file versions (the branches merged on 2026-12-13)
 const fieldDefs: Doc[] = [
   { id: 'f-nr', space_id: 's-home', name: 'Vertragsnummer', type: 'text', currency: null, options: [], position: 0, used: 1 },
-  { id: 'f-fee', space_id: 's-home', name: 'Beitrag', type: 'money', currency: 'EUR', options: [], position: 1, used: 0 },
-  { id: 'f-end', space_id: 's-home', name: 'Vertragsende', type: 'date', currency: null, options: [], position: 2, used: 0 },
+  { id: 'f-fee', space_id: 's-home', name: 'Beitrag', type: 'money', currency: 'EUR', options: [], position: 1, used: 0, ai_suggest: true, ai_hint: '' },
+  { id: 'f-end', space_id: 's-home', name: 'Vertragsende', type: 'date', currency: null, options: [], position: 2, used: 0, ai_suggest: true, ai_hint: 'Ende der Mindestlaufzeit' },
 ]
+// Deadlines found in documents (deadlines.py), hints to the AI (ai_hints.py), the backfill of old documents
+const deadlines: Doc[] = []
+const aiHints: Doc[] = [{ id: 'h-1', space_id: 's-home', space_name: 'Haushalt', doc_type: 'invoice', doc_type_name: 'Rechnung', text: 'Rechnungen der Stadtwerke Hannover sind immer Strom.', updated_by: 'kristian', updated_at: '2026-12-20T10:00:00Z' }]
+let deadlineJob: Doc = { status: 'idle', total: 0, done: 0, found: 0, use_ai: false, errors: 0 }
+const LEAD: Record<string, number> = { notice: 14, objection: 7, expiry: 30, appointment: 1, other: 3 }
+const remindOn = (day: string, kind: string) => { const x = new Date(`${day}T12:00:00`); x.setDate(x.getDate() - (LEAD[kind] ?? 3)); const today = new Date().toISOString().slice(0, 10); const v = x.toISOString().slice(0, 10); return v < today ? today : v }
+const addDeadline = (d: Doc, kind: string, day: string, text: string, check = 'found', time: string | null = null, source = 'rules') =>
+  deadlines.push({ id: uid(), document_id: d.id, document_title: d.title, kind, day, time, text, check, source, status: 'open', reminder_id: null, remind_on: remindOn(day, kind) })
+const deadlinesOf = (d: Doc) => deadlines.filter(x => x.document_id === d.id && x.status !== 'dismissed')
 const ranges: Doc[] = [
   { id: 'r-default', name: 'Standard', prefix: 'ASN', separator: ' ', digits: 5, next_number: 215, space_id: null, box: null, location: null, default: true, papers: 12, example: 'ASN 00215' },
   { id: 'r-firm', name: '2K technology', prefix: 'F', separator: '-', digits: 5, next_number: 1, space_id: 's-firm', box: null, location: null, default: false, papers: 0, example: 'F-00001' },
@@ -229,6 +238,10 @@ function customOf(d: Doc): Doc[] {
   const lease = docs.find(d => d.title === 'Mietvertrag Wohnung (Scan)')!
   lease._custom = { 'f-nr': 'MV-2001' }
   lease.asn_range_id = 'r-default'
+  // the AI's proposal for an empty custom field (✦) and deadlines the rules found in the text
+  lease.suggestions = { ...lease.suggestions, _custom: { 'f-end': { value: '2028-11-30', name: 'Vertragsende', type: 'date', source: 'llm', check: 'check' } } }
+  addDeadline(lease, 'notice', '2028-08-31', 'Kündigungsfrist: drei Monate zum Monatsende, spätestens am 31.08.2028')
+  addDeadline(lease, 'appointment', '2027-02-10', 'Wohnungsübergabe am 10.02.2027 um 15:00 Uhr', 'found', '15:00')
   const hdi = docs.find(d => d.title === 'HDI Beitragsrechnung Kfz 2027')!  // came by mail; the mail itself was not kept (attachments only), a second attachment came with it
   const sepa = sample('SEPA-Lastschriftmandat HDI', 'HDI Versicherung AG', 'SEPA-Lastschriftmandat\nGläubiger-ID DE12ZZZ00000012345', { status: 'inbox', source: 'mail', type: 'other' })
   docs.splice(docs.indexOf(hdi) + 1, 0, sepa)
@@ -471,7 +484,7 @@ export function demoUrl(path: string): string {
 
 const visible = (d: Doc) => SPACES.some(s => s.id === d.space_id)
 const summary = (d: Doc) => { const { text: _t, files: _f, suggestions: _s, fields: _fi, note: _n, _custom: _c, _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d).filter(c => c.value != null) } } // eslint-disable-line @typescript-eslint/no-unused-vars
-const full = (d: Doc) => { const { _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d) } } // eslint-disable-line @typescript-eslint/no-unused-vars
+const full = (d: Doc) => { const { _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d), deadlines: deadlinesOf(d) } } // eslint-disable-line @typescript-eslint/no-unused-vars
 
 function list(q: URLSearchParams) {
   const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
@@ -1021,7 +1034,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     const f = b.id ? fieldDefs.find(x => x.id === b.id) : null
     if (f) { Object.assign(f, b); return json(f) }
     if (fieldDefs.some(x => x.space_id === (b.space_id ?? 's-me') && x.name.toLowerCase() === String(b.name ?? '').toLowerCase())) return json({ detail: 'A field of this name exists in the space.', code: 'name_taken' }, 409)
-    const nf = { id: uid(), space_id: b.space_id ?? 's-me', name: String(b.name ?? ''), type: b.type ?? 'text', currency: b.currency ?? null, options: b.options ?? [], position: fieldDefs.length, used: 0 }
+    const nf = { id: uid(), space_id: b.space_id ?? 's-me', name: String(b.name ?? ''), type: b.type ?? 'text', currency: b.currency ?? null, options: b.options ?? [], position: fieldDefs.length, used: 0, ai_suggest: !!b.ai_suggest, ai_hint: b.ai_hint ?? '' }
     fieldDefs.push(nf)
     return json(nf)
   }
@@ -1038,6 +1051,58 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/paper\/ranges\/([^/]+)$/)) && method === 'DELETE') { const i = ranges.findIndex(r => r.id === m![1] && !r.default && !r.papers); if (i >= 0) ranges.splice(i, 1); return json({ ok: true }) }
   if ((m = path.match(/^\/spaces\/([^/]+)\/pdf-passwords$/))) return json({ items: [] })
   if ((m = path.match(/^\/pdf-passwords\/([^/]+)$/))) return json({ ok: true })
+  // --- AI at the document (a fake model: the demo has no language model) ---
+  if (path === '/documents/ask' && method === 'POST') {
+    const chosen = docs.filter(d => (b.ids ?? []).includes(d.id))
+    const sources = chosen.map((d, i) => ({ n: i + 1, id: d.id, title: d.title, page: 1, snippet: String(d.text).split('\n').slice(0, 2).join(' ').slice(0, 160) }))
+    const words = String(b.question ?? '').toLowerCase().split(/\W+/).filter(w => w.length > 3)
+    const hit = chosen.findIndex(d => words.some(w => String(d.text).toLowerCase().includes(w)))
+    const line = hit >= 0 ? String(chosen[hit].text).split('\n').find(l => words.some(w => l.toLowerCase().includes(w))) : null
+    const answer = (b.history ?? []).length ? `Demo (follow-up): ${line ?? 'the documents say nothing more about it'} [${Math.max(hit, 0) + 1}]`
+      : line ? `Demo without a language model: „${line}“ [${hit + 1}]` : 'The documents do not say that.'
+    return json({ answer, sources, model: true, model_name: 'Demo', cut: false })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/suggest-fields$/)) && method === 'POST') {
+    const d = docs.find(x => x.id === m![1])!
+    const own = fieldDefs.filter(f => f.space_id === d.space_id && f.ai_suggest && (d._custom ?? {})[f.id] == null)
+    if (!own.length) return json({ detail: 'No custom field of this space may be suggested by the AI.', code: 'no_ai_fields' }, 409)
+    const found: Doc = {}
+    for (const f of own) {
+      const amount = /(\d+[.,]\d{2}) ?EUR/.exec(String(d.text))?.[1]
+      if (f.type === 'money' && amount) found[f.id] = { value: { amount: Number(amount.replace(',', '.')), currency: 'EUR' }, name: f.name, type: f.type, source: 'llm', check: 'found' }
+      if (f.type === 'date') found[f.id] = { value: '2028-12-31', name: f.name, type: f.type, source: 'llm', check: 'check' }
+    }
+    d.suggestions = { ...d.suggestions, _custom: { ...(d.suggestions._custom ?? {}), ...found } }
+    return json(full(d))
+  }
+  if (path === '/deadlines' && method === 'GET') return json({ items: deadlines.filter(x => (!q.get('document_id') || x.document_id === q.get('document_id')) && (q.get('status') ? x.status === q.get('status') : x.status !== 'dismissed')) })
+  if ((m = path.match(/^\/documents\/([^/]+)\/deadlines\/scan$/)) && method === 'POST') {
+    const d = docs.find(x => x.id === m![1])!
+    if (b.use_ai && !deadlinesOf(d).some(x => x.source === 'llm')) addDeadline(d, 'expiry', '2029-06-30', 'Garantie bis Juni 2029', 'check', null, 'llm')
+    return json({ items: deadlinesOf(d) })
+  }
+  if ((m = path.match(/^\/deadlines\/([^/]+)\/(accept|dismiss)$/)) && method === 'POST') {
+    const x = deadlines.find(y => y.id === m![1])
+    if (!x) return json({ detail: 'Deadline not found.', code: 'not_found' }, 404)
+    if (m[2] === 'dismiss') { x.status = 'dismissed'; const i = reminders.findIndex(r => r.id === x.reminder_id); if (i >= 0) reminders.splice(i, 1); return json({ ok: true }) }
+    const r = { id: uid(), document_id: x.document_id, document_title: x.document_title, day: b.day ?? x.remind_on, hour: b.hour ?? 8, message: b.message || `${x.kind}: ${x.day}${x.time ? ` ${x.time}` : ''}`, to: b.to ?? [], to_labels: [], created_by: 'u-me', created_by_name: ME.name, sent_at: null, told: null }
+    reminders.push(r)
+    Object.assign(x, { status: 'accepted', reminder_id: r.id })
+    return json(x)
+  }
+  if (path === '/deadlines/backfill') {
+    if (method === 'POST') { const n = docs.filter(d => !d.deleted_at).length; deadlineJob = { status: 'done', total: n, done: n, found: deadlines.filter(x => x.status === 'open').length, use_ai: !!b.use_ai, errors: 0, started_at: now(), finished_at: now() } }
+    return json(deadlineJob)
+  }
+  if (path === '/ai/hints' && method === 'GET') return json({ items: aiHints })
+  if (path === '/ai/hints' && method === 'POST') {
+    const h = b.id ? aiHints.find(x => x.id === b.id) : null
+    const out = h ?? { id: uid() }
+    Object.assign(out, { space_id: b.space_id ?? null, space_name: SPACES.find(x => x.id === b.space_id)?.name ?? null, doc_type: b.doc_type ?? null, doc_type_name: b.doc_type ?? null, text: String(b.text ?? ''), updated_by: 'kristian', updated_at: now() })
+    if (!h) aiHints.push(out)
+    return json(out)
+  }
+  if ((m = path.match(/^\/ai\/hints\/([^/]+)$/)) && method === 'DELETE') { const i = aiHints.findIndex(x => x.id === m![1]); if (i >= 0) aiHints.splice(i, 1); return json({ ok: true }) }
   if ((m = path.match(/^\/documents\/([^/]+)\/fields$/)) && method === 'POST') {
     const d = docs.find(x => x.id === m![1])
     if (!d) return json({ detail: 'Not found', code: 'not_found' }, 404)
@@ -1046,6 +1111,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       const f = fieldDefs.find(x => x.space_id === d.space_id && (x.id === k || x.name.toLowerCase() === k.toLowerCase()))
       if (!f) return json({ detail: `The document's space has no field „${k}“.`, code: 'unknown_field' }, 400)
       if (v == null || v === '') delete d._custom[f.id]; else d._custom[f.id] = v
+      if (d.suggestions?._custom?.[f.id]) { const { [f.id]: _gone, ...rest } = d.suggestions._custom; d.suggestions = { ...d.suggestions, _custom: rest } }
     }
     return json(full(d))
   }
@@ -1094,6 +1160,11 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
       if (d.amount && !d.currency) d.currency = 'EUR'
       for (const k of ['invoice_number', 'iban', 'net_amount', 'tax_amount', 'vat_id', 'buyer_reference', 'order_reference'])  // no column: the document's own fields
         if (s[k] && (!keys.length || keys.includes(k))) d.fields = { ...d.fields, [k]: s[k].value }
+      for (const k of keys.filter(x => x.startsWith('cf:'))) {  // the AI's proposal for a custom field: only into an empty field
+        const id = k.slice(3), p = (s._custom ?? {})[id]
+        if (p && (d._custom ?? {})[id] == null) { d._custom = { ...(d._custom ?? {}), [id]: p.value }; const { [id]: _taken, ...rest } = s._custom; d.suggestions = { ...s, _custom: rest } }
+      }
+      if (keys.length && keys.every(k => k.startsWith('cf:'))) return json(full(d))
       const tk = keys.filter(k => k.startsWith('tag:')).map(k => k.slice(4))
       for (const t of (s.tags ?? []) as Doc[]) if (!keys.length || tk.includes(t.name)) addTags(d, [t.name], t.group, t.source === 'llm' ? 'ai' : 'rule')
     }

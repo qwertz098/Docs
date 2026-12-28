@@ -12,8 +12,8 @@ import { RecipientsField } from './Recipients'
 
 /** With an OpenTodo connection the new reminder can instead be a task there, due on the reminder's day (`todo.create`);
  *  without one the reminder works as before. */
-export function DocReminders({ id, spaceId, due }: { id: string; spaceId?: string | null; due?: string | null }) {
-  const list = useLoad(async () => (await api.reminders({ document_id: id })).items, [id])
+export function DocReminders({ id, spaceId, due, version }: { id: string; spaceId?: string | null; due?: string | null; version?: string }) {
+  const list = useLoad(async () => (await api.reminders({ document_id: id })).items, [id, version ?? ''])
   const targets = useTargets(spaceId)
   const hidden = useHidden()
   const [nu, setNu] = useState<{ day: string; message: string; to: Target[]; todo?: boolean } | null>(null)

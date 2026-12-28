@@ -809,3 +809,23 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
 .icon { display: inline-flex; flex: none; line-height: 0; }
 .btn.primary .wb-ico.wb-ico, .btn.danger-fill .wb-ico.wb-ico, .doc-status .wb-ico.wb-ico { color: inherit; }
 .btn.primary .wb-ico [class^='t-'], .btn.danger-fill .wb-ico [class^='t-'], .doc-status .wb-ico [class^='t-'] { fill: none; }
+
+/* Questions about documents (AskPanel), deadlines (Deadlines), AI proposals of custom fields */
+dialog.ask-dlg { max-width: min(720px, calc(100vw - 24px)); }
+.ask-log { gap: 10px; max-height: min(56vh, 560px); overflow-y: auto; overflow-x: hidden; }
+.ask-turn.user .ask-q { align-self: flex-end; background: var(--accent-soft); border-radius: 10px; padding: 6px 10px; overflow-wrap: anywhere; }
+.ask-turn.user { display: flex; justify-content: flex-end; }
+.ask-turn.assistant { border-left: 3px solid var(--accent); padding-left: 10px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.ask-sources .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.cite { font-weight: 600; text-decoration: none; }
+.chk { color: var(--warn); }
+.dl-item { gap: 2px; }
+.dl-row { flex-wrap: wrap; gap: 6px; }
+.dl-acts { margin-left: auto; flex-wrap: nowrap; gap: 6px; }
+.dl-text { min-width: 0; max-width: 100%; }
+.dl-list.compact { gap: 4px; }
+.dl-to { align-self: flex-start; }
+.cf-sug { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; border-style: dashed; }
+.cf-sug.found { border-color: var(--ok, #2E7D32); }
+.cf-ai { white-space: nowrap; }
+.ask-dlg form .field { min-width: 0; flex: 1 1 0; }

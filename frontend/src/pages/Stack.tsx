@@ -25,6 +25,7 @@ import { DupList, IncompleteList, PagesDialog, RotateHint } from '../components/
 import { hasPages } from '../lib/pages'
 import { SuggestChip, TagChip, TagEditor } from '../components/Tags'
 import { WhyList } from '../components/Why'
+import { DeadlineList } from '../components/Deadlines'
 import { ErrorBox } from '../components/Load'
 import { changed, useChanged } from '../lib/events'
 import { einvoiceOf, fmtDate, isLocked, removeTag, shortcutAllowed, typeName, viewFile } from '../lib/docs'
@@ -258,6 +259,7 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
       </div>
     )}
     <WhyList sug={sug} />
+    {(d.deadlines?.length ?? 0) > 0 && <DeadlineList docId={d.id} spaceId={d.space_id} items={d.deadlines!} readOnly={false} compact onChange={items => edit.set({ ...d, deadlines: items })} />}
     {(pagesOk || todo) && <div className="row">
       {pagesOk && <button type="button" className="btn sm" onClick={edit.pages} title={t('pgPagesHint')}>⧉ {t('pgPages')}</button>}
       {todo && <TodoQuick id={d.id} />}

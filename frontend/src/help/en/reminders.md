@@ -32,3 +32,11 @@ The **To** field exists for reminders on a document and for the "Remind" step of
 - Empty: the person who set it up. Workflows that come with Docs go to everyone who may write in the space, as before.
 
 Docs works out who that is when it sends the reminder: whoever has left a group or a space by then gets nothing, whoever has joined gets it. A person named twice (in person and through a group) gets it once. Only people who may read the document are told about it; a person who may not is refused when the reminder is saved. To remind others you need write access to the document's space; reminding yourself only needs read access. Agents only propose reminders.
+
+## Deadlines and appointments from the text
+
+Besides the due date, Docs reads **notice deadlines**, **objection deadlines**, **expiry dates** (ID card, warranty, contract end) and **appointments** with their time from a document's text, by rules (“valid until”, “notice period: cancel by”, “appointment on … at 10:30”, “within one month of notification” counted from the letter's date). They show on the document page and in the stack's details with ✓ found or ? check.
+
+- **Create reminder** makes a reminder some days before (two weeks for a notice deadline, a month for an expiry, one week for an objection, a day for an appointment) to the people in **To**; it then also appears in the calendar subscription. × dismisses one; it does not come back when the document is read again.
+- **Search again** reads the text once more; **with AI** also asks the language model (its finds are marked ✦ and mostly to check).
+- Documents you already have: **Search now** under [Settings › Reminders](/settings/reminders) looks at all of them in the background, by rules, optionally also with AI (one request per document).

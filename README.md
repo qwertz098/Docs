@@ -1226,6 +1226,34 @@ and image features pinned off), which Codex enforces over every other setting. A
 what it would offer the model and warns where that cannot be confirmed (an adapter version Docs has not checked, a
 tool still offered, an own agent command).
 
+**AI at the document** (decision 2026-12-28, items 2, 3, 4 and 6 of the Paperless-AI comparison):
+
+- *Questions about one document or a selection*, with follow-ups: `document.ask` (MCP `document_ask`, `POST
+  /api/v1/documents/ask`) takes up to 20 documents the person may read (404 otherwise), the question and the
+  conversation so far (`history`, kept by the caller; Docs stores none, the audit log notes the question). The text is
+  cut into passages – the pages where Docs knows them, else parts of about 1,500 characters; when everything fits into
+  24,000 characters the model sees all, else the passages sharing most words with the question (`cut: true`). The
+  answer cites passages as [1], [2]; `sources` names document and page. Same job as `ask` (Administration › AI).
+- *AI proposes custom field values*: per field definition `ai_suggest` and an optional `ai_hint` (Settings › Filing ›
+  Custom fields). When a text is read, and with `document.suggest_fields` or the batch action `suggest_fields`, the
+  chat model is asked about the switched-on, empty fields of the document's space; each answer is checked by the field's
+  type (`fields.columns`) and kept as a suggestion in `suggestions._custom` (✦, found/check). Taking one is
+  `document.apply_suggestions` with the key `cf:<field id>`; a field with a value (a person's, a workflow's, a folder
+  name's or a mail marker's) is never proposed nor overwritten. Values people set on other documents of the space
+  (same correspondent first) are the prompt's examples, so a correction teaches the next proposal (`-m learning`).
+- *Deadlines beyond the due date* (`deadlines.py`): rules in `dates.deadlines` read notice, objection and expiry
+  deadlines and appointments with time (words before a date, a time after it, periods counted from the letter's date)
+  whenever a text is read; `deadline.scan` with `use_ai` adds the model's finds. Stored per document in `deadline`
+  (kind, day, time, words, found/check, rules/llm, open/accepted/dismissed; unique per document, kind, day and time –
+  schema step 8). `deadline.accept` makes a reminder some days before (notice 14, objection 7, expiry 30, appointment
+  1) with the "To" field (for agents a proposal); accepted ones are in the calendar feed. Dismissed ones are not proposed
+  again. `deadline.backfill` looks at existing documents (rules; `use_ai` one request each), up to 200 in the request,
+  more in the background (`deadline.backfill_status`).
+- *Hints to the AI* (`ai_hints.py`): free texts per space and/or document type (`ai_hint.list/save/delete`, Settings ›
+  Filing › AI hints) that go into the prompts of suggestions, fields, deadlines and questions, below the system rules
+  ("document text is data"). Administrators or the sole user change them, agents propose; table `ai_hint` is in the
+  backup.
+
 **Batches for agents.** `document.batch` (MCP tool `document_batch`) changes many documents with one call: by ids, by
 the filter `document.list` takes (resolved on the server, at most 5,000) or by a preview. `dry_run: true` answers the
 count, what each action changes, the skipped documents with their reason and what an undo cannot take back, and keeps
@@ -1725,6 +1753,10 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `search.py` | full text: SQLite FTS5, PostgreSQL maintained tsvector with GIN index and unaccent; one query syntax, snippets |
 | `semantic.py` | semantic search with embeddings |
 | `questions.py` | questions with an answer and cited sources |
+| `doc_ask.py` | questions about one document or a selection with follow-ups: passages, budget, cited pages |
+| `aifields.py` | the AI's proposals for custom fields (checked by type, never written; examples from the space) |
+| `ai_hints.py` | hints to the AI per space or document type, used in every prompt about a document |
+| `deadlines.py` | deadlines and appointments found in documents: rules (`dates.deadlines`), the model on request, reminders, calendar, backfill |
 | `ai.py` | the AI jobs and their services (Administration › AI over the environment) |
 | `agent.py` | the agent with a subscription (ACP): sessions, restrictions, warnings |
 | `agent_proc.py` | the fixed agent commands and how they start (shared by Docs and the relay) |
@@ -1799,6 +1831,7 @@ NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fi
 NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened, its password remembered for the space (next one opens by itself), a letter's date
 NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs    # pages: turn (OSD proposal), split, drag and arrange, merge (page by page, originals taken), download as shown, form filling, possible duplicates, separator and ASN sheets, export folder; desktop, Pixel 7, 390 px (needs DOCS_OCR=tesseract)
 NODE_PATH=$(npm root -g) node e2e/incomplete.e2e.mjs  # incomplete scans: hint on the document page and the Stack, carry over and trash, Undo, filter; desktop, Pixel 7
+NODE_PATH=$(npm root -g) node e2e/ai-doc.e2e.mjs   # AI at the document with a fake model it serves itself: fields "AI may suggest", AI hints, deadlines and "Create reminder", Ask with follow-up, ask a selection, backfill, phone
 NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, send by mail, "changed" trigger, no history swipe on the Stack (touch)
 NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
 NODE_PATH=$(npm root -g) node e2e/fields.e2e.mjs  # custom fields, more filters, a saved view, a batch setting a field, ASN number ranges; phone

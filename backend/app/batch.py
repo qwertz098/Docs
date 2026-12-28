@@ -43,9 +43,10 @@ SYNC_LIMIT = 200  # more run in the background (progress: document.batch_status)
 CHUNK = 100  # documents per transaction
 SHOWN = 500  # documents listed in an answer (counts always cover all)
 PREVIEW_HOURS = 2
-ACTIONS = ("tag", "doc_type", "correspondent", "object", "move", "retention", "reread", "delete", "field")
+ACTIONS = ("tag", "doc_type", "correspondent", "object", "move", "retention", "reread", "delete", "field", "suggest_fields")
 PROPOSE = {"delete", "move"}  # their single command is a proposal for agents: the whole batch becomes one
-NOT_UNDOABLE = {"reread": "text read again and new suggestions cannot be taken back"}
+NOT_UNDOABLE = {"reread": "text read again and new suggestions cannot be taken back",
+                "suggest_fields": "the AI's proposals for custom fields are suggestions only; nothing to take back"}
 COMPARED = ("tags", "doc_type", "correspondent", "space_id", "destroy_after", "deleted", "status", "title", "note", "due_date",
             "doc_date", "amount", "fields", "custom")
 
@@ -94,7 +95,8 @@ class BatchItem(Base):
 # --- schemas ------------------------------------------------------------------------------------------------------------
 
 class BatchAction(s.BaseModel):
-    type: str = s.Field(description="tag | doc_type | correspondent | object | move | retention | reread | delete | field")
+    type: str = s.Field(description="tag | doc_type | correspondent | object | move | retention | reread | delete | field | "
+                                    "suggest_fields (the AI proposes custom field values as suggestions)")
     add: list[str] = s.Field([], description="tag: tag names to add (created as labels if new)")
     remove: list[str] = s.Field([], description="tag: tag names to remove")
     value: str | None = s.Field(None, description="doc_type: the type's code; correspondent: the name (created if new); '' clears")
@@ -262,6 +264,10 @@ def _prepare(ctx: Context, actions: list[dict], allow_workflow: bool = False) ->
                 raise CommandError("Workflow not found.", 404, code="not_found")
         elif a.type not in ACTIONS:
             raise CommandError(f"Action type: {', '.join(ACTIONS)}.", 400, code="bad_action")
+        elif a.type == "suggest_fields":
+            from . import ai
+            if not ai.ready("chat", ctx.session):
+                raise CommandError("No language model is set up for suggestions (Administration › AI).", 409, code="ai_off")
         elif a.type == "tag":
             a.add, a.remove = _names(raw.get("add")), _names(raw.get("remove"))
             if not a.add and not a.remove:
@@ -429,6 +435,11 @@ def _check_action(ctx: Context, a: _Prepared, d: m.Document, rights: _Rights) ->
         return "change", None, ["reread"]
     if a.type == "delete":
         return "change", None, ["trash"]
+    if a.type == "suggest_fields":
+        from . import aifields
+        if not aifields.ai_defs(ctx.session, d.space_id):
+            return "skip", "no_ai_fields", []
+        return "change", None, ["suggest_fields"]
     if a.type == "field":
         from . import fields
         f = fields.field_of(ctx.session, d, a.field)
@@ -495,6 +506,9 @@ def _apply(ctx: Context, a: _Prepared, d: m.Document, rights: _Rights) -> None:
         docs.reread_document(ctx, s.IdIn(id=d.id))
     elif a.type == "delete":
         docs.delete_document(ctx, s.IdIn(id=d.id))
+    elif a.type == "suggest_fields":
+        from . import aifields
+        aifields.suggest_now(ctx, d)
     elif a.type == "field":
         from . import fields
         f = fields.field_of(ctx.session, d, a.field)

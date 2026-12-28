@@ -5,6 +5,8 @@ import { useBusy, useLoad } from '../lib/hooks'
 import { afterUndo, toast, useHidden } from '../lib/toast'
 import { useState } from 'react'
 import { confirmDialog } from '../components/Dialog'
+import { DeadlineBackfill } from '../components/Deadlines'
+import { canEditShared, useMe } from '../lib/session'
 import { fmtDate, t, type Key } from '../i18n'
 
 const KINDS: [string, string, Key][] = [['mail', 'address', 'address'], ['telegram', 'chat_id', 'chatId'], ['whatsapp', 'phone', 'phone'], ['ntfy', 'url', 'url'], ['webhook', 'url', 'url']]
@@ -25,6 +27,7 @@ async function enablePush(key: string): Promise<void> {
 
 export function RemindersPage() {
   const state = useLoad(() => api.channels(), [])
+  const shared = canEditShared(useMe())
   const [now] = useState(() => Date.now())
   const hidden = useHidden()
   const [nu, setNu] = useState({ kind: 'mail', value: '' })
@@ -81,6 +84,7 @@ export function RemindersPage() {
               <button className="btn sm ghost" disabled={busy} onClick={async () => { if (await confirmDialog(t('calendarRenew'), { text: t('calendarRenewHint'), ok: t('calendarRenew') })) act(() => api.renewCalendar()) }}>{t('calendarRenew')}</button>
             </div>
           </div>
+          {shared && <DeadlineBackfill />}
         </div>
       )
     }}</Load>

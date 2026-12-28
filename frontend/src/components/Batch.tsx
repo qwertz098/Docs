@@ -156,7 +156,7 @@ function useParams(kind: BatchKind) {
 /** The steps of a batch: values → preview → run (with progress) → toast with Undo. */
 export function BatchDialog({ kind, count, target, onClose, onDone }: { kind: BatchKind; count: number; target: Target; onClose: () => void; onDone: () => void }) {
   const { action, form, names } = useParams(kind)
-  const direct = kind === 'reread' || kind === 'delete'
+  const direct = kind === 'reread' || kind === 'delete' || kind === 'suggest_fields'
   const preview = (a: BatchAction) => api.batch({ ...target, actions: [a], dry_run: true })
   const run = (out: BatchOut) => api.batch({ preview_id: out.id })
   return <BatchSteps title={`${label(kind)} · ${t('btSelected', count)}`} danger={kind === 'delete'} params={direct ? null : form} action={action}
@@ -214,11 +214,13 @@ function BatchSteps({ title, params, action, preview, run, names, hint, danger, 
 
 /** The most documents one "send by mail" takes (document.send_mail). */
 export const MAIL_MAX = 50
+/** The most documents one question takes (document.ask). */
+export const ASK_MAX = 20
 /** The most documents one OpenTodo batch takes (todo.create_many). */
 export const TODO_MAX = 50
 
 /** The bar under a selection: how many, "select all N matches", and the actions. */
-export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, onClear, onAction, onMerge, onMail, onWithMail, onTodo }: {
+export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, onClear, onAction, onMerge, onMail, onWithMail, onTodo, onAsk }: {
   count: number; offerAll: boolean; total: number; allSelected: boolean; onShown: () => void; onAll: () => void; onClear: () => void; onAction: (k: BatchKind) => void
   /** Merge the ticked documents into a new one (only for a few ticked ones, not "all matches"). */
   onMerge?: () => void
@@ -228,7 +230,10 @@ export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, 
   onWithMail?: () => void
   /** Tasks in OpenTodo for the selection (only with a connection; null: too many, at most TODO_MAX). */
   onTodo?: (() => void) | null
+  /** Questions about the ticked documents (only with a model for questions; null: too many, at most ASK_MAX). */
+  onAsk?: (() => void) | null
 }) {
+  const suggestReady = !!useMe()?.suggest_ready  // the AI proposes custom field values only with a model
   return (
     <div className="batch-bar" role="toolbar" aria-label={t('btBar')}>
       <div className="row batch-head" style={{ gap: 8 }}>
@@ -240,9 +245,10 @@ export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, 
         <button type="button" className="btn sm ghost" onClick={onClear} aria-label={t('btClear')} title={`${t('btClear')} (Esc)`}>✕</button>
       </div>
       <div className="row batch-actions">
-        {BATCH_KINDS.map(k => <button key={k} type="button" className={`btn sm ${k === 'delete' ? 'danger' : ''}`} onClick={() => onAction(k)}>{label(k)}</button>)}
+        {BATCH_KINDS.filter(k => k !== 'suggest_fields' || suggestReady).map(k => <button key={k} type="button" className={`btn sm ${k === 'delete' ? 'danger' : ''}`} onClick={() => onAction(k)}>{label(k)}</button>)}
         {onMerge && <button type="button" className="btn sm" onClick={onMerge} title={t('mgHint')}>⧉ {t('mgMerge')}</button>}
         {onMail !== undefined && <button type="button" className="btn sm" disabled={!onMail} title={onMail ? t('smHint') : t('smTooMany', MAIL_MAX)} onClick={() => onMail?.()}>✉ {t('smButton')}</button>}
+        {onAsk !== undefined && <button type="button" className="btn sm" disabled={!onAsk} title={onAsk ? t('askSelectionHint') : t('askTooMany', ASK_MAX)} onClick={() => onAsk?.()} data-testid="ask-selection">✦ {t('askSelection')}</button>}
         {onTodo !== undefined && <button type="button" className="btn sm" disabled={!onTodo} title={onTodo ? t('otBatchHint') : t('otTooMany', TODO_MAX)} onClick={() => onTodo?.()}>☐ {t('otBatch')}</button>}
       </div>
     </div>

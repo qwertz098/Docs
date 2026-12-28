@@ -138,7 +138,15 @@ def detail(d: m.Document) -> s.DocumentDetail:
                             form_fields=int((d.fields or {}).get("_form") or 0),
                             duplicates=duplicates.hints(d), incomplete=incomplete.hints(d),
                             mail_group=_mail_group(d, object_session(d)), pdf_password=pdflock.ref_of(object_session(d), d),
-                            working=working.status(d).model_dump())
+                            working=working.status(d).model_dump(),
+                            deadlines=_deadlines(session, d))
+
+
+def _deadlines(session, d: m.Document) -> list[dict]:
+    if session is None or d.owner_app != "docs":
+        return []
+    from . import deadlines
+    return [x.model_dump(mode="json") for x in deadlines.of_document(session, d)]
 
 
 def _doc(ctx: Context, doc_id: str, deleted: bool | None = False, write: bool = True) -> m.Document:
@@ -518,6 +526,17 @@ def correct_retention(ctx: Context, p: s.RetentionIn) -> s.DocumentDetail:
          input=s.ApplyIn, output=s.DocumentDetail, method="POST", path="/documents/{id}/apply-suggestions", kind="write")
 def apply_suggestions(ctx: Context, p: s.ApplyIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
+    if any(k.startswith("cf:") for k in p.keys):  # proposals of custom fields (aifields.py): only into fields without a value
+        from . import aifields
+        from . import fields as cf
+        take = {fid: v for fid, v in aifields.to_take(d, p.keys).items()
+                if (f := ctx.session.get(cf.FieldDef, fid)) is not None and f.space_id == d.space_id
+                and ctx.session.get(cf.FieldValue, (d.id, fid)) is None}
+        if take:
+            cf.set_fields(ctx, cf.SetFieldsIn(id=d.id, values=take))
+        if all(k.startswith("cf:") for k in p.keys):
+            ctx.session.refresh(d)
+            return detail(d)
     sug = {k: v for k, v in (d.suggestions or {}).items() if not k.startswith("_") and (not p.keys or k in p.keys)}
     if not p.keys and isinstance(sug.get("asn"), dict) and sug["asn"].get("check") == "check":
         sug.pop("asn")  # a number read from a scan to check is only taken when asked for by its key
@@ -738,6 +757,8 @@ def suggest_document(ctx: Context, p: s.IdIn) -> s.DocumentDetail:
     d = _doc(ctx, p.id)
     from . import einvoice_docs, receipts
     d.suggestions = {**suggest_for(ctx.session, d.text or "", d.space_id, einvoice_docs.of(d), receipts.of(d)), **_kept(d)}
+    from .filing import after_text
+    after_text(ctx.session, d)
     return detail(d)
 
 
@@ -766,6 +787,8 @@ def set_text(ctx: Context, p: s.SetTextIn) -> s.DocumentDetail:
     d.text, d.text_source = p.text[:1_000_000], p.source[:20]
     from . import einvoice_docs, receipts
     d.suggestions = {**suggest_for(ctx.session, d.text, d.space_id, einvoice_docs.of(d), receipts.of(d)), **_kept(d)}
+    from .filing import after_text
+    after_text(ctx.session, d)
     audit(ctx.session, ctx.actor, "set_text", d.id, {"source": p.source, "chars": len(p.text), "via": ctx.via})
     search.index(ctx.session, d)
     from . import duplicates, semantic
