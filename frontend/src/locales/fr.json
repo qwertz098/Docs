@@ -2075,5 +2075,11 @@
   "fenAll": "{0, plural, one {# fichier, chiffré} other {Les # fichiers sont tous chiffrés}}.",
   "errCode_file_key_missing": "La clé de ce fichier chiffré manque ; un administrateur doit la remettre.",
   "errCode_file_damaged": "Le fichier enregistré est endommagé. Un administrateur peut le récupérer depuis une sauvegarde.",
-  "wn_encryption": "Chiffrement des fichiers : les fichiers peuvent être chiffrés sur le disque (Administration › Sauvegarde) ; activé pour les nouvelles installations, au choix pour les existantes."
+  "wn_encryption": "Chiffrement des fichiers : les fichiers peuvent être chiffrés sur le disque (Administration › Sauvegarde) ; activé pour les nouvelles installations, au choix pour les existantes.",
+  "uploadKnown": "Déjà dans Docs : {0}",
+  "askNoAi": "Pour répondre, Docs a besoin d’un service d’IA ; aucun n’est encore configuré (Administration › IA). Les résultats ci-dessous viennent de la recherche.",
+  "ts_einvoice": "Facture électronique",
+  "ts_office": "Fichier Office",
+  "ts_text": "Fichier texte",
+  "ts_docx": "Fichier Word"
 }

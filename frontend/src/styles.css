@@ -127,7 +127,8 @@ label.check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .tag-input .plus { width: 36px; height: 36px; padding: 0; justify-content: center; font-size: 20px; font-weight: 600; color: var(--accent); }
 .tag-input .plus:disabled { color: var(--muted); }
 .options { position: absolute; z-index: 5; top: 38px; left: 0; right: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; display: flex; flex-direction: column; }
-.options { margin: 0; list-style: none; }
+.options { margin: 0; list-style: none; max-height: min(300px, 45vh); overflow: auto; }
+.options li { flex: none; }
 .options li { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 6px; cursor: pointer; min-height: 36px; }
 .options li:hover, .options li.active { background: var(--accent-soft); }
 .options li.active { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -192,6 +193,12 @@ button.stack-page img.loading { position: absolute; opacity: 0; }
 .stack-actions .btn svg { flex: none; }
 .stack-actions .btn.big { gap: 8px; }
 .stack-card.wide .stack-actions { flex-wrap: wrap; }
+.stack-card.wide .stack-actions { gap: 8px; }
+.stack-card.wide .stack-actions .btn.big { padding: 0 11px; font-size: 14px; gap: 6px; }  /* three buttons in one row at 1280 */
+.stack-card.wide .stack-body { container-type: inline-size; }
+@container (max-width: 475px) {  /* a wide page beside it (an e-invoice): the bin alone, its name stays for screen readers and as a tip */
+  .stack-card.wide .act-trash span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .stack-card.wide .act-trash { margin-left: auto; background: transparent; }
 /* narrow card (phone, small window): the page on top, then title, one line of values, one line of tags, the hint on
    first use and three large buttons; nothing on it scrolls, longer content waits in the sheet */
@@ -234,6 +241,9 @@ html.fixed-screen body, html.fixed-screen .main, .stack-card.wide .stack-main { 
 section.stack-page, .stack-card.wide, .stack-card.wide * { touch-action: pan-y pinch-zoom; }
 .stack-card.narrow * { touch-action: none; }
 html.fixed-screen .toasts { top: 70px; bottom: auto; }  /* messages never cover the stack's buttons */
+@media (min-width: 761px) {  /* over the empty lower part of the page picture, not over the values */
+  html.fixed-screen .toasts { top: auto; bottom: 76px; left: 262px; transform: none; max-width: min(420px, 36vw); }
+}
 .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .fact { border: 1px solid var(--line); border-radius: 8px; padding: 8px 30px 8px 12px; background: none; text-align: left; position: relative; min-width: 0; }
 .fact:hover { border-color: var(--accent); }
@@ -241,6 +251,8 @@ html.fixed-screen .toasts { top: 70px; bottom: auto; }  /* messages never cover 
 .fact-main .v { max-width: 100%; }
 .fact-label { max-width: 100%; }  /* a long label breaks inside the tile (see body) */
 .fact .v { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a long name or invoice number is read in full before filing: up to three lines instead of "RE-2026-0…" */
+.stack-card.wide .fact .v { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.25; }
 .fact .ok { font-size: 11px; color: var(--ok); }
 .fact .chk { font-size: 11px; color: var(--warn); }
 .fact.applied { background: var(--accent-soft); border-color: var(--accent); }
@@ -317,7 +329,7 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 /* toasts and drop zone */
 .toasts { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 50; }
 .toast { background: var(--fg); color: var(--panel); border-radius: 10px; padding: 10px 16px; display: flex; gap: 16px; align-items: center; box-shadow: var(--shadow); max-width: 90vw; }
-.toast .link { color: var(--panel); text-decoration: underline; }
+.toast .link { color: var(--panel); text-decoration: underline; white-space: nowrap; hyphens: none; }
 .dropzone { position: fixed; inset: 0; background: var(--accent-soft); border: 3px dashed var(--accent); display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; color: var(--accent); z-index: 40; pointer-events: none; }
 
 /* capture */
@@ -365,6 +377,7 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 
 .ok { color: var(--ok, #2E7D32); }
 .girocode { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 210px; text-align: center; }
+.girocode:not(:has(img)) { align-items: flex-start; text-align: left; max-width: 46ch; }  /* no code: only the reason, as text */
 .girocode img { background: #fff; border-radius: 8px; padding: 6px; border: 1px solid var(--line); }
 .paper { border-top: 1px dashed var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 
@@ -519,6 +532,8 @@ fieldset.card.plain-fieldset:disabled .field { opacity: .8; }
 :root[data-mode="dark"] .toast.error { color: #1B0B0B; }
 .toast-x { border: 0; background: none; color: inherit; font-size: 18px; line-height: 1; padding: 4px 6px; cursor: pointer; opacity: .8; min-width: 32px; min-height: 32px; }
 .toasts { max-width: calc(100vw - 24px); }
+/* only the newest note: filing quickly piled them up over the values to check; undoing or closing it shows the one before */
+.toast.info:has(~ .toast.info) { display: none; }
 @media (max-width: 760px) { .toasts { bottom: calc(108px + env(safe-area-inset-bottom)); } }  /* above the scan button */
 
 dialog.dlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 18px; box-shadow: var(--shadow); max-width: min(520px, calc(100vw - 24px)); width: 100%; }
@@ -792,8 +807,13 @@ dialog.form-dlg.wide { max-width: min(1080px, calc(100vw - 16px)); }
 .stack-split:hover::after, .stack-split:focus-visible::after { opacity: 1; background: var(--accent); }
 .stack-einvoice .ei-view { border: 0; box-shadow: none; }
 @media (min-width: 761px) {
-  .doc { grid-template-columns: auto minmax(380px, 1fr); }
-  .doc .viewer.preview { width: auto; aspect-ratio: .707; max-width: 58vw; padding: 4px; }
+  .doc { grid-template-columns: minmax(0, auto) minmax(380px, 1fr); }
+  .doc .viewer.preview { width: auto; aspect-ratio: .707; max-width: min(58vw, 100%); padding: 4px; }
+}
+/* a tablet upright: no room for page and form side by side (the form lay over the page): one below the other */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .doc { grid-template-columns: minmax(0, 1fr); }
+  .doc .viewer.preview { height: 62vh; aspect-ratio: auto; max-width: 100%; }
 }
 /* The working version in the browser's PDF viewer (desktop, chosen in the settings; lib/working.ts): the viewer gets
    the whole height and more width than a page picture – it has its own toolbar, zoom and scrolling. */
@@ -953,3 +973,7 @@ a.cite { font-weight: 600; text-decoration: none; }
 .cf-sug.found { border-color: var(--ok, #2E7D32); }
 .cf-ai { white-space: nowrap; }
 .ask-dlg form .field { min-width: 0; flex: 1 1 0; }
+
+/* tasks: a long title keeps its room; the partner and the amount go below it instead of squeezing it */
+.task-row > a.grow { flex: 1 1 260px; min-width: min(260px, 100%); }
+@media (min-width: 1001px) { .task-row { flex-wrap: nowrap; } .task-row > a.grow { min-width: 0; } .task-row > :not(a):not(.task-info) { flex: none; } .task-row .task-info { flex: 0 1 auto; max-width: 34%; } }

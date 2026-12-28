@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { errorDetails, errorText, setKeepalive } from './http'
 import { t } from '../i18n'
 
-export type Toast = { id: number; text: string; kind: 'info' | 'error'; undo?: () => void; details?: string }
+export type Toast = { id: number; text: string; kind: 'info' | 'error'; undo?: () => void; details?: string; links?: { to: string; label: string }[] }
 let toasts: Toast[] = []
 const subs = new Set<() => void>()
 const emit = () => subs.forEach(f => f())
@@ -16,12 +16,12 @@ export function useToasts(): Toast[] {
 }
 
 /** A message; with `undo` it carries an "Undo" button for 10 seconds. Returns it (to take it away early with `dismiss`). */
-export function toast(text: string, undo?: () => void): Toast {
-  const item: Toast = { id: Date.now() + Math.random(), text, kind: 'info', undo }
+export function toast(text: string, undo?: () => void, links?: Toast['links']): Toast {
+  const item: Toast = { id: Date.now() + Math.random(), text, kind: 'info', undo, links }
   toasts = [...toasts, item]
   if (undo) lastUndo = item
   emit()
-  setTimeout(() => dismiss(item), undo ? UNDO_MS : 4000)
+  setTimeout(() => dismiss(item), undo || links ? UNDO_MS : 4000)
   return item
 }
 

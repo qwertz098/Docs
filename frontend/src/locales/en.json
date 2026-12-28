@@ -2075,5 +2075,11 @@
   "fenAll": "{0, plural, one {# file, encrypted} other {All # files are encrypted}}.",
   "errCode_file_key_missing": "The key of this encrypted file is missing; an administrator has to put it back.",
   "errCode_file_damaged": "The stored file is damaged. An administrator can bring it back from a backup.",
-  "wn_encryption": "File encryption: stored files can lie encrypted on the disk (Administration › Backup); on for new installations, a switch for existing ones."
+  "wn_encryption": "File encryption: stored files can lie encrypted on the disk (Administration › Backup); on for new installations, a switch for existing ones.",
+  "uploadKnown": "Already in Docs: {0}",
+  "askNoAi": "Docs needs an AI service to answer; none is set up yet (Administration › AI). The results below come from the search.",
+  "ts_einvoice": "E-invoice",
+  "ts_office": "Office file",
+  "ts_text": "Text file",
+  "ts_docx": "Word file"
 }

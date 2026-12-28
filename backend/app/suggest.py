@@ -305,8 +305,8 @@ def _rules(text: str, order: tuple[str, bool] = ("DMY", False), today: date | No
         out["currency"] = currency_of(text, best[1])
         if all(a.net or a.subtotal for a in amounts if a.value == best[0]):
             unsure.add("amount")
-    if (m := _IBAN.search(text)):
-        out["iban"] = m.group(1).replace(" ", "")
+    if (found := iban_of(text)):
+        out["iban"] = found
     if (m := _INVOICE.search(text)):
         out["invoice_number"] = m.group(1)
     if kind:
@@ -318,6 +318,26 @@ def _rules(text: str, order: tuple[str, bool] = ("DMY", False), today: date | No
         cut = next((i + 1 for i, w in enumerate(name) if w.lower().strip(".") in legal), None)
         out["correspondent"] = " ".join(name[:cut] if cut else name[:3])[:80]
     return {k: v for k, v in out.items() if v not in (None, "")}, unsure
+
+
+# as printed, or with the letters text recognition takes for digits: "DEO2 12O3 …" (the check digits decide)
+_IBAN_SEEN = re.compile(r"\b([A-Z]{2}[ ]?[0-9OQIl|]{2}(?:[ ]?[A-Z0-9l|]{4}){2,7}(?:[ ]?[A-Z0-9l|]{1,4})?)(?![A-Za-z0-9])")
+_AS_DIGIT = str.maketrans("OQIl|", "00111")
+
+
+def iban_of(text: str) -> str | None:
+    """The first IBAN in a text whose check digits are right, also when recognition read O for 0 or I for 1 in it; else the
+    first that looks like one (the payment form says what is wrong with it)."""
+    from . import iban as ib
+    for m in _IBAN_SEEN.finditer(text):
+        words = m.group(1).split(" ")
+        for n in range(len(words), 0, -1):  # a word after the IBAN can look like its last group
+            raw = "".join(words[:n])
+            for x in (raw, raw[:2] + raw[2:].translate(_AS_DIGIT)):
+                if ib.issue(x) is None:
+                    return ib.norm(x)
+    first = _IBAN.search(text)
+    return first.group(1).replace(" ", "") if first else None
 
 
 # --- matching against the existing pool (Paperless-ngx style), works without a language model ------------------

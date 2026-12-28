@@ -2075,5 +2075,11 @@
   "fenAll": "{0, plural, one {# Datei, verschlüsselt} other {Alle # Dateien sind verschlüsselt}}.",
   "errCode_file_key_missing": "Der Schlüssel dieser verschlüsselten Datei fehlt; ein Administrator muss ihn wieder eintragen.",
   "errCode_file_damaged": "Die gespeicherte Datei ist beschädigt. Ein Administrator kann sie aus einer Sicherung zurückholen.",
-  "wn_encryption": "Verschlüsselung der Dateien: Abgelegte Dateien können verschlüsselt auf der Festplatte liegen (Administration › Backup); bei neuen Installationen an, bei bestehenden per Schalter."
+  "wn_encryption": "Verschlüsselung der Dateien: Abgelegte Dateien können verschlüsselt auf der Festplatte liegen (Administration › Backup); bei neuen Installationen an, bei bestehenden per Schalter.",
+  "uploadKnown": "Schon in Docs: {0}",
+  "askNoAi": "Für Antworten braucht Docs einen KI-Dienst; noch ist keiner eingerichtet (Administration › KI). Die Treffer unten kommen aus der Suche.",
+  "ts_einvoice": "E-Rechnung",
+  "ts_office": "Office-Datei",
+  "ts_text": "Textdatei",
+  "ts_docx": "Word-Datei"
 }

@@ -3,7 +3,7 @@
 // One rule everywhere (list, document, stack): a tag's name is a label and does nothing when tapped; the × on an
 // editable chip removes the tag (with Undo in the message), "+" adds one. Long names end in "…" (the full name is the
 // tooltip), so a chip never grows over its neighbours.
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Tag } from '../api'
 import { groupTags, removeTag, tagLabel } from '../lib/docs'
 import { tagPath } from '../lib/tagtree'
@@ -65,9 +65,12 @@ export function TagEditor({ tags, pool, onAdd, onRemove, disabled, autoFocus }: 
     .map(p => ({ key: p.id, name: p.name, group: p.group, color: p.color, label: paths.get(p.id) ?? tagLabel(p) }))
   if (needle && !pool.some(p => p.name.toLowerCase() === needle)) options.push({ key: '+new', name: q.trim(), label: `+ „${q.trim()}“`, isNew: true })
   const shown = open && options.length > 0
+  // inside a box that scrolls (the card on the stack) the list was cut off: bring it into view
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => { if (shown) list.current?.scrollIntoView({ block: 'nearest' }) }, [shown, options.length])
   const add = (name: string, group?: string | null) => {
     if (name.trim()) onAdd(name.trim(), group)
-    setQ(''); setActive(-1); input.current?.focus()
+    setQ(''); setActive(-1); input.current?.focus(); setOpen(false)  // the list covers what comes next: typing, a click or ↓ opens it again
   }
   const pick = (o: Option) => add(o.name, o.group)
   return (
@@ -82,7 +85,7 @@ export function TagEditor({ tags, pool, onAdd, onRemove, disabled, autoFocus }: 
         <input ref={input} value={q} placeholder={t('addTag')} aria-label={t('addTag')} data-autofocus={autoFocus || undefined} enterKeyHint="done"
           role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={`${id}-list`}
           aria-activedescendant={shown && active >= 0 ? `${id}-o${active}` : undefined}
-          onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
           onChange={e => { setQ(e.target.value); setOpen(true); setActive(-1) }}
           onKeyDown={e => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive(a => Math.min(options.length - 1, a + 1)) }
@@ -97,7 +100,7 @@ export function TagEditor({ tags, pool, onAdd, onRemove, disabled, autoFocus }: 
         <button type="button" className="btn plus" aria-label={t('addTag')} disabled={!q.trim()}
           onMouseDown={e => e.preventDefault()} onClick={() => { const hit = pool.find(p => p.name.toLowerCase() === needle); add(hit ? hit.name : q, hit?.group) }}>+</button>
         {shown && (
-          <ul className="options" role="listbox" id={`${id}-list`} aria-label={t('tags')}>
+          <ul ref={list} className="options" role="listbox" id={`${id}-list`} aria-label={t('tags')}>
             {options.map((o, i) => (
               <li key={o.key} id={`${id}-o${i}`} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}
                 onMouseDown={e => e.preventDefault()} onClick={() => pick(o)}>

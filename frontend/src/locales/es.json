@@ -2075,5 +2075,11 @@
   "fenAll": "{0, plural, one {# archivo, cifrado} other {Los # archivos están cifrados}}.",
   "errCode_file_key_missing": "Falta la clave de este archivo cifrado; un administrador tiene que volver a ponerla.",
   "errCode_file_damaged": "El archivo guardado está dañado. Un administrador puede recuperarlo de una copia de seguridad.",
-  "wn_encryption": "Cifrado de archivos: los archivos guardados pueden estar cifrados en el disco (Administración › Copias de seguridad); activado en instalaciones nuevas, opcional en las existentes."
+  "wn_encryption": "Cifrado de archivos: los archivos guardados pueden estar cifrados en el disco (Administración › Copias de seguridad); activado en instalaciones nuevas, opcional en las existentes.",
+  "uploadKnown": "Ya está en Docs: {0}",
+  "askNoAi": "Para responder, Docs necesita un servicio de IA; aún no hay ninguno configurado (Administración › IA). Los resultados de abajo son de la búsqueda.",
+  "ts_einvoice": "Factura electrónica",
+  "ts_office": "Archivo de Office",
+  "ts_text": "Archivo de texto",
+  "ts_docx": "Archivo de Word"
 }

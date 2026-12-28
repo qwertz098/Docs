@@ -9,10 +9,10 @@ import { flush, rememberedIntake, rememberIntake, useFallbackState, usePending, 
 import { ApiError, http } from './lib/http'
 import { changed, useChanged } from './lib/events'
 import { useStored } from './lib/hooks'
-import { gateDone, getMe, loadMe, reauth, useGate, useMe, useReachable, viaService } from './lib/session'
-import { targetSpace, targetSpaceName, useTargetSpace } from './lib/space'
-import { uploadedText } from './lib/uploaded'
-import { toast, toastError } from './lib/toast'
+import { gateDone, loadMe, reauth, useGate, useMe, useReachable, viaService } from './lib/session'
+import { targetSpaceName, useTargetSpace } from './lib/space'
+import { uploadFiles } from './lib/uploadFiles'
+import { toast } from './lib/toast'
 import { useLeaveGuard } from './lib/unsaved'
 import { confirmDialog, Dialog, DialogHost } from './components/Dialog'
 import { ErrorBoundary, NotFound } from './components/Load'
@@ -47,19 +47,6 @@ function useInfo() {
 }
 
 const onScan = () => location.pathname.startsWith('/scan') || location.hash.startsWith('#/scan')
-
-/** Files onto the stack (button, drag and drop, "Open with", the phone's "More"). */
-async function uploadFiles(files: File[]) {
-  if (!files.length) return
-  toast(t('uploading'))
-  try {
-    const spaces = getMe()?.spaces
-    const r = await api.upload(files, targetSpace(spaces))
-    if (r.added.length) toast(uploadedText(r.added.length, targetSpaceName(spaces)))
-    if (r.errors.length) toastError(`${t('uploadErrors')}: ${r.errors.map(e => `${e.filename}: ${e.code === 'quarantined' ? t('quarantinedFile') : e.message}`).join('; ')}`)
-    changed('docs', 'counts')
-  } catch (e) { toastError(e) }
-}
 
 /** The space new files go to, next to every upload button and on the drop zone (nothing when it is the own one). */
 function UploadTarget({ className }: { className?: string }) {
