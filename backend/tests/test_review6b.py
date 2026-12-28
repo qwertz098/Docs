@@ -1,25 +1,30 @@
 """Fable review 6b (parsers, mail, locked PDFs, sandbox ops): regressions for its findings (numbers as in the review)."""
 import multiprocessing as mp
+import resource
 import time
 
 import pytest
 
 
 def _within(seconds: float, fn, *args) -> float:
-    """Run fn(*args) in a child process and return how long it took; a run that is not done after `seconds` is
-    killed and fails the test (a regex holds the GIL, so a thread could not be stopped)."""
+    """Run fn(*args) in a child process and return the processor time it took (not the clock: a busy machine made
+    0.5 s into 1.1 s on 2026-12-28); a run that is not done after `seconds` on the clock is killed and fails the test
+    (a regex holds the GIL, so a thread could not be stopped)."""
     ctx = mp.get_context("fork")
-    t = time.perf_counter()
+
+    def used() -> float:  # of the finished child processes
+        r = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return r.ru_utime + r.ru_stime
+    before = used()
     p = ctx.Process(target=fn, args=args)
     p.start()
     p.join(seconds)
-    took = time.perf_counter() - t
     if p.is_alive():
         p.kill()
         p.join()
         raise AssertionError(f"{fn.__name__} took longer than {seconds} s")
     assert p.exitcode == 0, f"{fn.__name__} failed (exit code {p.exitcode})"
-    return took
+    return used() - before
 
 
 # --- 1: the date and invoice-number rules on adversarial text ---------------------------------------------------------
