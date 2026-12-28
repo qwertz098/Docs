@@ -587,6 +587,18 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Desktop app
 
+- **Archive as a drive** (owner, 2026-12-28: „das Laufwerk wäre mir lieber, aber dann dort diese virtuellen Ordner mit
+  Schlagworten … sodass ich mich nach und nach zu dem einzelnen Dokument durchklicken kann“): per profile the app shows
+  what the person may read as virtual folders – Tags (drill-down: in A the tags below A and the tags A's documents also
+  carry, A › B › document), Correspondents, Types, Years (with tag sub-folders). Windows: a Cloud Files sync root
+  ("Docs (profile)" in Explorer's navigation pane, placeholders loaded on open, online only by default, free up space;
+  crate `cloud-filter`, MIT); Linux: FUSE (crate `fuser`, MIT, no libfuse); macOS not yet. Read only: delete, rename
+  and move are refused with a note; files dropped into "Eingang" go to the upload queue; originals are never written.
+  Reading needs a new **read scope** on the device token that the person grants per device under Settings › Desktop
+  app (off by default, revocable on its own, logged; the app asks with `/settings#device_read=<id>`). Commands
+  `drive.list` and `drive.change` (REST `/api/v1/device/drive`, MCP), the file route `/api/v1/device/drive/files/{id}`
+  (one byte range), `device.allow_read`; names safe for Windows and unique per folder; a cheap change token the app
+  polls (every 30 s by default and on window focus).
 - Windows, Linux, macOS (Tauri 2): Docs in its own window with profiles per person, a watched folder per profile
   (sub-folders become tags, offline queue), Send to › Docs, scanner (WIA; `scanimage` on Linux/macOS), tray and
   autostart. Two modes: client of a Docs server (revocable device token, only uploads into the own space, confirmed

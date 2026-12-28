@@ -6,3 +6,9 @@ export function pairingRequest(hash: string, search: URLSearchParams): { key: st
   if (!from) return null
   return { key: (from.get('device_key') ?? '').toLowerCase(), name: (from.get('device_name') ?? '').slice(0, 80) || 'Desktop' }
 }
+
+/** The desktop app asks for the read scope (archive as a drive) of an already connected device: /settings#device_read=<id>. */
+export function readRequest(hash: string): string | null {
+  const id = new URLSearchParams(hash.replace(/^#/, '')).get('device_read') ?? ''
+  return /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null
+}

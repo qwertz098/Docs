@@ -147,6 +147,7 @@ function profileCard(p) {
       p.folders.length ? h('button', { disabled: busy, onclick: () => run(() => invoke('folder_check', { id: p.id }), t('folderChecking')) }, t('folderCheckNow')) : null,
       h('button', { disabled: busy, onclick: () => run(() => invoke('folder_add', { id: p.id }), f => f ? t('saved') : null) }, t('folderAdd'))),
     p.folders.length ? p.folders.map(f => folderRow(p, f)) : h('div', { class: 'small muted' }, t('folderNoneYet')),
+    driveRow(p),
     h('div', { class: 'row' },
       h('button', { class: 'primary', disabled: busy, onclick: () => run(() => invoke('open_docs', { id: p.id })) }, t('btnOpenDocs')),
       p.mode === 'server' && !p.connected && !p.open ? h('button', { disabled: busy, onclick: () => run(() => invoke('connect', { id: p.id }), c => t('pairingCode', c)) }, t('btnConnectAgain')) : null,
@@ -212,6 +213,34 @@ function folderForm(p, d) {
     h('div', { class: 'row' },
       h('button', { class: 'primary', disabled: busy, onclick: save }, t('btnSave')),
       h('button', { onclick: () => { draft = null; render(true) } }, t('btnCancel'))))
+}
+
+/** "Archive as a drive" of a profile (drive_app.rs): on/off, where, name, how often; the state of the mount. */
+function driveRow(p) {
+  const d = p.drive
+  if (!d) return null
+  const st = d.status || { state: 'off' }
+  const line = st.state === 'mounted' ? h('span', { class: 'ok' }, t('driveMounted', st.path))
+    : st.state === 'starting' ? h('span', { class: 'muted' }, t('driveStarting'))
+    : st.state === 'needs_read' ? h('span', { class: 'warn' }, t('driveNeedsRead'))
+    : st.state === 'not_connected' ? h('span', { class: 'warn' }, t('driveNotConnected'))
+    : st.state === 'unsupported' ? h('span', { class: 'warn' }, t('driveUnsupported'))
+    : st.state === 'error' ? h('span', { class: 'warn' }, t('driveError', st.message)) : null
+  const label = h('input', { type: 'text', value: d.label, 'aria-label': t('driveLabelField'), size: 18 })
+  const every = h('input', { type: 'number', min: 5, max: 3600, value: d.refresh_secs, 'aria-label': t('driveRefresh'), style: 'width:5em' })
+  const apply = () => run(() => invoke('set_drive', { id: p.id, enabled: d.enabled, mount: null, label: label.value, refreshSecs: Number(every.value) || 30 }))
+  return h('div', { class: 'drive' },
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: d.enabled, disabled: busy || !d.supported,
+      onchange: e => run(() => invoke('set_drive', { id: p.id, enabled: e.target.checked, mount: null, label: null, refreshSecs: null })) }), h('b', {}, t('driveOn'))),
+    h('div', { class: 'small muted' }, d.supported ? t('driveHint', t('driveInbox')) : t('driveUnsupported')),
+    d.enabled ? h('div', { class: 'row small' }, h('span', { class: 'grow' }, line),
+      st.state === 'needs_read' ? h('button', { class: 'primary', disabled: busy, onclick: () => run(() => invoke('drive_allow_read', { id: p.id })) }, t('driveAllowRead')) : null,
+      st.state === 'mounted' ? h('button', { onclick: () => run(() => invoke('drive_open', { id: p.id })) }, t('driveOpen')) : null) : null,
+    d.enabled ? h('div', { class: 'row small' },
+      h('span', { class: 'grow' }, t('driveWhere'), ': ', h('code', {}, d.mount)),
+      h('button', { disabled: busy, onclick: () => run(() => invoke('drive_pick_mount', { id: p.id })) }, t('btnChange'))) : null,
+    d.enabled ? h('div', { class: 'row small' }, t('driveLabelField'), label, t('driveRefresh'), every,
+      h('button', { disabled: busy, onclick: apply }, t('driveApply'))) : null)
 }
 
 function profilesView() {

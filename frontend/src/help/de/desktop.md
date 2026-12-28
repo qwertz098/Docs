@@ -15,9 +15,9 @@ Profile halten Anmeldungen und Ordner auseinander, sind aber **keine Sicherheits
 
 ## Verbinden
 
-Bei einem Server-Profil öffnet die App Docs; melde dich wie gewohnt an. Docs fragt dann **Desktop-App verbinden?** und zeigt einen Code – die App zeigt denselben. Nach **Verbinden** bekommt die App einen eigenen Schlüssel: Sie darf **nur Dateien in deinen persönlichen Bereich legen** und fragen, welche ihrer Dateien Docs schon hat, sonst nichts (nicht lesen, nicht suchen). Unter [Einstellungen](/settings) › *Desktop-App* siehst du deine verbundenen Apps und entfernst eine mit **Trennen**; *Überall abmelden* und das Zurücksetzen des Passworts beenden sie ebenfalls. Der Schlüssel liegt im Schlüsselbund des Systems.
+Bei einem Server-Profil öffnet die App Docs; melde dich wie gewohnt an. Docs fragt dann **Desktop-App verbinden?** und zeigt einen Code – die App zeigt denselben. Nach **Verbinden** bekommt die App einen eigenen Schlüssel: Sie darf **nur Dateien in deinen persönlichen Bereich legen** und fragen, welche ihrer Dateien Docs schon hat, sonst nichts (nicht suchen; lesen erst, wenn du *Archiv als Laufwerk* erlaubst, siehe unten). Unter [Einstellungen](/settings) › *Desktop-App* siehst du deine verbundenen Apps und entfernst eine mit **Trennen**; *Überall abmelden* und das Zurücksetzen des Passworts beenden sie ebenfalls. Der Schlüssel liegt im Schlüsselbund des Systems.
 
-Mit einem vorgeschalteten Anmeldedienst (Authelia) kommen nur die Upload-Pfade der App ohne dessen Anmeldung durch; Docs prüft den Schlüssel selbst. Bei Authentik `^/api/v1/device/(claim|me|upload|has-files|disconnect)$` als Pfade ohne Anmeldung eintragen.
+Mit einem vorgeschalteten Anmeldedienst (Authelia) kommen nur die Upload-Pfade der App ohne dessen Anmeldung durch; Docs prüft den Schlüssel selbst. Bei Authentik `^/api/v1/device/(claim|me|upload|has-files|disconnect)$` und `^/api/v1/device/drive(/change|/files/[^/?]+)?([?].*)?$` als Pfade ohne Anmeldung eintragen.
 
 Ein Schlüssel, der ein Jahr lang nicht benutzt wird, endet von selbst; jedes Hochladen verlängert ihn. Administratoren sehen dort die Desktop-Apps aller Personen und können jede trennen. Ein erneut verbundenes Profil beendet seinen alten Schlüssel. Eine Adresse mit `http://` außerhalb dieses Rechners und deines Heimnetzes wird nur nach einer deutlichen Warnung angenommen: Dokumente und Schlüssel gingen unverschlüsselt durchs Netz – nimm `https://`.
 
@@ -49,6 +49,16 @@ Die Dateien gehen an das Profil mit der Markierung *für „Senden an“ und Sca
 - **Linux, macOS:** mit dem Programm `scanimage` (Paket *sane-utils*, unter macOS *sane-backends* aus Homebrew) eine Seite je Klick. Ohne es ist Scannen aus.
 
 Vorhandene PDFs werden nie verändert; ein Scan wird zu einem neuen PDF, ohne die Bilder neu zu komprimieren.
+
+## Archiv als Laufwerk
+
+Unter *Profile* zeigt **Archiv als Laufwerk zeigen**, was du in Docs lesen darfst, als Ordner im Explorer (Windows) oder Dateimanager (Linux): **Schlagworte**, **Korrespondenten**, **Arten**, **Jahre**. In einem Schlagwort-Ordner liegen seine Dokumente und als Unterordner die Schlagworte darunter und die, die seine Dokumente zusätzlich tragen – *Schlagworte › A › B* enthält die Dokumente mit A und B, und so weiter bis zum einzelnen Dokument. Eine Datei heißt `<Datum> <Titel>.<Endung>`; Webseiten und Office-Dateien kommen als ihr PDF, alles andere als Original.
+
+- **Zuerst erlauben:** Die App liest erst, wenn du es in Docs unter [Einstellungen](/settings) › *Desktop-App* › **Archiv als Laufwerk** erlaubst (die App öffnet die Seite mit **In Docs erlauben**). Dort nimmst du es jederzeit zurück; hochladen geht weiter. Das Laufwerk zeigt genau das, was du in Docs lesen darfst.
+- **Windows:** Das Laufwerk erscheint als **Docs (<Profil>)** im Navigationsbereich des Explorers, wie OneDrive. Eine Datei wird erst beim Öffnen geladen (*nur online*); *Immer auf diesem Gerät behalten* und *Speicherplatz freigeben* gehen wie gewohnt.
+- **Linux:** Das Laufwerk wird mit FUSE unter `~/Docs (<Profil>)` eingebunden (änderbar); ein normaler Benutzer braucht `fusermount3` (Paket *fuse3*).
+- **Nur lesend:** Löschen, Umbenennen und Verschieben werden abgelehnt – das geht in Docs; die App sagt, warum. Dateien im Ordner **Eingang** ganz oben werden wie die des beobachteten Ordners hochgeladen und verlassen ihn danach; unter Windows wird eine anderswo abgelegte Datei nach *Eingang* verschoben.
+- Änderungen in Docs erscheinen nach wenigen Sekunden (*Nach Änderungen schauen alle … Sekunden*, Vorgabe 30, und sobald ein Fenster der App den Fokus bekommt). macOS geht noch nicht: Es braucht einen File Provider und ein Apple-Entwicklerkonto.
 
 ## Nur dieser Rechner
 

@@ -24,6 +24,24 @@ def get(key: str) -> bytes:
     return _path(key).read_bytes()
 
 
+def size(key: str) -> int:
+    return _path(key).stat().st_size
+
+
+def chunks(key: str, start: int = 0, end: int | None = None, step: int = 1 << 20):
+    """The bytes start..end (inclusive; None: to the end) in pieces, for a streamed answer."""
+    with open(_path(key), "rb") as fh:
+        fh.seek(start)
+        left = None if end is None else end - start + 1
+        while left is None or left > 0:
+            piece = fh.read(step if left is None else min(step, left))
+            if not piece:
+                return
+            if left is not None:
+                left -= len(piece)
+            yield piece
+
+
 def remove(key: str) -> None:
     _path(key).unlink(missing_ok=True)
 

@@ -314,6 +314,7 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `device_list` | read | people only | Your connected desktop apps |
 | `device_approve` | write | people only | Connect a desktop app: it may then put files into your personal space (nothing else) |
 | `device_revoke` | write | people only | Disconnect one of your desktop apps (its token stops working at once) |
+| `device_allow_read` | write | people only | Allow one of your desktop apps to read your archive (archive as a drive: only what you may read), or take it back (uploads stay) |
 | `device_admin_list` | read | people only, admins | Every person's connected desktop apps |
 | `device_admin_remove` | write | people only, admins | Disconnect any person's desktop app |
 | `inbox_settings` | read | – | Mail-in addresses: domain, shared-inbox address, own addresses and allowed senders per person |
@@ -400,3 +401,5 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `device_me` | read | – | Desktop app: who the device token belongs to and where uploads go |
 | `device_has_files` | read | – | Desktop app: which of these files (SHA-256) Docs has already, among the documents the person can see; the app then sk… |
 | `device_disconnect` | write | – | Desktop app: end its own device token (the profile was removed in the app) |
+| `drive_list` | read | – | Archive as a drive: the folders and files of one folder of the virtual tree (tags drill down to the tags their documents also carry, correspondents, types, years); what the person may read |
+| `drive_change` | read | – | Archive as a drive: the change token (list again only when it changed) |

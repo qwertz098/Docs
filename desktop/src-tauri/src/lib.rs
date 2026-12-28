@@ -20,6 +20,12 @@
 pub mod api;
 pub mod cli;
 pub mod config;
+pub mod drive;
+pub mod drive_app;
+#[cfg(windows)]
+pub mod drive_cfapi;
+#[cfg(target_os = "linux")]
+pub mod drive_fuse;
 pub mod folders;
 pub mod keychain;
 pub mod local_server;
@@ -95,6 +101,8 @@ pub struct AppState {
     /// The preset server of this start (preset.rs) and what is wrong with a preset file.
     preset: Mutex<Option<preset::Preset>>,
     preset_warning: Mutex<Option<String>>,
+    /// The archive as a drive, per profile (drive_app.rs).
+    drives: drive_app::Drives,
 }
 
 type Res<T> = Result<T, String>;
@@ -656,6 +664,7 @@ async fn state(app: AppHandle) -> Res<Value> {
                     "pairing": pairing.get(&p.id),
                     "status": status.get(&p.id),
                     "min_version": server_min(&s, p),
+                    "drive": drive_app::state_of(&app, p),
                 })
             })
             .collect();
@@ -740,6 +749,7 @@ fn new_profile(app: &AppHandle, mode: Mode, label: &str, server: String, open: b
         sent_dir: config::sent_dir_name(&s.lang()).to_string(),
         open,
         login: None,
+        drive: Default::default(),
     };
     let mut c = s.config.lock().unwrap();
     c.profiles.push(p.clone());
@@ -840,6 +850,7 @@ async fn remove_profile(app: AppHandle, id: String) -> Res<()> {
                 }
                 s.save(&c)?;
             }
+            drive_app::sync(&h); // its drive goes (Windows: the sync root and its folder)
             s.pairing.lock().unwrap().remove(&id);
             if s.last_profile.lock().unwrap().as_deref() == Some(id.as_str()) {
                 *s.last_profile.lock().unwrap() = None;
@@ -1389,6 +1400,10 @@ pub fn run() {
             update_check_now,
             update_install,
             open_release,
+            drive_app::set_drive,
+            drive_app::drive_allow_read,
+            drive_app::drive_open,
+            drive_app::drive_pick_mount,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -1428,6 +1443,7 @@ pub fn run() {
                 can_install,
                 preset: Mutex::new(None),
                 preset_warning: Mutex::new(None),
+                drives: drive_app::Drives::default(),
             });
 
             let argv: Vec<String> = std::env::args().collect();
@@ -1457,6 +1473,7 @@ pub fn run() {
             *st(&handle).tray.lock().unwrap() = Some(tray);
 
             st(&handle).start_local();
+            drive_app::sync(&handle);
 
             // the upload worker: owns its state on this thread; only the status is shared (D6)
             let h = handle.clone();
@@ -1513,6 +1530,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                st(window.app_handle()).drives.poke_all(); // the drive asks Docs now whether anything changed
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 // windows close to the tray; "Quit" in the tray ends the app
                 api.prevent_close();
@@ -1524,6 +1544,7 @@ pub fn run() {
         .run(|app, event| match event {
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             RunEvent::Exit => {
+                st(app).drives.stop_all();
                 st(app).server.stop();
                 *st(app).render.lock().unwrap() = None;
             }

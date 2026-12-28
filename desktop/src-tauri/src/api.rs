@@ -130,6 +130,12 @@ pub struct DeviceMe {
     /// The oldest app version this Docs works with (DOCS_DESKTOP_MIN_VERSION); missing: any.
     #[serde(default)]
     pub desktop_min_version: Option<String>,
+    /// May read the archive (archive as a drive); missing in Docs before the drive.
+    #[serde(default)]
+    pub read: bool,
+    /// The id of this connected app in Docs (asking for the read scope).
+    #[serde(default)]
+    pub device_id: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
