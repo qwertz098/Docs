@@ -217,7 +217,12 @@ jobs:
           export DOCS_AI_TOKEN=ci-ai-token-0123456789abcdef
           "$py" -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8765 > "$RUNNER_TEMP/server.log" 2>&1 &
           pid=$!
-          for _ in $(seq 1 90); do curl -fs http://127.0.0.1:8765/health > /dev/null && break; sleep 2; done
+          trap 'code=$?; [ $code = 0 ] || { echo "--- the server said:"; tail -n 80 "$RUNNER_TEMP/server.log"; }; exit $code' EXIT
+          for _ in $(seq 1 90); do
+            curl -fs http://127.0.0.1:8765/health > /dev/null && break
+            kill -0 $pid 2> /dev/null || { echo "the server ended"; exit 1; }
+            sleep 2
+          done
           curl -fs "http://127.0.0.1:8765/health/proof?nonce=0123456789abcdef0123456789abcdef" | grep -q '"proof"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer ci-ai-token-0123456789abcdef' http://127.0.0.1:8765/api/v1/documents)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/api/v1/documents)" = 401
