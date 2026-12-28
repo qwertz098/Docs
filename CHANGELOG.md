@@ -104,6 +104,8 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Filing and finding
 
+- **Document list:** with two filters set in a row a late first answer could replace the second one, so the list showed
+  documents that did not match the filters chosen; only the newest request counts now.
 - **Stack on a phone:** a very long tag no longer hides all the others behind "+N" (it is cut with an ellipsis), and a
   document's tags always come in the same order (by name).
 - **Search: similar words, count questions, prefixes** (owner, 2026-12-28: „Suche: Begriffe erweitern, Zählfragen,

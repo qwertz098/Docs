@@ -204,15 +204,22 @@ export function DocumentsPage() {
   const key = [home, params.toString(), view?.id].join('¦')
   const here = useLocation()
   const listAt = here.pathname + here.search
+  // only the newest request counts: with two filters set in a row the first answer may come last, and would show results
+  // that do not belong to the filters chosen
+  const loadSeq = useRef(0)
   const load = async (offset = 0) => {
+    const n = ++loadSeq.current
     // back from a document of this list: as many results as were shown (or paged through) again, so its place stays
     const kept = offset ? null : readBrowse()
     const limit = kept && kept.list === listAt ? Math.min(Math.max(PAGE, kept.ids.length), 500) : PAGE
-    const r = await api.list({ ...query(), limit, offset })
+    let r: Awaited<ReturnType<typeof api.list>>
+    try { r = await api.list({ ...query(), limit, offset }) } catch (e) { if (n !== loadSeq.current) return; throw e }
+    if (n !== loadSeq.current) return
     setRes(prev => (offset && prev ? { total: r.total, items: [...prev.items, ...r.items.filter(x => !prev.items.some(y => y.id === x.id))] } : r))
     setError(null)
   }
   useEffect(() => {
+    loadSeq.current++  // what is still under way belongs to the list before
     if (home) { setRes(null); return }
     if (viewId && !view) return
     setRes(null)
