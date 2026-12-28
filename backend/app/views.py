@@ -232,13 +232,16 @@ def _stored_bytes(ctx: Context, mine) -> int:
     from . import auth
     key = tuple(sorted(auth.readable(ctx.session, ctx.user_id))) if ctx.user_id else ("*",)
     hit = _BYTES.get(key)
-    if hit and time.monotonic() - hit[0] < BYTES_SECONDS:
+    if hit and time.monotonic() < hit[0]:
         return hit[1]
+    began = time.monotonic()
     n = ctx.session.scalar(select(func.coalesce(func.sum(m.StoredFile.size_bytes), 0)).join(m.Document)
                            .where(m.StoredFile.role != "derived", mine)) or 0
     if len(_BYTES) > 1000:
         _BYTES.clear()
-    _BYTES[key] = (time.monotonic(), int(n))
+    # a small archive adds up in no time: then "0 bytes" must not stand there minutes after the first upload
+    now = time.monotonic()
+    _BYTES[key] = (now + (BYTES_SECONDS if now - began > 0.05 else 2), int(n))
     return int(n)
 
 

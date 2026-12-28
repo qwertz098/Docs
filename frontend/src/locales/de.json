@@ -2092,5 +2092,11 @@
   "errCode_oidc_linked_elsewhere": "Mit diesem Konto meldet sich schon eine andere Person in Docs an.",
   "errCode_inactive": "Dieses Konto ist ausgeschaltet.",
   "errCode_no_password": "Du hast in Docs noch kein Passwort: Ein anderer Administrator vergibt eins über „Passwort zurücksetzen“.",
-  "errCode_https_required": "Die Anmeldung braucht hier HTTPS. Öffne Docs über seine https-Adresse."
+  "errCode_https_required": "Die Anmeldung braucht hier HTTPS. Öffne Docs über seine https-Adresse.",
+  "uploadKnown": "Schon in Docs: {0}",
+  "askNoAi": "Für Antworten braucht Docs einen KI-Dienst; noch ist keiner eingerichtet (Administration › KI). Die Treffer unten kommen aus der Suche.",
+  "ts_einvoice": "E-Rechnung",
+  "ts_office": "Office-Datei",
+  "ts_text": "Textdatei",
+  "ts_docx": "Word-Datei"
 }

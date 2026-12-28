@@ -2092,5 +2092,11 @@
   "errCode_oidc_linked_elsewhere": "此账户已用于 Docs 中另一位人员的登录。",
   "errCode_inactive": "此账户已停用。",
   "errCode_no_password": "你在 Docs 中还没有密码：其他管理员可通过“重置密码”为你设置。",
-  "errCode_https_required": "此处登录需要 HTTPS。请通过 https 地址打开 Docs。"
+  "errCode_https_required": "此处登录需要 HTTPS。请通过 https 地址打开 Docs。",
+  "uploadKnown": "Docs 中已有：{0}",
+  "askNoAi": "回答需要 AI 服务，目前尚未设置（管理 › AI）。下面的结果来自搜索。",
+  "ts_einvoice": "电子发票",
+  "ts_office": "Office 文件",
+  "ts_text": "文本文件",
+  "ts_docx": "Word 文件"
 }

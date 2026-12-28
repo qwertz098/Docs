@@ -115,10 +115,10 @@ function TaskRow({ d, onDone }: { d: DocSummary; onDone: () => void }) {
   const today = new Date().toISOString().slice(0, 10)
   return (
     <li className="col" style={{ gap: 0 }}>
-      <div className="card row">
+      <div className="card row task-row">
         <span className={`mono ${d.due_date && d.due_date <= today ? 'warn' : 'muted'}`} style={{ width: 96 }}>{fmtDate(d.due_date) || '—'}</span>
         <Link to={`/documents/${d.id}`} className="grow" style={{ color: 'inherit', fontWeight: 600 }}>{d.title}</Link>
-        <span className="muted small">{[d.correspondent, fmtAmount(d.amount, d.currency)].filter(Boolean).join(' · ')}</span>
+        <span className="muted small task-info">{[d.correspondent, fmtAmount(d.amount, d.currency)].filter(Boolean).join(' · ')}</span>
         {d.tags.some(x => x.name === 'unpaid') && <button className="btn ghost" aria-expanded={qr} onClick={() => setQr(!qr)} title={t('bankQr')}>▦ QR</button>}
         <WorkflowButtons id={d.id} onDone={() => { onDone(); changed('docs', 'counts') }} />
         <button className="btn" disabled={busy} onClick={() => run(async () => {

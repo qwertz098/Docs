@@ -2092,5 +2092,11 @@
   "errCode_oidc_linked_elsewhere": "Questo account è già usato da un'altra persona di Docs.",
   "errCode_inactive": "Questo account è disattivato.",
   "errCode_no_password": "Non hai ancora una password in Docs: un altro amministratore te ne assegna una con «Reimposta password».",
-  "errCode_https_required": "Qui l'accesso richiede HTTPS. Apri Docs dal suo indirizzo https."
+  "errCode_https_required": "Qui l'accesso richiede HTTPS. Apri Docs dal suo indirizzo https.",
+  "uploadKnown": "Già in Docs: {0}",
+  "askNoAi": "Per rispondere Docs ha bisogno di un servizio di IA; non ne è ancora configurato nessuno (Amministrazione › IA). I risultati qui sotto vengono dalla ricerca.",
+  "ts_einvoice": "Fattura elettronica",
+  "ts_office": "File di Office",
+  "ts_text": "File di testo",
+  "ts_docx": "File di Word"
 }

@@ -52,7 +52,7 @@ const viewName = (v: View) => {
 type Answer = Awaited<ReturnType<typeof api.ask>>
 type Box = { place: string; papers: number }
 
-function AnswerCard({ q }: { q: string }) {
+function AnswerCard({ q, asked }: { q: string; asked?: boolean }) {
   const [res, setRes] = useState<Answer | null>(null)
   const [busy, setBusy] = useState(true)
   useEffect(() => { let on = true; setBusy(true); setRes(null); api.ask(q).then(r => { if (on) setRes(r) }).catch(() => undefined).finally(() => on && setBusy(false)); return () => { on = false } }, [q])
@@ -69,7 +69,7 @@ function AnswerCard({ q }: { q: string }) {
       </div>
     )
   }
-  if (!busy && (!res || !res.model)) return null
+  if (!busy && (!res || !res.model)) return asked ? <div className="card small muted answer-card" role="status">{t('askNoAi')}</div> : null
   return (
     <div className="card col answer-card" aria-live="polite">
       <div className="small muted">✦ {t('aiAnswer')}</div>
@@ -344,7 +344,7 @@ export function DocumentsPage() {
             <button className="btn sm ghost" onClick={() => nav('/documents')}>{t('cancel')}</button>
           </div>
         )}
-        {q && !view && (isQuestion(q) || askAnyway) && <AnswerCard q={q} />}
+        {q && !view && (isQuestion(q) || askAnyway) && <AnswerCard q={q} asked={askAnyway} />}
         <div className="row" style={{ gap: 6 }}>
           <Link className="btn sm ghost" to="/documents">← {t('views')}</Link>
           <button className="btn sm filter-btn" aria-haspopup="dialog" onClick={() => setSheet(true)}>⚲ {t('filters')}{active.length ? ` (${active.length})` : ''}</button>
@@ -355,7 +355,7 @@ export function DocumentsPage() {
             <input type="checkbox" checked={params.get('literal') !== '1'} onChange={e => update(p => { if (e.target.checked) p.delete('literal'); else p.set('literal', '1') })} />{t('srSimilar')}</label>}
           {q && mode !== 'meaning' && askReady && params.get('literal') !== '1' && <label className="row small" style={{ gap: 4 }} title={t('srAiTermsHint')}>
             <input type="checkbox" checked={params.get('aiterms') === '1'} onChange={e => update(p => { if (e.target.checked) p.set('aiterms', '1'); else p.delete('aiterms') })} />✦ {t('srAiTerms')}</label>}
-          {q && <select className="field" style={{ width: 170, height: 30 }} value={mode} onChange={e => update(p => p.set('mode', e.target.value))} aria-label={t('searchMode')}>
+          {q && <select className="field" style={{ width: 'auto', maxWidth: '100%', height: 30, paddingTop: 0, paddingBottom: 0 }} value={mode} onChange={e => update(p => p.set('mode', e.target.value))} aria-label={t('searchMode')}>
             <option value="hybrid">{t('modeHybrid')}</option><option value="words">{t('modeWords')}</option><option value="meaning">{t('modeMeaning')}</option>
           </select>}
           {!view && !editId && (q || active.length > 0) && <button className={`btn sm ${newMode ? 'primary' : ''}`} onClick={() => void saveView()}>{t('saveView')}</button>}

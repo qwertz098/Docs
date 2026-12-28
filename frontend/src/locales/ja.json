@@ -2092,5 +2092,11 @@
   "errCode_oidc_linked_elsewhere": "このアカウントは Docs の別の人のサインインに使われています。",
   "errCode_inactive": "このアカウントは無効になっています。",
   "errCode_no_password": "Docs のパスワードがまだありません。別の管理者が「パスワードをリセット」で発行します。",
-  "errCode_https_required": "ここでのサインインには HTTPS が必要です。https のアドレスで Docs を開いてください。"
+  "errCode_https_required": "ここでのサインインには HTTPS が必要です。https のアドレスで Docs を開いてください。",
+  "uploadKnown": "すでに Docs にあります: {0}",
+  "askNoAi": "回答には AI サービスが必要ですが、まだ設定されていません（管理 › AI）。下の結果は検索によるものです。",
+  "ts_einvoice": "電子請求書",
+  "ts_office": "Office ファイル",
+  "ts_text": "テキストファイル",
+  "ts_docx": "Word ファイル"
 }

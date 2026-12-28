@@ -30,7 +30,7 @@ const axisMoney = (cur: string) => (v: number) => {
 }
 const pct = (v: number) => v.toLocaleString(getLang(), { style: 'percent', maximumFractionDigits: 0 })
 
-const TEXT_SOURCES = ['textlayer', 'ocr', 'ai_ocr', 'mixed', 'external', 'none']
+const TEXT_SOURCES = ['textlayer', 'ocr', 'ai_ocr', 'mixed', 'einvoice', 'docx', 'office', 'text', 'external', 'none']
 const AGES = ['week', 'month', 'quarter', 'older'] as const
 
 export function StatsPage() {

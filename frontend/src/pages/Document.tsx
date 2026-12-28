@@ -39,7 +39,7 @@ import { editAmount, parseAmount } from '../lib/format'
 import { useBusy, useLoad, useMedia, usePageTitle } from '../lib/hooks'
 import { useMe } from '../lib/session'
 import { afterUndo, toast, toastError } from '../lib/toast'
-import { fmtBytes, t } from '../i18n'
+import { fmtBytes, t, tMaybe } from '../i18n'
 import { PaymentBox } from './Payment'
 import { differs, useUnsaved } from '../lib/unsaved'
 
@@ -314,7 +314,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             {d.pdf_password && <PdfPasswordNote pw={d.pdf_password} readOnly={readOnly} onForgotten={() => { api.get(d.id).then(x => set(x)).catch(toastError) }} />}
           </div>}
           <div className="card col">
-            <div className="small muted">{t('text')} {d.text_source ? `· ${t('textSource')}: ${d.text_source}` : ''}</div>
+            <div className="small muted">{t('text')} {d.text_source ? `· ${t('textSource')}: ${tMaybe(`ts_${d.text_source}`) ?? d.text_source}` : ''}</div>
             {hl && d.text
               ? <TextHits text={d.text} q={hl} onClear={() => setParams(p => { p.delete('q'); return p }, { replace: true })} />
               : <div className="textbox">{d.text || t('noText')}</div>}

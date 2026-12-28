@@ -320,8 +320,8 @@ _DL_WORDS: dict[str, re.Pattern] = {
     "objection": re.compile(_W + r"(?:widerspruch\w*|einspruch\w*|rechtsbehelf\w*|beschwerdefrist|klagefrist|objection|appeal|"
                                  r"opposition|contestation|recours|réclamation|reclamacion|reclamación|recurso|ricorso|opposizione|"
                                  r"異議申立|不服申立|异议|复议)", re.I),
-    "notice": re.compile(_W + r"(?:kündig\w*|kuendig\w*|kündbar|kuendbar|kündigungs\w*|notice\s+(?:period|deadline|by)|"
-                              r"cancel(?:lation)?\s+(?:by|deadline|until)|terminat\w*\s+(?:by|until|date)|résili\w*|preaviso|"
+    "notice": re.compile(_W + r"(?:k(?:ü|ue|u)ndig\w*|k(?:ü|ue)ndbar|notice\s+(?:period|deadline|by)|"
+                              r"cancel(?:lation|led|ed)?\s+(?:by|before|deadline|until)|terminat\w*\s+(?:by|until|date)|résili\w*|preaviso|"
                               r"(?:fecha\s+de\s+)?baja\s+(?:hasta|antes)|disdett\w*|recesso|解約|解除|退订)", re.I),
     "expiry": re.compile(_W + r"(?:gültig\s+bis|gueltig\s+bis|gültigkeit|ablauf\w*|läuft\s+(?:\w+\s+){0,3}ab|verfall\w*|verfällt|"
                               r"garantie\w*|gewährleistung\w*|vertragsende|vertragsablauf|laufzeit\s+bis|endet\s+am|befristet\s+bis|"
@@ -335,6 +335,10 @@ _DL_WORDS: dict[str, re.Pattern] = {
 }
 _DL_NOT = re.compile(_W + r"(?:zahlungstermin|zahl\w*|überweis\w*|fällig\w*|due|payment|paiement|pago|pagamento|"
                           r"geboren|geb\.|birth|naissance|nacimiento|nascita|ausgestellt|issued|erstellt)", re.I)
+# The word after the date, in its sentence: "wenn Sie ihn nicht bis zum 31.01.2027 kündigen", "bis 15.02. widersprechen"
+_DL_BY = re.compile(_W + r"(?:bis|vor|spätestens|spaetestens|by|before|until)\b[^.!?\n]{0,24}$", re.I)
+_DL_AFTER = {"notice": re.compile(_W + r"(?:ge)?k(?:ü|ue|u)ndig(?:en|t|st|ung)?\b|" + _W + r"cancel(?:led|ed)?\b", re.I),
+             "objection": re.compile(_W + r"(?:widersprechen|widersprochen|widerspruch|einspruch)\b", re.I)}
 # A time right after the date ("um 10:30 Uhr", "at 2:15 pm", "à 14h30", "alle 9:00", "a las 10:00")
 _TIME = re.compile(r"^[\s,;-]{0,3}(?:(?:um|at|à|a\s+las|alle|ore|von|from|ab|de|dès|desde|dalle)\s*+)?"
                    r"(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*(uhr|h\b|am\b|pm\b|a\.m\.|p\.m\.|時|点)?", re.I)
@@ -413,6 +417,9 @@ def deadlines(text: str, order: str = "DMY", sure: bool = False, today: date | N
         if _DL_NOT.search(before[-60:]):
             continue
         kind = next((k for k in ("objection", "notice", "expiry", "appointment") if _DL_WORDS[k].search(before)), None)
+        if kind is None and _DL_BY.search(" ".join(t[max(start_after, f.start - 40):f.start].split()) + " "):
+            rest = re.split(r"[.!?;]|\n\s*\n", t[f.end:f.end + 120], maxsplit=1)[0]
+            kind = next((k for k, words in _DL_AFTER.items() if words.search(rest)), None)
         if kind is None:
             continue
         time = _time_after(t, f.end)

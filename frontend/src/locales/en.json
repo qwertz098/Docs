@@ -2092,5 +2092,11 @@
   "errCode_oidc_linked_elsewhere": "This account already signs in another person of Docs.",
   "errCode_inactive": "This account is switched off.",
   "errCode_no_password": "You have no password in Docs yet: another administrator gives you one with “Reset password”.",
-  "errCode_https_required": "Sign-in needs HTTPS here. Open Docs through its https address."
+  "errCode_https_required": "Sign-in needs HTTPS here. Open Docs through its https address.",
+  "uploadKnown": "Already in Docs: {0}",
+  "askNoAi": "Docs needs an AI service to answer; none is set up yet (Administration › AI). The results below come from the search.",
+  "ts_einvoice": "E-invoice",
+  "ts_office": "Office file",
+  "ts_text": "Text file",
+  "ts_docx": "Word file"
 }
