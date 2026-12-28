@@ -139,12 +139,7 @@ jobs:
             bundles: app,dmg
             updater: darwin-aarch64
             pbs_sha256: de308fcaed7217c60ca3c0c4cf8afc1f77c07fc929432100beb77b28b33d0a1b
-          - name: macos-x64
-            os: macos-26-intel
-            target: x86_64-apple-darwin
-            bundles: app,dmg
-            updater: darwin-x86_64
-            pbs_sha256: e179ebf3a1bcf9a3a127172c1a38921932855be6100565b14b635d38aa822fd5
+          # no Intel Macs (owner 2026-12-28: „Intel Macs weglassen“): cryptography has no wheels for them any more
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env:

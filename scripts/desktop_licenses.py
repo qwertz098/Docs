@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CRATE = ROOT / "desktop" / "src-tauri"
 OUT = ROOT / "desktop" / "third-party.json"
-TARGETS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin"]
+TARGETS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin"]
 ALLOWED = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "MPL-2.0", "MIT-0", "0BSD", "CC0-1.0",
            "Apache-2.0 WITH LLVM-exception",
            # ICU/Unicode, accepted 2026-12-11 (docs/decisions.md, „Weitere begründete Lizenz-Ausnahmen“): the Unicode
