@@ -2191,6 +2191,8 @@ Similar words in the search (2026-12-28, on by default; 30,000 documents on SQLi
 word 84 → 81, two words 107 → 55, word plus tag 93 → 50, phrase 98 → 88. The ranked query with its alternatives costs
 about the same; the snippets of such a search are cut by Docs from the page's texts, because FTS5's `snippet()`
 evaluated every prefix alternative again per row (0.5 s for a page of 60).
+With 200,000 documents on PostgreSQL 19 (2026-12-28, similar words on; p50 / p95 ms): common word 135 / 299, two words
+135 / 167, prefix 213 / 224, phrase 81 / 94, rare word 25 / 32, word plus tag 117 / 122.
 
 With the custom fields, number ranges, duplicate and incomplete-scan hints of the other branches merged in (50,000
 documents, p50 ms, SQLite / PostgreSQL): list filtered by possible duplicates 55 / 178, incomplete scans 52 / 98, a
