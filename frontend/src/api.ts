@@ -229,10 +229,27 @@ export type EInvoice = { document_id: string; embedded: boolean; warnings: strin
 export type MailView = { document_id: string; format: 'eml' | 'msg' | string; subject?: string | null; sender?: string | null; to?: string | null; cc?: string | null
   date?: string | null; body: string; body_kind: 'plain' | 'html' | 'rtf' | string; attachments: { name: string; content_type: string; size: number }[]; notes: string[] }
 export type BankDirectory = { iban_countries: string[]; bank_countries: string[]; national_check: string[]; source?: string | null; bundesbank_file: boolean }
+/** stats.overview: numbers of the documents the person may read (space, range of years of the document date). */
+export type StatsAmount = { period: string; total: number; credits: number; count: number }
+export type Stats = {
+  total: number; undated: number; year_from: number; year_to: number; years: number[]; period: 'month' | 'year'
+  per_period: { period: string; added: number; dated: number }[]
+  types: { id: string; name: string; code?: string | null; count: number }[]; untyped: number
+  correspondents: { id: string; name: string; count: number }[]; no_correspondent: number
+  /** count: with the tags below it (each document once); own: the tag itself; below: how many tags are under it */
+  tags: { id: string; name: string; path: string; color: string; count: number; own: number; below: number }[]
+  amounts: { currency: string; total: number; count: number; periods: StatsAmount[]; years: StatsAmount[] }[]
+  due: { next30: number; next90: number; overdue_unpaid: number }
+  stack: { size: number; oldest_days?: number | null; ages: Record<'week' | 'month' | 'quarter' | 'older', number> }
+  storage: { bytes: number; files: number; documents: number }
+  recognition: { used: number; corrected: number; accepted_share?: number | null }
+  text_sources: Record<string, number>; computed_at: string
+}
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
 
 export const api = {
   info: () => http.get<Info>('/info'),
+  stats: (q: { space_id?: string; year_from?: number; year_to?: number; top?: number }) => http.get<Stats>('/stats', q),
   whatsNew: () => http.get<WhatsNew>('/whats-new'),
   whatsNewSeen: () => http.post<{ ok: boolean }>('/whats-new/seen', {}),
   list: (q: Record<string, unknown>) => http.get<{ total: number; items: DocSummary[] }>('/documents', q),

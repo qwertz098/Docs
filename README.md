@@ -240,6 +240,27 @@ them; chips and the tag field show the path ("House › Power"). `tag.list` give
 Undo, as every delete); merging moves them to the tag that stays. Backups (`docs.json` and `data/`) and imports from a
 Docs set or Paperless-ngx keep the tree.
 
+**Statistics** – the page *Statistics* (side bar; on the phone under *More*; owner 2026-12-28) shows numbers and charts
+of the documents the person may read, for one space or all and a range of years of the document date: documents per
+month (per year beyond three years) by document date and by the day they came in, by type, top correspondents, top tags
+(a parent tag counts the documents of the tags below it, each once), amounts per currency (never added across
+currencies; a credit note counts negative, a payment reminder not at all, as in an object's costs), due in 30 and 90
+days and overdue unpaid, the stack's size and age, storage, how often learned suggestions were taken rather than
+changed (the counts of the Learned page) and how the text was read (text layer, OCR, AI text recognition – there is no
+other record of AI use, so nothing more is shown). Every tile, bar and period opens the document list with the same
+filters (new list filters `due_from`, `due_to`); every chart is hand-made SVG with its table twin (*As table*), the
+keyboard (arrows, Enter) and the scheme's colours. One command, `stats.overview` (`GET /api/v1/stats`, MCP
+`stats_overview`), with the same space filter as `document.list`; see [Performance](#performance).
+
+**More colour** – Settings › General › *Colour*: *Subtle* (default, the look as before) or *Colourful*, per browser
+(`localStorage` `docs-colour`, set as `data-colour` on `<html>` before the first paint). Colourful takes the current
+wb-themes scheme's tokens (also the contrast look): an accent per document type on the tiles, tag chips tinted with
+the tag's colour, coloured menu icons (icon style *Automatic* then means *Colour*), tinted stat tiles, headings with an
+accent bar, the stack's facts tinted by found / to check. Colour goes into backgrounds, borders and marks; text keeps
+the text colours, so its contrast stays (checked by `e2e/stats.e2e.mjs`). The attribute and key are Docs' own for now;
+they could move into the suite's building block wb-themes (and the chart symbol of the menu into wb-icons) once other
+apps want them.
+
 | | |
 |---|---|
 | ![Views](docs/screenshots/documents.png) | ![A question in the search](docs/screenshots/question.png) |
@@ -1800,6 +1821,7 @@ NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing
 NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs    # pages: turn (OSD proposal), split, drag and arrange, merge (page by page, originals taken), download as shown, form filling, possible duplicates, separator and ASN sheets, export folder; desktop, Pixel 7, 390 px (needs DOCS_OCR=tesseract)
 NODE_PATH=$(npm root -g) node e2e/incomplete.e2e.mjs  # incomplete scans: hint on the document page and the Stack, carry over and trash, Undo, filter; desktop, Pixel 7
 NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, send by mail, "changed" trigger, no history swipe on the Stack (touch)
+NODE_PATH=$(npm root -g) node e2e/stats.e2e.mjs    # statistics: links filter the list, tables, 360 px and Pixel 7, more colour (persists, contrast)
 NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
 NODE_PATH=$(npm root -g) node e2e/fields.e2e.mjs  # custom fields, more filters, a saved view, a batch setting a field, ASN number ranges; phone
 NODE_PATH=$(npm root -g) node e2e/views.e2e.mjs   # saved views: new view tile, rename, change filters, copy a built-in view as a template; phone
@@ -1889,6 +1911,11 @@ small installations). Not reached: the Learned page (it reads the texts of the 2
 longer grows with the collection), facet counts on SQLite (they count every document) and an object with thousands of
 documents. Schema steps 5 and 6 took 5.5 s on PostgreSQL and 12.5 s on SQLite; the PostgreSQL full-text entries of
 200,000 documents were then written in the background in 411 s (until then those documents are not found).
+
+The statistics (`stats.overview`, 2026-12-28) scan the documents a few times in GROUP BY queries: 200,000 documents on
+PostgreSQL take about 1.2 s for all years and 0.5 s for one year of one space (the tag counts and the amounts take a
+quarter of a second each). An answer that took longer than 0.3 s is kept for a minute per person, rights and filters,
+the storage per space for five minutes; a small archive is always counted afresh.
 
 With the custom fields, number ranges, duplicate and incomplete-scan hints of the other branches merged in (50,000
 documents, p50 ms, SQLite / PostgreSQL): list filtered by possible duplicates 55 / 178, incomplete scans 52 / 98, a

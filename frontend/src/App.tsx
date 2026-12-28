@@ -35,6 +35,7 @@ const ObjectPage = lazy(() => import('./pages/Objects').then(m => ({ default: m.
 const HelpPage = lazy(() => import('./pages/Help').then(m => ({ default: m.HelpPage })))
 const SharedInboxPage = lazy(() => import('./pages/SharedInbox').then(m => ({ default: m.SharedInboxPage })))
 const ReplyPage = lazy(() => import('./pages/Reply').then(m => ({ default: m.ReplyPage })))
+const StatsPage = lazy(() => import('./pages/Stats').then(m => ({ default: m.StatsPage })))
 
 function useInfo() {
   const [info, setInfo] = useState<Info | null>(null)
@@ -114,7 +115,7 @@ function SearchBox() {
   )
 }
 
-const MORE: [string, Key, string][] = [['/objects', 'obNav', ICON.objects], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
+const MORE: [string, Key, string][] = [['/objects', 'obNav', ICON.objects], ['/stats', 'stNav', ICON.stats], ['/settings', 'settings', ICON.settings], ['/help', 'help', ICON.help]]
 const ADMIN: [string, Key, string] = ['/admin', 'administration', ICON.admin]  // administrators only
 
 // Docs at home is reached over the VPN; on the road without it the installed app still opens. Then a banner says so,
@@ -195,7 +196,7 @@ function OfflineBanner() {
   )
 }
 
-const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/objects/, 'obNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/admin/, 'administration'], [/^\/help/, 'help'], [/^\/shared-inbox/, 'grpSharedInbox']]
+const TITLE: [RegExp, Key][] = [[/^\/$/, 'stack'], [/^\/documents$/, 'documents'], [/^\/tasks/, 'tasks'], [/^\/objects/, 'obNav'], [/^\/scan/, 'scan'], [/^\/settings/, 'settings'], [/^\/admin/, 'administration'], [/^\/help/, 'help'], [/^\/shared-inbox/, 'grpSharedInbox'], [/^\/stats/, 'stNav']]
 
 function Shell() {
   useLang()  // a new language re-renders everything; nothing is remounted, so open input stays
@@ -254,11 +255,11 @@ function Shell() {
   const me = useMe()
   const items: [string, string, string, number?][] = [
     ['/', t('stack'), ICON.stack, c.stack], ['/documents', t('documents'), ICON.documents], ['/tasks', t('tasks'), ICON.tasks, (c.tasks ?? 0) + (c.proposals ?? 0)],
-    ['/objects', t('obNav'), ICON.objects], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
+    ['/objects', t('obNav'), ICON.objects], ['/stats', t('stNav'), ICON.stats], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
     // the shared inbox of a central scanner: only for who may see it (the count is there only then)
     ...(c.shared_inbox !== undefined ? [['/shared-inbox', t('grpSharedInbox'), ICON.shared, c.shared_inbox] as [string, string, string, number?]] : []),
   ]
-  const moreMenu: [string, Key, string][] = me?.is_admin ? [...MORE.slice(0, 2), ADMIN, ...MORE.slice(2)] : MORE
+  const moreMenu: [string, Key, string][] = me?.is_admin ? [...MORE.slice(0, 3), ADMIN, ...MORE.slice(3)] : MORE
   const moreItems: [string, Key, string][] = c.shared_inbox !== undefined ? [['/shared-inbox', 'grpSharedInbox', ICON.shared], ...moreMenu] : moreMenu
   return (
     <div className={`app ${narrow ? 'narrow' : ''}`}>
@@ -335,6 +336,7 @@ function Shell() {
               <Route path="/scan" element={<CapturePage keepDefault={info?.keep_capture_metadata ?? true} />} />
               <Route path="/sources" element={<Navigate to="/settings/sources" replace />} />
               <Route path="/shared-inbox" element={<SharedInboxPage />} />
+              <Route path="/stats" element={<StatsPage />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>

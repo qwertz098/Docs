@@ -236,6 +236,10 @@ def _query_ids(ctx: Context, p: s.ListIn, among: list[str] | None = None, gate: 
         q = q.where(m.Document.created_at >= datetime.combine(p.added_from, time.min, timezone.utc))
     if p.added_to:
         q = q.where(m.Document.created_at < datetime.combine(p.added_to + timedelta(days=1), time.min, timezone.utc))
+    if p.due_from:
+        q = q.where(m.Document.due_date >= p.due_from)
+    if p.due_to:
+        q = q.where(m.Document.due_date <= p.due_to)
     if p.currency or p.amount_min is not None or p.amount_max is not None:
         from .money import amount, required
         if p.currency is None:

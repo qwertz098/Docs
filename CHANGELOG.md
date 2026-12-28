@@ -413,6 +413,16 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   set without `data/` and importing Paperless-ngx (2.19 and later) nested tags put the tags back under their parents.
   The demo has a small tag tree.
 
+- **Statistics** (owner, 2026-12-28: „Mir gefällt auch das Statistik-Dashboard.“): a page *Statistics* in the side
+  bar (phone: *More*) with tiles and hand-made charts of the documents the person may read – per month or year (added
+  and by document date), types, correspondents, tags (parent tags count the tags below), amounts per currency (credit
+  notes negative, reminders left out, currencies never mixed), due dates, stack, storage, recognition and how the text
+  was read; for one space or all and a range of years; every number opens the filtered list, every chart has a table.
+  Command `stats.overview` (REST and MCP); new list filters `due_from` / `due_to`; a chip for a currency filter alone.
+- **More colour** (owner, 2026-12-28: „Und ein bisschen mehr Farbe in der Oberfläche. Optional zumindest.“): Settings ›
+  General › *Colour* *Subtle* (default) or *Colourful*, per browser: type accents, tinted tag chips, coloured menu
+  icons, tinted tiles, heading bars and stack facts, from the current scheme's colours; text contrast unchanged.
+
 ### Objects, paying and bank files
 
 - **Objects** (owner, 2026-12-12: „Mach Objekte draus. Autos wäre z.B. auch ein Thema“): kinds with preset cost
