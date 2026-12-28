@@ -1,6 +1,6 @@
 # Desktop-App
 
-Die Desktop-App für **Windows, Linux und macOS** zeigt Docs im eigenen Fenster und ergänzt, was ein Browser nicht kann: einen **beobachteten Ordner**, **Senden an › Docs**, den **Scanner** und ein Symbol im **Infobereich**. Sie arbeitet in einer von zwei Betriebsarten, gewählt beim ersten Start:
+Die Desktop-App für **Windows, Linux und macOS** zeigt Docs im eigenen Fenster und ergänzt, was ein Browser nicht kann: **beobachtete Ordner**, **Senden an › Docs**, den **Scanner** und ein Symbol im **Infobereich**. Sie arbeitet in einer von zwei Betriebsarten, gewählt beim ersten Start:
 
 - **Mit einem Docs-Server verbinden:** Docs läuft auf einem Server, einem NAS oder in deiner Firma; die App ist ein Client. Wähle das, wenn Docs schon irgendwo eingerichtet ist oder mehrere Personen es nutzen.
 - **Nur dieser Rechner:** Die App startet ihr eigenes Docs im Hintergrund – kein Server, kein Docker, keine Anmeldung. Die Dokumente bleiben in deinem Benutzerordner. Wähle das zum Ausprobieren oder wenn nur du Docs auf diesem PC nutzt. Siehe [Auf einen Server umziehen](/help/desktop#auf-einen-server-umziehen).
@@ -9,23 +9,31 @@ Die Desktop-App für **Windows, Linux und macOS** zeigt Docs im eigenen Fenster 
 
 ## Profile
 
-Jedes Benutzerkonto des Rechners hat eigene Einstellungen. Teilen sich mehrere Personen ein Konto, legt ihr je Person ein **Profil** an: jedes mit eigener Docs-Adresse, eigener Verbindung (Anmeldung) und eigenem beobachtetem Ordner. Profile wechselst du im Fenster und im Infobereich; eine Datei aus dem Ordner eines Profils geht nur in das Docs dieser Person.
+Jedes Benutzerkonto des Rechners hat eigene Einstellungen. Teilen sich mehrere Personen ein Konto, legt ihr je Person ein **Profil** an: jedes mit eigener Docs-Adresse, eigener Verbindung (Anmeldung) und eigenen beobachteten Ordnern. Profile wechselst du im Fenster und im Infobereich; eine Datei aus dem Ordner eines Profils geht nur in das Docs dieser Person.
 
 Profile halten Anmeldungen und Ordner auseinander, sind aber **keine Sicherheitsgrenze**: Wer dieses Benutzerkonto des Rechners nutzt, kann jedes Profil öffnen; wo es darauf ankommt, bekommt jede Person ihr eigenes Konto. Unter macOS 14 und neuer hat jedes Profil seinen eigenen Browser-Speicher; auf älterem macOS teilen sich alle einen, daher meldet der Wechsel des Profils das andere in seinem Fenster ab. **Ein Profil entfernen** löscht seine Dateien, die noch in der App warten (Senden an, noch nicht gesendete Scans), und seine Anmeldung im Fenster und beendet seinen Schlüssel in Docs – später, sobald Docs erreichbar ist, wenn das gerade nicht geht.
 
 ## Verbinden
 
-Bei einem Server-Profil öffnet die App Docs; melde dich wie gewohnt an. Docs fragt dann **Desktop-App verbinden?** und zeigt einen Code – die App zeigt denselben. Nach **Verbinden** bekommt die App einen eigenen Schlüssel: Sie darf **nur Dateien in deinen persönlichen Bereich legen**, sonst nichts (nicht lesen, nicht suchen). Unter [Einstellungen](/settings) › *Desktop-App* siehst du deine verbundenen Apps und entfernst eine mit **Trennen**; *Überall abmelden* und das Zurücksetzen des Passworts beenden sie ebenfalls. Der Schlüssel liegt im Schlüsselbund des Systems.
+Bei einem Server-Profil öffnet die App Docs; melde dich wie gewohnt an. Docs fragt dann **Desktop-App verbinden?** und zeigt einen Code – die App zeigt denselben. Nach **Verbinden** bekommt die App einen eigenen Schlüssel: Sie darf **nur Dateien in deinen persönlichen Bereich legen** und fragen, welche ihrer Dateien Docs schon hat, sonst nichts (nicht lesen, nicht suchen). Unter [Einstellungen](/settings) › *Desktop-App* siehst du deine verbundenen Apps und entfernst eine mit **Trennen**; *Überall abmelden* und das Zurücksetzen des Passworts beenden sie ebenfalls. Der Schlüssel liegt im Schlüsselbund des Systems.
 
-Mit einem vorgeschalteten Anmeldedienst (Authelia) kommen nur die Upload-Pfade der App ohne dessen Anmeldung durch; Docs prüft den Schlüssel selbst. Bei Authentik `^/api/v1/device/(claim|me|upload|disconnect)$` als Pfade ohne Anmeldung eintragen.
+Mit einem vorgeschalteten Anmeldedienst (Authelia) kommen nur die Upload-Pfade der App ohne dessen Anmeldung durch; Docs prüft den Schlüssel selbst. Bei Authentik `^/api/v1/device/(claim|me|upload|has-files|disconnect)$` als Pfade ohne Anmeldung eintragen.
 
 Ein Schlüssel, der ein Jahr lang nicht benutzt wird, endet von selbst; jedes Hochladen verlängert ihn. Administratoren sehen dort die Desktop-Apps aller Personen und können jede trennen. Ein erneut verbundenes Profil beendet seinen alten Schlüssel. Eine Adresse mit `http://` außerhalb dieses Rechners und deines Heimnetzes wird nur nach einer deutlichen Warnung angenommen: Dokumente und Schlüssel gingen unverschlüsselt durchs Netz – nimm `https://`.
 
-## Beobachteter Ordner
+## Beobachtete Ordner
 
-Jedes Profil schlägt `Dokumente/Docs/<Name>` vor; du kannst einen anderen wählen. Neue Dateien darin gehen zu Docs, **Unterordner werden Schlagwörter**. Danach wandert eine Datei in den Unterordner **Gesendet** (in der Sprache, die beim Anlegen galt); abgelehnte Dateien nach **Docs-abgelehnt**. Eine Datei, die noch geschrieben wird, wird erst genommen, wenn sie sich nicht mehr ändert. **Ohne Verbindung** warten die Dateien einfach und gehen später hoch. Im Infobereich pausierst du die beobachteten Ordner.
+Ein Profil beobachtet beliebig viele Ordner; es schlägt `Dokumente/Docs/<Name>` vor, **Ordner hinzufügen…** nimmt weitere dazu. Neue Dateien darin gehen zu Docs. Jeder Ordner hat eigene **Einstellungen**: Schlagwörter für jede Datei, einen Korrespondenten, eine Dokumentart, eigene Felder (`Name=Wert`) und die **Unterordner-Ebenen** – leer wird jeder Unterordnername ein Schlagwort; sonst wie beim Ordner-Skript, z. B. macht `korrespondent,feld:Jahr` aus `Stadtwerke/2026/rechnung.pdf` ein Dokument des Korrespondenten *Stadtwerke* mit dem Feld *Jahr* = 2026.
 
-Nach **Docs-abgelehnt** kommt eine Datei nur, wenn Docs selbst sie ablehnt (ein Typ, den es nicht annimmt, zu groß); ein Fehler eines vorgeschalteten Proxys oder eine falsche Adresse lässt die Datei warten. Eine Datei, die sich nicht lesen lässt (von einem anderen Programm geöffnet), wird übersprungen und angezeigt, die anderen gehen weiter. Eine Datei, die sich beim Senden geändert hat, bleibt im Ordner und geht erneut hoch, sobald sie stillsteht; eine Datei, die Docs schon hat, wird nie zweimal gesendet.
+- **Dateien liegen lassen** (Vorgabe für einen neuen Ordner): Die App merkt sich die Prüfsumme (SHA-256) jeder Datei. Eine umbenannte oder kopierte Datei wird nicht noch einmal gesendet; eine an ihrem Platz geänderte wird eine **neue Version** ihres Dokuments (Schlagwörter und Werte bleiben).
+- **In einen Unterordner verschieben:** Eine gesendete Datei wandert nach **Gesendet** (in der Sprache, die beim Anlegen galt), ihre Unterordner bleiben; abgelehnte Dateien nach **Docs-abgelehnt**. Ein Ordner aus einer älteren Version der App macht das weiter so.
+- **Löschen:** Eine gesendete Datei wird gelöscht; abgelehnte Dateien wandern nach **Docs-abgelehnt**.
+
+**Ausschließen** nimmt Muster, eins je Zeile: `*` und `?` innerhalb eines Namens, `**` über Ordner hinweg; ohne `/` gilt ein Muster für Datei- und Ordnernamen (`Thumbs.db`, `Entwürfe`), mit `/` für den Pfad im Ordner (`Archiv/*.pdf`). Ein neuer Ordner beginnt mit `*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.bak` und `*.lnk`; Teildownloads und Namen mit einem Punkt am Anfang werden immer übersprungen.
+
+Eine Datei, die noch geschrieben wird, wird erst genommen, wenn sie sich nicht mehr ändert. **Ohne Verbindung** warten die Dateien einfach und gehen später hoch. Im Infobereich pausierst du alle beobachteten Ordner, in den Einstellungen eines Ordners schaltest du ihn allein ab. Jeder Ordner zeigt, wann er zuletzt geprüft wurde, die zuletzt gesendete Datei und was schiefging; **Jetzt prüfen** schaut sofort nach, auch während der Pause, nachdem Docs nicht geantwortet hat.
+
+Vor dem Senden fragt die App Docs, welche der neuen Dateien es schon hat – nur unter den Dokumenten, die du sehen darfst, nur per Prüfsumme – und lässt diese aus. Nach **Docs-abgelehnt** kommt eine Datei nur, wenn Docs selbst sie ablehnt (ein Typ, den es nicht annimmt, zu groß); ein Fehler eines vorgeschalteten Proxys oder eine falsche Adresse lässt die Datei warten. Eine Datei, die sich nicht lesen lässt (von einem anderen Programm geöffnet), wird übersprungen und angezeigt, die anderen gehen weiter. Eine Datei, die sich beim Senden geändert hat, bleibt und geht erneut hoch, sobald sie stillsteht; eine Datei, die Docs schon hat, wird nie zweimal gesendet.
 
 ## Senden an und Öffnen mit
 

@@ -39,7 +39,8 @@ NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("POST", "/api/v1/device/claim", "desktop app: fetches its device token once after the approval; before that it has no credential"),
     ("POST", "/api/v1/device/upload", "desktop app and folder script: file upload (multipart stream) with the device token, which "
                                       "reaches nothing else, or without one under DOCS_AUTH=none; tags, folder + levels, "
-                                      "correspondent, doctype, field (given.py)"),
+                                      "correspondent, doctype, field (given.py); version_of: a changed file "
+                                      "becomes a new version of the document the app made from it"),
     ("POST", "/api/v1/documents/upload", "file upload (multipart stream); the command document.upload takes a file as base64"),
     ("POST", "/api/v1/documents/{id}/versions", "file upload (multipart stream) of a new version; the command document.add_version "
                                                 "takes it as base64"),
@@ -288,5 +289,7 @@ def store_files(session: Session, files: list[UploadFile], actor: str, space_id:
             added.append(d)
         except CommandError as exc:
             session.rollback()
-            errors.append({"filename": f.filename, "message": i18n.detail(str(exc), exc.code, lang), "status": exc.status, "code": exc.code})
+            doc = exc.extra.get("document_id")  # 409 duplicate: the document that holds the file already
+            errors.append({"filename": f.filename, "message": i18n.detail(str(exc), exc.code, lang), "status": exc.status, "code": exc.code,
+                           **({"document_id": doc} if isinstance(doc, str) else {})})
     return added, errors

@@ -571,7 +571,7 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/auth/return` | a browser navigation back from the sign-in service's portal (redirect past the service worker) |
 | GET | `/api/v1/auth/local` | desktop app, only this computer: turns the one-time ticket of auth.local_ticket into the sign-in cookie (redirect) |
 | POST | `/api/v1/device/claim` | desktop app: fetches its device token once after the approval; before that it has no credential |
-| POST | `/api/v1/device/upload` | desktop app and folder script: file upload (multipart stream) with the device token, which reaches nothing else, or without one under `DOCS_AUTH=none`; `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py) |
+| POST | `/api/v1/device/upload` | desktop app and folder script: file upload (multipart stream) with the device token, which reaches nothing else, or without one under `DOCS_AUTH=none`; `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py); `version_of`: a changed file becomes a new version of the document the app made from it |
 | POST | `/api/v1/documents/upload` | file upload (multipart stream); the command document.upload takes a file as base64 |
 | POST | `/api/v1/documents/{id}/versions` | file upload (multipart stream) of a new version; the command document.add_version takes it as base64 |
 | POST | `/api/v1/capture` | scan upload: the PDF and the unchanged camera images (multipart stream) |
@@ -677,7 +677,8 @@ flowchart LR
 - **Tokens:** AI tools and agents use MCP with a bearer token (the person's own, or a short-lived agent token; either
   way as an agent: tools of kind `propose` become proposals a person confirms, other write tools run directly,
   people-only tools are refused); the desktop app in server mode holds a **device token** that may only upload into the
-  person's own space (behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in);
+  person's own space and ask which checksums Docs holds among what the person may read (behind Authelia only
+  `/api/v1/device/(claim|me|upload|has-files|disconnect)` pass without its sign-in);
   the desktop app's own Docs ("only this computer") runs with `DOCS_AUTH=none` but `DOCS_REQUIRE_TOKEN=1`: every
   request needs the per-install token from the keychain; local AI tools get a separate token (`DOCS_AI_TOKEN`, see
   below). Device tokens end after a year without use (renewed on use); administrators can remove any person's device;
@@ -1311,14 +1312,14 @@ flowchart LR
 </details>
 
 `desktop/` holds the desktop app for Windows, Linux and macOS (Tauri 2): Docs in its own window plus what a browser
-cannot do – a watched folder per profile (sub-folders become tags; sent files move to *Gesendet*, refused ones to
-*Docs-abgelehnt*; offline they wait), **Send to › Docs** and *Open with* (`docs-desktop --send <files>`), the scanner
+cannot do – watched folders per profile (see below; offline their files wait), **Send to › Docs** and *Open with* (`docs-desktop --send <files>`), the scanner
 (WIA on Windows; `scanimage` as a separate program on Linux/macOS, SANE is never linked; no TWAIN – the only crate
 bundles LGPL DLLs) and a tray icon with pause and autostart. Two modes, chosen at the first start:
 
 - **Connect to a Docs server:** the person confirms the app in Docs (Settings › General › Desktop app, a check code on
   both sides). The app gets a revocable device token – only uploads into the person's own space, nothing else – kept
-  in the OS keychain. Behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in.
+  in the OS keychain. Behind Authelia only `/api/v1/device/(claim|me|upload|has-files|disconnect)` pass without its
+  sign-in.
   Removing a profile deletes its queue and its sign-in and ends its token (later when offline); a plain `http://`
   address outside the home network needs an explicit confirmation; only Docs' own 413/415/422 answers move a file to
   *Docs-abgelehnt*. Profiles on one OS account are not a security boundary (macOS 14+: one browser store per profile;
@@ -1348,8 +1349,26 @@ Gotenberg; `/forms/libreoffice/convert` answers 404, so Office files keep their 
 
 ![Settings › General › Desktop app: connected apps](docs/screenshots/settings-desktop.png)
 
-Profiles (one Docs address, one person, one folder each) serve a computer shared under one OS account. Help ›
+Profiles (one Docs address, one person, its own folders each) serve a computer shared under one OS account. Help ›
 Desktop app explains it for users.
+
+**Watched folders** (`folders.rs`, `watch.rs`, `sent.rs`, `worker.rs`; decision 2026-12-28, like Paperless AI
+Desktop): any number per profile, never overlapping (within a profile or across profiles). Each has its own tags,
+correspondent, document type, custom fields (`Name=Value`) and sub-folder levels – the backend's "given" values of the
+device upload (`given.py`): empty levels send the sub-folder names as `tags`, otherwise `folder` + `levels` as the folder
+script does –, exclude patterns (`*`/`?` within a name, `**` across folders, a trailing `/` for folders only; defaults
+`*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.bak`, `*.lnk`; partial downloads, dot names and links are
+always skipped), an on/off switch and what happens once Docs has a file: **keep** (default for a new folder), **move**
+to the "sent" sub-folder (what a folder of older settings keeps doing: `config.json`'s single `folder` becomes the first
+entry of `folders`) or **delete**. Before sending, the app computes each file's SHA-256 and checks it against its own
+state per profile (`<app data>/sent/<profile>.json`: path → checksum, size, time, document; every checksum sent); a
+file unchanged since (size and time) is not read again, a renamed or copied one is not sent again. For the rest it asks
+`POST /api/v1/device/has-files` once per round (checksums only; the answer names documents among those the person may
+read, never content) and skips what Docs holds. A file that stays and changes goes up with `version_of=<document>` and
+becomes a new version of that document (`filing.add_version`: same checks, duplicate 409, the document's tags and
+values stay) – only of a document the person may change that is in their personal space or that one of their desktop
+apps made; otherwise, or when it was deleted, a new document. *Check now* looks at once, also within the offline pause;
+each folder shows its last look, last file and error.
 
 **Updates** (`update.rs`): the app asks the *published* GitHub release for
 `releases/latest/download/latest.json` about 30 seconds after the start and then once a day (Settings › About › *Check

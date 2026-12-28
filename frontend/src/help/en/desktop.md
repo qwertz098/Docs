@@ -1,6 +1,6 @@
 # Desktop app
 
-The desktop app for **Windows, Linux and macOS** shows Docs in its own window and adds what a browser cannot: a **watched folder**, **Send to › Docs**, the **scanner** and an icon in the **tray**. It works in one of two modes, chosen at the first start:
+The desktop app for **Windows, Linux and macOS** shows Docs in its own window and adds what a browser cannot: **watched folders**, **Send to › Docs**, the **scanner** and an icon in the **tray**. It works in one of two modes, chosen at the first start:
 
 - **Connect to a Docs server:** Docs runs on a server, a NAS or in your company; the app is a client. Choose this when Docs is already set up somewhere or several people use it.
 - **Only this computer:** the app starts its own Docs in the background – no server, no Docker, no sign-in. The documents stay in your user folder. Choose this to try Docs or when only you use it on this PC. See [Move to a server](/help/desktop#move-to-a-server).
@@ -9,23 +9,31 @@ The desktop app for **Windows, Linux and macOS** shows Docs in its own window an
 
 ## Profiles
 
-Every account of the computer has its own settings. On a computer shared under one account, add a **profile** per person: each has its own Docs address, its own connection (sign-in) and its own watched folder. Profiles are switched in the window and in the tray; a file of one profile's folder only ever goes to that person's Docs.
+Every account of the computer has its own settings. On a computer shared under one account, add a **profile** per person: each has its own Docs address, its own connection (sign-in) and its own watched folders. Profiles are switched in the window and in the tray; a file of one profile's folder only ever goes to that person's Docs.
 
 Profiles keep sign-ins and folders apart, but they are **not a security boundary**: anyone using this account of the computer can open every profile; give each person their own account where that matters. On macOS 14 and later each profile has its own browser store; on older macOS all profiles share one, so switching the profile signs the other one out in its window. **Removing a profile** deletes its files still waiting in the app (Send to, scans not sent yet) and its sign-in in the window, and ends its key in Docs – later, as soon as Docs can be reached, if it cannot be now.
 
 ## Connecting
 
-For a server profile the app opens Docs; sign in as usual. Docs then asks **Connect the desktop app?** and shows a code – the app shows the same one. After **Connect** the app gets its own key: it may **only put files into your personal space**, nothing else (no reading, no searching). Under [Settings](/settings) › *Desktop app* you see your connected apps and remove one with **Disconnect**; *Sign out everywhere* and a password reset end them too. The key is kept in the system's keychain.
+For a server profile the app opens Docs; sign in as usual. Docs then asks **Connect the desktop app?** and shows a code – the app shows the same one. After **Connect** the app gets its own key: it may **only put files into your personal space** and ask which of its files Docs has already, nothing else (no reading, no searching). Under [Settings](/settings) › *Desktop app* you see your connected apps and remove one with **Disconnect**; *Sign out everywhere* and a password reset end them too. The key is kept in the system's keychain.
 
-With a sign-in service (Authelia) in front, only the app's upload paths pass it; Docs checks the key itself. With Authentik, add `^/api/v1/device/(claim|me|upload|disconnect)$` as unauthenticated paths.
+With a sign-in service (Authelia) in front, only the app's upload paths pass it; Docs checks the key itself. With Authentik, add `^/api/v1/device/(claim|me|upload|has-files|disconnect)$` as unauthenticated paths.
 
 A key that is not used for a year ends by itself; every upload renews it. Administrators see the desktop apps of every person there and can disconnect any of them. Connecting a profile again ends its old key. An address with `http://` outside this computer and your home network is only accepted after a clear warning: documents and the key would cross the network unencrypted – use `https://`.
 
-## Watched folder
+## Watched folders
 
-Each profile suggests `Documents/Docs/<name>`; you can choose another one. New files there go to Docs, **sub-folders become tags**. Afterwards a file moves to the sub-folder **Gesendet** (or *Sent*, in the language of that moment); refused files move to **Docs-abgelehnt**. A file still being written is taken only when it stopped changing. **Offline** the files simply wait and go up later. The tray pauses the watched folders.
+A profile watches as many folders as you like; it suggests `Documents/Docs/<name>`, **Add folder…** adds more. New files in them go to Docs. Each folder has its own **settings**: tags every file gets, a correspondent, a document type, custom fields (`Name=Value`) and the **sub-folder levels** – empty, every sub-folder name becomes a tag; otherwise, as with the folder script, e.g. `korrespondent,feld:Jahr` makes `Stadtwerke/2026/invoice.pdf` a document of the correspondent *Stadtwerke* with the field *Jahr* = 2026.
 
-Only Docs itself moves a file to **Docs-abgelehnt** (a type it does not take, too large); an error of a proxy in front or a wrong address keeps the file waiting. A file that cannot be read (opened by another program) is skipped and shown, the others go on. A file that changed while it was being sent stays in the folder and goes up again once it is stable; a file Docs already has is never sent twice.
+- **Leave files where they are** (the default for a new folder): the app remembers each file's checksum (SHA-256). A renamed or copied file is not sent again; a file changed in place becomes a **new version** of its document (its tags and values stay).
+- **Move to a sub-folder:** a sent file moves to **Gesendet** (or *Sent*, in the language of that moment), keeping its sub-folders; refused files move to **Docs-abgelehnt**. A folder from an older version of the app keeps doing this.
+- **Delete:** a sent file is deleted; refused files move to **Docs-abgelehnt**.
+
+**Exclude** takes patterns, one per line: `*` and `?` within a name, `**` across folders; without `/` a pattern applies to file and folder names (`Thumbs.db`, `Entwürfe`), with `/` to the path inside the folder (`Archiv/*.pdf`). A new folder starts with `*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.bak` and `*.lnk`; partial downloads and names starting with a dot are always skipped.
+
+A file still being written is taken only when it stopped changing. **Offline** the files simply wait and go up later. The tray pauses all watched folders, a folder's settings switch it off alone. Each folder shows when it was checked last, the last file sent and what went wrong; **Check now** looks at once, also within the pause after Docs did not answer.
+
+Before sending, the app asks Docs which of the new files it has already – only among the documents you can see, only by checksum – and skips those. Only Docs itself moves a file to **Docs-abgelehnt** (a type it does not take, too large); an error of a proxy in front or a wrong address keeps the file waiting. A file that cannot be read (opened by another program) is skipped and shown, the others go on. A file that changed while it was being sent stays and goes up again once it is stable; a file Docs already has is never sent twice.
 
 ## Send to and Open with
 
