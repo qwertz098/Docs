@@ -776,6 +776,7 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/admin\/devices\/([^/]+)$/)) && method === 'DELETE') { for (const list of [devices, otherDevices]) { const i = list.findIndex(d => d.id === m![1]); if (i >= 0) list.splice(i, 1) } return json({ ok: true }) }
   if (path === '/fonts' && method === 'GET') return json({ fonts: [{ lang: 'zh', name: 'Noto Sans SC', installed: false, size_mb: 8.3, licence: 'OFL-1.1', source: '' }, { lang: 'ja', name: 'Noto Sans JP', installed: false, size_mb: 4.5, licence: 'OFL-1.1', source: '' }], automatic: false })
   if ((m = path.match(/^\/fonts\/(zh|ja)$/)) && method === 'POST') return json({ fonts: [], automatic: false })
+  if ((m = path.match(/^\/devices\/([^/]+)\/read$/)) && method === 'PUT') { const d = devices.find(x => x.id === m![1]); if (!d) return json({ detail: 'Device not found.', code: 'not_found' }, 404); const on = !!(body as { read?: boolean })?.read; d.read = on; d.read_since = on ? new Date().toISOString() : null; return json(d) }
   if ((m = path.match(/^\/devices\/([^/]+)$/)) && method === 'DELETE') { const i = devices.findIndex(d => d.id === m![1]); if (i >= 0) devices.splice(i, 1); return json({ ok: true }) }
   if (path === '/groups' && method === 'GET') return json({ items: GROUPS, entities: SPACES.filter(x => x.kind === 'entity').map(x => ({ id: x.id, name: x.name })) })
   if (path === '/groups' && method === 'POST') {

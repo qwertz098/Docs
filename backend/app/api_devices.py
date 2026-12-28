@@ -1,16 +1,17 @@
 """The desktop app (devices.py): fetch the token once after the approval and upload files (routes: the app has no
-credential before the claim, and uploads are file streams), who the token belongs to and ending it (commands). With a
+credential before the claim, and uploads are file streams), who the token belongs to and ending it (commands), and the
+files of the archive as a drive (drive.py; a route: a file stream with ranges, read scope needed). With a
 sign-in service in front, only the device paths pass it without its sign-in (authelia/configuration.yml), plus the app
 ending its own token: the device token is the key, Docs checks it."""
 import functools
 import logging
 import re
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from . import auditlog, devices, documents
+from . import auditlog, devices, documents, drive
 from . import schemas as s
 from .api import _ctx, store_files
 from .commands import CommandError, Context, command
@@ -41,6 +42,10 @@ class DeviceMe(BaseModel):
     max_upload_mb: int = Field(description="Largest file Docs takes (DOCS_MAX_UPLOAD_MB): the app checks the size before it uploads")
     desktop_min_version: str | None = Field(None, description="Oldest desktop app version this Docs works with "
                                             "(DOCS_DESKTOP_MIN_VERSION); an older app asks its person to update. None: any")
+    read: bool = Field(False, description="May read the archive (archive as a drive): the person allowed it for this device, "
+                                          "or Docs runs without sign-in")
+    device_id: str | None = Field(None, description="Id of this connected desktop app (asking for the read scope: "
+                                                    "/settings#device_read=<id>)")
 
 
 _VERSION = re.compile(r"v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)")
@@ -103,8 +108,10 @@ def me(ctx: Context, p: s.Empty) -> DeviceMe:
     u = _device_person(ctx)
     dev = devices.find(ctx.session, ctx.token) if ctx.how == "device" and ctx.token else None
     sp = auth.personal_space(ctx.session, u)
+    read = dev.read_granted_at is not None if dev is not None else ctx.how != "device"
     return DeviceMe(login=u.login, name=u.name, device=dev.name if dev else None, space=sp.name, version=__version__,
-                    max_upload_mb=settings.max_upload_mb, desktop_min_version=desktop_min_version())
+                    max_upload_mb=settings.max_upload_mb, desktop_min_version=desktop_min_version(), read=read,
+                    device_id=dev.id if dev else None)
 
 
 class DeviceUploadResult(BaseModel):
@@ -141,3 +148,47 @@ def disconnect(ctx: Context, p: s.Empty) -> s.Ok:
         auditlog.audit(ctx.session, ctx.actor, "device_disconnect", None, {"device": d.id, "name": d.name})
         ctx.session.delete(d)
     return s.Ok()
+
+
+_RANGE = re.compile(r"bytes=(\d*)-(\d*)")
+
+
+@router.get("/drive/files/{id}", operation_id="device.drive_file", tags=["device"],
+            summary="Archive as a drive: the file of a document as the drive shows it (the machine-made PDF of a web page or an "
+                    "Office file, else the newest original, bit for bit); one byte range (Range: bytes=a-b) is answered with 206",
+            responses={200: {"content": {"application/octet-stream": {}}}, 206: {"content": {"application/octet-stream": {}}}})
+def drive_file(id: str, request: Request, session: Session = Depends(get_session)):
+    from . import erp, storage
+    from . import models as m
+    ctx = _ctx(session, request)  # a person, or a device token with the read scope (auth.who)
+    drive._check_device(ctx)
+    d = session.get(m.Document, id)
+    if d is None or d.owner_app != "docs" or d.deleted_at is not None or not erp.can_read(ctx, d):
+        raise CommandError("Document not found.", 404, code="not_found")
+    f, kind = drive.served_file(d)
+    if f is None:
+        raise CommandError("Document not found.", 404, code="not_found")
+    data = storage.get(f.storage_key)
+    size = len(data)
+    headers = {"Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+               "X-Docs-Kind": kind}
+    status, start, end = 200, 0, size - 1
+    want = request.headers.get("range")
+    mt = _RANGE.fullmatch(want.strip()) if want else None
+    if want and mt is None:
+        want = None  # several ranges or another unit: the whole file (RFC 9110 allows ignoring Range)
+    if mt is not None and (mt.group(1) or mt.group(2)):
+        if mt.group(1):
+            start = int(mt.group(1))
+            end = min(int(mt.group(2)), size - 1) if mt.group(2) else size - 1
+        else:  # the last n bytes
+            start = max(0, size - int(mt.group(2)))
+        if start >= size or start > end:
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+        status = 206
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    if start == 0:  # once per reading, not for every further range
+        dev = devices.find(session, ctx.token) if ctx.how == "device" and ctx.token else None
+        auditlog.audit(session, ctx.actor, "download", d.id, {"file": f.id, "drive": True, **({"device": dev.name} if dev else {})})
+        session.commit()
+    return Response(data[start:end + 1], status_code=status, media_type="application/octet-stream", headers=headers)

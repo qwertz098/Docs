@@ -176,7 +176,7 @@ export type AppToken = { id: string; app: string; name: string; created_at: stri
 export type AppStatus = { tokens: AppToken[]; env_apps: string[]; env_problems: string[]; erp_url?: string | null; erp_token: boolean; no_sign_in?: boolean; bind_hours: number
   documents: Record<string, number>; unbound: Record<string, number> }
 export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null
-  expires_at?: string | null; login?: string | null; person?: string | null }
+  expires_at?: string | null; login?: string | null; person?: string | null; read?: boolean; read_since?: string | null }
 export type Variant = { id: number; variant: string; space_id: string; name: string; count: number; sure: boolean }
 export type LearnedEntry = { key: string; kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; words: string[]; documents: number; used: number; last_used?: string | null; corrected: number; forgotten: number }
 export type CostEntry = { key: string; kind: string; kind_name: string; category: string; name: string; words: string[]; documents: number; corrected: number; forgotten: number }
@@ -326,6 +326,7 @@ export const api = {
   devices: () => http.get<{ items: Device[] }>('/devices'),
   approveDevice: (key: string, name: string) => http.post<Device>('/devices', { key, name }),
   removeDevice: (id: string) => http.del(`/devices/${id}`),
+  allowDeviceRead: (id: string, read: boolean) => http.put<Device>(`/devices/${id}/read`, { read }),
   installFont: (lang: string) => http.post<{ fonts: { lang: string; installed: boolean }[] }>(`/fonts/${lang}`),
   allDevices: () => http.get<{ items: Device[] }>('/admin/devices'),
   removeAnyDevice: (id: string) => http.del(`/admin/devices/${id}`),

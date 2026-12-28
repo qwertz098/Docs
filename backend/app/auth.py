@@ -466,7 +466,7 @@ class Who:
     """The person behind a request and how they came: `session` (cookie/bearer), `agent` (agent token: as an agent, like `aitools`),
     `service` (DOCS_SERVICE_TOKEN, the per-install token of the desktop app's own Docs), `aitools` (DOCS_AI_TOKEN: AI tools, only /mcp, as an
     agent: `propose` commands become proposals, other writes run), `proxy` (forward-auth headers), `device` (a connected
-    desktop app: only devices.DEVICE_PATHS), `app` (a service token of another app, apps.py: `user` is None, `app` names
+    desktop app: only devices.DEVICE_PATHS, and devices.READ_PATHS with the read scope), `app` (a service token of another app, apps.py: `user` is None, `app` names
     the app; it acts as the app, never as a person) or `none`."""
 
     def __init__(self, user: User, how: str, token: str | None = None, row: AuthSession | None = None, app: str | None = None):
@@ -706,7 +706,11 @@ def who(session, request: Request | None) -> Who:
         user = session.get(User, dev.user_id) if dev is not None else None
         if dev is None or user is None or not user.active:
             raise CommandError("This desktop app is no longer connected.", 401, code="device_revoked")
-        if request.url.path not in devices.DEVICE_PATHS:
+        path = request.url.path
+        if devices.read_path(path) and not is_mcp_path(request):  # the drive: only with the read scope the person granted
+            if dev.read_granted_at is None:
+                raise CommandError(devices.READ_REFUSED, 403, code="device_read_scope")
+        elif path not in devices.DEVICE_PATHS:
             raise CommandError("A desktop app may only put files into your space.", 403, code="device_scope")
         return Who(user, "device", tok)
     if tok:

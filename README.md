@@ -572,6 +572,7 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/auth/local` | desktop app, only this computer: turns the one-time ticket of auth.local_ticket into the sign-in cookie (redirect) |
 | POST | `/api/v1/device/claim` | desktop app: fetches its device token once after the approval; before that it has no credential |
 | POST | `/api/v1/device/upload` | desktop app and folder script: file upload (multipart stream) with the device token, which reaches nothing else, or without one under `DOCS_AUTH=none`; `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py) |
+| GET | `/api/v1/device/drive/files/{id}` | archive as a drive: file download (stream, one byte range) for the desktop app's drive; a device token needs the read scope the person granted |
 | POST | `/api/v1/documents/upload` | file upload (multipart stream); the command document.upload takes a file as base64 |
 | POST | `/api/v1/documents/{id}/versions` | file upload (multipart stream) of a new version; the command document.add_version takes it as base64 |
 | POST | `/api/v1/capture` | scan upload: the PDF and the unchanged camera images (multipart stream) |
