@@ -11,15 +11,17 @@ import { useMe } from '../lib/session'
 import { t, type Key } from '../i18n'
 
 const TYPES: FieldType[] = ['text', 'number', 'money', 'date', 'boolean', 'select', 'url', 'document']
-type Draft = { id?: string; name: string; type: FieldType; currency: string; options: string; space_id: string }
+type Draft = { id?: string; name: string; type: FieldType; currency: string; options: string; space_id: string; ai?: boolean; hint?: string }
 const blank = (space_id: string): Draft => ({ name: '', type: 'text', currency: 'EUR', options: '', space_id })
 
 function FieldRow({ f, edit, onSaved }: { f: FieldDef; edit: boolean; onSaved: () => void }) {
-  const [x, setX] = useState<Draft>({ id: f.id, name: f.name, type: f.type, currency: f.currency ?? '', options: f.options.join(', '), space_id: f.space_id })
+  const [x, setX] = useState<Draft>({ id: f.id, name: f.name, type: f.type, currency: f.currency ?? '', options: f.options.join(', '), space_id: f.space_id, ai: !!f.ai_suggest, hint: f.ai_hint ?? '' })
   const [busy, run] = useBusy()
   const dirty = x.name !== f.name || x.type !== f.type || (x.currency || '') !== (f.currency || '') || x.options !== f.options.join(', ')
+    || !!x.ai !== !!f.ai_suggest || (x.hint ?? '') !== (f.ai_hint ?? '')
   const save = () => run(async () => {
-    await api.saveField({ id: f.id, name: x.name, type: x.type, currency: x.type === 'money' ? x.currency : null, options: x.type === 'select' ? x.options.split(',').map(o => o.trim()).filter(Boolean) : [] } as Partial<FieldDef>)
+    await api.saveField({ id: f.id, name: x.name, type: x.type, currency: x.type === 'money' ? x.currency : null, options: x.type === 'select' ? x.options.split(',').map(o => o.trim()).filter(Boolean) : [],
+      ai_suggest: !!x.ai && x.type !== 'document', ai_hint: x.hint ?? '' } as Partial<FieldDef>)
     onSaved(); changed('docs')
   }, t('saved'))
   const remove = () => run(async () => {
@@ -34,6 +36,11 @@ function FieldRow({ f, edit, onSaved }: { f: FieldDef; edit: boolean; onSaved: (
       </select>
       {x.type === 'money' && <input className="field mono" style={{ width: 70 }} maxLength={3} value={x.currency} disabled={!edit} aria-label={t('cfCurrency')} onChange={e => setX({ ...x, currency: e.target.value.toUpperCase() })} />}
       {x.type === 'select' && <input className="field grow" style={{ minWidth: 160 }} value={x.options} disabled={!edit} placeholder={t('cfOptionsHint')} aria-label={t('cfOptions')} onChange={e => setX({ ...x, options: e.target.value })} />}
+      <label className="row small cf-ai" title={t('cfAiHint')}>
+        <input type="checkbox" checked={!!x.ai && x.type !== 'document'} disabled={!edit || x.type === 'document'} onChange={e => setX({ ...x, ai: e.target.checked })} />✦ {t('cfAi')}
+      </label>
+      {x.ai && x.type !== 'document' && <input className="field small" style={{ width: 200 }} value={x.hint ?? ''} maxLength={300} disabled={!edit} placeholder={t('cfAiHintPlaceholder')}
+        aria-label={`${f.name}: ${t('cfAiHintLabel')}`} onChange={e => setX({ ...x, hint: e.target.value })} />}
       <span className="muted small count-col">{t('count', f.used)}</span>
       {edit && <button className="btn" disabled={!dirty || busy || !x.name.trim()} onClick={save}>{t('save')}</button>}
       {edit && <button className="btn ghost danger" disabled={busy} aria-label={`${t('remove')}: ${f.name}`} onClick={remove}>×</button>}
@@ -75,7 +82,7 @@ export function FieldSettings({ edit }: { edit: boolean }) {
           {spaces.filter(s => items.some(f => f.space_id === s.id)).map(s => (
             <div key={s.id} className="card col list-card">
               {spaces.length > 1 && <b className="small">{s.name}</b>}
-              {items.filter(f => f.space_id === s.id).map(f => <FieldRow key={f.id + f.name + f.type + f.used + f.options.join()} f={f} edit={edit} onSaved={state.reload} />)}
+              {items.filter(f => f.space_id === s.id).map(f => <FieldRow key={f.id + f.name + f.type + f.used + f.options.join() + String(f.ai_suggest) + (f.ai_hint ?? '')} f={f} edit={edit} onSaved={state.reload} />)}
             </div>
           ))}
           {items.length === 0 && <p className="muted">{t('cfEmpty')}</p>}

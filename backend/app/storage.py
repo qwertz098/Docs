@@ -5,6 +5,7 @@ itself. Everyone else sees the plain bytes."""
 import hashlib
 import os
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 
 from . import filecrypt
@@ -93,6 +94,29 @@ def tidy() -> None:
     """Remove what a turn stopped half-way left behind (it may be a readable copy). Nobody may turn files meanwhile."""
     for half in settings.storage_dir.glob(f"?/*{HALF}"):
         half.unlink(missing_ok=True)
+
+
+def chunks(key: str, start: int, end: int, step: int = 1 << 20) -> Iterator[bytes]:
+    """The plain bytes start..end (inclusive) of a file in pieces, for a streamed answer. A file that lies plain on the
+    disk is read piece by piece; an encrypted one is opened as a whole (AES-GCM vouches only for all of it), and here
+    rather than while the answer runs: a missing key is still an error then, not a cut-off file."""
+    with open(_path(key), "rb") as fh:
+        sealed = filecrypt.is_sealed(fh.read(filecrypt.HEAD))
+    if sealed:
+        data = memoryview(get(key))
+        return (bytes(data[at:min(at + step, end + 1)]) for at in range(start, end + 1, step))
+    return _pieces(_path(key), start, end - start + 1, step)
+
+
+def _pieces(p: Path, start: int, left: int, step: int) -> Iterator[bytes]:
+    with open(p, "rb") as fh:
+        fh.seek(start)
+        while left > 0:
+            piece = fh.read(min(step, left))
+            if not piece:
+                return
+            left -= len(piece)
+            yield piece
 
 
 def remove(key: str) -> None:

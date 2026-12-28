@@ -32,3 +32,11 @@ Das Feld **An** gibt es bei Erinnerungen an einem Dokument und beim Schritt „E
 - Leer: wer es angelegt hat. Mitgelieferte Abläufe gehen wie bisher an alle mit Schreibrecht im Bereich.
 
 Docs ermittelt erst beim Senden, wer das ist: Wer bis dahin eine Gruppe oder einen Bereich verlassen hat, bekommt nichts, wer dazugekommen ist, bekommt sie. Wer doppelt genannt ist (direkt und über eine Gruppe), bekommt sie einmal. Über ein Dokument erfahren nur Personen, die es lesen dürfen; eine Person ohne Leserecht wird schon beim Speichern abgelehnt. Andere erinnern darf, wer im Bereich des Dokuments schreiben darf; sich selbst erinnern genügt Leserecht. Agenten schlagen Erinnerungen nur vor.
+
+## Fristen und Termine aus dem Text
+
+Neben der Fälligkeit liest Docs **Kündigungsfristen**, **Widerspruchsfristen**, **Ablaufdaten** (Ausweis, Garantie, Vertragsende) und **Termine** mit Uhrzeit aus dem Text eines Dokuments, nach Regeln („gültig bis“, „Kündigungsfrist: bis zum“, „Termin am … um 10:30 Uhr“, „innerhalb eines Monats nach Bekanntgabe“ vom Datum des Schreibens an gerechnet). Sie stehen auf der Dokumentseite und in den Details des Stapels mit ✓ gefunden oder ? prüfen.
+
+- **Erinnerung anlegen** legt eine Erinnerung einige Tage vorher an (zwei Wochen vor einer Kündigungsfrist, einen Monat vor einem Ablauf, eine Woche vor einer Widerspruchsfrist, einen Tag vor einem Termin), an die Personen unter **An**; dann steht sie auch im Kalender-Abo. × verwirft einen Eintrag; er kommt beim erneuten Lesen nicht wieder.
+- **Neu suchen** liest den Text noch einmal; **mit KI** fragt auch das Sprachmodell (seine Funde sind mit ✦ markiert und meist zu prüfen).
+- Vorhandene Dokumente: **Jetzt suchen** unter [Einstellungen › Erinnerungen](/settings/reminders) sieht alle im Hintergrund durch, nach Regeln, auf Wunsch auch mit KI (eine Anfrage je Dokument).

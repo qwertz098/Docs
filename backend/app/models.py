@@ -122,7 +122,7 @@ class Document(Base):
                       Index("uq_document_asn", "asn_range_id", "asn", unique=True))
 
     files: Mapped[list["StoredFile"]] = relationship(back_populates="document", cascade="all, delete-orphan", order_by="StoredFile.created_at")
-    tags: Mapped[list[Tag]] = relationship(secondary="document_tag", lazy="selectin")
+    tags: Mapped[list[Tag]] = relationship(secondary="document_tag", lazy="selectin", order_by="Tag.name")  # the same order on every load
     doc_type: Mapped[DocType | None] = relationship(lazy="joined")
     correspondent: Mapped[Correspondent | None] = relationship(lazy="joined")
 

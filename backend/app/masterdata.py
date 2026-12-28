@@ -330,8 +330,11 @@ def suggest_for(session, text: str, space_id: str | None, einvoice: dict | None 
     """Suggestions for a text in a space (the pool of that space), noting which learned entries were used. `einvoice`:
     what a document's e-invoice holds (einvoice_docs, field `_einvoice`), `receipt`: the TSE code of a receipt
     (receipts.py, field `_receipt`): their values beat the text's."""
-    from . import learned, region
+    from . import ai_hints, learned, region
     the_pool = pool(session, space_id)
+    hints = ai_hints.hints_for(session, space_id, all_types=True)
+    if hints:  # a copy: the pool itself is kept for the space (_pools)
+        the_pool = {**the_pool, "hints": hints}
     out = suggest.suggest(text, the_pool, region.date_order(session))
     if receipt:
         from . import receipts

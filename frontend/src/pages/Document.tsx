@@ -11,6 +11,8 @@ import { ReceiptCard } from '../components/Receipt'
 import { BatchUndoButton } from '../components/Batch'
 import { CustomFields } from '../components/CustomFields'
 import { DocLinks, DocReminders } from '../components/DocReminders'
+import { DeadlineList } from '../components/Deadlines'
+import { AskPanel } from '../components/AskPanel'
 import { DocTodos } from '../components/Todos'
 import { MailGroup } from '../components/MailGroup'
 import { confirmDialog, Dialog, promptDialog } from '../components/Dialog'
@@ -74,6 +76,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const phone = useMedia('(max-width: 760px)')
   const browserViewer = useBrowserViewer(d)  // the working version in the browser's PDF viewer (desktop, chosen in the settings)
   const [acts, setActs] = useState(false)
+  const [asking, setAsking] = useState(false)
   const me = useMe()
   const appOwned = !!d.owner_app && d.owner_app !== 'docs'  // ERP link: another app owns it; read only here, changed in the app
   const readOnly = appOwned || readOnlyIn(me?.spaces, d.space_id)  // read access only: no form, no write actions (third review M4)
@@ -176,6 +179,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   const actions = (
     <>
           {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}><Icon name={ICON.mail} />{t('smButton')}</button>}
+          {!d.deleted_at && me?.ask_ready && <button className="btn" onClick={() => setAsking(true)} title={t('askButtonHint')} data-testid="ask-doc">✦ {t('askButton')}</button>}
           <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
           {!readOnly && <>
           {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}><Icon name={ICON.file} />{t('fileIt')}</button> : null}
@@ -289,7 +293,9 @@ function DocumentView({ initial }: { initial: DocDetail }) {
             <TagEditor disabled={readOnly} tags={d.tags} pool={pool} onAdd={(n, g) => tagOp(() => api.tag(d.id, [n], [], g))} onRemove={n => tagOp(() => api.tag(d.id, [], [n]))} />
             {tagSugs.length > 0 && !readOnly && <div className="tag-row"><span className="group">{t('suggestions')}</span>{tagSugs.map((s, i) => <SuggestChip key={s.name} s={s} index={i + 1} onTake={() => tagOp(() => api.tag(d.id, [s.name], [], s.group))} />)}</div>}
           </div>
-          {!d.deleted_at && <DocReminders id={d.id} spaceId={d.space_id} due={d.due_date} />}
+          {!d.deleted_at && !appOwned && <DeadlineList docId={d.id} spaceId={d.space_id} items={d.deadlines ?? []} readOnly={readOnly}
+            onChange={items => setD(x => ({ ...x, deadlines: items }))} />}
+          {!d.deleted_at && <DocReminders id={d.id} spaceId={d.space_id} due={d.due_date} version={(d.deadlines ?? []).filter(x => x.status === 'accepted').map(x => x.id).join()} />}
           {!d.deleted_at && !appOwned && <DocTodos id={d.id} />}
           {Object.keys(d.fields ?? {}).filter(k => !k.startsWith('_')).length > 0 && (
             <div className="card"><div className="small muted">{t('fields')}</div>
@@ -329,6 +335,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
       </div>
       {pagesOpen && <PagesDialog doc={d} onClose={() => setPagesOpen(false)} onChange={x => set(x)} />}
       {formOpen && <FormDialog d={d} onClose={() => setFormOpen(false)} onDone={x => set(x)} />}
+      {asking && <AskPanel ids={[d.id]} title={d.title} onClose={() => setAsking(false)} />}
       {phone && <button type="button" className="fab" onClick={() => setActs(true)} aria-label={t('docActions')} aria-haspopup="dialog" data-testid="doc-actions">⋯</button>}
       {phone && acts && (
         <Dialog label={t('docActions')} onClose={() => setActs(false)} className="sheet-dlg">

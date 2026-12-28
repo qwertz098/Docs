@@ -11,7 +11,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, thumbUrl, type DocSummary, type Named, type Tag, type View } from '../api'
-import { BatchBar, BatchDialog, MAIL_MAX, TODO_MAX } from '../components/Batch'
+import { ASK_MAX, BatchBar, BatchDialog, MAIL_MAX, TODO_MAX } from '../components/Batch'
+import { AskPanel } from '../components/AskPanel'
 import { TodoCreateDialog } from '../components/Todos'
 import { useTodoConnection } from '../lib/opentodo'
 import { SendMailDialog } from '../components/SendMail'
@@ -55,6 +56,19 @@ function AnswerCard({ q }: { q: string }) {
   const [res, setRes] = useState<Answer | null>(null)
   const [busy, setBusy] = useState(true)
   useEffect(() => { let on = true; setBusy(true); setRes(null); api.ask(q).then(r => { if (on) setRes(r) }).catch(() => undefined).finally(() => on && setBusy(false)); return () => { on = false } }, [q])
+  if (!busy && res?.count) {  // „how many …?": counted by the database with the list's filters, not by the language model
+    const c = res.count
+    return (
+      <div className="card col answer-card" aria-live="polite" data-count={c.n}>
+        <div className="small muted">{t('askCountFrom')}</div>
+        <div className="answer"><b>{t(c.capped ? 'askCountAtLeast' : 'askCount', c.n)}</b></div>
+        <div className="row small" style={{ gap: 6 }}>
+          {c.query && <code className="break">{c.query}</code>}
+          <Link className="btn sm" to={`/documents?q=${encodeURIComponent(c.query)}`}>{t('askCountShow')}</Link>
+        </div>
+      </div>
+    )
+  }
   if (!busy && (!res || !res.model)) return null
   return (
     <div className="card col answer-card" aria-live="polite">
@@ -144,6 +158,7 @@ export function DocumentsPage() {
   const [merging, setMerging] = useState(false)
   const nav = useNavigate()
   const [mail, setMail] = useState<string[] | null>(null)
+  const [asking, setAsking] = useState<string[] | null>(null)
   const [todo, setTodo] = useState<string[] | null>(null)
   const todoConn = useTodoConnection()
   const [exporting, runExport] = useBusy()
@@ -155,7 +170,9 @@ export function DocumentsPage() {
   const corr = corrList.join(', ')
   const editId = params.get('edit'), newMode = params.get('new') === '1'
   const space = params.get('space') ?? '', dups = params.get('dups') === '1', partial = params.get('incomplete') === '1'
-  const mySpaces = (useMe()?.spaces ?? []).filter(s => s.kind !== 'inbox')
+  const meNow = useMe()
+  const mySpaces = (meNow?.spaces ?? []).filter(s => s.kind !== 'inbox')
+  const askReady = !!meNow?.ask_ready
   const facets = useLoad(async () => {
     const [a, b, c, v] = await Promise.all([api.tags(), api.correspondents(), api.docTypes(), api.views()])
     const boxes = await http.get<{ items?: Box[] }>('/paper/boxes').then(j => j.items ?? []).catch(() => [] as Box[])
@@ -187,15 +204,22 @@ export function DocumentsPage() {
   const key = [home, params.toString(), view?.id].join('¦')
   const here = useLocation()
   const listAt = here.pathname + here.search
+  // only the newest request counts: with two filters set in a row the first answer may come last, and would show results
+  // that do not belong to the filters chosen
+  const loadSeq = useRef(0)
   const load = async (offset = 0) => {
+    const n = ++loadSeq.current
     // back from a document of this list: as many results as were shown (or paged through) again, so its place stays
     const kept = offset ? null : readBrowse()
     const limit = kept && kept.list === listAt ? Math.min(Math.max(PAGE, kept.ids.length), 500) : PAGE
-    const r = await api.list({ ...query(), limit, offset })
+    let r: Awaited<ReturnType<typeof api.list>>
+    try { r = await api.list({ ...query(), limit, offset }) } catch (e) { if (n !== loadSeq.current) return; throw e }
+    if (n !== loadSeq.current) return
     setRes(prev => (offset && prev ? { total: r.total, items: [...prev.items, ...r.items.filter(x => !prev.items.some(y => y.id === x.id))] } : r))
     setError(null)
   }
   useEffect(() => {
+    loadSeq.current++  // what is still under way belongs to the list before
     if (home) { setRes(null); return }
     if (viewId && !view) return
     setRes(null)
@@ -327,6 +351,10 @@ export function DocumentsPage() {
           {active.map(([label, off]) => <button key={label} className="chip" onClick={off} aria-label={t('removeFilter', label)}>{label} <span aria-hidden="true">×</span></button>)}
           {q && !view && !isQuestion(q) && !askAnyway && <button className="btn sm ghost" onClick={() => setAskAnyway(true)}>✦ {t('askAi')}</button>}
           <div className="grow" />
+          {q && mode !== 'meaning' && <label className="row small" style={{ gap: 4 }} title={t('srSimilarHint')}>
+            <input type="checkbox" checked={params.get('literal') !== '1'} onChange={e => update(p => { if (e.target.checked) p.delete('literal'); else p.set('literal', '1') })} />{t('srSimilar')}</label>}
+          {q && mode !== 'meaning' && askReady && params.get('literal') !== '1' && <label className="row small" style={{ gap: 4 }} title={t('srAiTermsHint')}>
+            <input type="checkbox" checked={params.get('aiterms') === '1'} onChange={e => update(p => { if (e.target.checked) p.set('aiterms', '1'); else p.delete('aiterms') })} />✦ {t('srAiTerms')}</label>}
           {q && <select className="field" style={{ width: 170, height: 30 }} value={mode} onChange={e => update(p => p.set('mode', e.target.value))} aria-label={t('searchMode')}>
             <option value="hybrid">{t('modeHybrid')}</option><option value="words">{t('modeWords')}</option><option value="meaning">{t('modeMeaning')}</option>
           </select>}
@@ -352,10 +380,12 @@ export function DocumentsPage() {
             onMerge={!sel.all && !trash && sel.ids.length >= 2 && sel.ids.length <= 50 ? () => setMerging(true) : undefined}
             onMail={!trash && (sel.all ? res.total <= order.length : true) && picked <= MAIL_MAX ? () => setMail(sel.all ? [...order] : [...sel.ids]) : null}
             onWithMail={!sel.all && !trash && sel.ids.length <= 50 ? () => void withMail() : undefined}
+            onAsk={!askReady || trash ? undefined : !sel.all && sel.ids.length <= ASK_MAX ? () => setAsking([...sel.ids]) : null}
             onTodo={!todoConn || trash ? undefined : (sel.all ? res.total <= order.length : true) && picked <= TODO_MAX ? () => setTodo(sel.all ? [...order] : [...sel.ids]) : null} />
         )}
       </div>
       {mail && <SendMailDialog ids={mail} onClose={() => setMail(null)} />}
+      {asking && <AskPanel ids={asking} title={asking.map(id => res?.items.find(x => x.id === id)?.title ?? '').filter(Boolean).join(' · ')} onClose={() => setAsking(null)} />}
       {todo && todoConn && <TodoCreateDialog ids={todo} kind="task" conn={todoConn} onClose={() => setTodo(null)} onDone={() => setSel(NONE)} />}
       {batch && <BatchDialog kind={batch} count={picked} target={batchTarget(sel, query())} onClose={() => setBatch(null)} onDone={() => setSel(NONE)} />}
       {merging && res && <MergeDialog docs={sel.ids.map(id => res.items.find(x => x.id === id)).filter((x): x is DocSummary => !!x)} onClose={() => setMerging(false)}

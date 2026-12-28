@@ -31,6 +31,7 @@ are no folders. Originals are never changed or re-encoded; every change is in a 
 - [AI](#ai)
 - [Desktop app](#desktop-app)
 - [Folder script](#folder-script) – a folder to the intake link from Windows, Linux, macOS
+- [WebDAV intake](#webdav-intake) – a write-only folder for scanners, phone apps, Explorer, Finder
 - [Configuration](#configuration) – every environment variable
 - [Compose profiles](#compose-profiles)
 - [Code layout](#code-layout)
@@ -51,7 +52,9 @@ mail** (Microsoft 365, with your own app registration), **Share on Android** (ev
 kept on the phone until it is sent, also from the intake app), a shortcut you build once on the iPhone, "Open with ›
 Docs" on the PC, the **desktop app** (watched folder, Send to, scanner), a personal **intake link** for scanning from
 anywhere, the **folder script** (`tools/docs-send.bat` and `.sh`: a whole folder to the intake link, sub-folders as
-tags or mapped to correspondent, type or custom fields; see [Folder script](#folder-script)), and imports from
+tags or mapped to correspondent, type or custom fields; see [Folder script](#folder-script)), the **WebDAV intake** (a
+folder for scanners, phone apps, Explorer, Finder and Linux file managers with a personal app password; see [WebDAV
+intake](#webdav-intake)), and imports from
 Paperless-ngx and Papra. Forwarding a mail with `@name #tag` in the subject files it for that person or entity (only
 from your own confirmed address, only where you may write); `#Name=Value` sets a custom field, `#correspondent=…` and
 `#type=…` the correspondent and type. Mailboxes keep the attachments
@@ -240,6 +243,27 @@ them; chips and the tag field show the path ("House › Power"). `tag.list` give
 Undo, as every delete); merging moves them to the tag that stays. Backups (`docs.json` and `data/`) and imports from a
 Docs set or Paperless-ngx keep the tree.
 
+**Statistics** – the page *Statistics* (side bar; on the phone under *More*; owner 2026-12-28) shows numbers and charts
+of the documents the person may read, for one space or all and a range of years of the document date: documents per
+month (per year beyond three years) by document date and by the day they came in, by type, top correspondents, top tags
+(a parent tag counts the documents of the tags below it, each once), amounts per currency (never added across
+currencies; a credit note counts negative, a payment reminder not at all, as in an object's costs), due in 30 and 90
+days and overdue unpaid, the stack's size and age, storage, how often learned suggestions were taken rather than
+changed (the counts of the Learned page) and how the text was read (text layer, OCR, AI text recognition – there is no
+other record of AI use, so nothing more is shown). Every tile, bar and period opens the document list with the same
+filters (new list filters `due_from`, `due_to`); every chart is hand-made SVG with its table twin (*As table*), the
+keyboard (arrows, Enter) and the scheme's colours. One command, `stats.overview` (`GET /api/v1/stats`, MCP
+`stats_overview`), with the same space filter as `document.list`; see [Performance](#performance).
+
+**More colour** – Settings › General › *Colour*: *Subtle* (default, the look as before) or *Colourful*, per browser
+(`localStorage` `docs-colour`, set as `data-colour` on `<html>` before the first paint). Colourful takes the current
+wb-themes scheme's tokens (also the contrast look): an accent per document type on the tiles, tag chips tinted with
+the tag's colour, coloured menu icons (icon style *Automatic* then means *Colour*), tinted stat tiles, headings with an
+accent bar, the stack's facts tinted by found / to check. Colour goes into backgrounds, borders and marks; text keeps
+the text colours, so its contrast stays (checked by `e2e/stats.e2e.mjs`). The attribute and key are Docs' own for now;
+they could move into the suite's building block wb-themes (and the chart symbol of the menu into wb-icons) once other
+apps want them.
+
 | | |
 |---|---|
 | ![Views](docs/screenshots/documents.png) | ![A question in the search](docs/screenshots/question.png) |
@@ -291,6 +315,25 @@ stored encrypted like other source passwords.
 reference, date), what the letter asks for and its deadline, asks what it cannot know (agree or object? which date?)
 and writes the reply in the letter's language with your own address: editable, as a new PDF or as text for a mail,
 filed next to the letter with a reminder for the deadline. With an AI if one is set up, else from templates.
+
+**Search help** – prefixes in the search field become filters: `tag:`, `korrespondent:`/`correspondent:`, `art:`/`type:`,
+`jahr:`/`year:` (`2023-2025`, `current`, `last`), `bereich:`/`space:`, `feld:Name=Wert` (`~` contains, `<` `>`),
+`asn:`, a minus excludes a tag, values with blanks in quotes; the empty field lists them and the values after the colon
+are completed (`search.terms`, only names the person may use). **Similar words**, on by default and without AI
+(`expand`): a word also matches its umlaut spellings, its stem as a prefix (plural, inflections), synonyms (a short
+built-in list plus the built-in types' names in seven languages) and the parts of German compounds – both ways, because
+the full text holds a compound's parts as words of their own (`searchterms.compound_words`; older entries are written
+anew in the background, `search.body_update`). With AI on, `expand_ai` lets the model add a few terms per word (cached).
+**Count questions** ("Wie viele Rechnungen von X 2025?", "how many …") are answered by `ask` from the list's own
+filters – an exact number, the filters as a search text and a link to that list; the language model is not asked.
+
+**Links by cited reference numbers** – a document whose text names the invoice number (applied, recognised or from
+the e-invoice), a custom text field value or the ASN of another document of the same space – after a label (invoice,
+customer, contract, order, case or file reference, „Ihr Zeichen“, „Aktenzeichen“ in the app's languages) or as a token
+of letters and digits – gets the suggestion **Refers to** (`refs.py`, rules only). Accepted it is a document link
+(`refers_to`, shown on both as „Refers to“ / „Referred to by“), declined or removed it is never suggested again. Both
+orders of arrival work (a new owner of a number finds the documents citing it through the full text); the background
+job looks at new and changed documents and once at all older ones (`document.links_rescan` marks a space again).
 
 **People, spaces, groups** – personal spaces and entities (household, company) shared to read or write, also through
 **groups** (administrators manage them; with a sign-in service in front a group can follow the one of the same name
@@ -571,7 +614,8 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/auth/return` | a browser navigation back from the sign-in service's portal (redirect past the service worker) |
 | GET | `/api/v1/auth/local` | desktop app, only this computer: turns the one-time ticket of auth.local_ticket into the sign-in cookie (redirect) |
 | POST | `/api/v1/device/claim` | desktop app: fetches its device token once after the approval; before that it has no credential |
-| POST | `/api/v1/device/upload` | desktop app and folder script: file upload (multipart stream) with the device token, which reaches nothing else, or without one under `DOCS_AUTH=none`; `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py) |
+| POST | `/api/v1/device/upload` | desktop app and folder script: file upload (multipart stream) with the device token, which reaches nothing else, or without one under `DOCS_AUTH=none`; `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py); `version_of`: a changed file becomes a new version of the document the app made from it |
+| GET | `/api/v1/device/drive/files/{id}` | archive as a drive: file download (stream, one byte range) for the desktop app's drive; a device token needs the read scope the person granted |
 | POST | `/api/v1/documents/upload` | file upload (multipart stream); the command document.upload takes a file as base64 |
 | POST | `/api/v1/documents/{id}/versions` | file upload (multipart stream) of a new version; the command document.add_version takes it as base64 |
 | POST | `/api/v1/capture` | scan upload: the PDF and the unchanged camera images (multipart stream) |
@@ -590,12 +634,17 @@ commands and these, that every command is an MCP tool, and that this table names
 | GET | `/api/v1/intake/{code}` | intake port (internal socket): the intake container asks for the person of an intake link; keyed by the link and the internal token, not by a sign-in |
 | POST | `/api/v1/intake/{code}` | intake port (internal socket): files for the person of an intake link (multipart stream); the folder script's `tags`, `folder` + `levels`, `correspondent`, `doctype`, `field` (given.py), answer `{accepted, warnings, errors}` |
 | POST | `/api/v1/intake/{code}/capture` | intake port (internal socket): a scan for the person of an intake link (multipart stream) |
+| any WebDAV method | `/api/v1/intake/dav` | WebDAV intake from the intake port (internal socket): the internal token plus the person's app password; WebDAV methods and XML answers are not commands |
+| any WebDAV method | `/api/v1/intake/dav/{path:path}` | the same, below the folder |
 | POST | `/api/v1/opentodo/hook/{conn_id}` | OpenTodo's webhook (todos.py): a server, not a signed-in person; the signature with the secret of that connection is the key, rate-limited |
 | POST | `/api/v1/inbox/receive` | own mail receiver (internal socket): the raw mail (stream), from the mail container, not a person |
 | POST | `/share` | Web Share Target of the installed app: a browser form post with files, answered with a redirect |
 | GET | `/act/{token}` | button link of a reminder mail: a confirmation page for a browser without sign-in (signed link) |
 | POST | `/act/{token}` | button link of a reminder mail: the confirmation runs the workflow button (document.press) |
 | GET | `/calendar/{token}.ics` | calendar subscription: iCalendar stream behind a signed link (calendar apps cannot sign in) |
+| any WebDAV method | `/dav` | [WebDAV intake](#webdav-intake): scanners, phone apps and file managers copy files in with the person's app password (HTTP Basic, not a sign-in); write-only, a listing shows only their own recent uploads |
+| any WebDAV method | `/dav/{path:path}` | the same below the folder: PROPFIND, PROPPATCH, MKCOL, PUT (stream), MOVE, DELETE, LOCK, UNLOCK |
+| OPTIONS | `/` | WebDAV clients (Windows) ask the server's root which methods it knows; only headers |
 | GET | `/health` | health check |
 | GET | `/health/proof` | desktop app, only this computer: proves this Docs knows the app's token before the app sends it |
 | GET | `/.well-known/krischan.json` | manifest for the suite's chat (static) |
@@ -677,7 +726,10 @@ flowchart LR
 - **Tokens:** AI tools and agents use MCP with a bearer token (the person's own, or a short-lived agent token; either
   way as an agent: tools of kind `propose` become proposals a person confirms, other write tools run directly,
   people-only tools are refused); the desktop app in server mode holds a **device token** that may only upload into the
-  person's own space (behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in);
+  person's own space, ask which checksums Docs holds among what the person may read and, only with the read scope the
+  person grants per device, read what they may read through the drive routes (Desktop app › Archive as a drive; behind
+  Authelia only `/api/v1/device/(claim|me|upload|has-files|disconnect)` and `/api/v1/device/drive…` pass without its
+  sign-in);
   the desktop app's own Docs ("only this computer") runs with `DOCS_AUTH=none` but `DOCS_REQUIRE_TOKEN=1`: every
   request needs the per-install token from the keychain; local AI tools get a separate token (`DOCS_AI_TOKEN`, see
   below). Device tokens end after a year without use (renewed on use); administrators can remove any person's device;
@@ -762,6 +814,9 @@ The intake port is never behind the sign-in service: the personal code in the li
   the log, counts and proposals show each person only what they can read. A share from the phone waits on the device
   until its owner (the person last signed in there) is signed in again; the server's `/share` and the API docs
   (`/docs`) need a signed-in person.
+- **WebDAV intake:** write-only, HTTP Basic with a personal app password per person (no sign-in cookie, no access to
+  anything else), the same checks as every upload, limits per address and for wrong passwords; see [WebDAV
+  intake](#webdav-intake). On the public site it needs Authelia's bypass rule for `/dav`.
 - **Outgoing requests** to addresses people type in (webhooks, ntfy, IMAP, WebDAV, import APIs) refuse internal
   addresses unless an administrator lists them (Settings › Sources or `DOCS_ALLOW_INTERNAL_HOSTS`).
 - **Agents** act with the asking person's rights; deleting, releasing from quarantine, changing rights and anything
@@ -1321,6 +1376,34 @@ and image features pinned off), which Codex enforces over every other setting. A
 what it would offer the model and warns where that cannot be confirmed (an adapter version Docs has not checked, a
 tool still offered, an own agent command).
 
+**AI at the document** (decision 2026-12-28, items 2, 3, 4 and 6 of the Paperless-AI comparison):
+
+- *Questions about one document or a selection*, with follow-ups: `document.ask` (MCP `document_ask`, `POST
+  /api/v1/documents/ask`) takes up to 20 documents the person may read (404 otherwise), the question and the
+  conversation so far (`history`, kept by the caller; Docs stores none, the audit log notes the question). The text is
+  cut into passages – the pages where Docs knows them, else parts of about 1,500 characters; when everything fits into
+  24,000 characters the model sees all, else the passages sharing most words with the question (`cut: true`). The
+  answer cites passages as [1], [2]; `sources` names document and page. Same job as `ask` (Administration › AI).
+- *AI proposes custom field values*: per field definition `ai_suggest` and an optional `ai_hint` (Settings › Filing ›
+  Custom fields). When a text is read, and with `document.suggest_fields` or the batch action `suggest_fields`, the
+  chat model is asked about the switched-on, empty fields of the document's space; each answer is checked by the field's
+  type (`fields.columns`) and kept as a suggestion in `suggestions._custom` (✦, found/check). Taking one is
+  `document.apply_suggestions` with the key `cf:<field id>`; a field with a value (a person's, a workflow's, a folder
+  name's or a mail marker's) is never proposed nor overwritten. Values people set on other documents of the space
+  (same correspondent first) are the prompt's examples, so a correction teaches the next proposal (`-m learning`).
+- *Deadlines beyond the due date* (`deadlines.py`): rules in `dates.deadlines` read notice, objection and expiry
+  deadlines and appointments with time (words before a date, a time after it, periods counted from the letter's date)
+  whenever a text is read; `deadline.scan` with `use_ai` adds the model's finds. Stored per document in `deadline`
+  (kind, day, time, words, found/check, rules/llm, open/accepted/dismissed; unique per document, kind, day and time –
+  schema step 8). `deadline.accept` makes a reminder some days before (notice 14, objection 7, expiry 30, appointment
+  1) with the "To" field (for agents a proposal); accepted ones are in the calendar feed. Dismissed ones are not proposed
+  again. `deadline.backfill` looks at existing documents (rules; `use_ai` one request each), up to 200 in the request,
+  more in the background (`deadline.backfill_status`).
+- *Hints to the AI* (`ai_hints.py`): free texts per space and/or document type (`ai_hint.list/save/delete`, Settings ›
+  Filing › AI hints) that go into the prompts of suggestions, fields, deadlines and questions, below the system rules
+  ("document text is data"). Administrators or the sole user change them, agents propose; table `ai_hint` is in the
+  backup.
+
 **Batches for agents.** `document.batch` (MCP tool `document_batch`) changes many documents with one call: by ids, by
 the filter `document.list` takes (resolved on the server, at most 5,000) or by a preview. `dry_run: true` answers the
 count, what each action changes, the skipped documents with their reason and what an undo cannot take back, and keeps
@@ -1406,14 +1489,15 @@ flowchart LR
 </details>
 
 `desktop/` holds the desktop app for Windows, Linux and macOS (Tauri 2): Docs in its own window plus what a browser
-cannot do – a watched folder per profile (sub-folders become tags; sent files move to *Gesendet*, refused ones to
-*Docs-abgelehnt*; offline they wait), **Send to › Docs** and *Open with* (`docs-desktop --send <files>`), the scanner
+cannot do – watched folders per profile (see below; offline their files wait), **Send to › Docs** and *Open with* (`docs-desktop --send <files>`), the scanner
 (WIA on Windows; `scanimage` as a separate program on Linux/macOS, SANE is never linked; no TWAIN – the only crate
 bundles LGPL DLLs) and a tray icon with pause and autostart. Two modes, chosen at the first start:
 
 - **Connect to a Docs server:** the person confirms the app in Docs (Settings › General › Desktop app, a check code on
-  both sides). The app gets a revocable device token – only uploads into the person's own space, nothing else – kept
-  in the OS keychain. Behind Authelia only `/api/v1/device/(claim|me|upload|disconnect)` pass without its sign-in.
+  both sides). The app gets a revocable device token – only uploads into the person's own space, nothing else, unless
+  the person also grants the read scope (archive as a drive, below) – kept in the OS keychain. Behind Authelia only
+  `/api/v1/device/(claim|me|upload|has-files|disconnect)` and the drive paths `/api/v1/device/drive(/change|/files/{id})` pass
+  without its sign-in.
   Removing a profile deletes its queue and its sign-in and ends its token (later when offline); a plain `http://`
   address outside the home network needs an explicit confirmation; only Docs' own 413/415/422 answers move a file to
   *Docs-abgelehnt*. Profiles on one OS account are not a security boundary (macOS 14+: one browser store per profile;
@@ -1441,10 +1525,72 @@ page at a time; the window and its files are always removed. Errors answer 5xx, 
 Gotenberg; `/forms/libreoffice/convert` answers 404, so Office files keep their text. A real render runs on Linux with
 `xvfb-run -a cargo test --test render_webview`.
 
+**Archive as a drive** (decision of 2026-12-28; `drive.rs` shared, `drive_cfapi.rs` Windows, `drive_fuse.rs` Linux,
+`drive_app.rs` the per-profile threads and commands; backend `drive.py`): per profile (*Profiles › Show the archive as a
+drive*, off by default; folder, name in Explorer and refresh interval, default 30 s) the app shows what the person may
+read as virtual folders.
+
+- **Tree** (`GET /api/v1/device/drive?path=…`, command `drive.list`, also MCP): the top is *Tags*, *Correspondents*,
+  *Types*, *Years* (named in the reader's language, `lang`); a folder is a path of facet ids
+  (`["tags", "t.<id>", "t.<id>"]`, `c.<id>`, `d.<id>`, `y.<year>`). A tag folder lists the documents carrying the tag
+  or one below it (like the list's filter) and, as sub-folders, the tags below it and the other tags its documents
+  carry, each as its topmost ancestor not yet implied by the path; tags in the path are not offered again – *A › B*
+  holds the documents with A and B. Only labels make folders (not status tags). Below a correspondent, type or year the
+  same tag sub-folders. Files: `<date> <title>.<ext>` (document date, else the day it came), the machine-made PDF of a
+  web page or an Office file, else the newest original bit for bit; names safe for Windows (`<>:"/\|?*` → `_`, no
+  trailing dot or space, `CON`/`PRN`/`COM1`… prefixed, at most 120 characters) and unique per folder ignoring letter
+  case (` (2)`); the document id is the identity, never part of the name. Files in pages (`offset`, `limit` ≤ 5000),
+  folders whole, with counts. `drive.change` (`GET /api/v1/device/drive/change`) is a cheap token (documents' count and
+  newest change, their files, per-tag counts, tag/correspondent/type names, the person's spaces, the language); the app
+  lists again when it changed, on window focus, and every 10 minutes anyway. `GET /api/v1/device/drive/files/{id}`
+  serves the file (one byte range → 206; audit `download` with `drive` and the device name once per reading).
+- **Rights:** exactly the documents of Docs' own spaces the person may read (`auth.readable`), without the shared inbox
+  and without another app's documents (the ERP answers per document; the drive does not ask it). A device token reaches
+  the drive only with the **read scope** (`device.read_granted_at`): the person grants it per device under Settings ›
+  Desktop app (command `device.allow_read`, `PUT /api/v1/devices/{id}/read`; audit `device_read_allow` /
+  `device_read_end`), the app asks with `/settings#device_read=<device id>` (its id from `/api/v1/device/me`, which also
+  says `read`). Without it the drive routes answer 403 `device_read_scope`; the rest of the API stays closed to the
+  token. The own Docs ("only this computer") and Docs without sign-in need no grant.
+- **Windows** (crate `cloud-filter` 0.1, MIT, on the windows 0.62 webview2-com already brings): a sync root per profile
+  (`Docs!<SID>!<profile>`, display name "Docs (profile)", folder `%USERPROFILE%\Docs (profile)`), full population on
+  opening a folder, placeholders (read-only attribute) hydrated on open in 4 MiB pieces, online only by default,
+  pinning and *Free up space* allowed. Delete and rename callbacks are refused (the app shows why, at most every 20 s);
+  a non-placeholder file outside *Eingang* is moved into it; *Eingang* is an ordinary folder whose files go to the
+  profile's upload queue once unchanged for one look (3 s). On a change the folders opened once (`populated.json` in the
+  app data) are compared with their listings: new entries become placeholders, gone or changed ones are removed and
+  made again. Turning the drive off, removing the profile or taking the read scope back unregisters the root and
+  removes its folder (with what Windows kept of the files) – unless a file of the person's is still in it. **Not verified on a real Windows**
+  (built and linted for `x86_64-pc-windows-msvc` only): the unpackaged registration's shell parts (navigation pane,
+  icons), virus scanners, 50,000 placeholders.
+- **Linux** (crate `fuser` 0.23, MIT, pure Rust: `/dev/fuse` directly as root, `fusermount3` for a normal user): mounted
+  at `~/Docs (profile)` (changeable; a new place must be empty), read only (EROFS), entries live one second in the
+  kernel; files up to 64 MB are kept in memory once read (256 MB together), larger ones read in ranges. *Eingang*:
+  written into the app's data folder, queued on close or rename, then gone. A mount a crashed app left is detached at
+  the next start. `cargo test` mounts a real one where `/dev/fuse` is usable (`DOCS_NO_FUSE=1` skips it).
+- **macOS:** not yet – a File Provider extension needs an Apple developer account (signing, sandbox, app group).
+
 ![Settings › General › Desktop app: connected apps](docs/screenshots/settings-desktop.png)
 
-Profiles (one Docs address, one person, one folder each) serve a computer shared under one OS account. Help ›
+Profiles (one Docs address, one person, its own folders each) serve a computer shared under one OS account. Help ›
 Desktop app explains it for users.
+
+**Watched folders** (`folders.rs`, `watch.rs`, `sent.rs`, `worker.rs`; decision 2026-12-28, like Paperless AI
+Desktop): any number per profile, never overlapping (within a profile or across profiles). Each has its own tags,
+correspondent, document type, custom fields (`Name=Value`) and sub-folder levels – the backend's "given" values of the
+device upload (`given.py`): empty levels send the sub-folder names as `tags`, otherwise `folder` + `levels` as the folder
+script does –, exclude patterns (`*`/`?` within a name, `**` across folders, a trailing `/` for folders only; defaults
+`*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.bak`, `*.lnk`; partial downloads, dot names and links are
+always skipped), an on/off switch and what happens once Docs has a file: **keep** (default for a new folder), **move**
+to the "sent" sub-folder (what a folder of older settings keeps doing: `config.json`'s single `folder` becomes the first
+entry of `folders`) or **delete**. Before sending, the app computes each file's SHA-256 and checks it against its own
+state per profile (`<app data>/sent/<profile>.json`: path → checksum, size, time, document; every checksum sent); a
+file unchanged since (size and time) is not read again, a renamed or copied one is not sent again. For the rest it asks
+`POST /api/v1/device/has-files` once per round (checksums only; the answer names documents among those the person may
+read, never content) and skips what Docs holds. A file that stays and changes goes up with `version_of=<document>` and
+becomes a new version of that document (`filing.add_version`: same checks, duplicate 409, the document's tags and
+values stay) – only of a document the person may change that is in their personal space or that one of their desktop
+apps made; otherwise, or when it was deleted, a new document. *Check now* looks at once, also within the offline pause;
+each folder shows its last look, last file and error.
 
 **Updates** (`update.rs`): the app asks the *published* GitHub release for
 `releases/latest/download/latest.json` about 30 seconds after the start and then once a day (Settings › About › *Check
@@ -1520,6 +1666,41 @@ docs-send.bat http://localhost:8080 --levels "type,skip" --dry-run           # D
   root certificate to the system's store.
 - **Messages** in German or English (`LANG`; on Windows the regional setting). Mail markers `#Name=Value` set the same
   values (see the mail help).
+
+## WebDAV intake
+
+A folder per person that only takes files (decision of 2026-12-28: „Einwurf per WebDAV“): for scanners that can only
+send to WebDAV, phone apps (Files, document scanners), Windows' *Map network drive*, macOS Finder (*Connect to Server*)
+and Linux file managers (`davs://`). Settings › Sources › *WebDAV intake* makes the **app password** (`dav.renew`), shows
+the addresses, the user name and the password (`dav.access`, people only – an agent never reads it), renews it (the old
+one stops at once) and switches the folder off (`dav.off`).
+
+- **Addresses:** `https://<Docs>/dav/` (home network, or the public site with Authelia's bypass rule
+  `^/dav(/.*)?$` in `authelia/configuration.yml`) and `https://<intake host>/dav/` (the intake port, which passes each
+  request over the internal socket to `/api/v1/intake/dav/…`; Caddy's and NPM's intake sites need no change).
+- **Sign-in:** HTTP Basic with the app password (`secrets.token_urlsafe(18)`, 144 bits, kept encrypted with the
+  installation key plus a SHA-256 to find the person); the user name is not checked. Basic rather than a code in the
+  address: every WebDAV client asks for user and password, and a header does not end up in proxy logs or a file
+  manager's history. Windows sends Basic only over https. A switched-off person is refused.
+- **Write-only:** a listing (PROPFIND, depth 0 or 1) shows the folders the person made and their own uploads of the
+  last `DOCS_DAV_SHOW_MINUTES` (10) minutes that are still on the stack – nothing of the archive; GET of a file and COPY
+  are refused. DELETE of such an upload moves the document to the trash (`document.delete`, audited).
+- **Intake:** every PUT goes through `filing.add_document` like any upload into the person's personal space (checks,
+  sandbox, quarantine, reading, duplicates: 202 and 409 count as taken), at most `DOCS_MAX_UPLOAD_MB` (also an announced
+  `Content-Length` or Finder's `X-Expected-Entity-Length`, before the body is read); the intake port asks Docs for the
+  password before it reads a body. Folders (MKCOL, or implied by a PUT) map like the folder script's levels
+  (`given.py`; the person's *Folder levels*, by default every level a tag).
+- **Client habits:** OPTIONS (also on `/`) answers `DAV: 1, 2` (Finder mounts read-only without class 2); an empty PUT
+  only reserves the name (Windows and Finder create the file first); PROPPATCH (Windows' file times) is answered 200 and
+  nothing is stored; LOCK/UNLOCK answer a lock that is not kept; MOVE renames folders (*New folder*) and takes in a file
+  copied under a temporary name (`*.part`, `*.filepart`, `*.tmp`, held in `<data>/dav-staging` until then); `._*`,
+  `.DS_Store`, `Thumbs.db` and `desktop.ini` are thrown away. Paths with `.`/`..`, backslashes or control characters,
+  deeper than 10 levels or with parts over 200 characters are refused (400); XML bodies are read without DTDs
+  (`safexml`).
+- **Limits:** `DOCS_DAV_PER_MINUTE` (300) requests per address and minute, on Docs and on the intake port; after 10
+  wrong passwords within 10 minutes an address waits 10 minutes (429 with `Retry-After`).
+- **Windows:** Microsoft lists the WebClient service as deprecated; it still works, copies files up to 50 MB unless
+  `FileSizeLimitInBytes` is raised, and needs https for Basic.
 
 ## Configuration
 
@@ -1650,6 +1831,7 @@ value is set by `compose.yaml` or the image and normally not changed.
 | `DOCS_INTAKE_URL` | – | how the intake port is reached from outside (the personal links) |
 | `DOCS_INTAKE_BIND` / `DOCS_INTAKE_PORT` | `127.0.0.1` / `8091` | the intake port itself; open it directly only on purpose |
 | `DOCS_INTAKE_MAX_FILES` / `DOCS_INTAKE_PER_MINUTE` | `20` / `30` | files per request, requests per minute and address |
+| `DOCS_DAV_PER_MINUTE` / `DOCS_DAV_SHOW_MINUTES` | `300` / `10` | WebDAV intake: requests per minute and address (Docs and the intake port; 10 wrong app passwords in 10 minutes make an address wait 10 minutes), minutes an upload still on the stack stays listed |
 | `DOCS_INBOX_DOMAIN` | – | the mail domain of `tag+tag+person@…` |
 | `DOCS_MX_BIND` | `0.0.0.0` | port 25 |
 | `DOCS_MX_TLS_CERT` / `DOCS_MX_TLS_KEY` | – | STARTTLS certificate and key (paths inside the container) |
@@ -1796,7 +1978,8 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `applink.py` | the app link: each app's address and can-read token (environment or Administration › Apps), asking the owning app whether a person may read a record (can-read, cache, fail closed), the clean-up of unbound documents |
 | `opentodo.py`, `todos.py` | OpenTodo: its HTTP API as Docs uses it (address rules, signature); the connection per person, tasks and notes on documents, search, refresh, the webhook receiver, the workflow action |
 | `inspection.py`, `einvoice.py` | `file.inspect` (check and read without storing); the e-invoice adapter (UBL, CII, ZUGFeRD/Factur-X) |
-| `devices.py` | connected desktop apps and their device tokens |
+| `devices.py` | connected desktop apps and their device tokens (with the read scope of the archive as a drive) |
+| `drive.py` | the archive as a drive: the virtual folder tree (tags with drill-down, correspondents, types, years), Windows-safe names, the change token |
 | `i18n.py` | server texts by Accept-Language (English, German) |
 | `filing.py` | storing files as documents: checks, quarantine, originals, text, suggestions, shared-inbox recipient |
 | `filecheck.py` | whole-file checks (type against name, active PDF content, macros, archives) |
@@ -1822,8 +2005,15 @@ Modules of `backend/app` (every feature is a command in `commands.py`; REST and 
 | `updates.py` | safe updates: the backup before the schema steps, the last update, "What's new" |
 | `sendmail.py` | "Send by mail" by hand (`document.send_mail`) |
 | `search.py` | full text: SQLite FTS5, PostgreSQL maintained tsvector with GIN index and unaccent; one query syntax, snippets |
+| `searchterms.py` | search help: similar words (umlauts, stems, synonyms, compounds), AI terms, prefixes as filters, count questions, `search.terms` |
+| `refs.py` | links by cited reference numbers: own numbers (`doc_number`), citations, suggestions (`link_suggestion`), the background job |
+| `dav.py` / `api_dav.py` | WebDAV intake: the protocol subset, app password and state; its routes and the commands of Settings › Sources |
 | `semantic.py` | semantic search with embeddings |
 | `questions.py` | questions with an answer and cited sources |
+| `doc_ask.py` | questions about one document or a selection with follow-ups: passages, budget, cited pages |
+| `aifields.py` | the AI's proposals for custom fields (checked by type, never written; examples from the space) |
+| `ai_hints.py` | hints to the AI per space or document type, used in every prompt about a document |
+| `deadlines.py` | deadlines and appointments found in documents: rules (`dates.deadlines`), the model on request, reminders, calendar, backfill |
 | `ai.py` | the AI jobs and their services (Administration › AI over the environment) |
 | `agent.py` | the agent with a subscription (ACP): sessions, restrictions, warnings |
 | `agent_proc.py` | the fixed agent commands and how they start (shared by Docs and the relay) |
@@ -1898,7 +2088,9 @@ NODE_PATH=$(npm root -g) node e2e/phone.e2e.mjs    # phone by touch: Stack as fi
 NODE_PATH=$(npm root -g) node e2e/recognition.e2e.mjs  # a mail as text (nothing from outside), a locked PDF opened, its password remembered for the space (next one opens by itself), a letter's date
 NODE_PATH=$(npm root -g) node e2e/pages.e2e.mjs    # pages: turn (OSD proposal), split, drag and arrange, merge (page by page, originals taken), download as shown, form filling, possible duplicates, separator and ASN sheets, export folder; desktop, Pixel 7, 390 px (needs DOCS_OCR=tesseract)
 NODE_PATH=$(npm root -g) node e2e/incomplete.e2e.mjs  # incomplete scans: hint on the document page and the Stack, carry over and trash, Undo, filter; desktop, Pixel 7
+NODE_PATH=$(npm root -g) node e2e/ai-doc.e2e.mjs   # AI at the document with a fake model it serves itself: fields "AI may suggest", AI hints, deadlines and "Create reminder", Ask with follow-up, ask a selection, backfill, phone
 NODE_PATH=$(npm root -g) node e2e/updates.e2e.mjs  # what's new once, versions, send by mail, "changed" trigger, no history swipe on the Stack (touch)
+NODE_PATH=$(npm root -g) node e2e/stats.e2e.mjs    # statistics: links filter the list, tables, 360 px and Pixel 7, more colour (persists, contrast)
 NODE_PATH=$(npm root -g) node e2e/search.e2e.mjs  # search hits marked in the list and in a document's text (desktop, phone)
 NODE_PATH=$(npm root -g) node e2e/fields.e2e.mjs  # custom fields, more filters, a saved view, a batch setting a field, ASN number ranges; phone
 NODE_PATH=$(npm root -g) node e2e/views.e2e.mjs   # saved views: new view tile, rename, change filters, copy a built-in view as a template; phone
@@ -1989,6 +2181,18 @@ small installations). Not reached: the Learned page (it reads the texts of the 2
 longer grows with the collection), facet counts on SQLite (they count every document) and an object with thousands of
 documents. Schema steps 5 and 6 took 5.5 s on PostgreSQL and 12.5 s on SQLite; the PostgreSQL full-text entries of
 200,000 documents were then written in the background in 411 s (until then those documents are not found).
+
+The statistics (`stats.overview`, 2026-12-28) scan the documents a few times in GROUP BY queries: 200,000 documents on
+PostgreSQL take about 1.2 s for all years and 0.5 s for one year of one space (the tag counts and the amounts take a
+quarter of a second each). An answer that took longer than 0.3 s is kept for a minute per person, rights and filters,
+the storage per space for five minutes; a small archive is always counted afresh.
+
+Similar words in the search (2026-12-28, on by default; 30,000 documents on SQLite, p50 ms, without → with): common
+word 84 → 81, two words 107 → 55, word plus tag 93 → 50, phrase 98 → 88. The ranked query with its alternatives costs
+about the same; the snippets of such a search are cut by Docs from the page's texts, because FTS5's `snippet()`
+evaluated every prefix alternative again per row (0.5 s for a page of 60).
+With 200,000 documents on PostgreSQL 19 (2026-12-28, similar words on; p50 / p95 ms): common word 135 / 299, two words
+135 / 167, prefix 213 / 224, phrase 81 / 94, rare word 25 / 32, word plus tag 117 / 122.
 
 With the custom fields, number ranges, duplicate and incomplete-scan hints of the other branches merged in (50,000
 documents, p50 ms, SQLite / PostgreSQL): list filtered by possible duplicates 55 / 178, incomplete scans 52 / 98, a

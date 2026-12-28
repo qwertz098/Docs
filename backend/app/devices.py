@@ -8,8 +8,13 @@ expires, or the sign-in service in front with its second factor). Instead it hol
   (command `device.approve`, people only); the app shows the first eight characters of the key, the page shows the
   same, so a link sent by someone else is noticed. The app then fetches its token once with the secret
   (POST /api/v1/device/claim); an approval not fetched within 10 minutes lapses.
-- Rights: a device token reaches only the device routes (`DEVICE_PATHS`): who it belongs to, and upload into the
-  person's own personal space. No reading, no searching, no other space, no MCP. It is refused everywhere else.
+- Rights: a device token reaches only the device routes (`DEVICE_PATHS`): who it belongs to, upload into the person's
+  own personal space (a changed file as a new version of the document the app made from it), and which checksums Docs
+  holds among the documents the person can see (device.has_files: ids only, never content). No searching, no other
+  space, no MCP. It is refused everywhere else.
+- Reading (the archive as a drive, drive.py, decision of 2026-12-28): only when the person grants it for this device
+  (`device.allow_read`, Settings › Desktop app; off by default, revocable on its own, logged). Then the token also
+  reaches the drive routes (`READ_PATHS`): the folders and files of what the person may read, never more.
 - Revocable: the person removes it under Settings (`device.revoke`), an administrator removes any person's device
   (`device.admin_list`, `device.admin_remove`), the app ends its own token when its profile is removed or connected
   again (POST /api/v1/device/disconnect); "sign out everywhere", a password reset and switching the person off end it
@@ -39,7 +44,16 @@ PAIR_SECONDS = 10 * 60
 MAX_DEVICES = 20
 TOKEN_DAYS = 365  # a device token ends after a year without use; every use renews it
 # The only routes a device token may use (exact paths; everything else answers 403 device_scope).
-DEVICE_PATHS = frozenset({"/api/v1/device/me", "/api/v1/device/upload", "/api/v1/device/disconnect"})
+DEVICE_PATHS = frozenset({"/api/v1/device/me", "/api/v1/device/upload", "/api/v1/device/has-files", "/api/v1/device/disconnect"})
+# The drive (drive.py): only with the read scope the person granted for this device.
+READ_PATHS = frozenset({"/api/v1/device/drive", "/api/v1/device/drive/change"})
+READ_FILES = re.compile(r"/api/v1/device/drive/files/[A-Za-z0-9-]{1,36}")
+READ_REFUSED = "This desktop app may not read your archive: allow it in Docs (Settings › Desktop app › Archive as a drive)."
+
+
+def read_path(path: str) -> bool:
+    """A route that needs the read scope (the drive)."""
+    return path in READ_PATHS or READ_FILES.fullmatch(path) is not None
 
 
 class Device(Base):
@@ -54,6 +68,8 @@ class Device(Base):
     token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The person allowed this device to read their archive (the drive) at this moment; None: not allowed (the default)
+    read_granted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 def _sha(text: str) -> str:
@@ -134,6 +150,8 @@ class DeviceOut(BaseModel):
     created_at: datetime
     last_used_at: datetime | None = None
     expires_at: datetime | None = Field(None, description="The token ends then unless the app uses it before (every use renews it)")
+    read: bool = Field(False, description="The person allowed it to read their archive (archive as a drive)")
+    read_since: datetime | None = None
     login: str | None = Field(None, description="Whose device (administrators' list only)")
     person: str | None = Field(None, description="Name of that person (administrators' list only)")
 
@@ -151,9 +169,15 @@ class DeviceIdIn(BaseModel):
     id: str
 
 
+class DeviceReadIn(BaseModel):
+    id: str
+    read: bool = Field(description="True: the device may read what you may read (archive as a drive); False: uploads only again")
+
+
 def _out(d: Device, user=None) -> DeviceOut:
     return DeviceOut(id=d.id, name=d.name, connected=d.token_hash is not None, code=code_of(d.pair_key) if d.pair_key else None,
                      created_at=d.created_at, last_used_at=d.last_used_at, expires_at=expires_at(d),
+                     read=d.read_granted_at is not None, read_since=d.read_granted_at,
                      login=user.login if user is not None else None, person=user.name if user is not None else None)
 
 
@@ -213,6 +237,21 @@ def revoke(ctx: Context, p: DeviceIdIn) -> s.Ok:
     ctx.session.delete(d)
     auditlog.audit(ctx.session, ctx.actor, "device_revoke", None, {"device": d.id, "name": d.name})
     return s.Ok()
+
+
+@command("device.allow_read", "Allow one of your desktop apps to read your archive (archive as a drive: only what you may read), "
+         "or take it back (uploads stay)", input=DeviceReadIn, output=DeviceOut, method="PUT", path="/devices/{id}/read", kind="write",
+         tag="device", people_only=True)
+def allow_read(ctx: Context, p: DeviceReadIn) -> DeviceOut:
+    uid = _person(ctx)
+    d = ctx.session.get(Device, p.id)
+    if d is None or d.user_id != uid:
+        raise CommandError("Device not found.", 404, code="not_found")
+    if p.read != (d.read_granted_at is not None):
+        d.read_granted_at = now() if p.read else None
+        ctx.session.flush()
+        auditlog.audit(ctx.session, ctx.actor, "device_read_allow" if p.read else "device_read_end", None, {"device": d.id, "name": d.name})
+    return _out(d)
 
 
 # --- administrators: every person's devices (fourth review) ---------------------------------------------------------

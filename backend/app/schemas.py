@@ -203,6 +203,8 @@ class DocumentDetail(DocumentSummary):
                                                    "state ready | original | pending | none")
     pdf_password: PdfPasswordRef | None = Field(None, description="A password-protected PDF: the remembered password that belongs to it "
                                                                   "or opened it (name and scope only, never the password; pdf_password.forget)")
+    deadlines: list[dict] = Field([], description="Deadlines and appointments found in the text (notice, objection, expiry, appointment; "
+                                                  "deadline_list), open ones as proposals: deadline_accept makes a reminder")
 
 
 class DocumentList(BaseModel):
@@ -211,8 +213,13 @@ class DocumentList(BaseModel):
 
 
 class ListIn(BaseModel):
-    q: str | None = Field(None, description="Full text search")
+    q: str | None = Field(None, description="Full text search; prefixes become filters: tag:, korrespondent:/correspondent:, art:/type:, "
+                                            "jahr:/year: (2025, 2023-2025, current, last), bereich:/space:, feld:Name=Wert (also ~ < > !=), "
+                                            "asn:; -tag: excludes; values with blanks in quotes")
     mode: str = Field("hybrid", description="Search mode: words | meaning | hybrid (words and meaning; meaning needs DOCS_EMBED_URL)")
+    expand: bool = Field(True, description="Words also match similar words: umlaut spellings, plural and inflected forms, synonyms, "
+                                           "parts of compounds (no AI); a word in quotes only as written")
+    expand_ai: bool = Field(False, description="The language model adds more terms per word (only when AI answers questions, job ask)")
     status: str | None = Field(None, description="inbox | filed")
     tag: str | None = Field(None, description="Tag name (also finds the documents of the tags below it, see tags_exact)")
     tags: list[str] = Field([], max_length=100, description="Several tag names; a document must carry all of them")
@@ -232,6 +239,8 @@ class ListIn(BaseModel):
     date_to: date | None = Field(None, description="Document date on or before this day")
     added_from: date | None = Field(None, description="Added on or after this day")
     added_to: date | None = Field(None, description="Added on or before this day")
+    due_from: date | None = Field(None, description="Due date on or after this day")
+    due_to: date | None = Field(None, description="Due date on or before this day")
     amount_min: float | None = Field(None, description="Amount at least this (needs `currency`: amounts are only compared within one currency)")
     amount_max: float | None = Field(None, description="Amount at most this (needs `currency`)")
     currency: str | None = Field(None, description="Only documents in this currency (ISO 4217); required with amount_min/amount_max")
@@ -544,7 +553,17 @@ class AskSource(BaseModel):
     snippet: str | None = None
 
 
+class CountOut(BaseModel):
+    n: int = Field(description="How many documents match (exact; with words to search: at most the search's limit)")
+    capped: bool = Field(False, description="More documents may match: the full-text search answers at most its limit")
+    query: str = Field(description="The search text with prefixes for the filtered list (/documents?q=…)")
+    filters: dict = Field(description="The list's filters it counted with (document.list)")
+
+
 class AskOut(BaseModel):
-    answer: str | None = Field(None, description="Answer of the language model with [n] references; empty without a model")
+    answer: str | None = Field(None, description="Answer of the language model with [n] references; empty without a model. A count "
+                                                 "question: the count from the database")
     sources: list[AskSource]
     model: bool
+    count: CountOut | None = Field(None, description="A „how many“ question: counted by the database with the list's filters, never by "
+                                                     "the language model")

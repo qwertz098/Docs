@@ -1,5 +1,6 @@
 // On a document: its reminders (when, what, to whom, sent or open) and a small form for a new one with the "To" field,
-// plus the links between a letter and the replies to it, and between split or merged pages and their source.
+// plus the links between a letter and the replies to it, between split or merged pages and their source, and the links by
+// a cited reference number (refs.py), with the suggested ones to accept or decline.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type LinkKind, type Target } from '../api'
@@ -12,8 +13,8 @@ import { RecipientsField } from './Recipients'
 
 /** With an OpenTodo connection the new reminder can instead be a task there, due on the reminder's day (`todo.create`);
  *  without one the reminder works as before. */
-export function DocReminders({ id, spaceId, due }: { id: string; spaceId?: string | null; due?: string | null }) {
-  const list = useLoad(async () => (await api.reminders({ document_id: id })).items, [id])
+export function DocReminders({ id, spaceId, due, version }: { id: string; spaceId?: string | null; due?: string | null; version?: string }) {
+  const list = useLoad(async () => (await api.reminders({ document_id: id })).items, [id, version ?? ''])
   const targets = useTargets(spaceId)
   const hidden = useHidden()
   const [nu, setNu] = useState<{ day: string; message: string; to: Target[]; todo?: boolean } | null>(null)
@@ -56,20 +57,39 @@ export function DocReminders({ id, spaceId, due }: { id: string; spaceId?: strin
   )
 }
 
-const LINK_LABEL: Record<LinkKind, Key> = { reply_to: 'rpReplyTo', reply: 'rpReplies', split_from: 'lnSplitFrom', split_into: 'lnSplitInto', merged_from: 'lnMergedFrom', merged_into: 'lnMergedInto' }
+const LINK_LABEL: Record<LinkKind, Key> = { reply_to: 'rpReplyTo', reply: 'rpReplies', split_from: 'lnSplitFrom', split_into: 'lnSplitInto', merged_from: 'lnMergedFrom', merged_into: 'lnMergedInto',
+  refers_to: 'lnRefersTo', referred_by: 'lnReferredBy' }
+const WHAT: Record<string, Key> = { invoice_number: 'lnWhatInvoice', asn: 'lnWhatAsn' }
+const what = (w: string) => (w.startsWith('field:') ? w.slice(6) : WHAT[w] ? t(WHAT[w]) : '')
 
-/** "Reply to …" on a reply, "Replies" on a letter; the source of split or merged pages and what was made of them. */
+/** "Reply to …" on a reply, "Replies" on a letter; the source of split or merged pages and what was made of them;
+ *  "Refers to" by a cited number (invoice, order, customer or file number, ASN) – suggested links to accept or decline. */
 export function DocLinks({ id, version }: { id: string; version?: string }) {
-  const links = useLoad(async () => (await api.links(id)).items, [id, version])
-  const items = links.data ?? []
-  if (!items.length) return null
+  const links = useLoad(async () => await api.links(id), [id, version])
+  const [busy, run] = useBusy()
+  const items = links.data?.items ?? []
+  const suggested = links.data?.suggested ?? []
+  if (!items.length && !suggested.length) return null
+  const decide = (other: string, accept: boolean) => run(async () => { await api.decideLink(id, other, accept); links.reload() }, accept ? t('lnLinked') : t('lnDeclined'))
   return (
     <div className="card col">
       {(Object.keys(LINK_LABEL) as LinkKind[]).map(kind => {
         const list = items.filter(x => x.kind === kind)
         if (!list.length) return null
-        return <div key={kind} className="small"><span className="muted">{t(LINK_LABEL[kind])}: </span>{list.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<Link to={`/documents/${x.id}`}>{x.title}</Link>{x.doc_date && kind === 'reply' ? ` (${fmtDate(x.doc_date)})` : ''}</span>)}</div>
+        const refs = kind === 'refers_to' || kind === 'referred_by'
+        return <div key={kind} className="small"><span className="muted">{t(LINK_LABEL[kind])}: </span>{list.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<Link to={`/documents/${x.id}`}>{x.title}</Link>{x.doc_date && (kind === 'reply' || refs) ? ` (${fmtDate(x.doc_date)})` : ''}
+          {refs && <button type="button" className="btn sm ghost" disabled={busy} aria-label={t('lnUnlink', x.title)} title={t('lnUnlink', x.title)}
+            onClick={() => run(async () => { await api.unlink(id, x.id); links.reload() }, t('lnUnlinked'))}>×</button>}</span>)}</div>
       })}
+      {suggested.map(x => (
+        <div key={`${x.kind}-${x.id}`} className="row small link-suggestion" role="group" aria-label={t('lnSuggested')}>
+          <span className="chip">{t('lnSuggested')}</span>
+          <span className="grow">{t(x.kind === 'refers_to' ? 'lnSuggestRefersTo' : 'lnSuggestReferredBy', x.ref || '…')} <Link to={`/documents/${x.id}`}>{x.title}</Link>
+            {x.doc_date ? ` (${fmtDate(x.doc_date)})` : ''}{what(x.what) ? <span className="muted"> · {what(x.what)}</span> : null}</span>
+          <button type="button" className="btn sm primary" disabled={busy} onClick={() => decide(x.id, true)}>{t('lnLink')}</button>
+          <button type="button" className="btn sm ghost" disabled={busy} onClick={() => decide(x.id, false)}>{t('lnNotRelated')}</button>
+        </div>
+      ))}
     </div>
   )
 }

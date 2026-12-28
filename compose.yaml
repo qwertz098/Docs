@@ -241,6 +241,7 @@ services:
       DOCS_INBOX_TOKEN: ${DOCS_INBOX_TOKEN:-}
       DOCS_INTERNAL_SOCKET: /run/docs-intake/docs.sock
       DOCS_MAX_UPLOAD_MB: ${DOCS_MAX_UPLOAD_MB:-100}
+      DOCS_DAV_PER_MINUTE: ${DOCS_DAV_PER_MINUTE:-300}
       # Client addresses only from the two proxies of this stack (fixed addresses in the network "edge").
       FORWARDED_ALLOW_IPS: ${DOCS_EDGE_NET:-172.30.250}.2,${DOCS_EDGE_NET:-172.30.250}.3
     ports:

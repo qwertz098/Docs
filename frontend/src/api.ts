@@ -72,6 +72,8 @@ export type DocDetail = DocSummary & {
   pdf_password?: { id: string; scope: 'document' | 'space'; label: string } | null
   /** The working version (document.working): the PDF to view, download and send; the original stays as it is. */
   working?: Working | null
+  /** Deadlines and appointments found in the text (open: a proposal; accepted: a reminder was made). */
+  deadlines?: Deadline[]
 }
 export type Working = {
   /** ready: stored · original: the original is it · pending: being made in the background · none: no pages */
@@ -94,11 +96,26 @@ export type PdfPassword = { id: string; scope: 'document' | 'space'; label: stri
   created_at: string; created_by: string; last_used_at?: string | null; opened_count: number; usable: boolean
   /** A known password of the space: stored locked documents it opened when remembered, and whether it is still at it. */
   stored_opened?: number; stored_pending?: boolean }
+/** A deadline found in a document (deadlines.py): notice, objection, expiry, appointment or other. */
+export type Deadline = { id: string; document_id: string; document_title: string; kind: 'notice' | 'objection' | 'expiry' | 'appointment' | 'other'
+  day: string; time?: string | null; text?: string | null; check: 'found' | 'check'; source: 'rules' | 'llm'; status: 'open' | 'accepted' | 'dismissed'
+  reminder_id?: string | null; remind_on: string }
+/** The AI's proposal for a custom field (suggestions._custom, aifields.py). */
+export type FieldProposal = { value: unknown; name: string; type: FieldType; source: string; check: 'found' | 'check' }
+/** One turn of a conversation about documents (document.ask; kept in the browser tab, not on the server). */
+export type AskTurn = { role: 'user' | 'assistant'; text: string }
+export type DocAskSource = { n: number; id: string; title: string; page?: number | null; snippet: string }
+export type DocAskOut = { answer?: string | null; sources: DocAskSource[]; model: boolean; model_name: string; cut: boolean }
+/** A hint to the AI for a space and/or document type (ai_hints.py). */
+export type AiHint = { id: string; space_id?: string | null; space_name?: string | null; doc_type?: string | null; doc_type_name?: string | null; text: string; updated_by?: string | null; updated_at?: string | null }
+export type DeadlineJob = { status: 'idle' | 'running' | 'done' | 'failed'; total: number; done: number; found: number; use_ai: boolean; errors: number; started_at?: string | null; finished_at?: string | null }
 export type UnlockOpts = { remember?: boolean; remember_for?: 'document' | 'space'; label?: string }
-export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into'
+export type LinkKind = 'reply' | 'reply_to' | 'split_from' | 'split_into' | 'merged_from' | 'merged_into' | 'refers_to' | 'referred_by'
 /** Typed custom fields per space (Settings › Filing › Fields). */
 export type FieldType = 'text' | 'number' | 'money' | 'date' | 'boolean' | 'select' | 'url' | 'document'
-export type FieldDef = { id: string; space_id: string; name: string; type: FieldType; currency?: string | null; options: string[]; position: number; used: number }
+export type FieldDef = { id: string; space_id: string; name: string; type: FieldType; currency?: string | null; options: string[]; position: number; used: number
+  /** The AI may propose values (as suggestions), with an optional hint what to look for. */
+  ai_suggest?: boolean; ai_hint?: string }
 export type Money = { amount: number; currency: string }
 export type CustomValue = { field_id: string; name: string; type: FieldType; value: string | number | boolean | Money | null; link_title?: string | null }
 /** A condition on a custom field in document.list (field_filters). */
@@ -182,7 +199,7 @@ export type AppStatus = { tokens: AppToken[]; env_apps: string[]; env_problems: 
   mailboxes: number; admin_form: boolean; no_sign_in?: boolean; bind_hours: number; documents: Record<string, number>; unbound: Record<string, number>
   readers?: Record<string, string[]> }  // apps that let groups read their documents, and the groups that may
 export type Device = { id: string; name: string; connected: boolean; code?: string | null; created_at: string; last_used_at?: string | null
-  expires_at?: string | null; login?: string | null; person?: string | null }
+  expires_at?: string | null; login?: string | null; person?: string | null; read?: boolean; read_since?: string | null }
 export type Variant = { id: number; variant: string; space_id: string; name: string; count: number; sure: boolean }
 export type LearnedEntry = { key: string; kind: 'tag' | 'correspondent' | 'doc_type'; id: string; name: string; words: string[]; documents: number; used: number; last_used?: string | null; corrected: number; forgotten: number }
 export type CostEntry = { key: string; kind: string; kind_name: string; category: string; name: string; words: string[]; documents: number; corrected: number; forgotten: number }
@@ -235,10 +252,27 @@ export type EInvoice = { document_id: string; embedded: boolean; warnings: strin
 export type MailView = { document_id: string; format: 'eml' | 'msg' | string; subject?: string | null; sender?: string | null; to?: string | null; cc?: string | null
   date?: string | null; body: string; body_kind: 'plain' | 'html' | 'rtf' | string; attachments: { name: string; content_type: string; size: number }[]; notes: string[] }
 export type BankDirectory = { iban_countries: string[]; bank_countries: string[]; national_check: string[]; source?: string | null; bundesbank_file: boolean }
+/** stats.overview: numbers of the documents the person may read (space, range of years of the document date). */
+export type StatsAmount = { period: string; total: number; credits: number; count: number }
+export type Stats = {
+  total: number; undated: number; year_from: number; year_to: number; years: number[]; period: 'month' | 'year'
+  per_period: { period: string; added: number; dated: number }[]
+  types: { id: string; name: string; code?: string | null; count: number }[]; untyped: number
+  correspondents: { id: string; name: string; count: number }[]; no_correspondent: number
+  /** count: with the tags below it (each document once); own: the tag itself; below: how many tags are under it */
+  tags: { id: string; name: string; path: string; color: string; count: number; own: number; below: number }[]
+  amounts: { currency: string; total: number; count: number; periods: StatsAmount[]; years: StatsAmount[] }[]
+  due: { next30: number; next90: number; overdue_unpaid: number }
+  stack: { size: number; oldest_days?: number | null; ages: Record<'week' | 'month' | 'quarter' | 'older', number> }
+  storage: { bytes: number; files: number; documents: number }
+  recognition: { used: number; corrected: number; accepted_share?: number | null }
+  text_sources: Record<string, number>; computed_at: string
+}
 export type UploadResult = { added: DocDetail[]; errors: { filename: string; message: string; status?: number; code?: string }[] }
 
 export const api = {
   info: () => http.get<Info>('/info'),
+  stats: (q: { space_id?: string; year_from?: number; year_to?: number; top?: number }) => http.get<Stats>('/stats', q),
   whatsNew: () => http.get<WhatsNew>('/whats-new'),
   whatsNewSeen: () => http.post<{ ok: boolean }>('/whats-new/seen', {}),
   list: (q: Record<string, unknown>) => http.get<{ total: number; items: DocSummary[] }>('/documents', q),
@@ -300,7 +334,20 @@ export const api = {
   tasks: () => http.get<{ total: number; items: DocSummary[] }>('/tasks'),
   proposals: () => http.get<{ items: Proposal[] }>('/proposals'),
   decide: (id: string, accept: boolean, input?: Record<string, unknown>) => http.post<Proposal>(`/proposals/${id}/decide`, { id, accept, ...(input ? { input } : {}) }),
-  ask: (question: string) => http.post<{ answer?: string | null; model: boolean; sources: { n: number; id: string; title: string; snippet?: string | null }[] }>('/ask', { question }),
+  /** Questions about one document or a selection, with the conversation so far. */
+  askDocs: (ids: string[], question: string, history: AskTurn[]) => http.post<DocAskOut>('/documents/ask', { ids, question, history }),
+  suggestFields: (id: string) => http.post<DocDetail>(`/documents/${id}/suggest-fields`),
+  deadlines: (q: { document_id?: string; status?: string } = {}) => http.get<{ items: Deadline[] }>('/deadlines', q),
+  scanDeadlines: (id: string, use_ai = false) => http.post<{ items: Deadline[] }>(`/documents/${id}/deadlines/scan`, { id, use_ai }),
+  acceptDeadline: (id: string, b: { to?: Target[]; day?: string; hour?: number; message?: string } = {}) => http.post<Deadline>(`/deadlines/${id}/accept`, { id, ...b }),
+  dismissDeadline: (id: string) => http.post(`/deadlines/${id}/dismiss`),
+  deadlineBackfill: (use_ai: boolean) => http.post<DeadlineJob>('/deadlines/backfill', { use_ai }),
+  deadlineBackfillStatus: () => http.get<DeadlineJob>('/deadlines/backfill'),
+  aiHints: () => http.get<{ items: AiHint[] }>('/ai/hints'),
+  saveAiHint: (b: { id?: string; space_id?: string | null; doc_type?: string | null; text: string }) => http.post<AiHint>('/ai/hints', b),
+  deleteAiHint: (id: string) => http.del(`/ai/hints/${id}`),
+  ask: (question: string) => http.post<{ answer?: string | null; model: boolean; sources: { n: number; id: string; title: string; snippet?: string | null }[];
+    count?: { n: number; capped: boolean; query: string } | null }>('/ask', { question }),
   audit: (document_id: string) => http.get<{ items: { id: number; at: string; actor: string; action: string; detail?: { batch?: string; undo?: boolean } }[]; chain_ok: boolean }>('/audit', { document_id }),
   /** Many documents at once: `dry_run` previews, `preview_id` runs exactly that preview. */
   batch: (b: { ids?: string[]; filter?: Record<string, unknown>; preview_id?: string; actions?: BatchAction[]; dry_run?: boolean }) => http.post<BatchOut>('/documents/batch', b),
@@ -336,6 +383,7 @@ export const api = {
   devices: () => http.get<{ items: Device[] }>('/devices'),
   approveDevice: (key: string, name: string) => http.post<Device>('/devices', { key, name }),
   removeDevice: (id: string) => http.del(`/devices/${id}`),
+  allowDeviceRead: (id: string, read: boolean) => http.put<Device>(`/devices/${id}/read`, { read }),
   installFont: (lang: string) => http.post<{ fonts: { lang: string; installed: boolean }[] }>(`/fonts/${lang}`),
   allDevices: () => http.get<{ items: Device[] }>('/admin/devices'),
   removeAnyDevice: (id: string) => http.del(`/admin/devices/${id}`),
@@ -360,7 +408,10 @@ export const api = {
   saveReminder: (b: { id?: string; document_id: string; day: string; hour?: number; message?: string; to: Target[] }) => http.post<Reminder>('/reminders', b),
   deleteReminder: (id: string) => http.del(`/reminders/${id}`),
   reminderTargets: (space_id?: string | null) => http.get<Targets>('/reminders/targets', space_id ? { space_id } : {}),
-  links: (id: string) => http.get<{ items: { kind: LinkKind; id: string; title: string; doc_date?: string | null }[] }>(`/documents/${id}/links`),
+  links: (id: string) => http.get<{ items: { kind: LinkKind; id: string; title: string; doc_date?: string | null }[];
+    suggested?: { kind: 'refers_to' | 'referred_by'; id: string; title: string; doc_date?: string | null; ref: string; what: string }[] }>(`/documents/${id}/links`),
+  decideLink: (id: string, other_id: string, accept: boolean) => http.post<{ ok: boolean }>(`/documents/${id}/link-suggestions`, { other_id, accept }),
+  unlink: (id: string, other_id: string) => http.post<{ ok: boolean }>(`/documents/${id}/unlink`, { other_id }),
   /** Turn pages for display (absolute clockwise angles), or take / dismiss / restore the proposed rotation. */
   rotate: (id: string, b: { pages?: Record<string, number>; proposal?: 'accept' | 'dismiss' | 'restore' }) => http.post<DocDetail>(`/documents/${id}/rotate`, b),
   form: (id: string) => http.get<PdfForm>(`/documents/${id}/form`),

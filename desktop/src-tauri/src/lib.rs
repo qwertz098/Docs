@@ -20,6 +20,13 @@
 pub mod api;
 pub mod cli;
 pub mod config;
+pub mod drive;
+pub mod drive_app;
+#[cfg(windows)]
+pub mod drive_cfapi;
+#[cfg(target_os = "linux")]
+pub mod drive_fuse;
+pub mod folders;
 pub mod keychain;
 pub mod local_server;
 pub mod pdf;
@@ -28,6 +35,7 @@ pub mod render;
 pub mod render_view;
 pub mod revoke;
 pub mod scan;
+pub mod sent;
 pub mod spool;
 pub mod update;
 pub mod watch;
@@ -93,6 +101,8 @@ pub struct AppState {
     /// The preset server of this start (preset.rs) and what is wrong with a preset file.
     preset: Mutex<Option<preset::Preset>>,
     preset_warning: Mutex<Option<String>>,
+    /// The archive as a drive, per profile (drive_app.rs).
+    drives: drive_app::Drives,
 }
 
 type Res<T> = Result<T, String>;
@@ -203,8 +213,7 @@ impl AppState {
                     server: Some(p.server.clone()),
                     token: self.tokens.get(&p.id),
                     open: p.open,
-                    folder: p.folder.clone(),
-                    sent_dir: p.sent_dir.clone(),
+                    folders: p.folders.clone(),
                     paused: c.paused,
                 },
                 Mode::Local => Target {
@@ -212,8 +221,7 @@ impl AppState {
                     server: self.server.url(),
                     token: self.local_token().ok(),
                     open: false,
-                    folder: p.folder.clone(),
-                    sent_dir: p.sent_dir.clone(),
+                    folders: p.folders.clone(),
                     paused: c.paused,
                 },
             })
@@ -649,13 +657,14 @@ async fn state(app: AppHandle) -> Res<Value> {
             .iter()
             .map(|p| {
                 json!({
-                    "id": p.id, "mode": p.mode, "label": p.label, "server": p.server, "folder": p.folder, "login": p.login,
-                    "open": p.open, "sent_dir": p.sent_dir,
+                    "id": p.id, "mode": p.mode, "label": p.label, "server": p.server, "folders": p.folders, "login": p.login,
+                    "open": p.open,
                     "connected": p.mode == Mode::Local || p.open || s.tokens.get(&p.id).is_some(),
                     "insecure": p.mode == Mode::Server && config::insecure_remote(&p.server),
                     "pairing": pairing.get(&p.id),
                     "status": status.get(&p.id),
                     "min_version": server_min(&s, p),
+                    "drive": drive_app::state_of(&app, p),
                 })
             })
             .collect();
@@ -735,10 +744,12 @@ fn new_profile(app: &AppHandle, mode: Mode, label: &str, server: String, open: b
         mode,
         label,
         server,
-        folder: Some(folder),
+        folders: vec![folders::WatchedFolder::new(folder, &s.lang())],
+        folder: None,
         sent_dir: config::sent_dir_name(&s.lang()).to_string(),
         open,
         login: None,
+        drive: Default::default(),
     };
     let mut c = s.config.lock().unwrap();
     c.profiles.push(p.clone());
@@ -839,6 +850,7 @@ async fn remove_profile(app: AppHandle, id: String) -> Res<()> {
                 }
                 s.save(&c)?;
             }
+            drive_app::sync(&h); // its drive goes (Windows: the sync root and its folder)
             s.pairing.lock().unwrap().remove(&id);
             if s.last_profile.lock().unwrap().as_deref() == Some(id.as_str()) {
                 *s.last_profile.lock().unwrap() = None;
@@ -873,38 +885,6 @@ async fn rename_profile(app: AppHandle, id: String, label: String) -> Res<()> {
         Ok(())
     })
     .await
-}
-
-fn set_folder_of(app: &AppHandle, id: &str, folder: Option<PathBuf>) -> Res<()> {
-    let s = st(app);
-    let mut c = s.config.lock().unwrap();
-    if let Some(f) = &folder {
-        std::fs::create_dir_all(f).map_err(|e| e.to_string())?;
-        if let Some(other) = c.folder_taken(f, id) {
-            return Err(text(&s.lang(), "folderTaken").replace("{0}", &other.label));
-        }
-    }
-    c.profile_mut(id).ok_or("unknown profile")?.folder = folder;
-    s.save(&c)?;
-    drop(c);
-    s.wake();
-    Ok(())
-}
-
-#[tauri::command]
-async fn pick_folder(app: AppHandle, id: String) -> Res<Option<String>> {
-    blocking(move || {
-        let picked = app.dialog().file().blocking_pick_folder();
-        let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
-        set_folder_of(&app, &id, Some(path.clone()))?;
-        Ok(Some(path.display().to_string()))
-    })
-    .await
-}
-
-#[tauri::command]
-async fn clear_folder(app: AppHandle, id: String) -> Res<()> {
-    blocking(move || set_folder_of(&app, &id, None)).await
 }
 
 /// The page where the person approves the app: the key goes in the fragment (fourth review), so it is never sent to
@@ -1170,7 +1150,13 @@ async fn open_path(app: AppHandle, what: String, id: Option<String>) -> Res<()> 
     blocking(move || {
         let s = st(&app);
         let path = match what.as_str() {
-            "folder" => s.config.lock().unwrap().profile(id.as_deref().unwrap_or("")).and_then(|p| p.folder.clone()).ok_or("no folder")?,
+            "folder" => s
+                .config
+                .lock()
+                .unwrap()
+                .profile(id.as_deref().unwrap_or(""))
+                .and_then(|p| p.folders.first().map(|f| f.path.clone()))
+                .ok_or("no folder")?,
             "logs" => s.data_dir.join("local").join("logs"),
             "backups" => s.data_dir.join("local").join("backups"),
             _ => return Err("unknown".into()),
@@ -1391,8 +1377,11 @@ pub fn run() {
             add_local_profile,
             remove_profile,
             rename_profile,
-            pick_folder,
-            clear_folder,
+            folders::folder_add,
+            folders::folder_save,
+            folders::folder_remove,
+            folders::folder_check,
+            folders::folder_open,
             connect,
             open_docs,
             set_active,
@@ -1411,6 +1400,10 @@ pub fn run() {
             update_check_now,
             update_install,
             open_release,
+            drive_app::set_drive,
+            drive_app::drive_allow_read,
+            drive_app::drive_open,
+            drive_app::drive_pick_mount,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -1450,6 +1443,7 @@ pub fn run() {
                 can_install,
                 preset: Mutex::new(None),
                 preset_warning: Mutex::new(None),
+                drives: drive_app::Drives::default(),
             });
 
             let argv: Vec<String> = std::env::args().collect();
@@ -1479,6 +1473,7 @@ pub fn run() {
             *st(&handle).tray.lock().unwrap() = Some(tray);
 
             st(&handle).start_local();
+            drive_app::sync(&handle);
 
             // the upload worker: owns its state on this thread; only the status is shared (D6)
             let h = handle.clone();
@@ -1535,6 +1530,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                st(window.app_handle()).drives.poke_all(); // the drive asks Docs now whether anything changed
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 // windows close to the tray; "Quit" in the tray ends the app
                 api.prevent_close();
@@ -1546,6 +1544,7 @@ pub fn run() {
         .run(|app, event| match event {
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             RunEvent::Exit => {
+                st(app).drives.stop_all();
                 st(app).server.stop();
                 *st(app).render.lock().unwrap() = None;
             }

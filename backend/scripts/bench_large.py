@@ -354,6 +354,8 @@ def measure(url: str, meta: dict, repeat: int, skip: list[str] | None = None) ->
     from app.config import settings
     out: dict[str, dict] = {}
     SKIP[:] = skip or []
+    from app import stats
+    stats.SLOW_SECONDS = float("inf")  # the statistics measured as counted, not as kept from the warm-up
     t0 = time.perf_counter()
     c = _client(url)
     c.__enter__()
@@ -401,6 +403,8 @@ def measure(url: str, meta: dict, repeat: int, skip: list[str] | None = None) ->
             "tasks": ("/tasks", None),
             "views (with counts)": ("/views", None),
             "info (counts)": ("/info", None),
+            "statistics (all years)": ("/stats", None),
+            "statistics (one year, one space)": ("/stats", {"year_from": 2024, "year_to": 2024, "space_id": meta["space_firm"]}),
             "tags": ("/tags", None),
             "correspondents": ("/correspondents", None),
             "objects": ("/objects", None),

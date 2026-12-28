@@ -84,3 +84,13 @@ Con **Carpetas de entrega personales** activado (administradores, [Ajustes › F
 - Todo lo aprendido aparece en [Ajustes › Aprendido](/settings/learned) y se puede eliminar allí.
 - Si **todos los miembros** ven la bandeja común, cualquiera puede asignar allí cada documento a cualquiera, también a sí mismo; elíjalo solo donde eso esté bien.
 - `DOCS_CONSUME_DISPLAY` (por ejemplo `\\nas\scan`) muestra las carpetas de entrega personales como se conocen en la red.
+
+## Entrada por WebDAV
+
+Una carpeta para escáneres que solo saben WebDAV, apps de teléfono y gestores de archivos: actívala en [Ajustes › Fuentes](/settings/sources) (*Crear una contraseña de aplicación*); allí están la dirección, tu usuario y la contraseña de aplicación.
+
+- **Windows:** Explorador › Este equipo › *Conectar unidad de red* › la dirección (`https://…/dav/`, solo https). Windows copia archivos de hasta 50 MB salvo que se suba el límite de su servicio WebClient; Microsoft ya no desarrolla este cliente.
+- **macOS:** Finder › Ir › *Conectarse al servidor* (⌘K) › la dirección. **Linux:** Archivos › *Otras ubicaciones* › `davs://…/dav/`. **Escáneres y apps:** WebDAV con la dirección, el usuario y la contraseña de aplicación.
+- Cada archivo copiado pasa por la entrada normal a tu espacio personal: revisado, la cuarentena para los sospechosos, leído; las subcarpetas se convierten en etiquetas, o en lo que digan los *Niveles de carpeta* (como el script de carpetas: `korrespondent,feld:Jahr`).
+- La carpeta nunca muestra tu archivo: solo las carpetas que creaste y lo que copiaste en los últimos 10 minutos y sigue en la pila. Borrar allí ese archivo lleva el documento a la papelera; no se puede abrir ni copiar nada hacia fuera.
+- **Nueva contraseña** anula la anterior enseguida; *Desactivar* cierra la carpeta. Tras 10 contraseñas erróneas, una dirección espera 10 minutos.

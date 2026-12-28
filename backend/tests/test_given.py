@@ -352,7 +352,7 @@ def test_levels_aliases_skip_and_windows_paths(client):
         d = r.json()["added"][0]
         assert (d["correspondent"], d["doc_type"], _tags(d)) == (corr, dtype, tags), (folder, levels)
     # the answer starts with the warnings and errors (the Windows script reads only its first line's start)
-    assert list(r.json()) == ["warnings", "errors", "added"]
+    assert list(r.json()) == ["warnings", "errors", "version", "added"]
 
 
 def test_unknown_level_key_refuses_the_upload(client, intake):

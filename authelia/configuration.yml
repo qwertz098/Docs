@@ -58,10 +58,22 @@ access_control:
       policy: 'bypass'
     # The desktop app (watched folder, Send to, scanner) uploads without a person at the keyboard. It holds a device
     # token that a signed-in person approved in Docs (Settings › Desktop app); Docs checks it on these paths,
-    # and the token reaches nothing else: only uploads into that person's own space. Revocable in Docs.
+    # and the token reaches nothing else: only uploads into that person's own space and asking which checksums Docs
+    # holds already. Revocable in Docs.
     - domain: {{ env "DOCS_APP_HOST" | squote }}
       resources:
-        - '^/api/v1/device/(claim|me|upload|disconnect)$'
+        - '^/api/v1/device/(claim|me|upload|has-files|disconnect)$'
+        # the archive as a drive: only with the read scope the person granted for that device (Docs checks it);
+        # Authelia matches the path with its query
+        - '^/api/v1/device/drive(/change)?([?].*)?$'
+        - '^/api/v1/device/drive/files/[A-Za-z0-9-]+$'
+      policy: 'bypass'
+    # The WebDAV intake (Settings › Sources): scanners, phone apps and file managers copy files into a folder that
+    # shows nothing of the archive. They cannot pass a sign-in page; Docs checks the person's app password (HTTP Basic,
+    # 144 bits, renewable) on every request and limits wrong ones per address. Uploads only, into that person's space.
+    - domain: {{ env "DOCS_APP_HOST" | squote }}
+      resources:
+        - '^/dav(/.*)?$'
       policy: 'bypass'
     # OpenTodo's webhook (the states of tasks linked to documents): a server, not a person. Docs checks OpenTodo's
     # signature with the secret of that person's connection, refuses old timestamps and limits the rate.

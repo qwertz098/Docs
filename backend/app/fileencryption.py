@@ -97,6 +97,11 @@ def put(session, key: str, data: bytes) -> str | None:
     return storage.put(key, data, encrypt)
 
 
+def seal(session, data: bytes) -> bytes:
+    """Bytes kept for a short while outside the store (uploads under a temporary name, dav.py): encrypted like the files."""
+    return filecrypt.seal(data, (filecrypt.keys() or [filecrypt.make_key()])[0]) if wanted(session) or filecrypt.is_sealed(data) else data
+
+
 def follow(session, seconds: float | None = SECONDS) -> int:
     """Background job: turn the files over that lie another way than they should, for at most `seconds` (None: all of
     them). One commit per file; stopped in between, the next run goes on. Returns how many were turned."""

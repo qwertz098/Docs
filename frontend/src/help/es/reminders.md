@@ -32,3 +32,11 @@ El campo **Para** existe en los recordatorios de un documento y en el paso «Rec
 - Vacío: quien lo creó. Los flujos que trae Docs llegan, como antes, a todos los que pueden escribir en el espacio.
 
 Docs determina los destinatarios al enviar: quien haya dejado un grupo o un espacio para entonces no recibe nada; quien se haya unido, sí. Quien aparece dos veces (directamente y por un grupo) lo recibe una sola vez. Solo se informa a las personas que pueden leer el documento; una persona sin derecho de lectura se rechaza ya al guardar. Para recordar a otros hace falta derecho de escritura en el espacio del documento; para recordarse a uno mismo basta el de lectura. Los agentes solo proponen recordatorios.
+
+## Plazos y citas del texto
+
+Además del vencimiento, Docs lee del texto de un documento los **plazos de cancelación**, los **plazos de recurso**, las **fechas de vencimiento** (documento de identidad, garantía, fin de contrato) y las **citas** con su hora, mediante reglas («válido hasta», «plazo de cancelación: antes del», «cita el … a las 10:30», «en el plazo de un mes» contado desde la fecha de la carta). Aparecen en la página del documento y en los detalles de la pila con ✓ encontrado o ? revisar.
+
+- **Crear recordatorio** crea un recordatorio unos días antes (dos semanas antes de un plazo de cancelación, un mes antes de un vencimiento, una semana antes de un plazo de recurso, un día antes de una cita) para las personas de **Para**; entonces aparece también en la suscripción de calendario. × descarta una entrada; no vuelve al leer de nuevo el documento.
+- **Buscar de nuevo** vuelve a leer el texto; **con IA** pregunta también al modelo de lenguaje (sus hallazgos llevan ✦ y casi siempre hay que revisarlos).
+- Documentos existentes: **Buscar ahora** en [Ajustes › Recordatorios](/settings/reminders) los revisa todos en segundo plano, por reglas, y si quieres también con IA (una solicitud por documento).

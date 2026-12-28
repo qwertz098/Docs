@@ -1,6 +1,6 @@
 # App desktop
 
-L’app desktop per **Windows, Linux e macOS** mostra Docs in una finestra propria e aggiunge ciò che un browser non può fare: una **cartella sorvegliata**, **Invia a › Docs**, lo **scanner** e un’icona nell’**area di notifica**. Funziona in una di due modalità, scelta al primo avvio:
+L’app desktop per **Windows, Linux e macOS** mostra Docs in una finestra propria e aggiunge ciò che un browser non può fare: **cartelle sorvegliate**, **Invia a › Docs**, lo **scanner** e un’icona nell’**area di notifica**. Funziona in una di due modalità, scelta al primo avvio:
 
 - **Collegarsi a un server Docs:** Docs gira su un server, un NAS o nella tua azienda; l’app è un client. Sceglila se Docs è già installato da qualche parte o lo usano più persone.
 - **Solo questo computer:** l’app avvia il proprio Docs in background – niente server, niente Docker, nessun accesso. I documenti restano nella tua cartella utente. Sceglila per provare Docs o se solo tu lo usi su questo PC. Vedi [Passare a un server](/help/desktop#passare-a-un-server).
@@ -9,23 +9,31 @@ L’app desktop per **Windows, Linux e macOS** mostra Docs in una finestra propr
 
 ## Profili
 
-Ogni account del computer ha le proprie impostazioni. Se più persone condividono un account, aggiungete un **profilo** per persona: ciascuno con il proprio indirizzo di Docs, il proprio collegamento e la propria cartella sorvegliata. I profili si cambiano nella finestra e nell’area di notifica; un file della cartella di un profilo va solo nel Docs di quella persona.
+Ogni account del computer ha le proprie impostazioni. Se più persone condividono un account, aggiungete un **profilo** per persona: ciascuno con il proprio indirizzo di Docs, il proprio collegamento e le proprie cartelle sorvegliate. I profili si cambiano nella finestra e nell’area di notifica; un file della cartella di un profilo va solo nel Docs di quella persona.
 
 I profili tengono separati accessi e cartelle, ma **non sono un confine di sicurezza**: chi usa questo account del computer può aprire ogni profilo; dove conta, dai a ogni persona il proprio account. Su macOS 14 e successivi ogni profilo ha il proprio archivio del browser; sui macOS precedenti tutti ne condividono uno, quindi cambiando profilo l’altro viene disconnesso nella sua finestra. **Rimuovere un profilo** elimina i suoi file ancora in attesa nell’app (Invia a, scansioni non ancora inviate) e il suo accesso nella finestra, e chiude la sua chiave in Docs – più tardi, appena Docs è raggiungibile, se ora non è possibile.
 
 ## Collegare
 
-Per un profilo server l’app apre Docs; accedi come al solito. Docs chiede allora **Collegare l’app desktop?** e mostra un codice – l’app mostra lo stesso. Dopo **Collega** l’app riceve una chiave propria: può **solo mettere file nel tuo spazio personale**, nient’altro (né leggere né cercare). In [Impostazioni](/settings) › *App desktop* vedi le app collegate e ne rimuovi una con **Scollega**; anche *Esci ovunque* e il ripristino della password le terminano. La chiave è conservata nel portachiavi del sistema.
+Per un profilo server l’app apre Docs; accedi come al solito. Docs chiede allora **Collegare l’app desktop?** e mostra un codice – l’app mostra lo stesso. Dopo **Collega** l’app riceve una chiave propria: può **solo mettere file nel tuo spazio personale** e chiedere quali dei suoi file Docs ha già, nient’altro (non cerca; legge solo se consenti *Archivio come unità*, vedi sotto). In [Impostazioni](/settings) › *App desktop* vedi le app collegate e ne rimuovi una con **Scollega**; anche *Esci ovunque* e il ripristino della password le terminano. La chiave è conservata nel portachiavi del sistema.
 
-Con un servizio di accesso davanti (Authelia) solo i percorsi di caricamento dell’app lo attraversano; Docs controlla la chiave da sé. Con Authentik aggiungi `^/api/v1/device/(claim|me|upload|disconnect)$` ai percorsi senza autenticazione.
+Con un servizio di accesso davanti (Authelia) solo i percorsi di caricamento dell’app lo attraversano; Docs controlla la chiave da sé. Con Authentik aggiungi `^/api/v1/device/(claim|me|upload|has-files|disconnect)$` e `^/api/v1/device/drive(/change|/files/[^/?]+)?([?].*)?$` ai percorsi senza autenticazione.
 
 Una chiave non usata per un anno scade da sola; ogni caricamento la rinnova. Gli amministratori vedono lì le app desktop di ogni persona e possono scollegarne qualsiasi. Ricollegare un profilo chiude la sua vecchia chiave. Un indirizzo con `http://` fuori da questo computer e dalla rete di casa viene accettato solo dopo un chiaro avviso: documenti e chiave attraverserebbero la rete senza cifratura – usa `https://`.
 
-## Cartella sorvegliata
+## Cartelle sorvegliate
 
-Ogni profilo propone `Documenti/Docs/<nome>`; puoi sceglierne un’altra. I nuovi file lì vanno in Docs, **le sottocartelle diventano etichette**. Poi un file passa nella sottocartella **Inviato** (nella lingua del momento in cui è stata creata); i file rifiutati in **Docs-abgelehnt**. Un file ancora in scrittura viene preso solo quando smette di cambiare. **Offline** i file semplicemente aspettano e vengono caricati più tardi. Dall’area di notifica metti in pausa le cartelle sorvegliate.
+Un profilo sorveglia quante cartelle vuoi; propone `Documenti/Docs/<nome>`, **Aggiungi cartella…** ne aggiunge altre. I nuovi file al loro interno vanno in Docs. Ogni cartella ha le proprie **impostazioni**: etichette per ogni file, un corrispondente, un tipo di documento, campi personalizzati (`Nome=Valore`) e i **livelli delle sottocartelle** – vuoto, ogni nome di sottocartella diventa un’etichetta; altrimenti come nello script delle cartelle, ad es. `korrespondent,feld:Jahr` fa di `Stadtwerke/2026/fattura.pdf` un documento del corrispondente *Stadtwerke* con il campo *Jahr* = 2026.
 
-Un file va in **Docs-abgelehnt** solo quando è Docs stesso a rifiutarlo (un tipo che non accetta, troppo grande); un errore di un proxy a monte o un indirizzo sbagliato lascia il file in attesa. Un file non leggibile (aperto da un altro programma) viene saltato e mostrato, gli altri proseguono. Un file cambiato durante l’invio resta nella cartella e viene inviato di nuovo quando è stabile; un file che Docs ha già non viene mai inviato due volte.
+- **Lascia i file dove sono** (predefinito per una nuova cartella): l’app ricorda il checksum (SHA-256) di ogni file. Un file rinominato o copiato non viene inviato di nuovo; uno modificato sul posto diventa una **nuova versione** del suo documento (etichette e valori restano).
+- **Sposta in una sottocartella:** un file inviato va in **Gesendet** (o *Inviato*, nella lingua di quel momento), con le sue sottocartelle; i file rifiutati vanno in **Docs-abgelehnt**. Una cartella di una versione precedente dell’app continua così.
+- **Elimina:** un file inviato viene eliminato; i file rifiutati vanno in **Docs-abgelehnt**.
+
+**Escludi** accetta modelli, uno per riga: `*` e `?` all’interno di un nome, `**` attraverso le cartelle; senza `/` un modello vale per i nomi di file e cartelle (`Thumbs.db`, `Bozze`), con `/` per il percorso nella cartella (`Archivio/*.pdf`). Una nuova cartella parte con `*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.bak` e `*.lnk`; i download parziali e i nomi che iniziano con un punto vengono sempre saltati.
+
+Un file ancora in scrittura viene preso solo quando smette di cambiare. **Offline** i file semplicemente aspettano e vengono caricati più tardi. L’area di notifica mette in pausa tutte le cartelle sorvegliate, le impostazioni di una cartella la disattivano da sola. Ogni cartella mostra quando è stata controllata l’ultima volta, l’ultimo file inviato e cosa non è andato; **Controlla ora** guarda subito, anche durante la pausa dopo che Docs non ha risposto.
+
+Prima di inviare, l’app chiede a Docs quali dei nuovi file ha già – solo tra i documenti che puoi vedere, solo per checksum – e li salta. Solo Docs stesso sposta un file in **Docs-abgelehnt** (un tipo che non accetta, troppo grande); un errore di un proxy davanti o un indirizzo sbagliato lascia il file in attesa. Un file che non si può leggere (aperto da un altro programma) viene saltato e mostrato, gli altri proseguono. Un file cambiato durante l’invio resta e viene ricaricato appena è stabile; un file che Docs ha già non viene mai inviato due volte.
 
 ## Invia a e Apri con
 
@@ -41,6 +49,16 @@ I file vanno al profilo contrassegnato *usato per «Invia a» e lo scanner*; gli
 - **Linux, macOS:** con il programma `scanimage` (pacchetto *sane-utils*, su macOS *sane-backends* da Homebrew) una pagina per clic. Senza di esso la scansione è disattivata.
 
 I PDF esistenti non vengono mai modificati; una scansione diventa un nuovo PDF senza ricomprimere le immagini.
+
+## Archivio come unità
+
+In *Profili*, **Mostra l’archivio come unità** mostra ciò che puoi leggere in Docs come cartelle in Esplora file (Windows) o nel file manager (Linux): **Etichette**, **Corrispondenti**, **Tipi**, **Anni**. Una cartella di etichetta contiene i suoi documenti e, come sottocartelle, le etichette sotto di essa e quelle che i suoi documenti portano in più – *Etichette › A › B* contiene i documenti con A e B, e così via fino al singolo documento. Un file si chiama `<data> <titolo>.<estensione>`; pagine web e file Office arrivano come il loro PDF, tutto il resto come originale.
+
+- **Prima consentirlo:** l’app legge solo dopo che lo consenti in Docs in [Impostazioni](/settings) › *App desktop* › **Archivio come unità** (l’app apre quella pagina con **Consenti in Docs**). Lì puoi revocarlo in qualsiasi momento; il caricamento continua. L’unità mostra esattamente ciò che puoi leggere in Docs.
+- **Windows:** l’unità compare come **Docs (<profilo>)** nel riquadro di spostamento di Esplora file, come OneDrive. Un file viene caricato solo quando lo apri (*solo online*); *Mantieni sempre su questo dispositivo* e *Libera spazio* funzionano come al solito.
+- **Linux:** l’unità viene montata con FUSE in `~/Docs (<profilo>)` (modificabile); un utente normale ha bisogno di `fusermount3` (pacchetto *fuse3*).
+- **Sola lettura:** eliminare, rinominare e spostare vengono rifiutati – fallo in Docs; l’app dice perché. I file messi nella cartella **Eingang** in alto vengono caricati come quelli della cartella sorvegliata e poi la lasciano; su Windows un file messo altrove viene spostato in *Eingang*.
+- Le modifiche in Docs compaiono dopo pochi secondi (*Cerca modifiche ogni … secondi*, 30 di default, e quando una finestra dell’app riceve il focus). macOS non è ancora supportato: servono un File Provider e un account sviluppatore Apple.
 
 ## Solo questo computer
 

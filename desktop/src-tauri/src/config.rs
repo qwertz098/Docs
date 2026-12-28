@@ -1,11 +1,12 @@
 //! Settings of the desktop app, per operating-system account (the app's config folder lies in the OS user's app-data
 //! folder). Several profiles serve a shared computer with one OS account (Kristian, 2026-12-11): each profile is one
-//! Docs address, one Docs person (its own device token, in the OS keychain) and its own watched folder. A profile's
-//! files only ever go up with that profile's token.
+//! Docs address, one Docs person (its own device token, in the OS keychain) and its own watched folders (folders.rs).
+//! A profile's files only ever go up with that profile's token.
 //!
 //! Two modes (Kristian, 2026-12-11): `Server` – the app is a client of a Docs server; `Local` – "only this computer":
 //! the app starts its own Docs (local_server.rs) on 127.0.0.1, without sign-in. At most one local profile.
 
+use crate::folders::WatchedFolder;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Write};
@@ -35,10 +36,14 @@ pub struct Profile {
     /// address of the own Docs is known only while it runs.
     #[serde(default)]
     pub server: String,
-    /// The watched folder (None: no folder; Send to and the scanner still work).
+    /// The watched folders (none: Send to and the scanner still work).
     #[serde(default)]
+    pub folders: Vec<WatchedFolder>,
+    /// The one watched folder of settings from before several folders; read once, then a `folders` entry
+    /// (Config::migrate_folders) and never written again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<PathBuf>,
-    /// Name of the sub-folder sent files move to, fixed when the profile was made (in the language of that moment).
+    /// The "sent" sub-folder name of that one folder, fixed when the profile was made; new folders have their own.
     #[serde(default = "default_sent")]
     pub sent_dir: String,
     /// Docs runs without sign-in (DOCS_AUTH=none, always so for `Local`): no token needed.
@@ -47,6 +52,35 @@ pub struct Profile {
     /// The Docs person this profile is connected as (from the device token).
     #[serde(default)]
     pub login: Option<String>,
+    /// The archive as a drive (drive.rs): off by default.
+    #[serde(default)]
+    pub drive: DriveSettings,
+}
+
+/// "Archive as a drive" of a profile (drive_app.rs). Reading needs the read scope the person grants in Docs.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DriveSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Where the drive appears (None: "Docs (<profile>)" in the user's folder).
+    #[serde(default)]
+    pub mount: Option<PathBuf>,
+    /// Name in Explorer's navigation pane (None: "Docs (<profile>)").
+    #[serde(default)]
+    pub label: Option<String>,
+    /// How often the app asks Docs whether anything changed, in seconds.
+    #[serde(default = "refresh_default")]
+    pub refresh_secs: u64,
+}
+
+fn refresh_default() -> u64 {
+    crate::drive::DEFAULT_REFRESH_SECS
+}
+
+impl Default for DriveSettings {
+    fn default() -> Self {
+        DriveSettings { enabled: false, mount: None, label: None, refresh_secs: refresh_default() }
+    }
 }
 
 fn default_sent() -> String {
@@ -121,8 +155,13 @@ impl Config {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return (Config::default(), None),
             Err(e) => return (Config::default(), Some(format!("{}: {e}", path.display()))),
         };
-        match serde_json::from_slice(&bytes) {
-            Ok(c) => (c, None),
+        match serde_json::from_slice::<Config>(&bytes) {
+            Ok(mut c) => {
+                if c.migrate_folders() {
+                    let _ = c.save(dir); // the new form at once (an older app then sees no folder, never a wrong one)
+                }
+                (c, None)
+            }
             Err(e) => {
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
                 let backup = dir.join(format!("config.json.broken-{secs}"));
@@ -148,19 +187,6 @@ impl Config {
     pub fn active_profile(&self) -> Option<&Profile> {
         self.active.as_deref().and_then(|id| self.profile(id)).or(self.profiles.first())
     }
-
-    /// Two profiles must never watch the same folder, or one inside the other: a file would belong to two people.
-    pub fn folder_taken(&self, folder: &Path, except: &str) -> Option<&Profile> {
-        let f = normalize(folder);
-        self.profiles
-            .iter()
-            .filter(|p| p.id != except)
-            .find(|p| p.folder.as_deref().map(normalize).is_some_and(|o| f.starts_with(&o) || o.starts_with(&f)))
-    }
-}
-
-fn normalize(p: &Path) -> PathBuf {
-    fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 /// Writes a file only the OS user may read (the device tokens, the settings), via a temporary file and a rename.
@@ -410,21 +436,6 @@ mod tests {
         assert_eq!(d, Path::new("/home/k/Dokumente/Docs/Kristian K"));
         assert_eq!(default_folder(Path::new("/d"), "a/b:c"), Path::new("/d/Docs/a_b_c"));
         assert_eq!(default_folder(Path::new("/d"), "  "), Path::new("/d/Docs/Docs"));
-    }
-
-    #[test]
-    fn folders_of_two_profiles_never_overlap() {
-        let tmp = std::env::temp_dir().join(format!("docs-cfg-{}", random_hex(6)));
-        let a = tmp.join("A");
-        fs::create_dir_all(a.join("inner")).unwrap();
-        let cfg =
-            Config { profiles: vec![Profile { id: "a".into(), folder: Some(a.clone()), ..Default::default() }], ..Default::default() };
-        assert!(cfg.folder_taken(&a, "b").is_some());
-        assert!(cfg.folder_taken(&a.join("inner"), "b").is_some());
-        assert!(cfg.folder_taken(&tmp, "b").is_some());
-        assert!(cfg.folder_taken(&tmp.join("B"), "b").is_none());
-        assert!(cfg.folder_taken(&a, "a").is_none());
-        fs::remove_dir_all(tmp).unwrap();
     }
 
     #[test]
