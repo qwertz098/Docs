@@ -32,6 +32,9 @@ stehen in `decisions.md`.
 | „Öffnen mit › Docs“ im Explorer (installierte Web-App) | gebaut | Chrome/Edge |
 | Import aus Paperless-ngx (Export, ZIP, API) und Papra (Datenordner, API) | gebaut | |
 | Desktop-App mit Tauri: Scanner, beobachteter Ordner, „Senden an“, Infobereich | gebaut | zwei Betriebsarten (Server mit Geräte-Schlüssel / nur dieser Rechner mit eigenem Docs), Profile je Person; Scanner WIA, Linux/macOS über `scanimage` |
+| Laufwerk der Desktop-App: Datei öffnen, ändern, speichern – wird in Docs eine neue Version, das Original bleibt | vorgemerkt | 2026-12-28; erst wenn das Laufwerk unter Windows gelaufen ist; heute nur lesen |
+| Mehrere Server: „Senden an“ und Scanner fragen, an welchen Server, der zuletzt genutzte vorgeschlagen | vorgemerkt | 2026-12-28; heute geht es an ein fest gewähltes Profil |
+| Mehrere Server: eine Suche über alle Profile der Desktop-App | vorgemerkt | 2026-12-28; heute hat jeder Server sein eigenes Fenster |
 | TWAIN in der Desktop-App | verworfen | das einzige Paket bringt LGPL-DLLs mit; WIA deckt dieselben Geräte ab |
 | Signierte Installer der Desktop-App (Windows, macOS) | offen | braucht ein Code-Signing-Zertifikat und ein Apple-Entwicklerkonto (Plätze im Workflow beschrieben); bis dahin unsigniert |
 | Native Apps für Android und iPhone (Teilen-Ziel auch auf dem iPhone und in Firefox, Kamera-Scan nativ, Hintergrund-Upload) | später | ausdrücklich nach dem ersten Release; bis dahin PWA, Einwurf-App und iPhone-Kurzbefehl |
