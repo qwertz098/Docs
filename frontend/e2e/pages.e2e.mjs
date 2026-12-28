@@ -314,8 +314,12 @@ await mx.getByRole('button', { name: new RegExp(`Leave out Page 2 of`) }).click(
 await dp.keyboard.press('Escape')  // arranged pages are not thrown away by a stray Esc: it asks first
 await dp.locator('dialog.ask').getByRole('button', { name: 'Cancel' }).click()
 assert.ok(await mx.isVisible(), 'the merge dialog stays open after "Cancel"')
-await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” one place earlier`) }).click()
-await mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” one place earlier`) }).click()
+// the dialog takes the order of the hit list, and which of the two ranks first depends on how far their text is read:
+// B goes to the end first when it is not there, then two places to the front
+const moveB = way => mx.getByRole('button', { name: new RegExp(`Move Page 1 of “${mixB.title}” one place ${way}`) })
+while (await moveB('later').isEnabled()) await moveB('later').click()
+await moveB('earlier').click()
+await moveB('earlier').click()
 assert.match(await mx.locator('[data-testid=page-tile] .page-no').first().getAttribute('title'), new RegExp(mixB.title))
 await shot(dp, 'documents-desktop-merge-pages')
 await mx.getByRole('button', { name: /Save as a new document \(2 pages\)/ }).click()

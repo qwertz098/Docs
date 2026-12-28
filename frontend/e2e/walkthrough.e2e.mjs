@@ -62,6 +62,17 @@ for (const [w, h] of [[820, 1100], [1024, 768], [1280, 800]]) { // page and form
   const tab = await box(page.locator('.settings-tab.active'))
   assert.ok(tab.x >= 0 && tab.x + tab.width <= page.viewportSize().width, 'the open tab is in view')
 }
+{ // typing on right after taking a suggestion, on a slow machine (frames 400 ms late): every letter in its place
+  const page = await open('/', { viewport: { width: 1280, height: 800 } })
+  await page.evaluate(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => setTimeout(() => raf(f), 400) })
+  const field = page.getByRole('combobox', { name: 'Dokumente durchsuchen' })
+  await field.fill('korr')
+  await page.locator('.search-suggest [role=option]').first().waitFor()
+  await field.press('ArrowDown'); await field.press('Enter')
+  const taken = await field.inputValue()
+  await field.pressSequentially('stadtwerke', { delay: 80 })
+  assert.equal(await field.inputValue(), `${taken}stadtwerke`)
+}
 assert.deepEqual(errors, [])
 console.log('ok')
 await browser.close(); server.close()

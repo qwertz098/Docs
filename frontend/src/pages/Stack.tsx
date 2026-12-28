@@ -331,7 +331,7 @@ function Actions({ wide, decide }: { wide: boolean; decide?: (how: How) => void 
     <div className="stack-actions">
       <button type="button" className="btn primary big act-file" disabled={!decide} onClick={() => decide?.('file')} title={`${t('fileWithSuggestions')} (→)`}><Icon name={ICON.check} big /><span>{wide ? t('fileWithSuggestions') : t('fileIt')}</span></button>
       <button type="button" className="btn big act-later" disabled={!decide} onClick={() => decide?.('later')} title={`${t('later')} (←)`}><Icon name={ICON.later} big /><span>{t('later')}</span></button>
-      <button type="button" className="btn big act-trash" disabled={!decide} onClick={() => decide?.('trash')} title={`${t('trash')} (${t('keyDelete')})`}><Icon name={ICON.trash} big /><span>{t('trash')}</span></button>
+      <button type="button" className="btn big act-trash" aria-label={t('trash')} disabled={!decide} onClick={() => decide?.('trash')} title={`${t('trash')} (${t('keyDelete')})`}><Icon name={ICON.trash} big /><span>{t('trash')}</span></button>
     </div>
   )
 }

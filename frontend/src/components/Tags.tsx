@@ -100,7 +100,7 @@ export function TagEditor({ tags, pool, onAdd, onRemove, disabled, autoFocus }: 
         <button type="button" className="btn plus" aria-label={t('addTag')} disabled={!q.trim()}
           onMouseDown={e => e.preventDefault()} onClick={() => { const hit = pool.find(p => p.name.toLowerCase() === needle); add(hit ? hit.name : q, hit?.group) }}>+</button>
         {shown && (
-          <ul ref={list} className="options" role="listbox" id={`${id}-list`} aria-label={t('tags')}>
+          <ul ref={list} tabIndex={-1} className="options" role="listbox" id={`${id}-list`} aria-label={t('tags')}>
             {options.map((o, i) => (
               <li key={o.key} id={`${id}-o${i}`} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}
                 onMouseDown={e => e.preventDefault()} onClick={() => pick(o)}>
