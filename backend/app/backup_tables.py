@@ -59,7 +59,7 @@ ENCRYPTED_JSON = {("notify_channel", "config")}
 
 
 def _models() -> None:
-    from . import ai_hints, auth, batch, deadlines, devices, duplicates, fields, incomplete, models, notify, objects, reminders, reply, routing, sources, todos, workflows, refs  # noqa: F401  (register tables)
+    from . import ai_hints, auth, batch, deadlines, devices, duplicates, fields, incomplete, models, notify, objects, oidc, reminders, reply, routing, sources, todos, workflows, refs  # noqa: F401  (register tables)
 
 
 def tables():

@@ -41,7 +41,7 @@ class Settings:
     # Keep metadata (EXIF, XMP, IPTC) of camera captures by default
     keep_capture_metadata: bool = field(default_factory=lambda: _env("DOCS_KEEP_CAPTURE_METADATA", "1") != "0")
     trash_days: int = 30
-    # Sign-in: none (one person, no password) | local (accounts with password); OIDC comes with the suite
+    # Sign-in: none (one person, no password) | local (accounts with password, and OpenID Connect with DOCS_OIDC_ISSUER: oidc.py) | proxy
     auth: str = field(default_factory=lambda: _env("DOCS_AUTH", "none"))
     # "Only this computer" (desktop app, DOCS_AUTH=none on 127.0.0.1): every request needs DOCS_SERVICE_TOKEN as bearer
     # or the session cookie the app gets with it (/api/v1/auth/local), because every OS user and program of the PC can

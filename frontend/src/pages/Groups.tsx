@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { api, type Group, type User } from '../api'
 import { Load } from '../components/Load'
 import { useBusy, useLoad } from '../lib/hooks'
-import { proxyMode, useMe, loadMe } from '../lib/session'
+import { groupsFromService, useMe, loadMe } from '../lib/session'
 import { afterUndo, toast, toastError, useHidden } from '../lib/toast'
 import { t, tMaybe } from '../i18n'
 
@@ -15,7 +15,7 @@ export function GroupsSettings({ users }: { users: User[] }) {
   const [nu, setNu] = useState({ name: '', description: '' })
   const [busy, run] = useBusy()
   const hidden = useHidden()
-  const external = proxyMode(me) === 'external'
+  const external = groupsFromService(me)
   const reload = () => { state.reload(); loadMe().catch(() => undefined) }
   return (
     <div className="col">

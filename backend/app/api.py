@@ -33,6 +33,9 @@ router = APIRouter(prefix="/api/v1")
 NOT_COMMANDS: list[tuple[str, str, str]] = [
     ("POST", "/api/v1/auth/login", "sets the browser's sign-in cookie (HttpOnly); the caller has no credential yet"),
     ("POST", "/api/v1/auth/logout", "clears the browser's sign-in cookie (API clients end a token with it too)"),
+    ("GET", "/api/v1/auth/options", "the login card asks which ways to sign in there are; the caller has no credential yet"),
+    ("GET", "/api/v1/auth/oidc/start", "a browser navigation to the OpenID Connect sign-in service (redirect, sets the cookie of this sign-in)"),
+    ("GET", "/api/v1/auth/oidc/callback", "the way back from there: checks the answer and sets the browser's sign-in cookie (redirect)"),
     ("GET", "/api/v1/auth/return", "a browser navigation back from the sign-in service's portal (redirect past the service worker)"),
     ("GET", "/api/v1/auth/local", "desktop app, only this computer: turns the one-time ticket of auth.local_ticket into the sign-in "
                                   "cookie (redirect)"),

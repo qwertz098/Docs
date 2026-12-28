@@ -2,6 +2,14 @@
 
 Semantic versions: `MAJOR.MINOR.PATCH`; Git tag `vX.Y.Z`, image tag `X.Y.Z` (never `latest`).
 
+## Unreleased – after 0.1.0
+
+- **Sign-in with OpenID Connect**, off by default (`DOCS_OIDC_ISSUER`): a button on the login card for Pocket ID,
+  Authentik or a company account, without a proxy in front; login card and Authelia keep working. People connect their
+  account in Settings › General with their Docs password; unknown people get an account only with
+  `DOCS_OIDC_AUTOCREATE=1`. Recognised by issuer and `sub`, never by mail address or login. Groups and administrators as
+  with `DOCS_AUTH_PROXY=external`, checked at every sign-in; such a session lasts 12 hours (`DOCS_OIDC_SESSION_HOURS`).
+
 ## 0.1.0 – not tagged yet
 
 First release: everything planned up to 0.2 is in it (owner, 2026-12-11: „Nein wir machen kein Release bevor nicht

@@ -31,9 +31,7 @@ def login(body: auth_schemas.LoginIn, request: Request, session: Session = Depen
     if not auth.cookies_here():
         raise CommandError("Sign-in happens at the sign-in service in front of Docs." if settings.auth == "proxy" else
                            "This Docs runs without sign-in.", 400, code="proxy_auth" if settings.auth == "proxy" else "no_auth")
-    if request.url.scheme != "https" and not settings.auth_insecure_cookie and not _local_host(request):
-        raise CommandError("Sign-in needs HTTPS: open Docs through its https:// address (Caddy or another reverse proxy). "
-                           "Only for a test in a trusted network: DOCS_INSECURE_COOKIE=1.", 400, code="https_required")
+    _need_https(request)
     user = auth.login(session, body, client_ip(request))
     resp = JSONResponse(auth.me_out(session, user, "session").model_dump(mode="json"))
     resp.set_cookie(auth.COOKIE, auth.make_session(session, user.id), max_age=auth.SESSION_SECONDS, httponly=True, samesite="strict",
@@ -67,6 +65,94 @@ def logout(request: Request, all: bool = False, session: Session = Depends(get_s
         redirect = os.environ.get("DOCS_AUTH_LOGOUT_URL", "").strip() or None
     resp = JSONResponse({"ok": True, "redirect": redirect})
     resp.delete_cookie(auth.COOKIE)
+    return resp
+
+
+class OidcOption(BaseModel):
+    name: str = Field(description="Name of the sign-in service, for the button")
+
+
+class SignInOptions(BaseModel):
+    password: bool = Field(description="Sign-in with login and password (auth.login)")
+    oidc: OidcOption | None = Field(None, description="Sign-in with OpenID Connect: a browser starts it at /api/v1/auth/oidc/start; null: off")
+
+
+@router.get("/auth/options", operation_id="auth.options", tags=["auth"], response_model=SignInOptions,
+            summary="The ways to sign in that the login card offers (answers without sign-in)")
+def sign_in_options():
+    from . import auth, oidc
+    return SignInOptions(password=auth.cookies_here(), oidc=OidcOption(name=oidc.service_name()) if oidc.enabled() else None)
+
+
+def _need_https(request: Request) -> None:
+    if request.url.scheme != "https" and not settings.auth_insecure_cookie and not _local_host(request):
+        raise CommandError("Sign-in needs HTTPS: open Docs through its https:// address (Caddy or another reverse proxy). "
+                           "Only for a test in a trusted network: DOCS_INSECURE_COOKIE=1.", 400, code="https_required")
+
+
+def _oidc_problem(exc: CommandError, linking: bool):
+    """Back to the app, which says in the person's language what went wrong."""
+    from fastapi.responses import RedirectResponse
+    from . import oidc
+    resp = RedirectResponse(f"{'/settings' if linking else '/'}?signin_error={exc.code or 'oidc_failed'}", status_code=303,
+                            headers={"Cache-Control": "no-store"})
+    resp.delete_cookie(oidc.FLOW_COOKIE, path=oidc.FLOW_PATH)
+    return resp
+
+
+@router.get("/auth/oidc/start", include_in_schema=False)
+def oidc_start(request: Request, to: str = "/", link: str = "", session: Session = Depends(get_session)):
+    """The button of the login card: off to the sign-in service. With `link` (a ticket of account.oidc_link) the account
+    there is connected to the person signed in here; the ticket alone is not enough, so nobody can be sent a link that
+    connects their account to someone else."""
+    from fastapi.responses import RedirectResponse
+    from . import auth, oidc, tokens
+    if not oidc.enabled():
+        raise CommandError("Not available here.", 404, code="not_found")
+    try:
+        _need_https(request)
+        user_id = None
+        if link:
+            ticket = tokens.verify("oidc-link", link, 1)
+            try:
+                w = auth.who(session, request)
+            except CommandError:  # signed out meanwhile, or another browser
+                w = None
+            if ticket is None or w is None or w.how not in ("session", "proxy") or w.user.id != ticket[0]:
+                raise CommandError("This sign-in has expired; please try again.", 400, code="oidc_expired")
+            user_id, to = w.user.id, "/settings"
+        url, flow = oidc.begin(str(request.base_url).rstrip("/") + oidc.FLOW_PATH + "/callback", to, user_id)
+    except CommandError as exc:
+        return _oidc_problem(exc, bool(link))
+    resp = RedirectResponse(url, status_code=303, headers={"Cache-Control": "no-store"})
+    # Lax: the way back is a navigation from the service's site, which a Strict cookie would not come along with
+    resp.set_cookie(oidc.FLOW_COOKIE, flow, max_age=oidc.FLOW_SECONDS, path=oidc.FLOW_PATH, httponly=True, samesite="lax",
+                    secure=not settings.auth_insecure_cookie)
+    return resp
+
+
+@router.get("/auth/oidc/callback", include_in_schema=False)
+def oidc_callback(request: Request, code: str = "", state: str = "", error: str = "", iss: str = "", session: Session = Depends(get_session)):
+    """The way back from the sign-in service: the normal Docs session (revocable, HttpOnly, SameSite=Strict)."""
+    from fastapi.responses import RedirectResponse
+    from . import auth, oidc
+    if not oidc.enabled():
+        raise CommandError("Not available here.", 404, code="not_found")
+    flow = oidc.read_flow(request.cookies.get(oidc.FLOW_COOKIE))
+    linking = bool(flow and flow.get("link"))
+    try:
+        user = oidc.finish(session, flow, state, code, error, iss)
+    except CommandError as exc:
+        session.rollback()
+        return _oidc_problem(exc, linking)
+    resp = RedirectResponse(flow["to"] if flow else "/", status_code=303, headers={"Cache-Control": "no-store"})
+    resp.delete_cookie(oidc.FLOW_COOKIE, path=oidc.FLOW_PATH)
+    if not linking:
+        seconds = oidc.session_seconds()
+        resp.set_cookie(auth.COOKIE, auth.make_session(session, user.id, seconds=seconds), max_age=seconds, httponly=True, samesite="strict",
+                        secure=not settings.auth_insecure_cookie)
+        auditlog.audit(session, user.login, "login", None, {"via": "oidc"})
+    session.commit()
     return resp
 
 
