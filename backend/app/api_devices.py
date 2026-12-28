@@ -236,17 +236,17 @@ _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
                     "Office file, else the newest original, bit for bit); one byte range (Range: bytes=a-b) is answered with 206",
             responses={200: {"content": {"application/octet-stream": {}}}, 206: {"content": {"application/octet-stream": {}}}})
 def drive_file(id: str, request: Request, session: Session = Depends(get_session)):
-    from . import erp, storage
+    from . import applink, storage
     from . import models as m
     ctx = _ctx(session, request)  # a person, or a device token with the read scope (auth.who)
     drive._check_device(ctx)
     d = session.get(m.Document, id)
-    if d is None or d.owner_app != "docs" or d.deleted_at is not None or not erp.can_read(ctx, d):
+    if d is None or d.owner_app != "docs" or d.deleted_at is not None or not applink.can_read(ctx, d):
         raise CommandError("Document not found.", 404, code="not_found")
     f, kind = drive.served_file(d)
     if f is None:
         raise CommandError("Document not found.", 404, code="not_found")
-    size = storage.size(f.storage_key)
+    size = f.size_bytes  # of the plain file: on the disk it may lie encrypted
     headers = {"Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
                "X-Docs-Kind": kind}
     status, start, end = 200, 0, size - 1

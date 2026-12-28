@@ -59,6 +59,7 @@ const network: { allow_internal: string[]; from_env: string[] } = { allow_intern
 let calendarCode = 'demo'
 // Service tokens of other apps (Administration › Apps)
 const appTokens: Doc[] = [{ id: 'app-1', app: 'erp', name: 'MiniERP', created_at: '2026-12-13T09:00:00Z', created_by: 'kristian', last_used_at: '2026-12-13T10:15:00Z' }]
+const appLinks: { app: string; url: string; token: boolean; asks: boolean; source: 'env' | 'settings'; env_url: string; env_token: string; by: string | null; at: string | null; plain_external?: boolean; shadowed?: boolean }[] = [{ app: 'erp', url: 'http://erp:8000', token: true, asks: true, source: 'env', env_url: 'DOCS_APP_ERP_URL', env_token: 'DOCS_APP_ERP_CAN_READ_TOKEN', by: null, at: null }]
 // Connected desktop apps (Settings › Desktop app)
 const devices: Doc[] = [{ id: 'dev-1', name: 'Büro-PC', connected: true, code: null, created_at: '2026-12-02T09:12:00Z', last_used_at: '2026-12-11T08:40:00Z', expires_at: '2027-12-11T08:40:00Z', login: 'kristian', person: 'Kristian' }]
 // other people's desktop apps (administrators see them, fourth review)
@@ -113,6 +114,7 @@ function pagesDoc(like: Doc, title: string, text: string, how: string, from: Doc
   return nd
 }
 // OpenTodo: a connection to an invented server; two invented tasks linked to the first documents (after `docs`)
+const fileEncryption = { encrypted: true }
 const exportFolder: Doc = { enabled: true, pattern: '{space}/{year}/{date}_{title}', copies: 'turned', folder: '/export', places: ['space', 'year', 'month', 'date', 'title', 'correspondent', 'type', 'asn', 'id'],
   last_run: null, last_ok: null, last_error: null, counts: null, pending: 0 }
 let todoConn: Doc = { connected: true, base_url: 'https://todo.example.com', base_url_fixed: false, account: 'Kristian', server_version: '1.20.0', encrypted: false, default_project_id: 'p-home',
@@ -870,7 +872,14 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     if (method === 'POST') return json(todoLink(m[1], b.kind ?? 'task', `t-${uid().slice(0, 8)}`, b.title ?? '', b.kind === 'note' ? null : b.due ?? null))
     return json({ connected: todoConn.connected, encrypted: false, stale: false, items: todoConn.connected ? todoLinks.filter(x => x.document_id === m![1]) : [] })
   }
-  if (path === '/apps' && method === 'GET') return json({ tokens: appTokens, env_apps: [], env_problems: [], erp_url: 'http://erp:8000', erp_token: true, bind_hours: 24, documents: { erp: 128 }, unbound: { erp: 1 } })
+  if (path === '/apps' && method === 'GET') return json({ tokens: appTokens, env_apps: [], env_problems: [], links: appLinks, link_problems: [], erp_attached: appLinks.some(l => l.app === 'erp'), mailboxes: 0, admin_form: true, bind_hours: 24, documents: { erp: 128, vereinsheim: 12 }, unbound: { erp: 1 } })
+  if (path === '/apps/links' && method === 'POST') {
+    const ln = { app: String(b.app ?? ''), url: String(b.url ?? '').replace(/\/+$/, ''), token: true, asks: true, source: 'settings' as const, env_url: '', env_token: '', by: 'kristian', at: new Date().toISOString() }
+    const i = appLinks.findIndex(x => x.app === ln.app); if (i >= 0) appLinks.splice(i, 1, ln); else appLinks.push(ln)
+    return json(ln)
+  }
+  if ((m = path.match(/^\/apps\/links\/([^/]+)\/test$/))) return json({ app: decodeURIComponent(m[1]), result: 'ok' })
+  if ((m = path.match(/^\/apps\/links\/([^/]+)\/remove$/))) { const i = appLinks.findIndex(x => x.app === decodeURIComponent(m![1]) && x.source === 'settings'); if (i >= 0) appLinks.splice(i, 1); return json({ ok: true }) }
   if (path === '/apps/tokens' && method === 'POST') { const tk = { id: `app-${appTokens.length + 1}`, app: String(b.app ?? 'erp'), name: String(b.name ?? ''), created_at: new Date().toISOString(), created_by: 'kristian', last_used_at: null }; appTokens.push(tk); return json({ ...tk, token: 'app_demo-token-not-for-use-0000000000000000000' }) }
   if ((m = path.match(/^\/apps\/tokens\/([^/]+)\/revoke$/))) { const i = appTokens.findIndex(x => x.id === m![1]); if (i >= 0) appTokens.splice(i, 1); return json({ ok: true }) }
   if (path === '/devices' && method === 'GET') return json({ items: devices })
@@ -1422,6 +1431,10 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if (path === '/export-folder/run') { exportFolder.last_run = exportFolder.last_ok = now(); exportFolder.counts = { written: 2, removed: 0, kept: docs.length, failed: 0, pending: 0 }; return json({ ...exportFolder, example: '' }) }
   if (path === '/backups/plan/test') return json({ ok: true, message: 'onedrive-crypt:Docs-Backup: reachable, 3 entries' })
+  if (path === '/file-encryption') {  // fileencryption.py; the demo turns its files over at once
+    if (method === 'PUT') fileEncryption.encrypted = !!b.encrypted
+    return json({ ...fileEncryption, files: docs.length * 2 + 3, waiting: 0, failed: 0, locked: 0, key_in: 'file', key_file: '/data/files.key' })
+  }
   if (path === '/integrity') return json({ before_backup: true, own_rhythm: true, rhythm: 'weekly', weekday: 6, day: 1, time: '03:30', check_backups: true,
     last_run: '2026-12-11T02:29:51', last_ok: '2026-12-11T02:29:51', next_run: '2026-12-13T03:30', files: docs.length + 3, bytes: 3_950_000, seconds: 1.4, problems: [] })
   if (path === '/import/found') return json({ import_dir: '/import', items: [{ path: '/import/paperless', kind: 'paperless_export', label: 'Paperless-ngx export: paperless' }, { path: '/import/papra', kind: 'papra_data', label: 'Papra data folder: papra' }] })

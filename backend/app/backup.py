@@ -378,26 +378,39 @@ def restore(root: Path) -> str:
             session.commit()
         return "\n".join([f"restored from docs.json: {r.new} documents, {r.skipped} already there, {len(r.errors)} errors",
                           *r.errors, *r.notes, *_opentodo_hint(root)])
+    encrypt = _encrypts(db_copy)
+    marks: dict[str, str | None] = {}
     for d in data["documents"]:
         for f in d["files"]:
-            dest = storage._path(f["storage_key"])  # the key from docs.json must stay inside the file storage
-            dest.parent.mkdir(parents=True, exist_ok=True)
             src = file_path(root, f)
             if src is None:  # verify() already refused such a set; kept for the reader
                 raise RuntimeError(f"document file outside the set: {f.get('backup_path')}")
-            shutil.copy2(src, dest)
+            marks[f["storage_key"]] = storage.put(f["storage_key"], src.read_bytes(), encrypt)  # refuses a key outside the storage
     target = Path(settings.database_url.removeprefix("sqlite:///"))  # SQLite with its database copy (see above)
     if target.exists():
         raise RuntimeError(f"{target} exists; restore only into an empty data folder.")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(db_copy, target)
-    from . import backup_tables, db
-    backup_tables.restore_quarantine_files(root)
+    from . import backup_tables, db, fileencryption
+    marks |= backup_tables.restore_quarantine_files(root, lambda key, content: storage.put(key, content, encrypt))
     notes = restore_removed(root, old_tables=False)  # an old database copy: step 2 of db.init writes its own export
     db.init()
     with db.SessionLocal() as session:
+        fileencryption.restored(session, marks)
         invalidate_secrets(session)
     return "\n".join(["database and files restored", *notes, *_opentodo_hint(root)])
+
+
+def _encrypts(db_copy: Path) -> bool:
+    """Whether the installation of this database copy kept its files encrypted (fileencryption.py).
+    `immutable`: SQLite writes nothing beside the copy, the set may be read-only."""
+    from . import fileencryption
+    con = sqlite3.connect(f"{db_copy.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+    try:
+        row = con.execute("SELECT value FROM setting WHERE key = ?", (fileencryption.KEY,)).fetchone()
+    finally:
+        con.close()
+    return bool(row and json.loads(row[0]).get("encrypted"))
 
 
 def _opentodo_hint(root: Path) -> list[str]:
@@ -571,7 +584,7 @@ bytes base64. `docs.json` › `tables` gives the row count per table. The tables
 | `quarantine` | quarantine records (the held files under `quarantine/`) |
 | `recipient_variant` | shared-inbox recipient variants (count > 0 assignments, < 0 "not this one") |
 | `audit_log` | the log with its hash chain (restored only into an installation without a log) |
-| `setting` | every setting: mail-in, paper/ASN boxes and rules, backup plan, region, AI (keys encrypted), Learned page state … |
+| `setting` | every setting: mail-in, paper/ASN boxes and rules, backup plan, region, AI (keys encrypted), app links (`app_link:<app>`: address, can-read token encrypted), Learned page state … |
 
 Left out on purpose: `auth_session` (sign-ins and agent tokens), `login_throttle`, `proxy_seen` (sessions of a sign-in
 service), `schema_migration` (the restoring installation keeps its own), `stored_file` (the originals are in

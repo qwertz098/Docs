@@ -534,8 +534,20 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   follows groups, and a removal counts at once. With `DOCS_AUTH_PROXY=external` a group can take its members from the
   sign-in service; with `authelia` Docs writes the group names into Authelia's user file.
 
-### ERP link
+### App link
 
+- **Every app of the suite connects the same way** (owner, 2026-12-20): MiniERP (app `erp`), Vereinsheim, a landlord
+  app … Each app has its own link – address and Docs' can-read token. **The app registers its own link** with its
+  service token (`app.link_set`, own app only); administrators set links under Administration › Apps only with
+  `DOCS_APP_LINKS_ADMIN=1`, and the other administrators are told of every new link and service token. The server can
+  pin a link in the environment (`DOCS_APP_<NAME>_URL`, `DOCS_APP_<NAME>_CAN_READ_TOKEN`). Tokens are stored
+  encrypted, never shown, needed again for a new address. **Test** asks an app about a made-up record. Docs asks the
+  app that owns a document, at that app's link, about that app's refs only; an app that is down denies only its own
+  documents; a changed link asks anew at once. A link for `erp` makes Docs the ERP's file service (no own mailboxes;
+  the page asks first and names the mailboxes). Tags an app sets show the app's name.
+- **Groups that read an app's documents** (owner, 2026-12-22): when the app allows it (`app.readers_set`, its service
+  token only; the ERP does not), administrators give a group read access to all of its documents under Administration ›
+  People › Groups. Its members open and search them in Docs without the app being asked; nobody has this by default.
 - **Service tokens per app** (Administration › Apps or `DOCS_APP_TOKENS=erp:<token>`): stored hashed, shown once, revocable;
   the token acts as the app (`app:erp`), runs only the app's commands and reaches only its own documents, on REST and
   `/mcp`. `X-Docs-Actor` only labels the history and only with the token (an actor text starting with "erp" no longer
@@ -547,11 +559,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   the same checks as an upload; text, suggestions and preview follow it; 409 `duplicate` with the document id.
 - **Check result** in every upload answer (`check: {status, reasons, quarantine_id}`); 422 `rejected` with reasons,
   202 `quarantined` with the quarantine id. The app releases or discards its own quarantined files with a reason.
-- **Docs asks the ERP** (`POST {DOCS_ERP_URL}/api/v1/docs/can-read`, `DOCS_ERP_TOKEN`, batch form, 3 s, ≤ 60 s cache)
-  before a person or agent reads an ERP document – get, lists, search, files, pages, previews, ZIP, batch, `ask`. No
-  answer means no; without `DOCS_ERP_URL`/`DOCS_ERP_TOKEN` nobody reads them. For people they are read only (409
-  `app_owned`).
-- **`document.bind`** after the ERP's commit; unbound ERP documents go to the trash after `DOCS_ERP_BIND_HOURS` (24).
+- **Docs asks the app** (`POST {address}/api/v1/docs/can-read` with the app's can-read token, batch form, 3 s, ≤ 60 s
+  cache) before a person or agent reads its document – get, lists, search, files, pages, previews, ZIP, batch, `ask`.
+  No answer means no; without the app's link nobody reads them. For people they are read only (409 `app_owned`).
+- **`document.bind`** after the app's commit; unbound app documents go to the trash after `DOCS_APP_BIND_HOURS` (24).
+- **Gross or net:** an app says in `file.inspect` (`amounts`) whether it wants the gross total, the net total or both.
+  "Netto" on the line below a total no longer marks that total as unsure, nor do "net à payer" and "netto ohne Abzug".
 - **`file.inspect`**: check, text, read and e-invoice (UBL, CII, ZUGFeRD/Factur-X in a PDF) without storing anything,
   in the sandbox, fail closed; output like MiniERP's reader, warnings in seven languages with codes. E-invoices are
   read with the suite's shared library **werkbank-einvoice** (Apache-2.0, with MiniERP; owner, 2026-12-13: „Eine
@@ -733,6 +746,12 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 Six reviews of the prototype (and a seventh in three parts: 6a ERP link and sign-in, 6b parsers and mail, 6c pages and
 search) were worked through before the release; in short:
 
+- **File encryption** (owner, 2026-12-22, chose encryption „In beiden“, Vereinsheim and Docs): originals, previews, copies
+  and quarantine can lie encrypted on the disk (AES-256-GCM); Administration › Backup › File encryption. On for new
+  installations, a switch for existing ones; the files that are there are changed over in place in the background, both
+  ways, and stay readable. Key `DOCS_FILES_KEY` or `<data>/files.key`, a new one takes over by being put first. Backup sets stay
+  readable; `tools/docs-decrypt.py` reads the storage without Docs. The database (texts, titles, search index) is not
+  encrypted. An older version no longer starts on an updated database.
 - Rights checked on every command (administrators, people only, shared master data, the object's space, groups);
   errors carry a machine-readable `code` and a text in the reader's language.
 - Sign-in only over https (`DOCS_INSECURE_COOKIE=1` as the exception), HttpOnly SameSite=Strict cookie, host check

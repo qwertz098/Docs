@@ -165,7 +165,7 @@ def test_file_route_ranges_and_pdf_of_office_files(client):
     with db.SessionLocal() as s:
         doc = s.get(m.Document, d["id"])
         pdf = b"%PDF-1.4 rendered"
-        storage.put("rendered-test.pdf", pdf)
+        storage.put("rendered-test.pdf", pdf, False)
         s.add(m.StoredFile(document_id=doc.id, role="derived", filename="zahlen.pdf", content_type="application/pdf", size_bytes=len(pdf),
                            sha256=hashlib.sha256(pdf).hexdigest(), storage_key="rendered-test.pdf", check_detail={"derived": "rendered"}))
         s.commit()

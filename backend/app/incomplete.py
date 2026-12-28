@@ -545,16 +545,16 @@ def has_hint():
 
 def readable_hinted(ctx: Context, owner: str) -> set[str]:
     """Of an app's documents, those that are incomplete scans of another document the person may read (asked of the
-    app; at most erp.CHECK_MAX pairs): the filter and its count tell nothing about documents the person may not see."""
-    from . import erp
+    app; at most applink.CHECK_MAX pairs): the filter and its count tell nothing about documents the person may not see."""
+    from . import applink
     O = aliased(m.Document)
     pairs = ctx.session.execute(select(IncompleteScan.document_id, O.id, O.owner_app, O.ext_app, O.ext_kind, O.ext_id)
                                 .join(O, O.id == IncompleteScan.other_id)
                                 .where(_open(), O.deleted_at.is_(None), O.owner_app == owner)
-                                .order_by(O.created_at.desc()).limit(erp.CHECK_MAX)).all()
+                                .order_by(O.created_at.desc()).limit(applink.CHECK_MAX)).all()
     if not pairs or ctx.user_id is None:
         return set()
-    ok = erp.allowed(ctx.session, ctx.user_id, list({r[1]: r[1:] for r in pairs}.values()))
+    ok = applink.allowed(ctx.session, ctx.user_id, list({r[1]: r[1:] for r in pairs}.values()))
     return {r[0] for r in pairs if r[1] in ok}
 
 
@@ -579,9 +579,9 @@ def hints(doc: m.Document, limit: int = 5) -> list[s.IncompleteOut]:
     rows = [(others[oid], r) for r in pairs if (oid := r.other_id if r.document_id == doc.id else r.document_id) in others]
     rows = [r for r in rows if r[0].space_id == doc.space_id and r[0].owner_app == doc.owner_app]
     rows.sort(key=lambda x: x[0].created_at)
-    from . import erp
+    from . import applink
     from .commands import READER
-    ok = erp.readable_ids(READER.get(), [o for o, _ in rows])  # another app's document: only when the reader may read it
+    ok = applink.readable_ids(READER.get(), [o for o, _ in rows])  # another app's document: only when the reader may read it
     return [s.IncompleteOut(id=o.id, title=o.title, role="incomplete" if r.document_id == doc.id else "complete", extra_pages=list(r.extra or []),
                           pages=r.pages, doc_date=o.doc_date, created_at=o.created_at)
             for o, r in rows if o.id in ok][:limit]

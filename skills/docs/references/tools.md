@@ -89,7 +89,7 @@ says yes).
 | `document_upload` | write | – | Store a file (base64) as a new document on the unsorted stack (`owner_app`/`external_ref`: only an app's service token) |
 | `document_add_version` | write | – | A new version of a document's file (base64); older versions stay; 409 `duplicate` if the file is already there; an app's document: 409 `app_owned`. `document_get` lists every version in `files` (role `main`, `version`, `created_at`, `created_by`; the highest is current) |
 | `document_bind` | write | – | An app confirms its document after its own commit (service token only; agents and persons: 403 `app_only`; a document the app deleted itself: 409 `in_trash`) |
-| `file_inspect` | read | – | Check and read a file without storing anything: `ops` `check`, `text`, `read` (suggestions learned in the caller's own space only), `einvoice` |
+| `file_inspect` | read | – | Check and read a file without storing anything: `ops` `check`, `text`, `read` (suggestions learned in the caller's own space only), `einvoice`; `amounts` `gross`, `net` or `both` for the total of `read` |
 | `receipt_read_qr` | read | – | What a QR code holds (`text`, or a picture/PDF as `content_base64`, checked first, nothing stored): an https link to a digital receipt (`host`; nothing fetched) or the TSE code of a German receipt (`receipt`: date, time, amounts per VAT rate, total, payments, TSE serial, transaction) |
 | `receipt_fetch` | write | – | Fetch a digital receipt from its https link **only when the person asked for it** (a request to the outside): public hosts only, every redirect checked, ≤ 20 MB, PDF/picture/HTML (HTML becomes a PDF when the renderer is set up, else it waits in the quarantine); stored with `source` `url` and `fields.source_url` |
 | `document_assign_asn` | write | – | Keep the paper: the next free ASN of the document's number range (or a given `asn` or `range_id`) and its place; 409 `asn_taken`, `range_other_space` |
@@ -354,6 +354,8 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `backup_list` | read | admins | Backup sets |
 | `backup_verify` | read | admins | Check a backup set (every checksum and every document file) |
 | `backup_restore` | write | people only, admins | Bring back every document of a set that is missing here (same ids, tags, text); nothing is overwritten or removed. Ru… |
+| `file_encryption_get` | read | admins | Whether Docs keeps its files encrypted on the disk, and how many are still to be turned over |
+| `file_encryption_save` | write | people only, admins | Switch the encryption of the stored files on or off |
 | `integrity_get` | read | admins | Integrity runs: settings and the last result |
 | `integrity_save` | write | people only, admins | Set when integrity runs happen (before every backup, own rhythm) |
 | `integrity_run` | write | admins | Check every original against its checksum, the audit chain and the newest backups now |
@@ -394,9 +396,13 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `quarantine_list` | read | admins | Files held in the quarantine |
 | `quarantine_release` | propose | admins | Release a file from the quarantine: it becomes a document on the stack (never a file of the ERP: only its token releases it) |
 | `quarantine_discard` | write | people only, admins | Delete a file from the quarantine for good |
-| `app_status` | read | people only, admins | Administration › Apps: service tokens of other apps (the ERP), the ERP link's settings and its documents |
+| `app_status` | read | people only, admins | Administration › Apps: service tokens of other apps, each app's link (where Docs asks it who may read its documents) and its documents |
 | `app_token_create` | write | people only, admins | Create a service token for an app (shown once) |
 | `app_token_revoke` | write | people only, admins | Revoke a service token (it stops working at once) |
+| `app_link_set` | write | people only, admins | Set an app's address and Docs' can-read token for it (stored encrypted, never shown; a new address needs the token again). Normally the app sets its own with its service token; administrators only with DOCS_APP_LINKS_ADMIN=1; links from the environment are changed only there |
+| `app_readers_set` | write | – | Only an app's service token: whether Docs' administrators may give groups read access to all of this app's documents (off by default) |
+| `app_link_remove` | write | people only, admins | Remove an app's stored link: nobody reads its documents in Docs until it is set again (or remove a stored link the environment overrides) |
+| `app_link_test` | write | people only, admins | Ask an app about a made-up record and say whether it answered as agreed (ok, unauthorized, status, shape, unreachable) |
 | `region_save` | write | people only, shared | Set the country (tax year of the tax views; IBANs abroad); empty: from the locale |
 | `scan_settings` | read | admins | Shared inbox (who sees it) and personal drop folders; administrators |
 | `scan_settings_save` | propose | admins | Who sees the shared inbox (admins | all) and personal drop folders on or off; administrators |

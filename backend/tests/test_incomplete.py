@@ -243,7 +243,7 @@ def test_spaces_and_owners_are_never_crossed(client, erp):  # noqa: F811
     login(client, "anna")
     assert inc(client, own["id"]) == []  # Docs' own document and the app's never
     erp.allow = {("anna", "purchase_doc:PD-B")}
-    from app import erp as erp_mod
+    from app import applink as erp_mod
     erp_mod.clear_cache()
     assert get(client, part["id"])["incomplete"] == []  # the complete one is not hers to read: not named
     assert client.get(f"{API}/documents", params={"owner_app": "erp", "incomplete": True}).json() == {"total": 0, "items": []}

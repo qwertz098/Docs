@@ -271,6 +271,6 @@ def info(ctx: Context, p: s.Empty) -> s.InfoOut:
     from . import render, updates
     admin = ctx.user_id is None or auth.is_admin(ctx.session, ctx.user_id)
     return s.InfoOut(version=__version__, database="sqlite" if settings.is_sqlite else "postgresql", storage="folder",
-                     ocr=reading.status(), assistant=bool(settings.assistant_url), keep_capture_metadata=settings.keep_capture_metadata, counts=counts,
+                     ocr=reading.status(ctx.session), assistant=bool(settings.assistant_url), keep_capture_metadata=settings.keep_capture_metadata, counts=counts,
                      render={"configured": render.enabled(), "reachable": render.health()},
                      last_update=updates.last_update(ctx.session) if admin else None)

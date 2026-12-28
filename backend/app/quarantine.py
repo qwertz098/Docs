@@ -1,9 +1,9 @@
 """Quarantine (W5): files the check found suspicious are kept apart, never shown or read. Administrators list them,
 release one (it then becomes a document, unchecked by intention, with a note) or discard it. Agents may only propose
-a release; discarding is for people only. An app's service token (ERP link) releases or discards its own app's files
+a release; discarding is for people only. An app's service token (app link) releases or discards its own app's files
 directly, with a reason kept in the history (the administrator decides in the ERP).
 
-An app's file (ERP link, owner's decision of 2026-12-14, „Passt“): persons, administrators included, see it only as
+An app's file (app link, owner's decision of 2026-12-14, „Passt“): persons, administrators included, see it only as
 "file of the ERP" – no file name, no reference, no target document, no ERP user. They may discard it (that protects),
 never release it (that would write into the ERP's record): only the app's own token releases it."""
 from datetime import datetime
@@ -24,7 +24,7 @@ class QuarantineOut(s.BaseModel):
     source: str | None
     created_at: datetime
     user: str | None = s.Field(None, description="Who sent it in (login, intake:<login>, inbox, …)")
-    owner_app: str | None = s.Field(None, description="An app's file (ERP link): the app it was meant for")
+    owner_app: str | None = s.Field(None, description="An app's file (app link): the app it was meant for")
     external_ref: dict | None = s.Field(None, description="An app's file: the record it was meant for")
     document_id: str | None = s.Field(None, description="An app's file: a new version of this document")
     app_file: bool = s.Field(False, description="An app's file seen by a person: name, reference and target are hidden; only the "
@@ -47,7 +47,7 @@ class ReleaseOut(s.BaseModel):
 
 
 def app_of(q: m.Quarantine) -> str | None:
-    """The app a held file was meant for (ERP link), or None for a person's file."""
+    """The app a held file was meant for (app link), or None for a person's file."""
     app = (q.meta or {}).get("owner_app")
     return app if isinstance(app, str) and app and app != "docs" else None
 
@@ -65,7 +65,7 @@ def _out(q: m.Quarantine, ctx: Context | None = None) -> QuarantineOut:
 
 
 def _held(ctx: Context, qid: str, reason: str | None = None) -> m.Quarantine:
-    """A held entry. A service token (ERP link) reaches only its own app's files and must give a reason: the
+    """A held entry. A service token (app link) reaches only its own app's files and must give a reason: the
     administrator decides in the ERP, Docs keeps the reason in its history."""
     q = ctx.session.get(m.Quarantine, qid)
     if q is None or q.status != "held":

@@ -74,9 +74,13 @@ def _names_type(steps, code: str) -> bool:
     return False
 
 
+# Who sets a tag besides an app (an app's tag carries the app's name, set only with its service token: documents.tag_document)
+TAG_SOURCES = frozenset({"user", "ai", "rule", "rules", "llm", "mail"})
+
+
 def _tag(t: m.Tag, source: str | None = None) -> s.TagOut:
     return s.TagOut(id=t.id, name=t.name, kind=t.kind, color=t.color, parent_id=t.parent_id, group=t.group, match=t.match,
-                    matching=t.matching or "auto", source=source)
+                    matching=t.matching or "auto", source=source, source_app=bool(source) and source not in TAG_SOURCES)
 
 
 # --- tag hierarchy (owner 2026-12-14: „… der Tag-Hierarchie“) ------------------------------------------------------

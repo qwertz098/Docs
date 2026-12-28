@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
-from . import dav
+from . import dav, filecrypt, fileencryption
 from . import schemas as s
 from .commands import CommandError, Context, command
 from .config import settings
@@ -190,7 +190,7 @@ def _put(session, uid, parts, heads, body) -> Response:
         key = secrets.token_hex(16)
         folder = dav.staging_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / key).write_bytes(body)
+        (folder / key).write_bytes(fileencryption.seal(session, body))
         entry.update(kind="staged", staged=key)
     else:
         entry.update(_take(session, uid, parts, body, ctype, heads.get("lang", "")))
@@ -266,7 +266,7 @@ def _move(session, uid, parts, heads, body) -> Response:
         # the copy under a temporary name is complete: now it is taken in under its real name
         key = e.get("staged") or ""
         try:
-            data = (dav.staging_dir() / key).read_bytes()
+            data = filecrypt.unseal((dav.staging_dir() / key).read_bytes())
         except OSError:
             raise dav.DavError(409, "The file is gone; copy it again.")
         dav.save_state(session, uid, st)

@@ -185,7 +185,8 @@ function Shell() {
   const refused = waiting.filter(p => permanent(p.status)).length
   const waitLabel = refused ? t('queueRefused', refused) + (waiting.length > refused ? ' · ' + t('queueWaiting', waiting.length - refused) : '') : t('queueWaiting', waiting.length)
   const nav = useNavigate()
-  const here = useLocation().pathname
+  const { pathname: here, search: query } = useLocation()
+  const appHere = here === '/documents' ? new URLSearchParams(query).get('app') : null  // the documents of an app
   const [more, setMore] = useState(false)
   const moreActive = MORE.some(([to]) => here.startsWith(to)) || here.startsWith('/shared-inbox') || here.startsWith('/admin')
   const [showInfo, setShowInfo] = useStored('docs.statusLines')
@@ -232,6 +233,8 @@ function Shell() {
   }, [here])
   const c = info?.counts ?? {}
   const me = useMe()
+  // documents of other apps this person reads through a group (GET /me app_documents)
+  const appDocs = (me?.app_documents ?? []).map(a => [a, `/documents?app=${encodeURIComponent(a)}`, t('appDocsNav', a.charAt(0).toUpperCase() + a.slice(1))] as const)
   const items: [string, string, string, number?][] = [
     ['/', t('stack'), ICON.stack, c.stack], ['/documents', t('documents'), ICON.documents], ['/tasks', t('tasks'), ICON.tasks, (c.tasks ?? 0) + (c.proposals ?? 0)],
     ['/objects', t('obNav'), ICON.objects], ['/stats', t('stNav'), ICON.stats], ['/scan', t('scan'), ICON.scan, waiting.length || undefined],
@@ -250,8 +253,13 @@ function Shell() {
       </header>
       <nav className="side" aria-label={t('mainMenu')}>
         {items.map(([to, label, icon, n]) => (
-          <NavLink key={to} to={to} end={to === '/'} title={narrow ? label : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink key={to} to={to} end={to === '/'} title={narrow ? label : undefined} className={({ isActive }) => (isActive && !(to === '/documents' && appHere) ? 'active' : '')}>
             <Icon name={icon} big /><span className="label">{label}</span>{n ? <b className="badge" aria-label={String(n)}>{n}</b> : null}
+          </NavLink>
+        ))}
+        {appDocs.map(([app, to, label]) => (
+          <NavLink key={app} to={to} title={narrow ? label : undefined} className={() => (appHere === app ? 'active' : '')}>
+            <Icon name={ICON.documents} big /><span className="label">{label}</span>
           </NavLink>
         ))}
         <div className="side-bottom">
@@ -333,6 +341,9 @@ function Shell() {
       {more && (
         <Dialog label={t('more')} onClose={() => setMore(false)} className="sheet-dlg">
           <nav className="sheet" aria-label={t('more')}>
+            {appDocs.map(([app, to, label]) => (
+              <NavLink key={app} to={to} onClick={() => setMore(false)} className={() => (appHere === app ? 'active' : '')}><Icon name={ICON.documents} big /><span>{label}</span></NavLink>
+            ))}
             {moreItems.map(([to, label, d]) => (
               <NavLink key={to} to={to} onClick={() => setMore(false)} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={d} big /><span>{t(label)}</span></NavLink>
             ))}

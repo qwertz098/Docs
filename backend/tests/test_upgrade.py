@@ -8,6 +8,8 @@ Marker `upgrade` (part of every run; alone: pytest -m upgrade). Runs on SQLite a
 PostgreSQL."""
 import hashlib
 import json
+import os
+import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -136,8 +138,10 @@ def old_database(tmp_path, monkeypatch):
     for key, value in (("database_url", url), ("data_dir", tmp_path), ("storage_dir", tmp_path / "files"), ("secret_key", "test-secret"),
                        ("ocr", "off"), ("auth", "local"), ("auth_insecure_cookie", True)):
         monkeypatch.setattr(settings, key, value)
-    for key in ("ocr_url", "llm_url", "embed_url", "erp_url", "clamav_host"):
+    for key in ("ocr_url", "llm_url", "embed_url", "clamav_host"):
         monkeypatch.setattr(settings, key, "")
+    for key in [k for k in os.environ if re.fullmatch(r"DOCS_APP_\w+_(URL|CAN_READ_TOKEN)", k)]:
+        monkeypatch.delenv(key)  # no app link from the developer's environment
     monkeypatch.setenv("DOCS_ALLOWED_HOSTS", "testserver")
     monkeypatch.setenv("DOCS_CONSUME_ROOT", str(tmp_path / "consume"))
     monkeypatch.setenv("DOCS_BACKUP_DIR", str(tmp_path / "backups"))

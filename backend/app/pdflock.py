@@ -32,7 +32,7 @@ Only people enter, remember, list and forget passwords; agents (MCP, agent token
 (they could try passwords one after the other) but profit from the automatic unlocking. Wrong attempts at
 `document.unlock` slow down like failed sign-ins, per document and per address.
 
-A document another app owns (ERP link) is read only in Docs: the copy would be a new file on it, so unlocking is
+A document another app owns (app link) is read only in Docs: the copy would be a new file on it, so unlocking is
 refused with 409 `app_owned` like any other change (the app sends an unprotected version with document.add_version)
 and remembered passwords are never tried on it; whoever may not read it gets 404. A new version removes the copy of the
 older one (filing.add_version) and the remembered passwords are tried on it.
@@ -215,7 +215,7 @@ def _keep_copy(session, d: m.Document, f: m.StoredFile, pdf: bytes, copyable: bo
 def try_known(session, d: m.Document, actor: str, data: bytes | None = None) -> bool:
     """A new locked PDF or a new version (filing.py): try the remembered passwords of the document and its space (at most
     MAX_TRIES, in the sandbox when one is set up). True: one opened it and the copy is kept. Wrong ones are skipped
-    silently and logged by their id only; an app's document (ERP link) is left alone."""
+    silently and logged by their id only; an app's document (app link) is left alone."""
     from . import filing, sandbox
     if d.owner_app != "docs" or not (d.fields or {}).get("_locked") or filing.unlocked_file(d) is not None:
         return False
@@ -254,7 +254,7 @@ def try_known(session, d: m.Document, actor: str, data: bytes | None = None) -> 
 def try_stored(session, row: m.PdfPassword, limit: int | None = None) -> int:
     """One chunk for a newly remembered known password of a space: try it (only it, once each) on the space's documents
     stored still locked, in the order of their ids from where the last chunk stopped; at most `limit` tries. Documents
-    of another app (ERP link), in the trash, already opened or not PDFs are passed over. Returns how many it opened;
+    of another app (app link), in the trash, already opened or not PDFs are passed over. Returns how many it opened;
     `stored_state` becomes done when the space has no more."""
     from . import duplicates, filing, sandbox, semantic
     if row.stored_state != "pending" or not row.space_id:
@@ -377,7 +377,7 @@ def _keys(ctx: Context, doc_id: str) -> list[str]:
 @command("document.unlock", "Open a password-protected PDF with its password: Docs keeps a machine-made copy without the "
          "protection for text, pictures and payment codes (in backups too); the original stays unchanged. `remember` stores the "
          "password encrypted for this document or as a known password of the space (tried on new locked PDFs there); it is "
-         "never shown again. A document another app owns (ERP link): 409 app_owned",
+         "never shown again. A document another app owns (app link): 409 app_owned",
          input=UnlockIn, output=UnlockOut, method="POST", path="/documents/{id}/unlock", kind="write", people_only=True)
 def unlock(ctx: Context, p: UnlockIn) -> UnlockOut:
     from . import auth, documents, filing, sandbox, semantic

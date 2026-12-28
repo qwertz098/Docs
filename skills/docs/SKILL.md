@@ -145,8 +145,8 @@ person you act for may read it, every time (no answer = no). For you as an agent
   the person to do it there, never copy one into a space to change it. One the ERP deleted is 404, also in the trash.
 - `ask`, files, pages and exports use them only where the ERP allows it. An ERP file in the quarantine only the ERP
   releases (`quarantine_release` answers 409 `app_owned`, also as a proposal); a person may discard it.
-- `file_inspect` checks and reads a file (also an e-invoice: `ops: ["einvoice"]`) without storing it; `text` reads mails
-  (headers in `fields`) and Office files, `locked: true` for a PDF with a password; `read` learns only from the own space.
+- `file_inspect` checks and reads a file (e-invoice: `ops: ["einvoice"]`) without storing it; `text` reads mails (`fields`) and Office
+  files, `locked: true` for a locked PDF; `read` learns only from the own space, `amounts: gross|net|both` picks the total.
 
 ## 5. Classifying
 

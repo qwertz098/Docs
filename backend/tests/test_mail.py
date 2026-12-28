@@ -135,8 +135,7 @@ def test_read_only_mailbox_writes_nothing(client, imap):
 
 
 def test_no_own_mailboxes_when_attached_to_erp(client, imap, monkeypatch):
-    from app.config import settings
-    monkeypatch.setattr(settings, "erp_url", "http://erp")
+    monkeypatch.setenv("DOCS_APP_ERP_URL", "http://erp")
     r = client.post(f"{API}/mailboxes", json={"name": "x", "host": "h", "folder": "Belege"})
     assert r.status_code == 409
 

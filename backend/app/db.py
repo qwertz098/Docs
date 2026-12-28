@@ -323,8 +323,22 @@ def _todo_links(conn) -> None:
     todos.migrate_step(conn)
 
 
+def _tag_source_width(conn) -> None:
+    """Version 8: who set a tag (`document_tag.source`) holds an app's name since every app of the suite may tag its
+    documents (app link, 2026-12-20): app names have up to 20 characters, the column had 10 (PostgreSQL refused
+    `vereinsheim`). SQLite does not enforce the length; its column stays as it is."""
+    from sqlalchemy import text
+    if conn.dialect.name == "postgresql":
+        conn.execute(text("ALTER TABLE document_tag ALTER COLUMN source TYPE VARCHAR(20)"))
+
+
+def _sealed_files(conn) -> None:
+    """Version 9: stored files may be encrypted (fileencryption.py; the columns `sealed` are additive). Nothing to do
+    here, but an older Docs would hand out encrypted files as they are: this number keeps it from starting."""
+
+
 def _deadline_keys(conn) -> None:
-    """Version 8: the deadlines found in documents (deadlines.py; the table itself is additive) are one entry per
+    """Version 10: the deadlines found in documents (deadlines.py; the table itself is additive) are one entry per
     document, kind, day and time, so reading a text again updates them instead of doubling them."""
     from . import deadlines
     deadlines.migrate_step(conn)
@@ -338,7 +352,9 @@ MIGRATIONS: list[tuple[int, str, object]] = [
     (5, "full text: PostgreSQL tsvector column with GIN index and unaccent, SQLite FTS key table", _fulltext),
     (6, "load test: indexes for lists, trash, stack, dates, tags, correspondents, types, files, history", _load_indexes),
     (7, "OpenTodo: one link per person, document and item; links found by the item's id", _todo_links),
-    (8, "deadlines: one entry per document, kind, day and time", _deadline_keys),
+    (8, "app link: tag source holds an app's name (up to 20 characters)", _tag_source_width),
+    (9, "file encryption: stored files may be encrypted (an older version cannot read them)", _sealed_files),
+    (10, "deadlines: one entry per document, kind, day and time", _deadline_keys),
 ]
 
 

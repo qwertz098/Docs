@@ -163,8 +163,9 @@ def _box(session, box_id: str) -> m.Mailbox:
     return b
 
 
-def _guard() -> None:
-    if settings.erp_url:
+def _guard(session=None) -> None:
+    from . import applink
+    if applink.erp_attached(session):
         raise CommandError("Docs is attached to an ERP; mail comes through the ERP inbox (Docs.md 5.6).", 409)
 
 
@@ -250,7 +251,7 @@ def list_boxes(ctx: Context, p: s.Empty) -> MailboxList:
 @command("mailbox.save", "Create or change a mailbox (password write only)", input=MailboxIn, output=MailboxOut,
          method="POST", path="/mailboxes", kind="propose")
 def save_box(ctx: Context, p: MailboxIn) -> MailboxOut:
-    _guard()
+    _guard(ctx.session)
     from .auditlog import audit
     if p.security not in SECURITY:
         raise CommandError("Encryption: ssl, starttls or none.")
@@ -325,7 +326,7 @@ def test_box(ctx: Context, p: MailboxIdIn) -> TestOut:
 @command("mailbox.fetch", "Fetch new mails of the folder now (by UID; the read state stays)", input=MailboxIdIn,
          output=FetchOut, method="POST", path="/mailboxes/{id}/fetch", kind="write")
 def fetch_box(ctx: Context, p: MailboxIdIn) -> FetchOut:
-    _guard()
+    _guard(ctx.session)
     from . import auth
     b = _box(ctx.session, p.id)
     auth.require(ctx, b.space_id, write=True)
@@ -534,10 +535,14 @@ def take_message(ctx: Context, b: m.Mailbox, raw: bytes, stats: FetchOut, uid: i
 
 def push_tags(session, doc: m.Document, added: list[str], removed: list[str]) -> list[str]:
     """Write tag changes back to the mail on the server (best effort). Returns notes."""
-    notes = []
-    for ref in session.scalars(select(m.MailRef).where(m.MailRef.document_id == doc.id)):
+    from . import applink
+    notes: list[str] = []
+    refs = list(session.scalars(select(m.MailRef).where(m.MailRef.document_id == doc.id)))
+    if not refs or applink.erp_attached(session):  # with the ERP, mail is the ERP's
+        return notes
+    for ref in refs:
         b = session.get(m.Mailbox, ref.mailbox_id)
-        if b is None or b.kind == "m365-mail" or b.read_only or not b.sync_tags or settings.erp_url:  # Outlook: categories are read only
+        if b is None or b.kind == "m365-mail" or b.read_only or not b.sync_tags:  # Outlook: categories are read only
             continue
         plus = [keyword_atom(n) for n in added if n.lower() not in ("todo", "done")]
         minus = [keyword_atom(n) for n in removed if n.lower() not in ("todo", "done")]

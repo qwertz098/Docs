@@ -4,7 +4,7 @@
 // a suggestion, Escape closes. The AI symbol at the right is shown only when a question would get an answer from the
 // language model (GET /me ask_ready); a click asks the text as a question (the documents page answers).
 import { useId, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { http } from '../lib/http'
 import { useMe } from '../lib/session'
 import { PREFIXES, prefixesFor, replaceToken, shownWord, tokenAt, valueInsert, type Token } from '../lib/searchprefix'
@@ -26,6 +26,8 @@ export function SearchBox() {
   const list = useId()
   const seq = useRef(0)
   const timer = useRef(0)
+  // a search while the documents of an app are open stays with them
+  const app = useLocation().pathname === '/documents' ? params.get('app') : null
   const ask = () => { if (q.trim()) nav(`/documents?q=${encodeURIComponent(q)}&ask=1`); else input.current?.focus() }
 
   // what to offer for the text and caret
@@ -74,7 +76,7 @@ export function SearchBox() {
     else if (e.key === 'Escape') { e.preventDefault(); setOpen(false) }
   }
   return (
-    <form className={`search${ai ? ' with-ai' : ''}`} role="search" onSubmit={e => { e.preventDefault(); setOpen(false); nav(`/documents?q=${encodeURIComponent(q)}`) }}>
+    <form className={`search${ai ? ' with-ai' : ''}`} role="search" onSubmit={e => { e.preventDefault(); setOpen(false); nav(`/documents?q=${encodeURIComponent(q)}${app ? `&app=${encodeURIComponent(app)}` : ''}`) }}>
       <input ref={input} type="search" value={q} placeholder={t('search')} aria-label={t('search')} role="combobox" aria-autocomplete="list"
         aria-expanded={shown} aria-controls={list} aria-activedescendant={shown && active >= 0 ? `${list}-${active}` : undefined}
         onChange={e => { setQ(e.target.value); setOpen(true); refresh(e.target.value, e.target.selectionStart ?? e.target.value.length) }}

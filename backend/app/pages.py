@@ -28,7 +28,7 @@ With the other kinds of files:
   one; split and merge copy that copy's pages only when the PDF's own permissions allow taking pages out (assembling,
   noted when it was opened; 422 `not_copyable` otherwise), and before it was opened they answer 422 `pdf_locked`;
 - a **mail or an Office file** has no pages to copy (422 `not_copyable`);
-- a document **another app owns** (ERP link) is read-only for people: turning, splitting, merging and "not a duplicate"
+- a document **another app owns** (app link) is read-only for people: turning, splitting, merging and "not a duplicate"
   answer 409 `app_owned` (documents._doc); an app's service token cannot run these commands at all (403 `app_scope`,
   apps.APP_COMMANDS) – the app keeps its file as it sent it and sends a new version instead.
 Files from outside are parsed in the sandbox when one is set up (ops `codes` and `assemble`, sandbox_server.py)."""
