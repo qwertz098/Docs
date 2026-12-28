@@ -230,6 +230,8 @@ class ListIn(BaseModel):
     date_to: date | None = Field(None, description="Document date on or before this day")
     added_from: date | None = Field(None, description="Added on or after this day")
     added_to: date | None = Field(None, description="Added on or before this day")
+    due_from: date | None = Field(None, description="Due date on or after this day")
+    due_to: date | None = Field(None, description="Due date on or before this day")
     amount_min: float | None = Field(None, description="Amount at least this (needs `currency`: amounts are only compared within one currency)")
     amount_max: float | None = Field(None, description="Amount at most this (needs `currency`)")
     currency: str | None = Field(None, description="Only documents in this currency (ISO 4217); required with amount_min/amount_max")

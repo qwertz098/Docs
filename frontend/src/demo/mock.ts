@@ -630,10 +630,57 @@ const ocrLanguages = () => ({ builtin: ['deu', 'eng', 'osd'], folder: '/tessdata
   available: Object.entries(OCR_SIZES).map(([l, size]) => ({ lang: l, size, builtin: false, installed: ocrInstalled.has(l) })),
   job: { state: 'idle', langs: [], done_bytes: 0, total_bytes: 0, fetched: [], failed: {} } })
 
+// The statistics page (stats.overview) with invented, plausible numbers for a household and a small firm over the years:
+// a seeded pseudo-random walk, so the demo shows the same picture every time; one space or a range of years scales it.
+function demoStats(q: URLSearchParams): Doc {
+  let seed = 7
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
+  const year = new Date().getFullYear()
+  const years = Array.from({ length: 7 }, (_, i) => year - 6 + i)
+  const y0 = Number(q.get('year_from')) || years[0], y1 = Number(q.get('year_to')) || year
+  const space = q.get('space_id')
+  const scale = space === 's-firm' ? 0.45 : space === 's-home' ? 0.35 : space === 's-me' ? 0.2 : 1
+  const kind = y1 - y0 + 1 <= 3 ? 'month' : 'year'
+  const months = years.flatMap(y => Array.from({ length: 12 }, (_, m) => `${y}-${String(m + 1).padStart(2, '0')}`))
+  const cur = new Date().toISOString().slice(0, 7)
+  const base = months.map((p, i) => p > cur ? 0 : Math.round((38 + 10 * Math.sin(i / 2.1) + (p.endsWith('-01') ? 22 : 0) + rnd() * 18) * scale))
+  const inRange = (p: string) => Number(p.slice(0, 4)) >= y0 && Number(p.slice(0, 4)) <= y1
+  const monthly = months.filter(inRange).map(p => { const i = months.indexOf(p); return { period: p, dated: base[i], added: p > cur ? 0 : Math.round((base[i - 1] ?? base[i]) * (p.slice(0, 4) === String(years[0]) ? 2.2 : 0.8) + rnd() * 12 * scale) } })
+  const per = kind === 'month' ? monthly : Array.from({ length: y1 - y0 + 1 }, (_, i) => String(y0 + i)).map(y => ({ period: y,
+    dated: monthly.filter(x => x.period.startsWith(y)).reduce((a, x) => a + x.dated, 0), added: monthly.filter(x => x.period.startsWith(y)).reduce((a, x) => a + x.added, 0) }))
+  const total = monthly.reduce((a, x) => a + x.dated, 0)
+  const share = (f: number) => Math.round(total * f)
+  const types = [['invoice', 'Invoice', 0.31], ['letter', 'Letter', 0.17], ['receipt', 'Receipt', 0.12], ['statement', 'Statement', 0.1], ['contract', 'Contract', 0.06],
+    ['insurance', 'Insurance', 0.05], ['tax', 'Tax', 0.04], ['payslip', 'Payslip', 0.04], ['credit_note', 'Credit note', 0.02], ['reminder', 'Payment reminder', 0.01]] as const
+  const corr = [['Stadtwerke Hannover', 0.09], ['HUK-Coburg', 0.05], ['Sparkasse Hannover', 0.05], ['Finanzamt Hannover-Nord', 0.035], ['Telekom', 0.03], ['Muster Elektro GmbH', 0.025],
+    ['AOK Niedersachsen', 0.02], ['Allianz', 0.018], ['Bürobedarf Weber', 0.015], ['Autohaus Linden', 0.012]] as const
+  const treeTags = [['Haus', '#1F6FD1', 0.24, 2], ['Haus › Nebenkosten', '#1F6FD1', 0.15, 1], ['Versicherung', '#A86400', 0.12, 1], ['Bank', '#6A1B9A', 0.1, 0], ['Haus › Nebenkosten › Strom', '#1F6FD1', 0.08, 0],
+    ['Auto', '#2E7D32', 0.07, 0], ['Gesundheit', '#C62828', 0.05, 0], ['Versicherung › Kfz', '#A86400', 0.04, 0], ['Haus › Garage', '#1F6FD1', 0.02, 0]] as const
+  const amount = (cur: string, avg: number, f: number) => {
+    const rows = per.map(x => { const n = Math.round(x.dated * f); const credits = -Math.round(n * 0.04 * avg * 100) / 100; return { period: x.period, count: n, credits, total: Math.round((n * avg * (0.8 + rnd() * 0.4) + credits) * 100) / 100 } })
+    const ys = Array.from({ length: y1 - y0 + 1 }, (_, i) => String(y0 + i)).map(y => { const r = rows.filter(x => x.period.startsWith(y)); return { period: y, count: r.reduce((a, x) => a + x.count, 0), credits: Math.round(r.reduce((a, x) => a + x.credits, 0) * 100) / 100, total: Math.round(r.reduce((a, x) => a + x.total, 0) * 100) / 100 } })
+    return { currency: cur, total: Math.round(ys.reduce((a, x) => a + x.total, 0) * 100) / 100, count: ys.reduce((a, x) => a + x.count, 0), periods: rows, years: ys }
+  }
+  const docs = Math.round(5400 * scale)
+  return {
+    total, undated: Math.round(64 * scale), year_from: y0, year_to: y1, years, period: kind, per_period: per,
+    types: types.map(([code, name, f]) => ({ id: `dt-${code}`, code, name, count: share(f) })), untyped: share(0.08),
+    correspondents: corr.map(([name, f], i) => ({ id: `c-${i}`, name, count: share(f) })), no_correspondent: share(0.11),
+    tags: treeTags.map(([path, color, f, below], i) => ({ id: `t-${i}`, name: path.split(' › ').pop(), path, color, count: share(f), own: share(below ? f * 0.3 : f), below })),
+    amounts: [amount('EUR', 186, 0.42), ...(space === 's-home' || space === 's-me' ? [] : [amount('CHF', 240, 0.015)])],
+    due: { next30: Math.round(9 * scale) || 1, next90: Math.round(23 * scale) || 2, overdue_unpaid: space === 's-me' ? 0 : 2 },
+    stack: { size: 15 + (docs % 4), oldest_days: 41 + 70 * (docs % 4), ages: { week: 9, month: 4, quarter: 2, older: docs % 4 } },
+    storage: { bytes: Math.round(docs * 412_000), files: Math.round(docs * 1.08), documents: docs },
+    recognition: { used: Math.round(3120 * scale), corrected: Math.round(286 * scale), accepted_share: 1 - 286 / 3120 },
+    text_sources: { textlayer: share(0.46), ocr: share(0.43), ai_ocr: share(0.07), mixed: share(0.03), none: share(0.01) }, computed_at: new Date().toISOString(),
+  }
+}
+
 async function handle(method: string, path: string, q: URLSearchParams, body: unknown): Promise<Response> {
   const b = (body ?? {}) as Doc
   let m: RegExpMatchArray | null
   if (path === '/me') return json({ ...ME, spaces: SPACES, max_upload_mb: 100 })
+  if (path === '/stats') return json(demoStats(q))
   if (path === '/account/language') { Object.assign(ME, { lang: b.lang }); return json({ ...ME, spaces: SPACES }) }
   // --- sign-in, passwords, people, quarantine, sign-in messages (contract B, H, W5) ---
   if (path === '/auth/login') return new Response(null, { status: 204 })

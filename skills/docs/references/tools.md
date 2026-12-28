@@ -37,6 +37,7 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_links` | read | – | Documents linked to this one: the letter a reply answers and its replies; the source of split or merged pages and the documents made from them |
 | `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default) |
 | `task_list` | read | – | My tasks: documents with the status tag 'todo', due first |
+| `stats_overview` | read | – | Statistics of the documents I may read, for one `space_id` or all and a range of years of the document date (`year_from`, `year_to`): documents per month or year (added and by document date), types, top correspondents, top tags (a parent tag counts the documents of the tags below it, each once), amounts per currency (never added across currencies; credit notes negative, payment reminders left out), due in 30/90 days and overdue unpaid, stack size and age, storage, how often learned suggestions were taken, how the text was read. Each number matches a `document_list` filter (`doc_types`, `correspondents`, `tags`, `date_from`/`date_to`, `added_from`/`added_to`, `due_from`/`due_to`, `currency`) |
 | `view_list` | read | – | Saved views (own ones and those that come with Docs) with counts; `query` holds the filters |
 | `view_create` | write | – | Save a view: any `document_list` filter (tags all/any/none, correspondents, types, spaces, date and amount ranges, `field_filters`, `duplicates`, `incomplete`, `year`, `sort` …); an unknown filter or a value the list refuses is refused (400 `bad_filter`, `bad_op`, `currency_required`) |
 | `view_update` | write | – | Rename an own view (`name`, 1–200 characters), replace its filters (`query`), hide or move a view; views that come with Docs keep name and filters (409 `builtin_view`: copy them) |
@@ -57,6 +58,7 @@ says yes).
 | `correspondents`, `doc_types` | Any of these correspondent names / document type codes (`correspondent`, `doc_type`: one) |
 | `date_from`, `date_to` | Document date in this range (days included) |
 | `added_from`, `added_to` | Added in this range (days included); `since_days`: the last N days |
+| `due_from`, `due_to` | Due date in this range (days included) |
 | `amount_min`, `amount_max`, `currency` | Amount range **in one currency**: without `currency` 400 `currency_required`; `currency` alone: only that currency |
 | `space_id`, `space_ids`, `owner_id` | One space, several, or the personal space of this person (the owner of a document is its space) |
 | `field_filters` | Conditions on custom fields: `[{"field": "<id or name>", "op": "eq|ne|lt|gt|contains|empty|not_empty", "value": …, "currency": "EUR"}]`; by name the field of that name in every space you may read; money compares only within its currency; dates also `today`, `today+30`; in a URL each condition is one JSON text |

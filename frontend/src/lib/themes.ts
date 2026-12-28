@@ -40,7 +40,9 @@ function storedIconStyle(): IconStyle {
 /** Puts the chosen icon style on <html>; again whenever the colour scheme changes (auto depends on it). */
 export function applyIconStyle(): void {
   const wb = window.WbThemes
-  const style = window.wbIcon?.style(storedIconStyle(), wb?.shown) ?? 'colour'
+  // with more colour (below) "auto" takes the coloured icons whatever the scheme prefers
+  const choice = storedIconStyle() === 'auto' && storedColour() === 'vivid' ? 'colour' : storedIconStyle()
+  const style = window.wbIcon?.style(choice, wb?.shown) ?? 'colour'
   document.documentElement.dataset.icons = style
 }
 
@@ -49,7 +51,10 @@ function wireIcons(): void {
   if (iconsWired) return
   iconsWired = true
   window.WbThemes?.onChange(applyIconStyle)
-  window.addEventListener('storage', e => { if (e.key === ICONS_KEY) applyIconStyle() })
+  window.addEventListener('storage', e => {
+    if (e.key === COLOUR_KEY) applyColour()
+    if (e.key === ICONS_KEY || e.key === COLOUR_KEY) applyIconStyle()
+  })
 }
 
 export function useIconStyle(): { style: IconStyle; setStyle: (s: IconStyle) => void } {
@@ -63,4 +68,38 @@ export function useIconStyle(): { style: IconStyle; setStyle: (s: IconStyle) => 
   }
 }
 
-export function initIconStyle(): void { wireIcons(); applyIconStyle() }
+export function initIconStyle(): void { wireIcons(); applyColour(); applyIconStyle() }
+
+// More colour (owner 2026-12-28: „Ein bisschen mehr Farbe in der Oberfläche. Optional zumindest.“): "subtle" (default)
+// is the look of before; "vivid" adds colour from the current scheme's tokens (styles.css, `[data-colour="vivid"]`):
+// accents per document type and tag colour, coloured menu icons, tinted tiles, section bars, stack facts by state.
+// Docs' own attribute and key (data-colour, localStorage "docs-colour"), per browser like the scheme; it could move
+// into the building block wb-themes once other apps of the suite want it (README).
+export type Colour = 'subtle' | 'vivid'
+export const COLOURS: Colour[] = ['subtle', 'vivid']
+const COLOUR_KEY = 'docs-colour'
+let picked: Colour | null = null  // without localStorage (private mode): the choice of this page
+
+function storedColour(): Colour {
+  try {
+    const v = localStorage.getItem(COLOUR_KEY) as Colour | null
+    return v && COLOURS.includes(v) ? v : picked ?? 'subtle'
+  } catch { return picked ?? 'subtle' }
+}
+
+/** Puts the chosen colour on <html> (data-colour), before the first paint (main.tsx). */
+export function applyColour(): void {
+  document.documentElement.dataset.colour = storedColour()
+}
+
+export function useColour(): { colour: Colour; setColour: (c: Colour) => void } {
+  const [colour, set] = useState(storedColour)
+  return {
+    colour,
+    setColour: c => {
+      picked = c
+      try { localStorage.setItem(COLOUR_KEY, c) } catch { /* private mode: this page only */ }
+      set(c); applyColour(); applyIconStyle()
+    },
+  }
+}
