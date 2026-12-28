@@ -78,3 +78,17 @@ A PDF with form fields shows **Fill in form** on the document page: one input pe
 
 - **Versions:** under *File versions* the document page lists every version of its file – date, size, the start of its checksum and who stored it; the current one is marked, each opens or downloads. **New version** stores a corrected or newer file; the older versions stay unchanged, and text, pages and suggestions follow the new one. Documents of another app (the ERP) get their versions from that app.
 - **Send by mail:** on a document, or for documents ticked in the list (up to 50), **Send by mail** sends the documents to the address you type – optionally the unlocked copy of a PDF with a password and the read text – over the mail server of this installation. Docs never sends anything by itself; an AI agent can only propose it ([Tasks](/tasks)). The history of each document names the recipient, never the content. A mail takes up to 20 MB, a person sends up to 20 mails an hour (an administrator can change both). The working version is sent (see *Pages*); **Send the originals instead** sends the files as they came.
+
+## Search prefixes, similar words, counting
+
+Typed into the search field, a few prefixes become filters; the rest is searched as words. The empty search field lists them, and after the colon it offers the names you may use.
+
+- `tag:Steuer`, `korrespondent:"Stadtwerke Beispielstadt"` (or `correspondent:`, `von:`), `art:Rechnung` (or `type:invoice`), `jahr:2025` (also `2023-2025`, `current`, `last`), `bereich:privat` (or `space:` with a space's name), `feld:Zähler=Z-77` (`~` contains, `<` and `>` compare, `feld:Name` alone: has a value), `asn:123`.
+- Values with blanks go in quotes; a minus excludes a tag (`-tag:paid`). Names count in any case, otherwise as part of a name (`korrespondent:stadtwerke`).
+- **Similar words** (on by default, without AI): a word also finds its plural and inflected forms (*Rechnungen* → *Rechnung*), spellings with ae/oe/ue and ss (*Müller* ↔ *Mueller*), synonyms and the names of document types in the app's languages (*Rechnung* ↔ *invoice*) and the parts of compound words (*Stromrechnung* ↔ *Strom* and *Rechnung*, both ways). A word in quotes counts only as written. Untick *Similar words* above the hits to search exactly.
+- **AI terms** (only when the AI answers questions): the language model adds a few more words per word, such as translations – one more AI call per search.
+- **Counting:** "How many invoices from Stadtwerke 2025?" or "Wie viele Rechnungen von X 2025?" is answered from the database, exactly, never guessed by the AI: the answer card shows the number, the filters it counted with and *Show the list*.
+
+## Linked by reference numbers
+
+If a document names the invoice number, a custom text field value (file reference, contract or customer number) or the ASN of another document of the same space – after a label such as *Rechnungsnummer*, *Ihr Zeichen*, *Aktenzeichen*, *Bestellnummer*, *Kundennummer*, or as a number with letters and digits –, the document page suggests the link **Refers to** (a reminder to its invoice, a reply to its letter). *Accept* keeps it on both documents, *Not related* never suggests it again; × removes a link. Docs looks at new and changed documents within a minute and at all older ones once in the background; plain numbers without a label (dates, postcodes, amounts) are never taken as a reference.

@@ -106,15 +106,15 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   `current`/`last` = the country's tax year), `date_from`/`date_to`, `added_from`/`added_to`, `amount_min`/`amount_max`
   **with** `currency`, `field_filters` (custom fields), `todo`, `asn` (also `q: "ASN 123"` or `"F-00012"`), `has_asn`,
   `place`, `duplicates` (possible duplicates only), `incomplete` (incomplete scans only), `trash`; `sort` `new` | `due`
-  | `date` | `asn` | `field:<name>[:desc]`; `limit` ≤ 500, `offset` (table in `references/tools.md`). Prefer filters
-  over words for correspondents and tags. With `q`, at most 500 hits are ranked – only among the documents the person
+  | `date` | `asn` | `field:<name>[:desc]`; `limit` ≤ 500, `offset` (table in `references/tools.md`; prefixes such as `tag:`, `jahr:` in `q`
+  and the similar words of `expand` there too). Prefer filters over words for correspondents and tags. With `q`, at most 500 hits are ranked – only among the documents the person
   may read and the filters allow – and `total` is then at most 500: narrow the search instead of paging. The same
   filter object goes into a saved view, `document_batch` and `workflow_apply_existing`.
 - `document_get`: text, `fields`, `custom_fields`, `suggestions`, files, tags (with `source`: user, ai, rule, erp,
   mail), `duplicates` (possible duplicates), `incomplete` (incomplete scans), `rotation` and `rotation_proposed`. Read
   the text before answering about a document; the summary alone is not enough.
 - `document_page_image`: one page as PNG (turned as shown) when the text layer is poor. `document_links`: a letter
-  and its replies; the source of split or merged pages and what was made of them.
+  and its replies; split or merged pages; `refers_to` by a cited number, and `suggested` links (decide only as the person says).
 - Mails (`.eml`, Outlook `.msg`) and Office files (docx, xlsx, pptx, odt, ods, odp) have text like PDFs; a mail's
   `fields` hold `mail_from`, `mail_to`, `mail_cc`, `mail_date`, `mail_subject`, `mail_attachments`, and
   `document_mail` gives the readable view (body as plain text, attachments listed, not stored by an upload).
@@ -128,7 +128,7 @@ people-only tools; the MCP annotations say `readOnlyHint` for `read` and `destru
   it (`document_unlock`, `pdf_password_list` and `pdf_password_forget` are people only): ask them to enter the password
   in Docs; never ask for the password in the chat or try any.
 - `ask`: searches and lets Docs' language model answer with `[n]` references to `sources` (2500 characters per document:
-  verify figures). `document_ask` asks about chosen documents with follow-ups; `deadline_list`: found deadlines.
+  verify figures); „How many …?“ comes back as an exact `count`. `document_ask`: chosen documents, with follow-ups; `deadline_list`.
 - `task_list`: `todo` documents, due first. Saved views: `view_list`, `view_create`, `view_update`, `view_copy`, `view_delete`.
 
 ### Documents of the ERP (another app)

@@ -56,6 +56,19 @@ function AnswerCard({ q }: { q: string }) {
   const [res, setRes] = useState<Answer | null>(null)
   const [busy, setBusy] = useState(true)
   useEffect(() => { let on = true; setBusy(true); setRes(null); api.ask(q).then(r => { if (on) setRes(r) }).catch(() => undefined).finally(() => on && setBusy(false)); return () => { on = false } }, [q])
+  if (!busy && res?.count) {  // „how many …?": counted by the database with the list's filters, not by the language model
+    const c = res.count
+    return (
+      <div className="card col answer-card" aria-live="polite" data-count={c.n}>
+        <div className="small muted">{t('askCountFrom')}</div>
+        <div className="answer"><b>{t(c.capped ? 'askCountAtLeast' : 'askCount', c.n)}</b></div>
+        <div className="row small" style={{ gap: 6 }}>
+          {c.query && <code className="break">{c.query}</code>}
+          <Link className="btn sm" to={`/documents?q=${encodeURIComponent(c.query)}`}>{t('askCountShow')}</Link>
+        </div>
+      </div>
+    )
+  }
   if (!busy && (!res || !res.model)) return null
   return (
     <div className="card col answer-card" aria-live="polite">
@@ -331,6 +344,10 @@ export function DocumentsPage() {
           {active.map(([label, off]) => <button key={label} className="chip" onClick={off} aria-label={t('removeFilter', label)}>{label} <span aria-hidden="true">×</span></button>)}
           {q && !view && !isQuestion(q) && !askAnyway && <button className="btn sm ghost" onClick={() => setAskAnyway(true)}>✦ {t('askAi')}</button>}
           <div className="grow" />
+          {q && mode !== 'meaning' && <label className="row small" style={{ gap: 4 }} title={t('srSimilarHint')}>
+            <input type="checkbox" checked={params.get('literal') !== '1'} onChange={e => update(p => { if (e.target.checked) p.delete('literal'); else p.set('literal', '1') })} />{t('srSimilar')}</label>}
+          {q && mode !== 'meaning' && askReady && params.get('literal') !== '1' && <label className="row small" style={{ gap: 4 }} title={t('srAiTermsHint')}>
+            <input type="checkbox" checked={params.get('aiterms') === '1'} onChange={e => update(p => { if (e.target.checked) p.set('aiterms', '1'); else p.delete('aiterms') })} />✦ {t('srAiTerms')}</label>}
           {q && <select className="field" style={{ width: 170, height: 30 }} value={mode} onChange={e => update(p => p.set('mode', e.target.value))} aria-label={t('searchMode')}>
             <option value="hybrid">{t('modeHybrid')}</option><option value="words">{t('modeWords')}</option><option value="meaning">{t('modeMeaning')}</option>
           </select>}

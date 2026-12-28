@@ -34,9 +34,13 @@ The tables are kept true by a test (`backend/tests/test_skill.py`): every tool a
 | `document_get` | read | – | One document with text, files, suggestions. A file of role `derived` with `derived.how: rendered` is the PDF Docs had made of a web page or an Office file (`derived.source`: html, word, excel, powerpoint, opendocument); the original (role `main`, e.g. `text/html`) stays unchanged, pages and preview come from the PDF, the text from the PDF for a web page |
 | `document_page_image` | read | – | One page as PNG (base64), e.g. for an external OCR or agent |
 | `document_mail` | read | – | A mail kept as a document (.eml or Outlook .msg) as a readable view: From, To, Cc, Date, Subject, the body as plain text and the attachments' names |
-| `document_links` | read | – | Documents linked to this one: the letter a reply answers and its replies; the source of split or merged pages and the documents made from them |
-| `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default) |
+| `document_links` | read | – | Documents linked to this one: the letter a reply answers and its replies; the source of split or merged pages and the documents made from them; `refers_to` / `referred_by` (a cited invoice, order, customer or file number, or an ASN) and in `suggested` the proposed ones with `ref` (the number as cited) and `what` (`invoice_number`, `asn`, `field:<name>`) |
+| `document_link_decide` | write | – | Accept (`accept: true`: a `refers_to` link on both documents) or decline a suggested link; declined ones are never proposed again. Only when the person decided it |
+| `document_unlink` | write | – | Remove a `refers_to` link (it is not proposed again) |
+| `document_links_rescan` | write | – | Mark the documents of a space (default: every space I may write in) to be looked at again for cited numbers; the background job proposes links (about 500 documents a minute) |
+| `ask` | read | – | Ask a question about the documents: search, then answer with references (language model, local by default). A „how many …?“ question („Wie viele Rechnungen von X 2025?“) is counted by the database instead: `count` holds `n`, `query` (the filters as a search text with prefixes, for `document_list` `q`) and `filters`; trust that number, the model is not asked |
 | `document_ask` | read | – | Ask about one document or a selection (`ids`, at most 20, each readable), with follow-ups: send the conversation so far in `history` (`[{role: user or assistant, text}]`, kept by you, Docs stores none); the answer cites passages as [1], [2], `sources` name document and `page`, `cut: true` when only the passages that fit the question were shown |
+| `search_terms` | read | – | Values for a search prefix (`key`: tag, korrespondent/correspondent, art/type, bereich/space, feld/field, jahr/year; `q`: what is typed): names I may use |
 | `task_list` | read | – | My tasks: documents with the status tag 'todo', due first |
 | `stats_overview` | read | – | Statistics of the documents I may read, for one `space_id` or all and a range of years of the document date (`year_from`, `year_to`): documents per month or year (added and by document date), types, top correspondents, top tags (a parent tag counts the documents of the tags below it, each once), amounts per currency (never added across currencies; credit notes negative, payment reminders left out), due in 30/90 days and overdue unpaid, stack size and age, storage, how often learned suggestions were taken, how the text was read. Each number matches a `document_list` filter (`doc_types`, `correspondents`, `tags`, `date_from`/`date_to`, `added_from`/`added_to`, `due_from`/`due_to`, `currency`) |
 | `view_list` | read | – | Saved views (own ones and those that come with Docs) with counts; `query` holds the filters |
@@ -53,7 +57,8 @@ says yes).
 
 | Filter | What |
 |---|---|
-| `q`, `mode` | Full text (`words`), meaning or both; `q` = an ASN label (`ASN 123`, `F-00012`) finds that paper |
+| `q`, `mode` | Full text (`words`), meaning or both; `q` = an ASN label (`ASN 123`, `F-00012`) finds that paper. Prefixes in `q` become filters: `tag:`, `-tag:` (without), `korrespondent:`/`correspondent:`, `art:`/`type:`, `jahr:`/`year:` (`2025`, `2023-2025`, `current`, `last`), `bereich:`/`space:` (`privat`: the personal one), `feld:Name=Wert` (`~` contains, `<`, `>`, `!=`; `feld:Name`: has a value), `asn:`; values with blanks in quotes; a name nobody has gives an empty list |
+| `expand`, `expand_ai` | `expand` (default `true`): a word also matches its umlaut spellings, plural and inflected forms, synonyms and the parts of compounds (no AI); a word in quotes only as written; `false`: exactly the words. `expand_ai`: the language model adds a few terms per word (only when AI answers questions) |
 | `tags` / `tags_any` / `tags_not` | Carries all / at least one / none of these tag names; a tag stands for itself and every tag below it (`Haus` also finds `Haus › Strom`) |
 | `tags_exact` | `true`: the tag filters take only the named tags themselves, not the tags below them |
 | `correspondents`, `doc_types` | Any of these correspondent names / document type codes (`correspondent`, `doc_type`: one) |
@@ -327,6 +332,10 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `inbox_try` | read | – | Show how an address is read: person, space, tags, typos, unknown words |
 | `intake_my_link` | read | – | My personal intake link (upload only) and mail-in domain |
 | `intake_rotate` | write | people only | Make a new intake link (the old one stops working) |
+| `dav_access` | read | people only | My WebDAV intake: addresses, user name, app password, folder levels (the password is the person's: never ask for it) |
+| `dav_renew` | write | people only | Make a new app password for the WebDAV intake (the old one stops at once) |
+| `dav_settings` | write | people only | What each folder level of the WebDAV intake becomes (as the folder script's levels) |
+| `dav_off` | write | people only | Switch the WebDAV intake off |
 | `account_language` | write | – | Store my app language, so reminders and notifications reach me in it |
 | `user_list` | read | admins | People |
 | `user_save` | propose | admins | Create or change a person; each person gets a personal space. A password set here for someone else is a one-time pass… |

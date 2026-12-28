@@ -2,7 +2,7 @@
 // A lost connection shows a banner above the page instead of replacing it, so open forms and a scan in progress stay;
 // an expired session shows the sign-in over the page and the requests that failed are repeated afterwards.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { NavLink, Route, Routes, useLocation, useNavigate, useSearchParams, Navigate } from 'react-router-dom'
+import { NavLink, Route, Routes, useLocation, useNavigate, Navigate } from 'react-router-dom'
 import { api, type Info } from './api'
 import { fmtBytes, t, useLang, type Key } from './i18n'
 import { flush, rememberedIntake, rememberIntake, useFallbackState, usePending, permanent } from './capture/queue'
@@ -25,6 +25,7 @@ import { DocumentsPage } from './pages/Documents'
 import { DocumentPage } from './pages/Document'
 import { TasksPage } from './pages/Tasks'
 import { Icon, ICON } from './components/Icon'
+import { SearchBox } from './components/SearchBox'
 
 // Loaded when first opened: the scanner (with the PDF library), settings, objects, help.
 const CapturePage = lazy(() => import('./pages/Capture').then(m => ({ default: m.CapturePage })))
@@ -90,28 +91,6 @@ function UploadButton() {
       </label>
       {over && <div className="dropzone">{t('dropHere')}<UploadTarget className="upload-target big" /></div>}
     </>
-  )
-}
-
-// The AI symbol at the right inside the field: shown only when a question would get an answer from the language model
-// (GET /me ask_ready, the rules of the command `ask`); a click asks the text as a question (the documents page answers).
-function SearchBox() {
-  const nav = useNavigate()
-  const [params] = useSearchParams()
-  const [q, setQ] = useState(params.get('q') ?? '')
-  const ai = !!useMe()?.ask_ready
-  const input = useRef<HTMLInputElement>(null)
-  const ask = () => { if (q.trim()) nav(`/documents?q=${encodeURIComponent(q)}&ask=1`); else input.current?.focus() }
-  return (
-    <form className={`search${ai ? ' with-ai' : ''}`} role="search" onSubmit={e => { e.preventDefault(); nav(`/documents?q=${encodeURIComponent(q)}`) }}>
-      <input ref={input} type="search" value={q} placeholder={t('search')} aria-label={t('search')} onChange={e => setQ(e.target.value)} />
-      {ai && <>
-        <button type="button" className="search-ai" aria-label={t('aiSearchLabel')} aria-describedby="search-ai-tip" onClick={ask}>
-          <span aria-hidden="true">✦</span>{t('aiSearchBadge')}
-        </button>
-        <span className="search-ai-tip" id="search-ai-tip" role="tooltip">{t('aiSearchHint')}</span>
-      </>}
-    </form>
   )
 }
 

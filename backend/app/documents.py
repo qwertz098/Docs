@@ -306,7 +306,10 @@ def _with_tags(ids: set[str]):
 
 
 def _asn_query(ctx: Context, p: s.ListIn) -> s.ListIn:
-    """'ASN 00123', 'F-00012': the paper original's number in that range, not a text search."""
+    """'ASN 00123', 'F-00012': the paper original's number in that range, not a text search. Prefixes in the search
+    text (tag:, korrespondent:, jahr: …) become the list's filters first (searchterms.apply_prefixes)."""
+    from . import searchterms
+    p = searchterms.apply_prefixes(ctx, p)
     if not p.q or not re.search(r"\d", p.q) or len(p.q) > 30:
         return p
     from . import paper
@@ -327,12 +330,21 @@ def _hits(ctx: Context, p: s.ListIn, limit: int | None = None) -> tuple[list[str
     from . import semantic
     q = (p.q or "").strip()
     limit = limit or SEARCH_MAX
-    words = search.ranked(ctx.session, _query_ids(ctx, p, gate=False), q, limit) if p.mode != "meaning" else []
+    words = search.ranked(ctx.session, _query_ids(ctx, p, gate=False), q, limit, expand=p.expand, extra=_ai_terms(ctx, p)) \
+        if p.mode != "meaning" else []
     meaning = semantic.search(ctx.session, q, limit=200) if p.mode != "words" else []
     if not meaning:
         return words, {}
     snips = {i: snip for i, snip in meaning}
     return [i for i, _ in semantic.fuse([(i, "") for i in words], meaning)][:limit], snips
+
+
+def _ai_terms(ctx: Context, p: s.ListIn) -> dict[str, list[str]] | None:
+    """More terms per word from the language model, when asked for and AI answers this person (searchterms.ai_terms)."""
+    if not (p.expand and p.expand_ai and (p.q or "").strip()):
+        return None
+    from . import searchterms
+    return searchterms.ai_terms(ctx.session, p.q or "", ctx.user_id) or None
 
 
 def _allowed_hits(ctx: Context, p: s.ListIn, hits: list[str], meaning: bool = True) -> list[str]:
@@ -413,7 +425,8 @@ def list_documents(ctx: Context, p: s.ListIn) -> s.DocumentList:
         page = ordered[p.offset:p.offset + p.limit]
         found = {d.id: d for d in ctx.session.scalars(select(m.Document).options(*LIST_LOAD).where(m.Document.id.in_(page or [""]))).unique()}
         docs = [found[i] for i in page if i in found]
-        snippets = {**{i: x for i, x in meaning.items() if x}, **search.snippets(ctx.session, p.q or "", page)} if p.mode != "meaning" else meaning
+        snippets = {**{i: x for i, x in meaning.items() if x}, **search.snippets(ctx.session, p.q or "", page, expand=p.expand,
+                                                                                    extra=_ai_terms(ctx, p))} if p.mode != "meaning" else meaning
         return s.DocumentList(total=len(ordered), items=summaries(ctx, docs, snippets))
     q = _query_ids(ctx, p)
     total = ctx.session.scalar(select(func.count()).select_from(q.with_only_columns(m.Document.id).subquery())) or 0

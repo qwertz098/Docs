@@ -9,6 +9,15 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Bringing documents in
 
+- **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,
+  Windows' *Map network drive*, macOS Finder and Linux file managers, at `/dav/` on Docs and on the intake port. HTTP
+  Basic with a personal app password (Settings › Sources: make, show, renew, switch off; never readable by an agent);
+  every file goes through the normal intake into the personal space, folders become tags or what the person's folder
+  levels say (as the folder script). The listing shows only the person's own uploads of the last 10 minutes still on
+  the stack; deleting one there moves it to the trash. Windows' and Finder's habits work (empty PUT first, PROPPATCH,
+  LOCK, `._` files, *New folder* renamed, temporary names renamed when complete); size limit as every upload, requests
+  and wrong passwords limited per address (`DOCS_DAV_PER_MINUTE`, `DOCS_DAV_SHOW_MINUTES`); Authelia's bypass rule for
+  `/dav`. A minimal subset of RFC 4918 in FastAPI, no new dependency.
 - **Tags per mailbox, condition "mailbox"** (owner, 2026-12-16: „z.b. gesendet vs. posteingang“): every IMAP and
   Outlook mailbox can give its documents fixed tags (Sent → outgoing); workflows can ask "mailbox is …". Workflows on
   "document comes in" run for mail once mailbox, tags and route are set.
@@ -97,6 +106,20 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 - **Stack on a phone:** a very long tag no longer hides all the others behind "+N" (it is cut with an ellipsis), and a
   document's tags always come in the same order (by name).
+- **Search: similar words, count questions, prefixes** (owner, 2026-12-28: „Suche: Begriffe erweitern, Zählfragen,
+  Präfixe“): without AI a word also finds its umlaut spellings, plural and inflected forms, synonyms (built-in list and
+  the types' names in seven languages) and the parts of compounds, both ways (*Stromrechnung* ↔ *Rechnung*); a word in
+  quotes only as written, *Similar words* can be unticked; with AI on, *AI terms* lets the model add a few words.
+  „Wie viele Rechnungen von X 2025?“ is counted by the database with the list's filters and links that list.
+  `tag:`, `korrespondent:`, `art:`, `jahr:`, `bereich:`, `feld:Name=Wert`, `asn:` (and English names) become filters,
+  `-tag:` excludes; the search field lists them when empty and completes their values. Snippets of such searches are
+  cut by Docs itself (FTS5 re-read every prefix term per row: 0.5 s for a page); the full text of older documents gets
+  the compound parts in the background.
+- **Links by cited reference numbers** (owner, 2026-12-28: „Verknüpfen über zitierte Bezugsnummern“): a document that
+  names the invoice number, a custom text field value or the ASN of another document of its space (after a label such
+  as „Rechnungsnummer“, „Ihr Zeichen“, „Aktenzeichen“, „Bestellnummer“, or as a token of letters and digits) gets the
+  suggestion „Refers to“; *Accept* makes it a document link on both, *Not related* and removing it stop it for good.
+  Rules only, both orders of arrival, a background job for new, changed and all older documents.
 - **Documents of several pages** (owner, 2026-12-17: „Seitenzahl + Blättern“; on the phone left/right stays for the
   results, up/down for the pages): the stack shows "2 / 3" with ‹ › under the page picture, Page Up / Page Down flip,
   the next pages are fetched ahead; the document page shows the page in sight over the pages while they scroll.

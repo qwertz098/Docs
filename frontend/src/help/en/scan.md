@@ -84,3 +84,13 @@ With **Personal drop folders** switched on (administrators, [Settings › Source
 - Everything learned is listed under [Settings › Learned](/settings/learned) and can be deleted there.
 - With **all members** seeing the shared inbox, everyone can assign every document there to anyone, also to themselves – choose it only where that is fine.
 - `DOCS_CONSUME_DISPLAY` (for example `\\nas\scan`) shows the personal drop folders as people know them on the network.
+
+## WebDAV intake
+
+A folder for scanners that only know WebDAV, phone apps and file managers: switch it on under [Settings › Sources](/settings/sources) (*Make an app password*); there are the address, your user name and the app password.
+
+- **Windows:** Explorer › This PC › *Map network drive* › the address (`https://…/dav/`, https only). Windows copies files up to 50 MB unless its WebClient limit is raised; Microsoft no longer develops this client.
+- **macOS:** Finder › Go › *Connect to Server* (⌘K) › the address. **Linux:** Files › *Other Locations* › `davs://…/dav/`. **Scanners and phone apps:** WebDAV with the address, the user name and the app password.
+- Every copied file goes through the normal intake into your personal space: checked, the quarantine for suspicious files, read; sub-folders become tags, or what *Folder levels* says (as the folder script: `korrespondent,feld:Jahr`).
+- The folder never shows your archive: only the folders you made and what you copied in the last 10 minutes and that is still on the stack. Deleting such a file there moves the document to the trash; nothing can be opened or copied out.
+- **New app password** ends the old one at once; *Switch off* ends the folder. After 10 wrong passwords an address waits 10 minutes.

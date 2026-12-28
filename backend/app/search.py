@@ -67,8 +67,11 @@ DEFER: ContextVar[dict | None] = ContextVar("docs_search_defer", default=None)
 
 
 def _body(doc, custom: str = "") -> str:
+    from .searchterms import compound_words
+    tags = " ".join(t.name for t in doc.tags)
     return " ".join(filter(None, [doc.text, doc.note, doc.correspondent.name if doc.correspondent else None,
-                                  " ".join(t.name for t in doc.tags), " ".join(str(v) for v in (doc.fields or {}).values()), custom]))
+                                  tags, " ".join(str(v) for v in (doc.fields or {}).values()), custom,
+                                  compound_words(doc.title, doc.text, doc.note, tags)]))  # Stromrechnung: also strom, rechnung
 
 
 def custom_words(session, ids: list[str]) -> dict[str, str]:
@@ -200,6 +203,8 @@ def index(session, doc) -> None:
         return
     session.flush()  # the document's row exists before its entry is written (PostgreSQL: the same row)
     index_rows(session, [(doc.id, doc.title or "", _body(doc, custom_words(session, [doc.id]).get(doc.id, "")))])
+    from . import refs
+    refs.dirty(session, [doc.id])  # its numbers and citations are looked at again (reference links)
 
 
 def flush(session) -> None:
@@ -212,6 +217,8 @@ def flush(session) -> None:
     session.flush()
     custom = custom_words(session, [d.id for d in docs])
     index_rows(session, [(d.id, d.title or "", _body(d, custom.get(d.id, ""))) for d in docs])
+    from . import refs
+    refs.dirty(session, [d.id for d in docs])
 
 
 def reindex(session, ids: list[str], chunk: int = 500) -> None:
@@ -258,8 +265,37 @@ def backfill(session, chunk: int = 500) -> int:
     return len(docs)
 
 
+BODY_VERSION = 2  # 2: the parts of compounds are words of their own (searchterms.compound_words)
+
+
+def body_update(session, chunk: int = 500) -> int:
+    """Write the entries of documents indexed before the body last changed (BODY_VERSION), oldest id first, one chunk
+    per call; the progress is the setting `search_body` ({"version", "after"}). Returns how many it wrote (0: done)."""
+    from sqlalchemy import select
+    from . import models as m
+    row = session.get(m.Setting, "search_body")
+    state = dict(row.value or {}) if row is not None else {}
+    if state.get("version") == BODY_VERSION and state.get("done"):
+        return 0
+    if state.get("version") != BODY_VERSION:
+        state = {"version": BODY_VERSION, "after": ""}
+    ids = list(session.scalars(select(m.Document.id).where(m.Document.id > state.get("after", "")).order_by(m.Document.id).limit(chunk)))
+    if ids:
+        reindex(session, ids, chunk)
+        state["after"] = ids[-1]
+    else:
+        state["done"] = True
+    if row is None:
+        session.add(m.Setting(key="search_body", value=state))
+    else:
+        row.value = state
+    session.commit()
+    return len(ids)
+
+
 def backfill_for(seconds: float) -> int:
-    """Index documents without an entry for at most about `seconds` (start-up and the job in main.py)."""
+    """Index documents without an entry for at most about `seconds` (start-up and the job in main.py); with time left,
+    documents indexed before the body last changed (body_update)."""
     import logging
     import time
     from . import db
@@ -273,6 +309,15 @@ def backfill_for(seconds: float) -> int:
                 logging.getLogger("docs.search").exception("full text: indexing documents without an entry failed")
                 break
             done += n
+            if not n:
+                break
+        while time.monotonic() < end:
+            try:
+                n = body_update(session)
+            except Exception:  # noqa: BLE001 – the next run tries again
+                session.rollback()
+                logging.getLogger("docs.search").exception("full text: updating older entries failed")
+                break
             if not n:
                 break
     if done:
@@ -304,25 +349,70 @@ def parse(q: str, any_word: bool = False) -> list[tuple[list[str], bool]]:
     return groups
 
 
+def groups_of(q: str, any_word: bool = False, expand: bool = False, extra: dict[str, list[str]] | None = None) -> list:
+    """The query as groups that must all occur (with `any_word`: any): each group a list of alternatives, each
+    alternative a list of terms (words of a phrase, prefix) that must all occur. Without `expand` every group has one
+    alternative of one term (`parse`); with it a single typed word also matches its similar words
+    (searchterms.variants; `extra`: more terms per folded word, from the language model)."""
+    from .searchterms import variants
+    raw: list[tuple[str | None, list[str], bool]] = []
+    for part in re.split(r'("[^"]*")', q or ""):
+        if part.startswith('"') and part.endswith('"') and len(part) >= 2:
+            words = fold(part[1:-1]).lower().split()
+            if words:
+                raw.append((None, words, False))
+            continue
+        for w in part.replace('"', " ").split():
+            if w == "OR":
+                continue
+            words = fold(w).lower().split()
+            if words:
+                raw.append((w, words, any_word))
+    if raw and not any_word and not (q or "").rstrip().endswith('"'):
+        raw[-1] = (raw[-1][0], raw[-1][1], True)
+    out = []
+    for typed, words, prefix in raw:
+        if expand and typed is not None and len(words) == 1:
+            out.append(variants(typed, prefix, (extra or {}).get(words[0])))
+        else:
+            out.append([[(words, prefix)]])
+    return out
+
+
 def _fts_query(groups, any_word: bool) -> str:
-    return (" OR " if any_word else " AND ").join('"' + " ".join(ws) + '"' + ("*" if prefix else "") for ws, prefix in groups)
+    def term(ws, prefix):
+        return '"' + " ".join(ws) + '"' + ("*" if prefix else "")
+
+    def alt(terms):
+        return term(*terms[0]) if len(terms) == 1 else "(" + " AND ".join(term(*t) for t in terms) + ")"
+
+    def group(alts):
+        return alt(alts[0]) if len(alts) == 1 else "(" + " OR ".join(alt(a) for a in alts) + ")"
+    return (" OR " if any_word else " AND ").join(group(g) for g in groups)
 
 
 def _ts_query(groups, any_word: bool) -> str:
-    def one(ws, prefix):
+    def term(ws, prefix):
         toks = [f"'{w}'" for w in ws]
         if prefix:
             toks[-1] += ":*"
         return toks[0] if len(toks) == 1 else "(" + " <-> ".join(toks) + ")"
-    return (" | " if any_word else " & ").join(one(ws, p) for ws, p in groups)
+
+    def alt(terms):
+        return term(*terms[0]) if len(terms) == 1 else "(" + " & ".join(term(*t) for t in terms) + ")"
+
+    def group(alts):
+        return alt(alts[0]) if len(alts) == 1 else "(" + " | ".join(alt(a) for a in alts) + ")"
+    return (" | " if any_word else " & ").join(group(g) for g in groups)
 
 
-def ranked(session, base, q: str, limit: int, any_word: bool = False) -> list[str]:
+def ranked(session, base, q: str, limit: int, any_word: bool = False, expand: bool = False,
+           extra: dict[str, list[str]] | None = None) -> list[str]:
     """Ids of the documents of `base` (a select of m.Document with the list's filters and rights) that match `q`,
-    best first, at most `limit`."""
+    best first, at most `limit`; `expand`: similar words too (groups_of)."""
     from sqlalchemy import select
     from . import models as m
-    groups = parse(q, any_word)
+    groups = groups_of(q, any_word, expand, extra)
     if not groups:
         return []
     ids = base.with_only_columns(m.Document.id)
@@ -349,11 +439,14 @@ def ranked(session, base, q: str, limit: int, any_word: bool = False) -> list[st
     return list(session.scalars(stmt.limit(limit)))
 
 
-def snippets(session, q: str, ids: list[str], any_word: bool = False) -> dict[str, str]:
+def snippets(session, q: str, ids: list[str], any_word: bool = False, expand: bool = False,
+             extra: dict[str, list[str]] | None = None) -> dict[str, str]:
     """A plain piece of text around the hits for each of these documents (the caller may read them)."""
-    groups = parse(q, any_word)
+    groups = groups_of(q, any_word, expand, extra)
     if not groups or not ids:
         return {}
+    if any(len(g) > 1 for g in groups):  # similar words: FTS5 re-reads every prefix term per row (0.5 s for a page)
+        return _snippets_of(session, groups, ids)
     if _sqlite(session):
         rows = session.execute(text(f"SELECT document_id, snippet(document_fts, 2, '', '', ' … ', {SNIPPET_WORDS}) FROM document_fts "
                                     "WHERE document_fts MATCH :q AND rowid IN (SELECT k FROM document_fts_key WHERE document_id IN :ids)")
@@ -366,14 +459,58 @@ def snippets(session, q: str, ids: list[str], any_word: bool = False) -> dict[st
     return {r[0]: " ".join((r[1] or "").split()) for r in rows if r[1] and r[1].strip()}
 
 
-def matching_ids(session, q: str, limit: int = 500, any_word: bool = False, within=None) -> list[tuple[str, str]]:
+_TOKEN = re.compile(r"[^\W_]+")
+
+
+def _snippets_of(session, groups, ids: list[str]) -> dict[str, str]:
+    """Snippets for a query with similar words, read here: around the first word of the text that one of the terms
+    matches (a word, or a prefix), SNIPPET_WORDS words, plain."""
+    from sqlalchemy import select
+    from . import models as m
+    from .searchterms import split_compound
+    exact: set[str] = set()
+    prefixes: set[str] = set()
+    for g in groups:
+        for alt in g:
+            for ws, prefix in alt:
+                exact.update(ws[:-1])
+                (prefixes if prefix else exact).add(ws[-1])
+    pre = tuple(sorted(prefixes))
+    out: dict[str, str] = {}
+    for doc_id, body in session.execute(select(m.Document.id, func.substr(m.Document.text, 1, 100_000)).where(m.Document.id.in_(ids))):
+        tokens = list(_TOKEN.finditer(body or ""))
+
+        def found(w: str) -> bool:
+            return w in exact or w.startswith(pre)
+
+        def inside(w: str) -> bool:  # a part of a compound (the full text holds the parts as words: compound_words)
+            parts = split_compound(w) if len(w) >= 7 else None
+            return bool(parts) and any(found(x) for x in parts or ())
+        words: list[str] = []
+        hit = None
+        for i, t in enumerate(tokens if pre or exact else ()):  # stops at the first hit; folded words kept for the parts
+            words.append(fold(t.group(0)).lower())
+            if found(words[-1]):
+                hit = i
+                break
+        if hit is None:
+            hit = next((i for i, w in enumerate(words) if inside(w)), None)
+        if hit is None:
+            continue
+        a, b = max(0, hit - SNIPPET_WORDS // 4), min(len(tokens), hit + SNIPPET_WORDS - SNIPPET_WORDS // 4)
+        piece = " ".join(body[tokens[a].start():tokens[b - 1].end()].split())
+        out[doc_id] = ("… " if a else "") + piece + (" …" if b < len(tokens) else "")
+    return out
+
+
+def matching_ids(session, q: str, limit: int = 500, any_word: bool = False, within=None, expand: bool = False) -> list[tuple[str, str]]:
     """[(document_id, snippet)] best first; `within`: a select of m.Document (filters, rights) – default: every
     document not in the trash."""
     from sqlalchemy import select
     from . import models as m
     base = within if within is not None else select(m.Document).where(m.Document.deleted_at.is_(None))
-    ids = ranked(session, base, q, limit, any_word)
-    snips = snippets(session, q, ids, any_word)
+    ids = ranked(session, base, q, limit, any_word, expand)
+    snips = snippets(session, q, ids, any_word, expand)
     return [(i, snips.get(i, "")) for i in ids]
 
 

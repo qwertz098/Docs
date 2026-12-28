@@ -1,4 +1,5 @@
-// Where documents come from: mailboxes (IMAP, standalone only) and folders (scanner share, WebDAV cloud folder,
+// Where documents come from: mail to Docs and the intake link, the WebDAV intake (a folder to copy files into), mailboxes
+// (IMAP, standalone only) and folders (scanner share, WebDAV cloud folder,
 // Microsoft 365: OneDrive and SharePoint with the owner's app registration, device-code sign-in, folder picker).
 // Mailboxes take a port and the encryption (SSL/TLS, STARTTLS or none); the port follows the encryption unless set.
 import { useState } from 'react'
@@ -15,6 +16,7 @@ import { BoxForm, SourceForm } from './sources/forms'
 import { DEFAULT_PORT } from './sources/shared'
 import { M365Panel, M365BoxForm, M365BoxPanel } from './sources/m365'
 import { MailIn } from './sources/mailin'
+import { DavCard } from './sources/dav'
 
 /** Administrators: who sees the shared inbox of the central scanner, and the personal drop folders. */
 function ScanSettingsCard() {
@@ -85,6 +87,7 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
   return (
     <section className="col" style={{ gap: 22, maxWidth: 980 }}>
       <MailIn />
+      <DavCard />
       {admin && <NetworkAccess />}
       {admin && <ScanSettingsCard />}
       <Load state={state}>{({ boxes, srcs, defaults, mailDefaults }) => <>

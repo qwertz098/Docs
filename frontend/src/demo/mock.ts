@@ -86,6 +86,9 @@ const reminders: Doc[] = []
 const letterheads: Record<string, Doc> = { 's-me': { name: 'Kristian Krause', street: 'Lindenweg 3', postal_code: '30159', city: 'Hannover', email: 'kristian@example.org' } }
 const links: { from: string; to: string }[] = []
 const pageLinks: { from: string; to: string; kind: string }[] = []  // split_from / merged_from (pages)
+const refLinks: { from: string; to: string }[] = []  // refers_to (refs.py): accepted suggestions
+const linkSuggestions: { from: string; to: string; ref: string; what: string; declined?: boolean }[] = []
+const dav: { enabled: boolean; password: string | null; levels: string } = { enabled: false, password: null, levels: '' }
 const pictures = new Map<string, string>()
 const blobs = new Map<string, Blob>()
 
@@ -146,6 +149,13 @@ const docs: Doc[] = [
     sug: { _recipient: { space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2, sure: false, candidates: [{ space_id: 's-home', name: 'Haushalt', kind: 'entity', score: 2 }, { space_id: 's-me', name: 'Kristian', kind: 'person', score: 1 }] } } }),
   sample('Rechnung Schrauben M6', 'Würth', 'Rechnung RE-77821\nSchrauben M6 x 30, 500 Stück\nGesamtbetrag 89,40 EUR', { amount: 89.4, tags: ['paid'], space: 's-firm', date: '2026-12-05', src: 'erp' }),
 ]
+// A payment reminder that names the invoice number of the Würth invoice: Docs suggests the link "refers to" (refs.py)
+{
+  const invoice = docs.find(d => d.title === 'Rechnung Schrauben M6')!
+  const reminder = sample('Zahlungserinnerung Würth', 'Würth', 'Zahlungserinnerung\nzu unserer Rechnung Nr. RE-77821 vom 05.12.2026\noffen: 89,40 EUR', { type: 'reminder', space: 's-firm', date: '2026-12-19', created: '2026-12-20T09:15:00' })
+  docs.push(reminder)
+  linkSuggestions.push({ from: reminder.id, to: invoice.id, ref: 'RE-77821', what: 'invoice_number' })
+}
 todoLink(docs[0].id, 'task', 't-kfz', 'Kfz-Versicherung bezahlen', '2027-01-01')
 todoLink(docs[0].id, 'task', 't-beleg', 'Beleg an die Buchhaltung', '2026-12-10', 'done')
 
@@ -486,8 +496,27 @@ const visible = (d: Doc) => SPACES.some(s => s.id === d.space_id)
 const summary = (d: Doc) => { const { text: _t, files: _f, suggestions: _s, fields: _fi, note: _n, _custom: _c, _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d).filter(c => c.value != null) } } // eslint-disable-line @typescript-eslint/no-unused-vars
 const full = (d: Doc) => { const { _merge: _mg, ...rest } = d; return { ...rest, asn_label: asnLabel(d), custom_fields: customOf(d), deadlines: deadlinesOf(d) } } // eslint-disable-line @typescript-eslint/no-unused-vars
 
+// The built-in types and words that mean them (searchterms.type_codes), for the prefixes art:/type: and count questions
+const DEMO_TYPES: Record<string, string[]> = { invoice: ['rechnung', 'invoice'], contract: ['vertrag', 'verträge', 'contract'], letter: ['brief', 'letter'],
+  receipt: ['beleg', 'quittung', 'receipt'], statement: ['kontoauszug', 'statement'], reminder: ['mahnung', 'zahlungserinnerung', 'reminder'], tax: ['steuer', 'tax'], other: ['sonstig', 'other'] }
+const PREFIX = /(?<!\S)(-?)(tag|schlagwort|korrespondent|correspondent|von|from|art|type|typ|jahr|year|bereich|space|asn):(?:"([^"]*)"|(\S*))/gi
+
+/** The search prefixes of the demo (searchterms.apply_prefixes): tag:, korrespondent:, art:, jahr:, bereich:, asn:. */
+function prefixed(raw: string, out: Doc[], tagged: (d: Doc, names: string[]) => boolean): [string, Doc[]] {
+  for (const m of raw.matchAll(PREFIX)) {
+    const [neg, key, v] = [m[1], m[2].toLowerCase(), (m[3] ?? m[4] ?? '').toLowerCase()]
+    if (!v) continue
+    if (/^(tag|schlagwort)$/.test(key)) out = out.filter(d => (neg ? !tagged(d, [v]) : tagged(d, [v])))
+    else if (/^(korrespondent|correspondent|von|from)$/.test(key)) out = out.filter(d => String(d.correspondent ?? '').toLowerCase().includes(v))
+    else if (/^(art|type|typ)$/.test(key)) out = out.filter(d => d.doc_type === v || (DEMO_TYPES[d.doc_type] ?? []).some(w => v.startsWith(w) || w.startsWith(v)))
+    else if (/^(jahr|year)$/.test(key)) out = out.filter(d => String(d.doc_date ?? '').startsWith(v))
+    else if (/^(bereich|space)$/.test(key)) out = out.filter(d => (SPACES.find(x => x.id === d.space_id)?.name ?? '').toLowerCase().includes(v))
+    else if (key === 'asn') out = out.filter(d => String(d.asn ?? '') === v.replace(/\D/g, '').replace(/^0+/, ''))
+  }
+  return [raw.replace(PREFIX, ' '), out]
+}
+
 function list(q: URLSearchParams) {
-  const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   const want = q.getAll('tags').concat(q.getAll('tag'))
   let out = docs.filter(d => visible(d) && (q.get('trash') === 'true' || q.get('trash') === '1' ? d.deleted_at : !d.deleted_at))
   out = q.get('space_id') ? out.filter(d => d.space_id === q.get('space_id')) : out.filter(d => d.space_id !== 's-inbox')
@@ -506,6 +535,9 @@ function list(q: URLSearchParams) {
   if (q.get('incomplete') === 'true') out = out.filter(d => (d.incomplete ?? []).some((x: Doc) => x.role === 'incomplete' && docs.some(o => o.id === x.id && !o.deleted_at)))
   if (q.get('duplicates') === 'true') out = out.filter(d => (d.duplicates ?? []).length > 0)
   out = out.filter(d => want.every(w => tagged(d, [w])))
+  const [rest, kept] = prefixed(q.get('q') ?? '', out, tagged)
+  out = kept
+  const words = rest.toLowerCase().split(/\s+/).filter(Boolean)
   out = out.filter(d => words.every(w => `${d.title} ${d.text} ${d.correspondent} ${d.tags.map((t: Tag) => t.name).join(' ')}`.toLowerCase().includes(w)))
   const offset = Number(q.get('offset') ?? 0), limit = Number(q.get('limit') ?? 200)
   const total = out.length
@@ -770,6 +802,22 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   }
   if (path === '/agent' && method === 'GET') return json({ agent: 'claude', node: true, installed: false, version: null, isolated: true, reachable: true, restricted: true, restriction_note: '', restriction_detail: '', terminal: { action: '', running: false, output: '' },
     agents: { claude: { label: 'Claude Code (Claude-Abo)', models: ['', 'haiku', 'sonnet', 'opus'], installed: false }, codex: { label: 'Codex (ChatGPT-Abo)', models: [''], installed: false } } })
+  if (path === '/dav-access' || path === '/dav-access/settings') {
+    if (path === '/dav-access/settings') dav.levels = String(b.levels ?? '')
+    else if (method === 'POST') { dav.enabled = true; dav.password = `demo-${uid().slice(0, 8)}-${uid().slice(0, 8)}` }
+    else if (method === 'DELETE') Object.assign(dav, { enabled: false, password: null, levels: '' })
+    return json({ enabled: dav.enabled, urls: [`${location.origin}/dav/`], user: ME.login, password: dav.password, levels: dav.levels, show_minutes: 10, max_upload_mb: 100 })
+  }
+  if (path === '/search/terms') {
+    const key = String(q.get('key') ?? ''), want = (q.get('q') ?? '').toLowerCase()
+    const pool = /^(tag|tags|schlagwort)$/.test(key) ? tags.filter(t => t.kind === 'label').map(t => t.name)
+      : /^(correspondent|korrespondent|von|from)$/.test(key) ? [...corrs]
+      : /^(type|art|typ|dokumentart)$/.test(key) ? Object.values(DEMO_TYPES).map(w => w[0][0].toUpperCase() + w[0].slice(1))
+      : /^(space|bereich)$/.test(key) ? SPACES.filter(x => x.kind !== 'inbox').map(x => x.name)
+      : /^(year|jahr)$/.test(key) ? Array.from({ length: 8 }, (_, i) => String(new Date().getFullYear() - i)) : []
+    const hits = [...new Set(pool)].filter(n => n.toLowerCase().includes(want)).sort((a, b) => Number(!a.toLowerCase().startsWith(want)) - Number(!b.toLowerCase().startsWith(want)) || a.length - b.length)
+    return json({ items: hits.slice(0, Number(q.get('limit') ?? 10)) })
+  }
   if (path === '/intake-link') return json({ link: `${location.origin}/i/demo-link`, code: 'demo-link', mail_domain: 'docs.example.com' })
   if (path === '/inbox' && method === 'GET') return json(inboxCfg)
   if (path === '/inbox' && method === 'POST') { Object.assign(inboxCfg, { domain: b.domain, shared_addresses: b.shared_addresses ?? inboxCfg.shared_addresses }); return json(inboxCfg) }
@@ -896,7 +944,26 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
     const id = m[1], out = links.filter(l => l.from === id || l.to === id).map(l => { const o = docs.find(x => x.id === (l.from === id ? l.to : l.from))!; return { kind: l.from === id ? 'reply_to' : 'reply', id: o.id, title: o.title, doc_date: o.doc_date } })
     const back: Record<string, string> = { split_from: 'split_into', merged_from: 'merged_into' }
     for (const l of pageLinks.filter(x => x.from === id || x.to === id)) { const o = docs.find(x => x.id === (l.from === id ? l.to : l.from)); if (o) out.push({ kind: l.from === id ? l.kind : back[l.kind], id: o.id, title: o.title, doc_date: o.doc_date }) }
-    return json({ items: out })
+    for (const l of refLinks.filter(x => x.from === id || x.to === id)) { const o = docs.find(x => x.id === (l.from === id ? l.to : l.from)); if (o) out.push({ kind: l.from === id ? 'refers_to' : 'referred_by', id: o.id, title: o.title, doc_date: o.doc_date }) }
+    const suggested = linkSuggestions.filter(x => !x.declined && (x.from === id || x.to === id)).flatMap(x => {
+      const o = docs.find(d => d.id === (x.from === id ? x.to : x.from))
+      return o ? [{ kind: x.from === id ? 'refers_to' : 'referred_by', id: o.id, title: o.title, doc_date: o.doc_date, ref: x.ref, what: x.what }] : []
+    })
+    return json({ items: out, suggested })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/link-suggestions$/)) && method === 'POST') {
+    const id = m[1], i = linkSuggestions.findIndex(x => !x.declined && ((x.from === id && x.to === b.other_id) || (x.to === id && x.from === b.other_id)))
+    if (i < 0) return json({ detail: 'There is no such suggestion (any more).' }, 404)
+    const x = linkSuggestions[i]
+    if (b.accept) { refLinks.push({ from: x.from, to: x.to }); linkSuggestions.splice(i, 1) } else x.declined = true
+    return json({ ok: true })
+  }
+  if ((m = path.match(/^\/documents\/([^/]+)\/unlink$/)) && method === 'POST') {
+    const id = m[1], i = refLinks.findIndex(x => (x.from === id && x.to === b.other_id) || (x.to === id && x.from === b.other_id))
+    if (i < 0) return json({ detail: 'These documents are not linked that way.' }, 404)
+    const [x] = refLinks.splice(i, 1)
+    linkSuggestions.push({ ...x, ref: '', what: '', declined: true })
+    return json({ ok: true })
   }
   if ((m = path.match(/^\/documents\/([^/]+)\/reply(?:\/(prepare|draft|render))?$/))) {
     const d = docs.find(x => x.id === m![1])!
@@ -1285,6 +1352,18 @@ async function handle(method: string, path: string, q: URLSearchParams, body: un
   if ((m = path.match(/^\/views\/([^/]+)$/))) { views.splice(views.findIndex(v => v.id === m![1]), 1); return json({ ok: true }) }
   if (path === '/tasks') return json(list(new URLSearchParams({ todo: 'true' })))
   if (path === '/proposals') return json({ items: proposals })
+  if (path === '/ask' && /^\s*(wie\s*viele?|how\s+many)\b/i.test(String(b.question ?? ''))) {
+    // „how many …?": counted from the data with the list's filters (as searchterms.count_question), never guessed
+    const text = String(b.question).replace(/\?\s*$/, ''), parts: string[] = []
+    const year = text.match(/\b(19|20)\d{2}\b/)
+    if (year) parts.push(`jahr:${year[0]}`)
+    const low = text.toLowerCase()
+    for (const [code, words] of Object.entries(DEMO_TYPES)) if (words.some(w => low.includes(w))) parts.push(`art:${code}`)
+    for (const c of corrs) { const first = c.toLowerCase().split(' ')[0]; if (first.length >= 4 && low.includes(first)) parts.push(`korrespondent:"${c}"`) }
+    const query = parts.join(' ')
+    const n = list(new URLSearchParams({ q: query, limit: '1' })).total
+    return json({ answer: `${n} documents match: ${query}.`, model: false, sources: [], count: { n, capped: false, query } })
+  }
   if (path === '/ask') {
     const words = String(b.question ?? '').toLowerCase().split(/\W+/).filter(w => w.length > 3)
     const hits = docs.filter(d => visible(d) && !d.deleted_at && words.some(w => `${d.title} ${d.text}`.toLowerCase().includes(w))).slice(0, 5)
