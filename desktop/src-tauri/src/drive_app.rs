@@ -202,22 +202,23 @@ fn mount(_app: &AppHandle, _p: &Profile, _tree: Arc<Tree>) -> Result<Platform, S
     Err("unsupported".into())
 }
 
-/// Turned off for good (not when the app quits): the Windows sync root is unregistered and its folder removed;
-/// on Linux the empty mount folder goes.
-fn unmount(app: &AppHandle, id: &str, at: &Path, m: Option<Platform>) {
-    let still = st(app).config.lock().unwrap().profile(id).map(|p| p.drive.enabled).unwrap_or(false);
+/// Unmounts. `for_good` (turned off, the profile removed, the read scope taken back – not when the app quits): the
+/// Windows sync root is unregistered and its folder removed (with what Windows kept of the files); on Linux the empty
+/// mount folder goes.
+fn unmount(id: &str, at: &Path, m: Option<Platform>, for_good: bool) {
     #[cfg(windows)]
     {
-        if still {
-            drop(m);
-        } else {
+        if for_good {
             crate::drive_cfapi::remove(m, at, id);
+        } else {
+            drop(m);
         }
     }
     #[cfg(not(windows))]
     {
+        let _ = id;
         drop(m);
-        if !still {
+        if for_good {
             let _ = std::fs::remove_dir(at); // only when empty: never anything of the person's
         }
     }
@@ -276,7 +277,7 @@ fn run(app: AppHandle, id: String, alive: Arc<AtomicBool>, wake: Arc<(Mutex<bool
                     Err(e @ (Error::NoReadScope | Error::NotConnected)) => {
                         tree.forget();
                         if let Some((m, _, at)) = mounted.take() {
-                            unmount(&app, &id, &at, Some(m));
+                            unmount(&id, &at, Some(m), true); // nothing of the archive stays on this computer
                         }
                         set(if e == Error::NoReadScope { Status::NeedsRead } else { Status::NotConnected });
                     }
@@ -295,7 +296,8 @@ fn run(app: AppHandle, id: String, alive: Arc<AtomicBool>, wake: Arc<(Mutex<bool
         .as_ref()
         .map(|(_, _, a)| a.clone())
         .unwrap_or_else(|| st(&app).config.lock().unwrap().profile(&id).map(mount_point).unwrap_or_default());
-    unmount(&app, &id, &at, mounted.map(|(m, _, _)| m));
+    let still = st(&app).config.lock().unwrap().profile(&id).map(|p| p.drive.enabled).unwrap_or(false);
+    unmount(&id, &at, mounted.map(|(m, _, _)| m), !still);
 }
 
 /// The drive part of a profile in the window's state.

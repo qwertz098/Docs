@@ -1384,7 +1384,8 @@ read as virtual folders.
   a non-placeholder file outside *Eingang* is moved into it; *Eingang* is an ordinary folder whose files go to the
   profile's upload queue once unchanged for one look (3 s). On a change the folders opened once (`populated.json` in the
   app data) are compared with their listings: new entries become placeholders, gone or changed ones are removed and
-  made again. Turning the drive off unregisters the root and removes its folder. **Not verified on a real Windows**
+  made again. Turning the drive off, removing the profile or taking the read scope back unregisters the root and
+  removes its folder (with what Windows kept of the files) – unless a file of the person's is still in it. **Not verified on a real Windows**
   (built and linted for `x86_64-pc-windows-msvc` only): the unpackaged registration's shell parts (navigation pane,
   icons), virus scanners, 50,000 placeholders.
 - **Linux** (crate `fuser` 0.23, MIT, pure Rust: `/dev/fuse` directly as root, `fusermount3` for a normal user): mounted
