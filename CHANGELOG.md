@@ -617,6 +617,15 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   Content-Security-Policy, no navigation; on Windows every other request answered 403), A4 by default, 20 MB, 30
   seconds, one page at a time. The LibreOffice route answers 404, so Office files keep their text. *This computer*
   shows *HTML view: on*.
+- Owner, 2026-12-28 (from the comparison with Paperless AI Desktop, item 1): **several watched folders per profile**,
+  each with its own tags, correspondent, document type, custom fields and sub-folder levels (as the folder script),
+  exclude patterns (defaults `*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.bak`, `*.lnk`), an on/off
+  switch and a choice for sent files: *leave them* (default for a new folder), *move to a sub-folder* (the folder of
+  older settings keeps this) or *delete*. The app remembers each file's SHA-256 per profile and asks Docs once per
+  round which new files it holds already (`device.has_files`, only among the documents the person can see): renamed
+  and copied files are not sent again, a file changed in place becomes a new version of its document (`version_of`
+  on the device upload; only the person's own documents, else a new document). Each folder shows its last look, last
+  file and errors; *Check now*.
 
 ### AI
 

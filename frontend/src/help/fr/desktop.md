@@ -1,6 +1,6 @@
 # Application de bureau
 
-L’application de bureau pour **Windows, Linux et macOS** affiche Docs dans sa propre fenêtre et ajoute ce qu’un navigateur ne sait pas faire : un **dossier surveillé**, **Envoyer vers › Docs**, le **scanner** et une icône dans la **zone de notification**. Elle fonctionne selon l’un de deux modes, choisi au premier démarrage :
+L’application de bureau pour **Windows, Linux et macOS** affiche Docs dans sa propre fenêtre et ajoute ce qu’un navigateur ne sait pas faire : des **dossiers surveillés**, **Envoyer vers › Docs**, le **scanner** et une icône dans la **zone de notification**. Elle fonctionne selon l’un de deux modes, choisi au premier démarrage :
 
 - **Se connecter à un serveur Docs :** Docs tourne sur un serveur, un NAS ou dans votre entreprise ; l’application est un client. Choisissez-le si Docs est déjà installé quelque part ou si plusieurs personnes l’utilisent.
 - **Seulement cet ordinateur :** l’application démarre son propre Docs en arrière-plan – pas de serveur, pas de Docker, pas de connexion. Les documents restent dans votre dossier utilisateur. Choisissez-le pour essayer Docs ou si vous êtes seul à l’utiliser sur ce PC. Voir [Passer à un serveur](/help/desktop#passer-a-un-serveur).
@@ -9,23 +9,31 @@ L’application de bureau pour **Windows, Linux et macOS** affiche Docs dans sa 
 
 ## Profils
 
-Chaque compte de l’ordinateur a ses propres réglages. Si plusieurs personnes partagent un compte, ajoutez un **profil** par personne : chacun a sa propre adresse Docs, sa propre connexion et son propre dossier surveillé. Les profils se changent dans la fenêtre et dans la zone de notification ; un fichier du dossier d’un profil ne va jamais que dans le Docs de cette personne.
+Chaque compte de l’ordinateur a ses propres réglages. Si plusieurs personnes partagent un compte, ajoutez un **profil** par personne : chacun a sa propre adresse Docs, sa propre connexion et ses propres dossiers surveillés. Les profils se changent dans la fenêtre et dans la zone de notification ; un fichier du dossier d’un profil ne va jamais que dans le Docs de cette personne.
 
 Les profils séparent connexions et dossiers, mais ne sont **pas une frontière de sécurité** : quiconque utilise ce compte de l’ordinateur peut ouvrir chaque profil ; là où c’est important, donnez à chaque personne son propre compte. Sous macOS 14 et plus récent, chaque profil a son propre stockage du navigateur ; sur un macOS plus ancien, tous en partagent un, donc changer de profil déconnecte l’autre dans sa fenêtre. **Supprimer un profil** efface ses fichiers qui attendent encore dans l’application (Envoyer vers, numérisations pas encore envoyées) et sa connexion dans la fenêtre, et met fin à sa clé dans Docs – plus tard, dès que Docs est joignable, si ce n’est pas possible tout de suite.
 
 ## Connexion
 
-Pour un profil serveur, l’application ouvre Docs ; connectez-vous comme d’habitude. Docs demande alors **Connecter l’application de bureau ?** et affiche un code – l’application affiche le même. Après **Connecter**, l’application reçoit sa propre clé : elle peut **seulement déposer des fichiers dans votre espace personnel**, rien d’autre (ni lire, ni rechercher). Sous [Réglages](/settings) › *Application de bureau* vous voyez vos applications connectées et en retirez une avec **Déconnecter** ; *Se déconnecter partout* et la réinitialisation du mot de passe y mettent fin aussi. La clé est conservée dans le trousseau du système.
+Pour un profil serveur, l’application ouvre Docs ; connectez-vous comme d’habitude. Docs demande alors **Connecter l’application de bureau ?** et affiche un code – l’application affiche le même. Après **Connecter**, l’application reçoit sa propre clé : elle peut **seulement déposer des fichiers dans votre espace personnel** et demander lesquels de ses fichiers Docs a déjà, rien d’autre (ni lire, ni rechercher). Sous [Réglages](/settings) › *Application de bureau* vous voyez vos applications connectées et en retirez une avec **Déconnecter** ; *Se déconnecter partout* et la réinitialisation du mot de passe y mettent fin aussi. La clé est conservée dans le trousseau du système.
 
-Avec un service de connexion en amont (Authelia), seuls les chemins d’envoi de l’application le traversent ; Docs vérifie lui-même la clé. Avec Authentik, ajoutez `^/api/v1/device/(claim|me|upload|disconnect)$` aux chemins sans authentification.
+Avec un service de connexion en amont (Authelia), seuls les chemins d’envoi de l’application le traversent ; Docs vérifie lui-même la clé. Avec Authentik, ajoutez `^/api/v1/device/(claim|me|upload|has-files|disconnect)$` aux chemins sans authentification.
 
 Une clé inutilisée pendant un an prend fin d’elle-même ; chaque envoi la prolonge. Les administrateurs y voient les applications de bureau de chaque personne et peuvent déconnecter n’importe laquelle. Reconnecter un profil met fin à son ancienne clé. Une adresse en `http://` hors de cet ordinateur et de votre réseau domestique n’est acceptée qu’après un avertissement clair : documents et clé passeraient en clair sur le réseau – utilisez `https://`.
 
-## Dossier surveillé
+## Dossiers surveillés
 
-Chaque profil propose `Documents/Docs/<nom>` ; vous pouvez en choisir un autre. Les nouveaux fichiers qui y arrivent vont dans Docs, **les sous-dossiers deviennent des étiquettes**. Ensuite un fichier passe dans le sous-dossier **Envoyé** (dans la langue du moment de la création) ; les fichiers refusés dans **Docs-abgelehnt**. Un fichier encore en cours d’écriture n’est pris que lorsqu’il ne change plus. **Hors ligne**, les fichiers attendent simplement et partent plus tard. La zone de notification met les dossiers surveillés en pause.
+Un profil surveille autant de dossiers que vous voulez ; il propose `Documents/Docs/<nom>`, **Ajouter un dossier…** en ajoute d’autres. Les nouveaux fichiers qu’ils contiennent vont dans Docs. Chaque dossier a ses propres **réglages** : des étiquettes pour chaque fichier, un correspondant, un type de document, des champs personnalisés (`Nom=Valeur`) et les **niveaux de sous-dossiers** – vide, chaque nom de sous-dossier devient une étiquette ; sinon comme pour le script de dossier, par ex. `korrespondent,feld:Jahr` fait de `Stadtwerke/2026/facture.pdf` un document du correspondant *Stadtwerke* avec le champ *Jahr* = 2026.
 
-Un fichier ne va dans **Docs-abgelehnt** que si Docs lui-même le refuse (un type qu’il n’accepte pas, trop volumineux) ; une erreur d’un proxy en amont ou une mauvaise adresse laisse le fichier en attente. Un fichier illisible (ouvert par un autre programme) est ignoré et signalé, les autres continuent. Un fichier modifié pendant l’envoi reste dans le dossier et repart une fois stable ; un fichier que Docs a déjà n’est jamais envoyé deux fois.
+- **Laisser les fichiers en place** (par défaut pour un nouveau dossier) : l’application mémorise la somme de contrôle (SHA-256) de chaque fichier. Un fichier renommé ou copié n’est pas renvoyé ; un fichier modifié sur place devient une **nouvelle version** de son document (ses étiquettes et valeurs restent).
+- **Déplacer dans un sous-dossier :** un fichier envoyé va dans **Gesendet** (ou *Envoyé*, dans la langue de ce moment), avec ses sous-dossiers ; les fichiers refusés vont dans **Docs-abgelehnt**. Un dossier d’une version plus ancienne de l’application continue ainsi.
+- **Supprimer :** un fichier envoyé est supprimé ; les fichiers refusés vont dans **Docs-abgelehnt**.
+
+**Exclure** accepte des motifs, un par ligne : `*` et `?` dans un nom, `**` à travers les dossiers ; sans `/`, un motif s’applique aux noms de fichiers et de dossiers (`Thumbs.db`, `Brouillons`), avec `/` au chemin dans le dossier (`Archives/*.pdf`). Un nouveau dossier commence avec `*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.bak` et `*.lnk` ; les téléchargements partiels et les noms commençant par un point sont toujours ignorés.
+
+Un fichier encore en cours d’écriture n’est pris que lorsqu’il ne change plus. **Hors connexion**, les fichiers attendent simplement et partent plus tard. La zone de notification met en pause tous les dossiers surveillés, les réglages d’un dossier le désactivent seul. Chaque dossier indique sa dernière vérification, le dernier fichier envoyé et ce qui a échoué ; **Vérifier maintenant** regarde tout de suite, même pendant la pause après une absence de réponse de Docs.
+
+Avant l’envoi, l’application demande à Docs lesquels des nouveaux fichiers il a déjà – seulement parmi les documents que vous pouvez voir, seulement par somme de contrôle – et les saute. Seul Docs lui-même place un fichier dans **Docs-abgelehnt** (un type qu’il n’accepte pas, trop volumineux) ; une erreur d’un proxy en amont ou une mauvaise adresse laisse le fichier en attente. Un fichier illisible (ouvert par un autre programme) est ignoré et signalé, les autres continuent. Un fichier modifié pendant son envoi reste et repart dès qu’il est stable ; un fichier que Docs a déjà n’est jamais envoyé deux fois.
 
 ## Envoyer vers et Ouvrir avec
 

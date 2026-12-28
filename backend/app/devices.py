@@ -8,8 +8,10 @@ expires, or the sign-in service in front with its second factor). Instead it hol
   (command `device.approve`, people only); the app shows the first eight characters of the key, the page shows the
   same, so a link sent by someone else is noticed. The app then fetches its token once with the secret
   (POST /api/v1/device/claim); an approval not fetched within 10 minutes lapses.
-- Rights: a device token reaches only the device routes (`DEVICE_PATHS`): who it belongs to, and upload into the
-  person's own personal space. No reading, no searching, no other space, no MCP. It is refused everywhere else.
+- Rights: a device token reaches only the device routes (`DEVICE_PATHS`): who it belongs to, upload into the person's
+  own personal space (a changed file as a new version of the document the app made from it), and which checksums Docs
+  holds among the documents the person can see (device.has_files: ids only, never content). No reading, no searching,
+  no other space, no MCP. It is refused everywhere else.
 - Revocable: the person removes it under Settings (`device.revoke`), an administrator removes any person's device
   (`device.admin_list`, `device.admin_remove`), the app ends its own token when its profile is removed or connected
   again (POST /api/v1/device/disconnect); "sign out everywhere", a password reset and switching the person off end it
@@ -39,7 +41,7 @@ PAIR_SECONDS = 10 * 60
 MAX_DEVICES = 20
 TOKEN_DAYS = 365  # a device token ends after a year without use; every use renews it
 # The only routes a device token may use (exact paths; everything else answers 403 device_scope).
-DEVICE_PATHS = frozenset({"/api/v1/device/me", "/api/v1/device/upload", "/api/v1/device/disconnect"})
+DEVICE_PATHS = frozenset({"/api/v1/device/me", "/api/v1/device/upload", "/api/v1/device/has-files", "/api/v1/device/disconnect"})
 
 
 class Device(Base):

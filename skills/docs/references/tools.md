@@ -375,4 +375,5 @@ Mostly for administrators and people, rarely needed by an agent. Listed so you k
 | `auth_notifications` | read | people only, admins | Administrators, DOCS_AUTH_PROVIDER=authelia: the newest messages of Authelia's file notifier (confirmation codes to p… |
 | `auth_local_ticket` | write | – | Desktop app, only this computer (DOCS_REQUIRE_TOKEN=1): a one-time sign-in ticket for the app's window, for the beare… |
 | `device_me` | read | – | Desktop app: who the device token belongs to and where uploads go |
+| `device_has_files` | read | – | Desktop app: which of these files (SHA-256) Docs has already, among the documents the person can see; the app then sk… |
 | `device_disconnect` | write | – | Desktop app: end its own device token (the profile was removed in the app) |

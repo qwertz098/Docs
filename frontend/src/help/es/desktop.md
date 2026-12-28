@@ -1,6 +1,6 @@
 # Aplicación de escritorio
 
-La aplicación de escritorio para **Windows, Linux y macOS** muestra Docs en su propia ventana y añade lo que un navegador no puede: una **carpeta vigilada**, **Enviar a › Docs**, el **escáner** y un icono en el **área de notificación**. Funciona en uno de dos modos, elegido en el primer inicio:
+La aplicación de escritorio para **Windows, Linux y macOS** muestra Docs en su propia ventana y añade lo que un navegador no puede: **carpetas vigiladas**, **Enviar a › Docs**, el **escáner** y un icono en el **área de notificación**. Funciona en uno de dos modos, elegido en el primer inicio:
 
 - **Conectar con un servidor Docs:** Docs funciona en un servidor, un NAS o en tu empresa; la aplicación es un cliente. Elígelo si Docs ya está instalado en algún sitio o lo usan varias personas.
 - **Solo este equipo:** la aplicación inicia su propio Docs en segundo plano: sin servidor, sin Docker, sin inicio de sesión. Los documentos se quedan en tu carpeta de usuario. Elígelo para probar Docs o si solo tú lo usas en este PC. Ver [Pasar a un servidor](/help/desktop#pasar-a-un-servidor).
@@ -9,23 +9,31 @@ La aplicación de escritorio para **Windows, Linux y macOS** muestra Docs en su 
 
 ## Perfiles
 
-Cada cuenta del equipo tiene sus propios ajustes. Si varias personas comparten una cuenta, añadid un **perfil** por persona: cada uno con su dirección de Docs, su propia conexión y su propia carpeta vigilada. Los perfiles se cambian en la ventana y en el área de notificación; un archivo de la carpeta de un perfil solo va al Docs de esa persona.
+Cada cuenta del equipo tiene sus propios ajustes. Si varias personas comparten una cuenta, añadid un **perfil** por persona: cada uno con su dirección de Docs, su propia conexión y sus propias carpetas vigiladas. Los perfiles se cambian en la ventana y en el área de notificación; un archivo de la carpeta de un perfil solo va al Docs de esa persona.
 
 Los perfiles separan sesiones y carpetas, pero **no son una barrera de seguridad**: quien use esta cuenta del ordenador puede abrir todos los perfiles; donde importe, da a cada persona su propia cuenta. En macOS 14 y posteriores cada perfil tiene su propio almacén del navegador; en macOS anteriores todos comparten uno, así que cambiar de perfil cierra la sesión del otro en su ventana. **Quitar un perfil** borra sus archivos que aún esperan en la aplicación (Enviar a, escaneos aún no enviados) y su sesión en la ventana, y termina su clave en Docs – más tarde, en cuanto Docs esté accesible, si ahora no se puede.
 
 ## Conectar
 
-En un perfil de servidor, la aplicación abre Docs; inicia sesión como siempre. Docs pregunta entonces **¿Conectar la aplicación de escritorio?** y muestra un código; la aplicación muestra el mismo. Tras **Conectar**, la aplicación recibe su propia clave: **solo puede dejar archivos en tu espacio personal**, nada más (ni leer ni buscar). En [Ajustes](/settings) › *Aplicación de escritorio* ves tus aplicaciones conectadas y quitas una con **Desconectar**; *Cerrar sesión en todas partes* y el restablecimiento de la contraseña también las terminan. La clave se guarda en el llavero del sistema.
+En un perfil de servidor, la aplicación abre Docs; inicia sesión como siempre. Docs pregunta entonces **¿Conectar la aplicación de escritorio?** y muestra un código; la aplicación muestra el mismo. Tras **Conectar**, la aplicación recibe su propia clave: **solo puede dejar archivos en tu espacio personal** y preguntar cuáles de sus archivos tiene ya Docs, nada más (ni leer ni buscar). En [Ajustes](/settings) › *Aplicación de escritorio* ves tus aplicaciones conectadas y quitas una con **Desconectar**; *Cerrar sesión en todas partes* y el restablecimiento de la contraseña también las terminan. La clave se guarda en el llavero del sistema.
 
-Con un servicio de inicio de sesión delante (Authelia), solo las rutas de subida de la aplicación lo atraviesan; Docs comprueba la clave por sí mismo. Con Authentik, añade `^/api/v1/device/(claim|me|upload|disconnect)$` como rutas sin autenticación.
+Con un servicio de inicio de sesión delante (Authelia), solo las rutas de subida de la aplicación lo atraviesan; Docs comprueba la clave por sí mismo. Con Authentik, añade `^/api/v1/device/(claim|me|upload|has-files|disconnect)$` como rutas sin autenticación.
 
 Una clave que no se usa durante un año termina sola; cada subida la renueva. Los administradores ven allí las aplicaciones de escritorio de todas las personas y pueden desconectar cualquiera. Volver a conectar un perfil termina su clave antigua. Una dirección con `http://` fuera de este ordenador y de tu red doméstica solo se acepta tras una advertencia clara: documentos y clave cruzarían la red sin cifrar – usa `https://`.
 
-## Carpeta vigilada
+## Carpetas vigiladas
 
-Cada perfil propone `Documentos/Docs/<nombre>`; puedes elegir otra. Los archivos nuevos van a Docs, **las subcarpetas se convierten en etiquetas**. Después un archivo pasa a la subcarpeta **Enviado** (en el idioma del momento de crearla); los rechazados a **Docs-abgelehnt**. Un archivo que aún se está escribiendo solo se toma cuando deja de cambiar. **Sin conexión**, los archivos simplemente esperan y se suben más tarde. El área de notificación pausa las carpetas vigiladas.
+Un perfil vigila tantas carpetas como quieras; propone `Documentos/Docs/<nombre>`, **Añadir carpeta…** añade más. Los archivos nuevos que contienen van a Docs. Cada carpeta tiene sus propios **ajustes**: etiquetas para cada archivo, un corresponsal, un tipo de documento, campos propios (`Nombre=Valor`) y los **niveles de subcarpetas**: vacío, cada nombre de subcarpeta se convierte en etiqueta; si no, como en el script de carpetas, p. ej. `korrespondent,feld:Jahr` convierte `Stadtwerke/2026/factura.pdf` en un documento del corresponsal *Stadtwerke* con el campo *Jahr* = 2026.
 
-Un archivo solo va a **Docs-abgelehnt** cuando el propio Docs lo rechaza (un tipo que no acepta, demasiado grande); un error de un proxy delante o una dirección equivocada deja el archivo esperando. Un archivo que no se puede leer (abierto por otro programa) se omite y se muestra; los demás siguen. Un archivo que cambió mientras se enviaba se queda en la carpeta y vuelve a subir cuando está estable; un archivo que Docs ya tiene nunca se envía dos veces.
+- **Dejar los archivos donde están** (lo predeterminado para una carpeta nueva): la aplicación recuerda la suma de comprobación (SHA-256) de cada archivo. Un archivo renombrado o copiado no se envía de nuevo; uno modificado en su sitio se convierte en una **nueva versión** de su documento (sus etiquetas y valores se mantienen).
+- **Mover a una subcarpeta:** un archivo enviado pasa a **Gesendet** (o *Enviado*, en el idioma de ese momento), con sus subcarpetas; los rechazados pasan a **Docs-abgelehnt**. Una carpeta de una versión anterior de la aplicación sigue así.
+- **Eliminar:** un archivo enviado se elimina; los rechazados pasan a **Docs-abgelehnt**.
+
+**Excluir** admite patrones, uno por línea: `*` y `?` dentro de un nombre, `**` a través de carpetas; sin `/`, un patrón se aplica a nombres de archivos y carpetas (`Thumbs.db`, `Borradores`), con `/` a la ruta dentro de la carpeta (`Archivo/*.pdf`). Una carpeta nueva empieza con `*.tmp`, `~$*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`, `*.bak` y `*.lnk`; las descargas parciales y los nombres que empiezan por un punto se omiten siempre.
+
+Un archivo que aún se está escribiendo solo se toma cuando deja de cambiar. **Sin conexión**, los archivos simplemente esperan y se suben más tarde. El área de notificación pausa todas las carpetas vigiladas; los ajustes de una carpeta la desactivan sola. Cada carpeta muestra cuándo se comprobó por última vez, el último archivo enviado y qué falló; **Comprobar ahora** mira enseguida, también durante la pausa tras no responder Docs.
+
+Antes de enviar, la aplicación pregunta a Docs cuáles de los archivos nuevos ya tiene –solo entre los documentos que puedes ver, solo por suma de comprobación– y los omite. Solo Docs mueve un archivo a **Docs-abgelehnt** (un tipo que no acepta, demasiado grande); un error de un proxy delante o una dirección equivocada deja el archivo esperando. Un archivo que no se puede leer (abierto por otro programa) se omite y se muestra; los demás siguen. Un archivo que cambió mientras se enviaba se queda y se vuelve a subir cuando está estable; un archivo que Docs ya tiene nunca se envía dos veces.
 
 ## Enviar a y Abrir con
 

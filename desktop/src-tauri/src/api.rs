@@ -1,5 +1,6 @@
 //! The Docs routes the desktop app uses (backend api_devices.py): who the token belongs to, fetching the token once
-//! after the person approved the pairing, uploading into the person's own space, and disconnecting.
+//! after the person approved the pairing, uploading into the person's own space (a changed file of a watched folder as
+//! a new version), which checksums Docs holds already, and disconnecting.
 
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -9,10 +10,11 @@ use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
-    /// Stored as a new document (or held in Docs' quarantine: Docs has it).
-    Stored,
-    /// Docs has the same file already: counts as sent.
-    Duplicate,
+    /// Stored as a new document or a new version (or held in Docs' quarantine: Docs has it); the document's id when
+    /// Docs said it.
+    Stored(Option<String>),
+    /// Docs has the same file already: counts as sent; the document that holds it, when Docs said it.
+    Duplicate(Option<String>),
     /// Docs refused the file (type, size, virus …): it goes to "Docs-abgelehnt".
     Refused(String),
 }
@@ -30,9 +32,15 @@ pub enum Failure {
 #[derive(Deserialize)]
 struct UploadBody {
     #[serde(default)]
-    added: Vec<serde_json::Value>,
+    added: Vec<Added>,
     #[serde(default)]
     errors: Vec<UploadError>,
+}
+
+#[derive(Deserialize)]
+struct Added {
+    #[serde(default)]
+    id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -41,6 +49,26 @@ struct UploadError {
     message: String,
     #[serde(default)]
     status: Option<u16>,
+    /// 409: the document that holds the file already (Docs from 0.2).
+    #[serde(default)]
+    document_id: Option<String>,
+}
+
+/// One file to send and what goes with it (backend given.py): fixed tags of the watched folder, its sub-folder names
+/// (as tags, or by `levels` like the folder script), correspondent, document type, custom field values, and the
+/// document a changed file becomes a new version of.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Upload {
+    pub name: String,
+    pub tags: Vec<String>,
+    /// The file's sub-folder path below the watched folder ("Stadtwerke/2026"), sent with `levels`.
+    pub folder: Option<String>,
+    pub levels: Option<String>,
+    pub correspondent: Option<String>,
+    pub doctype: Option<String>,
+    /// Name=Value
+    pub fields: Vec<String>,
+    pub version_of: Option<String>,
 }
 
 /// The error body Docs sends (`{"detail": …, "code"?: …}`; FastAPI's own 422 has a list as detail). Anything else –
@@ -63,12 +91,12 @@ pub fn classify(status: u16, body: &str) -> Result<Outcome, Failure> {
     match status {
         200 => {
             let b: UploadBody = serde_json::from_str(body).map_err(|e| Failure::Offline(format!("unexpected answer: {e}")))?;
-            if !b.added.is_empty() {
-                return Ok(Outcome::Stored);
+            if let Some(a) = b.added.into_iter().next() {
+                return Ok(Outcome::Stored(a.id));
             }
             match b.errors.first() {
-                Some(e) if e.status == Some(409) => Ok(Outcome::Duplicate),
-                Some(e) if e.status == Some(202) => Ok(Outcome::Stored),
+                Some(e) if e.status == Some(409) => Ok(Outcome::Duplicate(e.document_id.clone())),
+                Some(e) if e.status == Some(202) => Ok(Outcome::Stored(None)),
                 Some(e) => Ok(Outcome::Refused(e.message.clone())),
                 None => Err(Failure::Offline("empty answer".into())),
             }
@@ -220,8 +248,33 @@ impl Client {
         }
     }
 
+    /// Which of these checksums Docs holds among the documents the person can see (checksum → document id). A Docs
+    /// before 0.2 has no such route: then nothing is known and Docs' own duplicate check answers at the upload.
+    pub fn has_files(&self, server: &str, token: Option<&str>, hashes: &[String]) -> Result<HashMap<String, String>, Failure> {
+        #[derive(Deserialize)]
+        struct Known {
+            #[serde(default)]
+            known: HashMap<String, String>,
+        }
+        let mut out = HashMap::new();
+        for chunk in hashes.chunks(HAS_FILES_CHUNK) {
+            let r = Self::auth(self.http.post(Self::url(server, "has-files")), token)
+                .json(&serde_json::json!({ "sha256": chunk }))
+                .send()
+                .map_err(|e| Failure::Offline(e.to_string()))?;
+            match r.status().as_u16() {
+                200 => out.extend(r.json::<Known>().map_err(|e| Failure::Offline(e.to_string()))?.known),
+                401 | 403 => return Err(Failure::NotConnected),
+                404 | 405 => return Ok(HashMap::new()),
+                s => return Err(Failure::Offline(format!("HTTP {s}"))),
+            }
+        }
+        Ok(out)
+    }
+
     /// Streams the file (never the whole file in memory), after checking its size against Docs' limit (D3d).
-    pub fn upload(&self, server: &str, token: Option<&str>, path: &Path, name: &str, tags: &[String]) -> Result<Outcome, Failure> {
+    pub fn upload(&self, server: &str, token: Option<&str>, path: &Path, u: &Upload) -> Result<Outcome, Failure> {
+        let name = u.name.as_str();
         let file = std::fs::File::open(path).map_err(|e| Failure::Unreadable(format!("cannot read the file: {e}")))?;
         let len = file.metadata().map_err(|e| Failure::Unreadable(format!("cannot read the file: {e}")))?.len();
         if let Some(max) = self.limit(server, token)
@@ -237,10 +290,7 @@ impl Client {
             .file_name(name.to_string())
             .mime_str(mime_of(name))
             .map_err(|e| Failure::Offline(e.to_string()))?;
-        let mut form = reqwest::blocking::multipart::Form::new().part("files", part);
-        for t in tags {
-            form = form.text("tags", t.clone());
-        }
+        let form = form_of(u, reqwest::blocking::multipart::Form::new().part("files", part));
         let r = Self::auth(self.http.post(Self::url(server, "upload")), token)
             .timeout(upload_timeout(len))
             .multipart(form)
@@ -250,6 +300,31 @@ impl Client {
         let body = r.text().unwrap_or_default();
         classify(status, &body)
     }
+}
+
+/// Checksums per device.has_files request (the server takes at most 1000).
+pub const HAS_FILES_CHUNK: usize = 500;
+
+/// The form fields of an upload besides the file.
+pub fn fields_of(u: &Upload) -> Vec<(&'static str, String)> {
+    let mut out: Vec<(&'static str, String)> = u.tags.iter().map(|t| ("tags", t.clone())).collect();
+    let one = [
+        ("folder", &u.folder),
+        ("levels", &u.levels),
+        ("correspondent", &u.correspondent),
+        ("doctype", &u.doctype),
+        ("version_of", &u.version_of),
+    ];
+    out.extend(one.into_iter().filter_map(|(k, v)| v.as_ref().filter(|v| !v.trim().is_empty()).map(|v| (k, v.clone()))));
+    out.extend(u.fields.iter().map(|f| ("field", f.clone())));
+    out
+}
+
+fn form_of(u: &Upload, mut form: reqwest::blocking::multipart::Form) -> reqwest::blocking::multipart::Form {
+    for (k, v) in fields_of(u) {
+        form = form.text(k, v);
+    }
+    form
 }
 
 impl Default for Client {
@@ -282,9 +357,18 @@ mod tests {
 
     #[test]
     fn answers_of_docs() {
-        assert_eq!(classify(200, r#"{"added":[{"id":"1"}],"errors":[]}"#), Ok(Outcome::Stored));
-        assert_eq!(classify(200, r#"{"added":[],"errors":[{"status":409,"message":"already"}]}"#), Ok(Outcome::Duplicate));
-        assert_eq!(classify(200, r#"{"added":[],"errors":[{"status":202,"message":"quarantine"}]}"#), Ok(Outcome::Stored));
+        assert_eq!(classify(200, r#"{"added":[{"id":"1"}],"errors":[]}"#), Ok(Outcome::Stored(Some("1".into()))));
+        assert_eq!(classify(200, r#"{"added":[],"errors":[{"status":409,"message":"already"}]}"#), Ok(Outcome::Duplicate(None)));
+        assert_eq!(
+            classify(200, r#"{"added":[],"errors":[{"status":409,"message":"already","document_id":"d7"}]}"#),
+            Ok(Outcome::Duplicate(Some("d7".into())))
+        );
+        assert_eq!(classify(200, r#"{"added":[],"errors":[{"status":202,"message":"quarantine"}]}"#), Ok(Outcome::Stored(None)));
+        // a new version: the document in `added`, the version number besides
+        assert_eq!(
+            classify(200, r#"{"warnings":[],"errors":[],"version":2,"added":[{"id":"d7"}]}"#),
+            Ok(Outcome::Stored(Some("d7".into())))
+        );
         assert_eq!(classify(200, r#"{"added":[],"errors":[{"status":415,"message":"type"}]}"#), Ok(Outcome::Refused("type".into())));
         assert_eq!(classify(401, ""), Err(Failure::NotConnected));
         assert_eq!(classify(403, r#"{"detail":"x"}"#), Err(Failure::NotConnected));
@@ -336,6 +420,33 @@ mod tests {
         assert_eq!(old.desktop_min_version, None);
         let new: DeviceMe = serde_json::from_str(&format!("{{{base},\"max_upload_mb\":100,\"desktop_min_version\":\"0.2.0\"}}")).unwrap();
         assert_eq!(new.desktop_min_version.as_deref(), Some("0.2.0"));
+    }
+
+    #[test]
+    fn form_fields_of_an_upload() {
+        let u = Upload {
+            name: "a.pdf".into(),
+            tags: vec!["Steuer".into()],
+            folder: Some("Stadtwerke/2026".into()),
+            levels: Some("korrespondent,feld:Jahr".into()),
+            correspondent: Some(" ".into()), // empty: not sent
+            doctype: Some("Rechnung".into()),
+            fields: vec!["Projekt=Nord".into()],
+            version_of: Some("d1".into()),
+        };
+        let f = fields_of(&u);
+        assert_eq!(
+            f,
+            vec![
+                ("tags", "Steuer".to_string()),
+                ("folder", "Stadtwerke/2026".into()),
+                ("levels", "korrespondent,feld:Jahr".into()),
+                ("doctype", "Rechnung".into()),
+                ("version_of", "d1".into()),
+                ("field", "Projekt=Nord".into()),
+            ]
+        );
+        assert!(fields_of(&Upload { name: "x".into(), ..Default::default() }).is_empty());
     }
 
     #[test]

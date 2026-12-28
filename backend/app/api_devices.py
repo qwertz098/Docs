@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from . import auditlog, devices, documents
 from . import schemas as s
-from .api import _ctx, store_files
+from .api import _ctx, read_upload, store_files
 from .commands import CommandError, Context, command
 from .config import settings
 from .db import get_session
@@ -107,28 +107,105 @@ def me(ctx: Context, p: s.Empty) -> DeviceMe:
                     max_upload_mb=settings.max_upload_mb, desktop_min_version=desktop_min_version())
 
 
+MAX_HASHES = 1000  # checksums per device.has_files request
+
+
+class HasFilesIn(BaseModel):
+    sha256: list[str] = Field(max_length=MAX_HASHES, description="SHA-256 checksums (hex) of files the desktop app is about to send")
+
+
+class HasFilesOut(BaseModel):
+    known: dict[str, str] = Field(description="Checksum → id of a document the person can see that holds this file (any version); "
+                                              "unknown checksums are left out")
+
+
+_SHA = re.compile(r"[0-9a-f]{64}")
+
+
+@command("device.has_files", "Desktop app: which of these files (SHA-256) Docs has already, among the documents the person "
+         "can see; the app then skips them instead of sending them again", input=HasFilesIn, output=HasFilesOut,
+         method="POST", path="/device/has-files", tag="device")
+def has_files(ctx: Context, p: HasFilesIn) -> HasFilesOut:
+    from sqlalchemy import select
+
+    from . import auth
+    from . import models as m
+    u = _device_person(ctx)
+    wanted = sorted({h.strip().lower() for h in p.sha256 if _SHA.fullmatch(h.strip().lower())})
+    spaces = auth.readable(ctx.session, u.id)
+    if not wanted or not spaces:
+        return HasFilesOut(known={})
+    rows = ctx.session.execute(
+        select(m.StoredFile.sha256, m.StoredFile.document_id).join(m.Document)
+        .where(m.StoredFile.sha256.in_(wanted), m.StoredFile.role.in_(("main", "original")), m.Document.deleted_at.is_(None),
+               m.Document.owner_app == "docs", m.Document.space_id.in_(spaces))
+        .order_by(m.Document.created_at))
+    known: dict[str, str] = {}
+    for sha, doc_id in rows:
+        known.setdefault(sha, doc_id)
+    return HasFilesOut(known=known)
+
+
 class DeviceUploadResult(BaseModel):
     # warnings and errors before the documents: the folder script for Windows reads only the start of the answer
     warnings: list[dict] = Field([], description="What was given with the files but not set (given.py): code, message, field")
     errors: list[dict]
+    version: int | None = Field(None, description="With `version_of`: the number of the new version; None when the file "
+                                                  "became a new document (the document is gone or not the app's to change)")
     added: list[s.DocumentDetail]
+
+
+def version_target(ctx: Context, doc_id: str | None, personal: str):
+    """The document a changed file becomes a new version of (`version_of`), or None: then it is a new document. Only a
+    document the person may change that lies in their personal space or that a desktop app of theirs made – a device
+    token never reaches further than its own uploads (devices.py)."""
+    if not doc_id:
+        return None
+    from . import auth
+    try:
+        d = documents._doc(ctx, doc_id[:64], write=True)
+    except CommandError:
+        return None
+    u = auth.user_of(ctx.session, ctx.user_id)
+    if d.owner_app != "docs" or (d.space_id != personal and d.created_by != f"{u.login[:100]} (desktop)"):
+        return None
+    return d
 
 
 @router.post("/upload", response_model=DeviceUploadResult, operation_id="device.upload", tags=["device"],
              summary="Desktop app and folder script: upload files into the person's own personal space; `tags`: the "
                      "sub-folder names (as on the server's personal drop folders); `correspondent`, `doctype`, repeated "
-                     "`field` (Name=Value), or `folder` (the sub-folder path) with `levels` (what each folder level is)")
+                     "`field` (Name=Value), or `folder` (the sub-folder path) with `levels` (what each folder level is); "
+                     "`version_of`: a document id – one changed file becomes a new version of that document (the app made it "
+                     "from the same file earlier), or a new document when that one is gone")
 def upload(request: Request, files: list[UploadFile] = File(...), tags: list[str] = Form([]), correspondent: str | None = Form(None),
            doctype: str | None = Form(None), field: list[str] = Form([]), folder: str | None = Form(None),
-           levels: str | None = Form(None), session: Session = Depends(get_session)):
-    from . import auth, given
+           levels: str | None = Form(None), version_of: str | None = Form(None), session: Session = Depends(get_session)):
+    from . import auth, given, i18n
     ctx = _device_ctx(session, request)
     space = auth.personal_space(session, auth.user_of(session, ctx.user_id)).id
     g = given.from_form(tags, correspondent, doctype, field, folder, levels)
+    target = version_target(ctx, version_of, space) if version_of and len(files) == 1 else None
+    if target is not None:  # a new version keeps the document's tags and values: nothing given is applied again
+        f = files[0]
+        try:
+            out = documents.new_version(ctx, target.id, read_upload(f), f.filename or "document", f.content_type)
+            session.commit()
+        except CommandError as exc:
+            session.rollback()
+            return DeviceUploadResult(added=[], errors=[{"filename": f.filename, "message": i18n.detail(str(exc), exc.code, ctx.lang),
+                                                         "status": exc.status, "code": exc.code, **_doc_of(exc)}])
+        return DeviceUploadResult(added=[out.document], errors=[], version=out.version)
     added, errors = store_files(session, files, ctx.actor, space, source="desktop", lang=ctx.lang)
     warnings = given.apply(ctx, added, g)
     session.commit()
     return DeviceUploadResult(added=[documents.detail(d) for d in added], errors=errors, warnings=given.in_lang(warnings, ctx.lang))
+
+
+def _doc_of(exc: CommandError) -> dict:
+    """The document a refusal names (409 duplicate: the one that holds the file already)."""
+    doc = exc.extra.get("document_id")
+    return {"document_id": doc} if isinstance(doc, str) else {}
 
 
 @command("device.disconnect", "Desktop app: end its own device token (the profile was removed in the app)", input=s.Empty,
