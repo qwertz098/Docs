@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { api, type AsnRange, type FieldDef, type FieldType } from '../api'
 import { confirmDialog } from './Dialog'
+import { FoldButton } from './FoldButton'
 import { Load } from './Load'
 import { changed } from '../lib/events'
 import { useBusy, useLoad } from '../lib/hooks'
@@ -16,6 +17,7 @@ const blank = (space_id: string): Draft => ({ name: '', type: 'text', currency: 
 
 function FieldRow({ f, edit, onSaved }: { f: FieldDef; edit: boolean; onSaved: () => void }) {
   const [x, setX] = useState<Draft>({ id: f.id, name: f.name, type: f.type, currency: f.currency ?? '', options: f.options.join(', '), space_id: f.space_id, ai: !!f.ai_suggest, hint: f.ai_hint ?? '' })
+  const [open, setOpen] = useState(false)
   const [busy, run] = useBusy()
   const dirty = x.name !== f.name || x.type !== f.type || (x.currency || '') !== (f.currency || '') || x.options !== f.options.join(', ')
     || !!x.ai !== !!f.ai_suggest || (x.hint ?? '') !== (f.ai_hint ?? '')
@@ -29,8 +31,8 @@ function FieldRow({ f, edit, onSaved }: { f: FieldDef; edit: boolean; onSaved: (
     await api.deleteField(f.id); onSaved(); changed('docs')
   }, t('saved'))
   return (
-    <div className="row named-row cf-row">
-      <input className="field" style={{ width: 200 }} value={x.name} disabled={!edit} aria-label={t('name')} onChange={e => setX({ ...x, name: e.target.value })} />
+    <div className={`row list-row cf-row fold-row ${open || dirty ? 'open' : ''}`}>
+      <input className="field fold-name" style={{ width: 200 }} value={x.name} disabled={!edit} aria-label={t('name')} onChange={e => setX({ ...x, name: e.target.value })} />
       <select className="field" style={{ width: 150 }} value={x.type} disabled={!edit || f.used > 0} aria-label={t('cfType')} onChange={e => setX({ ...x, type: e.target.value as FieldType })}>
         {TYPES.map(k => <option key={k} value={k}>{t(`cfType_${k}` as Key)}</option>)}
       </select>
@@ -42,8 +44,9 @@ function FieldRow({ f, edit, onSaved }: { f: FieldDef; edit: boolean; onSaved: (
       {x.ai && x.type !== 'document' && <input className="field small" style={{ width: 200 }} value={x.hint ?? ''} maxLength={300} disabled={!edit} placeholder={t('cfAiHintPlaceholder')}
         aria-label={`${f.name}: ${t('cfAiHintLabel')}`} onChange={e => setX({ ...x, hint: e.target.value })} />}
       <span className="muted small count-col">{t('count', f.used)}</span>
+      <FoldButton open={open || dirty} label={f.name} onClick={() => setOpen(!open)} />
       {edit && <button className="btn" disabled={!dirty || busy || !x.name.trim()} onClick={save}>{t('save')}</button>}
-      {edit && <button className="btn ghost danger" disabled={busy} aria-label={`${t('remove')}: ${f.name}`} onClick={remove}>×</button>}
+      {edit && <button className="btn icon ghost danger" disabled={busy} aria-label={`${t('remove')}: ${f.name}`} onClick={remove}>×</button>}
     </div>
   )
 }
@@ -120,7 +123,7 @@ function RangeRow({ r, edit, onSaved }: { r: AsnRange; edit: boolean; onSaved: (
       <span className="small muted mono" title={t('asnExample')}>{example}</span>
       <span className="small muted">{r.default ? t('asnDefault') : t('count', r.papers)}</span>
       {edit && <button type="button" className="btn" disabled={busy || !x.name.trim() || !x.prefix.trim()} onClick={save}>{t('save')}</button>}
-      {edit && !r.default && r.papers === 0 && <button type="button" className="btn ghost danger" aria-label={`${t('remove')}: ${r.name}`} disabled={busy}
+      {edit && !r.default && r.papers === 0 && <button type="button" className="btn icon ghost danger" aria-label={`${t('remove')}: ${r.name}`} disabled={busy}
         onClick={() => run(async () => { await api.deleteRange(r.id); onSaved() })}>×</button>}
     </fieldset>
   )

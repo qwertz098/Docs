@@ -42,7 +42,7 @@ export function DeadlineList({ docId, spaceId, items, readOnly, compact, onChang
               ? <span className="chip status" title={t('dlAcceptedHint')}>⏰ {fmtDate(x.remind_on)}</span>
               : !readOnly && <button type="button" className="btn sm" disabled={busy} title={t('dlRemindHint', fmtDate(x.remind_on))}
                   onClick={() => run(async () => { await api.acceptDeadline(x.id, { to }); await reload(); toast(t('dlReminded', fmtDate(x.remind_on))) })}>⏰ {t('dlRemind')}</button>}
-            {!readOnly && <button type="button" className="btn ghost danger sm" disabled={busy} aria-label={`${t('dlDismiss')}: ${t(KIND[x.kind] ?? 'dl_other')} ${fmtDate(x.day)}`} title={t('dlDismiss')}
+            {!readOnly && <button type="button" className="btn icon ghost danger sm" disabled={busy} aria-label={`${t('dlDismiss')}: ${t(KIND[x.kind] ?? 'dl_other')} ${fmtDate(x.day)}`} title={t('dlDismiss')}
               onClick={() => run(async () => { await api.dismissDeadline(x.id); await reload() })}>×</button>}
             </span>
           </div>
@@ -78,7 +78,7 @@ export function DeadlineBackfill() {
     <div className="col" data-testid="deadline-backfill">
       <h2>{t('dlBackfill')}</h2>
       <p className="small muted" style={{ margin: 0 }}>{t('dlBackfillHint')}</p>
-      <div className="row">
+      <div className="row btn-row">
         {ai && <label className="row small"><input type="checkbox" checked={useAi} disabled={running} onChange={e => setUseAi(e.target.checked)} />✦ {t('dlBackfillAi')}</label>}
         <button type="button" className="btn" disabled={busy || running} onClick={() => run(async () => setJob(await api.deadlineBackfill(useAi && ai)))}>{t('dlBackfillRun')}</button>
         {job && job.status !== 'idle' && <span className="small muted" role="status">{t(running ? 'dlBackfillRunning' : job.status === 'failed' ? 'dlBackfillFailed' : 'dlBackfillDone', job.done, job.total, job.found)}</span>}

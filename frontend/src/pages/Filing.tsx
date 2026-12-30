@@ -11,6 +11,7 @@ import { changed } from '../lib/events'
 import { http } from '../lib/http'
 import { tagLabel } from '../lib/docs'
 import { loadCollapsed, openRows, parentChoices, saveCollapsed, tagPath, tagTree } from '../lib/tagtree'
+import { FoldButton } from '../components/FoldButton'
 import { useBusy, useLoad } from '../lib/hooks'
 import { canEditShared, useMe } from '../lib/session'
 import { afterUndo, useHidden } from '../lib/toast'
@@ -32,7 +33,7 @@ function MergeDelete({ kind, item, label, others, onDone }: { kind: string; item
         <option value="">{t('mergeInto')}</option>
         {others.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
       </select>
-      <button className="btn ghost danger" aria-label={`${t('remove')}: ${label}`} title={t('remove')} onClick={() => later(t('removedToast', label), () => api.deleteNamed(kind, item.id))}>×</button>
+      <button className="btn icon ghost danger" aria-label={`${t('remove')}: ${label}`} title={t('remove')} onClick={() => later(t('removedToast', label), () => api.deleteNamed(kind, item.id))}>×</button>
     </>
   )
 }
@@ -53,19 +54,20 @@ function ParentSelect({ tag, all, value, onChange, disabled, label }: { tag: Tag
 function TagRow({ tag, onSaved, all, edit, depth, kids, collapsed, onToggle }: { tag: Tag; onSaved: () => void; all: Tag[]; edit: boolean
   depth: number; kids: number; collapsed: boolean; onToggle: () => void }) {
   const [x, setX] = useState(tag)
+  const [open, setOpen] = useState(false)  // on a phone the row shows colour, name and count; ✎ opens the rest
   const [busy, run] = useBusy()
   const dirty = JSON.stringify(x) !== JSON.stringify(tag)
   useUnsaved(dirty)
   const label = tagLabel(tag)
   const total = tag.count_tree ?? tag.count ?? 0
   return (
-    <div className="row list-row tag-row-tree" style={{ paddingInlineStart: depth * 20 }} data-depth={depth}>
+    <div className={`row list-row tag-row-tree fold-row ${open || dirty ? 'open' : ''}`} style={{ paddingInlineStart: depth * 20 }} data-depth={depth}>
       {kids > 0
-        ? <button type="button" className="btn ghost sm tree-toggle" aria-expanded={!collapsed} aria-label={`${collapsed ? t('tagExpand') : t('tagCollapse')}: ${label}`}
+        ? <button type="button" className="btn icon ghost sm tree-toggle" aria-expanded={!collapsed} aria-label={`${collapsed ? t('tagExpand') : t('tagCollapse')}: ${label}`}
           title={collapsed ? t('tagExpand') : t('tagCollapse')} onClick={onToggle}><span aria-hidden="true">{collapsed ? '▸' : '▾'}</span></button>
         : <span className="tree-toggle" aria-hidden="true" />}
       <input type="color" value={x.color} disabled={!edit} onChange={e => setX({ ...x, color: e.target.value })} aria-label={`${t('colour')}: ${label}`} className="swatch" />
-      <input className="field" style={{ width: 160 }} value={x.kind === 'status' ? label : x.name} onChange={e => setX({ ...x, name: e.target.value })} aria-label={t('name')} disabled={!edit || x.kind === 'status'} />
+      <input className="field fold-name" style={{ width: 160 }} value={x.kind === 'status' ? label : x.name} onChange={e => setX({ ...x, name: e.target.value })} aria-label={t('name')} disabled={!edit || x.kind === 'status'} />
       {x.kind !== 'status' && <ParentSelect tag={tag} all={all} value={x.parent_id ?? ''} disabled={!edit} label={`${t('tagParent')}: ${label}`} onChange={v => setX({ ...x, parent_id: v || null })} />}
       <input className="field" style={{ width: 130 }} value={x.group ?? ''} placeholder={t('group')} disabled={!edit} onChange={e => setX({ ...x, group: e.target.value })} aria-label={`${t('group')}: ${label}`} />
       <select className="field" style={{ width: 170 }} value={x.matching ?? 'auto'} disabled={!edit} onChange={e => setX({ ...x, matching: e.target.value })} aria-label={`${t('matching')}: ${label}`}>
@@ -73,6 +75,7 @@ function TagRow({ tag, onSaved, all, edit, depth, kids, collapsed, onToggle }: {
       </select>
       <input className="field grow" style={{ minWidth: 140 }} value={x.match ?? ''} placeholder={x.matching === 'regex' ? t('regexExample') : t('wordsExample')} onChange={e => setX({ ...x, match: e.target.value })} aria-label={`${t('matchWords')}: ${label}`} disabled={!edit || x.matching === 'auto' || x.matching === 'none'} />
       <span className="muted small count-col" title={total !== (tag.count ?? 0) ? t('tagCountDirect', tag.count ?? 0) : undefined}>{t('count', total)}</span>
+      <FoldButton open={open || dirty} label={label} onClick={() => setOpen(!open)} />
       {edit && <button className="btn" disabled={!dirty || busy} onClick={() => run(async () => {
         await api.updateTag(x.id, { name: x.name, color: x.color, group: x.group ?? '', matching: x.matching, match: x.match ?? '', ...(x.parent_id !== tag.parent_id ? { parent_id: x.parent_id ?? '' } : {}) })
         onSaved(); changed('tags', 'docs')
@@ -96,12 +99,13 @@ function TagTreeList({ tags, edit, onSaved, hidden }: { tags: Tag[]; edit: boole
 
 function NamedRow({ kind, item, all, onSaved, edit }: { kind: Tab; item: Named; all: Named[]; onSaved: () => void; edit: boolean }) {
   const [x, setX] = useState(item)
+  const [open, setOpen] = useState(false)
   const [busy, run] = useBusy()
   const dirty = JSON.stringify(x) !== JSON.stringify(item)
   useUnsaved(dirty)
   return (
-    <div className="row list-row">
-      <input className="field" style={{ width: 220 }} value={x.name} disabled={!edit} onChange={e => setX({ ...x, name: e.target.value })} aria-label={t('name')} />
+    <div className={`row list-row fold-row ${open || dirty ? 'open' : ''}`}>
+      <input className="field fold-name" style={{ width: 220 }} value={x.name} disabled={!edit} onChange={e => setX({ ...x, name: e.target.value })} aria-label={t('name')} />
       {kind === 'doc-types' && <span className="mono small muted" style={{ width: 110 }} title={t('code')}>{x.code}</span>}
       <select className="field" style={{ width: 170 }} value={x.matching} disabled={!edit} onChange={e => setX({ ...x, matching: e.target.value })} aria-label={`${t('matching')}: ${item.name}`}>
         {MATCHING.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}
@@ -109,6 +113,7 @@ function NamedRow({ kind, item, all, onSaved, edit }: { kind: Tab; item: Named; 
       <input className="field grow" style={{ minWidth: 140 }} value={x.match ?? ''} placeholder={x.matching === 'regex' ? t('regexExample') : t('wordsExample')}
         onChange={e => setX({ ...x, match: e.target.value })} aria-label={`${t('matchWords')}: ${item.name}`} disabled={!edit || x.matching === 'auto' || x.matching === 'none'} />
       <span className="muted small count-col">{t('count', item.count ?? 0)}</span>
+      <FoldButton open={open || dirty} label={item.name} onClick={() => setOpen(!open)} />
       {edit && <button className="btn" disabled={!dirty || busy} onClick={() => run(async () => { await api.updateNamed(kind, x.id, { name: x.name, matching: x.matching, match: x.match ?? '' }); onSaved(); changed('tags', 'docs') }, t('saved'))}>{t('save')}</button>}
       {edit && <MergeDelete kind={kind} item={item} label={item.name} others={all.filter(o => o.id !== item.id)} onDone={onSaved} />}
     </div>
@@ -150,8 +155,8 @@ function PaperSettings({ edit }: { edit: boolean }) {
           {edit && <button className="btn primary" disabled={busy} onClick={save}>{t('save')}</button>}
         </fieldset>
         <fieldset className="card col plain-fieldset" disabled={!edit} style={{ gap: 10 }}>
+          <b>{t('boxMode')}</b>
           <div className="row">
-            <b className="grow">{t('boxMode')}</b>
             {(['single', 'year', 'type', 'rules'] as const).map(m => <button key={m} type="button" aria-pressed={p.mode === m} className={`btn sm ${p.mode === m ? 'primary' : 'ghost'}`} onClick={() => setP({ ...p, mode: m })}>{t(`box_${m}` as Key)}</button>)}
           </div>
           <div className="small muted">{t(`box_${p.mode}_hint` as Key)}</div>
@@ -171,7 +176,7 @@ function PaperSettings({ edit }: { edit: boolean }) {
                   <input className="field" style={{ width: 180 }} value={String(c.value ?? '')} onChange={e => setRule({}, { value: e.target.value })} aria-label={t('value')} />
                   <span className="small" aria-hidden="true">→</span>
                   <input className="field grow" style={{ minWidth: 160 }} value={r.box} placeholder={t('boxExample')} onChange={e => setRule({ box: e.target.value })} aria-label={t('boxName')} />
-                  <button type="button" className="btn sm ghost" aria-label={t('remove')} onClick={() => setP({ ...p, rules: p.rules.filter((_, j) => j !== i) })}>×</button>
+                  <button type="button" className="btn icon sm ghost" aria-label={t('remove')} onClick={() => setP({ ...p, rules: p.rules.filter((_, j) => j !== i) })}>×</button>
                 </div>
               )
             })}
@@ -279,7 +284,7 @@ export function FilingPage() {
     <div className="col" style={{ gap: 14 }}>
       <p className="small muted" style={{ margin: 0 }}>{t('filingHint')}</p>
       {!edit && <p className="small note" role="note" style={{ margin: 0 }}>{t('sharedAdminOnly')}</p>}
-      <div className="row" role="tablist">
+      <div className="row filing-tabs" role="tablist">
         {tabs.map(([k, label, n]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} onClick={() => setTab(k)}>{t(label)} {k !== 'paper' && k !== 'fields' && k !== 'ai-hints' && <span className="small">{n}</span>}</button>
         ))}
@@ -287,7 +292,7 @@ export function FilingPage() {
       {tab === 'paper' ? <PaperSettings edit={edit} /> : tab === 'fields' ? <FieldSettings edit={edit} /> : tab === 'ai-hints' ? <AiHintsSettings edit={edit} /> : <>
         {edit && (
           <form className="row" onSubmit={e => { e.preventDefault(); add() }}>
-            <input className="field" style={{ width: 260 }} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })}
+            <input className="field grow" value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })}
               placeholder={tab === 'tags' ? t('addTag') : tab === 'correspondents' ? t('newCorrespondent') : t('newDocType')} aria-label={t('name')} />
             {tab === 'tags' && <input className="field" style={{ width: 160 }} value={nu.group} placeholder={t('group')} onChange={e => setNu({ ...nu, group: e.target.value })} aria-label={t('group')} />}
             {tab === 'tags' && d && <ParentSelect tag={null} all={d.tags} value={nu.parent} label={t('tagParent')} onChange={v => setNu({ ...nu, parent: v })} />}

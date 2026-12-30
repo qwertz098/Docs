@@ -50,7 +50,7 @@ function TodoRow({ x, onUnlink }: { x: TodoLink; onUnlink: () => void }) {
       {x.due && <span className="mono">{fmtDate(x.due)}</span>}
       <span className={`chip mini ${x.state === 'open' ? 'status' : ''}`}>{t(`otState_${x.state}` as Key)}</span>
       {x.state !== 'deleted' && <a className="btn ghost sm" href={x.url} target="_blank" rel="noreferrer noopener" title={t('otOpen')} aria-label={`${t('otOpen')}: ${name}`}>↗</a>}
-      <button type="button" className="btn ghost danger sm" title={t('otUnlink')} aria-label={`${t('otUnlink')}: ${name}`} onClick={onUnlink}>×</button>
+      <button type="button" className="btn icon ghost danger sm" title={t('otUnlink')} aria-label={`${t('otUnlink')}: ${name}`} onClick={onUnlink}>×</button>
     </div>
   )
 }
@@ -149,7 +149,7 @@ export function TodoLinkDialog({ id, conn, onClose, onDone }: { id: string; conn
         {conn.encrypted && <p className="small muted" style={{ margin: 0 }}>{t('otSearchEncrypted')}</p>}
         <form className="row" onSubmit={e => { e.preventDefault(); if (q.trim()) void find() }}>
           <input className="field grow" style={{ minWidth: 180 }} value={q} autoFocus placeholder={t('otSearchPlaceholder')} aria-label={t('otSearchPlaceholder')} onChange={e => setQ(e.target.value)} />
-          <select className="field" style={{ width: 'auto' }} value={kind} onChange={e => setKind(e.target.value as 'all' | TodoKind)} aria-label={t('kind')}>
+          <select className="field long" style={{ width: 'auto' }} value={kind} onChange={e => setKind(e.target.value as 'all' | TodoKind)} aria-label={t('kind')}>
             <option value="all">{t('otKindAll')}</option><option value="task">{t('otKind_task')}</option><option value="note">{t('otKind_note')}</option>
           </select>
           <button className="btn primary" disabled={busy || !q.trim()}>{t('otFind')}</button>

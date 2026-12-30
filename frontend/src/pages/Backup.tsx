@@ -1,7 +1,6 @@
 // Administration › Backup: back up now, the plan (rhythm, full or differential, retention, target), integrity runs, the
 // sets with check and restore. Restoring brings back what is missing (same ids); nothing is overwritten or removed.
 import { useEffect, useState } from 'react'
-import { HelpLink } from '../components/HelpLink'
 import { ErrorBox } from '../components/Load'
 import { api, type Info } from '../api'
 import { http } from '../lib/http'
@@ -46,7 +45,7 @@ function Rhythm({ v, set }: { v: { rhythm: string; weekday: number; day: number;
 
 function Status({ ok, error, last, next }: { ok?: string | null; error?: string | null; last?: string | null; next?: string | null }) {
   return (
-    <div className="small col" style={{ gap: 2 }}>
+    <div className="small col acts-info" style={{ gap: 2 }}>
       {last && <span className={error ? 'warn' : 'ok-text'}>{error ? `✗ ${fmtDate(last, true)}: ${error}` : `✓ ${t('lastOk')}: ${fmtDate(ok ?? last, true)}`}</span>}
       {error && ok && <span className="muted">{t('lastOk')}: {fmtDate(ok, true)}</span>}
       {next && <span className="muted">{t('nextRun')}: {fmtDate(next, true)}</span>}
@@ -92,10 +91,9 @@ function ExportFolderCard() {
           <label key={k} className="row small radio-row"><input type="radio" name="exf-copies" checked={x.copies === k} disabled={k === 'all' && x.text_layer === false && x.copies !== 'all'} onChange={() => setX({ ...x, copies: k })} /> {t(k === 'none' ? 'exfCopiesNone' : k === 'turned' ? 'exfCopiesTurned' : 'exfCopiesAll')}{k === 'all' && x.text_layer === false ? ` – ${t('exfNoOcr')}` : ''}</label>
         ))}
       </fieldset>
-      <div className="row wrap">
+      <div className="row btn-row">
         <button className="btn primary" disabled={!!busy} onClick={save}>{t('save')}</button>
         <button className="btn" disabled={!!busy || unsaved} title={unsaved ? t('exfUnsaved') : undefined} onClick={() => go('run', () => call<ExportFolder>('POST', '/export-folder/run'), t('exfDone'))}>{busy === 'run' ? '…' : t('exfRun')}</button>
-        <div className="grow" />
         <Status ok={x.last_ok} error={x.last_error} last={x.last_run} />
       </div>
       {unsaved && <div className="small warn-text">{t('exfUnsaved')}</div>}
@@ -136,11 +134,10 @@ function FileEncryptionCard() {
       {x.key_in && <div className="small">{x.key_in === 'env' ? t('fenKeyEnv') : t('fenKeyFile', x.key_file)}</div>}
       {x.locked > 0 && <div className="small warn-text">{t('fenLocked', x.locked, x.key_file)}</div>}
       {x.failed > 0 && <div className="small warn-text">{t('fenFailed', x.failed)}</div>}
-      <div className="row wrap">
+      <div className="row btn-row">
         <button className="btn primary" disabled={busy || !unsaved} onClick={save}>{t('save')}</button>
-        <div className="grow" />
-        {running > 0 ? <span className="small muted" role="status">{t('fenWaiting', running)}</span>
-          : x.encrypted && x.files > 0 && !x.waiting && !x.locked && <span className="small ok-text">✓ {t('fenAll', x.files)}</span>}
+        {running > 0 ? <span className="small muted acts-info" role="status">{t('fenWaiting', running)}</span>
+          : x.encrypted && x.files > 0 && !x.waiting && !x.locked && <span className="small ok-text acts-info">✓ {t('fenAll', x.files)}</span>}
       </div>
     </div>
   )
@@ -176,9 +173,9 @@ export function BackupSettings() {
   const savePlan = () => step('plan', () => call('PUT', '/backups/plan', { ...plan, webdav_password: pw || null }).then(() => setPw('')), t('saved'))
   const kindLabel = (b: BackupSet) => b.kind === 'differential' ? t('setDiff') : b.scheduled ? t('setFull') : t('setManual')
   return (
-    <section className="col" style={{ gap: 22, maxWidth: 980 }}>
+    <section className="col" style={{ gap: 22 }}>
       <div className="row">
-        <h2 className="grow">{t('backups')} <HelpLink topic="backup" /></h2>
+        <h2 className="grow">{t('backups')}</h2>
         <button className="btn primary" disabled={!!busy} onClick={() => step('now', () => call('POST', '/backups', { label: '' }), t('backupMade'))}>{busy === 'now' ? '…' : t('backupNow')}</button>
       </div>
       <div className="small muted">{t('backupHint')}</div>
@@ -191,18 +188,18 @@ export function BackupSettings() {
           <label className="check"><input type="checkbox" checked={plan.enabled} onChange={e => up({ enabled: e.target.checked })} />{t('on')}</label></div>
         <Rhythm v={plan} set={up} />
         <div className="row wrap">
-          <select className="field" style={{ width: 260 }} value={plan.mode} onChange={e => up({ mode: e.target.value })} aria-label={t('backupMode')}>
+          <select className="field long" style={{ width: 260 }} value={plan.mode} onChange={e => up({ mode: e.target.value })} aria-label={t('backupMode')}>
             <option value="differential">{t('modeDiff')}</option>
             <option value="full">{t('modeFull')}</option>
           </select>
-          {plan.mode === 'differential' && <select className="field" style={{ width: 230 }} value={plan.full_every} onChange={e => up({ full_every: e.target.value })} aria-label={t('fullEvery')}>
+          {plan.mode === 'differential' && <select className="field long" style={{ width: 230 }} value={plan.full_every} onChange={e => up({ full_every: e.target.value })} aria-label={t('fullEvery')}>
             <option value="weekly">{t('fullWeekly')}</option><option value="monthly">{t('fullMonthly')}</option>
           </select>}
           <label className="row small">{t('keepFull')}<input className="field" type="number" min={1} max={100} style={{ width: 70 }} value={plan.keep_full} onChange={e => up({ keep_full: Number(e.target.value) })} /></label>
         </div>
         <div className="small muted">{plan.mode === 'differential' ? t('modeDiffHint') : t('modeFullHint')}</div>
         <div className="row wrap">
-          <select className="field" style={{ width: 260 }} value={plan.target} onChange={e => up({ target: e.target.value })} aria-label={t('backupTarget')}>
+          <select className="field long" style={{ width: 260 }} value={plan.target} onChange={e => up({ target: e.target.value })} aria-label={t('backupTarget')}>
             <option value="local">{t('targetLocal')}</option>
             <option value="webdav">{t('targetWebdav')}</option>
             <option value="rclone" disabled={!plan.rclone_available}>{t('targetRclone')}{plan.rclone_available ? '' : ` (${t('aiNotInstalled')})`}</option>
@@ -220,11 +217,10 @@ export function BackupSettings() {
           <div className="small muted">{t('targetRcloneHint')}</div>
         </>}
         {plan.target !== 'local' && <div className="small warn-text">{t('targetOutsideHint')}</div>}
-        <div className="row wrap">
+        <div className="row btn-row">
           <button className="btn primary" disabled={!!busy} onClick={savePlan}>{t('save')}</button>
           <button className="btn" disabled={!!busy} onClick={() => step('test', async () => { const r = await call<{ ok: boolean; message: string }>('POST', '/backups/plan/test'); toast(`${r.ok ? '✓' : '✗'} ${r.message}`) })}>{busy === 'test' ? '…' : t('testTarget')}</button>
           <button className="btn" disabled={!!busy} onClick={() => step('run', () => call('POST', '/backups/plan/run'), t('backupMade'))}>{busy === 'run' ? '…' : t('runPlanNow')}</button>
-          <div className="grow" />
           <Status ok={plan.last_ok} error={plan.last_error} last={plan.last_run} next={plan.next_run} />
         </div>
       </div>
@@ -236,10 +232,9 @@ export function BackupSettings() {
         <label className="check"><input type="checkbox" checked={integ.check_backups} onChange={e => setInteg({ ...integ, check_backups: e.target.checked })} />{t('integrityBackups')}</label>
         <label className="check"><input type="checkbox" checked={integ.own_rhythm} onChange={e => setInteg({ ...integ, own_rhythm: e.target.checked })} />{t('integrityOwn')}</label>
         {integ.own_rhythm && <Rhythm v={integ} set={p => setInteg({ ...integ, ...p })} />}
-        <div className="row wrap">
+        <div className="row btn-row">
           <button className="btn primary" disabled={!!busy} onClick={() => step('integ', () => call('PUT', '/integrity', integ), t('saved'))}>{t('save')}</button>
           <button className="btn" disabled={!!busy} onClick={() => step('check', () => call('POST', '/integrity/run'))}>{busy === 'check' ? '…' : t('integrityNow')}</button>
-          <div className="grow" />
           <Status ok={integ.last_ok} error={integ.problems.length ? t('integrityFound', integ.problems.length) : null} last={integ.last_run} next={integ.next_run} />
         </div>
         {integ.last_run && <div className="small muted">{t('integrityResult', integ.files, fmtBytes(integ.bytes), integ.seconds)}</div>}

@@ -85,7 +85,7 @@ export function SourcesPage({ mailAllowed }: { mailAllowed: boolean }) {
   const done = () => { setForm(null); state.reload() }
   const go = (fn: () => Promise<string>) => run(async () => { const text = await fn(); toast(text); changed('docs', 'counts'); state.reload() })
   return (
-    <section className="col" style={{ gap: 22, maxWidth: 980 }}>
+    <section className="col" style={{ gap: 22 }}>
       <MailIn />
       <DavCard />
       {admin && <NetworkAccess />}

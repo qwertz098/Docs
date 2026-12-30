@@ -178,12 +178,12 @@ function DocumentView({ initial }: { initial: DocDetail }) {
   // „ganz schön viele knöppe: lieber hinter ein menü? schwebender halbtransparenter button, dass viel dokument sichtbar ist“)
   const actions = (
     <>
+          {!readOnly && d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}><Icon name={ICON.file} />{t('fileIt')}</button> : null}
+          {!readOnly && <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />}
           {!d.deleted_at && <button className="btn" onClick={() => setMail(true)} title={t('smHint')}><Icon name={ICON.mail} />{t('smButton')}</button>}
           {!d.deleted_at && me?.ask_ready && <button className="btn" onClick={() => setAsking(true)} title={t('askButtonHint')} data-testid="ask-doc">✦ {t('askButton')}</button>}
           <DocSpace spaceId={d.space_id} readOnly={readOnly} onMove={sid => run(async () => { set(await api.move(d.id, sid)); changed('docs', 'counts') }, t('saved'))} />
           {!readOnly && <>
-          {d.status === 'inbox' ? <button className="btn primary" disabled={busy} onClick={() => run(async () => { set(await api.file(d.id)); changed('docs', 'counts') })}><Icon name={ICON.file} />{t('fileIt')}</button> : null}
-          <WorkflowButtons id={d.id} version={d.tags.map(x => x.name).join()} onDone={x => { set(x); changed('docs', 'counts') }} />
           {/* the working version is what is downloaded; the original beside it, bit for bit (owner 2026-12-16) */}
           {main && (workingDiffers(d) ? <>
             <a className="btn" href={workingUrl(d.id, true)} title={t('dlWorkingHint')} data-testid="download-working"><Icon name={ICON.download} />{t('download')}</a>
@@ -200,7 +200,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           {routedHere && <button className="btn" title={t('grpWrongRecipientHint')} onClick={() => { afterUndo(t('grpReturnedToast', d.title), `ret:${d.id}`, async () => { await api.sendBack(d.id); changed('docs', 'counts') }); leave() }}><Icon name={ICON.shared} />{t('grpWrongRecipient')}</button>}
           {d.deleted_at
             ? <button className="btn" disabled={busy} onClick={() => run(async () => { set(await api.restore(d.id)); changed('docs', 'counts') })}><Icon name={ICON.restore} />{t('restore')}</button>
-            : <button className="btn danger" disabled={busy} onClick={toTrash}><Icon name={ICON.trash} />{t('toTrash')}</button>}
+            : <button className="btn danger" disabled={busy} onClick={toTrash} aria-label={t('toTrash')} title={t('toTrash')}><Icon name={ICON.trash} /><span>{t('toTrash')}</span></button>}
           </>}
     </>
   )
@@ -217,7 +217,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
       <div className="page-head doc-head">
         <h1>{d.title}{statusIcon}</h1>
         {appOwned && <span className="chip" title={t('docAppOwnedHint')}>{t('docAppOwned', d.owner_app!.toUpperCase(), d.external_ref ? `${d.external_ref.kind} ${d.external_ref.id}` : '–')}</span>}
-        {!phone && <div className="row">{actions}</div>}
+        {!phone && <div className="row doc-acts">{actions}</div>}
       </div>
       <div className="doc">
         {inv && !inv.embedded
@@ -248,7 +248,7 @@ function DocumentView({ initial }: { initial: DocDetail }) {
           <form className="card col" onSubmit={e => { e.preventDefault(); if (!amountBad && !readOnly) void save() }}>
             <fieldset disabled={readOnly} className="col plain">
             {field('title', t('title'))}
-            <div className="kv">
+            <div className="kv first-wide">
               {field('correspondent', t('correspondent'))}
               <label className="f">{t('type')}
                 <select className="field" value={form.doc_type ?? ''} onChange={e => setForm({ ...form, doc_type: e.target.value })}>
