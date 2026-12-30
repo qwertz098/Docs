@@ -29,6 +29,25 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 
 ### Bringing documents in
 
+- **Photos of paper** (owner, 2026-12-28: „Blatt ein- oder zweimal gefaltet“, „Schatten rausgenommen, Kontrast erhöht und
+  oder nachgeschärft“, „Die Ecken können ja ab gewisser Unsicherheit zur Korrektur durch user vorgeschlagen werden“): the
+  sheet is found under hard shadows, on light tables and at any angle; folded and curled sheets are pulled flat along
+  their edges; shadows and creases are taken out, print is sharpened, the page gets its true ratio back. Not sure of
+  the edge: *Check corners* on that page. No sheet found: the whole picture, nothing cut off (before: 5 % all round).
+  Several pages in one go (owner: „Multiple einfach handhaben inkl manuelle Korrektur“): each shows as soon as it is
+  done, one button leads from one unclear page to the next, ‹ › through all, turning and ordering included.
+  All on the device, no new dependency. On 48 computed photos 98.7 % of the words are readable (before: 54.9 %).
+  After real photos (owner, 2026-12-30): the sheet is found by colour as well as by brightness, so a fold or glare on wood
+  no longer passes for its edge; a full-page picture keeps its light and colours; print at a magazine's spine stays whole.
+  All pages get one paper white, whatever the light of each photo (owner: „gleichen Farbton … um es konsistent zu
+  halten“). A corner outside the photo is no obstacle: the frame reaches beyond the picture, what is missing stays white.
+  Cut off, blurred or too dark: the page says so and *Retake photo* puts a new one in its place.
+  Corners and camera use the whole screen, the controls are thin bars at its edge.
+  The frame shows how a creased sheet bends; the points on its sides can be moved, added and removed by hand.
+- **Series** (owner, 2026-12-30: „einfach hintereinander wegknipsen und automatisch nachbearbeiten und ablegen. Nur bei
+  Problemen melden“): the camera takes a sheet by itself once it lies still and clear in sight; pages are worked on in the
+  background and belong to one document until *Next document*, which files it. Only a page that is cut off, blurred, dark
+  or unclear speaks up and holds its document back until it is taken again or kept.
 - **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,
   Windows' *Map network drive*, macOS Finder and Linux file managers, at `/dav/` on Docs and on the intake port. HTTP
   Basic with a personal app password (Settings › Sources: make, show, renew, switch off; never readable by an agent);

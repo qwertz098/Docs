@@ -1,0 +1,20 @@
+        BÄCKEREI MUSTER
+          Marktplatz 5
+       12345 Musterstadt
+       Tel. 030 23125 77
+
+Brötchen 6 x 0,42          2,52 A
+Laugenstange               1,45 A
+Apfelkuchen Stück          2,95 A
+Kaffee klein               2,40 A
+
+SUMME EUR                  9,32
+BAR                         9,32
+
+A 7,0 % Netto               8,71
+MwSt                        0,61
+
+28.11.2026 17:42         Kasse 3
+Bon-Nr. 4711           TSE 88120
+ Vielen Dank für Ihren Einkauf!
+      Umtausch nur mit Bon

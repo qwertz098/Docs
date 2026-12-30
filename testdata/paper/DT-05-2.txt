@@ -1,0 +1,59 @@
+Musterbank · Kontoauszug 11/2026
+Marlene Beispiel · IBAN DE89 3704 0044 0532 0130 00 · Blatt 2 von 2
+
+Buchung        Wert       Vorgang                                                                        Betrag €
+
+                          Übertrag                                                                        -817,84
+
+16.11.         16.11.     Verkehrsbetriebe, Dauerauftrag 5739655724                                         -68,56
+16.11.         16.11.     Drogerie Muster, Kartenzahlung 1818661757                                         -68,80
+
+17.11.         17.11.     Apotheke am Markt, Lastschrift 5767105785                                         -75,39
+17.11.         17.11.     Baumarkt Beispiel, Kartenzahlung 9590936520                                       -11,81
+
+18.11.         18.11.     Stadtwerke Musterstadt, Kartenzahlung 9370671173                                  -91,11
+18.11.         18.11.     Baumarkt Beispiel, Kartenzahlung 4755228983                                        -7,37
+
+19.11.         19.11.     Baumarkt Beispiel, Lastschrift 8019735687                                         -64,84
+
+19.11.         19.11.     Versicherung Beispiel AG, Überweisung 3036465042                                -101,87
+20.11.         20.11.     Tankstelle Nord, Dauerauftrag 7296376791                                        -142,28
+
+20.11.         20.11.     Buchhandlung Beispiel, Kartenzahlung 1618979930                                   -54,29
+21.11.         21.11.     Restaurant Linde, Überweisung 3972361206                                          -59,33
+
+21.11.         21.11.     Telefon Muster GmbH, Lastschrift 7563815544                                        -6,98
+22.11.         22.11.     Stadtwerke Musterstadt, Kartenzahlung 9980821922                                -116,26
+
+22.11.         22.11.     Bäckerei Muster, Überweisung 4900940756                                           -88,13
+23.11.         23.11.     Versicherung Beispiel AG, Lastschrift 4662012810                                -129,67
+
+23.11.         23.11.     Sportverein Musterstadt, Dauerauftrag 1973838693                                  -42,42
+24.11.         24.11.     Telefon Muster GmbH, Überweisung 4139638261                                       -83,93
+
+24.11.         24.11.     Supermarkt Beispiel, Überweisung 7323222925                                     -132,65
+25.11.         25.11.     Apotheke am Markt, Überweisung 9538558444                                       -116,66
+
+25.11.         25.11.     Versicherung Beispiel AG, Lastschrift 1438761609                                  -16,39
+26.11.         26.11.     Buchhandlung Beispiel, Überweisung 6172744211                                     -35,42
+
+26.11.         26.11.     Baumarkt Beispiel, Kartenzahlung 8099486649                                     -103,18
+27.11.         27.11.     Sportverein Musterstadt, Kartenzahlung 6151037601                               -108,57
+
+27.11.         27.11.     Stadtwerke Musterstadt, Überweisung 8395180922                                    -74,29
+28.11.         28.11.     Buchhandlung Beispiel, Kartenzahlung 4112986562                                   -68,96
+
+28.11.         28.11.     Stadtwerke Musterstadt, Kartenzahlung 9181277449                                  -24,01
+29.11.         29.11.     Sportverein Musterstadt, Lastschrift 9321359594                                 -110,65
+
+29.11.         29.11.     Stadtwerke Musterstadt, Lastschrift 1091898034                                    -93,09
+30.11.         30.11.     Gehalt Beispiel AG, Kartenzahlung 5009888011                                  3.184,50
+
+30.11.         30.11.     Verkehrsbetriebe, Lastschrift 1906419964                                        -146,02
+                          Neuer Kontostand                                                                 123,73
+
+
+
+
+                                                                              DT-05-2 · Blatt 2 von 2 · Behandlung C
+                                                                               Testdokument, alle Angaben erfunden

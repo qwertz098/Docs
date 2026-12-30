@@ -1,0 +1,60 @@
+Heizungsbau Beispiel GmbH
+Sanitär · Heizung · Klima
+                                                                                                                               HB
+
+
+Heizungsbau Beispiel GmbH · Werkstraße 3 · 12345 Musterstadt
+                                                                                  Rechnungsnummer              RE-2026-0417
+Frau                                                                              Kundennummer                 20118
+Marlene Beispiel                                                                  Leistungsdatum               19.11.2026
+Lindenweg 12                                                                      Rechnungsdatum               24.11.2026
+12345 Musterstadt
+
+
+
+
+Rechnung RE-2026-0417
+Sehr geehrte Frau Beispiel,
+
+für die Erneuerung der Heizkörper im Wohn- und Arbeitszimmer berechnen wir Ihnen wie vereinbart:
+
+Pos.       Bezeichnung                                                     Menge Einheit           Einzelpreis €             Gesamt €
+
+1          Heizkörper Typ 22, 600 × 1000 mm                                      2 Stk                     189,50                379,00
+
+2          Thermostatventil mit Fühler                                           2 Stk                       28,90                 57,80
+
+3          Kupferrohr 15 mm, isoliert                                          7,5 m                          11,40                85,50
+
+4          Fittings und Kleinmaterial                                            1 psch                      46,00                 46,00
+
+5          Arbeitszeit Meister                                                   4 Std                       72,00               288,00
+
+6          Arbeitszeit Geselle                                                 6,5 Std                       58,50               380,25
+
+7          An- und Abfahrt                                                       2 ×                         35,00                 70,00
+
+           Summe netto                                                                                                        1.306,55
+           zzgl. 19 % Umsatzsteuer                                                                                               248,24
+
+           Rechnungsbetrag                                                                                                    1.554,79
+
+Bitte überweisen Sie den Betrag bis zum 08.12.2026 auf das unten genannte Konto. Bei Zahlung
+innerhalb von 7 Tagen gewähren wir 2 % Skonto.
+
+In der Rechnung sind 668,25 € Lohnkosten enthalten, die Sie nach § 35a EStG geltend machen können.
+Bewahren Sie diese Rechnung zwei Jahre auf.
+
+Mit freundlichen Grüßen
+Heizungsbau Beispiel GmbH
+
+
+
+
+Heizungsbau Beispiel GmbH           Telefon 030 23125 014      IBAN DE89 3704 0044 0532 0130 00    Amtsgericht Musterstadt HRB 1234
+Werkstraße 3                        info@heizung.example       BIC COBADEFFXXX                     USt-IdNr. DE123456788
+12345 Musterstadt                   www.heizung.example        Musterbank                          Geschäftsführung: K. Beispiel
+
+
+                                                                                                      DT-01-1 · Blatt 1 von 1 · Behandlung B
+                                                                                                       Testdokument, alle Angaben erfunden

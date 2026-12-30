@@ -3,10 +3,11 @@
 // No OpenCV: a few hundred lines are enough for documents on a contrasting background (pixels.ts).
 // The pixel work runs in a Web Worker (image.worker.ts) so the page stays responsive; where OffscreenCanvas or module
 // workers are missing (or the worker fails), the same code runs on the main thread.
-import { findQuad, renderPx, type Filter, type Quad } from './pixels'
+import { findSheet, renderPx, type Filter, type Found, type Knots, type Quad, type Seen } from './pixels'
 import type { WorkerReply, WorkerRequest } from './image.worker'
 
-export type { Filter, Point, Quad } from './pixels'
+export { sidePoints } from './pixels'
+export type { Bend, Filter, Found, Knots, Point, Poor, Quad } from './pixels'
 
 export async function loadBitmap(file: Blob, maxSide = 3000): Promise<HTMLCanvasElement> {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
@@ -94,8 +95,8 @@ export type Options = { worker?: boolean }
 
 // --- corners ---------------------------------------------------------------------------------------------------------
 
-/** Largest bright region (the paper) and its four extreme corners. Falls back to a slightly inset frame. */
-export async function detectQuad(src: HTMLCanvasElement, opts: Options = {}): Promise<Quad> {
+/** The sheet's four corners (pixels.ts findSheet) and whether they are certain; not found: the whole picture, uncertain. */
+export async function detectSheet(src: HTMLCanvasElement, opts: Options = {}): Promise<Found> {
   const scale = Math.min(1, 400 / Math.max(src.width, src.height))
   const w = Math.max(1, Math.round(src.width * scale)), h = Math.max(1, Math.round(src.height * scale))
   const c = document.createElement('canvas')
@@ -106,33 +107,34 @@ export async function detectQuad(src: HTMLCanvasElement, opts: Options = {}): Pr
   const small = ctx.getImageData(0, 0, w, h)
   if (opts.worker !== false) {
     const r = await ask({ op: 'quad', data: small.data, width: w, height: h, srcW: src.width, srcH: src.height }, [small.data.buffer])
-    if (r && 'quad' in r) return r.quad
+    if (r && 'found' in r) return r.found
   }
   const again = small.data.byteLength ? small : ctx.getImageData(0, 0, w, h) // the buffer went to a failed worker
-  return findQuad(again, src.width, src.height)
+  return findSheet(again, src.width, src.height)
 }
 
 // --- one page --------------------------------------------------------------------------------------------------------
 
-export type Rendered = { result: HTMLCanvasElement; preview: Blob }
+export type Rendered = Seen & { result: HTMLCanvasElement; preview: Blob }
 
 /** Straighten, turn and filter one page; the result as a canvas (for the PDF) and a small JPEG preview. */
-export async function renderPage(src: HTMLCanvasElement, quad: Quad, turns: number, filter: Filter, opts: Options = {}): Promise<Rendered> {
+export async function renderPage(src: HTMLCanvasElement, quad: Quad, turns: number, filter: Filter, knots?: Knots, opts: Options = {}): Promise<Rendered> {
   const out = document.createElement('canvas')
   if (opts.worker !== false && getWorker()) {
     const bitmap = await createImageBitmap(src)
-    const r = await ask({ op: 'render', bitmap, quad, turns, filter, preview: 0.6 }, [bitmap])
+    const r = await ask({ op: 'render', bitmap, quad, knots, turns, filter, preview: 0.6 }, [bitmap])
     if (r && 'bitmap' in r) {
       out.width = r.width; out.height = r.height
       out.getContext('2d')!.drawImage(r.bitmap, 0, 0)
       r.bitmap.close()
-      return { result: out, preview: r.preview }
+      return { result: out, preview: r.preview, ...r.seen }
     }
   }
-  const px = renderPx(src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, src.width, src.height), quad, turns, filter)
+  const seen: Seen = {}
+  const px = renderPx(src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, src.width, src.height), quad, turns, filter, seen, knots)
   out.width = px.width; out.height = px.height
   out.getContext('2d')!.putImageData(new ImageData(px.data as Uint8ClampedArray<ArrayBuffer>, px.width, px.height), 0, 0)
-  return { result: out, preview: await toJpeg(out, 0.6) }
+  return { result: out, preview: await toJpeg(out, 0.6), ...seen }
 }
 
 export function toJpeg(c: HTMLCanvasElement, quality = 0.85): Promise<Blob> {
