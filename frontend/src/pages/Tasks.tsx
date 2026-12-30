@@ -85,7 +85,7 @@ function ProposalCard({ p, onDone }: { p: Proposal; onDone: () => void }) {
   }
   return (
     <li className={`card col proposal-card ${risky ? 'risky' : ''}`} style={{ gap: 6 }}>
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row nowrap" style={{ gap: 8, alignItems: 'flex-start' }}>
         <span className="grow">{risky && <span aria-hidden="true">⚠ </span>}{text}</span>
         {p.document_id != null && <Link className="btn sm ghost" to={`/documents/${p.document_id}`}>{t('open')}</Link>}
       </div>
@@ -116,16 +116,18 @@ function TaskRow({ d, onDone }: { d: DocSummary; onDone: () => void }) {
   return (
     <li className="col" style={{ gap: 0 }}>
       <div className="card row task-row">
-        <span className={`mono ${d.due_date && d.due_date <= today ? 'warn' : 'muted'}`} style={{ width: 96 }}>{fmtDate(d.due_date) || '—'}</span>
-        <Link to={`/documents/${d.id}`} className="grow" style={{ color: 'inherit', fontWeight: 600 }}>{d.title}</Link>
+        <span className={`mono ${d.due_date && d.due_date <= today ? 'warn' : 'muted'}`}>{fmtDate(d.due_date) || '—'}</span>
+        <Link to={`/documents/${d.id}`} className="grow task-title">{d.title}</Link>
         <span className="muted small task-info">{[d.correspondent, fmtAmount(d.amount, d.currency)].filter(Boolean).join(' · ')}</span>
-        {d.tags.some(x => x.name === 'unpaid') && <button className="btn ghost" aria-expanded={qr} onClick={() => setQr(!qr)} title={t('bankQr')}>▦ QR</button>}
+        <div className="row btn-row">
         <WorkflowButtons id={d.id} onDone={() => { onDone(); changed('docs', 'counts') }} />
         <button className="btn" disabled={busy} onClick={() => run(async () => {
           await api.tag(d.id, ['done'])
           toast(`${tMaybe('st_done') ?? t('done')}: ${d.title}`, () => { api.tag(d.id, ['todo'], ['done']).then(() => { onDone(); changed('docs', 'counts') }).catch(toastError) })
           onDone(); changed('docs', 'counts')
         })}>✓ {t('done')}</button>
+        {d.tags.some(x => x.name === 'unpaid') && <button className="btn ghost" aria-expanded={qr} onClick={() => setQr(!qr)} title={t('bankQr')}>▦ QR</button>}
+        </div>
       </div>
       {qr && <div className="card"><GiroCode id={d.id} /></div>}
     </li>

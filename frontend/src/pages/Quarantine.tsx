@@ -35,7 +35,7 @@ export function QuarantinePage() {
         <ul className="plain-list col">
           {items.filter(h => !hidden.has(h.id)).map(h => (
             <li key={h.id} className="card col" style={{ gap: 6 }}>
-              <div className="row"><b className="grow ellipsis">{label(h)}</b><span className="small muted">{fmtBytes(h.size)} · {fmtDate(h.created_at, true)}</span></div>
+              <div className="row"><b className="grow break">{label(h)}</b><span className="small muted">{fmtBytes(h.size)} · {fmtDate(h.created_at, true)}</span></div>
               <div className="small"><span className="muted">{t('heldReason')}:</span> <span className="warn-text">{h.reason}</span></div>
               <div className="small muted">{[h.source && `${t('heldSource')}: ${h.source}`, h.user && `${t('heldFor')}: ${h.user}`].filter(Boolean).join(' · ')}</div>
               {h.app_file && h.owner_app && <div className="small muted">{t('heldAppOnly', h.owner_app.toUpperCase())}</div>}

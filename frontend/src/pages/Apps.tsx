@@ -38,7 +38,7 @@ function AppCard({ app, st, busy, onEdit, onRemove, onTest }: CardProps) {
       {ln?.source === 'env' && <div className="small muted">{t('appsLinkEnv', `${ln.env_url}, ${ln.env_token}`)}</div>}
       {ln?.source === 'settings' && <div className="small muted">{t('appsLinkSet', ln.by ?? '?', ln.at ? fmtDate(ln.at, true) : '?')}</div>}
       {ln?.shadowed && <div className="small muted">{t('appsLinkShadowed')}</div>}
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+      <div className="row">
         {ln?.url && <button className="btn sm ghost" disabled={busy} onClick={() => onTest(app)}>{t('appsLinkTest')}</button>}
         {st.admin_form && ln?.source !== 'env' && (
           <button className="btn sm ghost" disabled={busy} onClick={() => onEdit(app, ln?.url ?? '')}>{t(ln ? 'appsLinkEdit' : 'appsLinkSetUp')}</button>
@@ -111,14 +111,14 @@ export function AppsPage() {
             <form className="card col" style={{ gap: 8 }} onSubmit={e => { e.preventDefault(); saveLink(st).catch(() => undefined) }}>
               <b>{t('appsLinkForm')}</b>
               <div className="small muted">{t('appsLinkFormHint')}</div>
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                <label className="col small" style={{ gap: 2 }}>{t('appsApp')}
+              <div className="row">
+                <label className="f">{t('appsApp')}
                   <input className="field" style={{ width: 140 }} autoComplete="off" autoCapitalize="none" spellCheck={false} value={link.app} onChange={e => setLink({ ...link, app: e.target.value })} />
                 </label>
-                <label className="col small grow" style={{ gap: 2, minWidth: 220 }}>{t('appsLinkUrlLabel')}
+                <label className="f grow">{t('appsLinkUrlLabel')}
                   <input ref={urlField} className="field" type="url" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="http://minierp:8000" value={link.url} onChange={e => setLink({ ...link, url: e.target.value })} />
                 </label>
-                <label className="col small" style={{ gap: 2 }}>{t('appsLinkToken')}
+                <label className="f">{t('appsLinkToken')}
                   <input ref={tokenField} className="field" style={{ width: 240 }} type="password" autoComplete="new-password" spellCheck={false} value={link.token} onChange={e => setLink({ ...link, token: e.target.value })} />
                 </label>
                 <button className="btn" disabled={busy || !link.app.trim() || !link.url.trim()}>{t('appsLinkSave')}</button>
@@ -138,11 +138,11 @@ export function AppsPage() {
           ))}
         </>
       }}</Load>
-      <form className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }} onSubmit={e => { e.preventDefault(); run(async () => { setMade(await api.createAppToken(nu.app.trim(), nu.name.trim())); setNu({ app: '', name: '' }); status.reload() }) }}>
-        <label className="col small" style={{ gap: 2 }}>{t('appsApp')}
+      <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { setMade(await api.createAppToken(nu.app.trim(), nu.name.trim())); setNu({ app: '', name: '' }); status.reload() }) }}>
+        <label className="f">{t('appsApp')}
           <input className="field" style={{ width: 140 }} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="vereinsheim" value={nu.app} onChange={e => setNu({ ...nu, app: e.target.value })} />
         </label>
-        <label className="col small" style={{ gap: 2 }}>{t('appsLabelLabel')}
+        <label className="f">{t('appsLabelLabel')}
           <input className="field" style={{ width: 240 }} autoComplete="off" placeholder={t('appsLabel')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} />
         </label>
         <button className="btn" disabled={busy || !nu.app.trim() || !nu.name.trim()}>{t('appsCreate')}</button>

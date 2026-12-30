@@ -7,7 +7,7 @@ import { parseAmount } from '../lib/format'
 import { Dialog, confirmDialog } from './Dialog'
 import { BATCH_KINDS, actionText, doneToast, follow, label, reasonText, undoBatch, type BatchKind } from '../lib/batch'
 import { tagLabel, typeName } from '../lib/docs'
-import { useBusy } from '../lib/hooks'
+import { useBusy, useMedia } from '../lib/hooks'
 import { useMe } from '../lib/session'
 import { writableSpaces } from '../lib/space'
 import { toastError } from '../lib/toast'
@@ -234,15 +234,22 @@ export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, 
   onAsk?: (() => void) | null
 }) {
   const suggestReady = !!useMe()?.suggest_ready  // the AI proposes custom field values only with a model
+  const phone = useMedia('(max-width: 760px)')
+  const choose = <>
+    {offerAll && <button type="button" className="btn sm ghost" onClick={onAll}>{t('btSelectAll', total)}</button>}
+    {!offerAll && !allSelected && count < total && <button type="button" className="btn sm ghost" onClick={onShown}>{t('btSelectShown')}</button>}
+  </>
+  const withMail = <>
+    {onWithMail && <button type="button" className="btn sm ghost" onClick={onWithMail} title={t('btWithMailHint')}>✉ {t('btWithMail')}</button>}
+  </>
   return (
     <div className="batch-bar" role="toolbar" aria-label={t('btBar')}>
       <div className="row batch-head" style={{ gap: 8 }}>
         <b aria-live="polite">{allSelected ? t('btAllSelected', total) : t('btSelected', count)}</b>
-        {offerAll && <button type="button" className="btn sm ghost" onClick={onAll}>{t('btSelectAll', total)}</button>}
-        {!offerAll && !allSelected && count < total && <button type="button" className="btn sm ghost" onClick={onShown}>{t('btSelectShown')}</button>}
-        {onWithMail && <button type="button" className="btn sm ghost" onClick={onWithMail} title={t('btWithMailHint')}>✉ {t('btWithMail')}</button>}
+        {choose}
+        {!phone && withMail}
         <div className="grow" />
-        <button type="button" className="btn sm ghost" onClick={onClear} aria-label={t('btClear')} title={`${t('btClear')} (Esc)`}>✕</button>
+        <button type="button" className="btn icon sm ghost" onClick={onClear} aria-label={t('btClear')} title={`${t('btClear')} (Esc)`}>✕</button>
       </div>
       <div className="row batch-actions">
         {BATCH_KINDS.filter(k => k !== 'suggest_fields' || suggestReady).map(k => <button key={k} type="button" className={`btn sm ${k === 'delete' ? 'danger' : ''}`} onClick={() => onAction(k)}>{label(k)}</button>)}
@@ -250,6 +257,7 @@ export function BatchBar({ count, offerAll, total, allSelected, onShown, onAll, 
         {onMail !== undefined && <button type="button" className="btn sm" disabled={!onMail} title={onMail ? t('smHint') : t('smTooMany', MAIL_MAX)} onClick={() => onMail?.()}>✉ {t('smButton')}</button>}
         {onAsk !== undefined && <button type="button" className="btn sm" disabled={!onAsk} title={onAsk ? t('askSelectionHint') : t('askTooMany', ASK_MAX)} onClick={() => onAsk?.()} data-testid="ask-selection">✦ {t('askSelection')}</button>}
         {onTodo !== undefined && <button type="button" className="btn sm" disabled={!onTodo} title={onTodo ? t('otBatchHint') : t('otTooMany', TODO_MAX)} onClick={() => onTodo?.()}>☐ {t('otBatch')}</button>}
+        {phone && withMail}  {/* the row above has no room for it */}
       </div>
     </div>
   )

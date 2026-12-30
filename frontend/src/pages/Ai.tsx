@@ -71,11 +71,11 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
         {job.source !== 'off' && <span className="chip small">{job.source === 'compose' ? 'Compose' : job.source === 'chat' ? t('aiLikeChat') : t('settings')}</span>}
       </div>
       <div className="row">
-        <select className="field" style={{ width: 280 }} value={x.preset} onChange={e => pick(e.target.value)} aria-label={t('aiProvider')}>
+        <select className="field long" style={{ width: 280 }} value={x.preset} onChange={e => pick(e.target.value)} aria-label={t('aiProvider')}>
           <option value="">{t('aiProvider')}…</option>
           {usable.map(([k, p]) => <option key={k} value={k}>{tMaybe(`revPreset_${k}`) ?? p.label}</option>)}
         </select>
-        {x.protocol !== 'agent' && <select className="field" style={{ width: 170 }} value={x.protocol} onChange={e => setX({ ...x, protocol: e.target.value })} aria-label={t('aiProtocol')}>
+        {x.protocol !== 'agent' && <select className="field long" style={{ width: 170 }} value={x.protocol} onChange={e => setX({ ...x, protocol: e.target.value })} aria-label={t('aiProtocol')}>
           <option value="openai">{t('aiOpenAiCompatible')}</option>
           {job.job !== 'embed' && <option value="anthropic">Anthropic</option>}
         </select>}
@@ -94,7 +94,7 @@ function JobCard({ job, presets, agents, onSaved }: { job: Job; presets: Record<
         <div className="row">
           <input className="field" style={{ width: 220 }} list={`models-${job.job}`} value={x.model} placeholder={`${t('aiModel')} (${t('aiAgentDefault')})`} onChange={e => setX({ ...x, model: e.target.value })} aria-label={t('aiModel')} />
           {job.job === 'ocr'
-            ? <select className="field" style={{ width: 360 }} value={x.agent_ocr || 'weak'} onChange={e => setX({ ...x, agent_ocr: e.target.value })} aria-label={t('aiOcr')}>
+            ? <select className="field long" style={{ width: 360 }} value={x.agent_ocr || 'weak'} onChange={e => setX({ ...x, agent_ocr: e.target.value })} aria-label={t('aiOcr')}>
                 <option value="weak">{t('aiOcrWeak')}</option>
                 <option value="always">{t('aiOcrAlways')}</option>
               </select>
@@ -136,10 +136,10 @@ function AgentCard({ info, reload }: { info: AgentInfo; reload: () => void }) {
     <div className="card col" style={{ gap: 10 }}>
       <div className="row">
         <b className="grow">{t('aiAgent')}</b>
-        <select className="field" style={{ width: 260 }} value={agent} onChange={e => setAgent(e.target.value)} aria-label={t('aiAgent')}>
+        <span className={`chip ${a?.installed ? '' : 'warn'}`}>{a?.installed ? (agent === info.agent && info.version ? info.version : t('aiInstalled')) : t('aiNotInstalled')}</span>
+        <select className="field long" style={{ width: 260 }} value={agent} onChange={e => setAgent(e.target.value)} aria-label={t('aiAgent')}>
           {Object.entries(info.agents).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}
         </select>
-        <span className={`chip ${a?.installed ? '' : 'warn'}`}>{a?.installed ? (agent === info.agent && info.version ? info.version : t('aiInstalled')) : t('aiNotInstalled')}</span>
       </div>
       <p className="small muted" style={{ margin: 0 }}>{t('aiAgentHint')}</p>
       {info.reachable === false
@@ -165,7 +165,7 @@ function AgentCard({ info, reload }: { info: AgentInfo; reload: () => void }) {
             <form className="row" onSubmit={e => { e.preventDefault(); send() }}>
               <input className="field grow mono" value={input} onChange={e => setInput(e.target.value)} placeholder={t('aiTermInput')} aria-label={t('aiTermInput')} autoComplete="off" />
               <button className="btn">{t('aiSend')}</button>
-              <button type="button" className="btn ghost" aria-label={t('aiEnter')} onClick={() => exec(async () => setTerm(await call<Term>('POST', '/agent/input', { text: '' })))}>⏎</button>
+              <button type="button" className="btn icon ghost" aria-label={t('aiEnter')} onClick={() => exec(async () => setTerm(await call<Term>('POST', '/agent/input', { text: '' })))}>⏎</button>
             </form>
           )}
         </div>

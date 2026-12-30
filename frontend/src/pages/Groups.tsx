@@ -25,7 +25,7 @@ export function GroupsSettings({ users }: { users: User[] }) {
         <GroupCard key={g.id} g={g} users={users} entities={entities} apps={apps} external={external} busy={busy} run={run} reload={reload} hidden={hidden} />
       ))}</Load>
       <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveGroup({ name: nu.name.trim(), description: nu.description.trim() || null }); setNu({ name: '', description: '' }); reload() }, t('saved')) }}>
-        <input className="field" style={{ width: 200 }} placeholder={t('grpName')} aria-label={t('grpName')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} />
+        <input className="field" placeholder={t('grpName')} aria-label={t('grpName')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} />
         <input className="field grow" placeholder={t('grpDescription')} aria-label={t('grpDescription')} value={nu.description} onChange={e => setNu({ ...nu, description: e.target.value })} />
         <button className="btn" disabled={busy || !nu.name.trim()}>{t('grpCreate')}</button>
       </form>
@@ -46,13 +46,13 @@ function GroupCard({ g, users, entities, apps, external, busy, run, reload, hidd
     <div className="card col" style={{ gap: 8 }}>
       {edit ? (
         <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveGroup({ id: g.id, name: edit.name.trim(), description: edit.description.trim() || null, sync: g.sync }); setEdit(null); reload() }, t('saved')) }}>
-          <input className="field" style={{ width: 200 }} aria-label={t('grpName')} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />
+          <input className="field" aria-label={t('grpName')} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />
           <input className="field grow" aria-label={t('grpDescription')} value={edit.description} onChange={e => setEdit({ ...edit, description: e.target.value })} />
           <button className="btn primary" disabled={busy || !edit.name.trim()}>{t('save')}</button>
           <button type="button" className="btn ghost" onClick={() => setEdit(null)}>{t('cancel')}</button>
         </form>
       ) : (
-        <div className="row">
+        <div className="row card-line">
           <b>{g.name}</b><span className="small muted grow">{g.description}</span>
           <button className="btn sm ghost" onClick={() => setEdit({ name: g.name, description: g.description ?? '' })}>{t('edit')}</button>
           <button className="btn sm ghost" onClick={() => afterUndo(t('grpDeletedToast', g.name), `group:${g.id}`, async () => { await api.deleteGroup(g.id); reload() })}>{t('remove')}</button>
@@ -73,7 +73,7 @@ function GroupCard({ g, users, entities, apps, external, busy, run, reload, hidd
           </span>
         ))}
         {!g.sync && (
-          <select className="field" style={{ width: 200 }} value="" disabled={busy} aria-label={t('grpAddMember', g.name)} onChange={e => { const uid = e.target.value; if (uid) run(async () => { await api.groupMember(g.id, uid, true); reload() }, t('saved')) }}>
+          <select className="field long" style={{ width: 260 }} value="" disabled={busy} aria-label={t('grpAddMember', g.name)} onChange={e => { const uid = e.target.value; if (uid) run(async () => { await api.groupMember(g.id, uid, true); reload() }, t('saved')) }}>
             <option value="">{t('grpAddMember', g.name)}…</option>
             {users.filter(u => !g.members.some(m => m.user_id === u.id)).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
@@ -92,7 +92,7 @@ function GroupCard({ g, users, entities, apps, external, busy, run, reload, hidd
               })}>×</button>}
           </span>
         ))}
-        <select className="field" style={{ width: 240 }} value="" disabled={busy} aria-label={t('grpAddSpace', g.name)} onChange={e => { const [sid, acc] = e.target.value.split('|'); if (sid) run(async () => { await api.spaceGroup(sid, g.id, acc as 'read' | 'write'); reload() }, t('saved')) }}>
+        <select className="field long" style={{ width: 260 }} value="" disabled={busy} aria-label={t('grpAddSpace', g.name)} onChange={e => { const [sid, acc] = e.target.value.split('|'); if (sid) run(async () => { await api.spaceGroup(sid, g.id, acc as 'read' | 'write'); reload() }, t('saved')) }}>
           <option value="">{t('grpAddSpace', g.name)}…</option>
           {entities.flatMap(en => {
             const has = g.spaces.find(x => x.space_id === en.id)

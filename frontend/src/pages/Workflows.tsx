@@ -61,8 +61,8 @@ const num = (value: unknown, onChange: (v: number) => void, label: string, min =
 function TriggerEditor({ tr, set }: { tr: Record<string, unknown>; set: (x: Record<string, unknown>) => void }) {
   const type = String(tr.type ?? 'filed')
   return (
-    <div className="row">
-      <b style={{ width: 60 }}>{t('when')}</b>
+    <div className="row wf-when">
+      <b>{t('when')}</b>
       {sel(type, TRIGGERS.map(x => [x, t(`tr_${x}` as Key)]), v => set({ type: v, ...(v === 'date' ? { field: 'due_date', days: 3, hour: 8 } : v === 'schedule' ? { every: 'weekly', weekday: 1, hour: 8 } : v === 'changed' ? { fields: ['tag'] } : {}) }), t('when'), 220)}
       {type === 'tagged' && <input className="field" style={{ width: 160 }} value={String(tr.tag ?? '')} placeholder={t('tags')} onChange={e => set({ ...tr, tag: e.target.value })} aria-label={t('tags')} />}
       {type === 'changed' && <ChangedFields tr={tr} set={set} />}
@@ -112,7 +112,7 @@ function ChangedFields({ tr, set }: { tr: Record<string, unknown>; set: (x: Reco
 function ActionEditor({ a, set, remove, targets, made }: { a: Action; set: (x: Action) => void; remove: () => void; targets?: Targets; made: boolean }) {
   const list = (k: string) => (Array.isArray(a[k]) ? (a[k] as string[]) : [])
   return (
-    <div className="row" style={{ paddingLeft: 68 }}>
+    <div className="row wf-line">
       {sel(a.type, ACTIONS.map(x => [x, t(`act_${x}` as Key)]), v => set({ type: v, ...(v === 'notify' && targets ? { to: [{ type: 'person', id: targets.me }] } : {}) }), t('then'), 190)}
       {(a.type === 'add_tags' || a.type === 'remove_tags') && <input className="field grow" style={{ minWidth: 160 }} value={list('tags').join(', ')} placeholder={t('wfTagsExample')}
         onChange={e => set({ ...a, tags: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} aria-label={t('tags')} />}
@@ -130,7 +130,7 @@ function ActionEditor({ a, set, remove, targets, made }: { a: Action; set: (x: A
           ))}
           {list('channels').length === 0 && <span className="muted">({t('allChannels')})</span>}
         </span>
-        <div style={{ flexBasis: '100%', order: 1 }}>
+        <div className="wf-to">
           <RecipientsField value={(a.to as Target[] | undefined) ?? []} onChange={to => set({ ...a, to })} targets={targets} docSpace
             emptyLabel={made ? t('rmCreator') : t('rmDocSpaceWrite')} />
         </div>
@@ -142,7 +142,7 @@ function ActionEditor({ a, set, remove, targets, made }: { a: Action; set: (x: A
         <input className="field" type="number" style={{ width: 90 }} value={a.days == null ? '' : String(a.days)} placeholder={t('otWfDays')} aria-label={t('otWfDays')}
           onChange={e => set({ ...a, days: e.target.value === '' ? undefined : Number(e.target.value) })} />
       </>}
-      <button type="button" className="btn ghost" aria-label={`${t('remove')}: ${t(`act_${a.type}` as Key)}`} onClick={remove}>×</button>
+      <button type="button" className="btn icon ghost" aria-label={`${t('remove')}: ${t(`act_${a.type}` as Key)}`} onClick={remove}>×</button>
     </div>
   )
 }
@@ -162,33 +162,32 @@ function WorkflowCard({ wf, onSaved, edit, onDiscard, targets }: { wf: Workflow;
   const save = (x: Workflow) => run(async () => onSaved(await api.saveWorkflow(x)), t('saved'))
   return (
     <fieldset className="card col plain-fieldset" disabled={!edit} style={{ gap: 8, opacity: w.enabled ? 1 : 0.7 }}>
-      <div className="row">
+      <div className="row wf-head">
         <label className="row small"><input type="checkbox" checked={w.enabled} onChange={() => { const x = { ...w, enabled: !w.enabled }; setW(x); if (w.id) save(x) }} />{w.enabled ? t('on') : t('off')}</label>
         <input className="field grow" style={{ fontWeight: 600 }} value={wfName(w.name)} onChange={e => setW({ ...w, name: e.target.value })} aria-label={t('name')} />
         {w.trigger.type === 'button' && <span className="chip">{t('buttonLabel')}</span>}
         {edit && <button className="btn primary" disabled={!dirty || busy} onClick={() => save(w)}>{t('save')}</button>}
-        {edit && w.id && <button className="btn ghost danger" aria-label={`${t('remove')}: ${wfName(w.name)}`} onClick={() => afterUndo(t('removedToast', wfName(w.name)), w.id!, async () => { await api.deleteWorkflow(w.id!); onSaved(w) })}>×</button>}
+        {edit && w.id && <button className="btn icon ghost danger" aria-label={`${t('remove')}: ${wfName(w.name)}`} onClick={() => afterUndo(t('removedToast', wfName(w.name)), w.id!, async () => { await api.deleteWorkflow(w.id!); onSaved(w) })}>×</button>}
         {!w.id && onDiscard && <button className="btn ghost" onClick={onDiscard}>{t('cancel')}</button>}
       </div>
       <TriggerEditor tr={w.trigger} set={x => setW({ ...w, trigger: x })} />
       {w.conditions.map((c, i) => (
-        <div key={i} className="row" style={{ paddingLeft: 68 }}>
-          <span className="small muted" style={{ width: 30 }}>{t('andIf')}</span>
+        <div key={i} className="row wf-line">
+          <span className="small muted wf-and">{t('andIf')}</span>
           {sel(c.field, condFields, v => setCond(i, { ...c, field: v, op: v !== 'tag' && (c.op === 'has' || c.op === 'has_not') ? (c.op === 'has' ? 'is' : 'is_not') : c.op }), t('field'), 150)}
           {sel(c.op, OPS.map(o => [o, t(`op_${o}` as Key)]), v => setCond(i, { ...c, op: v }), t('operator'), 140)}
           {c.op !== 'set' && c.op !== 'unset' && <input className="field grow" style={{ minWidth: 120 }} value={String(c.value ?? '')} onChange={e => setCond(i, { ...c, value: e.target.value })} aria-label={t('value')}
             list={c.field === 'mailbox' ? 'wf-mailboxes' : undefined}
             placeholder={c.field === 'doc_type' ? 'invoice' : c.field === 'status' ? 'inbox' : c.field === 'mailbox' ? (boxes[0] ?? '') : ''} />}
-          <button type="button" className="btn ghost" aria-label={`${t('remove')}: ${t('andIf')} ${i + 1}`} onClick={() => setCond(i, null)}>×</button>
+          <button type="button" className="btn icon ghost" aria-label={`${t('remove')}: ${t('andIf')} ${i + 1}`} onClick={() => setCond(i, null)}>×</button>
         </div>
       ))}
       {w.conditions.some(c => c.field === 'mailbox') && <datalist id="wf-mailboxes">{boxes.map(n => <option key={n} value={n} />)}</datalist>}
       {w.actions.map((a, i) => <ActionEditor key={i} a={a} set={x => setAct(i, x)} remove={() => setAct(i, null)} targets={targets} made={!w.id || !!w.created_by} />)}
-      {edit && <div className="row" style={{ paddingLeft: 68 }}>
+      {edit && <div className="row wf-line">
         <button type="button" className="btn ghost" onClick={() => setW({ ...w, conditions: [...w.conditions, { field: 'tag', op: 'has', value: '' }] })}>{t('addCondition')}</button>
         <button type="button" className="btn ghost" onClick={() => setW({ ...w, actions: [...w.actions, { type: 'add_tags', tags: [] }] })}>{t('addAction')}</button>
-        <div className="grow" />
-        {wf.id && <button type="button" className="btn sm" disabled={dirty} title={dirty ? t('btSaveFirst') : undefined} onClick={() => setApplying(true)}>{t('btApplyExisting')}</button>}
+        {wf.id && <button type="button" className="btn wf-apply" disabled={dirty} title={dirty ? t('btSaveFirst') : undefined} onClick={() => setApplying(true)}>{t('btApplyExisting')}</button>}
       </div>}
       {applying && wf.id && <WorkflowApplyDialog id={wf.id} name={wfName(wf.name)} onClose={() => setApplying(false)} />}
     </fieldset>

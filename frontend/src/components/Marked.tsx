@@ -32,7 +32,7 @@ export function TextHits({ text, q, onClear }: { text: string; q: string; onClea
       <div className="row small hits-bar" role="status">
         <span className="grow">{n ? t('hlHits', n, q) : t('hlNone', q)}</span>
         {n > 1 && <button type="button" className="btn sm ghost" onClick={() => go((at + 1) % n)}>{t('hlNext')} ({at + 1}/{n})</button>}
-        <button type="button" className="btn sm ghost" onClick={onClear} aria-label={t('hlClear')} title={t('hlClear')}>✕</button>
+        <button type="button" className="btn icon sm ghost" onClick={onClear} aria-label={t('hlClear')} title={t('hlClear')}>✕</button>
       </div>
       <div className="textbox" ref={box}>{parts.map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <Fragment key={i}>{p.text}</Fragment>))}</div>
     </>

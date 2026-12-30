@@ -10,7 +10,7 @@ export function TargetSpacePicker() {
   const list = writableSpaces(me?.spaces)
   if (list.length < 2) return null
   return (
-    <label className="f small" style={{ maxWidth: 280 }}>{t('rv3StoreIn')}
+    <label className="target-space small">{t('rv3StoreIn')}
       <select className="field" value={targetSpace(me?.spaces) ?? ''} onChange={e => setTargetSpace(e.target.value)}>
         <option value="">{t('rv3MySpace')}</option>
         {list.filter(s => s.access !== 'owner').map(s => <option key={s.id} value={s.id}>{s.name}</option>)}

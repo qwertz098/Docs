@@ -34,7 +34,7 @@ export function SharedInboxPage() {
       <Load state={state} empty={t('grpSharedInboxEmpty')} isEmpty={x => x.items.filter(d => !hidden.has(`si:${d.id}`)).length === 0}>{({ items, targets }) => items.filter(d => !hidden.has(`si:${d.id}`)).map(d => {
         const top = d.recipient?.candidates?.[0]
         return (
-          <div key={d.id} className="card row" style={{ alignItems: 'flex-start' }}>
+          <div key={d.id} className="card row nowrap" style={{ alignItems: 'flex-start' }}>
             <Link to={`/documents/${d.id}`} className="thumb" style={{ width: 72, flex: 'none' }}><img src={thumbUrl(d.id)} alt="" loading="lazy" style={{ width: '100%' }} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} /></Link>
             <div className="col grow" style={{ gap: 6 }}>
               <Link to={`/documents/${d.id}`}><b>{d.title}</b></Link>

@@ -60,7 +60,7 @@ export function Viewer({ doc, onClose }: { doc: DocDetail; onClose: () => void }
           </div>}
           <a className="btn sm" href={doc.working?.viewable ? workingUrl(doc.id) : fileUrl(shown.id)} target="_blank" rel="noreferrer" draggable onDragStart={e => dragOut(e, fileUrl(main.id, true), main.filename, main.content_type)}>↗ <span className="label">{t('openNewTab')}</span></a>
           <a className="btn sm" href={downloadsWorking(doc) ? workingUrl(doc.id, true) : fileUrl(main.id, true)} aria-label={t('download')} title={t('download')}>⤓</a>
-          <button className="btn sm" onClick={onClose} aria-label={t('close')} title={t('close')}>✕</button>
+          <button className="btn icon sm" onClick={onClose} aria-label={t('close')} title={t('close')}>✕</button>
         </div>
         <div className="viewer-pages" ref={box} tabIndex={-1} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
           {browser

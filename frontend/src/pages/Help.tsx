@@ -103,7 +103,7 @@ export function HelpPage() {
     <section className="help">
       <nav className="help-toc" aria-label={t('help')}>
         <h1>{t('help')}</h1>
-        <NavLink to="/help" end className={() => (!cur ? 'active' : '')}>{t('helpContents')}</NavLink>
+        <NavLink to="/help" end className={() => (!cur ? 'toc-home active' : 'toc-home')}>{t('helpContents')}</NavLink>
         {list.map(x => <NavLink key={x.id} to={`/help/${x.id}`} className={() => (x.id === cur?.id ? 'active' : '')}>{x.title}</NavLink>)}
       </nav>
       {cur ? (

@@ -44,9 +44,9 @@ export function RemindersPage() {
           <div className="card col">
             {list.length === 0 && <p className="muted" style={{ margin: 0 }}>{t('empty')}</p>}
             {list.map(c => (
-              <div key={c.id} className="row list-row">
-                <b style={{ width: 150 }}>{t(`ch_${c.kind}` as Key)}</b>
-                <span className="grow small muted mono ellipsis">{c.name} {String(c.config.address ?? c.config.chat_id ?? c.config.phone ?? c.config.url ?? c.config.endpoint_host ?? '')}</span>
+              <div key={c.id} className="row list-row chan-row">
+                <b>{t(`ch_${c.kind}` as Key)}</b>
+                <span className="grow small muted mono break">{c.name} {String(c.config.address ?? c.config.chat_id ?? c.config.phone ?? c.config.url ?? c.config.endpoint_host ?? '')}</span>
                 {!avail.includes(c.kind) && <span className="chip warn small">{t('notAvailable')}</span>}
                 {c.external && (
                   <label className="row small" title={t('externalHint')}>
@@ -55,7 +55,7 @@ export function RemindersPage() {
                 )}
                 <label className="row small"><input type="checkbox" checked={c.enabled} disabled={busy} onChange={() => act(() => api.saveChannel({ ...c, config: {}, enabled: !c.enabled }))} />{t('on')}</label>
                 <button className="btn" disabled={busy} onClick={() => run(async () => { const r = await api.testChannel(c.id); toast(r.notes.join('; ') || t('test')) })}>{t('test')}</button>
-                <button className="btn ghost danger" aria-label={`${t('remove')}: ${c.name}`} title={t('remove')} onClick={() => afterUndo(t('removedToast', c.name), c.id, async () => { await api.deleteChannel(c.id); state.reload() })}>×</button>
+                <button className="btn icon ghost danger" aria-label={`${t('remove')}: ${c.name}`} title={t('remove')} onClick={() => afterUndo(t('removedToast', c.name), c.id, async () => { await api.deleteChannel(c.id); state.reload() })}>×</button>
               </div>
             ))}
             <form className="row" onSubmit={e => { e.preventDefault(); if (nu.value.trim()) act(async () => { await api.saveChannel({ kind: nu.kind, name: nu.value.trim(), config: { [field[1]]: nu.value.trim() } }); setNu({ ...nu, value: '' }) }) }}>

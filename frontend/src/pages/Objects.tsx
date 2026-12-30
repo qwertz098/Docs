@@ -64,8 +64,8 @@ function ObjectForm({ kinds, obj, onClose, onSaved }: { kinds: ObjKind[]; obj?: 
         {!obj && <div className="col" style={{ gap: 2 }}><label className="f">{t('obTag')}<input className="field" value={f.tag} placeholder={f.name} aria-describedby="ob-tag-hint" onChange={e => setF({ ...f, tag: e.target.value })} /></label>
           <span id="ob-tag-hint" className="small muted">{t('obTagHint')}</span></div>}
         <label className="f">{t('note')}<textarea className="field" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></label>
-        <div className="row"><button className="btn primary" disabled={busy || !f.name.trim() || Number.isNaN(area)}>{t('save')}</button>
-          <button type="button" className="btn ghost" onClick={onClose}>{t('cancel')}</button></div>
+        <div className="row dlg-actions"><button type="button" className="btn ghost" onClick={onClose}>{t('cancel')}</button>
+          <button className="btn primary" disabled={busy || !f.name.trim() || Number.isNaN(area)}>{t('save')}</button></div>
       </form>
     </Dialog>
   )
@@ -88,15 +88,15 @@ export function ObjectsPage() {
   const canAdd = writableSpaces(me?.spaces).length > 0
   return (
     <section className="col" style={{ gap: 14 }}>
-      <div className="page-head"><h1>{t('obNav')}</h1><div className="row"><HelpLink topic="objects" />
-        {canAdd && <button className="btn primary" onClick={() => setForm(true)}>+ {t('obNew')}</button>}</div></div>
+      <div className="page-head"><h1>{t('obNav')}</h1>
+        {canAdd && <button className="btn primary" onClick={() => setForm(true)}>+ {t('obNew')}</button>}<HelpLink topic="objects" /></div>
       <p className="small muted" style={{ margin: 0, maxWidth: 760 }}>{t('obIntro')}</p>
       <Load state={state}>{({ objects, kinds }) => <>
         {objects.length === 0 && <p className="muted">{t('obNone')}</p>}
         <div className="acc-grid">
           {objects.map(o => (
             <Link key={o.id} to={`/objects/${o.id}`} className="card acc" style={{ textDecoration: 'none' }}>
-              <div className="row"><b className="grow ellipsis">{o.name}</b><span className="chip small">{kindName(o.kind, o.kind_name)}</span></div>
+              <div className="row nowrap"><b className="grow ellipsis">{o.name}</b><span className="chip small">{kindName(o.kind, o.kind_name)}</span></div>
               <span className="small muted ellipsis">{o.plate ?? o.address ?? ''}</span>
               <span className="small">{t('obDocs', o.documents)}{o.proposed ? ` · ` : ''}{o.proposed ? <b className="warn-text">{t('obToConfirm', o.proposed)}</b> : null}</span>
               <span className="balance">{o.this_year != null ? fmtAmount(o.this_year, o.currency) : '–'}</span>
@@ -229,17 +229,17 @@ export function ObjectPage() {
         return <>
           <div className="page-head">
             <h1>{o.name}</h1>
-            <div className="row">
-              <span className="chip">{kindName(o.kind, o.kind_name)}</span>
+            <span className="chip">{kindName(o.kind, o.kind_name)}</span>
+            <HelpLink topic="objects" />
+          </div>
+          <div className="small muted">{[o.plate, o.address, o.area != null ? `${fmtNumber(o.area, o.area % 1 ? 2 : 0)} m²` : null].filter(Boolean).join(' · ')}{o.note ? ` · ${o.note}` : ''}</div>
+          <div className="row">
               {o.tag && <Link className="btn" to={`/documents?tag=${encodeURIComponent(o.tag)}`}>🏷 {o.tag}</Link>}
               <button className="btn" disabled={busy} onClick={() => download(false)}>⤓ {t('obExportTable')}</button>
               <button className="btn" disabled={busy} onClick={() => download(true)}>⤓ {t('obExportCosts')}</button>
               {o.writable && <button className="btn" onClick={() => setEdit(true)}>{t('obEdit')}</button>}
               {o.writable && <button className="btn danger" disabled={busy} onClick={() => remove(o)}>{t('remove')}</button>}
-              <HelpLink topic="objects" />
-            </div>
           </div>
-          <div className="small muted">{[o.plate, o.address, o.area != null ? `${fmtNumber(o.area, o.area % 1 ? 2 : 0)} m²` : null].filter(Boolean).join(' · ')}{o.note ? ` · ${o.note}` : ''}</div>
           {o.documents === 0 && <div className="card small">{t('obNoDocs', o.tag ?? '')}</div>}
           {open.length > 0 && (
             <div className="card col" style={{ gap: 8 }}>

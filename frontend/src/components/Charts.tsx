@@ -154,7 +154,7 @@ export function BarList({ rows, fmt = String, label }: { rows: BarRow[]; fmt?: (
       {rows.map(r => (
         <li key={r.key} data-type={r.type ?? undefined} style={r.color ? { ['--c' as string]: r.color } : undefined}>
           <Link to={r.to} className={`bar-row ${r.color ? 'tagged' : ''}`} aria-label={`${r.label}: ${fmt(r.value)}${r.note ? ` (${r.note})` : ''}`}>
-            <span className="bar-label" title={r.note ? `${r.label} – ${r.note}` : r.label}>{r.color && <i className="dot" />}{r.label}</span>
+            <span className="bar-label" title={r.note ? `${r.label} – ${r.note}` : r.label}>{r.color && <i className="dot" />}<span className="ellipsis">{r.label}</span></span>
             <span className="bar-track"><span className="bar-fill" style={{ width: `${Math.max(1, (r.value / max) * 100)}%` }} /></span>
             <span className="bar-value">{fmt(r.value)}</span>
           </Link>
@@ -168,7 +168,7 @@ export function BarList({ rows, fmt = String, label }: { rows: BarRow[]; fmt?: (
 export function SegBar({ parts, label }: { parts: { key: string; label: string; value: number; to?: string }[]; label: string }) {
   const total = parts.reduce((a, p) => a + p.value, 0)
   return (
-    <div className="seg" role="img" aria-label={`${label}: ${parts.map(p => `${p.label} ${p.value}`).join(', ')}`}>
+    <div className="seg-chart" role="img" aria-label={`${label}: ${parts.map(p => `${p.label} ${p.value}`).join(', ')}`}>
       <div className="seg-bar">
         {total > 0 && parts.filter(p => p.value > 0).map(p => <span key={p.key} className={`seg-part s-${p.key}`} style={{ flexGrow: p.value }} />)}
       </div>
