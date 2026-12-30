@@ -136,7 +136,6 @@
   "allFiledHint": "Nothing left on the stack.",
   "keysHint": "With the card or the page focused: → or ↵ file · ← later · Del trash · Z undo · Page Up/Down pages · 1–9 take a suggestion. Filing takes only values found for sure; “please check” stays open.",
   "filedToast": "Filed: {0}",
-  "laterToast": "Later: {0}",
   "trashToast": "In the trash: {0}",
   "recent": "Recently stored",
   "group": "Group",

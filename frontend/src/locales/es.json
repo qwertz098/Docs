@@ -136,7 +136,6 @@
   "allFiledHint": "No queda nada en la bandeja.",
   "keysHint": "Con la tarjeta o la página enfocada: → o ↵ archivar · ← más tarde · Supr papelera · Z deshacer · Re Pág/Av Pág páginas · 1–9 aceptar una sugerencia. Archivar solo toma valores seguros; «revisar» queda abierto.",
   "filedToast": "Archivado: {0}",
-  "laterToast": "Más tarde: {0}",
   "trashToast": "En la papelera: {0}",
   "recent": "Guardados recientemente",
   "group": "Grupo",

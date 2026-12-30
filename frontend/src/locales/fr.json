@@ -136,7 +136,6 @@
   "allFiledHint": "Il ne reste rien sur la pile.",
   "keysHint": "Quand la carte ou la page a le focus : → ou ↵ classer · ← plus tard · Suppr corbeille · Z annuler · Pg préc/suiv pages · 1–9 prendre une suggestion. Classer ne reprend que les valeurs sûres ; « à vérifier » reste ouvert.",
   "filedToast": "Classé : {0}",
-  "laterToast": "Plus tard : {0}",
   "trashToast": "Dans la corbeille : {0}",
   "recent": "Enregistrés récemment",
   "group": "Groupe",

@@ -50,6 +50,9 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   or unclear speaks up and holds its document back until it is taken again or kept.
 - **Stack on the phone:** a button at the top right of the page switches between full width and full height (owner,
   2026-12-30); the choice is kept on the device.
+- **Messages** (owner, 2026-12-30): *Undo* is an arrow symbol; on the phone they lie at the bottom within reach of the
+  thumb, over the bottom bar and never over a page's own buttons, and let a little shine through. *Later* on the
+  stack says nothing any more (Z still takes it back); quick clicking through the stack is not held up.
 - **Scan page, tidied** (owner, 2026-12-30, on the phone: „Übles layout“): two large tiles, *Take photo* and *Series*, the
   other ways in equal tiles below; no drop field and no *Live camera* where one holds the camera in the hand.
 - **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,

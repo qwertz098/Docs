@@ -36,7 +36,7 @@ import { useLoad, usePageTitle, useStored } from '../lib/hooks'
 import { chipsFit, previewWidth, stackOrder } from '../lib/stack'
 import { readOnlyIn, writableSpaces } from '../lib/space'
 import { useMe } from '../lib/session'
-import { dismiss, toast, toastError, undoLast } from '../lib/toast'
+import { quietUndo, dismiss, toast, toastError, undoLast } from '../lib/toast'
 import { t, tMaybe, type Key } from '../i18n'
 import { TodoQuick } from '../components/Todos'
 import { useTodoConnection } from '../lib/opentodo'
@@ -636,11 +636,11 @@ export function StackPage() {
   const order = stackOrder(list.data ?? [], gone, skipped, front)
   const current = order[0]
   useEffect(() => { listeners.add(redraw); return () => { listeners.delete(redraw) } }, [])
-  // The current document and the next two: fetched ahead, pictures included (once the card's size is known).
-  const ahead = order.slice(0, 3).join()
+  // The current document and the next four: fetched ahead, so clicking through quickly never waits, pictures included (once the card's size is known).
+  const ahead = order.slice(0, 5).join()
   useEffect(() => {
     if (!area.w) return
-    order.slice(0, 3).forEach((id, i) => fetchDoc(id, w).catch(e => { if (i === 0) setFailed({ id, error: e }) }))
+    order.slice(0, 5).forEach((id, i) => fetchDoc(id, w).catch(e => { if (i === 0) setFailed({ id, error: e }) }))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ahead, w, area.w])
   const doc = current ? docs.get(current) : undefined
@@ -654,14 +654,15 @@ export function StackPage() {
   // A decision shows the next document at once; the server call runs behind it.
   const lastDecision = useRef(-1e9)
   const decide = useCallback((how: How, d: DocDetail) => {
-    // A double tap decides once: a second decision within 350 ms (the next card is already there) is ignored.
+    // A double tap decides once: a second decision within 250 ms (the next card is already there) is ignored;
+    // quicker than that nobody clicks through a stack on purpose.
     const now = performance.now()
-    if (now - lastDecision.current < 350) return
+    if (now - lastDecision.current < 250) return
     lastDecision.current = now
     const id = d.id
     setFront(f => (f === id ? null : f))
     setSeen(s => [...(s.includes(id) ? [] : s), id])
-    if (how === 'later') { setSkipped(s => [...s.filter(x => x !== id), id]); toast(t('laterToast', d.title), () => back(id)); return }
+    if (how === 'later') { setSkipped(s => [...s.filter(x => x !== id), id]); quietUndo(() => back(id)); return }  // nothing happened to the document: no message (owner, 2026-12-30)
     setGone(g => [...g, id])
     forget(id)
     const { sug, hasOwn } = factsOf(d)
@@ -683,12 +684,12 @@ export function StackPage() {
         } else await api.restore(id)
         back(id); changed('counts')
       } catch (e) { toastError(e) }
-    })
+    }, undefined, wide ? undefined : 5000)  // on the phone it lies over the bottom bar: not for long
     work.then(() => changed('counts'), e => {
       // Nothing was decided: the document comes back on top and the message says why.
       dismiss(note); toastError(e); back(id)
     })
-  }, [back])
+  }, [back, wide])
   const keep = useCallback((d: DocDetail) => { docs.set(d.id, d) }, [])
   // An incomplete scan accepted on its own card went to the trash: the next document shows; Undo brings it back on top.
   const toTrash = useCallback((id: string) => { forget(id); setSeen(s => [...(s.includes(id) ? [] : s), id]); setGone(g => [...g, id]) }, [])

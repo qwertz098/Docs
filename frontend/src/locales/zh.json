@@ -136,7 +136,6 @@
   "allFiledHint": "待归档中已没有内容。",
   "keysHint": "卡片或页面获得焦点时：→ 或 ↵ 归档 · ← 稍后 · Del 回收站 · Z 撤销 · PageUp/PageDown 翻页 · 1–9 采用建议。归档只采用确定找到的值；“请检查”的保持不变。",
   "filedToast": "已归档：{0}",
-  "laterToast": "稍后：{0}",
   "trashToast": "已移到回收站：{0}",
   "recent": "最近保存",
   "group": "分组",

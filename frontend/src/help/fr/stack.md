@@ -5,7 +5,7 @@ La pile est la porte d’entrée : chaque nouveau document qui n’est pas enco
 ## Décider
 
 - Trois grands boutons sous le document : **Classer** reprend les suggestions sûres et classe, **Plus tard** met le document à la fin, **Corbeille** le met à la corbeille. Le document suivant est là aussitôt.
-- Chaque décision peut être annulée : **Annuler** dans le message, **Z** ou Ctrl/⌘+Z ; le document revient en haut.
+- Chaque décision peut être annulée : **Annuler** dans le message, **Z** ou Ctrl/⌘+Z ; le document revient en haut. **Plus tard** ne change rien au document, donc aucun message ne s’affiche.
 - Le classement ne reprend que les valeurs trouvées avec certitude ; les suggestions « à vérifier » restent ouvertes jusqu’à ce que vous les preniez.
 - **Dates :** la date du courrier est celle qui suit le lieu (« Paris, le 3 mars 2025 »), qui suit « Date : » ou qui est seule dans l’en-tête – pas une échéance, une période, une date de naissance ni « votre lettre du … ». Les noms de mois sont lus dans les sept langues, les dates chinoises et japonaises aussi. Une date comme 03/04/2025 est lue dans l’ordre de votre pays ([Paramètres › Général](/settings) › Pays : le mois d’abord aux États-Unis, le jour d’abord dans la plupart des pays d’Europe) ; tant qu’aucun pays n’y est choisi, une telle date est marquée « à vérifier ».
 - La pile ne connaît ni balayage ni animation : la carte ne bouge pas sous le doigt et l’écran ne défile pas. La première fois, une courte indication au-dessus des boutons dit quoi faire (× la ferme).

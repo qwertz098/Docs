@@ -136,7 +136,6 @@
   "allFiledHint": "Auf dem Stapel liegt nichts mehr.",
   "keysHint": "Wenn die Karte oder die Seite den Fokus hat: → oder ↵ ablegen · ← später · Entf Papierkorb · Z rückgängig · Bild ↑/↓ Seiten · 1–9 Vorschlag übernehmen. Ablegen übernimmt nur sicher gefundene Werte; „bitte prüfen“ bleibt offen.",
   "filedToast": "Abgelegt: {0}",
-  "laterToast": "Später: {0}",
   "trashToast": "Im Papierkorb: {0}",
   "recent": "Zuletzt abgelegt",
   "group": "Gruppe",

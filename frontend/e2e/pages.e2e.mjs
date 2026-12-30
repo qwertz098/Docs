@@ -120,7 +120,7 @@ const upright = () => { const i = document.querySelector('.stack-card .stack-pag
 await desk.page.waitForFunction(upright)
 assert.deepEqual((await doc(turned.id)).rotation, { 1: 180 })
 await shot(desk.page, 'stack-desktop-rotation-taken')
-await desk.page.locator('.toast button', { hasText: 'Undo' }).first().click()
+await desk.page.locator('.toast').getByRole('button', { name: 'Undo' }).first().click()
 await desk.page.waitForFunction(() => !!document.querySelector('.stack-card .hint-row'))
 assert.deepEqual((await doc(turned.id)).rotation, {})
 assert.equal(sha(await original(await doc(turned.id))), before, 'the original stays byte for byte')

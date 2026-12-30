@@ -15,14 +15,21 @@ export function useToasts(): Toast[] {
   return useSyncExternalStore(cb => { subs.add(cb); return () => subs.delete(cb) }, () => toasts)
 }
 
-/** A message; with `undo` it carries an "Undo" button for 10 seconds. Returns it (to take it away early with `dismiss`). */
-export function toast(text: string, undo?: () => void, links?: Toast['links']): Toast {
+/** A message; with `undo` it carries an "Undo" button for 10 seconds (or `ms`). Returns it (to take it away early with `dismiss`). */
+export function toast(text: string, undo?: () => void, links?: Toast['links'], ms = undo || links ? UNDO_MS : 4000): Toast {
   const item: Toast = { id: Date.now() + Math.random(), text, kind: 'info', undo, links }
   toasts = [...toasts, item]
   if (undo) lastUndo = item
   emit()
-  setTimeout(() => dismiss(item), undo || links ? UNDO_MS : 4000)
+  setTimeout(() => dismiss(item), ms)
   return item
+}
+
+/** A step not worth a message that Z or Ctrl/⌘+Z still takes back. */
+export function quietUndo(undo: () => void) {
+  const item: Toast = { id: Date.now() + Math.random(), text: '', kind: 'info', undo }
+  lastUndo = item
+  setTimeout(() => dismiss(item), UNDO_MS)
 }
 
 /** An error: stays until the person closes it; shows the server's explanation. */

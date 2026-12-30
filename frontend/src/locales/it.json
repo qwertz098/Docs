@@ -136,7 +136,6 @@
   "allFiledHint": "Nella pila non resta niente.",
   "keysHint": "Con la scheda o la pagina in primo piano: → o ↵ archivia · ← dopo · Canc cestino · Z annulla · Pag ↑/↓ pagine · 1–9 prendi un suggerimento. Archiviare prende solo i valori sicuri; «da controllare» resta aperto.",
   "filedToast": "Archiviato: {0}",
-  "laterToast": "Dopo: {0}",
   "trashToast": "Nel cestino: {0}",
   "recent": "Salvati di recente",
   "group": "Gruppo",

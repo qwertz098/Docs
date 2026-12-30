@@ -266,6 +266,9 @@ for (const [name, device] of Object.entries(SIZES)) {
   assert.equal(d.amount, 486.2, 'filing took the sure values')
   // the message sits above the buttons, never over them
   assert.ok(!overlap(await box(page.locator('.toast').first()), await box(page.locator('.act-file'))), 'the message covers the buttons')
+  const note = await box(page.locator('.toast').first()), card = await box(page.locator('.stack-card'))
+  assert.ok(note.y > card.y + card.height * 0.9 && !overlap(note, await box(page.locator('.act-trash'))) && !overlap(note, await box(page.locator('.stack-sum'))), 'the message is at the bottom, clear of the card')
+  big(await box(page.locator('.toast-undo').first()), 'undo')
   await page.locator('.toast', { hasText: 'Filed' }).getByRole('button', { name: 'Undo' }).tap()
   await page.waitForFunction(id => document.querySelector('.stack-card h2 a')?.getAttribute('href') === `/documents/${id}`, id)
   await page.waitForTimeout(300)
@@ -279,7 +282,12 @@ for (const [name, device] of Object.entries(SIZES)) {
   await page.waitForTimeout(400)
   assert.notEqual(await title(), first)
   assert.match(await page.locator('.stack-page .page-head').textContent(), /2 of 4/, 'a double tap decided twice')
-  assert.equal(await page.locator('.toast', { hasText: 'Later' }).count(), 1)
+  assert.equal(await page.locator('.toast').filter({ hasText: /Later/ }).count(), 0, 'Later changes nothing and says nothing')
+  for (const place of ['3 of 4', '4 of 4']) {  // clicking through quickly: every tap counts, nothing to wait for
+    await page.touchscreen.tap(later.x + later.width / 2, later.y + later.height / 2)
+    await page.waitForTimeout(260)
+    assert.ok((await page.locator('.stack-page .page-head').textContent()).includes(place), `quick taps: ${place}`)
+  }
   step('Later by double tap: one decision, the next document, "2 of 4"; the buttons stay in their place')
   id = await idOf()
   await page.locator('.act-trash').tap()
@@ -297,7 +305,7 @@ for (const [name, device] of Object.entries(SIZES)) {
 // --- the desktop: the same buttons, keys, no animation, a mouse drag moves nothing ---------------------------------
 {
   const { ctx, page } = await signedIn({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 }, { hasTouch: false })
-  await page.waitForSelector('.stack-card.wide h2')
+  await page.waitForSelector('.stack-card.wide h2 a')
   assert.deepEqual(await motion(page), [], 'desktop: animations')
   const before = await cardState(page)
   const c = await box(page.locator('.stack-card .preview'))
