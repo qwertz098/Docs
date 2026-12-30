@@ -276,13 +276,19 @@ function Details({ d, pool, edit, focusTags, onFields }: { d: DocDetail; pool: T
 /** A page of the document: the small stored preview at once, the page picture at the card's size over it once it is
  *  there. A document of several pages shows "2 / 3" with ‹ › below the picture; Page Up / Page Down flip too (owner
  *  2026-12-17: Seitenzahl + Blättern; on the phone ← → stay for the results, the stack's swipes for its decisions). */
-function Page({ d, w, onOpen, onRatio }: { d: DocDetail; w: number; onOpen: () => void; onRatio?: (r: number) => void }) {
+function Page({ d, w, onOpen, onRatio, full = false, onFull }: {
+  d: DocDetail; w: number; onOpen: () => void; onRatio?: (r: number) => void
+  /** On the phone: the page at full width (its picture scrolls) instead of whole, and the button that switches. */
+  full?: boolean; onFull?: (on: boolean) => void
+}) {
   const total = pageCount(d)
   const [n, setN] = useState(1)
   const src = pictureOf(d, w, n)
   const [loaded, setLoaded] = useState<string | null>(() => src && pictures.get(src)?.complete ? src : null)
   const ready = !!src && (loaded === src || !!pictures.get(src)?.complete)
   const [shown, setShown] = useState<string | null>(null)  // the last picture shown: stays while the next one loads
+  const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => { scroller.current?.scrollTo(0, 0) }, [n, full])
   const flip = (to: number) => setN(Math.min(total, Math.max(1, to)))
   useEffect(() => {
     if (total < 2) return
@@ -305,6 +311,9 @@ function Page({ d, w, onOpen, onRatio }: { d: DocDetail; w: number; onOpen: () =
   }, [d, w, n, total])
   return (
     <div className="stack-pages">
+      {onFull && <button type="button" className="btn icon stack-fit" aria-pressed={full} onClick={() => onFull(!full)} title={t(full ? 'stackFullHeight' : 'stackFullWidth')} aria-label={t(full ? 'stackFullHeight' : 'stackFullWidth')}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={full ? 'M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4' : 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4'} /></svg></button>}
+      <div className={`stack-shot${full ? ' full' : ''}`} ref={scroller}>
       <button type="button" className="pages-col stack-page" onClick={onOpen} title={t('enlarge')} aria-label={`${t('enlarge')}: ${d.title}${total > 1 ? ` · ${t('pgPosLabel', n, total)}` : ''}`}>
         {!ready && n === 1 && !shown && <img className="thumb-under" src={thumbUrl(d.id, d.rotation?.['1'] ?? 0)} alt="" draggable={false} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />}
         {!ready && shown && shown !== src && <img className="thumb-under" src={shown} alt="" draggable={false} />}
@@ -314,6 +323,7 @@ function Page({ d, w, onOpen, onRatio }: { d: DocDetail; w: number; onOpen: () =
           if (n === 1 && i.naturalWidth && i.naturalHeight) onRatio?.(i.naturalWidth / i.naturalHeight)
         }} />}
       </button>
+      </div>
       {total > 1 && (
         <div className="page-flip" role="group" aria-label={t('pgPosLabel', n, total)} data-testid="page-flip">
           <button type="button" className="btn sm" disabled={n <= 1} onClick={() => flip(n - 1)} aria-label={t('pgPrev')} title={`${t('pgPrev')} (${t('keyPageUp')})`}>‹</button>
@@ -441,8 +451,9 @@ function ChipRow({ d, tagSugs, rows, edit, onSheet }: { d: DocDetail; tagSugs: T
   )
 }
 
-const StackCard = memo(function StackCard({ doc, pool, layout, w, split, onSplit, roomForHint, tagRows, onDecide, onChange, onGone, onBack }: {
+const StackCard = memo(function StackCard({ doc, pool, layout, w, full, onFull, split, onSplit, roomForHint, tagRows, onDecide, onChange, onGone, onBack }: {
   doc: DocDetail; pool: Tag[]; layout: 'wide' | 'narrow' | 'narrow land'; w: number; roomForHint: boolean; tagRows: number
+  full: boolean; onFull: (on: boolean) => void
   split: number | null; onSplit: (v: number | null) => void
   onDecide: (how: How, d: DocDetail) => void; onChange: (d: DocDetail) => void; onGone: (id: string) => void; onBack: (id: string) => void
 }) {
@@ -533,7 +544,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, split, onSplit
           nicht scharf“) */}
       {einvoiceOf(d) && !pictureOf(d, w)
         ? <div className="preview stack-einvoice" style={{ '--ratio': ratio } as React.CSSProperties}><EInvoiceTable key={d.id} id={d.id} /></div>
-        : <div className="preview" style={{ '--ratio': ratio } as React.CSSProperties}><Page key={d.id} d={d} w={w} onOpen={() => setBig(true)} onRatio={setRatio} /></div>}
+        : <div className="preview" style={{ '--ratio': ratio } as React.CSSProperties}><Page key={d.id} d={d} w={w} onOpen={() => setBig(true)} onRatio={setRatio} full={!wide && full} onFull={wide ? undefined : onFull} /></div>}
       {wide && <Splitter card={card} split={split} onSplit={onSplit} />}
       <div className="stack-body">
         <div className="stack-main">
@@ -620,7 +631,8 @@ export function StackPage() {
   // the chips of a compact card: one row on a phone (the screen never scrolls), two on a wider window when there is height
   const tagRows = !wide && window.innerWidth > 699 && area.h >= 520 ? 2 : 1
   const [split, setSplit] = useSplit()
-  const w = previewWidth(wide ? area.w * (split ?? 0.58) - 20 : area.w - 20, wide ? area.h - 36 : area.h * 0.6, window.devicePixelRatio || 1)
+  const [full, setFull] = useFull()
+  const w = previewWidth(wide ? area.w * (split ?? 0.58) - 20 : area.w - 20, wide ? area.h - 36 : full ? 0 : area.h * 0.6, window.devicePixelRatio || 1)
   const order = stackOrder(list.data ?? [], gone, skipped, front)
   const current = order[0]
   useEffect(() => { listeners.add(redraw); return () => { listeners.delete(redraw) } }, [])
@@ -701,7 +713,7 @@ export function StackPage() {
       {current && (
         <div className={`stack-wrap ${wide ? 'wide' : ''}`} ref={wrapRef}>
           {doc && area.w > 0
-            ? <StackCard key={doc.id} doc={doc} pool={pool} layout={layout} w={w} split={split} onSplit={setSplit} roomForHint={wide || area.h >= 380} tagRows={tagRows} onDecide={decide} onChange={keep} onGone={toTrash} onBack={back} />
+            ? <StackCard key={doc.id} doc={doc} pool={pool} layout={layout} w={w} full={full} onFull={setFull} split={split} onSplit={setSplit} roomForHint={wide || area.h >= 380} tagRows={tagRows} onDecide={decide} onChange={keep} onGone={toTrash} onBack={back} />
             : failed?.id !== current && <StackSkeleton layout={layout} />}
         </div>
       )}
@@ -726,6 +738,17 @@ function useSplit(): [number | null, (v: number | null) => void] {
     try { if (x == null) localStorage.removeItem(SPLIT_KEY); else localStorage.setItem(SPLIT_KEY, String(x)) } catch { /* private mode */ }
   }, [])
   return [v, set]
+}
+
+const FULL_KEY = 'docs.stackFull'
+/** On the phone: the page at full width instead of whole, kept in this browser. */
+function useFull(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => { try { return localStorage.getItem(FULL_KEY) === '1' } catch { return false } })
+  const set = useCallback((x: boolean) => {
+    setOn(x)
+    try { if (x) localStorage.setItem(FULL_KEY, '1'); else localStorage.removeItem(FULL_KEY) } catch { /* private mode */ }
+  }, [])
+  return [on, set]
 }
 
 /** Drag with the mouse (or pen), ← → by keyboard; a double click or Enter goes back to the automatic width. */

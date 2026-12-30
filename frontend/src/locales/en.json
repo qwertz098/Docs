@@ -1846,6 +1846,8 @@
   "smOriginal": "Send the originals instead of the working versions",
   "smOriginalHint": "Bit for bit as they came in. E-invoices and digitally signed PDFs always go as the original",
   "stackSplit": "Line between page and fields",
+  "stackFullWidth": "Full width",
+  "stackFullHeight": "Full height",
   "stackSplitHint": "Drag to set how wide the page is; ← → by keyboard; double-click: automatic again",
   "stNav": "Statistics",
   "sxFilters": "Period and space",

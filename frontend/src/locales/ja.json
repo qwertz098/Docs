@@ -1846,6 +1846,8 @@
   "smOriginal": "作業版ではなく原本を送信",
   "smOriginalHint": "受け取ったままのビット単位で。電子請求書とデジタル署名付き PDF は常に原本で送信されます",
   "stackSplit": "ページと項目の境界線",
+  "stackFullWidth": "幅いっぱいに表示",
+  "stackFullHeight": "高さいっぱいに表示",
   "stackSplitHint": "ドラッグしてページの幅を決めます。キーボードでは ← →。ダブルクリックで自動に戻ります",
   "stNav": "統計",
   "sxFilters": "期間とスペース",

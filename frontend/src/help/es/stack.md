@@ -23,7 +23,7 @@ Un toque en un valor (importe, vencimiento, tipo, interlocutor …) toma la suge
 
 ## Vista grande
 
-Un toque en la página muestra el documento en grande dentro de la app, con todas las páginas y zoom; desde ahí también se abre en una pestaña nueva o se descarga.
+Un toque en la página muestra el documento en grande dentro de la app, con todas las páginas y zoom; desde ahí también se abre en una pestaña nueva o se descarga. En el móvil, el botón de arriba a la derecha de la página cambia entre todo el ancho (la página se puede mover arriba y abajo) y toda la altura.
 
 ## Páginas giradas y documentos parecidos
 

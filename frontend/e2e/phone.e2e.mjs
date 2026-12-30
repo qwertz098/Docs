@@ -196,6 +196,29 @@ for (const [name, device] of Object.entries(SIZES)) {
   const fs2 = await fixedScreen(page)
   assert.ok(fs2.scrollY === 0 && fs2.mainTop === 0, `${name}: the page moved`)
   assert.equal((await inbox()).length, 4, `${name}: a swipe decided something`)
+  // the button at the top right of the page: full width, its picture scrolls while the screen stays put, and back
+  const fit = page.locator('.stack-fit'), sheet = page.locator('.stack-shot img.page'), frame = page.locator('.stack-shot')
+  if (await fit.count()) {
+    big(await box(fit), `${name} full width button`)
+    const whole = await box(sheet)
+    await fit.click()
+    await page.waitForFunction(() => { const i = document.querySelector('.stack-shot.full img.page:not(.loading)'), s = document.querySelector('.stack-shot'); return i && i.getBoundingClientRect().width > s.clientWidth - 2 })
+    const wideSheet = await box(sheet), room = await box(frame)
+    assert.ok(wideSheet.width >= whole.width, `${name}: not wider`)
+    assert.ok(Math.abs(wideSheet.y - room.y) < 3, `${name}: the page starts at its top (${wideSheet.y} / ${room.y})`)
+    assert.ok(await frame.evaluate((e, h) => e.scrollHeight > h - 3, wideSheet.height), `${name}: the page can be moved to its end`)
+    if (wideSheet.height > room.height + 20) {
+      await T.swipe(cx, cy + 50, cx, cy - 60, 200, 10)
+      await page.waitForFunction(() => document.querySelector('.stack-shot').scrollTop > 10)
+    }
+    const fs3 = await fixedScreen(page)
+    assert.ok(fs3.scrollY === 0 && fs3.mainTop === 0, `${name}: the page moved at full width`)
+    assert.equal((await inbox()).length, 4)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/stack-full-${name}.png` })
+    await fit.click()
+    await page.waitForFunction(() => !document.querySelector('.stack-shot.full'))
+    assert.ok(Math.abs((await box(sheet)).width - whole.width) < 2, `${name}: back to the whole page`)
+  }
   step(`${name}: fixed screen, buttons whole and ≥44 px, nothing overlaps, swipes move and decide nothing`)
   await ctx.close()
 }

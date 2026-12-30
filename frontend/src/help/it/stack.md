@@ -23,7 +23,7 @@ Un tocco su un valore (importo, scadenza, tipo, corrispondente …) prende il su
 
 ## Vista grande
 
-Un tocco sulla pagina mostra il documento in grande nell’app, con tutte le pagine e lo zoom; da lì si apre anche in una nuova scheda o si scarica.
+Un tocco sulla pagina mostra il documento in grande nell’app, con tutte le pagine e lo zoom; da lì si apre anche in una nuova scheda o si scarica. Sul telefono il pulsante in alto a destra della pagina passa da tutta larghezza (la pagina si può muovere su e giù) a tutta altezza.
 
 ## Pagine ruotate e documenti simili
 

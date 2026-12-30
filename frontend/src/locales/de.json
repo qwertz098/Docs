@@ -1846,6 +1846,8 @@
   "smOriginal": "Originale statt der Arbeitsversionen senden",
   "smOriginalHint": "Bitgleich, wie sie hereinkamen. E-Rechnungen und digital signierte PDFs gehen immer als Original",
   "stackSplit": "Trennlinie zwischen Seite und Feldern",
+  "stackFullWidth": "Auf volle Breite",
+  "stackFullHeight": "Auf volle Höhe",
   "stackSplitHint": "Ziehen, um die Breite der Seite festzulegen; ← → per Tastatur; Doppelklick: wieder automatisch",
   "stNav": "Statistik",
   "sxFilters": "Zeitraum und Bereich",

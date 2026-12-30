@@ -23,7 +23,7 @@ Ein Tippen auf eine Angabe (Betrag, Fälligkeit, Art, Partner …) übernimmt de
 
 ## Große Ansicht
 
-Ein Tippen auf die Seite zeigt das Dokument groß in der App, mit allen Seiten und Zoom; von dort lässt es sich auch in einem neuen Tab öffnen oder herunterladen.
+Ein Tippen auf die Seite zeigt das Dokument groß in der App, mit allen Seiten und Zoom; von dort lässt es sich auch in einem neuen Tab öffnen oder herunterladen. Am Handy schaltet der Knopf oben rechts auf der Seite zwischen voller Breite (die Seite lässt sich dann nach oben und unten schieben) und voller Höhe um.
 
 ## Gedrehte Seiten und Ähnliches
 

@@ -1846,6 +1846,8 @@
   "smOriginal": "Enviar los originales en lugar de las versiones de trabajo",
   "smOriginalHint": "Bit a bit, tal como llegaron. Las facturas electrónicas y los PDF firmados digitalmente siempre van como original",
   "stackSplit": "Línea entre la página y los campos",
+  "stackFullWidth": "A todo el ancho",
+  "stackFullHeight": "A toda la altura",
   "stackSplitHint": "Arrastra para fijar el ancho de la página; ← → con el teclado; doble clic: de nuevo automático",
   "stNav": "Estadísticas",
   "sxFilters": "Periodo y espacio",

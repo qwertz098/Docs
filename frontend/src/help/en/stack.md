@@ -23,7 +23,7 @@ A tap on a value (amount, due date, type, correspondent …) takes the suggestio
 
 ## Large view
 
-A tap on the page shows the document large inside the app, with every page and zoom; from there it also opens in a new tab or downloads.
+A tap on the page shows the document large inside the app, with every page and zoom; from there it also opens in a new tab or downloads. On the phone the button at the top right of the page switches between full width (the page can then be moved up and down) and full height.
 
 ## Turned pages and look-alikes
 

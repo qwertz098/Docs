@@ -1846,6 +1846,8 @@
   "smOriginal": "发送原件而不是工作版本",
   "smOriginalHint": "按收到时逐位不变。电子发票和数字签名的 PDF 始终以原件发送",
   "stackSplit": "页面与字段之间的分隔线",
+  "stackFullWidth": "全宽显示",
+  "stackFullHeight": "全高显示",
   "stackSplitHint": "拖动以设置页面宽度；键盘用 ← →；双击：恢复自动",
   "stNav": "统计",
   "sxFilters": "时间段和空间",

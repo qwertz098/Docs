@@ -173,7 +173,15 @@ button.stack-page { position: relative; height: 100%; display: flex; align-items
 button.stack-page { container-type: size; width: 100%; }
 /* a document of several pages: "2 / 3" with ‹ › under the picture (the picture keeps the rest of the height) */
 .stack-pages { height: 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; }
-.stack-pages > button.stack-page { flex: 1; min-height: 0; height: auto; }
+.stack-pages { position: relative; }
+.stack-shot { flex: 1; min-height: 0; }
+/* on the phone, by the button at the top right: the page at full width; only its picture scrolls, the card stays put */
+.stack-shot.full { container-type: size; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.stack-card.narrow .stack-shot.full, .stack-card.narrow .stack-shot.full * { touch-action: pan-y pinch-zoom; }
+.stack-shot.full button.stack-page { display: block; container-type: normal; height: auto; min-height: 100%; flex: none; overflow: visible; }
+.stack-shot.full button.stack-page img { display: block; width: 100cqw; height: auto; }
+.stack-shot.full button.stack-page img.loading { top: 0; left: 0; }
+.stack-fit { position: absolute; top: 0; right: 0; z-index: 1; width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--accent); }
 .page-flip { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; padding-top: 6px; }
 .page-flip .btn.sm { min-width: 36px; }
 @media (pointer: coarse) { .page-flip .btn.sm { min-width: 44px; min-height: 44px; } }

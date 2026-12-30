@@ -23,7 +23,7 @@ Un toucher sur une valeur (montant, échéance, type, correspondant …) reprend
 
 ## Grand affichage
 
-Un toucher sur la page affiche le document en grand dans l’application, avec toutes les pages et le zoom ; de là, il s’ouvre aussi dans un nouvel onglet ou se télécharge.
+Un toucher sur la page affiche le document en grand dans l’application, avec toutes les pages et le zoom ; de là, il s’ouvre aussi dans un nouvel onglet ou se télécharge. Sur le téléphone, le bouton en haut à droite de la page alterne entre pleine largeur (la page se déplace alors vers le haut et le bas) et pleine hauteur.
 
 ## Pages pivotées et documents semblables
 
