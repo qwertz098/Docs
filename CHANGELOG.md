@@ -43,6 +43,11 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   halten“). A corner outside the photo is no obstacle: the frame reaches beyond the picture, what is missing stays white.
   Cut off, blurred or too dark: the page says so and *Retake photo* puts a new one in its place.
   Corners and camera use the whole screen, the controls are thin bars at its edge.
+  The frame shows how a creased sheet bends; the points on its sides can be moved, added and removed by hand.
+- **Series** (owner, 2026-12-30: „einfach hintereinander wegknipsen und automatisch nachbearbeiten und ablegen. Nur bei
+  Problemen melden“): the camera takes a sheet by itself once it lies still and clear in sight; pages are worked on in the
+  background and belong to one document until *Next document*, which files it. Only a page that is cut off, blurred, dark
+  or unclear speaks up and holds its document back until it is taken again or kept.
 - **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,
   Windows' *Map network drive*, macOS Finder and Linux file managers, at `/dav/` on Docs and on the intake port. HTTP
   Basic with a personal app password (Settings › Sources: make, show, renew, switch off; never readable by an agent);

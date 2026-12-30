@@ -483,9 +483,44 @@ export function warpSize(quad: Quad, maxSide = 2400, ratio?: number): { width: n
 export type Bend = { top: number[]; right: number[]; bottom: number[]; left: number[] }
 const BENDS = 48
 
-/** Follow the sheet's edge along each side of the frame. Null when it is straight, or when the edge is not clearly
+/** Points set by hand on the four sides (top, right, bottom, left; in the photo's coordinates), where a difficult sheet
+ *  leaves the straight frame. Null: that side is left to findBend. */
+export type Knots = [Point[] | null, Point[] | null, Point[] | null, Point[] | null]
+const UNIT: Point[] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
+
+/** The bend of one side that runs straight from corner to point to corner. */
+function bendThrough(quad: Quad, side: number, points: Point[]): number[] {
+  const m = homography(quad, UNIT)
+  const list = points.map(p => {
+    const z = m[6] * p.x + m[7] * p.y + 1, u = (m[0] * p.x + m[1] * p.y + m[2]) / z, v = (m[3] * p.x + m[4] * p.y + m[5]) / z
+    return side === 0 ? [u, v] : side === 1 ? [v, u - 1] : side === 2 ? [u, v - 1] : [v, u]
+  }).filter(([t]) => t > 0.004 && t < 0.996).sort((a, b) => a[0] - b[0])
+  const all = [[0, 0], ...list, [1, 0]]
+  return Array.from({ length: BENDS + 1 }, (_, i) => {
+    const t = i / BENDS, k = Math.max(1, all.findIndex(p => p[0] >= t)), a = all[k - 1], b = all[k]
+    return Math.max(-0.4, Math.min(0.4, a[1] + ((b[1] - a[1]) * (t - a[0])) / Math.max(1e-6, b[0] - a[0])))
+  })
+}
+
+/** Where a bent side runs in the photo, reduced to the few points between its corners that make its shape. */
+export function sidePoints(quad: Quad, side: number, bend: Bend): Point[] {
+  const list = [bend.top, bend.right, bend.bottom, bend.left][side], m = homography(UNIT, quad), keep = new Set<number>()
+  const reduce = (a: number, b: number) => {
+    let far = 0.006, at = -1
+    for (let i = a + 1; i < b; i++) { const d = Math.abs(list[i] - (list[a] + ((list[b] - list[a]) * (i - a)) / (b - a))); if (d > far) { far = d; at = i } }
+    if (at < 0 || keep.size > 3) return
+    keep.add(at); reduce(a, at); reduce(at, b)
+  }
+  reduce(0, BENDS)
+  return [...keep].sort((a, b) => a - b).map(i => {
+    const t = i / BENDS, o = list[i], [u, v] = side === 0 ? [t, o] : side === 1 ? [1 + o, t] : side === 2 ? [t, 1 + o] : [o, t], z = m[6] * u + m[7] * v + 1
+    return { x: (m[0] * u + m[1] * v + m[2]) / z, y: (m[3] * u + m[4] * v + m[5]) / z }
+  })
+}
+
+/** Follow the sheet's edge along each side of the frame; sides with points set by hand go through those. Null when it is straight, or when the edge is not clearly
  *  seen (a frame set by hand inside the sheet, a table as bright as the paper). */
-export function findBend(src: Px, quad: Quad): Bend | null {
+export function findBend(src: Px, quad: Quad, knots?: Knots): Bend | null {
   const m = homography([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], quad)
   const { width: sw, height: sh, data: d } = src
   const look = (u: number, v: number, sum: number[]): boolean => {  // adds the colour there (3 × 3 pixels)
@@ -542,9 +577,11 @@ export function findBend(src: Px, quad: Quad): Bend | null {
     const v = path.map(k => (k / MID - 1) * REACH)
     return v.map((x, i) => (i && i < BENDS ? (v[i - 1] + 2 * x + v[i + 1]) / 4 : x))
   }
-  const top = side((t, i) => [t, i]), bottom = side((t, i) => [t, 1 - i]), left = side((t, i) => [i, t]), right = side((t, i) => [1 - i, t])
+  const byHand = (k: number, find: () => number[] | null) => { const p = knots?.[k]; return p ? bendThrough(quad, k, p) : find() ?? (knots?.some(Boolean) ? new Array<number>(BENDS + 1).fill(0) : null) }
+  const minus = (l: number[] | null) => l && l.map(v => -v)
+  const top = byHand(0, () => side((t, i) => [t, i])), bottom = byHand(2, () => minus(side((t, i) => [t, 1 - i]))), left = byHand(3, () => side((t, i) => [i, t])), right = byHand(1, () => minus(side((t, i) => [1 - i, t])))
   if (!top || !bottom || !left || !right) return null
-  const bend = { top, right: right.map(v => -v), bottom: bottom.map(v => -v), left }
+  const bend = { top, right, bottom, left }
   return Math.max(...Object.values(bend).map(x => Math.max(...x) - Math.min(...x))) < 0.004 ? null : bend
 }
 
@@ -822,10 +859,13 @@ function quality(img: Px): Poor {
 }
 const BLURRED = 0.36
 
+/** What drawing a page found out: why a new photo would be better, and how its sides are bent. */
+export type Seen = { poor?: Poor; bend?: Bend | null }
+
 /** One page: straighten and pull flat, even out the light, turn, filter, sharpen. */
-export function renderPx(src: Px, quad: Quad, turns: number, filter: Filter, seen?: { poor?: Poor }): Px {
-  const info: { even?: boolean } = {}, flat = warp(src, quad, 2400, findBend(src, quad), sheetRatio(quad, src.width, src.height))
-  if (seen) seen.poor = quality(flat)
+export function renderPx(src: Px, quad: Quad, turns: number, filter: Filter, seen?: Seen, knots?: Knots): Px {
+  const info: { even?: boolean } = {}, bend = findBend(src, quad, knots), flat = warp(src, quad, 2400, bend, sheetRatio(quad, src.width, src.height))
+  if (seen) { seen.poor = quality(flat); seen.bend = bend }
   const page = evenLight(flat, info)
   for (let o = 0; o < page.data.length; o += 4) if (!page.data[o + 3]) page.data[o] = page.data[o + 1] = page.data[o + 2] = page.data[o + 3] = 255
   const out = enhance(rotate(page, turns), filter, info.even)

@@ -354,9 +354,21 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
   .scan-bar { grid-area: 2 / 2; flex-direction: column; align-items: stretch; justify-content: flex-end; } .scan-bar .btn { flex: none; }
 }
 .cap-stage { position: relative; width: min(100cqw, 100cqh * var(--r, .75)); aspect-ratio: var(--r, .75); touch-action: none; user-select: none; }
+.cap-stage video { display: block; }
+.series .btn.sm.on { background: #fff; color: #12161D; }
+.scan-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: scan-flash .35s ease-out; }
+@keyframes scan-flash { from { opacity: .8; } to { opacity: 0; } }
+.scan-room { position: relative; }
+.scan-trouble { position: absolute; left: 8px; right: 8px; top: 8px; max-width: 520px; margin: 0 auto; display: flex; gap: 10px; padding: 10px; border-radius: 12px; background: rgba(18, 22, 29, .92); border: 1px solid #E0A33A; }
+.scan-trouble img { width: 64px; align-self: flex-start; border-radius: 4px; }
+.scan-trouble p { margin: 0 0 8px; }
 .cap-stage canvas:first-child { display: block; width: 100%; height: 100%; }
 .cap-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .handle { fill: #12161D; stroke: #5AA2F5; stroke-width: 3; cursor: grab; }
+.knot { cursor: grab; }
+.knot .dot { fill: #fff; stroke: #1F6FD1; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.knot.more .dot { fill: rgba(255, 255, 255, .55); }
+.knot:focus-visible .dot { stroke: #FFB020; stroke-width: 4; }
 .loupe { position: absolute; top: 10px; right: 10px; width: 110px; height: 110px; border-radius: 55px; border: 3px solid #5AA2F5; overflow: hidden; background: #000; }
 .seg { display: flex; gap: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
 .seg button { flex: 1; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }

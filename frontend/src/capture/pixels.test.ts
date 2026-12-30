@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evenLight, findBend, findSheet, renderPx, sharpen, sheetRatio, warpSize, type Point, type Px, type Quad } from './pixels'
+import { evenLight, findBend, findSheet, renderPx, sharpen, sheetRatio, sidePoints, warpSize, type Point, type Px, type Quad } from './pixels'
 
 type Rgb = [number, number, number]
 /** A sheet on a table, 300 × 400: `paper(u, v)` its colour, `light(x, y)` the light, `bulge` how far its left and right sides
@@ -82,6 +82,17 @@ describe('pulling flat', () => {
     expect(findBend(photo(Q, [60, 60, 60]), Q)).toBeNull()
     const inner: Quad = [{ x: 110, y: 120 }, { x: 190, y: 120 }, { x: 190, y: 280 }, { x: 110, y: 280 }]
     expect(findBend(photo(Q, [60, 60, 60]), inner)).toBeNull()
+  })
+
+  it('goes through a point set by hand, and gives a bent side back as the few points that make it', () => {
+    const img = photo(Q, [60, 60, 60]), out = { x: 262, y: 198 }
+    const b = findBend(img, Q, [null, [out], null, null])!
+    expect(Math.max(...b.right)).toBeGreaterThan(0.05)
+    expect(Math.max(...b.left.map(Math.abs))).toBeLessThan(0.012)
+    const [p, ...more] = sidePoints(Q, 1, b)
+    expect(more).toEqual([])
+    expect(Math.hypot(p.x - out.x, p.y - out.y)).toBeLessThan(5)
+    expect(sidePoints(Q, 3, { ...b, left: b.left.map(() => 0) })).toEqual([])
   })
 
   it('gives a sheet photographed at an angle its true ratio back', () => {

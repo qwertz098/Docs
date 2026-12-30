@@ -64,6 +64,14 @@ for (const [name, opts] of [['phone', devices['iPhone 13']], ['desktop', { viewp
   await page.mouse.down()
   await page.mouse.move(stage.x + stage.width * 0.33, stage.y + stage.height * 0.13, { steps: 5 })
   await page.mouse.up()
+  // a point pulled out of a side makes the frame bend there; a double click takes it away again
+  const knots = page.locator('.cap-stage .knot:not(.more)'), had = await knots.count(), line = () => page.locator('.cap-stage polygon').getAttribute('points'), lineBefore = await line()
+  const mid = await page.locator('.cap-stage .knot.more').first().boundingBox()
+  await page.mouse.move(mid.x + mid.width / 2, mid.y + mid.height / 2); await page.mouse.down(); await page.mouse.move(mid.x + mid.width / 2 + 14, mid.y + mid.height / 2 + 14, { steps: 4 }); await page.mouse.up()
+  assert.equal(await knots.count(), had + 1, `${name}: a new point on the side`)
+  assert.notEqual(await line(), lineBefore)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/photo-${name}-knots.png` })
+  await knots.first().focus(); await page.keyboard.press('ArrowDown')
   await page.getByRole('button', { name: 'Entzerren, weiter (noch 1)' }).click()
   await page.getByText('4 von 4', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Vorige Seite' }).click()  // back and forth keeps what was set

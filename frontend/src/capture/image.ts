@@ -3,10 +3,11 @@
 // No OpenCV: a few hundred lines are enough for documents on a contrasting background (pixels.ts).
 // The pixel work runs in a Web Worker (image.worker.ts) so the page stays responsive; where OffscreenCanvas or module
 // workers are missing (or the worker fails), the same code runs on the main thread.
-import { findSheet, renderPx, type Filter, type Found, type Poor, type Quad } from './pixels'
+import { findSheet, renderPx, type Filter, type Found, type Knots, type Quad, type Seen } from './pixels'
 import type { WorkerReply, WorkerRequest } from './image.worker'
 
-export type { Filter, Found, Point, Poor, Quad } from './pixels'
+export { sidePoints } from './pixels'
+export type { Bend, Filter, Found, Knots, Point, Poor, Quad } from './pixels'
 
 export async function loadBitmap(file: Blob, maxSide = 3000): Promise<HTMLCanvasElement> {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
@@ -114,27 +115,26 @@ export async function detectSheet(src: HTMLCanvasElement, opts: Options = {}): P
 
 // --- one page --------------------------------------------------------------------------------------------------------
 
-/** `poor`: why a new photo would be better (blurred, too dark). */
-export type Rendered = { result: HTMLCanvasElement; preview: Blob; poor?: Poor }
+export type Rendered = Seen & { result: HTMLCanvasElement; preview: Blob }
 
 /** Straighten, turn and filter one page; the result as a canvas (for the PDF) and a small JPEG preview. */
-export async function renderPage(src: HTMLCanvasElement, quad: Quad, turns: number, filter: Filter, opts: Options = {}): Promise<Rendered> {
+export async function renderPage(src: HTMLCanvasElement, quad: Quad, turns: number, filter: Filter, knots?: Knots, opts: Options = {}): Promise<Rendered> {
   const out = document.createElement('canvas')
   if (opts.worker !== false && getWorker()) {
     const bitmap = await createImageBitmap(src)
-    const r = await ask({ op: 'render', bitmap, quad, turns, filter, preview: 0.6 }, [bitmap])
+    const r = await ask({ op: 'render', bitmap, quad, knots, turns, filter, preview: 0.6 }, [bitmap])
     if (r && 'bitmap' in r) {
       out.width = r.width; out.height = r.height
       out.getContext('2d')!.drawImage(r.bitmap, 0, 0)
       r.bitmap.close()
-      return { result: out, preview: r.preview, poor: r.poor }
+      return { result: out, preview: r.preview, ...r.seen }
     }
   }
-  const seen: { poor?: Poor } = {}
-  const px = renderPx(src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, src.width, src.height), quad, turns, filter, seen)
+  const seen: Seen = {}
+  const px = renderPx(src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, src.width, src.height), quad, turns, filter, seen, knots)
   out.width = px.width; out.height = px.height
   out.getContext('2d')!.putImageData(new ImageData(px.data as Uint8ClampedArray<ArrayBuffer>, px.width, px.height), 0, 0)
-  return { result: out, preview: await toJpeg(out, 0.6), poor: seen.poor }
+  return { result: out, preview: await toJpeg(out, 0.6), ...seen }
 }
 
 export function toJpeg(c: HTMLCanvasElement, quality = 0.85): Promise<Blob> {

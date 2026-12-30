@@ -3,9 +3,9 @@
 // Other files (PDF, office files) chosen here go up as they are. The scan in progress is kept on the device, so a
 // reload or a lost connection does not lose pages or title.
 import { PDFDocument } from 'pdf-lib'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { clearDraft, enqueue, isIntake, loadDraft, saveDraft, send, type Pending } from '../capture/queue'
-import { detectSheet, loadBitmap, renderPage, stripJpegMetadata, toJpeg, type Filter, type Poor, type Quad } from '../capture/image'
+import { detectSheet, loadBitmap, renderPage, sidePoints, stripJpegMetadata, toJpeg, type Bend, type Filter, type Knots, type Point, type Poor, type Quad } from '../capture/image'
 import { HelpLink } from '../components/HelpLink'
 import { QrScan } from '../components/QrScan'
 import { WaitingScans } from '../components/WaitingScans'
@@ -18,29 +18,33 @@ import { targetSpace, targetSpaceName } from '../lib/space'
 import { uploadedText } from '../lib/uploaded'
 import { TargetSpacePicker } from '../components/SpacePicker'
 import { Dialog } from '../components/Dialog'
+import { Series, troubled } from './Series'
 import { toast, toastError } from '../lib/toast'
 import { t } from '../i18n'
 
 /** `ask`: the corners are only a guess – the page asks for a look at them until the person has seen them. `cut` (the sheet
  *  runs out of the photo) and `poor` (blurred, dark): the page can stay, a new photo would be better. */
-type Page = { id: string; file: File; src: HTMLCanvasElement; quad: Quad; ask?: boolean; cut?: boolean; poor?: Poor; turns: number; filter: Filter; result: HTMLCanvasElement; preview: string }
+type Page = { id: string; file: File; src: HTMLCanvasElement; quad: Quad; knots?: Knots; bend?: Bend | null; ask?: boolean; cut?: boolean; poor?: Poor; doc?: number; order?: number; turns: number; filter: Filter; result: HTMLCanvasElement; preview: string }
 
 /** Straighten, turn and filter a page (in the scan's Web Worker where the browser can). */
-async function render(p: Omit<Page, 'result' | 'preview' | 'poor'>): Promise<Page> {
-  const { result, preview, poor } = await renderPage(p.src, p.quad, p.turns, p.filter)
-  return { ...p, result, poor, preview: URL.createObjectURL(preview) }
+async function render(p: Omit<Page, 'result' | 'preview' | 'poor' | 'bend'>): Promise<Page> {
+  const { result, preview, poor, bend } = await renderPage(p.src, p.quad, p.turns, p.filter, p.knots)
+  return { ...p, result, poor, bend, preview: URL.createObjectURL(preview) }
 }
 
 /** The corners of one page, large. With several pages it is a run through them: ‹ › goes on with what was set, and the main
  *  button leads from one unclear page to the next (`more`: how many others still ask). */
+const NO_KNOTS: Knots = [null, null, null, null]
 /** Room around the photo in the editor when a corner lies outside it (the sheet runs out of the picture). */
 const roomFor = (q: Quad, W: number, H: number) => { const o = Math.max(...q.map(p => Math.max(-p.x / W, p.x / W - 1, -p.y / H, p.y / H - 1))); return o > 0 ? o + 0.04 : 0 }
 
 function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
-  page: Page; index: number; total: number; more: number; onStep: (by: number, q: Quad) => void; onTurn: (q: Quad) => void; onDone: (q: Quad | null) => void
+  page: Page; index: number; total: number; more: number; onStep: (by: number, q: Quad, k: Knots) => void; onTurn: (q: Quad, k: Knots) => void; onDone: (q: Quad | null, k: Knots) => void
 }) {
   const [quad, setQuad] = useState<Quad>(page.quad)
-  const [drag, setDrag] = useState<number | null>(null)
+  const [knots, setKnots] = useState<Knots>(page.knots ?? NO_KNOTS)
+  /** What is being moved: a corner (0 … 3), or a point on a side. */
+  const [drag, setDrag] = useState<number | { side: number; i: number } | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const loupe = useRef<HTMLCanvasElement>(null)
@@ -66,42 +70,64 @@ function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
     ctx.drawImage(page.src, x - size / 2, y - size / 2, size, size, 0, 0, l.width, l.height)
     ctx.strokeStyle = '#5AA2F5'; ctx.beginPath(); ctx.moveTo(l.width / 2, 0); ctx.lineTo(l.width / 2, l.height); ctx.moveTo(0, l.height / 2); ctx.lineTo(l.width, l.height / 2); ctx.stroke()
   }
+  // the points on a side: set by hand, else where Docs saw it bend (as long as its two corners are where they were)
+  const ends = (s: number): [number, number] => [[0, 1], [1, 2], [3, 2], [0, 3]][s] as [number, number]
+  const onSide = (s: number): Point[] => knots[s] ?? (page.bend && ends(s).every(c => quad[c].x === page.quad[c].x && quad[c].y === page.quad[c].y) ? sidePoints(quad, s, page.bend) : [])
+  const sides = [0, 1, 2, 3].map(s => ({ s, a: quad[ends(s)[0]], b: quad[ends(s)[1]], points: onSide(s) }))
+  const path = [...[quad[0], ...sides[0].points, quad[1], ...sides[1].points, quad[2]], ...[...sides[2].points].reverse(), quad[3], ...[...sides[3].points].reverse()]
+  // between two points another one can be pulled out: in the middle of a side without any, everywhere on one worked on
+  const middles = sides.flatMap(({ s, a, b, points }) => (points.length && !knots[s] ? [] : [a, ...points, b].slice(0, -1).map((p, i, l) => { const q = l[i + 1] ?? b; return { s, i, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } })))
+  const setSide = (s: number, points: Point[]) => setKnots(k => k.map((v, j) => (j === s ? points : v)) as Knots)
+  const place = (at: number | { side: number; i: number }, p: Point) => {
+    if (typeof at === 'number') { const q = [...quad] as Quad; q[at] = p; setQuad(q) } else setSide(at.side, onSide(at.side).map((v, i) => (i === at.i ? p : v)))
+  }
+  const grab = (e: React.PointerEvent, at: number | { side: number; i: number }, p: Point) => { stage.current?.setPointerCapture?.(e.pointerId); setDrag(at); drawLoupe(p.x, p.y) }
+  const arrows = (e: React.KeyboardEvent): [number, number] | null => {
+    const step = (e.shiftKey ? 40 : 8) * Math.max(W, H) / 1000
+    return ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, [number, number]>)[e.key] ?? null
+  }
+  const held = drag === null ? null : typeof drag === 'number' ? quad[drag] : onSide(drag.side)[drag.i]
   // Keyboard: Tab to a corner, arrows move it (Shift: in bigger steps).
   const nudge = (i: number, dx: number, dy: number) => { const q = [...quad] as Quad; q[i] = within(q[i].x + dx, q[i].y + dy); setQuad(q) }
   return (
     <div className="scan-full">
       <div className="scan-top">
-        <button className="btn icon" onClick={() => onDone(null)} title={t('back')} aria-label={t('back')}>×</button>
+        <button className="btn icon" onClick={() => onDone(null, knots)} title={t('back')} aria-label={t('back')}>×</button>
         <span className="small grow" id="corners-hint">{t('corners')}</span>
         {total > 1 && <>
-          <button className="btn icon" disabled={index === 0} onClick={() => onStep(-1, quad)} title={t('ffPrevPage')} aria-label={t('ffPrevPage')}>‹</button>
+          <button className="btn icon" disabled={index === 0} onClick={() => onStep(-1, quad, knots)} title={t('ffPrevPage')} aria-label={t('ffPrevPage')}>‹</button>
           <span className="small" data-testid="corner-place">{t('stackOf', index + 1, total)}</span>
-          <button className="btn icon" disabled={index === total - 1} onClick={() => onStep(1, quad)} title={t('ffNextPage')} aria-label={t('ffNextPage')}>›</button>
+          <button className="btn icon" disabled={index === total - 1} onClick={() => onStep(1, quad, knots)} title={t('ffNextPage')} aria-label={t('ffNextPage')}>›</button>
         </>}
       </div>
       <div className="scan-room"><div className="cap-stage" ref={stage} style={{ '--r': W / H } as React.CSSProperties}
-        onPointerMove={e => { if (drag === null) return; const p = toImage(e); const q = [...quad] as Quad; q[drag] = p; setQuad(q); drawLoupe(p.x, p.y) }}
+        onPointerMove={e => { if (drag === null) return; const p = toImage(e); place(drag, p); drawLoupe(p.x, p.y) }}
         onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}>
         <canvas ref={canvas} />
         <svg viewBox={`${-mx} ${-my} ${W * wide} ${H * wide}`} preserveAspectRatio="none">
-          <polygon points={quad.map(p => `${p.x},${p.y}`).join(' ')} fill="rgba(90,162,245,.15)" stroke="#5AA2F5" strokeWidth={Math.max(W, H) / 300} />
+          <polygon points={path.map(p => `${p.x},${p.y}`).join(' ')} fill="rgba(90,162,245,.15)" stroke="#5AA2F5" strokeWidth={Math.max(W, H) / 300} />
+          {middles.map(m => <g key={`m${m.s}-${m.i}`} className="knot more" onPointerDown={e => { const l = [...onSide(m.s)]; l.splice(m.i, 0, { x: m.x, y: m.y }); setSide(m.s, l); grab(e, { side: m.s, i: m.i }, m) }}>
+            <circle cx={m.x} cy={m.y} r={Math.max(W, H) / 38} fill="transparent" /><circle className="dot" cx={m.x} cy={m.y} r={Math.max(W, H) / 130} /></g>)}
+          {sides.flatMap(({ s, points }) => points.map((p, i) => <g key={`k${s}-${i}`} className="knot" tabIndex={0} role="slider" aria-label={t('cornerPoint')} aria-describedby="corners-hint" aria-valuetext={`${Math.round(p.x)}, ${Math.round(p.y)}`}
+            onDoubleClick={() => setSide(s, points.filter((_, j) => j !== i))}
+            onKeyDown={e => { const d = arrows(e); if (d) { e.preventDefault(); place({ side: s, i }, within(p.x + d[0], p.y + d[1])) } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setSide(s, points.filter((_, j) => j !== i)) } }}
+            onPointerDown={e => grab(e, { side: s, i }, p)}><circle cx={p.x} cy={p.y} r={Math.max(W, H) / 38} fill="transparent" /><circle className="dot" cx={p.x} cy={p.y} r={Math.max(W, H) / 85} /></g>))}
           {quad.map((p, i) => (
             <circle key={i} className="handle" cx={p.x} cy={p.y} r={Math.max(W, H) / 45} strokeWidth={Math.max(W, H) / 250}
               tabIndex={0} role="slider" aria-label={t('cornerN', i + 1)} aria-describedby="corners-hint" aria-valuetext={`${Math.round(p.x)}, ${Math.round(p.y)}`}
               onKeyDown={e => {
-                const step = (e.shiftKey ? 40 : 8) * Math.max(W, H) / 1000
-                const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
+                const d = arrows(e)
                 if (d) { e.preventDefault(); nudge(i, d[0], d[1]) }
               }}
-              onPointerDown={e => { (e.target as Element).setPointerCapture?.(e.pointerId); setDrag(i); drawLoupe(p.x, p.y) }} />
+              onPointerDown={e => grab(e, i, p)} />
           ))}
         </svg>
-        {drag !== null && <canvas className={`loupe${quad[drag].x > W / 2 && quad[drag].y < H / 2 ? ' left' : ''}`} ref={loupe} width={110} height={110} />}
+        {held && <canvas className={`loupe${held.x > W / 2 && held.y < H / 2 ? ' left' : ''}`} ref={loupe} width={110} height={110} />}
       </div></div>
       <div className="scan-bar">
-        <button className="btn" onClick={() => onTurn(quad)}>⟳ {t('rotate')}</button>
-        <button className="btn" onClick={async () => { const q = (await detectSheet(page.src)).quad; setRoom(roomFor(q, W, H)); setQuad(q) }}>{t('autoDetect')}</button>
-        <button className="btn primary" onClick={() => onDone(quad)}>{more ? t('useCornersNext', more) : t('useCorners')}</button>
+        <button className="btn" onClick={() => onTurn(quad, knots)}>⟳ {t('rotate')}</button>
+        <button className="btn" onClick={async () => { const q = (await detectSheet(page.src)).quad; setRoom(roomFor(q, W, H)); setQuad(q); setKnots(NO_KNOTS) }}>{t('autoDetect')}</button>
+        <button className="btn primary" onClick={() => onDone(quad, knots)}>{more ? t('useCornersNext', more) : t('useCorners')}</button>
       </div>
     </div>
   )
@@ -134,6 +160,25 @@ function Webcam({ onShot, onClose }: { onShot: (f: File) => void; onClose: () =>
 }
 
 const pdfItem = (file: Blob, title: string): Pending => ({ id: crypto.randomUUID(), title, tags: '', keepMetadata: true, pdf: file, images: [], created: Date.now(), space: targetSpace(getMe()?.spaces) })
+
+/** The pages as one PDF, with their photos. */
+async function scanItem(pages: Page[], title: string, tags: string, keep: boolean): Promise<Pending> {
+  const pdf = await PDFDocument.create()
+  for (const p of pages) {
+    const jpg = await pdf.embedJpg(new Uint8Array(await (await toJpeg(p.result, p.filter === 'color' ? 0.82 : 0.75)).arrayBuffer()))
+    const w = 595, h = (w / jpg.width) * jpg.height
+    pdf.addPage([w, h]).drawImage(jpg, { x: 0, y: 0, width: w, height: h })
+  }
+  pdf.setTitle(title || 'Scan')
+  pdf.setProducer('Docs')
+  const pdfBytes = await pdf.save()
+  const images = await Promise.all(pages.map(async (p, i) => {
+    const raw = new Uint8Array(await p.file.arrayBuffer())
+    const bytes = !keep && p.file.type === 'image/jpeg' ? stripJpegMetadata(raw) : raw
+    return { name: p.file.name || `page${i + 1}.jpg`, blob: new Blob([bytes.slice().buffer as ArrayBuffer], { type: p.file.type || 'image/jpeg' }) }
+  }))
+  return { id: crypto.randomUUID(), title, tags, keepMetadata: keep, pdf: new Blob([pdfBytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' }), images, created: Date.now(), space: targetSpace(getMe()?.spaces) }
+}
 
 /** Send a scan or a PDF; without network it waits on the device. Throws server errors (the pages stay). */
 async function sendOrQueue(item: Pending): Promise<'sent' | 'queued'> {
@@ -179,6 +224,10 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
   const [busy, setBusy] = useState('')
   const [cam, setCam] = useState(false)
   const [qr, setQr] = useState(false)
+  const [series, setSeries] = useState(false)
+  const [filed, setFiled] = useState(0)
+  const [closed, setClosed] = useState<number[]>([])  // documents of the series that are complete
+  const developing = useRef(new Map<number, number>()), filing = useRef(new Set<number>())
   const [title, setTitle] = useState('')
   const [tags, setTags] = useState('')
   const [keep, setKeep] = useState(keepDefault)
@@ -197,7 +246,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
         for (const p of d.pages) {
           try {
             const file = new File([p.file], p.name, { type: p.type })
-            out.push(await render({ id: p.id, file, src: await loadBitmap(file), quad: p.quad as Quad, ask: p.ask, cut: p.cut, turns: p.turns, filter: p.filter as Filter }))
+            out.push(await render({ id: p.id, file, src: await loadBitmap(file), quad: p.quad as Quad, knots: p.knots as Knots | undefined, ask: p.ask, cut: p.cut, turns: p.turns, filter: p.filter as Filter }))
           } catch { /* a page that cannot be read again is dropped */ }
         }
         if (live) { setPages(out); setTitle(d.title); setTags(d.tags); setKeep(d.keep); setFilter(d.filter as Filter); toast(t('scanRestored', out.length)) }
@@ -210,7 +259,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     if (!restored.current) return
     const id = setTimeout(() => {
       if (!pages.length) clearDraft()
-      else saveDraft({ title, tags, keep, filter, pages: pages.map(p => ({ id: p.id, file: p.file, name: p.file.name, type: p.file.type, quad: p.quad, ask: p.ask, cut: p.cut, turns: p.turns, filter: p.filter })) })
+      else saveDraft({ title, tags, keep, filter, pages: pages.map(p => ({ id: p.id, file: p.file, name: p.file.name, type: p.file.type, quad: p.quad, knots: p.knots, ask: p.ask, cut: p.cut, turns: p.turns, filter: p.filter })) })
     }, 300)
     return () => clearTimeout(id)
   }, [pages, title, tags, keep, filter])
@@ -220,6 +269,35 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     const src = await loadBitmap(file), found = await detectSheet(src)
     return render({ id, file, src, quad: found.quad, ask: !found.sure, cut: found.cut, turns: 0, filter })
   }
+  /** The series: a photo for a document (pages stay in the order they were taken), or in the place of a page. */
+  const shot = async (file: File, doc: number, replace?: string) => {
+    const at = (n: number) => developing.current.set(doc, (developing.current.get(doc) ?? 0) + n)
+    const id = replace ?? crypto.randomUUID(), order = Date.now()
+    at(1)
+    try {
+      const page = { ...(await develop(file, id)), order }
+      setPages(list => replace && list.some(x => x.id === replace) ? list.map(x => (x.id === replace ? { ...page, doc: x.doc, order: x.order } : x))
+        : [...list, { ...page, doc }].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)))
+    } catch (e) { toastError(e) }
+    at(-1)
+    setClosed(c => [...c])  // a complete document may have waited for this page
+  }
+  // a complete document is filed once its pages are ready and none of them asks for something
+  useEffect(() => {
+    for (const doc of closed) {
+      const own = pages.filter(p => p.doc === doc)
+      if (developing.current.get(doc) || filing.current.has(doc) || own.some(troubled)) continue
+      filing.current.add(doc)
+      const over = () => setClosed(c => c.filter(d => d !== doc))
+      if (!own.length) { over(); continue }
+      void scanItem(own, '', '', keep).then(sendOrQueue).then(how => {
+        setPages(list => list.filter(p => p.doc !== doc)); setFiled(n => n + 1); over()
+        if (how === 'queued') toast(t('queued')); else changed('docs', 'counts')
+      }).catch(e => { toastError(e); over(); setSeries(false) })  // refused: the pages wait on the scan page
+    }
+  }, [closed, pages, keep])
+  /** Leaving the series: what is not filed yet waits on the scan page. */
+  const endSeries = useCallback(() => { setSeries(false); setClosed([]); if (filed) toast(t('seriesFiled', filed)) }, [filed])
   /** A new photo in the place of a page. */
   const retake = async (id: string, file?: File) => {
     if (!file) return
@@ -250,13 +328,14 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     setBusy(t('processing'))
     try {
       const next = await render({ ...p, ...change })
-      setPages(list => list.map(x => (x.id === id && x.quad === next.quad && x.turns === next.turns && x.filter === next.filter ? next : x)))
+      setPages(list => list.map(x => (x.id === id && x.quad === next.quad && x.knots === next.knots && x.turns === next.turns && x.filter === next.filter ? next : x)))
     } catch (e) { toastError(e) }
     if (!--running.current) setBusy('')
   }
   /** The corners were seen: draw the page again if they moved. */
-  const seen = (p: Page, q: Quad) => {
-    if (q.some((c, i) => c.x !== p.quad[i].x || c.y !== p.quad[i].y)) void update(p.id, { quad: q, ask: false, cut: false })
+  const seen = (p: Page, q: Quad, k: Knots) => {
+    const moved = q.some((c, i) => c.x !== p.quad[i].x || c.y !== p.quad[i].y)
+    if (moved || k !== (p.knots ?? NO_KNOTS)) void update(p.id, { quad: q, knots: k, ask: false, ...(moved ? { cut: false } : {}) })
     else if (p.ask) setPages(list => list.map(x => (x.id === p.id ? { ...x, ask: false } : x)))
   }
   const setAllFilter = async (f: Filter) => {
@@ -272,22 +351,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     if (!pages.length || busy) return
     setBusy(t('processing'))
     try {
-      const pdf = await PDFDocument.create()
-      for (const p of pages) {
-        const jpg = await pdf.embedJpg(new Uint8Array(await (await toJpeg(p.result, p.filter === 'color' ? 0.82 : 0.75)).arrayBuffer()))
-        const w = 595, h = (w / jpg.width) * jpg.height
-        pdf.addPage([w, h]).drawImage(jpg, { x: 0, y: 0, width: w, height: h })
-      }
-      pdf.setTitle(title || 'Scan')
-      pdf.setProducer('Docs')
-      const pdfBytes = await pdf.save()
-      const pdfBlob = new Blob([pdfBytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' })
-      const images = await Promise.all(pages.map(async (p, i) => {
-        const raw = new Uint8Array(await p.file.arrayBuffer())
-        const bytes = !keep && p.file.type === 'image/jpeg' ? stripJpegMetadata(raw) : raw
-        return { name: p.file.name || `page${i + 1}.jpg`, blob: new Blob([bytes.slice().buffer as ArrayBuffer], { type: p.file.type || 'image/jpeg' }) }
-      }))
-      const how = await sendOrQueue({ id: crypto.randomUUID(), title, tags, keepMetadata: keep, pdf: pdfBlob, images, created: Date.now(), space: targetSpace(getMe()?.spaces) })
+      const how = await sendOrQueue(await scanItem(pages, title, tags, keep))
       toast(how === 'sent' ? t('sent') : t('queued'))
       if (how === 'sent') changed('docs', 'counts')
       setPages([]); setTitle(''); setTags(''); clearDraft()
@@ -306,13 +370,17 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
       {!isIntake() && <TargetSpacePicker />}
       <WaitingScans />
       {cam && <Dialog className="scan-dlg" label={t('webcam')} onClose={() => setCam(false)}><Webcam onShot={f => add([f])} onClose={() => setCam(false)} /></Dialog>}
+      {series && <Dialog className="scan-dlg" label={t('series')} onClose={endSeries}>
+        <Series pages={pages.filter(p => p.doc)} filed={filed} paused={!!current} onShot={shot} onCorners={setEditing}
+          onAccept={id => setPages(list => list.map(p => (p.id === id ? { ...p, ask: false, cut: false, poor: undefined } : p)))}
+          onNext={doc => setClosed(c => [...c, doc])} onClose={endSeries} /></Dialog>}
       {qr && !cam && <QrScan onClose={() => setQr(false)} />}
       {current && <Dialog className="scan-dlg" label={t('adjustCorners')} onClose={() => setEditing(null)}><CornerEditor key={current.id} page={current} index={pages.indexOf(current)} total={pages.length} more={pages.filter(p => p.ask && p !== current).length}
-        onStep={(by, q) => { seen(current, q); setEditing(pages[pages.indexOf(current) + by].id) }}
-        onTurn={q => void update(current.id, { quad: q, ask: false, turns: current.turns + 1 })}
-        onDone={q => {
+        onStep={(by, q, k) => { seen(current, q, k); setEditing(pages[pages.indexOf(current) + by].id) }}
+        onTurn={(q, k) => void update(current.id, { quad: q, knots: k, ask: false, turns: current.turns + 1 })}
+        onDone={(q, k) => {
           if (!q) { setEditing(null); return }
-          seen(current, q)
+          seen(current, q, k)
           // on to the next unclear page (from here on, then from the start), else back to the overview
           const i = pages.indexOf(current), rest = [...pages.slice(i + 1), ...pages.slice(0, i)]
           setEditing(rest.find(p => p.ask)?.id ?? null)
@@ -326,6 +394,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
               <label className="btn primary big phone-first">{t('takePhoto')}{pick('image/*', { capture: 'environment' })}</label>
               <label className="btn big pc-first">{t('fromGallery')}{pick('image/*', { multiple: true })}</label>
               <label className="btn big">{t('uploadFiles')}{pick(isIntake() ? 'application/pdf,image/*' : '', { multiple: true })}</label>
+              {'mediaDevices' in navigator && <button className="btn big" onClick={() => { setFiled(0); setSeries(true) }} title={t('seriesHint')}>◉ {t('series')}</button>}
               {'mediaDevices' in navigator && <button className="btn big" onClick={() => setCam(true)}>{t('webcam')}</button>}
               {!isIntake() && <button className="btn big" onClick={() => setQr(true)} title={t('rcScanHint')}>▦ {t('rcScan')}</button>}
               <HelpLink topic="scan" />
