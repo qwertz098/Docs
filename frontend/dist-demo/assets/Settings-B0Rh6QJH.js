@@ -1,0 +1,1 @@
+export{t as SettingsPage}from"./Settings-BIvh2r41.js";

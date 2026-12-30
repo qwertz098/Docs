@@ -30,7 +30,8 @@ const open = async opts => {
   await page.evaluate(() => localStorage.setItem('docs.lang', 'en'))
   return page
 }
-const place = page => page.getByTestId('browse-place').textContent()
+/** The place shown, once the page has caught up with the address (the hash changes first). */
+const placed = (page, text) => page.waitForFunction(x => document.querySelector('[data-testid=browse-place]')?.textContent === x, text)
 const docOf = page => page.evaluate(() => location.hash.match(/documents\/([^?]+)/)?.[1])
 
 // --- desktop: arrow keys, buttons, unsaved form, back to the list
@@ -44,11 +45,11 @@ const docOf = page => page.evaluate(() => location.hash.match(/documents\/([^?]+
   const ids = await tiles.evaluateAll(xs => xs.map(x => x.getAttribute('data-doc')))
   await tiles.nth(1).click()
   await page.getByTestId('browse-bar').waitFor()
-  assert.equal(await place(page), `2 of ${n}`)
+  await placed(page, `2 of ${n}`)
   assert.match(await page.evaluate(() => location.hash), /\?q=Rechnung/)
   await page.keyboard.press('ArrowRight')
   await page.waitForFunction(id => location.hash.includes(id), ids[2])
-  assert.equal(await place(page), `3 of ${n}`)
+  await placed(page, `3 of ${n}`)
   await page.getByRole('button', { name: 'Previous result' }).click()
   await page.waitForFunction(id => location.hash.includes(id), ids[1])
   await page.getByRole('button', { name: 'Previous result' }).click()
@@ -109,7 +110,7 @@ const docOf = page => page.evaluate(() => location.hash.match(/documents\/([^?]+
   }, [x0, x1, dy]) }
   await swipe(300, 120)
   await page.waitForFunction(id => location.hash.includes(id), ids[2])
-  assert.equal(await place(page), `3 of ${await page.evaluate(() => JSON.parse(sessionStorage.getItem('docs.browse')).total)}`)
+  await placed(page, `3 of ${await page.evaluate(() => JSON.parse(sessionStorage.getItem('docs.browse')).total)}`)
   await swipe(100, 300)
   await page.waitForFunction(id => location.hash.includes(id), ids[1])
   await page.getByTestId('browse-place').filter({ hasText: /^2 of/ }).waitFor()

@@ -1,0 +1,1 @@
+import{n as e,s as t}from"./chunk-Z7SQORRT-BQeZ_3Y1.js";import{I as n,t as r}from"./jsx-runtime-D-bLb2pS.js";var i=r();function a({topic:r}){return t()?(0,i.jsx)(e,{to:`/help/${r}`,className:`help-link`,title:n(`help`),"aria-label":n(`help`),children:`?`}):null}export{a as t};
