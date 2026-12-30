@@ -1,0 +1,44 @@
+Praxis Dr. med. Muster
+Fachärztin für Allgemeinmedizin
+
+
+
+
+Praxis Dr. Muster · Gartenstraße 9 · 12345 Musterstadt
+                                                                     Geboren                 04.05.1980
+Frau                                                                 Entnahme                25.11.2026, 08:10
+Marlene Beispiel                                                     Befund vom              27.11.2026
+Lindenweg 12
+12345 Musterstadt
+
+
+
+
+Laborbefund
+ Untersuchung                                            Wert Einheit             Referenz
+
+ Hämoglobin                                              14,2 g/dl                12,0 – 15,5
+ Leukozyten                                               6,8 /nl                 3,9 – 10,2
+
+ Thrombozyten                                            251 /nl                  150 – 370
+ Glukose nüchtern                                        104 mg/dl                70 – 99                                  ↑
+ Kreatinin                                               0,81 mg/dl               0,50 – 0,90
+ Cholesterin gesamt                                      218 mg/dl                < 200                                    ↑
+ LDL-Cholesterin                                         131 mg/dl                < 116                                    ↑
+ HDL-Cholesterin                                           62 mg/dl               > 45
+ Triglyceride                                            125 mg/dl                < 150
+ TSH basal                                               1,94 mU/l                0,27 – 4,20
+ Ferritin                                                  23 µg/l                15 – 150
+ Vitamin D (25-OH)                                         18 ng/ml               30 – 60                                  ↓
+
+Beurteilung: Leicht erhöhter Nüchternzucker und erhöhte Blutfette. Vitamin-D-Mangel. Wir empfehlen
+eine Kontrolle in drei Monaten und bitten um einen Termin bis zum 28.02.2027.
+
+Mit freundlichen Grüßen
+Dr. med. A. Muster
+
+
+
+
+                                                                                                DT-08-1 · Blatt 1 von 1 · Behandlung F
+                                                                                               Testdokument, alle Angaben erfunden

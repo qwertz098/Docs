@@ -42,6 +42,7 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   All pages get one paper white, whatever the light of each photo (owner: „gleichen Farbton … um es konsistent zu
   halten“). A corner outside the photo is no obstacle: the frame reaches beyond the picture, what is missing stays white.
   Cut off, blurred or too dark: the page says so and *Retake photo* puts a new one in its place.
+  Corners and camera use the whole screen, the controls are thin bars at its edge.
 - **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,
   Windows' *Map network drive*, macOS Finder and Linux file managers, at `/dav/` on Docs and on the intake port. HTTP
   Basic with a personal app password (Settings › Sources: make, show, renew, switch off; never readable by an agent);

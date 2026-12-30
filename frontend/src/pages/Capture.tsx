@@ -17,6 +17,7 @@ import { getMe } from '../lib/session'
 import { targetSpace, targetSpaceName } from '../lib/space'
 import { uploadedText } from '../lib/uploaded'
 import { TargetSpacePicker } from '../components/SpacePicker'
+import { Dialog } from '../components/Dialog'
 import { toast, toastError } from '../lib/toast'
 import { t } from '../i18n'
 
@@ -68,16 +69,17 @@ function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
   // Keyboard: Tab to a corner, arrows move it (Shift: in bigger steps).
   const nudge = (i: number, dx: number, dy: number) => { const q = [...quad] as Quad; q[i] = within(q[i].x + dx, q[i].y + dy); setQuad(q) }
   return (
-    <div className="col">
-      <div className="row corner-head">
-        <span className="small muted grow" id="corners-hint">{t('corners')}</span>
+    <div className="scan-full">
+      <div className="scan-top">
+        <button className="btn icon" onClick={() => onDone(null)} title={t('back')} aria-label={t('back')}>×</button>
+        <span className="small grow" id="corners-hint">{t('corners')}</span>
         {total > 1 && <>
           <button className="btn icon" disabled={index === 0} onClick={() => onStep(-1, quad)} title={t('ffPrevPage')} aria-label={t('ffPrevPage')}>‹</button>
           <span className="small" data-testid="corner-place">{t('stackOf', index + 1, total)}</span>
           <button className="btn icon" disabled={index === total - 1} onClick={() => onStep(1, quad)} title={t('ffNextPage')} aria-label={t('ffNextPage')}>›</button>
         </>}
       </div>
-      <div className="cap-stage" ref={stage}
+      <div className="scan-room"><div className="cap-stage" ref={stage} style={{ '--r': W / H } as React.CSSProperties}
         onPointerMove={e => { if (drag === null) return; const p = toImage(e); const q = [...quad] as Quad; q[drag] = p; setQuad(q); drawLoupe(p.x, p.y) }}
         onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}>
         <canvas ref={canvas} />
@@ -95,12 +97,11 @@ function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
           ))}
         </svg>
         {drag !== null && <canvas className={`loupe${quad[drag].x > W / 2 && quad[drag].y < H / 2 ? ' left' : ''}`} ref={loupe} width={110} height={110} />}
-      </div>
-      <div className="row">
-        <button className="btn primary" onClick={() => onDone(quad)}>{more ? t('useCornersNext', more) : t('useCorners')}</button>
+      </div></div>
+      <div className="scan-bar">
         <button className="btn" onClick={() => onTurn(quad)}>⟳ {t('rotate')}</button>
         <button className="btn" onClick={async () => { const q = (await detectSheet(page.src)).quad; setRoom(roomFor(q, W, H)); setQuad(q) }}>{t('autoDetect')}</button>
-        <button className="btn ghost" onClick={() => onDone(null)}>{t('back')}</button>
+        <button className="btn primary" onClick={() => onDone(quad)}>{more ? t('useCornersNext', more) : t('useCorners')}</button>
       </div>
     </div>
   )
@@ -125,9 +126,9 @@ function Webcam({ onShot, onClose }: { onShot: (f: File) => void; onClose: () =>
     c.toBlob(b => { if (b) { onShot(new File([b], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' })); setShots(n => n + 1) } }, 'image/jpeg', 0.92)
   }
   return (
-    <div className="col">
-      {err ? <div className="warn" role="alert">{err}</div> : <video ref={video} playsInline muted aria-label={t('webcam')} style={{ width: '100%', borderRadius: 12, background: '#000' }} />}
-      <div className="row"><button className="btn primary big" onClick={shoot} disabled={!!err}>◉ {t('shoot')}</button><button className="btn big" onClick={onClose}>{shots ? t('camDone', shots) : t('back')}</button></div>
+    <div className="scan-full">
+      <div className="scan-room">{err ? <div className="warn" role="alert">{err}</div> : <video ref={video} playsInline muted aria-label={t('webcam')} />}</div>
+      <div className="scan-bar"><button className="btn big" onClick={onClose}>{shots ? t('camDone', shots) : t('back')}</button><button className="btn primary big" data-autofocus onClick={shoot} disabled={!!err}>◉ {t('shoot')}</button></div>
     </div>
   )
 }
@@ -299,14 +300,14 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     <input type="file" accept={accept || undefined} className="sr-only" {...extra} onChange={e => { add([...(e.target.files ?? [])]); e.target.value = '' }} />
   )
   return (
-    <section className={`cap${current ? ' editing' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+    <section className="cap" onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
       onDrop={e => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]) }}>
       <div className="page-head"><h1>{t('scanTitle')}</h1>{busy && <span className="muted small" role="status">{busy}</span>}</div>
-      {!isIntake() && !current && <TargetSpacePicker />}
+      {!isIntake() && <TargetSpacePicker />}
       <WaitingScans />
-      {cam && <Webcam onShot={f => add([f])} onClose={() => setCam(false)} />}
+      {cam && <Dialog className="scan-dlg" label={t('webcam')} onClose={() => setCam(false)}><Webcam onShot={f => add([f])} onClose={() => setCam(false)} /></Dialog>}
       {qr && !cam && <QrScan onClose={() => setQr(false)} />}
-      {current && <CornerEditor key={current.id} page={current} index={pages.indexOf(current)} total={pages.length} more={pages.filter(p => p.ask && p !== current).length}
+      {current && <Dialog className="scan-dlg" label={t('adjustCorners')} onClose={() => setEditing(null)}><CornerEditor key={current.id} page={current} index={pages.indexOf(current)} total={pages.length} more={pages.filter(p => p.ask && p !== current).length}
         onStep={(by, q) => { seen(current, q); setEditing(pages[pages.indexOf(current) + by].id) }}
         onTurn={q => void update(current.id, { quad: q, ask: false, turns: current.turns + 1 })}
         onDone={q => {
@@ -315,8 +316,8 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
           // on to the next unclear page (from here on, then from the start), else back to the overview
           const i = pages.indexOf(current), rest = [...pages.slice(i + 1), ...pages.slice(0, i)]
           setEditing(rest.find(p => p.ask)?.id ?? null)
-        }} />}
-      {!cam && !qr && !current && (
+        }} /></Dialog>}
+      {!qr && (
         <>
           <div className={`scan-drop ${over ? 'drop-on' : ''} ${pages.length ? 'compact' : ''}`}>
             <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0" /></svg>

@@ -32,7 +32,7 @@ for (const [name, opts] of [['phone', devices['iPhone 13']], ['desktop', { viewp
   await page.evaluate(() => localStorage.setItem('docs.lang', 'de'))
   await page.goto(`${BASE}#/scan`)
   await page.reload()
-  const pick = page.locator('main .scan-actions input[type=file]').nth(1), pages = page.locator('ol.pages li'), ask = page.locator('.check-corners')
+  const pick = page.locator('main .scan-actions input[type=file]').nth(1), pages = page.locator('ol.pages li'), ask = page.locator('.check-corners'), dlg = page.locator('.scan-dlg')
   await pick.setInputFiles(`${FIX}photo-folded.jpg`)
   await pages.first().waitFor()
   assert.equal(await ask.count(), 0, `${name}: a clear sheet does not ask`)
@@ -54,11 +54,12 @@ for (const [name, opts] of [['phone', devices['iPhone 13']], ['desktop', { viewp
   await page.locator('.corner-hint button').click()
   await handles.nth(3).waitFor()
   assert.equal(await place.textContent(), '2 von 4')
-  const bar = name === 'phone' ? (await page.locator('nav.bottom').boundingBox()).y : page.viewportSize().height
-  for (const l of [handles.nth(0), handles.nth(2), handles.nth(3), page.locator('.cap .btn.primary')]) { const b = await l.boundingBox(); assert.ok(b.y > 40 && b.y + b.height <= bar, `${name}: corners and button on one screen`) }
+  const bar = page.viewportSize().height
+  for (const l of [handles.nth(0), handles.nth(2), handles.nth(3), page.locator('.scan-bar .btn.primary')]) { const b = await l.boundingBox(); assert.ok(b.y > 20 && b.y + b.height <= bar, `${name}: corners and button on one screen`) }
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/photo-${name}-corners.png` })
-  const before = await pages.count(), h = await handles.nth(0).boundingBox(), stage = await page.locator('.cap-stage').boundingBox()
-  assert.equal(before, 0, 'the editor stands alone')
+  const photo = await page.locator('.cap-stage').boundingBox(), view = page.viewportSize()
+  assert.ok(photo.width > view.width * 0.98 || photo.height > view.height * 0.98, `${name}: the photo has the whole screen: ${Math.round(photo.width)} × ${Math.round(photo.height)}`)
+  const h = await handles.nth(0).boundingBox(), stage = await page.locator('.cap-stage').boundingBox()
   await page.mouse.move(Math.max(2, h.x + h.width / 2), h.y + h.height / 2)
   await page.mouse.down()
   await page.mouse.move(stage.x + stage.width * 0.33, stage.y + stage.height * 0.13, { steps: 5 })
@@ -74,7 +75,7 @@ for (const [name, opts] of [['phone', devices['iPhone 13']], ['desktop', { viewp
   assert.equal(await ask.count(), 0, `${name}: nothing asks any more`)
   await page.getByRole('button', { name: /^Nach hinten \(Seite 1\)/ }).click()
   await page.getByRole('button', { name: /^Ecken anpassen \(Seite 2\)/ }).first().click()  // a tap on the picture opens it too
-  await page.getByRole('button', { name: /Drehen/ }).click()
+  await dlg.getByRole('button', { name: /Drehen/ }).click()
   await page.getByRole('button', { name: 'Entzerren', exact: true }).click()
   await page.locator('ol.pages li').nth(1).locator('img').evaluate(async img => { for (let i = 0; i < 50 && !(img.naturalWidth > img.naturalHeight); i++) await new Promise(r => setTimeout(r, 100)); if (!(img.naturalWidth > img.naturalHeight)) throw new Error('not turned') })
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/photo-${name}-pages.png`, fullPage: true })
@@ -104,7 +105,7 @@ for (const [name, opts] of [['phone', devices['iPhone 13']], ['desktop', { viewp
   const far = await handles.nth(3).boundingBox(), room = await page.locator('.cap-stage').boundingBox()
   assert.ok(far.x + far.width / 2 > room.x && far.y + far.height / 2 < room.y + room.height, `${name}: the corner outside the photo can be moved`)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/photo-${name}-outside.png` })
-  await page.getByRole('button', { name: 'Zurück', exact: true }).click()
+  await dlg.getByRole('button', { name: 'Zurück', exact: true }).click()
   await pages.nth(1).locator('.retake input[type=file]').setInputFiles(`${FIX}photo-folded.jpg`)
   await page.waitForFunction(() => document.querySelectorAll('.pages .retake').length === 1)
   assert.equal(await pages.count(), 3, `${name}: the new photo takes the place of the page`)

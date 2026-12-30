@@ -1,0 +1,55 @@
+   Versicherung Beispiel AG
+
+
+Versicherungsschein Hausrat
+Versicherungsschein-Nr.                                 Beginn                                Ablauf                                 Jahresbeitrag €
+
+HR 40.118.207-5                                         01.02.2027, 0 Uhr                     01.02.2028                                           148,75
+
+
+Versicherte Gefahr                                                                  Summe €                                    Selbstbeteiligung €
+
+Feuer, Blitz, Explosion                                                                 65.000                                                              0
+
+Einbruchdiebstahl, Raub                                                                 65.000                                                          150
+
+Leitungswasser                                                                          65.000                                                          150
+
+Sturm, Hagel                                                                            65.000                                                          150
+
+Fahrraddiebstahl                                                                         2.000                                                              0
+
+
+Auszug aus den Bedingungen
+§ 1 Der Versicherer ersetzt den Wiederbeschaffungswert der versicherten         § 9 Der Versicherer ersetzt den Wiederbeschaffungswert der versicherten
+Sachen am Tag des Schadens, höchstens jedoch die vereinbarte                    Sachen am Tag des Schadens, höchstens jedoch die vereinbarte
+Versicherungssumme.                                                             Versicherungssumme.
+
+§ 2 Der Versicherungsnehmer hat jeden Schaden unverzüglich, spätestens          § 10 Der Versicherungsnehmer hat jeden Schaden unverzüglich, spätestens
+innerhalb   einer   Woche,    anzuzeigen   und    eine     Liste   der          innerhalb   einer   Woche,    anzuzeigen    und    eine    Liste    der
+abhandengekommenen Sachen vorzulegen.                                           abhandengekommenen Sachen vorzulegen.
+
+§ 3 Nicht versichert sind Schäden durch Vorsatz, Krieg, innere Unruhen,         § 11 Nicht versichert sind Schäden durch Vorsatz, Krieg, innere Unruhen,
+Kernenergie sowie allmähliche Einwirkung von Feuchtigkeit.                      Kernenergie sowie allmähliche Einwirkung von Feuchtigkeit.
+
+§ 4 Der Vertrag verlängert sich um jeweils ein Jahr, wenn er nicht spätestens   § 12 Der Vertrag verlängert sich um jeweils ein Jahr, wenn er nicht spätestens
+drei Monate vor Ablauf in Textform gekündigt wird.                              drei Monate vor Ablauf in Textform gekündigt wird.
+
+§ 5 Nach einem Versicherungsfall können beide Parteien den Vertrag              § 13 Nach einem Versicherungsfall können beide Parteien den Vertrag
+kündigen. Die Kündigung muss spätestens einen Monat nach Abschluss der          kündigen. Die Kündigung muss spätestens einen Monat nach Abschluss der
+Verhandlungen über die Entschädigung zugehen.                                   Verhandlungen über die Entschädigung zugehen.
+
+§ 6 Ändert sich der Beitragssatz, ohne dass sich der Umfang des Schutzes        § 14 Ändert sich der Beitragssatz, ohne dass sich der Umfang des Schutzes
+ändert, kann der Versicherungsnehmer mit Frist von einem Monat kündigen.        ändert, kann der Versicherungsnehmer mit Frist von einem Monat kündigen.
+
+§ 7 Wertsachen sind bis zu 20 % der Versicherungssumme mitversichert,           § 15 Wertsachen sind bis zu 20 % der Versicherungssumme mitversichert,
+Bargeld außerhalb eines Wertschutzschranks bis 1.500 €.                         Bargeld außerhalb eines Wertschutzschranks bis 1.500 €.
+
+§ 8 Fahrräder sind gegen einfachen Diebstahl versichert, wenn sie mit einem     § 16 Fahrräder sind gegen einfachen Diebstahl versichert, wenn sie mit
+Schloss gesichert waren; die Entschädigung ist auf 2.000 € begrenzt.            einem Schloss gesichert waren; die Entschädigung ist auf 2.000 € begrenzt.
+
+
+
+
+                                                                                                                        DT-07-1 · Blatt 1 von 1 · Behandlung I
+                                                                                                                        Testdokument, alle Angaben erfunden

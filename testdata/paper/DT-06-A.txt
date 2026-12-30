@@ -1,0 +1,25 @@
+      SUPERMARKT BEISPIEL
+          Marktplatz 5
+       12345 Musterstadt
+       Tel. 030 23125 77
+
+Vollmilch 3,5% 1l           1,29 A
+Bauernbrot 750g             3,45 A
+Bananen 1,124 kg            2,24 A
+Butter 250g                 2,29 A
+Eier 10 Stk Freiland        3,19 A
+Tomaten Rispe               2,89 A
+Gouda jung 400g             3,99 A
+Kaffee gemahlen             7,49 A
+Pfand 0,25                  0,25 A
+
+SUMME EUR                   27,08
+EC-Karte                     27,08
+
+A 7,0 % Netto                25,31
+MwSt                          1,77
+
+28.11.2026 17:42         Kasse 3
+Bon-Nr. 4711           TSE 88120
+ Vielen Dank für Ihren Einkauf!
+      Umtausch nur mit Bon
