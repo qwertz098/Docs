@@ -5,7 +5,7 @@
 import { PDFDocument } from 'pdf-lib'
 import { useEffect, useRef, useState } from 'react'
 import { clearDraft, enqueue, isIntake, loadDraft, saveDraft, send, type Pending } from '../capture/queue'
-import { detectSheet, loadBitmap, renderPage, stripJpegMetadata, toJpeg, type Filter, type Quad } from '../capture/image'
+import { detectSheet, loadBitmap, renderPage, stripJpegMetadata, toJpeg, type Filter, type Poor, type Quad } from '../capture/image'
 import { HelpLink } from '../components/HelpLink'
 import { QrScan } from '../components/QrScan'
 import { WaitingScans } from '../components/WaitingScans'
@@ -20,17 +20,21 @@ import { TargetSpacePicker } from '../components/SpacePicker'
 import { toast, toastError } from '../lib/toast'
 import { t } from '../i18n'
 
-/** `ask`: the corners are only a guess – the page asks for a look at them until the person has seen them. */
-type Page = { id: string; file: File; src: HTMLCanvasElement; quad: Quad; ask?: boolean; turns: number; filter: Filter; result: HTMLCanvasElement; preview: string }
+/** `ask`: the corners are only a guess – the page asks for a look at them until the person has seen them. `cut` (the sheet
+ *  runs out of the photo) and `poor` (blurred, dark): the page can stay, a new photo would be better. */
+type Page = { id: string; file: File; src: HTMLCanvasElement; quad: Quad; ask?: boolean; cut?: boolean; poor?: Poor; turns: number; filter: Filter; result: HTMLCanvasElement; preview: string }
 
 /** Straighten, turn and filter a page (in the scan's Web Worker where the browser can). */
-async function render(p: Omit<Page, 'result' | 'preview'>): Promise<Page> {
-  const { result, preview } = await renderPage(p.src, p.quad, p.turns, p.filter)
-  return { ...p, result, preview: URL.createObjectURL(preview) }
+async function render(p: Omit<Page, 'result' | 'preview' | 'poor'>): Promise<Page> {
+  const { result, preview, poor } = await renderPage(p.src, p.quad, p.turns, p.filter)
+  return { ...p, result, poor, preview: URL.createObjectURL(preview) }
 }
 
 /** The corners of one page, large. With several pages it is a run through them: ‹ › goes on with what was set, and the main
  *  button leads from one unclear page to the next (`more`: how many others still ask). */
+/** Room around the photo in the editor when a corner lies outside it (the sheet runs out of the picture). */
+const roomFor = (q: Quad, W: number, H: number) => { const o = Math.max(...q.map(p => Math.max(-p.x / W, p.x / W - 1, -p.y / H, p.y / H - 1))); return o > 0 ? o + 0.04 : 0 }
+
 function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
   page: Page; index: number; total: number; more: number; onStep: (by: number, q: Quad) => void; onTurn: (q: Quad) => void; onDone: (q: Quad | null) => void
 }) {
@@ -40,14 +44,17 @@ function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
   const canvas = useRef<HTMLCanvasElement>(null)
   const loupe = useRef<HTMLCanvasElement>(null)
   const W = page.src.width, H = page.src.height
+  const [room, setRoom] = useState(() => roomFor(page.quad, W, H))
+  const mx = W * room, my = H * room, wide = 1 + 2 * room
+  const within = (x: number, y: number) => ({ x: Math.max(-mx, Math.min(W + mx, x)), y: Math.max(-my, Math.min(H + my, y)) })
   useEffect(() => {
     const c = canvas.current!
     c.width = Math.min(1200, W); c.height = Math.round((c.width / W) * H)
-    c.getContext('2d')!.drawImage(page.src, 0, 0, c.width, c.height)
-  }, [page, W, H])
+    c.getContext('2d')!.drawImage(page.src, (room / wide) * c.width, (room / wide) * c.height, c.width / wide, c.height / wide)
+  }, [page, W, H, room, wide])
   const toImage = (e: React.PointerEvent) => {
     const r = stage.current!.getBoundingClientRect()
-    return { x: Math.max(0, Math.min(W, ((e.clientX - r.left) / r.width) * W)), y: Math.max(0, Math.min(H, ((e.clientY - r.top) / r.height) * H)) }
+    return within(((e.clientX - r.left) / r.width) * W * wide - mx, ((e.clientY - r.top) / r.height) * H * wide - my)
   }
   const drawLoupe = (x: number, y: number) => {
     const l = loupe.current
@@ -59,7 +66,7 @@ function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
     ctx.strokeStyle = '#5AA2F5'; ctx.beginPath(); ctx.moveTo(l.width / 2, 0); ctx.lineTo(l.width / 2, l.height); ctx.moveTo(0, l.height / 2); ctx.lineTo(l.width, l.height / 2); ctx.stroke()
   }
   // Keyboard: Tab to a corner, arrows move it (Shift: in bigger steps).
-  const nudge = (i: number, dx: number, dy: number) => { const q = [...quad] as Quad; q[i] = { x: Math.max(0, Math.min(W, q[i].x + dx)), y: Math.max(0, Math.min(H, q[i].y + dy)) }; setQuad(q) }
+  const nudge = (i: number, dx: number, dy: number) => { const q = [...quad] as Quad; q[i] = within(q[i].x + dx, q[i].y + dy); setQuad(q) }
   return (
     <div className="col">
       <div className="row corner-head">
@@ -74,7 +81,7 @@ function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
         onPointerMove={e => { if (drag === null) return; const p = toImage(e); const q = [...quad] as Quad; q[drag] = p; setQuad(q); drawLoupe(p.x, p.y) }}
         onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}>
         <canvas ref={canvas} />
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <svg viewBox={`${-mx} ${-my} ${W * wide} ${H * wide}`} preserveAspectRatio="none">
           <polygon points={quad.map(p => `${p.x},${p.y}`).join(' ')} fill="rgba(90,162,245,.15)" stroke="#5AA2F5" strokeWidth={Math.max(W, H) / 300} />
           {quad.map((p, i) => (
             <circle key={i} className="handle" cx={p.x} cy={p.y} r={Math.max(W, H) / 45} strokeWidth={Math.max(W, H) / 250}
@@ -92,7 +99,7 @@ function CornerEditor({ page, index, total, more, onStep, onTurn, onDone }: {
       <div className="row">
         <button className="btn primary" onClick={() => onDone(quad)}>{more ? t('useCornersNext', more) : t('useCorners')}</button>
         <button className="btn" onClick={() => onTurn(quad)}>⟳ {t('rotate')}</button>
-        <button className="btn" onClick={async () => setQuad((await detectSheet(page.src)).quad)}>{t('autoDetect')}</button>
+        <button className="btn" onClick={async () => { const q = (await detectSheet(page.src)).quad; setRoom(roomFor(q, W, H)); setQuad(q) }}>{t('autoDetect')}</button>
         <button className="btn ghost" onClick={() => onDone(null)}>{t('back')}</button>
       </div>
     </div>
@@ -189,7 +196,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
         for (const p of d.pages) {
           try {
             const file = new File([p.file], p.name, { type: p.type })
-            out.push(await render({ id: p.id, file, src: await loadBitmap(file), quad: p.quad as Quad, ask: p.ask, turns: p.turns, filter: p.filter as Filter }))
+            out.push(await render({ id: p.id, file, src: await loadBitmap(file), quad: p.quad as Quad, ask: p.ask, cut: p.cut, turns: p.turns, filter: p.filter as Filter }))
           } catch { /* a page that cannot be read again is dropped */ }
         }
         if (live) { setPages(out); setTitle(d.title); setTags(d.tags); setKeep(d.keep); setFilter(d.filter as Filter); toast(t('scanRestored', out.length)) }
@@ -202,11 +209,24 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     if (!restored.current) return
     const id = setTimeout(() => {
       if (!pages.length) clearDraft()
-      else saveDraft({ title, tags, keep, filter, pages: pages.map(p => ({ id: p.id, file: p.file, name: p.file.name, type: p.file.type, quad: p.quad, ask: p.ask, turns: p.turns, filter: p.filter })) })
+      else saveDraft({ title, tags, keep, filter, pages: pages.map(p => ({ id: p.id, file: p.file, name: p.file.name, type: p.file.type, quad: p.quad, ask: p.ask, cut: p.cut, turns: p.turns, filter: p.filter })) })
     }, 300)
     return () => clearTimeout(id)
   }, [pages, title, tags, keep, filter])
 
+  /** Read a photo, find its sheet and draw the page. */
+  const develop = async (file: File, id: string = crypto.randomUUID()) => {
+    const src = await loadBitmap(file), found = await detectSheet(src)
+    return render({ id, file, src, quad: found.quad, ask: !found.sure, cut: found.cut, turns: 0, filter })
+  }
+  /** A new photo in the place of a page. */
+  const retake = async (id: string, file?: File) => {
+    if (!file) return
+    running.current++
+    setBusy(t('processing'))
+    try { const next = await develop(file, id); setPages(list => list.map(x => (x.id === id ? next : x))) } catch (e) { toastError(e) }
+    if (!--running.current) setBusy('')
+  }
   const add = async (files: File[]) => {
     const images = files.filter(f => f.type.startsWith('image/') && !/tiff|heic|heif|svg/.test(f.type))
     uploadOthers(files.filter(f => !images.includes(f)))
@@ -214,9 +234,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
     try {
       for (const [i, file] of images.entries()) {  // every page shows as soon as it is done
         setBusy(images.length > 1 ? `${t('processing')} ${t('stackOf', i + 1, images.length)}` : t('processing'))
-        const src = await loadBitmap(file)
-        const found = await detectSheet(src)
-        const done = await render({ id: crypto.randomUUID(), file, src, quad: found.quad, ask: !found.sure, turns: 0, filter })
+        const done = await develop(file)
         setPages(p => [...p, done])
       }
     } catch (e) { toastError(e) }
@@ -237,7 +255,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
   }
   /** The corners were seen: draw the page again if they moved. */
   const seen = (p: Page, q: Quad) => {
-    if (q.some((c, i) => c.x !== p.quad[i].x || c.y !== p.quad[i].y)) void update(p.id, { quad: q, ask: false })
+    if (q.some((c, i) => c.x !== p.quad[i].x || c.y !== p.quad[i].y)) void update(p.id, { quad: q, ask: false, cut: false })
     else if (p.ask) setPages(list => list.map(x => (x.id === p.id ? { ...x, ask: false } : x)))
   }
   const setAllFilter = async (f: Filter) => {
@@ -326,6 +344,8 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
                     <figure>
                       <button className="page-open" onClick={() => setEditing(p.id)} aria-label={`${t('adjustCorners')} (${t('page', i + 1)})`}><img src={p.preview} alt={t('page', i + 1)} /></button>
                       {p.ask && <button className="btn sm check-corners" onClick={() => setEditing(p.id)} aria-label={`${t('checkCorners')} (${t('page', i + 1)})`}>⌗ {t('checkCorners')}</button>}
+                      {(p.cut || p.poor) && <div className="retake" role="note"><span>{t(p.poor === 'dark' ? 'retakeDark' : p.poor === 'blurred' ? 'retakeBlurred' : 'retakeCut')}</span>
+                        <label className="btn sm">{t('retake')}<input type="file" accept="image/*" capture="environment" className="sr-only" aria-label={`${t('retake')} (${t('page', i + 1)})`} onChange={e => { void retake(p.id, e.target.files?.[0]); e.target.value = '' }} /></label></div>}
                       <figcaption className="page-tools">
                         <button className="btn icon" onClick={() => setEditing(p.id)} title={t('adjustCorners')} aria-label={`${t('adjustCorners')} (${t('page', i + 1)})`}>⌗</button>
                         <button className="btn icon" onClick={() => update(p.id, { turns: p.turns + 1 })} title={t('rotate')} aria-label={`${t('rotate')} (${t('page', i + 1)})`}>⟳</button>

@@ -1,6 +1,6 @@
 # Escanear con el móvil y el PC
 
-En [Escanear](/scan) fotografías papel; Docs encuentra las esquinas, endereza y recorta. Puedes ajustar el marco con la lupa y elegir un filtro (color, grises, blanco y negro). Varias páginas forman un solo PDF. Docs elimina las sombras y alisa hojas dobladas u onduladas. Si el borde de la hoja no está claro, la página muestra **Revisar esquinas**: tócalo y mueve las esquinas si hace falta. Tu foto siempre se conserva. Con varias páginas, **Enderezar y seguir** lleva a la siguiente dudosa; con ‹ › las recorres todas.
+En [Escanear](/scan) fotografías papel; Docs encuentra las esquinas, endereza y recorta. Puedes ajustar el marco con la lupa y elegir un filtro (color, grises, blanco y negro). Varias páginas forman un solo PDF. Docs elimina las sombras y alisa hojas dobladas u onduladas. Si el borde de la hoja no está claro, la página muestra **Revisar esquinas**: tócalo y mueve las esquinas si hace falta. Tu foto siempre se conserva. Con varias páginas, **Enderezar y seguir** lleva a la siguiente dudosa; con ‹ › las recorres todas. Todas las páginas reciben el mismo blanco. Si la hoja está cortada en el borde de la foto, o la foto está borrosa o demasiado oscura, Docs pide otra: **Repetir foto** sustituye solo esa página. También puedes dejarla; lo que falta queda en blanco.
 
 - **Hacer foto** abre la cámara del móvil (en vistas incrustadas, a veces la galería).
 - **Cámara en directo** muestra la imagen de la cámara en la propia página y sigue abierta para varias páginas.

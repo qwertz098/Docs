@@ -2100,6 +2100,10 @@
   "ts_text": "Fichier texte",
   "ts_docx": "Fichier Word",
   "checkCorners": "Vérifier les coins",
+  "retake": "Reprendre la photo",
+  "retakeCut": "La feuille est coupée au bord de la photo. Mieux vaut la reprendre.",
+  "retakeBlurred": "La photo est floue. Mieux vaut la reprendre.",
+  "retakeDark": "La photo est trop sombre. Mieux vaut la reprendre.",
   "checkCornersHint": "Pages au bord peu net : {0} sur {1}. Regardez la proposition et déplacez les coins si besoin.",
   "useCornersNext": "Redresser, suivante (encore {0})",
   "scMoveLater": "Vers la fin"

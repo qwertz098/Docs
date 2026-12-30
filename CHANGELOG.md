@@ -37,6 +37,11 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   Several pages in one go (owner: „Multiple einfach handhaben inkl manuelle Korrektur“): each shows as soon as it is
   done, one button leads from one unclear page to the next, ‹ › through all, turning and ordering included.
   All on the device, no new dependency. On 48 computed photos 98.7 % of the words are readable (before: 54.9 %).
+  After real photos (owner, 2026-12-30): the sheet is found by colour as well as by brightness, so a fold or glare on wood
+  no longer passes for its edge; a full-page picture keeps its light and colours; print at a magazine's spine stays whole.
+  All pages get one paper white, whatever the light of each photo (owner: „gleichen Farbton … um es konsistent zu
+  halten“). A corner outside the photo is no obstacle: the frame reaches beyond the picture, what is missing stays white.
+  Cut off, blurred or too dark: the page says so and *Retake photo* puts a new one in its place.
 - **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,
   Windows' *Map network drive*, macOS Finder and Linux file managers, at `/dav/` on Docs and on the intake port. HTTP
   Basic with a personal app password (Settings › Sources: make, show, renew, switch off; never readable by an agent);

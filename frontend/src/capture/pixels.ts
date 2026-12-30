@@ -96,8 +96,9 @@ function corners(mask: Uint8Array, w: number, h: number): { quad: Quad; area: nu
 
 type Plane = Float32Array<ArrayBuffer>
 const SHARP = 0.52
-/** The frame, and whether it is certain; if not, the scan asks the person to look at the corners. */
-export type Found = { quad: Quad; sure: boolean }
+/** The frame, and whether it is certain; if not, the scan asks the person to look at the corners. `cut`: the sheet runs out
+ *  of the picture, a corner or an edge is missing. */
+export type Found = { quad: Quad; sure: boolean; cut?: boolean }
 
 /** How well the four sides of a frame lie on an edge of the picture (one step in brightness or colour all along, the
  *  same way round): 0 … 1, the weakest side counts most. A shadow's edge is soft and scores little, print beside it
@@ -156,10 +157,11 @@ function cornerScores(planes: Plane[], w: number, h: number, q: Quad): number[] 
  *  further in, and all between the two looks like the table (same colour, perhaps in the sheet's shadow), that one is
  *  taken. A letterhead or a picture at the sheet's edge does not look like the table: nothing of the sheet is lost. */
 function snapCorners(planes: Plane[], w: number, h: number, quad: Quad, regions: Quad[]): Quad {
-  const out = [...quad] as Quad, diag = Math.hypot(w, h)
+  const out = [...quad] as Quad, diag = Math.hypot(w, h), good = cornerScores(planes, w, h, quad)
   const cx = quad.reduce((a, p) => a + p.x, 0) / 4, cy = quad.reduce((a, p) => a + p.y, 0) / 4
   const patch = (x: number, y: number) => planes.map(p => { let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) s += p[Math.max(0, Math.min(h - 1, Math.round(y) + j)) * w + Math.max(0, Math.min(w - 1, Math.round(x) + i))]; return s / 9 + 8 })
   for (let i = 0; i < 4; i++) {
+    if (good[i] > 0.85 || over(quad[i], w, h) > 0.03) continue  // is one already, or lies outside the picture
     const c = quad[i], l = Math.hypot(c.x - cx, c.y - cy) || 1, table = patch(c.x + ((c.x - cx) / l) * 14, c.y + ((c.y - cy) / l) * 14)
     let far = diag * 0.012
     for (const r of regions) for (const n of r) {
@@ -188,19 +190,85 @@ function snapCorners(planes: Plane[], w: number, h: number, quad: Quad, regions:
 /** Does something of the sheet seem to lie outside a side of the frame – a strip that is neither like the table further
  *  out nor in its shadow (a dark letterhead)? Then the person is asked. */
 function leftOut(planes: Plane[], w: number, h: number, q: Quad): boolean {
+  // what the table looks like around the other sides (beside this one another sheet may lie)
+  const around = q.map((a, i) => {
+    const b = q[(i + 1) % 4], L = dist(a, b) || 1, nx = (b.y - a.y) / L, ny = -(b.x - a.x) / L, list: number[][] = []
+    for (let t = 0.1; t < 0.95; t += 0.1) { const x = Math.round(a.x + (b.x - a.x) * t + nx * 20), y = Math.round(a.y + (b.y - a.y) * t + ny * 20); if (x > 1 && y > 1 && x < w - 2 && y < h - 2) list.push(planes.map(p => p[y * w + x] + 8)) }
+    return list.length > 4 ? planes.map((_, c) => list.map(v => v[c]).sort((m, n) => m - n)[list.length >> 1]) : null
+  })
   for (let i = 0; i < 4; i++) {
     const a = q[i], b = q[(i + 1) % 4], L = dist(a, b) || 1, nx = (b.y - a.y) / L, ny = -(b.x - a.x) / L
     let odd = 0, n = 0
     for (let t = 0.08; t <= 0.93; t += 0.05) {
       const at = (o: number) => { const x = Math.round(a.x + (b.x - a.x) * t + nx * o), y = Math.round(a.y + (b.y - a.y) * t + ny * o); return x < 2 || y < 2 || x > w - 3 || y > h - 3 ? null : planes.map(p => p[y * w + x] + 8) }
-      const table = at(34) ?? at(26)
+      const table = at(34) ?? at(26), paper = at(-8)
       if (!table) continue
       n++
-      if ([6, 8, 10].filter(o => { const v = at(o)?.map((c, k) => c / table[k]); if (!v) return false; const lo = Math.min(...v), hi = Math.max(...v); return hi / lo > 1.3 || lo < 0.36 || hi > 1.35 }).length > 1) odd++
+      if (paper && at(7)?.every((c, k) => c > paper[k] * 0.85 && c < paper[k] * 1.18)) continue  // a fold's side bulges out: findBend follows it
+      const unlike = (v: number[], ref: number[], slack: number) => { const m = v.map((c, k) => c / ref[k]), lo = Math.min(...m), hi = Math.max(...m); return hi / lo > 1.3 / slack || lo < 0.36 * slack || hi > 1.35 / slack }
+      if ([6, 8, 10].filter(o => { const v = at(o); return v && unlike(v, table, 1) && !around.some((ref, k) => k !== i && ref && !unlike(v, ref, 1.15)) }).length > 1) odd++
     }
     if (n > 8 && odd > n * 0.6) return true
   }
   return false
+}
+
+/** Sides of the frame that run inside the sheet: a fold is a strong step in brightness, but the paper has the same
+ *  colour on both sides of it, while at the other sides the table has another one. */
+function folds(tones: Plane[], w: number, h: number, q: Quad): number {
+  const steps: number[] = []
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], L = dist(a, b) || 1, nx = (b.y - a.y) / L, ny = -(b.x - a.x) / L
+    const list: number[] = []
+    for (let t = 0.06; t <= 0.95; t += 0.04) {
+      const at = (o: number) => { const x = Math.round(a.x + (b.x - a.x) * t + nx * o), y = Math.round(a.y + (b.y - a.y) * t + ny * o); return x < 1 || y < 1 || x > w - 2 || y > h - 2 ? null : tones.map(p => p[y * w + x]) }
+      const out = [at(9), at(12), at(15)], into = [at(-9), at(-12), at(-15)]
+      if ([...out, ...into].some(v => !v)) continue
+      list.push(Math.hypot(...tones.map((_, c) => out.reduce((m, v) => m + v![c], 0) / 3 - into.reduce((m, v) => m + v![c], 0) / 3)))
+    }
+    if (list.length > 7) steps.push(list.sort((x, y) => x - y)[list.length >> 1])
+  }
+  const usual = [...steps].sort((x, y) => y - x)[1] ?? 0
+  return usual < 0.1 ? 0 : steps.filter(v => v < usual * 0.3).length
+}
+
+/** An outline whose corner lies on the picture's border: where its two sides would meet outside, from the parts of them that
+ *  are in the picture. */
+function beyondBorder(mask: Uint8Array, w: number, h: number, quad: Quad): Quad | null {
+  const edge = (p: Point) => p.x < 3 || p.y < 3 || p.x > w - 4 || p.y > h - 4
+  const ends = quad.map(edge)
+  if (!ends.some(v => v) || ends.filter(v => v).length > 2) return null
+  const sides: Point[][] = [[], [], [], []]
+  for (let y = 4; y < h - 4; y++) for (let x = 4; x < w - 4; x++) {
+    const i = y * w + x
+    if (!mask[i] || (mask[i - 1] && mask[i + 1] && mask[i - w] && mask[i + w])) continue
+    let near = w * 0.07, at = -1
+    for (let k = 0; k < 4; k++) {
+      const a = quad[k], b = quad[(k + 1) % 4], L = dist(a, b) || 1, t = ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / (L * L)
+      const d = Math.abs(cross(a, b, { x, y })) / L
+      if (t > 0.03 && t < 0.97 && d < near) { near = d; at = k }
+    }
+    if (at >= 0) sides[at].push({ x, y })
+  }
+  const line = (pts: Point[]) => {  // the main direction of these points
+    if (pts.length < 30) return null
+    const x = pts.reduce((a, p) => a + p.x, 0) / pts.length, y = pts.reduce((a, p) => a + p.y, 0) / pts.length
+    let xx = 0, yy = 0, xy = 0
+    for (const p of pts) { xx += (p.x - x) ** 2; yy += (p.y - y) ** 2; xy += (p.x - x) * (p.y - y) }
+    const a = Math.atan2(2 * xy, xx - yy) / 2
+    return { x, y, dx: Math.cos(a), dy: Math.sin(a) }
+  }
+  const out = [...quad] as Quad
+  for (let k = 0; k < 4; k++) if (ends[k]) {
+    const p = line(sides[(k + 3) % 4]), q = line(sides[k])
+    if (!p || !q) return null
+    const D = p.dx * q.dy - p.dy * q.dx
+    if (Math.abs(D) < 0.7) return null
+    const t = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / D, c = { x: p.x + p.dx * t, y: p.y + p.dy * t }
+    if (over(c, w, h) > BEYOND || dist(c, quad[k]) > Math.max(w, h) * 0.3) return null
+    out[k] = c
+  }
+  return out.some(p => over(p, w, h) > 0.012) ? out : null
 }
 
 type Line = { a: number; r: number; votes: number }  // the normal's angle and the distance from the middle
@@ -235,6 +303,10 @@ function lines(planes: Plane[], w: number, h: number): Line[] {
   return out
 }
 
+/** How far a point lies outside the picture, as a share of its width or height. */
+const over = (p: Point, w: number, h: number) => Math.max(0, -p.x / w, p.x / w - 1, -p.y / h, p.y / h - 1)
+const BEYOND = 0.18
+
 /** Frames made of four of these lines: two pairs that run roughly side by side, crossing at a steep angle. */
 function frames(list: Line[], w: number, h: number): { quad: Quad; area: number }[] {
   const meet = (p: Line, q: Line): Point => {
@@ -245,7 +317,7 @@ function frames(list: Line[], w: number, h: number): { quad: Quad; area: number 
   const pairs: [Line, Line][] = []
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (apart(list[i], list[j]) < 0.6) pairs.push([list[i], list[j]])
   const out: { quad: Quad; area: number }[] = []
-  const inside = (p: Point) => p.x > -w * 0.03 && p.y > -h * 0.03 && p.x < w * 1.03 && p.y < h * 1.03
+  const inside = (p: Point) => over(p, w, h) < BEYOND  // the sheet may run out of the picture
   for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
     const [a, b] = pairs[i], [c, d] = pairs[j]
     if (apart(a, c) < 0.87 || apart(b, d) < 0.87 || apart(a, d) < 0.87 || apart(b, c) < 0.87) continue
@@ -295,30 +367,47 @@ export function findSheet(small: Px, srcW: number, srcH: number): Found {
     }
     masks.push(table.map(v => 1 - v))
   }
+  // by colour alone, whatever the light: folds and shadows do not show there
+  const tones = [0, 2].map(c => planes[c].map((v, i) => Math.log((v + 12) / (planes[1][i] + 12))))
+  for (const tone of [...tones, tones[0].map((v, i) => v - tones[1][i])]) {
+    const sorted = Float32Array.from(tone).sort(), lo = sorted[(n * 0.01) | 0], hi = sorted[(n * 0.99) | 0]
+    if (hi - lo < 0.08) continue
+    const level = Uint8Array.from(tone, v => Math.max(0, Math.min(255, ((v - lo) / (hi - lo)) * 255))), cut = otsu(level)
+    // glare takes the colour out of a table: also nearer to either side
+    for (const f of [cut, cut * 0.7, cut * 0.4, cut + (255 - cut) * 0.3, cut + (255 - cut) * 0.6]) masks.push(level.map(v => (v > f ? 1 : 0)), level.map(v => (v > f ? 0 : 1)))
+  }
   const guesses: { quad: Quad; area: number; bent: boolean }[] = []
   for (const on of masks) {
     const { mask, size } = largest(on, w, h)
     if (size < n * 0.06) continue
     const c = corners(mask, w, h)
-    if (c && c.area > n * 0.08 && c.area < n * 0.985) guesses.push({ ...c, bent: true })
+    if (!c || c.area < n * 0.08 || c.area > n * 0.985) continue
+    guesses.push({ ...c, bent: true })
+    const wide = beyondBorder(mask, w, h, c.quad)
+    if (wide) guesses.push({ quad: wide, area: (Math.abs(cross(wide[0], wide[1], wide[2])) + Math.abs(cross(wide[0], wide[2], wide[3]))) / 2, bent: true })
   }
   // straight lines know nothing of a bent side's true corners: only when they fit better
   for (const f of frames(lines(planes, w, h), w, h)) guesses.push({ ...f, bent: false })
-  let best: { quad: Quad; edge: number; corner: number } | null = null, top = 0.9
+  let best: { quad: Quad; edge: number; corner: number; fold: number } | null = null, top = 0.9
   const seen: { edge: number; area: number }[] = []
   for (const { quad, area, bent } of guesses) {  // a region's own outline may bend between its corners (folds)
-    const share = area / n, edge = edgeScore(planes, w, h, quad, bent ? 14 : 4), all = cornerScores(planes, w, h, quad), corner = Math.min(...all)
+    // an outline ends where the picture does, the sheet need not: straight sides that meet outside say more
+    const beyond = quad.some(p => over(p, w, h) > 0.03), ends = bent && quad.some(p => p.x < 3 || p.y < 3 || p.x > w - 4 || p.y > h - 4), share = Math.min(1, area / n), edge = edgeScore(planes, w, h, quad, bent ? 14 : 4), all = cornerScores(planes, w, h, quad), corner = Math.min(...all), fold = folds(tones, w, h, quad)
     seen.push({ edge, area })
-    const score = edge * Math.min(1, 0.6 + 1.3 * share) + share * 0.6 + corner * 0.1 + all.reduce((a, b) => a + b, 0) * 0.025 - (bent ? 0 : 0.02)
-    if (score > top) { top = score; best = { quad, edge, corner } }
+    const score = edge * Math.min(1, 0.6 + 1.3 * share) + share * 0.6 + corner * 0.1 + all.reduce((a, b) => a + b, 0) * 0.025 - (bent ? 0 : 0.02) - (beyond ? 0.02 : 0) - (ends ? 0.12 : 0) - fold * 0.4
+    if (score > top) { top = score; best = { quad, edge, corner, fold } }
   }
   if (!best) return { quad: FULL(srcW, srcH), sure: false }
   const met = snapCorners(planes, w, h, best.quad, guesses.filter(g => g.bent).map(g => g.quad))
   best = { ...best, quad: met, corner: Math.min(...cornerScores(planes, w, h, met)) }
   const size = Math.abs(cross(best.quad[0], best.quad[1], best.quad[2])) / 2 + Math.abs(cross(best.quad[0], best.quad[2], best.quad[3])) / 2
-  const larger = seen.some(g => g.area > size * 1.18 && g.edge > 0.6)  // another frame that takes in much more is nearly as good
-  const quad = best.quad.map(p => ({ x: Math.max(0, Math.min(srcW, (p.x + 0.5) * inv)), y: Math.max(0, Math.min(srcH, (p.y + 0.5) * inv)) })) as Quad
-  return { quad, sure: !larger && best.edge > 0.72 && best.corner > 0.6 && !leftOut(planes, w, h, best.quad) }
+  const larger = seen.some(g => g.area > size * 1.18 && g.edge > Math.max(0.6, best!.edge * 0.82))  // another frame that takes in much more is nearly as good
+  // a corner well outside the picture stays there: only so the sheet can be straightened. A corner cut off is no reason to ask
+  // (owner, 2026-12-30): the sides that are there decide
+  const there = cornerScores(planes, w, h, best.quad).filter((_, i) => over(best!.quad[i], w, h) <= 0.03)
+  const quad = best.quad.map(p => over(p, w, h) > 0.03 ? { x: (p.x + 0.5) * inv, y: (p.y + 0.5) * inv } : { x: Math.max(0, Math.min(srcW, (p.x + 0.5) * inv)), y: Math.max(0, Math.min(srcH, (p.y + 0.5) * inv)) }) as Quad
+  const cut = best.quad.some(p => over(p, w, h) > 0.012 || p.x < 2 || p.y < 2 || p.x > w - 3 || p.y > h - 3)
+  return { quad, cut, sure: !larger && !best.fold && best.edge > 0.72 && there.length > 1 && Math.min(...there) > 0.6 && !leftOut(planes, w, h, best.quad) }
 }
 
 function solve(a: number[][], b: number[]): number[] {
@@ -427,14 +516,18 @@ export function findBend(src: Px, quad: Quad): Bend | null {
         for (let j = 1; j <= 4; j++) { const p = line[k - j], q = line[k + j - 1]; if (!p || !q) { whole = false; break } for (let c = 0; c < 3; c++) { a[c] += p[c]; b[c] += q[c] } }
         if (!whole) continue
         const step = a.map((v, c) => Math.log(b[c] / v))
-        f[k] = Math.max(0, Math.min(1, Math.max((Math.max(...step) - 0.02) / 0.08, (Math.max(...step.map(v => -v)) - 0.12) / 0.2)))
+        const up = Math.max(...step), down = Math.max(...step.map(v => -v))
+        f[k] = Math.max(0, Math.min(1, Math.max((up - 0.02) / 0.08, (down - 0.12) / 0.2))) * (0.8 + 0.2 * Math.min(1, Math.max(up, down) / 0.5))
       }
+      // the picture ends at the sheet's edge: nothing to follow there, and print must not stand in for it
+      if (!line[MID - 6]) { f.fill(0); for (let k = MID - 2; k <= MID + 2; k++) f[k] = 1 }
       fit.push(f)
     }
     // the one unbroken line with the best fit (dynamic programming): it may bend, not jump, and it starts and ends at the corners
     const cost = fit.map(() => new Float32Array(N + 1)), from = fit.map(() => new Int16Array(N + 1))
     for (let i = 0; i <= BENDS; i++) for (let k = 0; k <= N; k++) {
-      const pull = Math.abs(k - MID) * (i === 0 || i === BENDS ? 0.12 : 0.0025)
+      // in doubt the line further out (a page curving into the spine of a magazine): rather a little table than lost text
+      const pull = Math.abs(k - MID) * (i === 0 || i === BENDS ? 0.12 : k > MID ? 0.006 : 0.001)
       let best = i ? Infinity : 0, at = k
       if (i) for (let q = Math.max(0, k - 6); q <= Math.min(N, k + 6); q++) { const c = cost[i - 1][q] + Math.abs(q - k) * 0.05; if (c < best) { best = c; at = q } }
       cost[i][k] = best + 1 - fit[i][k] + pull; from[i][k] = at
@@ -456,7 +549,7 @@ export function findBend(src: Px, quad: Quad): Bend | null {
 }
 
 /** Straighten the quad into a rectangle (bilinear sampling); with `bend` the page is also pulled flat between its
- *  bent sides. */
+ *  bent sides. What lies outside the picture gets alpha 0 (renderPx makes it white). */
 export function warp(src: Px, quad: Quad, maxSide = 2400, bend: Bend | null = null, ratio?: number): Px {
   const { width: W, height: H } = warpSize(quad, maxSide, ratio)
   const m = homography([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }], quad)
@@ -487,7 +580,7 @@ export function warp(src: Px, quad: Quad, maxSide = 2400, bend: Bend | null = nu
         const bot = sd[i01 + ch] * (1 - fx) + sd[i11 + ch] * fx
         od[o + ch] = top * (1 - fy) + bot * fy
       }
-      od[o + 3] = 255
+      od[o + 3] = u < -2 || v < -2 || u > sw + 1 || v > sh + 1 ? 0 : 255
     }
   }
   return out
@@ -512,13 +605,15 @@ export function rotate(src: Px, quarterTurns: number): Px {
 
 /** Take shadows out, also those of folds: how bright the paper itself is at every place (the brightest part of each
  *  small field, dark print and pictures bridged from around them), then every place as bright as the brightest paper.
- *  Coloured areas are no shadow and keep their colour. In place. */
-export function evenLight(img: Px): Px {
+ *  Coloured areas are no shadow and keep their colour. The light's own colour goes too (a lamp, wood shining back), so the
+ *  paper of all pages has one tone, WHITE, whatever each photo looked like (then `info.even` is set). In place. */
+const WHITE = 246
+export function evenLight(img: Px, info?: { even?: boolean }): Px {
   const { width: w, height: h, data: d } = img
   const cell = Math.max(8, Math.round(Math.max(w, h) / 72)), cw = Math.ceil(w / cell), chh = Math.ceil(h / cell)
   if (cw < 4 || chh < 4) return img
   let paper = new Float32Array(cw * chh)
-  const tint = new Float32Array(cw * chh)
+  const tint = new Float32Array(cw * chh), cast = [0, 1, 2].map(() => new Float32Array(cw * chh))
   const hist = new Uint16Array(256)
   for (let cy = 0; cy < chh; cy++) for (let cx = 0; cx < cw; cx++) {
     hist.fill(0)
@@ -530,12 +625,51 @@ export function evenLight(img: Px): Px {
     let v = 255
     for (let acc = 0; v > 0 && (acc += hist[v]) < n * 0.15; v--);
     paper[cy * cw + cx] = v
+    let R = 0, G = 0, B = 0  // the colour of these brightest parts, against their brightness
+    for (let y = cy * cell; y < Math.min(h, (cy + 1) * cell); y += 2) for (let x = cx * cell; x < Math.min(w, (cx + 1) * cell); x += 2) {
+      const o = (y * w + x) * 4
+      if (d[o] * 0.299 + d[o + 1] * 0.587 + d[o + 2] * 0.114 >= v - 12) { R += d[o]; G += d[o + 1]; B += d[o + 2] }
+    }
+    const L = R * 0.299 + G * 0.587 + B * 0.114 || 1
+    cast[0][cy * cw + cx] = R / L || 1; cast[1][cy * cw + cx] = G / L || 1; cast[2][cy * cw + cx] = B / L || 1
     tint[cy * cw + cx] = (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(1, Math.max(r, g, b))
   }
   const usual = [...tint].sort((a, b) => a - b)[tint.length >> 1]
-  // a coloured field says nothing about the light: what lies around it counts, however large it is
-  let unknown = [...paper.keys()].filter(i => tint[i] > usual + 0.16)
-  if (unknown.length > paper.length * 0.6) return img  // a coloured sheet or a picture: left as it is
+  // a coloured field says nothing about the light, nor does one darker than any shadow (a picture): what lies around it
+  // counts, however large it is. Pictures are rectangles with brighter parts in them: their whole box is left out
+  const bright = Float32Array.from(paper).sort()[(paper.length * 0.9) | 0]
+  const odd = Uint8Array.from(paper, (v, i) => (tint[i] > usual + 0.16 || v < bright * 0.3 ? 1 : 0)), done = new Uint8Array(odd.length)
+  for (let start = 0; start < odd.length; start++) {
+    if (!odd[start] || done[start]) continue
+    const list = [start]
+    let x0 = cw, x1 = 0, y0 = chh, y1 = 0
+    done[start] = 1
+    for (let q = 0; q < list.length; q++) {
+      const x = list[q] % cw, y = (list[q] / cw) | 0
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y)
+      for (const [i, j] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (i >= 0 && j >= 0 && i < cw && j < chh && odd[j * cw + i] && !done[j * cw + i]) { done[j * cw + i] = 1; list.push(j * cw + i) }
+    }
+    if (list.length > odd.length * 0.012 && list.length > (x1 - x0 + 1) * (y1 - y0 + 1) * 0.35) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) odd[y * cw + x] = done[y * cw + x] = 1
+  }
+  let unknown = [...odd.keys()].filter(i => odd[i])
+  if (unknown.length > paper.length * 0.4) return img  // a picture or a coloured sheet: left as it is
+  // the light's colour changes slowly: averaged over a wide field, so that a pale coloured box keeps its colour
+  const wide = Math.max(3, Math.round(Math.max(cw, chh) / 5))
+  const colour = cast.map(c => {
+    const known = c.filter((_, i) => !odd[i]).sort(), mid = known[known.length >> 1] || 1
+    let list = c.map((v, i) => (odd[i] || Math.abs(v - mid) > 0.12 ? mid : v))
+    for (let k = 0; k < 2; k++) for (const [n, m, sn, sm] of [[cw, chh, 1, cw], [chh, cw, cw, 1]]) {
+      const o = new Float32Array(list.length)
+      for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+        let s = 0, q = 0
+        for (let a = Math.max(0, i - wide); a <= Math.min(n - 1, i + wide); a++) { s += list[j * sm + a * sn]; q++ }
+        o[j * sm + i * sn] = s / q
+      }
+      list = o
+    }
+    return list
+  })
+  if (info) info.even = true
   for (const i of unknown) paper[i] = 0
   while (unknown.length) {
     const next = unknown.map(i => {
@@ -570,8 +704,11 @@ export function evenLight(img: Px): Px {
     for (let x = 0; x < w; x++) {
       const i = gx[x], f = fx[x]
       const l = (soft[a + i] * (1 - f) + soft[a + i + 1] * f) * (1 - fy) + (soft[b + i] * (1 - f) + soft[b + i + 1] * f) * fy
-      const k = 246 / l, o = (y * w + x) * 4
-      d[o] *= k; d[o + 1] *= k; d[o + 2] *= k  // the clamped array rounds and caps
+      const k = WHITE / l, o = (y * w + x) * 4
+      for (let c = 0; c < 3; c++) {
+        const q = colour[c]
+        d[o + c] *= k / ((q[a + i] * (1 - f) + q[a + i + 1] * f) * (1 - fy) + (q[b + i] * (1 - f) + q[b + i + 1] * f) * fy)  // the clamped array rounds and caps
+      }
     }
   }
   return img
@@ -601,8 +738,8 @@ export function sharpen(img: Px, amount = 0.7): Px {
 }
 
 /** Colour: auto levels. Grey: levels on luminance. Black and white: adaptive threshold (evens out
- *  shadows). Changes the pixels in place. */
-export function enhance(img: Px, filter: Filter): Px {
+ *  shadows). `even`: the paper already has its tone (evenLight), the white point is the same for every page. In place. */
+export function enhance(img: Px, filter: Filter, even = false): Px {
   const { width: w, height: h, data: d } = img
   const n = w * h
   if (filter === 'color') {
@@ -614,9 +751,9 @@ export function enhance(img: Px, filter: Filter): Px {
       while (lo < 255 && (acc += hist[lo]) < n * 0.01) lo++
       acc = 0
       while (hi > 0 && (acc += hist[hi]) < n * 0.01) hi--
-      return { lo, hi }
+      return { lo, hi: even ? WHITE : hi }
     })
-    const lo = Math.min(...levels.map(l => l.lo))
+    const lo = Math.min(...levels.map(l => Math.min(l.lo, l.hi * 0.5)))  // an empty page has no black: its grain stays faint
     levels.forEach(({ hi }, ch) => {
       const span = Math.max(1, hi - lo)
       for (let i = 0; i < n; i++) d[i * 4 + ch] = ((d[i * 4 + ch] - lo) * 255) / span
@@ -626,7 +763,7 @@ export function enhance(img: Px, filter: Filter): Px {
     for (let i = 0; i < n; i++) gray[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114
     if (filter === 'gray') {
       const sorted = Float32Array.from(gray).sort()
-      const lo = sorted[(n * 0.01) | 0], hi = sorted[(n * 0.99) | 0]
+      const hi = even ? WHITE : sorted[(n * 0.99) | 0], lo = Math.min(sorted[(n * 0.01) | 0], hi * 0.5)
       const span = Math.max(1, hi - lo)
       for (let i = 0; i < n; i++) { const v = ((gray[i] - lo) * 255) / span; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v }
     } else {
@@ -654,9 +791,43 @@ export function enhance(img: Px, filter: Filter): Px {
   return img
 }
 
+/** What is wrong with a photo so that a new one would be better: blurred, or too dark to tell print from noise. */
+export type Poor = 'blurred' | 'dark' | undefined
+
+/** How sharp is the print? For each strong step in brightness, which share of it happens within two pixels: nearly all in
+ *  a sharp photo. A page with hardly any print is not judged. */
+export function sharpness(img: Px): number | null {
+  const { width: w, height: h, data: d } = img, lum = new Uint8Array(w * h)
+  for (let i = 0, o = 0; i < lum.length; i++, o += 4) lum[i] = d[o] * 0.299 + d[o + 1] * 0.587 + d[o + 2] * 0.114
+  const found: number[] = []
+  for (let y = 12; y < h - 12; y += 5) for (let x = 12; x < w - 12; x++) {
+    const i = y * w + x, step = Math.abs(lum[i + 1] - lum[i - 1])
+    if (step < 3 || step < Math.abs(lum[i + 2] - lum[i]) || step < Math.abs(lum[i] - lum[i - 2])) continue
+    let lo = 255, hi = 0
+    for (let k = -6; k <= 6; k++) { const v = lum[i + k]; if (v < lo) lo = v; if (v > hi) hi = v }
+    if (hi - lo > Math.max(12, hi * 0.11)) found.push(step / (hi - lo))
+  }
+  if (found.length < 900) return null
+  return found.sort((a, b) => a - b)[(found.length * 0.75) | 0]
+}
+
+function quality(img: Px): Poor {
+  const { data: d } = img, hist = new Uint32Array(256)
+  for (let o = 0; o < d.length; o += 64) hist[(d[o] * 0.299 + d[o + 1] * 0.587 + d[o + 2] * 0.114) | 0]++
+  let v = 255
+  for (let acc = 0; v > 0 && (acc += hist[v]) < (d.length / 64) * 0.2; v--);
+  if (v < 45) return 'dark'
+  const s = sharpness(img)
+  return s !== null && s < BLURRED ? 'blurred' : undefined
+}
+const BLURRED = 0.36
+
 /** One page: straighten and pull flat, even out the light, turn, filter, sharpen. */
-export function renderPx(src: Px, quad: Quad, turns: number, filter: Filter): Px {
-  const page = evenLight(warp(src, quad, 2400, findBend(src, quad), sheetRatio(quad, src.width, src.height)))
-  const out = enhance(rotate(page, turns), filter)
+export function renderPx(src: Px, quad: Quad, turns: number, filter: Filter, seen?: { poor?: Poor }): Px {
+  const info: { even?: boolean } = {}, flat = warp(src, quad, 2400, findBend(src, quad), sheetRatio(quad, src.width, src.height))
+  if (seen) seen.poor = quality(flat)
+  const page = evenLight(flat, info)
+  for (let o = 0; o < page.data.length; o += 4) if (!page.data[o + 3]) page.data[o] = page.data[o + 1] = page.data[o + 2] = page.data[o + 3] = 255
+  const out = enhance(rotate(page, turns), filter, info.even)
   return filter === 'bw' ? out : sharpen(out)
 }

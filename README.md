@@ -2280,8 +2280,8 @@ fetched by id first, and the suggestion pool reading its sample in three queries
   ghcr.io/qwertz098/docs-api:0.1.0-agent   # the agent container (profile agent): relay and Node.js
   ```
 
-  Use them with `REGISTRY=ghcr.io/qwertz098` and `TAG=0.1.0` in `.env` (`docker login ghcr.io` while the package is
-  private); without them, `docker compose up` builds the image locally.
+  Use them with `REGISTRY=ghcr.io/qwertz098` and `TAG=0.1.0` in `.env` (the package is public, no
+  sign-in needed); without them, `docker compose up` builds the image locally.
 - **Desktop installers** – *Actions › Desktop app* ([`desktop.yml`](.github/workflows/desktop.yml)), by hand only
   (no tag trigger); with the input *draft_release* it also makes a **draft** release `v<version>` that a person
   publishes: Windows x64 (`.exe`), Linux x64 and arm64 (`.deb`, `.rpm`), macOS on Apple silicon (`.dmg`, no Intel Macs), and

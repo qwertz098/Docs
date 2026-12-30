@@ -78,6 +78,37 @@ for (const [name, opts] of [['phone', devices['iPhone 13']], ['desktop', { viewp
   await page.getByRole('button', { name: 'Entzerren', exact: true }).click()
   await page.locator('ol.pages li').nth(1).locator('img').evaluate(async img => { for (let i = 0; i < 50 && !(img.naturalWidth > img.naturalHeight); i++) await new Promise(r => setTimeout(r, 100)); if (!(img.naturalWidth > img.naturalHeight)) throw new Error('not turned') })
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/photo-${name}-pages.png`, fullPage: true })
+  // a corner outside the photo is no obstacle, a blurred photo neither: both are taken, and a new photo is asked for
+  for (let i = await pages.count(); i; i--) { await pages.first().getByRole('button', { name: /^Entfernen/ }).click(); await page.waitForFunction(n => document.querySelectorAll('ol.pages li').length === n, i - 1) }
+  await pick.setInputFiles(['folded', 'cut', 'blurred'].map(n => `${FIX}photo-${n}.jpg`))
+  await pages.nth(2).waitFor()
+  const note = page.locator('.pages .retake')
+  assert.equal(await pages.nth(0).locator('.retake').count(), 0, `${name}: nothing to say about a good photo`)
+  assert.match(await pages.nth(1).locator('.retake').innerText(), /abgeschnitten/)
+  assert.match(await pages.nth(2).locator('.retake').innerText(), /unscharf/)
+  assert.equal(await pages.nth(1).locator('.check-corners').count(), 0, `${name}: a missing corner does not ask for a look at the corners`)
+  // one paper white on all pages, though the second was taken under a warm lamp
+  const paper = li => li.locator('img').evaluate(async img => {
+    await img.decode()
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+    const d = x.getImageData(c.width * 0.2, c.height * 0.2, c.width * 0.6, c.height * 0.6).data
+    return [0, 1, 2].map(k => { const v = []; for (let i = k; i < d.length; i += 4) v.push(d[i]); return v.sort((a, b) => a - b)[v.length >> 1] })
+  })
+  await page.getByRole('button', { name: 'Farbe', exact: true }).click()
+  await page.waitForFunction(() => !document.querySelector('.page-head [role=status]'))
+  const [one, two] = [await paper(pages.nth(0)), await paper(pages.nth(1))]
+  assert.ok(Math.max(...one.map((v, i) => Math.abs(v - two[i])), Math.max(...two) - Math.min(...two)) <= 5, `${name}: one white: ${one} / ${two}`)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/photo-${name}-retake.png`, fullPage: true })
+  await pages.nth(1).locator('.page-open').click()  // the corner outside is in reach
+  const far = await handles.nth(3).boundingBox(), room = await page.locator('.cap-stage').boundingBox()
+  assert.ok(far.x + far.width / 2 > room.x && far.y + far.height / 2 < room.y + room.height, `${name}: the corner outside the photo can be moved`)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/photo-${name}-outside.png` })
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click()
+  await pages.nth(1).locator('.retake input[type=file]').setInputFiles(`${FIX}photo-folded.jpg`)
+  await page.waitForFunction(() => document.querySelectorAll('.pages .retake').length === 1)
+  assert.equal(await pages.count(), 3, `${name}: the new photo takes the place of the page`)
+  assert.equal(await note.count(), 1)
 }
 assert.deepEqual(errors, [])
 console.log('photo e2e: ok')

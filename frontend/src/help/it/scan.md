@@ -1,6 +1,6 @@
 # Scansionare con telefono e PC
 
-In [Scansiona](/scan) fotografi la carta; Docs trova gli angoli, raddrizza e ritaglia. Puoi regolare la cornice con la lente e scegliere un filtro (colore, grigio, bianco e nero). Più pagine diventano un unico PDF. Docs toglie le ombre e distende i fogli piegati o ondulati. Se il bordo del foglio non è chiaro, sulla pagina compare **Controlla angoli**: toccalo e sposta gli angoli se serve. La tua foto resta sempre conservata. Con più pagine **Raddrizza, avanti** porta alla prossima dubbia; con ‹ › le scorri tutte.
+In [Scansiona](/scan) fotografi la carta; Docs trova gli angoli, raddrizza e ritaglia. Puoi regolare la cornice con la lente e scegliere un filtro (colore, grigio, bianco e nero). Più pagine diventano un unico PDF. Docs toglie le ombre e distende i fogli piegati o ondulati. Se il bordo del foglio non è chiaro, sulla pagina compare **Controlla angoli**: toccalo e sposta gli angoli se serve. La tua foto resta sempre conservata. Con più pagine **Raddrizza, avanti** porta alla prossima dubbia; con ‹ › le scorri tutte. Tutte le pagine ricevono lo stesso bianco. Se il foglio è tagliato al bordo della foto, o la foto è sfocata o troppo scura, Docs ne chiede un’altra: **Rifai la foto** sostituisce solo quella pagina. Puoi anche lasciarla; ciò che manca resta bianco.
 
 - **Scatta foto** apre la fotocamera del telefono (nelle viste incorporate a volte la galleria).
 - **Fotocamera dal vivo** mostra l'immagine della fotocamera direttamente nella pagina e resta aperta per più pagine.

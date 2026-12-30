@@ -2100,6 +2100,10 @@
   "ts_text": "Text file",
   "ts_docx": "Word file",
   "checkCorners": "Check corners",
+  "retake": "Retake photo",
+  "retakeCut": "The sheet is cut off at the edge of the photo. Better take it again.",
+  "retakeBlurred": "The photo is blurred. Better take it again.",
+  "retakeDark": "The photo is too dark. Better take it again.",
   "checkCornersHint": "Pages with an unclear edge: {0} of {1}. Look at the suggestion and move the corners if needed.",
   "useCornersNext": "Straighten, next ({0} left)",
   "scMoveLater": "Move later"

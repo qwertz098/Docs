@@ -1,6 +1,6 @@
 # Scannen mit Telefon und PC
 
-Unter [Scannen](/scan) fotografierst du Papier; Docs erkennt die Ecken, entzerrt und schneidet zu. Den Rahmen kannst du mit der Lupe nachziehen, dazu Filter (Farbe, Grau, Schwarzweiß). Mehrere Seiten werden ein PDF. Schatten rechnet Docs heraus, gefaltete und gewellte Blätter zieht es glatt. Ist der Blattrand nicht eindeutig, steht an der Seite **Ecken prüfen**: antippen und die Ecken bei Bedarf verschieben. Dein Foto bleibt immer dabei. Bei mehreren Seiten führt **Entzerren, weiter** gleich zur nächsten unklaren; mit ‹ › blätterst du durch alle.
+Unter [Scannen](/scan) fotografierst du Papier; Docs erkennt die Ecken, entzerrt und schneidet zu. Den Rahmen kannst du mit der Lupe nachziehen, dazu Filter (Farbe, Grau, Schwarzweiß). Mehrere Seiten werden ein PDF. Schatten rechnet Docs heraus, gefaltete und gewellte Blätter zieht es glatt. Ist der Blattrand nicht eindeutig, steht an der Seite **Ecken prüfen**: antippen und die Ecken bei Bedarf verschieben. Dein Foto bleibt immer dabei. Bei mehreren Seiten führt **Entzerren, weiter** gleich zur nächsten unklaren; mit ‹ › blätterst du durch alle. Alle Seiten bekommen denselben Weißton. Ist ein Blatt am Bildrand abgeschnitten, das Foto unscharf oder zu dunkel, bittet Docs um ein neues: **Neu aufnehmen** ersetzt genau diese Seite. Du kannst sie auch so lassen; was fehlt, bleibt weiß.
 
 - **Foto aufnehmen** öffnet die Kamera des Telefons (in eingebetteten Ansichten manchmal die Galerie).
 - **Live-Kamera** zeigt das Kamerabild direkt in der Seite und bleibt für mehrere Seiten offen.

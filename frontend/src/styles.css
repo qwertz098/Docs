@@ -352,6 +352,8 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 .corner-head .btn.icon { min-width: 40px; }
 .loupe.left { right: auto; left: 10px; }
 .btn.icon { height: 36px; padding: 0; justify-content: center; font-size: 16px; }
+.pages .retake { display: flex; flex-direction: column; gap: 4px; color: var(--muted); line-height: 1.35; }
+.pages .retake .btn { justify-content: center; padding: 0 6px; }
 .pages .check-corners { justify-content: center; border-color: var(--warn); color: var(--warn); padding: 0 6px; }
 .pages img { display: block; width: 150px; height: 200px; object-fit: contain; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
 .answer { white-space: pre-wrap; line-height: 1.6; }

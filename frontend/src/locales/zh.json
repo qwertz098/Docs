@@ -2100,6 +2100,10 @@
   "ts_text": "文本文件",
   "ts_docx": "Word 文件",
   "checkCorners": "检查四角",
+  "retake": "重新拍摄",
+  "retakeCut": "纸张在照片边缘被截断，建议重新拍摄。",
+  "retakeBlurred": "照片模糊，建议重新拍摄。",
+  "retakeDark": "照片太暗，建议重新拍摄。",
   "checkCornersHint": "边缘不清楚的页面：{1} 页中 {0} 页。查看建议，需要时移动四角。",
   "useCornersNext": "校正并继续（还剩 {0}）",
   "scMoveLater": "后移"

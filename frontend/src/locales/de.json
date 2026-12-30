@@ -2100,6 +2100,10 @@
   "ts_text": "Textdatei",
   "ts_docx": "Word-Datei",
   "checkCorners": "Ecken prüfen",
+  "retake": "Neu aufnehmen",
+  "retakeCut": "Das Blatt ist am Bildrand abgeschnitten. Besser neu aufnehmen.",
+  "retakeBlurred": "Das Foto ist unscharf. Besser neu aufnehmen.",
+  "retakeDark": "Das Foto ist zu dunkel. Besser neu aufnehmen.",
   "checkCornersHint": "Seiten mit unklarem Blattrand: {0} von {1}. Vorschlag ansehen und bei Bedarf verschieben.",
   "useCornersNext": "Entzerren, weiter (noch {0})",
   "scMoveLater": "Nach hinten"

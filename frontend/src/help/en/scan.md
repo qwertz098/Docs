@@ -1,6 +1,6 @@
 # Scanning with phone and PC
 
-Under [Scan](/scan) you photograph paper; Docs finds the corners, straightens and crops. You can adjust the frame with the magnifier and choose a filter (colour, grey, black and white). Several pages become one PDF. Docs takes shadows out and pulls folded and curled sheets flat. Where the edge of the sheet is not clear, the page says **Check corners**: tap it and move the corners if needed. Your photo is always kept too. With several pages **Straighten, next** leads straight to the next unclear one; ‹ › goes through all of them.
+Under [Scan](/scan) you photograph paper; Docs finds the corners, straightens and crops. You can adjust the frame with the magnifier and choose a filter (colour, grey, black and white). Several pages become one PDF. Docs takes shadows out and pulls folded and curled sheets flat. Where the edge of the sheet is not clear, the page says **Check corners**: tap it and move the corners if needed. Your photo is always kept too. With several pages **Straighten, next** leads straight to the next unclear one; ‹ › goes through all of them. All pages get the same white. If a sheet is cut off at the edge of the photo, or the photo is blurred or too dark, Docs asks for a new one: **Retake photo** replaces just that page. You can also leave it; what is missing stays white.
 
 - **Take photo** opens the phone's camera (in embedded views sometimes the gallery).
 - **Live camera** shows the camera picture right in the page and stays open for several pages.

@@ -2100,6 +2100,10 @@
   "ts_text": "テキストファイル",
   "ts_docx": "Word ファイル",
   "checkCorners": "四隅を確認",
+  "retake": "撮り直す",
+  "retakeCut": "用紙が写真の端で切れています。撮り直しをおすすめします。",
+  "retakeBlurred": "写真がぼやけています。撮り直しをおすすめします。",
+  "retakeDark": "写真が暗すぎます。撮り直しをおすすめします。",
   "checkCornersHint": "端がはっきりしないページ: {1} 中 {0}。提案を見て、必要なら四隅を動かしてください。",
   "useCornersNext": "補正して次へ（残り {0}）",
   "scMoveLater": "後ろへ"

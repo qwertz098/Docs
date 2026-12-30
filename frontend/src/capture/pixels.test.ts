@@ -23,6 +23,16 @@ function photo(q: Quad, table: Rgb, opts: { paper?: (u: number, v: number) => Rg
   }
   return { data, width: w, height: h }
 }
+/** A little blurred, as the small picture the sheet is looked for on. */
+function soft(p: Px): Px {
+  const data = p.data.slice(), w = p.width
+  for (let y = 2; y < p.height - 2; y++) for (let x = 2; x < w - 2; x++) for (let c = 0; c < 3; c++) {
+    let s = 0
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) s += p.data[((y + j) * w + x + i) * 4 + c]
+    data[(y * w + x) * 4 + c] = s / 25
+  }
+  return { ...p, data }
+}
 const Q: Quad = [{ x: 60, y: 50 }, { x: 240, y: 45 }, { x: 255, y: 350 }, { x: 45, y: 345 }]
 const off = (a: Quad, b: Quad) => Math.max(...a.map((p, i) => Math.hypot(p.x - b[i].x, p.y - b[i].y)))
 
@@ -38,6 +48,22 @@ describe('finding the sheet', () => {
   it('keeps a dark letterhead at the edge of the sheet', () => {
     const f = findSheet(photo(Q, [130, 128, 125], { paper: (_, v) => (v < 0.06 ? [20, 60, 150] : [240, 238, 230]) }), 300, 400)
     if (f.sure) expect(off(f.quad, Q)).toBeLessThan(6)  // whole, or the person is asked
+  })
+
+  it('does not take a fold for the edge: the paper has the same colour on both sides of it, the table another', () => {
+    // pale wood in glancing light, a folded sheet whose lower half lies in the shade
+    const grain = (x: number, y: number) => 1 + 0.04 * Math.sin(y / 3 + Math.sin(x / 40))
+    const f = findSheet(photo(Q, [196, 160, 128], { paper: (_, v) => (v > 0.5 ? [128, 130, 130] : [208, 211, 211]), light: grain }), 300, 400)
+    expect(off(f.quad, Q)).toBeLessThan(7)
+  })
+
+  it('a sheet that runs out of the picture keeps its corner outside it, does not ask, and the missing bit is white', () => {
+    const cut: Quad = [{ x: 40, y: 60 }, { x: 260, y: 50 }, { x: 270, y: 370 }, { x: -30, y: 380 }]
+    const img = photo(cut, [150, 105, 70]), f = findSheet(soft(img), 300, 400)
+    expect(off(f.quad, cut)).toBeLessThan(10)
+    expect([f.sure, f.cut]).toEqual([true, true])
+    const p = renderPx(img, f.quad, 0, 'color'), at = ((p.height - 6) * p.width + 6) * 4
+    expect(Math.min(p.data[at], p.data[at + 1], p.data[at + 2])).toBeGreaterThan(235)
   })
 
   it('takes the whole picture and asks when there is no sheet to see', () => {
@@ -93,6 +119,13 @@ describe('light and sharpness', () => {
     expect(r).toBeGreaterThan(150)
     expect(g).toBeLessThan(90)
     expect(b).toBeLessThan(90)
+  })
+
+  it('leaves a page that is a picture as it is', () => {
+    const p = page(() => 1), n = p.width * p.height
+    for (let i = 0; i < n * 4; i += 4) if (i % (p.width * 4) > p.width * 0.8) { p.data[i] = 34; p.data[i + 1] = 38; p.data[i + 2] = 44 }
+    const before = p.data.slice()
+    expect(evenLight(p).data.every((v, i) => v === before[i])).toBe(true)
   })
 
   it('sharpens print and leaves faint grain', () => {
