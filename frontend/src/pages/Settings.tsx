@@ -27,7 +27,7 @@ import { WorkflowsPage } from './Workflows'
 
 const TABS: [string, Key][] = [['', 'general'], ['sources', 'sourcesNav'], ['filing', 'filing'], ['workflows', 'workflows'], ['reminders', 'reminders'], ['opentodo', 'otNav'], ['learned', 'rv3Learned']]
 // The help topic that explains each tab (General has one "?" per section instead).
-const HELP: Record<string, string> = { learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', opentodo: 'opentodo' }
+const HELP: Record<string, string> = { '': 'languages', learned: 'learned', sources: 'mail', filing: 'filing', workflows: 'workflows', reminders: 'reminders', opentodo: 'opentodo' }
 
 export function SettingsPage() {
   const { tab = '' } = useParams()
@@ -84,20 +84,15 @@ function CountrySetting() {
   const name = (c: string) => names?.of(c) ?? c
   const save = (country: string) => run(async () => { await http.post('/settings/region', { country: country || null }); state.reload() }, t('saved'))
   return (
-    <Load state={state}>{r => (
-      <div className="col" style={{ gap: 6 }}>
-        <div className="row">
-          <label className="row small grow">{t('country')}
-            <select className="field" style={{ width: 240 }} disabled={busy} value={r.stored ? r.country ?? '' : ''} onChange={e => save(e.target.value)}>
-              <option value="">{t('countryFromLocale', r.country ? name(r.country) : '—')}</option>
-              {[...COUNTRIES].sort((a, b) => name(a).localeCompare(name(b))).map(c => <option key={c} value={c}>{name(c)}</option>)}
-            </select>
-          </label>
-          <HelpLink topic="pay" />
-        </div>
-        <div className="small muted">{t('countryHint')} {t('taxYear', fmtDate(r.current[0]), fmtDate(r.current[1]))}</div>
-      </div>
-    )}</Load>
+    <Load state={state}>{r => <>
+      <label className="set-row"><span>{t('country')}</span>
+        <select className="field" disabled={busy} value={r.stored ? r.country ?? '' : ''} onChange={e => save(e.target.value)}>
+          <option value="">{t('countryFromLocale', r.country ? name(r.country) : '—')}</option>
+          {[...COUNTRIES].sort((a, b) => name(a).localeCompare(name(b))).map(c => <option key={c} value={c}>{name(c)}</option>)}
+        </select>
+      </label>
+      <div className="row nowrap set-note"><span className="small muted grow">{t('countryHint')} {t('taxYear', fmtDate(r.current[0]), fmtDate(r.current[1]))}</span><HelpLink topic="pay" /></div>
+    </>}</Load>
   )
 }
 
@@ -112,19 +107,18 @@ function GeneralSettings() {
   const reloadMe = () => { loadMe().catch(toastError) }
   const ownPassword = managesPasswords(me) && me.has_password !== false
   return (
-    <section className="col" style={{ gap: 22, maxWidth: 980 }}>
-      <div className="row">
-        <span className="muted small grow">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</span>
-        <label className="row small">{t('language')}
-          <select className="field" style={{ width: 160 }} value={getLang()} onChange={e => void chooseLang(e.target.value)}>
+    <section className="col" style={{ gap: 22 }}>
+      <div className="card col set-list">
+        <div className="small muted">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</div>
+        <label className="set-row"><span>{t('language')}</span>
+          <select className="field" value={getLang()} onChange={e => void chooseLang(e.target.value)}>
             {LANGUAGES.map(code => <option key={code} value={code}>{languageName(code)}</option>)}
           </select>
         </label>
-        <HelpLink topic="languages" />
+        <CountrySetting />
+        <ThemeSetting />
+        <ViewerSetting />
       </div>
-      <CountrySetting />
-      <ThemeSetting />
-      <ViewerSetting />
       {canSignOut(me) && (
         <div className="col">
           <div className="row"><h2 className="grow">{t('signInSection')}</h2><HelpLink topic="security" /></div>
@@ -168,7 +162,7 @@ function GeneralSettings() {
           </div>
         ))}
         <form className="row" onSubmit={e => { e.preventDefault(); if (entity.trim()) run(async () => { await http.post('/entities', { name: entity.trim() }); setEntity(''); reloadMe() }, t('saved')) }}>
-          <input className="field" style={{ width: 260 }} value={entity} placeholder={t('newEntity')} onChange={e => setEntity(e.target.value)} aria-label={t('newEntity')} />
+          <input className="field grow" value={entity} placeholder={t('newEntity')} onChange={e => setEntity(e.target.value)} aria-label={t('newEntity')} />
           <button className="btn" disabled={busy || !entity.trim()}>{t('create')}</button>
         </form>
       </div>
@@ -305,29 +299,29 @@ function ThemeSetting() {
   const ic = useIconStyle()
   const co = useColour()
   return (
-    <div className="row">
-      <label className="row small">{t('thScheme')}
-        <select className="field" style={{ width: 'auto' }} value={th.scheme} onChange={e => th.setScheme(e.target.value as Scheme)} data-testid="theme-scheme">
+    <>
+      <label className="set-row"><span>{t('thScheme')}</span>
+        <select className="field" value={th.scheme} onChange={e => th.setScheme(e.target.value as Scheme)} data-testid="theme-scheme">
           {SCHEMES.map(s => <option key={s} value={s}>{t(`th_${s}`)}</option>)}
         </select>
       </label>
-      <label className="row small">{t('thLook')}
-        <select className="field" style={{ width: 'auto' }} value={th.look} onChange={e => th.setLook(e.target.value as Look)} data-testid="theme-look" title={t('thLookHint')}>
+      <label className="set-row"><span>{t('thLook')}</span>
+        <select className="field" value={th.look} onChange={e => th.setLook(e.target.value as Look)} data-testid="theme-look" title={t('thLookHint')}>
           <option value="standard">{t('th_standard')}</option>
           <option value="contrast">{t('th_contrast')}</option>
         </select>
       </label>
-      <label className="row small">{t('icStyle')}
-        <select className="field" style={{ width: 'auto' }} value={ic.style} onChange={e => ic.setStyle(e.target.value as IconStyle)} data-testid="icon-style" title={t('icStyleHint')}>
+      <label className="set-row"><span>{t('icStyle')}</span>
+        <select className="field" value={ic.style} onChange={e => ic.setStyle(e.target.value as IconStyle)} data-testid="icon-style" title={t('icStyleHint')}>
           {ICON_STYLES.map(s => <option key={s} value={s}>{t(`ic_${s}`)}</option>)}
         </select>
       </label>
-      <label className="row small">{t('coColour')}
-        <select className="field" style={{ width: 'auto' }} value={co.colour} onChange={e => co.setColour(e.target.value as Colour)} data-testid="colour-setting" title={t('coColourHint')}>
+      <label className="set-row"><span>{t('coColour')}</span>
+        <select className="field" value={co.colour} onChange={e => co.setColour(e.target.value as Colour)} data-testid="colour-setting" title={t('coColourHint')}>
           {COLOURS.map(c => <option key={c} value={c}>{t(`co_${c}`)}</option>)}
         </select>
       </label>
-    </div>
+    </>
   )
 }
 
@@ -346,9 +340,9 @@ function ViewerSetting() {
   const desktop = useMedia(DESKTOP)
   if (!desktop) return null  // phones and tablets always show page pictures
   return (
-    <div className="row">
-      <label className="row small grow">{t('wkViewer')}
-        <select className="field" style={{ width: 'auto' }} value={pdf ? 'pdf' : 'pictures'} onChange={e => setPdf(e.target.value === 'pdf')} data-testid="viewer-setting">
+    <div className="row nowrap set-help">
+      <label className="set-row grow"><span>{t('wkViewer')}</span>
+        <select className="field" value={pdf ? 'pdf' : 'pictures'} onChange={e => setPdf(e.target.value === 'pdf')} data-testid="viewer-setting">
           <option value="pictures">{t('wkViewerPictures')}</option>
           <option value="pdf">{t('wkViewerPdf')}</option>
         </select>

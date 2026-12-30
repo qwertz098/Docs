@@ -5,7 +5,7 @@ La pila è l'ingresso: ogni nuovo documento non ancora archiviato. Docs legge il
 ## Decidere
 
 - Tre grandi pulsanti sotto il documento: **Archivia** prende i suggerimenti sicuri e archivia, **Dopo** mette il documento in fondo, **Cestino** lo sposta nel cestino. Il documento successivo è subito lì.
-- Ogni decisione si può annullare: **Annulla** nel messaggio, **Z** o Ctrl/⌘+Z; il documento torna in cima.
+- Ogni decisione si può annullare: **Annulla** nel messaggio, **Z** o Ctrl/⌘+Z; il documento torna in cima. **Dopo** non cambia nulla nel documento, quindi non mostra messaggi.
 - Archiviando si prendono solo i valori trovati con certezza; i suggerimenti «da verificare» restano aperti finché non li prendi.
 - **Date:** la data della lettera è quella dopo il luogo («Roma, 3 marzo 2025»), dopo «Data:» o da sola nell’intestazione – non una scadenza, un periodo, una data di nascita o «la sua lettera del …». I nomi dei mesi vengono letti in tutte e sette le lingue, anche le date cinesi e giapponesi. Una data come 03/04/2025 viene letta nell’ordine del tuo paese ([Impostazioni › Generale](/settings) › Paese: prima il mese negli USA, prima il giorno nella maggior parte d’Europa); finché lì non è scelto un paese, una data così è segnata «da verificare».
 - La pila non ha scorrimenti col dito né animazioni: la scheda non si muove sotto il dito e lo schermo non scorre. La prima volta un breve suggerimento sopra i pulsanti dice cosa fare (× lo chiude).
@@ -23,7 +23,7 @@ Un tocco su un valore (importo, scadenza, tipo, corrispondente …) prende il su
 
 ## Vista grande
 
-Un tocco sulla pagina mostra il documento in grande nell’app, con tutte le pagine e lo zoom; da lì si apre anche in una nuova scheda o si scarica.
+Un tocco sulla pagina mostra il documento in grande nell’app, con tutte le pagine e lo zoom; da lì si apre anche in una nuova scheda o si scarica. Sul telefono il pulsante in alto a destra della pagina passa da tutta larghezza (la pagina si può muovere su e giù) a tutta altezza.
 
 ## Pagine ruotate e documenti simili
 

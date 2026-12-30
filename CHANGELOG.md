@@ -18,6 +18,13 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 ### Found by walking through Docs like a person (owner, 2026-12-28: „alles testen, Layout prüfen, keine Überlappungen“)
 
 - Only the newest note shows, on the stack over the page picture: filing quickly had piled them up over the values.
+- **One layout for the whole app** (owner, 2026-12-30: „Übles layout“; „konsequent Layouts optimieren“, app-wide): on
+  phone and tablet the buttons of a row are equally wide, short fields share a line, long ones take it, × stays beside its
+  field; the title, the page's main action and the help stand in one line everywhere. Settings › General is a list with
+  the choices on one edge; long rows (tags, correspondents, custom fields) are one line each and open with ✎; saved views
+  are two in a row; the document's main action comes first and the bin last; bars in the statistics carry their name
+  above them. Mended on the way: the hint in *Pages* squeezed to a strip on the phone, the bin on a wide stack card
+  without its symbol, the age of the stack drawn in a box of its own.
 - A notice period whose word comes after the date is found („nicht bis zum 31.01.2027 kündigen“, „widersprechen“), and an
   IBAN that text recognition read with O for 0 (its check digits decide), so the payment code works.
 - A file Docs already has is said by name with *Open*, not as an error with an id; *Ask AI* without an AI service says so.
@@ -48,6 +55,13 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
   Problemen melden“): the camera takes a sheet by itself once it lies still and clear in sight; pages are worked on in the
   background and belong to one document until *Next document*, which files it. Only a page that is cut off, blurred, dark
   or unclear speaks up and holds its document back until it is taken again or kept.
+- **Stack on the phone:** a button at the top right of the page switches between full width and full height (owner,
+  2026-12-30); the choice is kept on the device.
+- **Messages** (owner, 2026-12-30): *Undo* is an arrow symbol; on the phone they lie at the bottom within reach of the
+  thumb, over the bottom bar and never over a page's own buttons, and let a little shine through. *Later* on the
+  stack says nothing any more (Z still takes it back); quick clicking through the stack is not held up.
+- **Scan page, tidied** (owner, 2026-12-30, on the phone: „Übles layout“): two large tiles, *Take photo* and *Series*, the
+  other ways in equal tiles below; no drop field and no *Live camera* where one holds the camera in the hand.
 - **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,
   Windows' *Map network drive*, macOS Finder and Linux file managers, at `/dav/` on Docs and on the intake port. HTTP
   Basic with a personal app password (Settings › Sources: make, show, renew, switch off; never readable by an agent);

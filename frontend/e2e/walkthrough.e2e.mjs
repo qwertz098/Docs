@@ -34,7 +34,7 @@ const open = async (hash, opts) => {
 const box = async l => { const b = await l.boundingBox(); assert.ok(b, 'is on the page'); return b }
 const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1
 
-{ // the stack at 1280: three buttons in one row, later twice = one note, beside the values
+{ // the stack at 1280: three buttons in one row, two decisions = one note, beside the values
   const page = await open('/', { viewport: { width: 1280, height: 800 } })
   const later = page.locator('.act-later')
   await page.locator('.stack-card.wide .fact').first().waitFor()
@@ -45,7 +45,9 @@ const apart = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || 
   const list = await box(page.locator('.stack-main .options')), main = await box(page.locator('.stack-main'))
   assert.ok(list.y + list.height <= main.y + main.height + 1, 'the tag list is not cut off')
   await tag.press('Escape')
-  for (let i = 0; i < 3; i++) { await later.click(); await page.waitForTimeout(450) }
+  await later.click(); await page.waitForTimeout(450)
+  assert.equal(await page.locator('.toast:visible').count(), 0, 'Later says nothing')
+  for (let i = 0; i < 2; i++) { await page.locator('.act-trash').click(); await page.waitForTimeout(450) }
   assert.equal(await page.locator('.toast:visible').count(), 1, 'only the newest note')
   assert.ok(apart(await box(page.locator('.toast:visible')), await box(page.locator('.stack-body'))), 'the note leaves the values free')
 }

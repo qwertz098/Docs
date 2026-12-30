@@ -5,7 +5,7 @@ Der Stapel ist der Eingang: jedes neue Dokument, noch nicht abgelegt. Docs liest
 ## Entscheiden
 
 - Drei große Knöpfe unter dem Dokument: **Ablegen** übernimmt die sicher gefundenen Vorschläge und legt ab, **Später** legt das Dokument nach hinten, **Papierkorb** wirft es in den Papierkorb. Das nächste Dokument ist sofort da.
-- Jede Entscheidung lässt sich rückgängig machen: **Rückgängig** in der Meldung, **Z** oder Strg/⌘+Z; das Dokument liegt dann wieder oben.
+- Jede Entscheidung lässt sich rückgängig machen: der Pfeil **Rückgängig** in der Meldung, **Z** oder Strg/⌘+Z; das Dokument liegt dann wieder oben. **Später** ändert nichts am Dokument und meldet sich deshalb nicht.
 - Beim Ablegen werden nur sicher gefundene Angaben übernommen; Vorschläge mit „bitte prüfen“ bleiben offen, bis du sie übernimmst.
 - **Datum:** Das Datum des Briefs ist das nach dem Ort („Berlin, den 3. März 2025“), nach „Datum:“ oder allein im Kopf – nicht eine Fälligkeit, ein Zeitraum, ein Geburtsdatum oder „Ihr Schreiben vom …“. Monatsnamen werden in allen sieben Sprachen gelesen, chinesische und japanische Daten auch. Ein Datum wie 03/04/2025 wird in der Reihenfolge deines Landes gelesen ([Einstellungen › Allgemein](/settings) › Land: in den USA der Monat zuerst, in den meisten Ländern Europas der Tag); solange dort kein Land gewählt ist, steht bei einem solchen Datum „bitte prüfen“.
 - Der Stapel kennt kein Wischen und keine Animation: Die Karte bewegt sich nicht unter dem Finger, und der Bildschirm scrollt nicht. Beim ersten Mal sagt ein kurzer Hinweis über den Knöpfen, was zu tun ist (× schließt ihn).
@@ -23,7 +23,7 @@ Ein Tippen auf eine Angabe (Betrag, Fälligkeit, Art, Partner …) übernimmt de
 
 ## Große Ansicht
 
-Ein Tippen auf die Seite zeigt das Dokument groß in der App, mit allen Seiten und Zoom; von dort lässt es sich auch in einem neuen Tab öffnen oder herunterladen.
+Ein Tippen auf die Seite zeigt das Dokument groß in der App, mit allen Seiten und Zoom; von dort lässt es sich auch in einem neuen Tab öffnen oder herunterladen. Am Handy schaltet der Knopf oben rechts auf der Seite zwischen voller Breite (die Seite lässt sich dann nach oben und unten schieben) und voller Höhe um.
 
 ## Gedrehte Seiten und Ähnliches
 

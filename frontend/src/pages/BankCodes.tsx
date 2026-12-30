@@ -22,7 +22,7 @@ export function BankCodes() {
     toast(t('bankCodesLoaded', j.banks)); state.reload()
   })
   return (
-    <section className="col" style={{ gap: 12, maxWidth: 780 }}>
+    <section className="col" style={{ gap: 12 }}>
       <h2>{t('bankDirectory')}</h2>
       <Load state={state}>{d => <>
         <p className="small" style={{ margin: 0 }}>{t('bankDirectoryHint', d.iban_countries.length, d.national_check.join(', '), d.bank_countries.length)}</p>

@@ -32,14 +32,14 @@ export function OcrLanguages() {
     return () => window.clearInterval(id)
   }, [running]) // eslint-disable-line react-hooks/exhaustive-deps
   const row = (x: OcrLang, action: React.ReactNode) => (
-    <div key={x.lang} className="row small" style={{ gap: 8 }}>
+    <div key={x.lang} className="row small nowrap" style={{ gap: 8 }}>
       <span className="grow">{label(x.lang)} <code className="muted">{x.lang}</code>{x.builtin && <span className="chip small" style={{ marginLeft: 6 }}>{t('ocrLangBuiltin')}</span>}</span>
       <span className="muted">{fmtBytes(x.size)}</span>
       {action}
     </div>
   )
   return (
-    <section className="col" style={{ gap: 14, maxWidth: 820 }}>
+    <section className="col" style={{ gap: 14 }}>
       <h2>{t('ocrLangTitle')}</h2>
       <div className="small muted">{t('ocrLangHint')}</div>
       <Load state={state}>{d => {

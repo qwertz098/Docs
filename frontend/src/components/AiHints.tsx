@@ -28,7 +28,7 @@ function HintRow({ h, edit, spaces, types, onSaved }: { h: AiHint; edit: boolean
           {types.map(d => <option key={d.id} value={d.code ?? ''}>{typeName(d.code, d.name)}</option>)}
         </select>
         <span className="grow small muted">{h.updated_by ?? ''}</span>
-        {edit && <button type="button" className="btn ghost danger" aria-label={`${t('remove')}: ${h.text.slice(0, 40)}`} title={t('remove')}
+        {edit && <button type="button" className="btn icon ghost danger" aria-label={`${t('remove')}: ${h.text.slice(0, 40)}`} title={t('remove')}
           onClick={() => afterUndo(t('removedToast', h.text.slice(0, 40)), h.id, async () => { await api.deleteAiHint(h.id); onSaved() })}>×</button>}
       </div>
       <textarea className="field" rows={2} maxLength={1000} value={x.text} disabled={!edit} aria-label={t('ahText')} onChange={e => setX({ ...x, text: e.target.value })} />

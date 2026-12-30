@@ -34,6 +34,11 @@ async function render(p: Omit<Page, 'result' | 'preview' | 'poor' | 'bend'>): Pr
 
 /** The corners of one page, large. With several pages it is a run through them: ‹ › goes on with what was set, and the main
  *  button leads from one unclear page to the next (`more`: how many others still ask). */
+// the symbols of the scan page's tiles, on a 24 grid
+const CAMERA = 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8', PICTURES = 'M3 5h14v12H3zM7 21h14V9M3 14l4-4 4 4 2-2 4 4', SHEETS = 'M8 3h11v14H8zM5 7v14h11M11 7h5M11 10h5M11 13h3',
+  FILE = 'M6 3h8l4 4v14H6zM14 3v4h4M12 18v-6M9.5 14.5L12 12l2.5 2.5', QR = 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2v2M19 18v2h1'
+const Glyph = ({ d }: { d: string }) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+
 const NO_KNOTS: Knots = [null, null, null, null]
 /** Room around the photo in the editor when a corner lies outside it (the sheet runs out of the picture). */
 const roomFor = (q: Quad, W: number, H: number) => { const o = Math.max(...q.map(p => Math.max(-p.x / W, p.x / W - 1, -p.y / H, p.y / H - 1))); return o > 0 ? o + 0.04 : 0 }
@@ -366,7 +371,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
   return (
     <section className="cap" onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
       onDrop={e => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]) }}>
-      <div className="page-head"><h1>{t('scanTitle')}</h1>{busy && <span className="muted small" role="status">{busy}</span>}</div>
+      <div className="page-head"><h1>{t('scanTitle')}</h1><HelpLink topic="scan" />{busy && <span className="muted small" role="status">{busy}</span>}</div>
       {!isIntake() && <TargetSpacePicker />}
       <WaitingScans />
       {cam && <Dialog className="scan-dlg" label={t('webcam')} onClose={() => setCam(false)}><Webcam onShot={f => add([f])} onClose={() => setCam(false)} /></Dialog>}
@@ -388,18 +393,16 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
       {!qr && (
         <>
           <div className={`scan-drop ${over ? 'drop-on' : ''} ${pages.length ? 'compact' : ''}`}>
-            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 8V5h3M17 4h3v4M20 16v4h-3M7 20H4v-4M9 12a3 3 0 106 0 3 3 0 00-6 0" /></svg>
             {!pages.length && <b className="scan-title">{t('scanDropTitle')}</b>}
-            <div className="row scan-actions">
-              <label className="btn primary big phone-first">{t('takePhoto')}{pick('image/*', { capture: 'environment' })}</label>
-              <label className="btn big pc-first">{t('fromGallery')}{pick('image/*', { multiple: true })}</label>
-              <label className="btn big">{t('uploadFiles')}{pick(isIntake() ? 'application/pdf,image/*' : '', { multiple: true })}</label>
-              {'mediaDevices' in navigator && <button className="btn big" onClick={() => { setFiled(0); setSeries(true) }} title={t('seriesHint')}>◉ {t('series')}</button>}
-              {'mediaDevices' in navigator && <button className="btn big" onClick={() => setCam(true)}>{t('webcam')}</button>}
-              {!isIntake() && <button className="btn big" onClick={() => setQr(true)} title={t('rcScanHint')}>▦ {t('rcScan')}</button>}
-              <HelpLink topic="scan" />
+            <div className="scan-actions">
+              <label className="scan-tile main phone-only"><Glyph d={CAMERA} /><b>{t('takePhoto')}</b><small>{t('takePhotoHint')}</small>{pick('image/*', { capture: 'environment' })}</label>
+              <label className="scan-tile pc-main"><Glyph d={PICTURES} /><b>{t('fromGallery')}</b>{pick('image/*', { multiple: true })}</label>
+              {'mediaDevices' in navigator && <button className="scan-tile series-tile" onClick={() => { setFiled(0); setSeries(true) }} title={t('seriesHint')}><Glyph d={SHEETS} /><b>{t('series')}</b><small>{t('seriesShort')}</small></button>}
+              <label className="scan-tile"><Glyph d={FILE} /><b>{t('uploadFiles')}</b>{pick(isIntake() ? 'application/pdf,image/*' : '', { multiple: true })}</label>
+              {'mediaDevices' in navigator && <button className="scan-tile pc-only" onClick={() => setCam(true)}><Glyph d={CAMERA} /><b>{t('webcam')}</b></button>}
+              {!isIntake() && <button className="scan-tile" onClick={() => setQr(true)} title={t('rcScanHint')}><Glyph d={QR} /><b>{t('rcScan')}</b></button>}
             </div>
-            {!pages.length && <span className="small muted" style={{ maxWidth: 520 }}>{t('scanDrop')}</span>}
+            {!pages.length && <span className="small muted scan-note">{t('scanDrop')}</span>}
           </div>
           {pages.length > 0 && (
             <>

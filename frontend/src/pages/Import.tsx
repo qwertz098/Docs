@@ -1,7 +1,6 @@
 // Settings › Sources › Import: from Paperless-ngx (export folder or API), Papra (data folder or API) or a Docs backup
 // set. First "Check" counts what is there, then the import runs in the background; a second run only adds what is new.
 import { useEffect, useState } from 'react'
-import { HelpLink } from '../components/HelpLink'
 import { http } from '../lib/http'
 import { useBusy, usePoll } from '../lib/hooks'
 import { jobText, t, type Key } from '../i18n'
@@ -34,7 +33,7 @@ export function ImportSection() {
   const summary = check?.summary ?? {}
   return (
     <div className="card col" style={{ gap: 12 }}>
-      <div className="row"><b className="grow">{t('impTitle')}</b><HelpLink topic="import" /></div>
+      <b>{t('impTitle')}</b>
       <div className="small muted">{t('impHint')}</div>
       <div className="row">
         {KINDS.map(([k, label]) => <button key={k} aria-pressed={kind === k} className={`btn sm ${kind === k ? 'primary' : ''}`} onClick={() => setKind(k)}>{t(label)}</button>)}
@@ -56,12 +55,12 @@ export function ImportSection() {
         </div>
       )}
       {kind !== 'docs_backup' && <label className="check"><input type="checkbox" checked={trash} onChange={e => setTrash(e.target.checked)} />{t('impTrash')}</label>}
-      <div className="row wrap">
+      <div className="row btn-row">
         <button className="btn" disabled={busy} onClick={() => run(async () => setCheck(await call('POST', '/import/check', body)))}>{t('impCheck')}</button>
         <button className="btn primary" disabled={busy || !check?.ok || job?.state === 'running'} onClick={() => run(async () => setJob(await call<Job>('POST', '/import', body)))}>{t('impStart')}</button>
         {check && (check.ok
-          ? <span className="small ok-text">✓ {check.label}: {t('count', Number(summary.documents ?? 0))}{summary.tags != null ? ` · ${t('impTags', Number(summary.tags))}` : ''}{Array.isArray(summary.organizations) && summary.organizations.length ? ` · ${(summary.organizations as string[]).join(', ')}` : ''}</span>
-          : <span className="small warn-text">✗ {check.message}</span>)}
+          ? <span className="small ok-text acts-info">✓ {check.label}: {t('count', Number(summary.documents ?? 0))}{summary.tags != null ? ` · ${t('impTags', Number(summary.tags))}` : ''}{Array.isArray(summary.organizations) && summary.organizations.length ? ` · ${(summary.organizations as string[]).join(', ')}` : ''}</span>
+          : <span className="small warn-text acts-info">✗ {check.message}</span>)}
       </div>
       {job && (
         <div className="col small" style={{ gap: 4 }}>

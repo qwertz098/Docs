@@ -116,7 +116,7 @@ function ViewTiles({ views, onChanged, onCopy, onNew }: { views: View[]; onChang
     <div className="col" style={{ gap: 12 }}>
       <div className="row"><h2 className="grow" style={{ margin: 0 }}>{t('views')}</h2><button className="btn sm ghost" aria-pressed={edit} onClick={() => setEdit(!edit)}>{edit ? t('done') : t('editViews')}</button></div>
       <div className="view-grid">
-        {!edit && <Link className="card view-tile" to="/documents?all=1"><b>{t('allDocuments')}</b><span className="small muted" aria-hidden="true">→</span></Link>}
+        {!edit && <Link className="card view-tile" to="/documents?all=1"><b>{t('allDocuments')}</b></Link>}
         {list.filter(v => !hidden.has(v.id)).map(v => {
           const i = views.indexOf(v)
           const name = viewName(v)
@@ -127,14 +127,14 @@ function ViewTiles({ views, onChanged, onCopy, onNew }: { views: View[]; onChang
           return edit ? (
             <div key={v.id} className={`card view-tile ${v.hidden ? 'off' : ''}`}>
               {body}
-              <div className="row" style={{ gap: 4 }}>
-                <button className="btn sm ghost" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`${t('moveUp')}: ${name}`}>↑</button>
-                <button className="btn sm ghost" disabled={busy || i === views.length - 1} onClick={() => move(i, 1)} aria-label={`${t('moveDown')}: ${name}`}>↓</button>
+              <div className="row" style={{ gap: 6 }}>
+                <button className="btn icon sm ghost" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`${t('moveUp')}: ${name}`}>↑</button>
+                <button className="btn icon sm ghost" disabled={busy || i === views.length - 1} onClick={() => move(i, 1)} aria-label={`${t('moveDown')}: ${name}`}>↓</button>
                 <button className="btn sm ghost" disabled={busy} onClick={() => run(async () => { await api.updateView(v.id, { hidden: !v.hidden }); onChanged() })}>{v.hidden ? t('show') : t('hide')}</button>
                 {v.builtin
                   ? <button className="btn sm ghost" disabled={busy} onClick={() => onCopy(v)} aria-label={`${t('copyAsTemplate')}: ${name}`}>{t('copyAsTemplate')}</button>
                   : <button className="btn sm ghost" disabled={busy} onClick={() => void rename(v)} aria-label={`${t('rename')}: ${name}`}>{t('rename')}</button>}
-                {!v.builtin && <button className="btn sm ghost danger" aria-label={`${t('remove')}: ${name}`} onClick={() => afterUndo(t('removedToast', v.name), v.id, async () => { await api.deleteView(v.id); onChanged() })}>×</button>}
+                {!v.builtin && <button className="btn icon sm ghost danger" aria-label={`${t('remove')}: ${name}`} onClick={() => afterUndo(t('removedToast', v.name), v.id, async () => { await api.deleteView(v.id); onChanged() })}>×</button>}
               </div>
             </div>
           ) : <Link key={v.id} className="card view-tile" to={`/documents?view=${v.id}`}>{body}</Link>
@@ -345,23 +345,31 @@ export function DocumentsPage() {
           </div>
         )}
         {q && !view && (isQuestion(q) || askAnyway) && <AnswerCard q={q} asked={askAnyway} />}
-        <div className="row" style={{ gap: 6 }}>
+        <div className="docs-bar">
+          <div className="row btn-row">
           <Link className="btn sm ghost" to="/documents">← {t('views')}</Link>
           <button className="btn sm filter-btn" aria-haspopup="dialog" onClick={() => setSheet(true)}>⚲ {t('filters')}{active.length ? ` (${active.length})` : ''}</button>
+          </div>
+          {active.length > 0 && <div className="row docs-chips">
           {active.map(([label, off]) => <button key={label} className="chip" onClick={off} aria-label={t('removeFilter', label)}>{label} <span aria-hidden="true">×</span></button>)}
-          {q && !view && !isQuestion(q) && !askAnyway && <button className="btn sm ghost" onClick={() => setAskAnyway(true)}>✦ {t('askAi')}</button>}
+          </div>}
           <div className="grow" />
+          {q && <div className="row docs-search">
+          {!view && !isQuestion(q) && !askAnyway && <button className="btn sm ghost" onClick={() => setAskAnyway(true)}>✦ {t('askAi')}</button>}
           {q && mode !== 'meaning' && <label className="row small" style={{ gap: 4 }} title={t('srSimilarHint')}>
             <input type="checkbox" checked={params.get('literal') !== '1'} onChange={e => update(p => { if (e.target.checked) p.delete('literal'); else p.set('literal', '1') })} />{t('srSimilar')}</label>}
           {q && mode !== 'meaning' && askReady && params.get('literal') !== '1' && <label className="row small" style={{ gap: 4 }} title={t('srAiTermsHint')}>
             <input type="checkbox" checked={params.get('aiterms') === '1'} onChange={e => update(p => { if (e.target.checked) p.set('aiterms', '1'); else p.delete('aiterms') })} />✦ {t('srAiTerms')}</label>}
-          {q && <select className="field" style={{ width: 'auto', maxWidth: '100%', height: 30, paddingTop: 0, paddingBottom: 0 }} value={mode} onChange={e => update(p => p.set('mode', e.target.value))} aria-label={t('searchMode')}>
+          {q && <select className="field" value={mode} onChange={e => update(p => p.set('mode', e.target.value))} aria-label={t('searchMode')}>
             <option value="hybrid">{t('modeHybrid')}</option><option value="words">{t('modeWords')}</option><option value="meaning">{t('modeMeaning')}</option>
           </select>}
+          </div>}
+          <div className="row btn-row">
           {!view && !editId && (q || active.length > 0) && <button className={`btn sm ${newMode ? 'primary' : ''}`} onClick={() => void saveView()}>{t('saveView')}</button>}
           {view && !view.builtin && <button className="btn sm" onClick={() => editView(view)}>{t('changeFilters')}</button>}
           {view?.builtin && <button className="btn sm" onClick={() => void copyTemplate(view)}>{t('copyAsTemplate')}</button>}
           <button className="btn sm" disabled={exporting} onClick={doExport}>{exporting ? t('processing') : t('export')}</button>
+          </div>
         </div>
         <TargetSpacePicker />
         {error ? <ErrorBox error={error} onRetry={() => load().catch(setError)} /> : null}

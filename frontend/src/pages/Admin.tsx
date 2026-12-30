@@ -36,7 +36,7 @@ export function AdminPage() {
   if (!label) return <NotFound />
   const body = me && !me.is_admin ? <ErrorBox error={new Error(t('adminOnly'))} />
     : tab === 'people' ? <PeopleSettings />
-      : tab === 'import' ? <section className="col" style={{ maxWidth: 980 }}><ImportSection /></section>
+      : tab === 'import' ? <ImportSection />
         : tab === 'backup' ? <BackupSettings />
           : tab === 'quarantine' ? <QuarantinePage />
             : tab === 'apps' ? <AppsPage />
@@ -68,7 +68,7 @@ function PeopleSettings() {
     toast(undoText, () => { api.saveUser({ id: u.id, name: u.name, login: u.login, is_admin: u.is_admin, active: u.active }).then(users.reload).catch(toastError) })
   })
   return (
-    <section className="col" style={{ gap: 14, maxWidth: 980 }}>
+    <section className="col" style={{ gap: 14 }}>
       <h2>{t('people')}</h2>
       <div className="small muted">{external ? t('peopleExternal') : t('adminHint')}</div>
       <Load state={users}>{list => <>
@@ -83,12 +83,12 @@ function PeopleSettings() {
         ))}
       </>}</Load>
       {!external && (
-        <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveUser({ name: nu.name, login: nu.login, password: nu.password || undefined, admin_password: nu.password ? nu.admin_password : undefined, email: nu.email || undefined }); setNu({ name: '', login: '', password: '', email: '', admin_password: '' }); users.reload() }, t('saved')) }}>
-          <input className="field" style={{ width: 160 }} autoComplete="off" placeholder={t('name')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} aria-label={t('name')} />
-          <input className="field" style={{ width: 140 }} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={t('user')} value={nu.login} onChange={e => setNu({ ...nu, login: e.target.value })} aria-label={t('user')} />
-          <input className="field" style={{ width: 200 }} type="email" autoComplete="off" required={authelia} placeholder={authelia ? `${t('email')} *` : t('email')} title={authelia ? t('rvEmailForAuthelia') : undefined} value={nu.email} onChange={e => setNu({ ...nu, email: e.target.value })} aria-label={t('email')} />
-          {managed && <input className="field" style={{ width: 180 }} type="password" autoComplete="new-password" placeholder={t('passwordOneTimeNew')} title={t('passwordOneTimeNew')} value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} aria-label={t('password')} />}
-          {managed && nu.password && <input className="field" style={{ width: 180 }} type="password" autoComplete="current-password" placeholder={t('yourPassword')} title={t('rvAdminPasswordHint')} value={nu.admin_password} onChange={e => setNu({ ...nu, admin_password: e.target.value })} aria-label={t('yourPassword')} />}
+        <form className="fields" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveUser({ name: nu.name, login: nu.login, password: nu.password || undefined, admin_password: nu.password ? nu.admin_password : undefined, email: nu.email || undefined }); setNu({ name: '', login: '', password: '', email: '', admin_password: '' }); users.reload() }, t('saved')) }}>
+          <input className="field" autoComplete="off" placeholder={t('name')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} aria-label={t('name')} />
+          <input className="field" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={t('user')} value={nu.login} onChange={e => setNu({ ...nu, login: e.target.value })} aria-label={t('user')} />
+          <input className="field" type="email" autoComplete="off" required={authelia} placeholder={authelia ? `${t('email')} *` : t('email')} title={authelia ? t('rvEmailForAuthelia') : undefined} value={nu.email} onChange={e => setNu({ ...nu, email: e.target.value })} aria-label={t('email')} />
+          {managed && <input className="field" type="password" autoComplete="new-password" placeholder={t('passwordOneTimeNew')} title={t('passwordOneTimeNew')} value={nu.password} onChange={e => setNu({ ...nu, password: e.target.value })} aria-label={t('password')} />}
+          {managed && nu.password && <input className="field" type="password" autoComplete="current-password" placeholder={t('yourPassword')} title={t('rvAdminPasswordHint')} value={nu.admin_password} onChange={e => setNu({ ...nu, admin_password: e.target.value })} aria-label={t('yourPassword')} />}
           <button className="btn" disabled={busy || !nu.name || !nu.login || (authelia && !nu.email) || (!!nu.password && !nu.admin_password)}>{t('create')}</button>
         </form>
       )}

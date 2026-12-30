@@ -20,8 +20,8 @@ function FolderScript({ link }: { link: string }) {
   const get = (kind: ScriptKind) => { try { saveFolderScript(kind, link) } catch (e) { toastError(e) } }
   return (
     <div className="col" style={{ gap: 4 }}>
+      <b className="small">{t('sendScript')}</b>
       <div className="row">
-        <b className="small grow">{t('sendScript')}</b>
         <button type="button" className="btn sm" onClick={() => get('bat')}>{t('sendScriptWindows')}</button>
         <button type="button" className="btn sm" onClick={() => get('sh')}>{t('sendScriptUnix')}</button>
       </div>
@@ -142,7 +142,7 @@ function SecretAddress({ domain }: { domain: string }) {
           <button type="button" className="btn sm ghost" disabled={busy} onClick={() => save({ enabled: false, only: false })}>{t('rv3SecretOff')}</button>
         </div>
         <label className="check small"><input type="checkbox" checked={sec.only} disabled={busy} onChange={e => save({ enabled: true, only: e.target.checked })} />{t('rv3SecretOnly')}</label>
-      </> : <div><button type="button" className="btn sm" disabled={busy} onClick={() => save({ enabled: true, only: false })}>{t('rv3SecretMake')}</button></div>}
+      </> : <div className="row"><button type="button" className="btn sm" disabled={busy} onClick={() => save({ enabled: true, only: false })}>{t('rv3SecretMake')}</button></div>}
     </div>
   )
 }

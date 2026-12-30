@@ -56,26 +56,26 @@ export function StatsPage() {
       <div className="page-head"><h1>{t('stNav')}</h1><HelpLink topic="stats" /></div>
       <div className="stats-filters row" role="group" aria-label={t('sxFilters')}>
         {spaces.length > 1 && (
-          <label className="row small">{t('sxSpace')}
+          <label className="f">{t('sxSpace')}
             <select className="field" value={space ?? ''} onChange={e => set('space', e.target.value || null)} data-testid="stats-space">
               <option value="">{t('sxAllSpaces')}</option>
               {spaces.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
         )}
-        <label className="row small">{t('sxFrom')}
+        <label className="f">{t('sxFrom')}
           <select className="field" value={allYears ? '' : String(yFrom)} onChange={e => { set('from', e.target.value); if (yTo && Number(e.target.value) > yTo) set('to', e.target.value) }} data-testid="stats-from">
             {allYears && <option value="">{t('sxAllYears')}</option>}
             {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
-        <label className="row small">{t('sxTo')}
+        <label className="f">{t('sxTo')}
           <select className="field" value={allYears ? '' : String(yTo)} onChange={e => { set('to', e.target.value); if (yFrom && Number(e.target.value) < yFrom) set('from', e.target.value) }} data-testid="stats-to">
             {allYears && <option value="">{t('sxAllYears')}</option>}
             {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
-        <button type="button" className="btn sm" aria-pressed={allYears} onClick={() => setParams(p => { const q = new URLSearchParams(p); q.delete('from'); q.delete('to'); if (allYears) q.delete('years'); else q.set('years', 'all'); return q }, { replace: true })}>{t('sxAllYears')}</button>
+        <button type="button" className="btn" aria-pressed={allYears} onClick={() => setParams(p => { const q = new URLSearchParams(p); q.delete('from'); q.delete('to'); if (allYears) q.delete('years'); else q.set('years', 'all'); return q }, { replace: true })}>{t('sxAllYears')}</button>
       </div>
       <div className={state.loading && state.data ? 'stats-body refetch' : 'stats-body'}>
         <Load state={state}>{st => <Body st={st} space={space} ranged={!allYears} />}</Load>

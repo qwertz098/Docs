@@ -52,7 +52,7 @@ export function AskPanel({ ids, title, onClose }: { ids: string[]; title: string
       <div className="col" style={{ gap: 10 }} data-testid="ask-panel">
         <div className="row"><b className="grow ellipsis">✦ {t('askTitle')}</b>
           {turns.length > 0 && <button type="button" className="btn sm ghost" onClick={() => setTurns([])}>{t('askNew')}</button>}
-          <button type="button" className="btn sm ghost" onClick={onClose} aria-label={t('close')}>✕</button>
+          <button type="button" className="btn icon sm ghost" onClick={onClose} aria-label={t('close')}>✕</button>
         </div>
         <div className="small muted ellipsis" title={title}>{ids.length > 1 ? t('askAbout', ids.length) : title}</div>
         {!ready && <p className="small note" role="note" style={{ margin: 0 }}>{t('askNoModel')}</p>}

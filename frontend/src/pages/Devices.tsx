@@ -52,7 +52,7 @@ export function DesktopDevices() {
       <div className="small muted">{t('dskHint')}</div>
       <Load state={devices} empty={t('dskNone')}>{list => list.map(d => (
         <div key={d.id} className="card col" style={{ gap: 4 }}>
-          <div className="row">
+          <div className="row card-line">
             <b className="grow">{d.name}</b>
             <span className="small muted">{line(d)}</span>
             <button className="btn sm ghost" disabled={busy} onClick={() => { remove(d).catch(() => undefined) }}>{t('dskRemove')}</button>
@@ -60,7 +60,7 @@ export function DesktopDevices() {
           {d.connected && (
             <label className="check small" title={t('dskReadHint')}>
               <input type="checkbox" checked={!!d.read} disabled={busy} onChange={e => { setRead(d, e.target.checked).catch(() => undefined) }} />
-              {t('dskReadLabel')} <span className="muted">· {t('dskReadHint')}</span>
+              <span>{t('dskReadLabel')} <span className="muted">· {t('dskReadHint')}</span></span>
             </label>
           )}
         </div>
@@ -129,7 +129,7 @@ function AllDevicesList() {
   }
   return (
     <div className="col" style={{ gap: 6 }}>
-      <h3 style={{ margin: '8px 0 0' }}>{t('rv4DskAllTitle')}</h3>
+      <h3>{t('rv4DskAllTitle')}</h3>
       <Load state={all} empty={t('dskNone')}>{list => list.filter(d => d.login !== me?.login).map(d => (
         <div key={d.id} className="card row">
           <b className="grow">{d.name} <span className="muted small">· {d.person ?? d.login}</span></b>

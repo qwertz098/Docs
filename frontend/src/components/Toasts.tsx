@@ -2,6 +2,7 @@
 import { Link } from 'react-router-dom'
 import { dismiss, runUndo, useToasts } from '../lib/toast'
 import { t } from '../i18n'
+import { Icon } from './Icon'
 
 export function Toasts() {
   const list = useToasts()
@@ -9,9 +10,9 @@ export function Toasts() {
     <div className="toasts" role="status" aria-live="polite">
       {list.map(x => (
         <div key={x.id} className={`toast ${x.kind}`} role={x.kind === 'error' ? 'alert' : undefined}>
-          <span>{x.text}{x.details && <details className="small"><summary>{t('rv4Details')}</summary><code className="mono">{x.details}</code></details>}</span>
+          <span className="toast-text">{x.text}{x.details && <details className="small"><summary>{t('rv4Details')}</summary><code className="mono">{x.details}</code></details>}</span>
           {x.links?.map(l => <Link key={l.to} className="link" to={l.to} onClick={() => dismiss(x)}>{l.label}</Link>)}
-          {x.undo && <button className="link" onClick={() => runUndo(x)}>{t('undo')}</button>}
+          {x.undo && <button className="toast-undo" onClick={() => runUndo(x)} title={t('undo')} aria-label={t('undo')}><Icon name="undo" big /></button>}
           <button className="toast-x" aria-label={t('close')} title={t('close')} onClick={() => dismiss(x)}>×</button>
         </div>
       ))}

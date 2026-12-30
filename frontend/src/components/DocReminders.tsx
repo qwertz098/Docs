@@ -31,7 +31,7 @@ export function DocReminders({ id, spaceId, due, version }: { id: string; spaceI
           <span className="mono">{fmtDate(r.day)}{r.hour !== 8 ? ` ${String(r.hour).padStart(2, '0')}:00` : ''}</span>
           <span className="grow">{r.message || '–'} <span className="muted">→ {r.to.length ? r.to.map(x => targetLabel(x, targets.data)).join(', ') : (r.created_by_name ?? t('rmCreator'))}</span></span>
           {r.sent_at ? <span className="chip">{t('rmSent', r.told ?? 0)}</span> : <span className="chip status">{t('rmOpen')}</span>}
-          <button className="btn ghost danger sm" aria-label={`${t('remove')}: ${t('rmReminders')} ${fmtDate(r.day)}`} title={t('remove')}
+          <button className="btn icon ghost danger sm" aria-label={`${t('remove')}: ${t('rmReminders')} ${fmtDate(r.day)}`} title={t('remove')}
             onClick={() => afterUndo(t('rmRemovedToast'), `rem:${r.id}`, async () => { await api.deleteReminder(r.id); list.reload() })}>×</button>
         </div>
       ))}
@@ -78,7 +78,7 @@ export function DocLinks({ id, version }: { id: string; version?: string }) {
         if (!list.length) return null
         const refs = kind === 'refers_to' || kind === 'referred_by'
         return <div key={kind} className="small"><span className="muted">{t(LINK_LABEL[kind])}: </span>{list.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<Link to={`/documents/${x.id}`}>{x.title}</Link>{x.doc_date && (kind === 'reply' || refs) ? ` (${fmtDate(x.doc_date)})` : ''}
-          {refs && <button type="button" className="btn sm ghost" disabled={busy} aria-label={t('lnUnlink', x.title)} title={t('lnUnlink', x.title)}
+          {refs && <button type="button" className="btn icon sm ghost" disabled={busy} aria-label={t('lnUnlink', x.title)} title={t('lnUnlink', x.title)}
             onClick={() => run(async () => { await api.unlink(id, x.id); links.reload() }, t('lnUnlinked'))}>×</button>}</span>)}</div>
       })}
       {suggested.map(x => (

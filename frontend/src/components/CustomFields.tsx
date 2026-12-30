@@ -61,7 +61,7 @@ function DocPick({ value, title, disabled, label, onPick }: { value: string; tit
   if (value) return (
     <span className="row" style={{ gap: 6, flexWrap: 'nowrap', minWidth: 0 }}>
       <Link className="ellipsis" to={`/documents/${value}`}>→ {title ?? t('cfLinked')}</Link>
-      {!disabled && <button type="button" className="btn sm ghost" aria-label={`${t('remove')}: ${label}`} onClick={() => onPick('', null)}>×</button>}
+      {!disabled && <button type="button" className="btn icon sm ghost" aria-label={`${t('remove')}: ${label}`} onClick={() => onPick('', null)}>×</button>}
     </span>
   )
   return (

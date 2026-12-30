@@ -89,7 +89,7 @@ export function PagesDialog({ doc, onClose, onChange, openNew = true }: { doc: D
         {n > MAX_TILES && <p className="small muted">{t('pgMore', n - MAX_TILES)}</p>}
         <div className="pages-foot">
         <div className="row pages-actions">
-          <span className="small grow">{cuts.length ? t('pgParts', parts.length, parts.map(pagesLabel).join(' | '))
+          <span className="small grow pages-plan">{cuts.length ? t('pgParts', parts.length, parts.map(pagesLabel).join(' | '))
             : changed_ ? t('pbPlan', kept.length, n) : t('pbNone')}</span>
           {blanks.length > 0 && <button type="button" className="btn" disabled={busy} data-testid="drop-blank"
             onClick={() => setTiles(l => l.map(y => y.blank ? { ...y, removed: true } : y))}>{t('pbDropBlank', blanks.length)}</button>}
@@ -342,8 +342,8 @@ export function MergeDialog({ docs, onClose, onDone }: { docs: DocSummary[]; onC
               <span className="mono small">{i + 1}.</span>
               <span className="page-badge inline">{letter(x.id)}</span>
               <span className="grow ellipsis">{x.title}</span>
-              <button type="button" className="btn sm ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${t('moveUp')}: ${x.title}`}>↑</button>
-              <button type="button" className="btn sm ghost" disabled={i === order.length - 1} onClick={() => move(i, 1)} aria-label={`${t('moveDown')}: ${x.title}`}>↓</button>
+              <button type="button" className="btn icon sm ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${t('moveUp')}: ${x.title}`}>↑</button>
+              <button type="button" className="btn icon sm ghost" disabled={i === order.length - 1} onClick={() => move(i, 1)} aria-label={`${t('moveDown')}: ${x.title}`}>↓</button>
             </li>
           ))}
         </ol>

@@ -58,9 +58,9 @@ function AiLine({ ai, model, note }: { ai: ReplyAi; model: string; note?: string
 function QuestionField({ q, value, set }: { q: ReplyQuestion; value: unknown; set: (v: unknown) => void }) {
   const label = q.text ?? tMaybe(`rpQ_${q.key}`) ?? q.key
   if (q.kind === 'choice') return (
-    <fieldset className="col plain-fieldset" style={{ gap: 4, border: 0, padding: 0, margin: 0 }}>
+    <fieldset className="col plain" style={{ gap: 4 }}>
       <legend className="small muted">{label}</legend>
-      <div className="row">{q.options.map(o => (
+      <div className="choices">{q.options.map(o => (
         <label key={o} className="chip" style={{ cursor: 'pointer' }}><input type="radio" name={q.key} checked={value === o} onChange={() => set(o)} />{tMaybe(`rpStance_${o}`) ?? o}</label>
       ))}</div>
     </fieldset>
