@@ -107,7 +107,7 @@ function GeneralSettings() {
   const reloadMe = () => { loadMe().catch(toastError) }
   const ownPassword = managesPasswords(me) && me.has_password !== false
   return (
-    <section className="col" style={{ gap: 22, maxWidth: 980 }}>
+    <section className="col" style={{ gap: 22 }}>
       <div className="card col set-list">
         <div className="small muted">{me.name} · {me.auth === 'none' ? t('singleUser') : me.login}</div>
         <label className="set-row"><span>{t('language')}</span>

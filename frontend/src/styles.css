@@ -116,7 +116,7 @@ input { text-overflow: ellipsis; }
 ::placeholder { text-overflow: ellipsis; }
 /* several short fields with their button: equal columns */
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; }
-.fields > .btn, .btn-row > .btn { justify-content: center; }
+.fields > .btn, .btn-row > .btn, .btn.big { justify-content: center; }
 /* a list of settings: what it is on the left, the choice on the right, all on the same two edges */
 .set-row { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 340px); align-items: center; gap: 12px; font-size: 13px; }
 .set-note { max-width: 780px; align-items: flex-start; }
@@ -684,6 +684,11 @@ dialog.gate .auth-card { margin: 0; border: 0; padding: 0; }
 
 /* Fingers: targets of at least 44 px where the pointer is coarse (phones, tablets). */
 @media (pointer: coarse) {
+  :root { --tap: 44px; }
+  label.row:has(> input:is([type=checkbox], [type=radio])), .chip > .link { min-height: 44px; }
+  .card .row > a.grow { padding-block: 10px; }  /* a title that opens its document */
+  .help-sections a { display: inline-flex; align-items: center; min-height: 44px; border-radius: 22px; }
+  .help-contents a { display: inline-block; padding: 5px 0; }
   .btn, .btn.sm, input.field, select.field, .seg button, .facet-item, .side a, .tag-input input, .tag-input .plus { min-height: 44px; }
   .btn.sm { padding: 0 12px; }
   .tree-toggle, .btn.sm.tree-toggle { width: 44px; min-width: 44px; padding: 0; }
@@ -727,6 +732,7 @@ input.field, select.field { min-width: 0; }
 .data-table td.num, .data-table th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .data-table tr.sum td { font-weight: 700; border-top: 2px solid var(--line); }
 .data-table .out { color: var(--bad); }
+.card-table td:last-child { text-align: right; }
 .bank-file { min-width: 0; }
 .mail-view { min-width: 0; }
 .mail-head { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 0; }
@@ -1115,8 +1121,9 @@ a.cite { font-weight: 600; text-decoration: none; }
 @media (max-width: 1000px) {
   .row:where(:not(.batch-actions, .batch-head, .page-bar, .scan-bar, .viewer-zoom):not(:has(> :not(.btn, div.grow:empty)))) > .btn:where(:not(.icon)),
   .btn-row > .btn:where(:not(.icon)), .row:where(:has(> .field, > label.f)) > .btn:where(:not(.icon)), .card.row > .btn:where(:not(.icon)), .card-line > .btn {
-    flex: 1 1 var(--share); justify-content: center; height: auto; min-height: 38px; padding-block: 6px; white-space: normal; text-align: center; line-height: 1.25; }
+    flex: 1 1 var(--share); justify-content: center; height: auto; min-height: var(--tap, 38px); padding-block: 6px; white-space: normal; text-align: center; line-height: 1.25; }
   .btn-row > :is(.acts-info, label) { flex: 1 1 100%; }
+  .row:not(.batch-head) > div.grow:empty { display: none; }  /* a spacer has nothing to space here */
   .row > .field, .row > label.f { flex: 1 1 100%; min-width: 0 !important; }  /* !important: over the widths for the desktop in the markup */
   .row > label.f > .field { width: 100% !important; }
   .row > .field:where(:is(select, [type=number], [type=date], [type=time]):not(.grow, .long)), .row > label.f:where(:not(.grow):has(> :is(select, [type=number], [type=date], [type=time]))) { flex: 1 1 var(--share); }
@@ -1189,6 +1196,7 @@ a.cite { font-weight: 600; text-decoration: none; }
   .stats-filters > label.f:first-child:has([data-testid=stats-space]) { flex-basis: 100%; }
   .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pages-actions > .pages-plan { flex: 1 1 100%; }
+  .girocode { margin-inline: auto; }
   .stack-assign { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .stack-assign .pick { flex-direction: column; align-items: stretch; gap: 4px; }
   .stack-assign .field { width: 100%; max-width: none; }

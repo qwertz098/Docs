@@ -18,6 +18,13 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 ### Found by walking through Docs like a person (owner, 2026-12-28: „alles testen, Layout prüfen, keine Überlappungen“)
 
 - Only the newest note shows, on the stack over the page picture: filing quickly had piled them up over the values.
+- **One layout for the whole app** (owner, 2026-12-30: „Übles layout“; „konsequent Layouts optimieren“, app-wide): on
+  phone and tablet the buttons of a row are equally wide, short fields share a line, long ones take it, × stays beside its
+  field; the title, the page's main action and the help stand in one line everywhere. Settings › General is a list with
+  the choices on one edge; long rows (tags, correspondents, custom fields) are one line each and open with ✎; saved views
+  are two in a row; the document's main action comes first and the bin last; bars in the statistics carry their name
+  above them. Mended on the way: the hint in *Pages* squeezed to a strip on the phone, the bin on a wide stack card
+  without its symbol, the age of the stack drawn in a box of its own.
 - A notice period whose word comes after the date is found („nicht bis zum 31.01.2027 kündigen“, „widersprechen“), and an
   IBAN that text recognition read with O for 0 (its check digits decide), so the payment code works.
 - A file Docs already has is said by name with *Open*, not as an error with an id; *Ask AI* without an AI service says so.

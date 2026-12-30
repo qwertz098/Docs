@@ -28,7 +28,7 @@ export function QuarantinePage() {
     })
   }
   return (
-    <section className="col" style={{ gap: 14, maxWidth: 980 }}>
+    <section className="col" style={{ gap: 14 }}>
       <h2>{t('quarantine')}{list.data?.length ? <span className="muted"> · {t('quarantineCount', list.data.filter(h => !hidden.has(h.id)).length)}</span> : null}</h2>
       <div className="small muted">{t('quarantineHint')}</div>
       <Load state={list} empty={t('quarantineEmpty')} isEmpty={l => l.filter(h => !hidden.has(h.id)).length === 0}>{items => (

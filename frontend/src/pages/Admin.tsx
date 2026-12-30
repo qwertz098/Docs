@@ -36,7 +36,7 @@ export function AdminPage() {
   if (!label) return <NotFound />
   const body = me && !me.is_admin ? <ErrorBox error={new Error(t('adminOnly'))} />
     : tab === 'people' ? <PeopleSettings />
-      : tab === 'import' ? <section className="col" style={{ maxWidth: 980 }}><ImportSection /></section>
+      : tab === 'import' ? <ImportSection />
         : tab === 'backup' ? <BackupSettings />
           : tab === 'quarantine' ? <QuarantinePage />
             : tab === 'apps' ? <AppsPage />
@@ -68,7 +68,7 @@ function PeopleSettings() {
     toast(undoText, () => { api.saveUser({ id: u.id, name: u.name, login: u.login, is_admin: u.is_admin, active: u.active }).then(users.reload).catch(toastError) })
   })
   return (
-    <section className="col" style={{ gap: 14, maxWidth: 980 }}>
+    <section className="col" style={{ gap: 14 }}>
       <h2>{t('people')}</h2>
       <div className="small muted">{external ? t('peopleExternal') : t('adminHint')}</div>
       <Load state={users}>{list => <>

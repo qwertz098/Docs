@@ -91,7 +91,7 @@ export function LearnedPage() {
     if (hash && state.data) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: 'center' })
   }, [hash, state.data])
   return (
-    <section className="col" style={{ gap: 14, maxWidth: 980 }}>
+    <section className="col" style={{ gap: 14 }}>
       <div className="small muted">{t('rv3LearnedHint')}</div>
       <Load state={state}>{data => <>
         {data.spaces.map(sp => <SpaceCard key={sp.space_id} sp={sp} reload={state.reload} hidden={hidden} />)}

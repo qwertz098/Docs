@@ -39,7 +39,7 @@ export function OcrLanguages() {
     </div>
   )
   return (
-    <section className="col" style={{ gap: 14, maxWidth: 820 }}>
+    <section className="col" style={{ gap: 14 }}>
       <h2>{t('ocrLangTitle')}</h2>
       <div className="small muted">{t('ocrLangHint')}</div>
       <Load state={state}>{d => {

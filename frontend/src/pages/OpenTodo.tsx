@@ -37,7 +37,7 @@ function ConnectionForm({ c, onSaved }: { c: TodoConnection; onSaved: (c: TodoCo
   const copy = (text: string) => { navigator.clipboard?.writeText(text).then(() => toast(t('copied'))).catch(() => undefined) }
   const projects = check?.projects ?? (c.default_project_id ? [{ id: c.default_project_id, name: c.default_project_name }] : [])
   return (
-    <section className="col" style={{ gap: 14, maxWidth: 820 }}>
+    <section className="col" style={{ gap: 14 }}>
       <p className="small muted" style={{ margin: 0 }}>{t('otIntro')}</p>
       <form className="card col" style={{ gap: 10 }} onSubmit={e => { e.preventDefault(); void save() }}>
         <label className="f">{t('otAddress')}

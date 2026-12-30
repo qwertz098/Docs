@@ -173,7 +173,7 @@ export function BackupSettings() {
   const savePlan = () => step('plan', () => call('PUT', '/backups/plan', { ...plan, webdav_password: pw || null }).then(() => setPw('')), t('saved'))
   const kindLabel = (b: BackupSet) => b.kind === 'differential' ? t('setDiff') : b.scheduled ? t('setFull') : t('setManual')
   return (
-    <section className="col" style={{ gap: 22, maxWidth: 980 }}>
+    <section className="col" style={{ gap: 22 }}>
       <div className="row">
         <h2 className="grow">{t('backups')}</h2>
         <button className="btn primary" disabled={!!busy} onClick={() => step('now', () => call('POST', '/backups', { label: '' }), t('backupMade'))}>{busy === 'now' ? '…' : t('backupNow')}</button>

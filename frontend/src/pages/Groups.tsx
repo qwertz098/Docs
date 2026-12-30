@@ -25,7 +25,7 @@ export function GroupsSettings({ users }: { users: User[] }) {
         <GroupCard key={g.id} g={g} users={users} entities={entities} apps={apps} external={external} busy={busy} run={run} reload={reload} hidden={hidden} />
       ))}</Load>
       <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveGroup({ name: nu.name.trim(), description: nu.description.trim() || null }); setNu({ name: '', description: '' }); reload() }, t('saved')) }}>
-        <input className="field" placeholder={t('grpName')} aria-label={t('grpName')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} />
+        <input className="field" style={{ width: 200 }} placeholder={t('grpName')} aria-label={t('grpName')} value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} />
         <input className="field grow" placeholder={t('grpDescription')} aria-label={t('grpDescription')} value={nu.description} onChange={e => setNu({ ...nu, description: e.target.value })} />
         <button className="btn" disabled={busy || !nu.name.trim()}>{t('grpCreate')}</button>
       </form>
@@ -46,7 +46,7 @@ function GroupCard({ g, users, entities, apps, external, busy, run, reload, hidd
     <div className="card col" style={{ gap: 8 }}>
       {edit ? (
         <form className="row" onSubmit={e => { e.preventDefault(); run(async () => { await api.saveGroup({ id: g.id, name: edit.name.trim(), description: edit.description.trim() || null, sync: g.sync }); setEdit(null); reload() }, t('saved')) }}>
-          <input className="field" aria-label={t('grpName')} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />
+          <input className="field" style={{ width: 200 }} aria-label={t('grpName')} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />
           <input className="field grow" aria-label={t('grpDescription')} value={edit.description} onChange={e => setEdit({ ...edit, description: e.target.value })} />
           <button className="btn primary" disabled={busy || !edit.name.trim()}>{t('save')}</button>
           <button type="button" className="btn ghost" onClick={() => setEdit(null)}>{t('cancel')}</button>

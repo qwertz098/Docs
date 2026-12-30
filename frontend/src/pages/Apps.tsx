@@ -93,7 +93,7 @@ export function AppsPage() {
     }, t('appsLinkSaved', app))
   }
   return (
-    <section className="col" style={{ gap: 14, maxWidth: 980 }}>
+    <section className="col" style={{ gap: 14 }}>
       <h2>{t('appsNav')}</h2>
       <div className="small muted">{t('appsHint')}</div>
       <Load state={status}>{st => {
