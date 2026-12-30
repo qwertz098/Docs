@@ -394,7 +394,7 @@ export function CapturePage({ keepDefault }: { keepDefault: boolean }) {
         <>
           <div className={`scan-drop ${over ? 'drop-on' : ''} ${pages.length ? 'compact' : ''}`}>
             {!pages.length && <b className="scan-title">{t('scanDropTitle')}</b>}
-            <div className="scan-actions">
+            <div className={`scan-actions${isIntake() ? ' few' : ''}`}>
               <label className="scan-tile main phone-only"><Glyph d={CAMERA} /><b>{t('takePhoto')}</b><small>{t('takePhotoHint')}</small>{pick('image/*', { capture: 'environment' })}</label>
               <label className="scan-tile pc-main"><Glyph d={PICTURES} /><b>{t('fromGallery')}</b>{pick('image/*', { multiple: true })}</label>
               {'mediaDevices' in navigator && <button className="scan-tile series-tile" onClick={() => { setFiled(0); setSeries(true) }} title={t('seriesHint')}><Glyph d={SHEETS} /><b>{t('series')}</b><small>{t('seriesShort')}</small></button>}

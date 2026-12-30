@@ -8,7 +8,7 @@ La pila è l'ingresso: ogni nuovo documento non ancora archiviato. Docs legge il
 - Ogni decisione si può annullare: **Annulla** nel messaggio, **Z** o Ctrl/⌘+Z; il documento torna in cima. **Dopo** non cambia nulla nel documento, quindi non mostra messaggi.
 - Archiviando si prendono solo i valori trovati con certezza; i suggerimenti «da verificare» restano aperti finché non li prendi.
 - **Date:** la data della lettera è quella dopo il luogo («Roma, 3 marzo 2025»), dopo «Data:» o da sola nell’intestazione – non una scadenza, un periodo, una data di nascita o «la sua lettera del …». I nomi dei mesi vengono letti in tutte e sette le lingue, anche le date cinesi e giapponesi. Una data come 03/04/2025 viene letta nell’ordine del tuo paese ([Impostazioni › Generale](/settings) › Paese: prima il mese negli USA, prima il giorno nella maggior parte d’Europa); finché lì non è scelto un paese, una data così è segnata «da verificare».
-- La pila non ha scorrimenti col dito né animazioni: la scheda non si muove sotto il dito e lo schermo non scorre. La prima volta un breve suggerimento sopra i pulsanti dice cosa fare (× lo chiude).
+- **Scorrere col dito sul telefono** sfoglia la pila e non decide nulla: verso sinistra il documento successivo, verso destra il precedente, e dal primo l’ultimo scansionato. Non ci sono animazioni: la scheda non si muove sotto il dito e lo schermo non scorre. La prima volta un breve suggerimento sopra i pulsanti dice cosa fare (× lo chiude).
 - Con la tastiera (la scheda o la pagina ha il focus, non mentre scrivi in un campo): **→** o **↵** archivia, **←** dopo, **Canc** cestino, le cifre **1–9** prendono singoli suggerimenti di tag.
 
 ## Perché questi suggerimenti?

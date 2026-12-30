@@ -771,7 +771,7 @@ Der Stapel ist der Eingang: jedes neue Dokument, noch nicht abgelegt. Docs liest
 - Jede Entscheidung lässt sich rückgängig machen: der Pfeil **Rückgängig** in der Meldung, **Z** oder Strg/⌘+Z; das Dokument liegt dann wieder oben. **Später** ändert nichts am Dokument und meldet sich deshalb nicht.
 - Beim Ablegen werden nur sicher gefundene Angaben übernommen; Vorschläge mit „bitte prüfen“ bleiben offen, bis du sie übernimmst.
 - **Datum:** Das Datum des Briefs ist das nach dem Ort („Berlin, den 3. März 2025“), nach „Datum:“ oder allein im Kopf – nicht eine Fälligkeit, ein Zeitraum, ein Geburtsdatum oder „Ihr Schreiben vom …“. Monatsnamen werden in allen sieben Sprachen gelesen, chinesische und japanische Daten auch. Ein Datum wie 03/04/2025 wird in der Reihenfolge deines Landes gelesen ([Einstellungen › Allgemein](/settings) › Land: in den USA der Monat zuerst, in den meisten Ländern Europas der Tag); solange dort kein Land gewählt ist, steht bei einem solchen Datum „bitte prüfen“.
-- Der Stapel kennt kein Wischen und keine Animation: Die Karte bewegt sich nicht unter dem Finger, und der Bildschirm scrollt nicht. Beim ersten Mal sagt ein kurzer Hinweis über den Knöpfen, was zu tun ist (× schließt ihn).
+- **Wischen am Handy** blättert durch den Stapel und entscheidet nichts: nach links kommt das nächste Dokument, nach rechts das vorige, vom ersten aus das zuletzt gescannte. Eine Animation gibt es nicht: Die Karte bewegt sich nicht unter dem Finger, und der Bildschirm scrollt nicht. Beim ersten Mal sagt ein kurzer Hinweis über den Knöpfen, was zu tun ist (× schließt ihn).
 - Mit der Tastatur (Karte oder Seite hat den Fokus, nicht beim Tippen in einem Feld): **→** oder **↵** legt ab, **←** später, **Entf** Papierkorb, die Ziffern **1–9** übernehmen einzelne Schlagwort-Vorschläge.
 
 ## Warum diese Vorschläge?
@@ -1620,7 +1620,7 @@ The stack is the way in: every new document that is not filed yet. Docs reads th
 - Every decision can be undone: the arrow **Undo** in the message, **Z** or Ctrl/⌘+Z; the document is back on top. **Later** changes nothing about the document, so it shows no message.
 - Filing takes only the values found for sure; suggestions marked "please check" stay open until you take them.
 - **Dates:** the date of the letter is the one after the place ("Berlin, 3 March 2025"), after "Date:" or alone in the head – not a due date, a period, a birth date or "your letter of …". Month names are read in all seven languages, Chinese and Japanese dates too. A date like 03/04/2025 is read in the order of your country ([Settings › General](/settings) › Country: month first in the USA, day first in most of Europe); until a country is set there, such a date is marked "please check".
-- The stack has no swiping and no animation: the card does not move under your finger, and the screen does not scroll. On first use a short hint above the buttons says what to do (× closes it).
+- **Swiping on the phone** leafs through the stack and decides nothing: to the left comes the next document, to the right the one before, from the first one the last one scanned. There is no animation: the card does not move under your finger, and the screen does not scroll. On first use a short hint above the buttons says what to do (× closes it).
 - With a keyboard (the card or the page focused, not while typing in a field): **→** or **↵** files, **←** later, **Del** trash, the digits **1–9** take single tag suggestions.
 
 ## Why these suggestions?
@@ -2469,7 +2469,7 @@ La bandeja es la entrada: cada documento nuevo que aún no está archivado. Docs
 - Cada decisión se puede deshacer: **Deshacer** en el mensaje, **Z** o Ctrl/⌘+Z; el documento vuelve arriba. **Más tarde** no cambia nada en el documento, por eso no muestra mensaje.
 - Al archivar solo se toman los valores encontrados con seguridad; las sugerencias «por revisar» quedan abiertas hasta que las tomes.
 - **Fechas:** la fecha de la carta es la que sigue al lugar («Madrid, 3 de marzo de 2025»), la que sigue a «Fecha:» o la que está sola en el encabezado – no un vencimiento, un periodo, una fecha de nacimiento ni «su carta del …». Los nombres de los meses se leen en los siete idiomas, también las fechas chinas y japonesas. Una fecha como 03/04/2025 se lee en el orden de tu país ([Ajustes › General](/settings) › País: primero el mes en EE. UU., primero el día en la mayor parte de Europa); mientras no se elija un país allí, esa fecha queda marcada «revisar».
-- La pila no tiene deslizamientos ni animaciones: la tarjeta no se mueve bajo el dedo y la pantalla no se desplaza. La primera vez, una breve indicación sobre los botones dice qué hacer (× la cierra).
+- **Deslizar en el móvil** recorre la pila y no decide nada: hacia la izquierda, el documento siguiente; hacia la derecha, el anterior, y desde el primero, el último escaneado. No hay animaciones: la tarjeta no se mueve bajo el dedo y la pantalla no se desplaza. La primera vez, una breve indicación sobre los botones dice qué hacer (× la cierra).
 - Con teclado (la tarjeta o la página tiene el foco, no mientras escribes en un campo): **→** o **↵** archiva, **←** más tarde, **Supr** papelera, los dígitos **1–9** toman sugerencias de etiquetas.
 
 ## ¿Por qué estas sugerencias?
@@ -3318,7 +3318,7 @@ La pile est la porte d’entrée\xA0: chaque nouveau document qui n’est pas en
 - Chaque décision peut être annulée : **Annuler** dans le message, **Z** ou Ctrl/⌘+Z ; le document revient en haut. **Plus tard** ne change rien au document, donc aucun message ne s’affiche.
 - Le classement ne reprend que les valeurs trouvées avec certitude ; les suggestions « à vérifier » restent ouvertes jusqu’à ce que vous les preniez.
 - **Dates :** la date du courrier est celle qui suit le lieu (« Paris, le 3 mars 2025 »), qui suit « Date : » ou qui est seule dans l’en-tête – pas une échéance, une période, une date de naissance ni « votre lettre du … ». Les noms de mois sont lus dans les sept langues, les dates chinoises et japonaises aussi. Une date comme 03/04/2025 est lue dans l’ordre de votre pays ([Paramètres › Général](/settings) › Pays : le mois d’abord aux États-Unis, le jour d’abord dans la plupart des pays d’Europe) ; tant qu’aucun pays n’y est choisi, une telle date est marquée « à vérifier ».
-- La pile ne connaît ni balayage ni animation : la carte ne bouge pas sous le doigt et l’écran ne défile pas. La première fois, une courte indication au-dessus des boutons dit quoi faire (× la ferme).
+- **Balayer sur le téléphone** feuillette la pile et ne décide rien : vers la gauche le document suivant, vers la droite le précédent, et depuis le premier le dernier numérisé. Il n’y a pas d’animation : la carte ne bouge pas sous le doigt et l’écran ne défile pas. La première fois, une courte indication au-dessus des boutons dit quoi faire (× la ferme).
 - Au clavier (la carte ou la page a le focus, pas pendant la saisie dans un champ) : **→** ou **↵** classe, **←** plus tard, **Suppr** corbeille, les chiffres **1–9** prennent une suggestion d’étiquette.
 
 ## Pourquoi ces suggestions ?
@@ -4167,7 +4167,7 @@ La pila è l'ingresso: ogni nuovo documento non ancora archiviato. Docs legge il
 - Ogni decisione si può annullare: **Annulla** nel messaggio, **Z** o Ctrl/⌘+Z; il documento torna in cima. **Dopo** non cambia nulla nel documento, quindi non mostra messaggi.
 - Archiviando si prendono solo i valori trovati con certezza; i suggerimenti «da verificare» restano aperti finché non li prendi.
 - **Date:** la data della lettera è quella dopo il luogo («Roma, 3 marzo 2025»), dopo «Data:» o da sola nell’intestazione – non una scadenza, un periodo, una data di nascita o «la sua lettera del …». I nomi dei mesi vengono letti in tutte e sette le lingue, anche le date cinesi e giapponesi. Una data come 03/04/2025 viene letta nell’ordine del tuo paese ([Impostazioni › Generale](/settings) › Paese: prima il mese negli USA, prima il giorno nella maggior parte d’Europa); finché lì non è scelto un paese, una data così è segnata «da verificare».
-- La pila non ha scorrimenti col dito né animazioni: la scheda non si muove sotto il dito e lo schermo non scorre. La prima volta un breve suggerimento sopra i pulsanti dice cosa fare (× lo chiude).
+- **Scorrere col dito sul telefono** sfoglia la pila e non decide nulla: verso sinistra il documento successivo, verso destra il precedente, e dal primo l’ultimo scansionato. Non ci sono animazioni: la scheda non si muove sotto il dito e lo schermo non scorre. La prima volta un breve suggerimento sopra i pulsanti dice cosa fare (× lo chiude).
 - Con la tastiera (la scheda o la pagina ha il focus, non mentre scrivi in un campo): **→** o **↵** archivia, **←** dopo, **Canc** cestino, le cifre **1–9** prendono singoli suggerimenti di tag.
 
 ## Perché questi suggerimenti?
@@ -5016,7 +5016,7 @@ WebDAV しか使えないスキャナー、電話アプリ、ファイルマネ�
 - どの判断も元に戻せます：メッセージの **元に戻す**、**Z** または Ctrl/⌘+Z。文書は一番上に戻ります。**後で**は文書を変更しないため、メッセージは表示されません。
 - 保管で採用されるのは確実に見つかった値だけです。「要確認」の提案は、採用するまで開いたままです。
 - **日付:** 手紙の日付は、地名の後（「東京、2025年3月3日」）、「日付:」の後、またはヘッダーに単独で書かれた日付です。支払期限、期間、生年月日、「○日付のお手紙」は対象外です。月名は七つの言語で読み取り、中国語と日本語の日付も読み取ります。03/04/2025 のような日付は国の順序で読みます（[設定 › 一般](/settings) › 国：米国では月が先、ヨーロッパの多くの国では日が先）。そこで国を選ぶまでは、このような日付に「要確認」と表示されます。
-- スタックにはスワイプもアニメーションもありません。カードは指の下で動かず、画面もスクロールしません。初回はボタンの上に短いヒントが表示されます（× で閉じます）。
+- **スマートフォンでスワイプ**するとスタックをめくれます（何も決定しません）。左で次の文書、右で前の文書、最初の文書からは最後にスキャンした文書に移ります。アニメーションはありません。カードは指の下で動かず、画面もスクロールしません。初回はボタンの上に短いヒントが表示されます（× で閉じます）。
 - キーボードでは（カードまたはページにフォーカスがあり、フィールドに入力中でないとき）：**→** または **↵** で保管、**←** で後で、**Del** でゴミ箱、数字 **1–9** でタグ提案を個別に採用します。
 
 ## なぜこの提案？
@@ -5865,7 +5865,7 @@ Apple 不允许网页应用进入分享菜单（Safari 网页应用不能作为�
 - 每个决定都可以撤销：消息中的 **撤销**、**Z** 或 Ctrl/⌘+Z；文档会回到最上面。**稍后**不会改变文档，因此不显示消息。
 - 归档只采用确定找到的值；标有“请核对”的建议会保持未处理，直到你采用它们。
 - **日期：** 信件日期是地点之后的日期（如“北京，2025年3月3日”）、“日期：”之后的日期或单独位于信头的日期——不是到期日、期间、出生日期或“您某日的来信”。七种语言的月份名称都能识别，中文和日文日期也可以。像 03/04/2025 这样的日期按你所在国家的顺序读取（[设置 › 常规](/settings) › 国家：美国先写月份，欧洲大多数国家先写日）；在那里选定国家之前，这类日期标为“请核对”。
-- 堆栈没有滑动手势，也没有动画：卡片不会随手指移动，屏幕也不会滚动。第一次使用时，按钮上方的简短提示会说明怎么做（× 可关闭）。
+- **在手机上滑动**可翻看堆栈，不做任何决定：向左是下一份文档，向右是上一份；从第一份向右则是最近扫描的那份。没有动画：卡片不会随手指移动，屏幕也不会滚动。第一次使用时，按钮上方的简短提示会说明怎么做（× 可关闭）。
 - 使用键盘（卡片或页面获得焦点，且不在字段中输入时）：**→** 或 **↵** 归档，**←** 稍后，**Del** 回收站，数字 **1–9** 采用单个标签建议。
 
 ## 为什么是这些建议？

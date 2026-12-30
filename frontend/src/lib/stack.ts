@@ -8,6 +8,12 @@ export function stackOrder(ids: string[], gone: string[], skipped: string[], fro
   return front && rest.includes(front) ? [front, ...rest.filter(i => i !== front)] : rest
 }
 
+/** The same stack seen from one document on: it goes round, so before the oldest comes the newest one. */
+export function stackFrom(order: string[], at: string | null): string[] {
+  const i = at ? order.indexOf(at) : -1
+  return i > 0 ? [...order.slice(i), ...order.slice(0, i)] : order
+}
+
 /** Widths the server renders a page at; a few fixed steps, so the browser cache and the prefetch hit the same picture. */
 // Up to 4000 px (the server's limit, reading.PAGE_MAX_WIDTH): a page at full height on an 8K screen (owner 2026-12-16:
 // „scharfe Seite allgemein gelöst? auch am 8K bildschirm?“).

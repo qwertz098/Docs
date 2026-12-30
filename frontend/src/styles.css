@@ -202,6 +202,8 @@ button.stack-page { container-type: size; width: 100%; }
 /* a document of several pages: "2 / 3" with ‹ › under the picture (the picture keeps the rest of the height) */
 .stack-pages { height: 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; }
 .stack-pages { position: relative; }
+.stack-locked { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 12px; text-align: center; font-weight: 600; }
+.stack-locked > .big { font-size: 34px; line-height: 1; }
 .stack-shot { flex: 1; min-height: 0; }
 /* on the phone, by the button at the top right: the page at full width; only its picture scrolls, the card stays put */
 .stack-shot.full { container-type: size; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -402,7 +404,8 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 }
 .cap-stage { position: relative; width: min(100cqw, 100cqh * var(--r, .75)); aspect-ratio: var(--r, .75); touch-action: none; user-select: none; }
 .cap-stage video { display: block; }
-.series .btn.sm.on { background: #fff; color: #12161D; }
+/* taking pictures by itself: in colour with a tick while it is on, plain when it is off */
+.scan-full.series .btn.sm.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .scan-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: scan-flash .35s ease-out; }
 @keyframes scan-flash { from { opacity: .8; } to { opacity: 0; } }
 .scan-room { position: relative; }
@@ -427,6 +430,10 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
 .corner-hint { gap: 8px; flex-wrap: nowrap; }
 .loupe.left { right: auto; left: 10px; }
 
+/* an AI hint: what it is for in one line with its ×, the text below */
+.ai-hint > .row:first-child { flex-wrap: nowrap; }
+.ai-hint > .row:first-child > select.field { flex: 0 1 180px; min-width: 0; }
+@media (max-width: 760px) { .ai-hint > .row:first-child > select.field { flex: 1 1 0; } .ai-hint > .row:first-child > .grow { display: none; } }
 .pages .retake { display: flex; flex-direction: column; gap: 4px; color: var(--muted); line-height: 1.35; }
 .pages .retake .btn { justify-content: center; padding: 0 6px; }
 .pages .check-corners { justify-content: center; border-color: var(--warn); color: var(--warn); padding: 0 6px; }
@@ -496,6 +503,7 @@ mark.current { background: var(--hit-current); color: var(--on-hit-current); }
   .scan-drop .scan-title, .scan-tile.pc-only { display: none; }
   .scan-actions { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: none; }
   .scan-tile { grid-column: span 2; order: 1; font-size: 13px; }
+  .scan-actions.few .scan-tile { grid-column: span 3; }  /* the intake app has no QR code tile */
   .scan-tile.phone-only { display: flex; }
   .scan-tile.pc-main { background: var(--panel); border-color: var(--line); color: var(--fg); }
   .scan-tile.main, .scan-tile.series-tile { grid-column: span 3; order: 0; min-height: 128px; font-size: 16px; }

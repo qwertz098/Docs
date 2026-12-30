@@ -16,6 +16,7 @@ const remembered = () => { try { return localStorage.getItem(AUTO) !== '0' } cat
 export class Trigger {
   private last: Point[] | null = null
   private still = 0
+  private other = 0
   private taken: Uint8Array | null = null
   armed = true
   /** `scene`: the picture in a few hundred grey values; `size`: the longer side of the picture. */
@@ -23,14 +24,16 @@ export class Trigger {
     if (!this.armed && this.taken) {
       let sum = 0
       for (let i = 0; i < scene.length; i++) sum += Math.abs(scene[i] - this.taken[i])
-      if (sum / scene.length > 10) this.armed = true
+      // two looks in a row: the preview may flash or go dark for a moment while the camera takes a photo
+      this.other = sum / scene.length > 10 ? this.other + 1 : 0
+      if (this.other >= 2) this.armed = true
     }
     const same = quad && this.last && quad.every((p, i) => Math.hypot(p.x - this.last![i].x, p.y - this.last![i].y) < size * 0.012)
     this.still = same ? this.still + 1 : 0
     this.last = quad
     return this.armed && this.still >= 2
   }
-  took(scene: Uint8Array) { this.taken = scene; this.armed = false; this.still = 0 }
+  took(scene: Uint8Array) { this.taken = scene; this.armed = false; this.still = this.other = 0 }
   again() { this.armed = true; this.still = 0 }
 }
 
@@ -143,7 +146,7 @@ export function Series({ pages, filed, paused, onShot, onAccept, onCorners, onNe
       <div className="scan-top">
         <button className="btn icon" onClick={onClose} title={t('back')} aria-label={t('back')}>×</button>
         <span className="small grow" role="status">{replace ? t('seriesReplace') : `${t('seriesPages', mine.length)}${filed ? ` · ${t('seriesFiled', filed)}` : ''}${working || (ending && pages.length) ? ' …' : ''}`}</span>
-        <button className={`btn sm${auto ? ' on' : ''}`} aria-pressed={auto} onClick={() => { setAuto(!auto); try { localStorage.setItem(AUTO, auto ? '0' : '1') } catch { /* private mode */ } }}>{t('seriesAuto')}</button>
+        <button className={`btn sm${auto ? ' on' : ''}`} aria-pressed={auto} onClick={() => { setAuto(!auto); try { localStorage.setItem(AUTO, auto ? '0' : '1') } catch { /* private mode */ } }}>{auto && '✓ '}{t('seriesAuto')}</button>
       </div>
       <div className="scan-room">
         {err ? <div className="warn" role="alert">{err}</div> : (

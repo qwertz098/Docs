@@ -11,7 +11,8 @@ describe('the series takes the picture by itself', () => {
     expect([look(quad(122)), look(quad(121))]).toEqual([false, true])
     tr.took(scene(100))
     expect([look(quad(121)), look(quad(121)), look(quad(121)), look(quad(121), 104)]).toEqual([false, false, false, false])  // the same sheet still lies there
-    expect(look(null, 160)).toBe(false)  // a hand, the next sheet
+    expect([look(null, 230), look(quad()), look(quad()), look(quad())]).toEqual([false, false, false, false])  // the camera's flash is no new sheet
+    expect([look(null, 160), look(null, 160)]).toEqual([false, false])  // a hand, the next sheet
     expect([look(quad()), look(quad()), look(quad())]).toEqual([false, false, true])
   })
 
