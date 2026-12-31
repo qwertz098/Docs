@@ -60,6 +60,10 @@ alles umgesetzt ist. Alles umsetzen bitte“). Native phone apps come later.
 - **Messages** (owner, 2026-12-30): *Undo* is an arrow symbol; on the phone they lie at the bottom within reach of the
   thumb, over the bottom bar and never over a page's own buttons, and let a little shine through. *Later* on the
   stack says nothing any more (Z still takes it back); quick clicking through the stack is not held up.
+- **Swiping through the stack on the phone** (owner, 2026-12-30): left the next document, right the one before, from the
+  first one the last one scanned; it decides nothing. **Series:** *Automatic* is in colour with a tick while on, plain when off.
+- **Intake app:** it had lost the colour scheme (no borders, no dark mode, a see-through share dialog); it is back, also
+  without network. A locked PDF on the stack says so and leads to its password field. AI hints fit on one line on the phone.
 - **Scan page, tidied** (owner, 2026-12-30, on the phone: „Übles layout“): two large tiles, *Take photo* and *Series*, the
   other ways in equal tiles below; no drop field and no *Live camera* where one holds the camera in the hand.
 - **WebDAV intake** (owner, 2026-12-28: „Einwurf per WebDAV“): a write-only folder per person for scanners, phone apps,

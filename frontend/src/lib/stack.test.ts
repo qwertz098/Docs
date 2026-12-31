@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { chipsFit, pagePx, PREVIEW_STEPS, previewWidth, stackOrder } from './stack'
+import { chipsFit, pagePx, PREVIEW_STEPS, previewWidth, stackFrom, stackOrder } from './stack'
+
+describe('stackFrom', () => {
+  it('goes round: before the first comes the last, unknown documents change nothing', () => {
+    expect(stackFrom(['a', 'b', 'c', 'd'], 'c')).toEqual(['c', 'd', 'a', 'b'])
+    expect(stackFrom(['a', 'b', 'c'], 'c').at(1)).toBe('a')
+    expect(stackFrom(['a', 'b'], 'x')).toEqual(['a', 'b'])
+    expect(stackFrom(['a', 'b'], null)).toEqual(['a', 'b'])
+  })
+})
 
 describe('stackOrder', () => {
   const ids = ['a', 'b', 'c', 'd']

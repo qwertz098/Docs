@@ -419,6 +419,25 @@ def test_intake_service_worker_is_scoped_to_the_link():
     assert ic.get("/i/a%2F..%2Fb/sw.js").status_code == 404
 
 
+def test_intake_page_has_the_colour_scheme(tmp_path, monkeypatch):
+    """The intake app is the same web app: it loads the colour scheme first, online and from its cache (it had none for
+    weeks: no borders, no dark mode, a see-through share dialog)."""
+    from pathlib import Path
+    from app import intake_server
+    (tmp_path / "wb-themes.js").write_text("/* scheme */")
+    monkeypatch.setattr(intake_server, "_web", lambda: tmp_path)
+    ic = TestClient(intake_server.app)
+    r = ic.get("/wb-themes.js")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+    assert "'/wb-themes.js'" in ic.get(f"/i/{'B' * 24}/sw.js").text
+    web = Path(__file__).resolve().parents[2] / "frontend"
+    assert 'src="/wb-themes.js"' in (web / "intake.html").read_text()
+    main, intake = (web / "src/main.tsx").read_text(), (web / "src/intake.tsx").read_text()
+    for line in main.splitlines():
+        if line.startswith("import './") and line.endswith(".css'"):
+            assert line in intake, line
+
+
 def test_intake_rate_counters_are_cleaned(monkeypatch):
     from app import intake_server
     intake_server._hits.clear()

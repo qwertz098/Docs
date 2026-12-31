@@ -184,8 +184,7 @@ for (const [name, device] of Object.entries(SIZES)) {
   const cx = c.x + c.width / 2, cy = c.y + c.height / 2
   await T.swipe(cx, cy + 60, cx + 15, cy - 80, 500, 15, 3)              // vertical from the card, slow, jitter
   await T.swipe(cx, cy - 60, cx - 5, cy + 90, 90, 3)                    // vertical, fast
-  await T.swipe(cx - 100, cy, cx + 140, cy + 12, 900, 25, 2)            // slow right
-  await T.swipe(cx + 100, cy, cx - 150, cy + 5, 100, 4)                 // fast left
+  await T.swipe(cx - 100, cy, cx + 140, cy + 12, 1100, 25, 2)           // dragged slowly: no swipe
   const s = await box(page.locator('.stack-sum'))
   await T.swipe(s.x + s.width / 2, s.y + 10, s.x + s.width / 2 + 3, s.y - 120, 300, 10, 2)  // up from the details
   await T.hold(cx, cy, 800)
@@ -196,6 +195,19 @@ for (const [name, device] of Object.entries(SIZES)) {
   const fs2 = await fixedScreen(page)
   assert.ok(fs2.scrollY === 0 && fs2.mainTop === 0, `${name}: the page moved`)
   assert.equal((await inbox()).length, 4, `${name}: a swipe decided something`)
+  // sideways: leafs through the stack, goes round (right from the first: the last one scanned) and decides nothing
+  const names = async () => [(await cardState(page)).title, (await page.locator('.stack-page .page-head').textContent()).match(/\d of \d/)[0]]
+  const leaf = async dir => { await T.swipe(cx - 80 * dir, cy, cx + 80 * dir, cy + 4, 120, 6); await page.waitForTimeout(350); return names() }
+  const start = await names()
+  assert.equal(start[1], '1 of 4')
+  const last = await leaf(1)
+  assert.equal(last[1], '4 of 4', `${name}: right from the first is the newest one`)
+  assert.deepEqual(await leaf(-1), start, `${name}: and back`)
+  assert.equal((await leaf(-1))[1], '2 of 4', `${name}: left is the next one`)
+  assert.deepEqual(await leaf(1), start)
+  assert.equal((await cardState(page)).rect, before.rect, `${name}: the card stays where it is`)
+  assert.equal(await page.locator('.viewer-bg').count(), 0, `${name}: a swipe is no tap on the page`)
+  assert.equal((await inbox()).length, 4, `${name}: leafing decided something`)
   // the button at the top right of the page: full width, its picture scrolls while the screen stays put, and back
   const fit = page.locator('.stack-fit'), sheet = page.locator('.stack-shot img.page'), frame = page.locator('.stack-shot')
   if (await fit.count()) {

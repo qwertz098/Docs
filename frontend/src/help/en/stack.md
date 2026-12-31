@@ -8,7 +8,7 @@ The stack is the way in: every new document that is not filed yet. Docs reads th
 - Every decision can be undone: the arrow **Undo** in the message, **Z** or Ctrl/⌘+Z; the document is back on top. **Later** changes nothing about the document, so it shows no message.
 - Filing takes only the values found for sure; suggestions marked "please check" stay open until you take them.
 - **Dates:** the date of the letter is the one after the place ("Berlin, 3 March 2025"), after "Date:" or alone in the head – not a due date, a period, a birth date or "your letter of …". Month names are read in all seven languages, Chinese and Japanese dates too. A date like 03/04/2025 is read in the order of your country ([Settings › General](/settings) › Country: month first in the USA, day first in most of Europe); until a country is set there, such a date is marked "please check".
-- The stack has no swiping and no animation: the card does not move under your finger, and the screen does not scroll. On first use a short hint above the buttons says what to do (× closes it).
+- **Swiping on the phone** leafs through the stack and decides nothing: to the left comes the next document, to the right the one before, from the first one the last one scanned. There is no animation: the card does not move under your finger, and the screen does not scroll. On first use a short hint above the buttons says what to do (× closes it).
 - With a keyboard (the card or the page focused, not while typing in a field): **→** or **↵** files, **←** later, **Del** trash, the digits **1–9** take single tag suggestions.
 
 ## Why these suggestions?

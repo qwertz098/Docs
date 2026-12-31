@@ -33,7 +33,8 @@ import { einvoiceOf, fmtDate, isLocked, removeTag, shortcutAllowed, typeName, vi
 import { EInvoiceTable } from '../components/EInvoice'
 import { editAmount, fmtAmount, parseAmount, splitCurrency } from '../lib/format'
 import { useLoad, usePageTitle, useStored } from '../lib/hooks'
-import { chipsFit, previewWidth, stackOrder } from '../lib/stack'
+import { isSwipe, swipeStartOk } from '../lib/browse'
+import { chipsFit, previewWidth, stackFrom, stackOrder } from '../lib/stack'
 import { readOnlyIn, writableSpaces } from '../lib/space'
 import { useMe } from '../lib/session'
 import { quietUndo, dismiss, toast, toastError, undoLast } from '../lib/toast'
@@ -544,6 +545,7 @@ const StackCard = memo(function StackCard({ doc, pool, layout, w, full, onFull, 
           nicht scharf“) */}
       {einvoiceOf(d) && !pictureOf(d, w)
         ? <div className="preview stack-einvoice" style={{ '--ratio': ratio } as React.CSSProperties}><EInvoiceTable key={d.id} id={d.id} /></div>
+        : isLocked(d) ? <div className="preview" style={{ '--ratio': ratio } as React.CSSProperties}><div className="stack-locked"><span className="big" aria-hidden="true">🔒</span><span>{t('pdfLocked')}</span><Link className="btn" to={`/documents/${d.id}`}>{t('pdfUnlock')}</Link></div></div>
         : <div className="preview" style={{ '--ratio': ratio } as React.CSSProperties}><Page key={d.id} d={d} w={w} onOpen={() => setBig(true)} onRatio={setRatio} full={!wide && full} onFull={wide ? undefined : onFull} /></div>}
       {wide && <Splitter card={card} split={split} onSplit={onSplit} />}
       <div className="stack-body">
@@ -633,26 +635,46 @@ export function StackPage() {
   const [split, setSplit] = useSplit()
   const [full, setFull] = useFull()
   const w = previewWidth(wide ? area.w * (split ?? 0.58) - 20 : area.w - 20, wide ? area.h - 36 : full ? 0 : area.h * 0.6, window.devicePixelRatio || 1)
-  const order = stackOrder(list.data ?? [], gone, skipped, front)
+  const [at, setAt] = useState<string | null>(null)  // swiped to: the stack goes on from there
+  const base = stackOrder(list.data ?? [], gone, skipped, front), order = stackFrom(base, at)
   const current = order[0]
   useEffect(() => { listeners.add(redraw); return () => { listeners.delete(redraw) } }, [])
   // The current document and the next four: fetched ahead, so clicking through quickly never waits, pictures included (once the card's size is known).
-  const ahead = order.slice(0, 5).join()
+  // and the one a swipe to the right shows
+  const near = [...new Set([...order.slice(0, 5), ...order.slice(-1)])], ahead = near.join()
   useEffect(() => {
     if (!area.w) return
-    order.slice(0, 5).forEach((id, i) => fetchDoc(id, w).catch(e => { if (i === 0) setFailed({ id, error: e }) }))
+    near.forEach((id, i) => fetchDoc(id, w).catch(e => { if (i === 0) setFailed({ id, error: e }) }))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ahead, w, area.w])
   const doc = current ? docs.get(current) : undefined
   // "2 of 5": the place in this round through the stack; documents put back for later start a new round.
   const round = current && seen.includes(current) ? [] : seen
-  const position = round.length + 1, total = round.length + order.filter(x => !round.includes(x)).length
+  const rest = base.filter(x => !round.includes(x)), position = round.length + Math.max(0, current ? rest.indexOf(current) : 0) + 1, total = round.length + rest.length
   const back = useCallback((id: string) => {
     forget(id)
-    setSkipped(s => s.filter(x => x !== id)); setGone(g => g.filter(x => x !== id)); setSeen(s => s.filter(x => x !== id)); setFront(id)
+    setSkipped(s => s.filter(x => x !== id)); setGone(g => g.filter(x => x !== id)); setSeen(s => s.filter(x => x !== id)); setFront(id); setAt(id)
   }, [])
   // A decision shows the next document at once; the server call runs behind it.
-  const lastDecision = useRef(-1e9)
+  const lastDecision = useRef(-1e9), orderRef = useRef(order)
+  useEffect(() => { orderRef.current = order })
+  // On the phone a sideways swipe leafs through the stack and decides nothing (owner, 2026-12-30): to the left the next
+  // document, to the right the one before – from the first one that is the last one scanned. Nothing moves along.
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>('.stack-wrap')
+    if (wide || !el) return
+    let start: { x: number; y: number; at: number } | null = null
+    const down = (e: TouchEvent) => { const p = e.touches[0]; start = e.touches.length === 1 && swipeStartOk(e.target, p.clientX) ? { x: p.clientX, y: p.clientY, at: Date.now() } : null }
+    const up = (e: TouchEvent) => {
+      const s = start, p = e.changedTouches[0], all = orderRef.current
+      start = null
+      if (!s || !p || all.length < 2 || !isSwipe(p.clientX - s.x, p.clientY - s.y, Date.now() - s.at)) return
+      setAt(p.clientX < s.x ? all[1] : all[all.length - 1])
+    }
+    const off = () => { start = null }
+    el.addEventListener('touchstart', down, { passive: true }); el.addEventListener('touchend', up); el.addEventListener('touchcancel', off)
+    return () => { el.removeEventListener('touchstart', down); el.removeEventListener('touchend', up); el.removeEventListener('touchcancel', off) }
+  }, [wide, !current]) // eslint-disable-line react-hooks/exhaustive-deps
   const decide = useCallback((how: How, d: DocDetail) => {
     // A double tap decides once: a second decision within 250 ms (the next card is already there) is ignored;
     // quicker than that nobody clicks through a stack on purpose.
@@ -661,6 +683,7 @@ export function StackPage() {
     lastDecision.current = now
     const id = d.id
     setFront(f => (f === id ? null : f))
+    setAt(orderRef.current.find((x, i) => i > 0 && x !== id) ?? null)  // on to the next one from here
     setSeen(s => [...(s.includes(id) ? [] : s), id])
     if (how === 'later') { setSkipped(s => [...s.filter(x => x !== id), id]); quietUndo(() => back(id)); return }  // nothing happened to the document: no message (owner, 2026-12-30)
     setGone(g => [...g, id])

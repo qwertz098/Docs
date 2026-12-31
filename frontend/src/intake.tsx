@@ -15,8 +15,13 @@ import { DialogHost } from './components/Dialog'
 import { IntakeShareIn } from './components/IntakeShareIn'
 import { Toasts } from './components/Toasts'
 import { toast, toastError } from './lib/toast'
+import './wb-themes.css'
+import './wb-icons.css'
 import './styles.css'
+import { initIconStyle } from './lib/themes'
+import './components/Icon'
 
+initIconStyle()
 const base = location.pathname.replace(/\/+$/, '')
 setTarget(`${base}/capture`)
 if (import.meta.env.PROD && 'serviceWorker' in navigator && /^\/i\/[A-Za-z0-9_-]{20,64}$/.test(base)) {
